@@ -12,11 +12,11 @@ Run `spotultra` (`pip install -e <path>`) or `<path>/.venv/bin/spotultra`.
 2. Read the business requirement only; the documentation comes after the draft. `spotultra connections` lists shared connections. `spotultra init -p <folder> --template <name> --param K=V --workspace <ws>` writes `spotultra.yaml` (templates: `spotultra sources`); set parameters to an existing connection's path. It prints the template's `table_m` and same-named workspace items; to overwrite those pass `--replace` to `discover` and every `ship`, otherwise change `name`.
 3. `spotultra discover` writes `profile.md` (types, nulls, ranges, values, parse hints, joins) and a `model.yaml` draft (typed columns, keys, joins, Date and freshness tables) and prints the model guide. Read profile.md and the draft. From the source documentation read the metric definitions, code labels and control totals only; open another document only when the requirement names it or a check fails. Do not query the Discovery model.
 4. Rename, drop and label per the requirement, activate one date per fact table, add measures (in production also write `checks.yaml`), then `spotultra ship --until model`: offline `check`, deploy, bind data sources to existing connections, refresh, evaluate every measure and check, print the report guide. No matching connection: nothing refreshes; fix the path or ask the user. A failure: compare with the data in one `query "<DAX>"` (`EVALUATE` added; scalars as `ROW("v", x)`), fix the model or check, `ship` again; unchanged stages skip.
-5. Write `report.yaml`, then `spotultra ship` (`-o <folder>` for a named evidence folder). It checks offline, skips an unchanged refreshed model (`--refresh` forces one), deploys the report, verifies every visual and writes evidence.
+5. Write `report.yaml`, then `spotultra ship`. It checks offline, skips an unchanged refreshed model (`--refresh` forces one), deploys the report, verifies every visual and writes evidence to `.spotultra/evidence`.
 6. Verify prints counts and failures. Fix and `ship` again (`--from report|verify` resumes). Done: no column, measure or visual errors, every check passing.
 7. Prototype: STOP (`guide review`): give the user the URL, ids, what was built and your decisions; wait for their review.
 
-`guide -p .` reprints the current step; `guide model|report|review|hardening` prints one. `spotultra plan` describes the roles.
+`guide -p .` reprints the current step; `guide model|report|review|hardening` prints one.
 
 Errors read `file:line:col: message`. Deploys overwrite this project's items only; others need `--replace`.
 
@@ -120,7 +120,7 @@ A `workflow: production` project: from `init --workflow production`, or `spotult
 
 1. Write `checks.yaml` (below): the documented control totals (`source: documentation`), one row count per table and the code sets (`source: structural`), and the requirement's decisions (`source: requirement`). About 50; every ship runs them all.
 2. `spotultra ship --until model` runs them. A failed check: compare with the data in one `query`, fix the model or the check, ship again. Where the data contradicts a document, follow the data, say so in the `desc`, and keep the decision as a check.
-3. `spotultra ship -o <evidence folder>` once every check passes; the evidence README lists the checks beside the bindings, refresh and visuals.
+3. `spotultra ship` once every check passes; the evidence README lists the checks beside the bindings, refresh and visuals.
 4. A refresh schedule only when the requirement names one: `spotultra schedule --timezone <Windows time-zone id> [--time HH:00] [--days ...]`.
 5. Done when every check passes, `check` prints no warnings and there are no column, measure or visual errors. Report the evidence folder to the user.
 

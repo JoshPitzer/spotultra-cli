@@ -5,7 +5,7 @@ import pytest
 from spotultra import cli
 from spotultra.core import library, project
 from spotultra.errors import AuthError, ProjectError, ServiceError
-from spotultra.workflows import operate
+from spotultra.commands import operate
 
 BASELINE_GUIDE_CHARS = 8198
 GROWTH_BUDGET_CHARS = 5494
@@ -69,7 +69,7 @@ def test_reference_lists_every_command_and_flag():
     text = cli.reference()
     sub = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction))
     for name, command in sub.choices.items():
-        if name in cli.PIPELINE_COMMANDS | cli.TOOL_COMMANDS:
+        if name in cli.TOOL_COMMANDS:
             assert name in text and f"- `spotultra {name}" not in text
             continue
         line = next(line for line in text.splitlines() if line.startswith(f"- `spotultra {name}"))
@@ -106,7 +106,7 @@ def test_production_project_gets_checks_with_the_model_section(project_dir):
 
 
 def test_guide_follows_the_project_step_to_its_workflow_close(project_dir):
-    from spotultra.workflows import state
+    from spotultra.commands import state
 
     (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: s, Database: d}}\n")
     loaded = project.load(project_dir)
@@ -148,13 +148,13 @@ def test_guide_model_example_builds_offline(tmp_path):
     import re
 
     from spotultra import config
-    from spotultra.workflows import check
+    from spotultra.commands import check
 
     block = re.search(r"## model.yaml\n\n```yaml\n(.*?)```", (config.data_root() / "GUIDE.md").read_text(), re.S).group(1)
     (tmp_path / "model.yaml").write_text(block.replace("measures:", "  Date:\n    m: 'x'\n    columns: {Date: date}\nmeasures:", 1))
     (tmp_path / "spotultra.yaml").write_text("name: Sales Analytics\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: u}}\n")
     assert check.run(project.load(tmp_path))["warnings"] == []
-    from spotultra.workflows import publish
+    from spotultra.commands import publish
 
     model, _ = publish.load_model(project.load(tmp_path))
     assert "Clean" in model.expressions and "Clean(Source" in next(t.m for t in model.tables if t.name == "Sales")

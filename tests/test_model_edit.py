@@ -7,7 +7,7 @@ from spotultra import cli
 from spotultra.core import project, specyaml
 from spotultra.core.model import edit, spec
 from spotultra.errors import SpecError
-from spotultra.workflows import edit as edit_flow
+from spotultra.commands import edit as edit_flow
 
 BASE = {
     "name": "Fleet",

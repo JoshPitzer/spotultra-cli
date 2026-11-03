@@ -20,7 +20,6 @@ def run(
     rebind: bool = False,
     force: bool = False,
     replace: bool = False,
-    out: str | None = None,
     log: Callable[[str], None] = print,
 ) -> dict:
     active = STAGES[STAGES.index(start) : STAGES.index("checks" if until == "model" else until) + 1]
@@ -45,7 +44,7 @@ def run(
             log(f"model: {'skipped (unchanged)' if result['model'].get('skipped') else 'deployed'}")
             if result["model"].get("refresh", {}).get("status") not in (None, "Completed"):
                 result["stopped"] = "model refresh did not complete"
-                return _finish(project, result, verified, out, timed)
+                return _finish(project, result, verified, timed)
         if "checks" in active:
             verified = timed("checks", verify.run, project, include_report=False, full=True, parts=("columns", "measures", "checks"))
             failed = [c for c in verified.get("checks") or [] if c["status"] != "pass"]
@@ -53,12 +52,9 @@ def run(
             result["checks"] = {**errors, "passed": len(verified.get("checks") or []) - len(failed), "failed": failed}
             counts = f"{len(verified['column_errors'])} column errors, {len(verified['measure_errors'])} measure errors"
             log(f"checks: {result['checks']['passed']} passed, {len(failed)} failed, {counts}")
-            owned = remediation.build(result)["owned"]
-            if owned:
-                log("remediation owners: " + ", ".join(f"{k} {v}" for k, v in sorted(owned.items())))
             if failed or any(errors.values()):
                 result["stopped"] = _stopped(verified["column_errors"], bool(failed or verified["measure_errors"]))
-                return _finish(project, result, verified, out, timed)
+                return _finish(project, result, verified, timed)
             if until == "model" and not project.path(REPORT_FILE).exists():
                 log(operate.leaf("report", project))
         if "report" in active and project.path(REPORT_FILE).exists():
@@ -77,12 +73,12 @@ def run(
         result["failed"] = f"{timed.current}: {' '.join(str(e).split())[:300]}"
         if (set(stages) - {timed.current}) & set(STAGES):
             try:
-                _finish(project, result, verified, out, timed)
+                _finish(project, result, verified, timed)
             except Exception as also:
                 result["evidence"] = f"not written: {also}"[:300]
         e.partial = result
         raise
-    return _finish(project, result, verified, out, timed)
+    return _finish(project, result, verified, timed)
 
 
 def _handover(project: Project, workspace: str, result: dict, verified: dict, model_name: str) -> str:
@@ -120,7 +116,7 @@ class _Timer:
             self.stages[name] = self.stages.get(name, 0.0) + time.perf_counter() - started
 
 
-def _finish(project: Project, result: dict, verified: dict, out: str | None, timed: _Timer) -> dict:
+def _finish(project: Project, result: dict, verified: dict, timed: _Timer) -> dict:
     if verified:
         saved = timed("verify save", verify.save, project, verified)
         result["verify"] = verify.summary(verified, str(saved))
@@ -128,9 +124,9 @@ def _finish(project: Project, result: dict, verified: dict, out: str | None, tim
             result["verify"].pop("checks", None)
             result["verify"]["checks_ref"] = "#/checks"
     summary = remediation.build(result)
-    result["remediation"] = {"owned": summary["owned"], "failures": len(summary["failures"])}
+    result["remediation"] = {"failures": len(summary["failures"])}
     try:
-        result["evidence"] = timed("evidence", evidence.run, project, out, result)["evidence"]
+        result["evidence"] = timed("evidence", evidence.run, project, result)["evidence"]
         evidence.save_ship(result["evidence"], result)
         result["remediation"]["file"] = str(remediation.save(project, result["evidence"], summary))
     except SpotUltraError as e:

@@ -7,7 +7,7 @@ import pytest
 from spotultra import cli
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, ServiceError
-from spotultra.workflows import evidence, manage, publish, ship, target, verify
+from spotultra.commands import evidence, manage, publish, ship, target, verify
 
 
 class Service:
@@ -394,7 +394,7 @@ def test_evidence_cells_are_sanitised_and_wall_time_uses_extremes(project_dir, s
 
 
 def test_corrupt_state_names_the_file(project_dir, service):
-    from spotultra.workflows import state
+    from spotultra.commands import state
 
     path = project_dir / ".spotultra" / "state.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -473,7 +473,7 @@ def test_prototype_ship_ends_with_the_review_handover(project_dir, service):
 
 
 def test_production_ship_reports_checks_and_check_warns_without_them(project_dir, service):
-    from spotultra.workflows import check
+    from spotultra.commands import check
 
     (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\nworkflow: production\n")
     lines = []

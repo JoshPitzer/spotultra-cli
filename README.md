@@ -8,7 +8,7 @@ spotultra auth login
 spotultra guide
 ```
 
-The authoring guide, source templates, theme, rules and role instructions ship inside the package at `src/spotultra/data/` (see its README); `SPOTULTRA_DATA_ROOT` points the CLI at another copy during development.
+The authoring guide, source templates, theme and rules ship inside the package at `src/spotultra/data/` (see its README); `SPOTULTRA_DATA_ROOT` points the CLI at another copy during development.
 
 - [Architecture](docs/architecture.md)
 - [Configuration](docs/configuration.md)

@@ -8,7 +8,7 @@ from spotultra.core.discovery import models
 from spotultra.core.model import tmdl
 from spotultra.core.project import Project, resolve_source
 from spotultra.errors import ProjectError
-from spotultra.workflows import publish
+from spotultra.commands import publish
 
 NAMES = [
     "Order Lines",

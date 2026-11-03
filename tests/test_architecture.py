@@ -19,7 +19,7 @@ DEPENDS_ON = {
     "core.discovery": {"core.dax", "core.model", "core.project", "core.mcode"},
     "core.summary": set(),
     "service": {"config", "errors"},
-    "workflows": {
+    "commands": {
         "config",
         "errors",
         "service",
@@ -36,7 +36,7 @@ DEPENDS_ON = {
         "core.discovery",
         "core.summary",
     },
-    "cli": {"errors", "workflows"},
+    "cli": {"errors", "commands"},
 }
 FORMAT_IDENTIFIERS = {"https://developer.microsoft.com/json-schemas/fabric/item/report/definition", "00000000-0000-0000-0000-000000000000"}
 

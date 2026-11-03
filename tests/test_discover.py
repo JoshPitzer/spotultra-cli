@@ -5,7 +5,7 @@ import pytest
 from spotultra.core.discovery import models
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, ServiceError
-from spotultra.workflows import discover, publish, state
+from spotultra.commands import discover, publish, state
 
 
 class Service:

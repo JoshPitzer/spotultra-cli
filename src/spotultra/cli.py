@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timezone
 
 from .errors import SpotUltraError
-from .workflows import check, discover, edit, evidence, extract, manage, operate, pipeline, publish, session, ship, verify
+from .commands import check, dictionary, discover, edit, evidence, extract, manage, operate, publish, session, ship, verify
 
 
 def _project(args):
@@ -35,12 +35,9 @@ COMMANDS = {
     "verify": lambda a: verify.run(_project(a), not a.no_report, a.json),
     "check": lambda a: check.run(_project(a)),
     "edit": lambda a: edit.run(_project(a), a.file, a.op, a.json),
-    "ship": lambda a: ship.run(_project(a), a.start, a.until, a.refresh, a.rebind, a.force, a.replace, a.out, _progress),
-    "evidence": lambda a: evidence.run(_project(a), a.out),
-    "plan": lambda a: pipeline.plan(a.project),
-    "role": lambda a: pipeline.role(a.name),
-    "brief": lambda a: pipeline.brief_check(_project(a)),
-    "dictionary": lambda a: pipeline.dictionary(_project(a)),
+    "ship": lambda a: ship.run(_project(a), a.start, a.until, a.refresh, a.rebind, a.force, a.replace, _progress),
+    "evidence": lambda a: evidence.run(_project(a)),
+    "dictionary": lambda a: dictionary.run(_project(a)),
     "extract": lambda a: extract.run(a.source, a.workspace, a.out, a.keep, a.force, a.parallel, _progress),
     "summarize": lambda a: extract.summaries(a.out),
 }
@@ -116,23 +113,16 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--op", help="one operation as inline YAML or JSON")
     p.formatter_class = argparse.RawDescriptionHelpFormatter
     p.description = "Operations, applied in order, one mapping each, {operation: arguments}:\n" + "\n".join(f"  {k}: {v}" for k, v in edit.FORMS.items())
-    p = command("ship", "check, deploy model, run checks, deploy report, verify, write evidence")
+    p = command("ship", "check, deploy model, run checks, deploy report, verify, write .spotultra/evidence")
     p.add_argument("--from", dest="start", choices=["model", "report", "verify"], default="model")
     p.add_argument("--until", choices=["model", "report", "verify"], default="verify", help="model = model stage and checks")
     p.add_argument("--refresh", action="store_true", help="refresh even when the model is unchanged")
     p.add_argument("--rebind", action="store_true", help="re-bind connections even when the model is unchanged")
     p.add_argument("--force", action="store_true", help="redeploy model and report even when unchanged")
     p.add_argument("--replace", action="store_true", help=replace_help)
-    p.add_argument("-o", "--out", help="evidence folder (default: .spotultra/evidence)")
-    p = command("evidence", "rewrite the evidence folder")
-    p.add_argument("-o", "--out", help="evidence folder (default: .spotultra/evidence)")
+    command("evidence", "rewrite .spotultra/evidence")
     p = command("verify", "evaluate measures, visuals and checks")
     p.add_argument("--no-report", action="store_true")
-    command("plan", "print the role pipeline and this project's handoff files")
-    p = command("role", "print a role's instruction", project=False)
-    p.add_argument("name", choices=list(pipeline.ROLES), metavar="NAME", help=", ".join(pipeline.ROLES))
-    p = command("brief", "`brief check` validates brief/report-brief.yaml against model.yaml")
-    p.add_argument("action", choices=["check"], metavar="check", help="validate brief/report-brief.yaml (and brief/model-brief.yaml if present)")
     command("dictionary", "write dictionary.md for report authoring")
     p = command("extract", "publish .pbix files, save each report (PBIR) and semantic model (TMDL), then delete what was published", project=False)
     p.add_argument("source", help=".pbix file, or a folder searched recursively")
@@ -169,7 +159,6 @@ def _usage(command: argparse.ArgumentParser) -> list[str]:
     return words
 
 
-PIPELINE_COMMANDS = {"plan", "role", "brief", "dictionary"}
 TOOL_COMMANDS = {"extract", "summarize"}
 
 
@@ -183,10 +172,9 @@ def reference() -> str:
     lines += [
         f"- `spotultra {' '.join([name, *_usage(command)])}`: {help_text}"
         for name, (command, help_text) in _subcommands(parser()).items()
-        if name not in PIPELINE_COMMANDS | TOOL_COMMANDS
+        if name not in TOOL_COMMANDS
     ]
-    lines += ["", f"Pipeline commands ({', '.join(sorted(PIPELINE_COMMANDS))}): see `spotultra plan`."]
-    lines += [f"Tools ({', '.join(sorted(TOOL_COMMANDS))}): `spotultra <command> -h`."]
+    lines += ["", f"Tools ({', '.join(sorted(TOOL_COMMANDS))}): `spotultra <command> -h`."]
     return "\n".join(lines) + "\n"
 
 

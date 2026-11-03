@@ -6,7 +6,6 @@ from . import dax, specyaml
 
 _KEYS = {"name", "dax", "expect", "tolerance", "relative", "by", "column", "in", "between", "blank", "source", "where"}
 SOURCES = ("documentation", "structural", "requirement")
-OWNERS = {"documentation": "tester", "structural": "tester", "requirement": "modeler"}
 BUDGET = 60  # every ship and verify runs all of them; the control totals, one row count per table and the requirement's decisions fit in about 50
 SOURCE_HELP = (
     "documentation = a control total the source documents state, structural = a fact about the data shape, "
@@ -208,6 +207,3 @@ def _ranged(check: dict, got) -> dict:
     passed = any(str(got) == str(v) or (isinstance(got, (int, float)) and _number(v) == got) for v in allowed)
     return {"name": name, "status": "pass" if passed else "FAIL", "got": got, "expect": f"in {allowed}"}
 
-
-def owner(check: dict) -> str:
-    return OWNERS.get(str(check.get("source", "")).strip().lower(), "modeler")

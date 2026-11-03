@@ -13,8 +13,8 @@ WORKFLOW_NOTES = {
 }
 
 
-def run(project: Project, out: str | Path | None = None, ship_result: dict | None = None) -> dict:
-    folder = Path(out) if out else project.path(WORK_DIR) / EVIDENCE_DIR
+def run(project: Project, ship_result: dict | None = None) -> dict:
+    folder = project.path(WORK_DIR) / EVIDENCE_DIR
     folder.mkdir(parents=True, exist_ok=True)
     inspected = manage.inspect(project)
     binding = _referenced(project) if project.report_only else operate.connections(project)

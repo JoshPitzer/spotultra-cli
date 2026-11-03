@@ -6,7 +6,7 @@ from spotultra.core import checks, specyaml
 from spotultra.core.model import spec as model_spec
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
-from spotultra.workflows import publish
+from spotultra.commands import publish
 
 
 def test_keys_and_scalars_keep_raw_text(tmp_path):
@@ -172,7 +172,7 @@ def test_banner_error_is_located(project_dir):
 
 
 def test_check_collects_model_report_and_checks_errors_in_one_run(project_dir):
-    from spotultra.workflows import check
+    from spotultra.commands import check
 
     path = project_dir / "model.yaml"
     path.write_text(path.read_text().replace("Amount: decimal", "Amount: decmal"))

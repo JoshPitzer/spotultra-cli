@@ -212,7 +212,7 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path):
     from spotultra.core.discovery import draft
     from spotultra.core.model import spec as model_spec
     from spotultra.core.project import Project
-    from spotultra.workflows.publish import model_source
+    from spotultra.commands.publish import model_source
 
     profile = {
         "tables": [

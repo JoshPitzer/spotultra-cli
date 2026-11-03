@@ -3,7 +3,7 @@ import pytest
 from spotultra.cli import parser
 from spotultra.core.project import load
 from spotultra.errors import ProjectError
-from spotultra.workflows import manage
+from spotultra.commands import manage
 
 
 class Response:

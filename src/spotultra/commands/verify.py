@@ -131,7 +131,7 @@ def _checks(execute, checks: list[dict], types: dict | None = None) -> list[dict
             continue
         results += [checks_spec.evaluate(c, row.get(f"c{j}")) for j, c in enumerate(chunk)]
     by_id = {id(c): r for c, r in zip(scalar, results, strict=True)} | shaped
-    return [{**by_id[id(c)], "source": c.get("source"), "owner": checks_spec.owner(c)} for c in checks]
+    return [{**by_id[id(c)], "source": c.get("source")} for c in checks]
 
 
 def _shaped(execute, check: dict, types: dict | None) -> dict:

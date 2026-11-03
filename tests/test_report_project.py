@@ -8,7 +8,7 @@ from conftest import REPORT
 from spotultra.core.model import shape
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
-from spotultra.workflows import check, discover, edit, evidence, manage, operate, pipeline, publish, ship, target, verify
+from spotultra.commands import check, dictionary, discover, edit, evidence, manage, operate, publish, ship, target, verify
 
 TABLES = [
     {"Name": "Customer", "IsHidden": False, "Description": "One row per customer."},
@@ -159,7 +159,7 @@ def test_check_and_dictionary_read_the_deployed_model(report_project):
     result = check.run(load(root))
     assert result["model"] == "Shop" and result["report"]["pages"] == 2 and "tables" not in result
     assert ("dax", "ws-analytics", "model-1") in fake.calls
-    written = pipeline.dictionary(load(root))
+    written = dictionary.run(load(root))
     text = (root / "dictionary.md").read_text()
     assert written["measures"] == 2 and "| Segment | string | Segment. |" in text and "Order[CustomerId] -> Customer[Id]" in text
     assert "| measure | folder | description |" in text and "| measure | format |" not in text

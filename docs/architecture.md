@@ -2,15 +2,16 @@
 
 ```
 spotultra/
-  cli.py              presentation only; imports workflows
-  workflows/          use cases: session, discover, publish, verify, operate, edit, target (deployed-model resolution and readback), extract (.pbix to PBIP folders), summarize (summary.md per conversion)
+  cli.py              presentation only; imports commands
+  commands/           one module per CLI command (use-case layer): session (project open, auth, run log), connect, discover, check, edit, publish (build and deploy), ship (stages and remediation.json), verify, evidence, operate (guide, init, sources, query, refresh), manage (inspect, schedule, remove-model), dictionary (dictionary.md for report authoring), remediation (remediation.json from a ship result), state, target (deployed-model resolution and readback), extract (.pbix to PBIP folders), summarize (summary.md per conversion)
   service/            Microsoft Entra auth, HTTP, Fabric items and definitions, Power BI datasets and imports; no spec knowledge
   core/
     project.py        spotultra.yaml, source resolution, {{placeholder}} filling
     library.py        reads data/library (sources, visuals, theme)
-    model/            semantic types, model.yaml parsing and validation, TMDL writer, edit operations on a model.yaml dict, shape (deployed model rows to Model)
-    report/           report.yaml: fields, layout, theme, visual factory, PBIR writer, visual-to-DAX
-    discovery/        discovery models, profiling queries, join detection, profile rendering
+    mcode.py          Power Query (M) generation shared by project, model and discovery
+    model/            semantic types, model.yaml parsing and validation, TMDL writer, declare (companions), edit operations on a model.yaml dict, shape (deployed model rows to Model)
+    report/           report.yaml: fields, layout, theme, cost, visual factory, PBIR writer, visual-to-DAX
+    discovery/        discovery models, profiling queries, join detection, type hints, draft model.yaml, profile rendering
     summary/          reads PBIP folders already loaded as text: TMDL syntax, model (tables, measures, relationships), report (PBIR and PBIR-Legacy), markdown summary
     specyaml.py       YAML loader keeping file:line:col marks and raw scalar text; collects spec errors
     checks.py dax.py pbip.py connections.py
@@ -27,19 +28,20 @@ spotultra/
 | `core.dax` | errors |
 | `core.pbip` | nothing |
 | `core.specyaml` | errors |
-| `core.checks` | errors, core.specyaml |
+| `core.mcode` | errors |
+| `core.checks` | errors, core.specyaml, core.dax |
 | `core.connections` | nothing |
 | `core.library` | config, errors |
-| `core.project` | errors, core.library |
-| `core.model` | errors, core.dax, core.specyaml |
+| `core.project` | errors, core.library, core.mcode |
+| `core.model` | errors, core.dax, core.specyaml, core.mcode |
 | `core.report` | errors, core.dax, core.model, core.specyaml |
-| `core.discovery` | core.dax, core.model, core.project |
+| `core.discovery` | core.dax, core.model, core.project, core.mcode |
 | `core.summary` | nothing |
 | `service` | config, errors |
-| `workflows` | config, errors, service, core.* |
-| `cli` | errors, workflows |
+| `commands` | config, errors, service, core.* |
+| `cli` | errors, commands |
 
-`core.model` and `core.report` read no files outside their inputs and touch no network; library data is passed in by workflows.
+`core.model` and `core.report` read no files outside their inputs and touch no network; library data is passed in by commands.
 
 Also enforced: no comments or docstrings in code, no IDs or service URLs in code.
 
@@ -73,14 +75,10 @@ A `source:` table's `columns` may carry `m:` (one Power Query expression over th
 
 ## Report projects
 
-A semantic model and the reports on it are authored apart. A model project holds model.yaml and checks.yaml; a report project holds report.yaml and a `model:` reference in spotultra.yaml (name, and `model_workspace` when the model is elsewhere). `workflows/target.py` resolves the referenced model and reads its shape with four `INFO.VIEW` DAX queries through the same executeQueries endpoint `verify` uses, which needs only Build permission and works for models SpotUltra did not build; `core/model/shape.py` turns those rows into the same `Model` type the report writer and `dictionary` already consume, so nothing downstream knows which loader ran. There is no cache and no interface file: `check` reads live. Report projects refuse every model command, ship the report bound to the referenced model (cross-workspace when needed), verify visuals only, and default the report name to the project name so sibling reports on one model do not collide.
+A semantic model and the reports on it are authored apart. A model project holds model.yaml and checks.yaml; a report project holds report.yaml and a `model:` reference in spotultra.yaml (name, and `model_workspace` when the model is elsewhere). `commands/target.py` resolves the referenced model and reads its shape with four `INFO.VIEW` DAX queries through the same executeQueries endpoint `verify` uses, which needs only Build permission and works for models SpotUltra did not build; `core/model/shape.py` turns those rows into the same `Model` type the report writer and `dictionary` already consume, so nothing downstream knows which loader ran. There is no cache and no interface file: `check` reads live. Report projects refuse every model command, ship the report bound to the referenced model (cross-workspace when needed), verify visuals only, and default the report name to the project name so sibling reports on one model do not collide.
 
 ## Extraction
 
-`extract` turns `.pbix` files into the same `<Name>.Report` and `<Name>.SemanticModel` folders `model build` and `report build` write, one `<out>/<name>/` per file. `workflows/extract.py` plans every file first (hash, current, name collisions), then converts `--parallel` files at once: it publishes each through the Power BI imports API (`nameConflict=GenerateUniqueName`, so it never overwrites an existing item and deletes only the ids its own import returned; only a throttled upload is retried), reads the report and model definitions concurrently through Fabric `getDefinition` (TMDL; the report in the format the service stores it, since PBIR-Legacy reports cannot be converted by the API), writes the parts with `core/pbip.py` into a hidden staging folder and renames it into place, then deletes the published report and semantic model unless `--keep`. Long-running operations are polled from `http.poll_seconds` (default 1) growing by half each time up to the service's `Retry-After`, because definitions finish in seconds while the service hints 20. The report's `definition.pbir` is rebound `byPath` to the sibling model folder, because the published model it pointed at no longer exists. `<out>/mapping.json` maps each source path to its conversion folder, formats, counts, seconds, source hash and item ids; the main thread alone writes it, after each file. A rerun skips sources whose hash matches, refuses folders the mapping does not list, and a failed re-extraction keeps the previous conversion with `last_error`.
+`extract` turns `.pbix` files into the same `<Name>.Report` and `<Name>.SemanticModel` folders `model build` and `report build` write, one `<out>/<name>/` per file. `commands/extract.py` plans every file first (hash, current, name collisions), then converts `--parallel` files at once: it publishes each through the Power BI imports API (`nameConflict=GenerateUniqueName`, so it never overwrites an existing item and deletes only the ids its own import returned; only a throttled upload is retried), reads the report and model definitions concurrently through Fabric `getDefinition` (TMDL; the report in the format the service stores it, since PBIR-Legacy reports cannot be converted by the API), writes the parts with `core/pbip.py` into a hidden staging folder and renames it into place, then deletes the published report and semantic model unless `--keep`. Long-running operations are polled from `http.poll_seconds` (default 1) growing by half each time up to the service's `Retry-After`, because definitions finish in seconds while the service hints 20. The report's `definition.pbir` is rebound `byPath` to the sibling model folder, because the published model it pointed at no longer exists. `<out>/mapping.json` maps each source path to its conversion folder, formats, counts, seconds, source hash and item ids; the main thread alone writes it, after each file. A rerun skips sources whose hash matches, refuses folders the mapping does not list, and a failed re-extraction keeps the previous conversion with `last_error`.
 
 After converting, `extract` writes `<name>/summary.md` for every conversion and `<out>/index.md` (`summarize <out>` rewrites them offline). `core/summary` parses TMDL into a node tree (`tmdl.py`), reads tables, columns, measures, relationships, functions and roles from it (`model.py`), reads pages, visuals with their bound fields, filters, bookmarks and themes from PBIR or PBIR-Legacy (`report.py`), and renders markdown (`render.py`). It skips `cultures/` (Q&A linguistic metadata, about half the model text) and `StaticResources`, leaves out auto date/time tables, shortens string literals over 160 characters (embedded images), and cuts DAX after 30 lines and M after 12, naming the file that holds the rest. Summaries come to about 3% of the extracted text.
-
-## Pipeline
-
-One agent following the guide is the default way to build. `workflows/pipeline.py` defines the optional role pipeline (orchestrator, modeler, tester, report-builder): each phase names what the role reads, writes and the command that proves it done. The modeler reads the requirement and the documents and writes model.yaml, checks.yaml and the report brief itself, so no plan or brief is written only to be re-read; the tester and the report-builder run at the same time. The handoffs are files SpotUltra validates: `model.yaml` and `checks.yaml` (`check`), `brief/report-brief.yaml` (`brief check`, page measures against model.yaml), `dictionary.md` (`dictionary`, offline from model.yaml) and `remediation.json` (`workflows/remediation.py`, written by `ship`). An earlier six-role version (analyst, model-owner and builder handing over briefs and plans) tripled wall-clock and tokens for the same deliverable. Role instructions live in `spotultra/data/roles/<name>.md` and are printed by `role`. Ownership of a failure is computed from its kind and, for checks, from the check's `source`, so no role decides what is theirs.

@@ -5,7 +5,7 @@ import pytest
 from spotultra.cli import parser
 from spotultra.core.summary import model, render, report, tmdl
 from spotultra.errors import ProjectError
-from spotultra.workflows import extract
+from spotultra.commands import extract
 
 SALES = """/// Order lines
 table 'Sales ''Lines'''
