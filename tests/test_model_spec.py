@@ -1,0 +1,169 @@
+import pytest
+
+from spotultra.core import dax
+from spotultra.core.model import spec as model_spec
+from spotultra.core.model import tmdl
+from spotultra.errors import SpecError
+
+
+def test_loads_model(project_dir):
+    model, warnings = model_spec.load(project_dir / "model.yaml")
+    assert [t.name for t in model.tables] == ["Customer", "Order", "_Measures"]
+    assert model.measures() == {"Revenue": "_Measures", "Orders": "_Measures"}
+    assert model.columns()[("Order", "Shipped")].format == "yyyy-mm-dd"
+    assert warnings == []
+
+
+def test_quotes_tables_in_dax(project_dir):
+    model, _ = model_spec.load(project_dir / "model.yaml")
+    exprs = {m.name: m.expr for m in model.table("_Measures").measures}
+    assert exprs == {"Revenue": "SUM('Order'[Amount])", "Orders": "COUNTROWS('Order')"}
+
+
+def test_quote_tables_leaves_strings_and_columns():
+    assert dax.quote_tables('[Order] + Order[x] & "Order)"', ["Order"]) == "[Order] + 'Order'[x] & \"Order)\""
+
+
+@pytest.mark.parametrize(
+    ("patch", "message"),
+    [
+        ("Order[CustomerId] -> Customer[Id]", None),
+        ("Order[Missing] -> Customer[Id]", "relationship column not found"),
+        ("Order[CustomerId] => Customer[Id]", "relationship"),
+    ],
+)
+def test_relationship_validation(project_dir, patch, message):
+    path = project_dir / "model.yaml"
+    path.write_text(path.read_text().replace("Order[CustomerId] -> Customer[Id]", patch))
+    if message is None:
+        model_spec.load(path)
+        return
+    with pytest.raises(SpecError, match=message):
+        model_spec.load(path)
+
+
+def test_warns_on_plus_zero(project_dir):
+    path = project_dir / "model.yaml"
+    path.write_text(path.read_text().replace('"COUNTROWS(Order)"', '"COUNTROWS(Order) + 0"'))
+    _, warnings = model_spec.load(path)
+    assert any("+ 0" in w for w in warnings)
+
+
+def test_rejects_unknown_column_keys(project_dir):
+    path = project_dir / "model.yaml"
+    path.write_text(path.read_text().replace("sort_by: SegmentSort", "sortby: SegmentSort"))
+    with pytest.raises(SpecError, match="unknown keys"):
+        model_spec.load(path)
+
+
+def test_writes_tmdl(project_dir, tmp_path):
+    model, _ = model_spec.load(project_dir / "model.yaml")
+    root = tmdl.write(model, tmp_path / "out")
+    order = (root / "definition" / "tables" / "Order.tmdl").read_text()
+    assert order.startswith("table Order\n")
+    assert "\tcolumn Shipped\n\t\tdataType: dateTime\n\t\tformatString: yyyy-mm-dd" in order
+    assert "\tpartition Order = m\n\t\tmode: import\n\t\tsource =\n\t\t\t\t#table" in order
+    rel = (root / "definition" / "relationships.tmdl").read_text()
+    assert "fromColumn: Order.CustomerId" in rel and "toColumn: Customer.Id" in rel
+    assert "expression Root =" in (root / "definition" / "expressions.tmdl").read_text()
+
+
+def test_row_level_calculated_column_warns_and_relationship_use_does_not(project_dir):
+    path = project_dir / "model.yaml"
+    text = path.read_text().replace("      Shipped: date\n", '      Shipped: date\n      Big: {type: boolean, expr: "Order[Amount] > 100"}\n')
+    spend = '      Spend: {type: decimal, expr: "CALCULATE(SUM(Order[Amount]))"}\n'
+    text = text.replace("      SegmentSort: int64 hidden\n", "      SegmentSort: int64 hidden\n" + spend)
+    path.write_text(text)
+    _, warnings = model_spec.load(path)
+    row_level = [w for w in warnings if "use only their own row" in w]
+    assert len(row_level) == 1 and row_level[0].endswith(": Order[Big]") and "Customer[Spend]" not in row_level[0]
+
+
+def test_relationships_accept_quoted_table_names(project_dir):
+    path = project_dir / "model.yaml"
+    path.write_text(path.read_text().replace("- Order[CustomerId] -> Customer[Id]", "- \"'Order'[CustomerId] -> 'Customer'[Id]\""))
+    model, _ = model_spec.load(path)
+    assert (model.relationships[0].from_table, model.relationships[0].to_table) == ("Order", "Customer")
+
+
+RULES = {"card_zero": {"suffix": " (card)", "functions": ["countrows", "count", "distinctcount"]}}
+
+
+def test_count_measures_get_hidden_card_companions(project_dir):
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=RULES)
+    names = [m.name for m in model.table("_Measures").measures]
+    assert names == ["Revenue", "Orders", "Orders (card)"]
+    companion = model.table("_Measures").measures[-1]
+    assert companion.hidden and companion.zero_for == "Orders" and companion.format is None
+    assert companion.expr == "VAR _v = [Orders] RETURN IF(ISBLANK(_v), 0, _v)"
+
+
+def test_companions_need_rules(project_dir):
+    model, _ = model_spec.load(project_dir / "model.yaml")
+    assert all(m.zero_for is None for m in model.table("_Measures").measures)
+
+
+def test_companion_name_collision_names_the_authored_measure(project_dir):
+    path = project_dir / "model.yaml"
+    path.write_text(
+        path.read_text().replace(
+            '  - {name: Orders, expr: "COUNTROWS(Order)"}', '  - {name: Orders, expr: "COUNTROWS(Order)"}\n  - {name: Orders (card), expr: "1"}'
+        )
+    )
+    with pytest.raises(SpecError, match="card companion of 'Orders', so rename"):
+        model_spec.load(path, rules=RULES)
+
+
+def test_companion_expression_round_trips_through_shape():
+    from spotultra.core.model import declare, shape
+
+    rows = [
+        {"Name": "Orders (card)", "Table": "T", "Expression": declare.zero_display("Orders")},
+        {"Name": "Orders", "Table": "T", "Expression": "COUNTROWS(T)"},
+    ]
+    model = shape.from_rows("M", [{"Name": "T"}], [], rows, [])
+    assert {m.name: m.zero_for for m in model.table("T").measures} == {"Orders (card)": "Orders", "Orders": None}
+
+
+def test_count_detection_follows_measure_references():
+    from spotultra.core.model import declare
+    from spotultra.core.model.semantic import Measure
+
+    measures = [
+        Measure("Account Count", "DISTINCTCOUNT(Account[Account ID])"),
+        Measure("No Active", 'CALCULATE([Account Count], Account[Coverage] = "No")'),
+        Measure("Alias", "[No Active]"),
+        Measure("Without", "[Account Count] - [No Active]"),
+        Measure("Share", "DIVIDE([No Active], [Account Count])"),
+        Measure("Revenue", "SUM(T[A])"),
+    ]
+    assert declare.count_measures(measures, ["countrows", "distinctcount"]) == {"Account Count", "No Active", "Alias"}
+
+
+def test_model_counts_report_companions_apart(project_dir):
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=RULES)
+    assert model.counts() == {"measures": 2, "card_companions": 1}
+    plain, _ = model_spec.load(project_dir / "model.yaml")
+    assert plain.counts() == {"measures": 2}
+
+
+def test_compare_prior_year_generates_measures(tmp_path):
+    import textwrap
+
+    from conftest import MODEL
+
+    base = textwrap.dedent(MODEL).replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue, Rate]}\n")
+    base = base.replace(
+        '  - {name: Orders, expr: "COUNTROWS(Order)"}\n',
+        '  - {name: Orders, expr: "COUNTROWS(Order)"}\n  - {name: Rate, expr: "DIVIDE([Orders], 10)", format: "0.0%"}\n',
+    )
+    with pytest.raises(SpecError, match="compare: needs a Date table"):
+        model_spec.load(tmp_path / "model.yaml", text=base)
+    text = base.replace("measures:\n", "  Date:\n    m: '#table(type table [Date = date], {})'\n    columns: {Date: date}\nmeasures:\n", 1)
+    model, _ = model_spec.load(tmp_path / "model.yaml", text=text)
+    names = {m.name: m for t in model.tables for m in t.measures}
+    assert names["Revenue Prior Year"].expr == "CALCULATE([Revenue], SAMEPERIODLASTYEAR('Date'[Date]))"
+    assert names["Revenue vs Prior Year"].expr == "DIVIDE([Revenue] - [Revenue Prior Year], [Revenue Prior Year])"
+    assert names["Rate vs Prior Year"].expr == "([Rate] - [Rate Prior Year]) * 100" and "pts" in names["Rate vs Prior Year"].format
+    with pytest.raises(SpecError, match="compare: unknown measure 'Nope'"):
+        model_spec.load(tmp_path / "model.yaml", text=text.replace("[Revenue, Rate]", "[Nope]"))

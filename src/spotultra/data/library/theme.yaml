@@ -1,0 +1,61 @@
+name: SpotUltra
+# Brand: near-black ink, SpotUltra blue, deep blue, cool near-white canvas. Series colors alternate cool and warm so
+# adjacent series stay distinct for color-vision-deficient readers; the first two are the won/lost, actual/plan pair.
+data_colors: ["#1B8CF5", "#F28C28", "#2E9E6B", "#8E5BD0", "#0B5CAD", "#D9A400", "#3BA7C9", "#C7509E", "#6B7A90", "#4F6D2F"]
+colors:
+  ink: "#111318"
+  muted: "#5B6475"
+  body: "#2E3440"
+  accent: "#1B8CF5"
+  accent_dark: "#0B5CAD"
+  canvas: "#F4F7FC"
+  panel: "#FFFFFF"
+  border: "#E1E6EF"
+  banner: "#F5F7FA"
+  header_text: "#FFFFFF"
+  gridline: "#D9DFE8"
+  band: "#F6F8FC"
+  row_header: "#F2F5FA"
+  heatmap_low: "#EAF3FE"
+  heatmap_high: "#1B8CF5"
+fonts:
+  # Full Power BI font stacks: a bare family name falls back to the browser default (serif) where the font is not installed.
+  family: "'Segoe UI', wf_segoe-ui_normal, helvetica, arial, sans-serif"
+  family_semibold: "'Segoe UI Semibold', wf_segoe-ui_semibold, helvetica, arial, sans-serif"
+  page_title: 16pt
+  subtitle: 9pt
+  heading: 12pt
+  text: 9pt
+  visual_title: 11
+  data_label: 8
+  axis: 9
+  legend: 9
+  grid: 9
+  card_value: 20
+  card_label: 11
+  card_reference: 10
+  slicer_header: 9
+  slicer_item: 9
+  banner: 10
+  button: 10
+layout:
+  width: 1280
+  height: 720
+  margin: 24
+  gap: 16
+  header_height: 80
+  slicer_height: 64
+  slicer_width: 200
+  inline_slicers: 3
+  footer_height: 40
+  headline_height: 40
+  button_width: 232
+  card_min_width: 176
+  card_context_height: 32
+  radius: 8
+  subtitle_chars: 120
+  page_budget: 12
+  visual_budget: 6
+  tooltip_size: [400, 264]
+  row_heights: {slicers: 64, cards: 88, visuals: 240}
+  tooltip_row_heights: {slicers: 64, cards: 64, visuals: 160}

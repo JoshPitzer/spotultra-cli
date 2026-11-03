@@ -1,0 +1,194 @@
+import re
+from datetime import date
+
+import yaml
+
+_WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[_\s]+")
+_NATIVE = {"Int64": "int64", "Double": "double", "Boolean": "boolean", "DateTime": "datetime", "Date": "date", "Decimal": "decimal"}
+_HINT = {"datetime": "datetime", "datetimezone": "datetime", "date": "date", "number": "double", "logical": "boolean"}
+_CALENDAR = """let
+    D = List.Dates(#date({start}, 1, 1), {days}, #duration(1, 0, 0, 0)),
+    T = Table.FromList(D, Splitter.SplitByNothing(), type table [Date = date]),
+    Y = Table.AddColumn(T, "Year", each Date.Year([Date]), Int64.Type),
+    Q = Table.AddColumn(Y, "Quarter", each Text.From(Date.Year([Date])) & " Q" & Text.From(Date.QuarterOfYear([Date])), type text),
+    M = Table.AddColumn(Q, "Month", each Date.ToText([Date], [Format = "MMM yyyy", Culture = "en-US"]), type text),
+    S = Table.AddColumn(M, "Month Sort", each Date.Year([Date]) * 100 + Date.Month([Date]), Int64.Type),
+    B = Table.AddColumn(S, "Month Start", each Date.StartOfMonth([Date]), type date)
+in
+    B"""
+
+
+def words(name: str) -> str:
+    return " ".join(part for part in _WORDS.split(str(name)) if part)
+
+
+def model_yaml(name: str, profile: dict, source: dict) -> str:
+    tables = [t for t in profile.get("tables") or [] if t.get("columns")]
+    joins = profile.get("joins") or []
+    keys = {ref for j in joins for ref in (j["from"], j["to"])}
+    names = {t["name"]: words(t["name"]) for t in tables}
+    out = [f"name: {_scalar(name)}", "culture: en-US", "expressions:", "  Calendar: |", *(f"    {line}" for line in _calendar(tables).splitlines()), "tables:"]
+    dates: list[tuple[str, str]] = []
+    column_names: dict[tuple[str, str], str] = {}
+    for table in tables:
+        out.append(f"  {_key(names[table['name']])}:")
+        out.append(f"    source: {_source(table)}")
+        out.append("    columns:")
+        for column in table["columns"]:
+            for display, spec, note in _column(table, column, f"{table['name']}[{column['name']}]" in keys):
+                column_names[(table["name"], column["name"])] = column_names.get((table["name"], column["name"]), display)
+                line = f"      {_key(display)}: {spec}"
+                out.append(f"{line}  # {note}" if note else line)
+                if spec_type(spec) == "date":
+                    dates.append((names[table["name"]], display))
+    if source.get("freshness_m"):
+        out += [
+            "  Source Freshness:",
+            "    m: |",
+            *(f"      {line}" for line in str(source["freshness_m"]).strip().splitlines()),
+            "    columns: {Name: string, LastModifiedUtc: datetime}",
+        ]
+    out += [
+        "  Date:",
+        "    m: Calendar",
+        "    columns: {Date: date, Year: int64, Quarter: string, Month: {type: string, sort_by: Month Sort}, Month Sort: int64 hidden, "
+        "Month Start: {type: date, format: 'MMM yyyy'}}",
+    ]
+    out.append("measures:")
+    if source.get("freshness_m"):
+        freshness = {"name": "Source Refreshed UTC", "expr": "MIN('Source Freshness'[LastModifiedUtc])", "format": "yyyy-mm-dd hh:nn", "folder": "Freshness"}
+        out.append("  - " + _flow(freshness | {"desc": "Earliest last write across the source tables, UTC."}))
+    out.append("  # add the requirement's measures here: {name, expr, format, folder, desc}")
+    out.append("relationships:")
+    rows = {t["name"]: t.get("rows") or 0 for t in tables}
+    connected: dict[str, str] = {}
+
+    def root(name: str) -> str:
+        while connected.get(name, name) != name:
+            name = connected[name]
+        return name
+
+    for j in sorted(joins, key=lambda j: -rows.get(_split(j["from"])[0], 0)):
+        a, b = _split(j["from"]), _split(j["to"])
+        line = f"  - {names[a[0]]}[{column_names.get(a, words(a[1]))}] -> {names[b[0]]}[{column_names.get(b, words(b[1]))}]"
+        if a[0] == b[0]:
+            hint = "a hierarchy: resolve with a LOOKUPVALUE column" if _hierarchy(j, tables) else "a value coincidence"
+            out.append(f"  # {line.strip()}  # same table ({hint}); Power BI has no self-relationships")
+        elif root(a[0]) == root(b[0]):
+            out.append(f"{line} inactive  # second active path between these tables; one must stay inactive")
+        else:
+            connected[root(a[0])] = root(b[0])
+            out.append(line)
+    for table, column in dates:
+        out.append(f"  - {table}[{column}] -> Date[Date] inactive")
+    if dates:
+        out.append("  # activate the reporting date of each fact table (one active path); the others stay inactive for USERELATIONSHIP")
+    return "\n".join(out) + "\n"
+
+
+def spec_type(spec: str) -> str | None:
+    match = re.search(r"\btype: (\w+)", spec)
+    return match.group(1) if match else None
+
+
+def _column(table: dict, column: dict, is_key: bool) -> list[tuple[str, str, str | None]]:
+    raw, display = column["name"], words(column["name"])
+    kind, fmt = _kind(column)
+    hours = next((t["hours"] for t in table.get("times") or [] if t["column"] == raw), None)
+    spec: dict = {}
+    if display != raw:
+        spec["from"] = raw
+    note = None
+    if kind in ("datetime", "date"):
+        date_only = kind == "date" or (hours is not None and set(hours) <= {"0"})
+        if date_only:
+            spec |= {"type": "date"} | ({"format": fmt} if fmt else {})
+            return [(display, _flow({"from": raw} | spec if display == raw else spec), None)]
+        base = re.sub(r"\s*Date(Time)?$", "", display) or display
+        stamp = {**({"from": raw}), "type": "datetime", **({"format": fmt} if fmt else {})}
+        return [
+            (f"{base} DateTime", _flow(stamp), None),
+            (f"{base} Date", _flow({"m": f"DateTime.Date([{base} DateTime])", "type": "date"}), None),
+        ]
+    if kind and kind != "string":
+        spec["type"] = kind
+    if fmt and kind in ("double", "boolean"):
+        spec["format"] = fmt
+    if is_key or (column.get("distinct") == table.get("rows") and raw.upper().endswith("ID")):
+        spec["hidden"] = True
+    values = column.get("values")
+    if values and kind in (None, "string") and len(values) <= 15 and (column.get("maxlen") or 0) <= 8:
+        note = "codes: " + ", ".join(f"{v['value']} ({v['count']})" for v in values) + "; map with labels: {CODE: Label}"
+    return [(display, _flow(spec) if spec else "string", note)]
+
+
+def _kind(column: dict) -> tuple[str | None, str | None]:
+    native = column.get("type")
+    hint = str(column.get("parses_as") or "")
+    if hint:
+        head, _, _ = hint.partition(" (")
+        kind, _, fmt = head.partition(" ")
+        if kind in _HINT:
+            return _HINT[kind], fmt or None
+    if native == "Double" and _integral(column) and str(column["name"]).upper().endswith("ID"):
+        return "int64", None
+    return _NATIVE.get(native), None
+
+
+def _integral(column: dict) -> bool:
+    lo, hi = column.get("min"), column.get("max")
+    return isinstance(lo, int | float) and isinstance(hi, int | float) and float(lo).is_integer() and float(hi).is_integer()
+
+
+def _hierarchy(join: dict, tables: list[dict]) -> bool:
+    a = _split(join["from"])
+    table = next((t for t in tables if t["name"] == a[0]), None)
+    column = next((c for c in table["columns"] if c["name"] == a[1]), None) if table else None
+    rows = table.get("rows") or 0 if table else 0
+    return bool(column and rows and (column.get("null") or 0) / rows >= 0.5)
+
+
+def _calendar(tables: list[dict]) -> str:
+    years = []
+    largest = max((t.get("rows") or 0 for t in tables), default=0)
+    for table in [t for t in tables if (t.get("rows") or 0) * 10 >= largest]:
+        for column in table["columns"]:
+            kind, _ = _kind(column)
+            if kind in ("date", "datetime"):
+                for bound in (column.get("min"), column.get("max")):
+                    year = _year(bound)
+                    if year:
+                        years.append(year)
+    start = min(years) if years else date.today().year - 2
+    end = max(years) + 1 if years else date.today().year + 1
+    days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
+    return _CALENDAR.format(start=start, days=days)
+
+
+def _year(value) -> int | None:
+    match = re.match(r"^\s*(\d{4})-\d{2}-\d{2}", str(value or ""))
+    return int(match.group(1)) if match and 1900 < int(match.group(1)) < 2100 else None
+
+
+def _source(table: dict) -> str:
+    meta = table.get("source") or {}
+    if set(meta) <= {"Name"}:
+        return _scalar(table["name"])
+    return _flow(meta)
+
+
+def _split(ref: str) -> tuple[str, str]:
+    match = re.match(r"^(.*?)\[(.*)\]$", ref)
+    return (match.group(1), match.group(2)) if match else (ref, ref)
+
+
+def _flow(mapping: dict) -> str:
+    return yaml.safe_dump(mapping, default_flow_style=True, sort_keys=False, width=10_000).strip()
+
+
+def _scalar(value: str) -> str:
+    return yaml.safe_dump(value, default_flow_style=True, width=10_000).strip().removesuffix("\n...")
+
+
+def _key(name: str) -> str:
+    return _scalar(name)

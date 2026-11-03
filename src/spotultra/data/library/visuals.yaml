@@ -1,0 +1,14 @@
+# style: chart | grid | plain. labels: false turns data labels off by default. axis: true means data labels replace the value axis.
+bar: {visual: clusteredBarChart, style: chart, axis: true, roles: {category: Category, values: Y, series: Series}}
+column: {visual: clusteredColumnChart, style: chart, axis: true, roles: {category: Category, values: Y, series: Series}}
+stacked_bar: {visual: barChart, style: chart, axis: true, roles: {category: Category, values: Y, series: Series}}
+stacked_column: {visual: columnChart, style: chart, axis: true, roles: {category: Category, values: Y, series: Series}}
+line: {visual: lineChart, style: chart, labels: false, roles: {category: Category, values: Y, series: Series}}
+area: {visual: areaChart, style: chart, labels: false, roles: {category: Category, values: Y, series: Series}}
+combo: {visual: lineClusteredColumnComboChart, style: chart, labels: false, roles: {category: Category, values: Y, line_values: Y2, series: Series}}
+donut: {visual: donutChart, style: chart, roles: {category: Category, values: Y}}
+pie: {visual: pieChart, style: chart, roles: {category: Category, values: Y}}
+funnel: {visual: funnel, style: chart, roles: {category: Category, values: Y}}
+table: {visual: tableEx, style: grid, roles: {values: Values}}
+matrix: {visual: pivotTable, style: grid, roles: {rows: Rows, columns: Columns, values: Values}, options: [heatmap]}
+scatter: {visual: scatterChart, style: plain, roles: {category: Category, x: X, y: Y, size: Size}}

@@ -1,0 +1,7 @@
+description: Any Power Query source. Copy into spotultra.yaml as source.parameters / source_m / list_m / table_m and edit.
+verified: false
+parameters:
+  SourceUrl: {about: "connector argument; must equal an existing connection's path"}
+source_m: Json.Document(Web.Contents(SourceUrl))
+list_m: '#table(type table [Name = text], {{"MyTable"}})'
+table_m: 'Table.FromRecords(Record.Field(Source, "{{Name}}"))'

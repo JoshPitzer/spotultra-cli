@@ -1,0 +1,310 @@
+import pytest
+
+from spotultra.core import dax
+from spotultra.core.discovery import joins, profile, render, typehints
+
+
+def _table(name, rows, *columns):
+    return {"name": name, "table": f"raw {name}", "rows": rows, "columns": [{"name": c, "distinct": d, "blank": b} for c, d, b in columns]}
+
+
+def test_join_candidates_need_name_affinity():
+    users = _table("AppUser", 10, ("AppUserID", 10, 0))
+    orders = _table("Order", 100, ("OrderID", 100, 0), ("OwnerUserID", 8, 0), ("RegardingObjectID", 50, 0), ("ParentOrderID", 5, 90))
+    pairs = {(c["name"], kt["name"]) for _, c, kt, _, _ in joins.candidates([users, orders])}
+    assert ("OwnerUserID", "AppUser") in pairs
+    assert ("ParentOrderID", "Order") in pairs
+    assert ("OwnerUserID", "Order") not in pairs
+    assert not any(c == "RegardingObjectID" for c, _ in pairs)
+
+
+def test_confirmed_keeps_best_contained_match():
+    accounts = _table("Account", 3, ("AccountID", 3, 0), ("AccountName", 3, 0))
+    orders = _table("Order", 9, ("OrderID", 9, 0), ("AccountKey", 3, 0))
+    pairs = joins.candidates([accounts, orders])
+    results = [{"i": i, "orphans": 0 if kc["name"] == "AccountID" else 3} for i, (_, _, _, kc, _) in enumerate(pairs)]
+    assert {"from": "Order[AccountKey]", "to": "Account[AccountID]"} in joins.confirmed(pairs, results)
+    assert all(j["to"] != "Account[AccountName]" for j in joins.confirmed(pairs, results))
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["2024-01-23", "2026-11-29", "2025-02-28"], "date yyyy-MM-dd (100%)"),
+        (["2024-01-01 08:58:44", "2025-12-31 17:03:23"], "datetime yyyy-MM-dd HH:mm:ss (100%)"),
+        (["2024-01-01T08:58:44Z", "2025-12-31T17:03:23+01:00"], "datetimezone yyyy-MM-dd'T'HH:mm:sszzz (100%)"),
+        (["31/01/2024", "05/02/2024", "12/12/2024"], "date dd/MM/yyyy (100%)"),
+        (["01/31/2024", "02/05/2024"], "date MM/dd/yyyy (100%)"),
+        (["01/02/2024", "03/04/2024", "12/11/2023"], "date dd/MM/yyyy or MM/dd/yyyy: ambiguous (100%)"),
+        (["12", "-4", "300"], "integer (100%)"),
+        (["20240131", "20231201"], "integer (100%); or date yyyyMMdd"),
+        (["1,234.50", "0.5", "12"], "decimal (67%)"),
+        (["12,5", "3,25"], "decimal comma decimal (100%)"),
+        (["Y", "N", "y"], "boolean (100%)"),
+        (["true", "False"], "boolean (100%)"),
+        (["2024-01-01", "2024-02-01", "2024-03-01", "n/a", "unknown"], "date yyyy-MM-dd (60%)"),
+        (["Acme", "Zenith", "2024-01-01"], ""),
+        (["00501", "02134", "10001"], "text code with leading zeros, keep as text (100%)"),
+        (["007", "042", "123"], "text code with leading zeros, keep as text (100%)"),
+        ([None, "", "  "], ""),
+    ],
+)
+def test_parses_as(values, expected):
+    assert typehints.infer(values) == expected
+
+
+def test_summary_hints_text_and_any_columns_only_and_splits_null_and_empty():
+    listed = [{"Name": "T", "Kind": "Sheet"}]
+    schema = [
+        {"Table": "T", "Name": "When", "Position": 0, "TypeName": "Text.Type"},
+        {"Table": "T", "Name": "Id", "Position": 1, "TypeName": "Int64.Type"},
+        {"Table": "T", "Name": "Mixed", "Position": 2, "TypeName": "Any.Type"},
+    ]
+    stats = [
+        {"Table": "T", "Column": "When", "nonblank": 8, "distinct": 8, "min": "2024-01-01", "max": "2024-12-31"},
+        {"Table": "T", "Column": "Id", "nonblank": 10, "distinct": 10, "min": "1", "max": "9", "nmin": 1, "nmax": 10},
+        {"Table": "T", "Column": "Mixed", "nonblank": 10, "distinct": 10, "min": "1/1/2024 12:00:00 AM", "max": "x"},
+    ]
+    presence = [
+        {"Table": "T", "Column": "When", "Kind": "text", "present": 9, "empty": 1},
+        {"Table": "T", "Column": "Id", "Kind": "number", "present": 10, "empty": 0},
+        {"Table": "T", "Column": "Mixed", "Kind": "date", "present": 8, "empty": 0},
+        {"Table": "T", "Column": "Mixed", "Kind": "text", "present": 2, "empty": 0},
+    ]
+    samples = [{"Table": "T", "Column": "When", "sample": dax.SEPARATOR.join(["2024-03-01", "2024-05-09"])}]
+    [t] = profile.summarize(listed, schema, [{"Table": "T", "Rows": 10}], stats, {}, presence, samples)
+    when, ident, mixed = t["columns"]
+    assert (when["null"], when["empty"], when["parses_as"]) == (1, 1, "date yyyy-MM-dd (100%)")
+    assert ident["parses_as"] == "" and ident["null"] == 0
+    assert mixed["kinds"] == "date 80%, text 20%"
+    assert t["source"] == {"Name": "T", "Kind": "Sheet"}
+    text = render.markdown("P", {"tables": [t], "joins": []})
+    assert "type = native source type" in text
+    assert "| When | Text | 1 | 1 | 8 | 2024-01-01 | 2024-12-31 | None-None | date yyyy-MM-dd (100%) |" in text
+    assert "date 80%, text 20%" in text
+
+
+def test_queries_read_the_kind_column():
+    assert "[Kind]" in profile.presence_query() and "LEN('_Values'[Value]) = 0" in profile.presence_query()
+    assert '[Kind] = "text"' in profile.sample_query() and "SAMPLE(" in profile.sample_query()
+
+
+def _encode(values):
+    return dax.SEPARATOR.join(dax.LONG if len(v) > 64 else v.replace("\\", "\\\\").replace("\t", "\\t") for v in values)
+
+
+def test_samples_with_separator_or_pipe_inside_values_give_no_false_hint():
+    listed = [{"Name": "T"}]
+    schema = [{"Table": "T", "Name": c, "Position": i, "TypeName": "Text.Type"} for i, c in enumerate(["Pairs", "Ranges", "Long"])]
+    stats = [{"Table": "T", "Column": c, "nonblank": 3, "distinct": 3} for c in ("Pairs", "Ranges", "Long")]
+    samples = [
+        {"Table": "T", "Column": "Pairs", "sample": _encode(["10\t20", "30\t40", "50\t60"])},
+        {"Table": "T", "Column": "Ranges", "sample": _encode(["2024-01-01|2024-01-31", "2024-02-01|2024-02-29"])},
+        {"Table": "T", "Column": "Long", "sample": _encode(["1", "2", "x" * 65, "y" * 65])},
+    ]
+    [t] = profile.summarize(listed, schema, [{"Table": "T", "Rows": 3}], stats, {}, None, samples)
+    pairs, ranges, long = t["columns"]
+    assert pairs["parses_as"] == "" and ranges["parses_as"] == ""
+    assert long["parses_as"] == "integer (50%)"
+
+
+def test_values_listing_decodes_to_exact_value_count_pairs():
+    listed = [{"Name": "T"}]
+    schema = [{"Table": "T", "Name": "Code", "Position": 0, "TypeName": "Text.Type"}]
+    text = dax.SEPARATOR.join([_encode(["Hot Lead, Inbound"]), "2", _encode(["A (1)"]), "3", _encode(["tab\there"]), "1"])
+    stats = [{"Table": "T", "Column": "Code", "nonblank": 6, "distinct": 3, "min": _encode(["A\\b"]), "max": dax.LONG, "values": text}]
+    [t] = profile.summarize(listed, schema, [{"Table": "T", "Rows": 6}], stats, {})
+    [code] = t["columns"]
+    assert code["values"] == [{"value": "Hot Lead, Inbound", "count": 2}, {"value": "A (1)", "count": 3}, {"value": "tab\there", "count": 1}]
+    assert (code["min"], code["max"]) == ("A\\b", None)
+
+
+@pytest.mark.parametrize("value", ["A|B", " lead", "trail ", "x\ny", "a\r\nb", "tab\there", 'say "hi"', "back\\slash", "a b", "plain"])
+def test_render_keeps_one_row_per_column_and_quoting_is_reversible(value):
+    import json
+
+    column = {"name": value, "type": "Text", "null": 0, "empty": 0, "distinct": 1, "min": value, "max": value, "values": [{"value": value, "count": 1}]}
+    text = render.markdown("P", {"tables": [{"name": value, "rows": 1, "columns": [column]}]})
+    rows = [line for line in text.split("\n") if line.startswith("| ") and "Text" in line]
+    assert len(rows) == 1 and rows[0].count("|") == 11, rows
+    shown = render.cell(value)
+    assert shown == value if value == "plain" else json.loads(shown) == value
+    assert "|" not in shown and "\n" not in shown
+
+
+def test_listed_values_with_commas_are_quoted():
+    assert render._values([{"value": "Hot Lead, Inbound", "count": 2}, {"value": "A (1)", "count": 3}, {"value": "B", "count": 1}]) == (
+        '"Hot Lead, Inbound" (2), "A (1)" (3), B (1)'
+    )
+
+
+def test_long_listings_and_min_max_are_cut_with_markers():
+    listed = [{"value": f"CODE{i:02}", "count": i} for i in range(15)]
+    text = render._values(listed)
+    assert len(text) <= 135 and text.endswith(" more") and "… +" in text
+    assert render._cut(render.cell("x" * 40)) == "x" * 31 + "…"
+    assert "… = cut, exact in profile.json" in render.markdown("P", {"tables": []})
+
+
+def test_time_of_day_and_equal_columns_render_per_table():
+    schema = [
+        {"Table": "T", "Name": "At", "Position": 0, "TypeName": "DateTime.Type"},
+        {"Table": "T", "Name": "On", "Position": 1, "TypeName": "DateTime.Type"},
+        {"Table": "T", "Name": "Day", "Position": 2, "TypeName": "DateTime.Type"},
+    ]
+    times = [
+        {"Table": "T", "Column": "At", "Hour": 8, "Rows": 6},
+        {"Table": "T", "Column": "At", "Hour": 17, "Rows": 4},
+        {"Table": "T", "Column": "Day", "Hour": 0, "Rows": 10},
+    ]
+    pairs = [{"Table": "T", "Column": "At", "Other": "On", "Equal": 10, "Rows": 10}, {"Table": "T", "Column": "At", "Other": "Day", "Equal": 0, "Rows": 10}]
+    [t] = profile.summarize([{"Name": "T"}], schema, [{"Table": "T", "Rows": 10}], [], {}, None, None, times, pairs)
+    assert t["times"] == [{"column": "At", "hours": {"8": 6, "17": 4}}, {"column": "Day", "hours": {"0": 10}}]
+    assert t["equal"][0] == {"column": "At", "other": "On", "equal": 10, "rows": 10}
+    text = render.markdown("P", {"tables": [t], "joins": []})
+    assert "Time of day: At hours 08-17, 2 distinct (10 rows); Day 00:00 on every row (date only, 10 rows)" in text
+    assert "Equal columns: At = On on 10 of 10 rows" in text and "At = Day" not in text
+
+
+def test_discovery_model_profiles_datetime_hours_and_pairs():
+    from spotultra.core.discovery import models
+
+    model = models.model("P Discovery", {"expressions": {}, "list_m": "L", "table_m": "T"}, None)
+    times, pairs = model.table("_Times").m, model.table("_Pairs").m
+    assert "Time.Hour(DateTime.Time(d))" in times and "IsDateTime(T, _)" in times and "ToDateTime(Record.Field(_, c))" in times
+    assert "try ToDateTime(Record.Field(_, a)) = ToDateTime(Record.Field(_, b)) otherwise false" in pairs
+    assert "DateTime.FromText(v)" in model.expressions["IsDateTime"] and "Text.Length(v) >= 10" in model.expressions["IsDateTime"]
+
+
+def test_recency_sets_file_write_date_against_latest_data_date():
+    schema = [
+        {"Table": "Activity", "Name": "ActualDate", "Position": 0, "TypeName": "DateTime.Type"},
+        {"Table": "Ref", "Name": "Code", "Position": 0, "TypeName": "Text.Type"},
+    ]
+    listed = [{"Name": "Activity"}, {"Name": "Ref"}]
+    freshness = {"Activity": "2026-07-10T15:28:06", "Ref": "2026-07-10T15:28:09"}
+    times = [{"Table": "Activity", "Column": "ActualDate", "Hour": 9, "Rows": 5}]
+    latest = [{"Table": "Activity", "Column": "ActualDate", "latest": "2026-01-15T00:00:00"}]
+    profiles = profile.summarize(listed, schema, [{"Table": "Activity", "Rows": 5}, {"Table": "Ref", "Rows": 2}], [], freshness, None, None, times, [], latest)
+    assert profiles[0]["latest_date"] == "2026-01-15" and profiles[0]["latest_column"] == "ActualDate" and "latest_date" not in profiles[1]
+    recency = profile.recency(profiles, 30)
+    assert recency == {
+        "threshold_days": 30,
+        "decision_needed": True,
+        "tables": [{"table": "Activity", "written": "2026-07-10", "latest": "2026-01-15", "column": "ActualDate", "gap_days": 176}],
+    }
+    text = render.markdown("P", {"tables": profiles, "joins": [], "recency": recency})
+    assert "| Activity | 2026-07-10 | 2026-01-15 | ActualDate | 176 |" in text and "as-of date is a requirement decision" in text
+    assert profile.recency(profiles, 200)["decision_needed"] is False
+    assert "requirement decision" not in render.markdown("P", {"tables": profiles, "recency": profile.recency(profiles, 200)})
+    assert profile.recency([{"name": "T"}], 30) is None
+
+
+def test_recency_query_limits_itself_to_datetime_columns():
+    query = profile.recency_query()
+    assert "TREATAS(SUMMARIZE('_Times'" in query and "DATEVALUE('_Values'[Value])" in query
+
+
+def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path):
+    from pathlib import Path
+
+    from spotultra.core import library
+    from spotultra.core.discovery import draft
+    from spotultra.core.model import spec as model_spec
+    from spotultra.core.project import Project
+    from spotultra.workflows.publish import model_source
+
+    profile = {
+        "tables": [
+            {
+                "name": "SalesOrder",
+                "rows": 1000,
+                "source": {"Name": "SalesOrder"},
+                "times": [{"column": "OrderDate", "hours": {"0": 1000}}, {"column": "CreatedAt", "hours": {"8": 600, "15": 400}}],
+                "columns": [
+                    {"name": "OrderID", "type": "Int64", "distinct": 1000, "null": 0, "min": 1, "max": 1000},
+                    {"name": "CustomerKey", "type": "Double", "distinct": 40, "null": 0, "min": 1, "max": 40},
+                    {
+                        "name": "StatusCode",
+                        "type": "Text",
+                        "distinct": 2,
+                        "null": 0,
+                        "maxlen": 3,
+                        "values": [{"value": "OPN", "count": 700}, {"value": "CLS", "count": 300}],
+                    },
+                    {"name": "Amount", "type": "Double", "distinct": 900, "null": 0, "min": 1.5, "max": 999.9},
+                    {
+                        "name": "OrderDate",
+                        "type": "Text",
+                        "distinct": 300,
+                        "null": 0,
+                        "min": "2024-01-03 00:00:00",
+                        "max": "2025-06-30 00:00:00",
+                        "parses_as": "datetime yyyy-MM-dd HH:mm:ss (100%)",
+                    },
+                    {
+                        "name": "CreatedAt",
+                        "type": "Text",
+                        "distinct": 1000,
+                        "null": 0,
+                        "min": "2024-01-03 08:00:00",
+                        "max": "2025-06-30 15:00:00",
+                        "parses_as": "datetime yyyy-MM-dd HH:mm:ss (100%)",
+                    },
+                    {"name": "Note", "type": "Text", "distinct": 900, "null": 100},
+                    {"name": "RegionKey", "type": "Int64", "distinct": 4, "null": 0, "min": 1, "max": 4},
+                ],
+            },
+            {
+                "name": "Customer",
+                "rows": 40,
+                "source": {"Name": "Customer"},
+                "times": [],
+                "columns": [
+                    {"name": "CustomerKey", "type": "Int64", "distinct": 40, "null": 0, "min": 1, "max": 40},
+                    {"name": "CustomerName", "type": "Text", "distinct": 40, "null": 0},
+                    {"name": "ParentKey", "type": "Int64", "distinct": 5, "null": 36, "min": 1, "max": 5},
+                    {"name": "RegionKey", "type": "Int64", "distinct": 4, "null": 2, "min": 1, "max": 4},
+                ],
+            },
+            {
+                "name": "Region",
+                "rows": 4,
+                "source": {"Name": "Region"},
+                "times": [],
+                "columns": [
+                    {"name": "RegionKey", "type": "Int64", "distinct": 4, "null": 0, "min": 1, "max": 4},
+                    {"name": "RegionName", "type": "Text", "distinct": 4, "null": 0},
+                ],
+            },
+        ],
+        "joins": [
+            {"from": "Customer[RegionKey]", "to": "Region[RegionKey]"},
+            {"from": "SalesOrder[CustomerKey]", "to": "Customer[CustomerKey]"},
+            {"from": "SalesOrder[RegionKey]", "to": "Region[RegionKey]"},
+            {"from": "Customer[ParentKey]", "to": "Customer[CustomerKey]"},
+            {"from": "Customer[RegionKey]", "to": "Customer[CustomerKey]"},
+        ],
+    }
+    source = library.sources()["adls-parquet"]
+    text = draft.model_yaml("Shop", profile, source)
+    assert "  Sales Order:\n    source: SalesOrder\n" in text
+    assert "Order ID: {from: OrderID, type: int64, hidden: true}" in text
+    assert "Customer Key: {from: CustomerKey, type: int64, hidden: true}" in text
+    assert "Status Code: {from: StatusCode}  # codes: OPN (700), CLS (300); map with labels: {CODE: Label}" in text
+    assert "Order Date: {from: OrderDate, type: date, format: 'yyyy-MM-dd HH:mm:ss'}" in text
+    assert "Created At DateTime: {from: CreatedAt, type: datetime, format: 'yyyy-MM-dd HH:mm:ss'}" in text
+    assert "Created At Date: {m: 'DateTime.Date([Created At DateTime])', type: date}" in text
+    assert "Note: string" in text and "Amount: {type: double}" in text
+    assert "#date(2024, 1, 1)" in text
+    assert "  - Sales Order[Customer Key] -> Customer[Customer Key]\n" in text and "  - Sales Order[Region Key] -> Region[Region Key]\n" in text
+    assert "  - Customer[Region Key] -> Region[Region Key] inactive  # second active path" in text
+    assert "  # - Customer[Parent Key] -> Customer[Customer Key]  # same table (a hierarchy: resolve with a LOOKUPVALUE column)" in text
+    assert "  # - Customer[Region Key] -> Customer[Customer Key]  # same table (a value coincidence)" in text
+    assert "  - Sales Order[Order Date] -> Date[Date] inactive\n" in text and "  - Sales Order[Created At Date] -> Date[Date] inactive\n" in text
+    assert "Source Freshness:" in text and "name: Source Refreshed UTC" in text
+    path = tmp_path / "model.yaml"
+    path.write_text(text)
+    project = Project(Path("/tmp"), "Shop", "ws", {"template": "adls-parquet", "params": {"SourceUrl": "https://x.dfs.core.windows.net/c/p"}})
+    model, _, messages, _ = model_spec.parse(path, model_source(project), rules=library.rules())
+    assert messages == [] and [t.name for t in model.tables][:3] == ["Sales Order", "Customer", "Region"] and len(model.relationships) == 5

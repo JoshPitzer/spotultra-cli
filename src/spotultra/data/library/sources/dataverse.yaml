@@ -1,0 +1,7 @@
+description: Dataverse / Dynamics 365 environment (TDS endpoint).
+verified: false
+parameters:
+  Environment: {about: "<org>.crm.dynamics.com of an existing connection"}
+source_m: CommonDataService.Database(Environment)
+list_m: Table.RenameColumns(Table.SelectColumns(Table.SelectRows(Source, each [Kind] = "Table"), {"Item"}), {{"Item", "Name"}})
+table_m: 'Source{[Schema = "dbo", Item = "{{Name}}"]}[Data]'

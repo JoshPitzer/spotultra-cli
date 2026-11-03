@@ -1,0 +1,16 @@
+description: SQL Server family - Azure SQL, Fabric warehouse / lakehouse SQL endpoint, Synapse. Lists tables and views.
+verified: false
+connection: {type: Sql, path: "{server};{database}"}
+parameters:
+  Server: {about: "server of an existing SQL connection"}
+  Database: {about: "database of that connection"}
+source_m: Sql.Database(Server, Database)
+list_columns: [Name, Schema, Item]
+list_m: |
+  let
+      Objects = Table.SelectColumns(Table.SelectRows(Source, each [Kind] = "Table" or [Kind] = "View"), {"Schema", "Item"}),
+      Quoted = (t as text) as text => "[" & Text.Replace(t, "]", "]]") & "]",
+      Named = Table.AddColumn(Objects, "Name", each if Text.Contains([Schema], ".") or Text.Contains([Item], ".") then Quoted([Schema]) & "." & Quoted([Item]) else [Schema] & "." & [Item], type text)
+  in
+      Table.SelectColumns(Named, {"Name", "Schema", "Item"})
+table_m: 'Source{[Schema = "{{Schema}}", Item = "{{Item}}"]}[Data]'

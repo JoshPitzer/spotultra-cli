@@ -1,0 +1,212 @@
+import argparse
+
+import pytest
+
+from spotultra import cli
+from spotultra.core import library, project
+from spotultra.errors import AuthError, ProjectError, ServiceError
+from spotultra.workflows import operate
+
+BASELINE_GUIDE_CHARS = 8198
+GROWTH_BUDGET_CHARS = 5494
+
+
+class Workspace:
+    def __init__(self, items=None, error=None):
+        self.items, self.error = items or {}, error
+
+    def workspace_id(self, workspace):
+        if self.error:
+            raise self.error
+        return "ws"
+
+    def find(self, workspace, item_type, name):
+        return self.items.get((item_type, name))
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    fake = Workspace(error=ServiceError("offline"))
+    monkeypatch.setattr(operate, "fabric", fake)
+    return fake
+
+
+@pytest.mark.parametrize("template", sorted(library.sources()))
+def test_init_writes_a_resolvable_project_for_every_template(tmp_path, template):
+    declared = library.sources()[template].get("parameters") or {}
+    params = [f"{k}=x" for k, v in declared.items() if not (isinstance(v, dict) and "default" in v)]
+    text = operate.init(str(tmp_path / "p"), template, params, "WS", None, "Sales")
+    loaded = project.load(tmp_path / "p")
+    assert (loaded.name, loaded.workspace, loaded.source["template"]) == ("Sales", "WS", template)
+    assert project.resolve_source(loaded)["expressions"]["Source"]
+    table_m = project.resolve_source(loaded)["table_m"].strip()
+    path = str(tmp_path / "p" / "spotultra.yaml")
+    assert text.startswith(f"wrote {path}\n") and table_m in text
+    assert len(text) <= len("wrote " + path) + len(table_m) + 200, len(text)
+    assert "# SpotUltra authoring guide" not in text and "## Command reference" not in text
+
+
+def test_init_validates_params_and_existing_file(tmp_path):
+    with pytest.raises(ProjectError, match="needs --param for Server, Database"):
+        operate.init(str(tmp_path), "sql", [], "WS")
+    with pytest.raises(ProjectError, match=r"has no parameters \['Port'\]"):
+        operate.init(str(tmp_path), "sql", ["Server=a", "Database=b", "Port=1"], "WS")
+    with pytest.raises(ProjectError, match="NAME=VALUE"):
+        operate.init(str(tmp_path), "sql", ["Server"], "WS")
+    operate.init(str(tmp_path), "adls-csv", ["SourceUrl=https://a.example/c"], "WS", "conn")
+    assert project.load(tmp_path).connection == "conn" and project.load(tmp_path).source["params"] == {"SourceUrl": "https://a.example/c"}
+    with pytest.raises(ProjectError, match="--force"):
+        operate.init(str(tmp_path), "adls-csv", ["SourceUrl=u"], "WS")
+    operate.init(str(tmp_path), "adls-csv", ["SourceUrl=u"], "WS", force=True)
+
+
+def test_cli_init_parses_repeated_params(tmp_path):
+    args = cli.parser().parse_args(["init", "-p", str(tmp_path), "--template", "sql", "--param", "Server=s", "--param", "Database=d", "--workspace", "W"])
+    assert args.param == ["Server=s", "Database=d"] and args.workspace == "W"
+
+
+def test_reference_lists_every_command_and_flag():
+    text = cli.reference()
+    sub = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction))
+    for name, command in sub.choices.items():
+        if name in cli.PIPELINE_COMMANDS | cli.TOOL_COMMANDS:
+            assert name in text and f"- `spotultra {name}" not in text
+            continue
+        line = next(line for line in text.splitlines() if line.startswith(f"- `spotultra {name}"))
+        for action in command._actions:
+            if action.option_strings and action.dest not in ("help", "project", "json"):
+                assert max(action.option_strings, key=len) in line, (name, action.dest)
+
+
+def test_guide_prints_the_body_and_serves_leaves_by_step(project_dir):
+    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: s, Database: d}}\n")
+    body = operate.guide(reference=cli.reference())
+    assert "## Workflow" in body and "## Rules that save iterations" in body and "## Command reference" in body
+    assert "## model.yaml" not in body and "## report.yaml" not in body and "## Visual types" not in body
+    model = operate.guide(str(project_dir), "model")
+    assert "## model.yaml" in model and "This project's source template: sql" in model and "table_m:" in model
+    assert "## checks.yaml" not in model and "## Workflow" not in model
+    report = operate.guide(section="report")
+    assert "## report.yaml" in report and "between|dropdown|list" in report
+    assert "## Visual types" in report and "- `matrix`: rows, columns, values; options: heatmap: true" in report
+    assert "## model.yaml" not in report
+    assert operate.guide(str(project_dir)) == operate.guide(str(project_dir), "model")
+    hardening = operate.guide(section="hardening")
+    assert "## Production hardening" in hardening and "## checks.yaml" in hardening and "## model.yaml" not in hardening
+    review = operate.guide(section="review")
+    assert "## Prototype review" in review and "spotultra workflow production" in review and "## checks.yaml" not in review
+    with pytest.raises(ProjectError, match="unknown guide section"):
+        operate.guide(section="pages")
+
+
+def test_production_project_gets_checks_with_the_model_section(project_dir):
+    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: s, Database: d}}\nworkflow: production\n")
+    model = operate.guide(str(project_dir), "model")
+    assert "## model.yaml" in model and "## checks.yaml" in model
+
+
+def test_guide_follows_the_project_step_to_its_workflow_close(project_dir):
+    from spotultra.workflows import state
+
+    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: s, Database: d}}\n")
+    loaded = project.load(project_dir)
+    assert operate.step(loaded) == "model"
+    state.record(loaded, "SemanticModel", "Shop", refreshed_at="2026-01-01T00:00:00Z")
+    assert operate.step(loaded) == "report" and operate.guide(str(project_dir)).startswith("## report.yaml")
+    state.record(loaded, "Report", "Shop Report", item_id="r1")
+    assert operate.step(loaded) == "review" and operate.guide(str(project_dir)).startswith("## Prototype review")
+    text = operate.workflow(str(project_dir), "production")
+    assert text.startswith("workflow: production") and "## Production hardening" in text and "## checks.yaml" in text
+    assert project.load(project_dir).workflow == "production" and (project_dir / "spotultra.yaml").read_text().count("workflow:") == 1
+    assert operate.step(project.load(project_dir)) == "hardening" and operate.guide(str(project_dir)).startswith("## Production hardening")
+    back = operate.workflow(str(project_dir), "prototype")
+    assert back.startswith("workflow: prototype") and "## Prototype review" in back and project.load(project_dir).workflow == "prototype"
+    assert operate.workflow(str(project_dir)).startswith("workflow: prototype")
+    with pytest.raises(ProjectError, match="one of prototype, production"):
+        project.set_workflow(project_dir, "staging")
+
+
+def test_init_records_the_workflow_only_when_not_the_default(tmp_path):
+    text = operate.init(str(tmp_path / "a"), "adls-csv", ["SourceUrl=u"], "WS")
+    assert "workflow: prototype" in text and "workflow" not in (tmp_path / "a" / "spotultra.yaml").read_text()
+    text = operate.init(str(tmp_path / "b"), "adls-csv", ["SourceUrl=u"], "WS", workflow="production")
+    assert "workflow: production" in text and project.load(tmp_path / "b").workflow == "production"
+    args = cli.parser().parse_args(["init", "-p", "x", "--template", "sql", "--workspace", "W", "--workflow", "production"])
+    assert args.workflow == "production" and cli.parser().parse_args(["workflow", "production"]).name == "production"
+    with pytest.raises(ProjectError, match="`workflow` is one of prototype, production"):
+        (tmp_path / "b" / "spotultra.yaml").write_text("name: b\nworkspace: W\nworkflow: hardening\n")
+        project.load(tmp_path / "b")
+
+
+def test_guide_growth_is_capped():
+    printed = operate.guide(reference=cli.reference()) + operate.guide(section="model") + operate.guide(section="report")
+    assert len(printed) <= BASELINE_GUIDE_CHARS + GROWTH_BUDGET_CHARS, len(printed)
+    assert len(operate.guide(reference=cli.reference())) <= 8000
+
+
+def test_guide_model_example_builds_offline(tmp_path):
+    import re
+
+    from spotultra import config
+    from spotultra.workflows import check
+
+    block = re.search(r"## model.yaml\n\n```yaml\n(.*?)```", (config.data_root() / "GUIDE.md").read_text(), re.S).group(1)
+    (tmp_path / "model.yaml").write_text(block.replace("measures:", "  Date:\n    m: 'x'\n    columns: {Date: date}\nmeasures:", 1))
+    (tmp_path / "spotultra.yaml").write_text("name: Sales Analytics\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: u}}\n")
+    assert check.run(project.load(tmp_path))["warnings"] == []
+    from spotultra.workflows import publish
+
+    model, _ = publish.load_model(project.load(tmp_path))
+    assert "Clean" in model.expressions and "Clean(Source" in next(t.m for t in model.tables if t.name == "Sales")
+
+
+def test_init_lists_foreign_same_named_items_in_one_line(tmp_path, offline):
+    offline.error = None
+    offline.items = {("SemanticModel", "Sales"): "m1", ("Report", "Sales"): "r1", ("SemanticModel", "Sales Discovery"): "d1"}
+    text = operate.init(str(tmp_path), "adls-csv", ["SourceUrl=u"], "WS", None, "Sales")
+    [line] = [line for line in text.splitlines() if "refuse to overwrite" in line]
+    assert "SemanticModel 'Sales' (id m1)" in line and "Report 'Sales' (id r1)" in line and "SemanticModel 'Sales Discovery' (id d1)" in line
+    assert "--replace" in line
+
+
+def test_init_says_when_no_same_named_items_exist(tmp_path, offline):
+    offline.error = None
+    text = operate.init(str(tmp_path), "adls-csv", ["SourceUrl=u"], "WS", None, "Sales")
+    assert "same-named workspace items: none; `--replace` is not needed" in text
+
+
+def test_init_lookup_failure_still_writes_the_file(tmp_path, offline):
+    offline.error = AuthError("not signed in: run `spotultra auth login`")
+    text = operate.init(str(tmp_path), "adls-csv", ["SourceUrl=u"], "WS", None, "Sales")
+    assert (tmp_path / "spotultra.yaml").exists()
+    assert "could not check the workspace for same-named items: not signed in" in text
+
+
+def test_every_yaml_block_in_the_guide_loads():
+    import re
+
+    import yaml
+
+    from spotultra import config
+
+    blocks = re.findall(r"```yaml\n(.*?)```", (config.data_root() / "GUIDE.md").read_text(), re.S)
+    assert len(blocks) >= 4
+    for block in blocks:
+        assert yaml.safe_load(block) is not None
+
+
+def test_guide_project_example_loads(tmp_path):
+    import re
+
+    from spotultra import config
+
+    block = re.search(r"## spotultra.yaml\n\n```yaml\n(.*?)```", (config.data_root() / "GUIDE.md").read_text(), re.S).group(1)
+    (tmp_path / "spotultra.yaml").write_text(block)
+    loaded = project.load(tmp_path)
+    assert loaded.source["sample_rows"] == 100000 and loaded.connection == "My ADLS connection"
+
+
+def test_sources_listing_names_each_template_parameter():
+    listed = {s["template"]: s for s in operate.sources()}
+    assert listed["adls-delta"]["params"] == "SourceUrl" and listed["sql"]["params"] == "Server, Database"
+    assert listed["adls-parquet"]["verified"] is True

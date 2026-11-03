@@ -1,0 +1,9 @@
+card_zero:
+  suffix: " (card)"
+  functions: [countrows, count, counta, countx, distinctcount, distinctcountnoblank]
+grid_cost:
+  style: grid
+  min_columns: 4
+  min_tables: 2
+recency:
+  gap_days: 30

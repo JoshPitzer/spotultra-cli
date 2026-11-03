@@ -1,0 +1,16 @@
+description: Excel workbook on SharePoint / OneDrive (each sheet or table becomes a source table).
+verified: false
+parameters:
+  Url: {about: "direct https link to the .xlsx file of an existing connection"}
+source_m: Excel.Workbook(Web.Contents(Url), true)
+list_columns: [Name, Item, Kind]
+list_m: |
+  let
+      Objects = Table.SelectRows(Source, each [Kind] = "Sheet" or [Kind] = "Table"),
+      Sheets = Table.SelectRows(Objects, each [Kind] = "Sheet")[Name],
+      Named = Table.AddColumn(Objects, "Label", each if [Kind] = "Table" and List.Contains(Sheets, [Name], Comparer.OrdinalIgnoreCase) then [Name] & " [Table]" else [Name], type text),
+      Items = Table.RenameColumns(Table.SelectColumns(Named, {"Label", "Name", "Kind"}), {"Name", "Item"}),
+      Listed = Table.RenameColumns(Items, {"Label", "Name"})
+  in
+      Listed
+table_m: 'Source{[Name = "{{Item}}", Kind = "{{Kind}}"]}[Data]'

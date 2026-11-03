@@ -1,0 +1,23 @@
+description: Delta Lake tables in ADLS Gen2, one folder per table (folders holding a _delta_log).
+verified: true
+connection: {type: AzureDataLakeStorage, path: "https://{server}{path}"}
+parameters:
+  SourceUrl: {about: "path of an existing ADLS connection, e.g. https://<account>.dfs.core.windows.net/<container>/<path>"}
+source_m: AzureStorage.DataLake(SourceUrl, [HierarchicalNavigation = true])
+list_m: |
+  let
+      Folders = Table.SelectRows(Source, each (try List.Contains(Table.Column([Content], "Name"), "_delta_log") otherwise false)),
+      Result = Table.SelectColumns(Folders, {"Name"})
+  in
+      Result
+table_m: 'DeltaLake.Table(Source{[Name = "{{Name}}"]}[Content])'
+freshness_m: |
+  let
+      Folders = Table.SelectRows(Source, each (try List.Contains(Table.Column([Content], "Name"), "_delta_log") otherwise false)),
+      Logs = Table.AddColumn(Folders, "Log", each Table.SelectRows([Content]{[Name = "_delta_log"]}[Content], (f) => Text.EndsWith(f[Name], ".json"))),
+      Stamps = Table.AddColumn(Logs, "ms", each List.Max(List.Combine(List.Transform([Log][Content], (b) => List.Transform(
+          List.Select(Lines.FromBinary(b, null, null, 65001), (l) => Text.Contains(l, "commitInfo")),
+          (l) => Number.From(Json.Document(l)[commitInfo][timestamp])))))),
+      Result = Table.AddColumn(Stamps, "LastModifiedUtc", each #datetime(1970, 1, 1, 0, 0, 0) + #duration(0, 0, 0, [ms] / 1000), type datetime)
+  in
+      Table.SelectColumns(Result, {"Name", "LastModifiedUtc"})
