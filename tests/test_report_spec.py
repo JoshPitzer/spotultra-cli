@@ -12,7 +12,7 @@ from spotultra.errors import SpecError
 def _build(project_dir, report_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml")
     spec = writer.load(report_dir / "report.yaml")
-    shipped = {"theme": settings.report_template(project_dir)["theme"], "visuals": settings.report_template(project_dir)["visuals"]}
+    shipped = settings.report_template(project_dir)
     return writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
 
 
@@ -64,7 +64,7 @@ def test_rejects_bad_fields(project_dir, report_dir, tmp_path, old, new, message
 def _build_with_rules(project_dir, report_dir, tmp_path, rules):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=rules)
     spec = writer.load(report_dir / "report.yaml")
-    shipped = {"theme": settings.report_template(project_dir)["theme"], "visuals": settings.report_template(project_dir)["visuals"], "rules": rules}
+    shipped = {**settings.report_template(project_dir), "rules": rules}
     return writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
 
 
@@ -110,6 +110,29 @@ def _visuals(result, page="p01_overview"):
 
 def _prop(visual, obj, key):
     return visual["visual"]["objects"][obj][0]["properties"][key]["expr"]["Literal"]["Value"]
+
+
+def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_dir, report_dir, tmp_path):
+    from spotultra.core.report import theme as theme_mod
+
+    template = settings.report_template(project_dir)
+    values = template["theme"]
+    result = _build(project_dir, report_dir, tmp_path)
+    published = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
+    assert published["name"] == "SpotUltra.json" and published["dataColors"] == values["data_colors"]
+    assert published["tableAccent"] == values["data_colors"][0] and published["background"] == values["colors"]["panel"]
+    common = published["visualStyles"]["*"]["*"]
+    assert common["title"][0]["fontColor"] == {"solid": {"color": values["colors"]["ink"]}} and common["border"][0]["radius"] == values["layout"]["radius"]
+    assert common["title"][0]["fontSize"] == values["fonts"]["visual_title"] and isinstance(common["title"][0]["fontSize"], int)
+    assert "{{" not in json.dumps(published)
+    assert theme_mod.problems(template["power-bi-theme"], values) == []
+    structure = {"name": "{{name}}", "dataColors": "{{data_colors}}", "styles": [{"color": "{{colors.nope}}", "size": "{{fonts.grid}}"}]}
+    assert theme_mod.problems(structure, values) == ["styles[0].color: slot {{colors.nope}} names no theme value"]
+    with pytest.raises(SpecError, match=r"styles\[0\]\.color: slot \{\{colors\.nope\}\} names no theme value"):
+        theme_mod.fill(structure, values)
+    assert theme_mod.problems({"dataColors": []}, values) == ["`name` is missing", "`dataColors` must be a list of colours"]
+    assert theme_mod.problems(["not", "a", "mapping"], values) == ["the Power BI theme must be a mapping"]
+    assert theme_mod.fill({"accent": "{{data_colors.1}}", "plain": "{{not a slot"}, values) == {"accent": values["data_colors"][1], "plain": "{{not a slot"}
 
 
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
@@ -228,7 +251,7 @@ def test_project_theme_overrides_the_library_theme(project_dir, report_dir, tmp_
         spec,
         model,
         tmp_path / "out",
-        {"theme": data, "visuals": settings.report_template(project_dir)["visuals"]},
+        {**settings.report_template(project_dir), "theme": data},
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )

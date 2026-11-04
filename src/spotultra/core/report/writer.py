@@ -325,7 +325,7 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
     override = dict(spec.get("theme") or {})
     if spec.get("size"):
         override["layout"] = {**override.get("layout", {}), "width": int(spec["size"][0]), "height": int(spec["size"][1])}
-    theme = Theme.from_data(library["theme"], override)
+    theme = Theme.from_data(library["theme"], override, library["power-bi-theme"])
     factory = VisualFactory(theme, Fields(model), library["visuals"], library.get("rules"))
     banner = {"measure": spec["banner"]} if isinstance(spec.get("banner"), str) else spec.get("banner")
     root = Path(out_dir) / f"{spec.get('name', model.name)}.Report"

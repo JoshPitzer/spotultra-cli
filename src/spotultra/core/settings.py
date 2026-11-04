@@ -7,6 +7,10 @@ def report_template(project_dir: Path, requirement: str | None = None) -> dict:
     return catalog.report_template(catalog.root_of(project_dir, requirement))
 
 
+def report_template_file(project_dir: Path, requirement: str | None, kind: str) -> Path:
+    return catalog.report_template_dir(catalog.root_of(project_dir, requirement)) / f"{kind}.yaml"
+
+
 def rules(project_dir: Path, requirement: str | None = None) -> dict:
     return report_template(project_dir, requirement)["rules"]
 

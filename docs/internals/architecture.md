@@ -72,6 +72,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | a data source connector, including how its models bind to connections | `spotultra/data/library/sources/<name>.yaml` (`connection: {type, path}`) |
 | a report visual type | `visuals.yaml` of the default report template in the catalog's `_settings/report-templates/<template-id>/`, named in `report-templates.json` (shipped: `spotultra/data/settings/report-templates/spotultra-default/`) |
 | colors, fonts, layout | `theme.yaml` of the report template, or `theme:` in report.yaml |
+| which Power BI theme property gets which colour, font or size | `power-bi-theme.yaml` of the report template: the Power BI theme as Power BI reads it, with `{{colors.ink}}`-style slots filled from `theme.yaml` at build (`core/report/theme.fill`) |
 | which measures get a card zero-display companion, the grid cost thresholds `check` warns at, and the recency gap `discover` flags | `rules.yaml` of the report template |
 | app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |

@@ -33,8 +33,7 @@ Built and exercised end to end:
 Being built toward:
 
 - Report templates as catalog settings that a project chooses by name, so a user's house style for colours, fonts, layout and the visual vocabulary is data they own, with several templates side by side. The default template exists today; selection by name does not.
-- Creating and maintaining those templates, and the other settings, with the client agent rather than by hand.
-- The Power BI theme mapping, which today is code, as part of the template.
+- Creating and maintaining those templates, and the other settings, with the client agent through the CLI; nothing in the catalog is edited by a person.
 - A published package on PyPI, installed with `pip install spotultra`.
 
 Nothing here supports building outside a catalog: a project is refused unless it lies in one.

@@ -19,6 +19,7 @@ _settings/               every default the user may change; written from SpotUlt
       theme.yaml         colours, fonts, layout numbers and page budgets
       visuals.yaml       the visual vocabulary of report.yaml and its Power BI mapping
       rules.yaml         the card zero-display companion, the slow-grid warning, the discovery recency gap
+      power-bi-theme.yaml  the Power BI theme written into every report, with slots such as {{colors.ink}} filled from theme.yaml
 data-sources/
   mapping.json           data-source id -> the connection ids that reach it (one or many)
   connections/

@@ -41,12 +41,16 @@ def run(project: Project, shape: Model | None = None) -> dict:
             expected = naming.item("report", project.dir, project.name, project.requirement)
             if project.report_only and (spec.get("name") or expected) != expected:
                 errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get("name")), expected))
-            with tempfile.TemporaryDirectory() as out:
-                template = settings.report_template(project.dir, project.requirement)
-                shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
-                built = report_writer.write(spec, model, Path(out), shipped, config.get("cloud", "powerbi_xmla"), None, project.path(REPORT_FILE))
-            result["report"] = {"pages": built["pages"], "visuals": built["visuals"]}
-            warnings += built["warnings"]
+            template = settings.report_template(project.dir, project.requirement)
+            shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
+            template_file = settings.report_template_file(project.dir, project.requirement, "power-bi-theme")
+            problems = theme.problems(shipped["power-bi-theme"], shipped["theme"])
+            errors += [f"{template_file}: {p}" for p in problems]
+            if not problems:
+                with tempfile.TemporaryDirectory() as out:
+                    built = report_writer.write(spec, model, Path(out), shipped, config.get("cloud", "powerbi_xmla"), None, project.path(REPORT_FILE))
+                result["report"] = {"pages": built["pages"], "visuals": built["visuals"]}
+                warnings += built["warnings"]
         except SpecError as e:
             errors += str(e).splitlines()
     if project.path(CHECKS_FILE).exists():

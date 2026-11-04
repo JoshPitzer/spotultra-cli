@@ -669,6 +669,33 @@ def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(locatio
     assert operate._deployable(project_spec.load(folder)) == [("Report", "Sales Report")]
 
 
+def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(location, tmp_path, pointer, monkeypatch):
+    from spotultra.commands import check
+    from spotultra.core import project as project_spec
+    from spotultra.core.model.semantic import Model
+
+    monkeypatch.chdir(tmp_path)
+    _fake_fabric(monkeypatch)
+    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    folder = root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "44444444-4444-4444-4444-444444444444"
+    folder.mkdir()
+    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nmodel: Sales Semantic Model\n")
+    (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    rows:\n      - visuals:\n          - text: Hello\n            body: Hi\n")
+    shape = Model("Sales Semantic Model", [], {})
+    assert check.run(project_spec.load(folder), shape)["report"]["pages"] == 1
+    template_file = catalog.report_template_dir(root) / "power-bi-theme.yaml"
+    structure = yaml.safe_load(template_file.read_text())
+    structure["visualStyles"]["*"]["*"]["title"][0]["fontColor"]["solid"]["color"] = "{{colors.brand}}"
+    template_file.write_text(yaml.safe_dump(structure, sort_keys=False))
+    with pytest.raises(
+        Exception, match=r"power-bi-theme\.yaml: visualStyles\.\*\.\*\.title\[0\]\.fontColor\.solid\.color: slot \{\{colors\.brand\}\} names no theme value"
+    ):
+        check.run(project_spec.load(folder), shape)
+    template_file.unlink()
+    with pytest.raises(ProjectError, match=r"power-bi-theme\.yaml is missing: the default report template is incomplete"):
+        check.run(project_spec.load(folder), shape)
+
+
 def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp_path, pointer, monkeypatch):
     from spotultra.core import project as project_spec
     from spotultra.core import settings

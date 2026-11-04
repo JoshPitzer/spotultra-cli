@@ -16,9 +16,7 @@ def test_new_visual_type_is_data_only(project_dir, report_dir, tmp_path):
     report = yaml.safe_load((report_dir / "report.yaml").read_text())
     report["pages"][0]["rows"].append({"height": 160, "visuals": [{"ribbon": "Ranked", "category": "Customer[Segment]", "values": "Revenue"}]})
     model, _ = model_spec.load(project_dir / "model.yaml")
-    result = writer.write(
-        report, model, tmp_path / "out", {"theme": settings.report_template(project_dir)["theme"], "visuals": visuals}, "powerbi://example/ws"
-    )
+    result = writer.write(report, model, tmp_path / "out", {**settings.report_template(project_dir), "visuals": visuals}, "powerbi://example/ws")
     types = [json.loads(p.read_text())["visual"]["visualType"] for p in result["folder"].rglob("visual.json")]
     assert "ribbonChart" in types
 
@@ -88,7 +86,7 @@ def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
         report,
         model,
         tmp_path / "out",
-        {"theme": settings.report_template(project_dir)["theme"], "visuals": settings.report_template(project_dir)["visuals"], "rules": rules},
+        {**settings.report_template(project_dir), "rules": rules},
         "powerbi://example/ws",
     )
     assert [w[: len("table 'Two columns': 2 columns from 1 tables")] for w in result["warnings"]] == ["table 'Two columns': 2 columns from 1 tables"]
