@@ -16,7 +16,7 @@ Run `spotultra` (`pip install -e <path>`) or `<path>/.venv/bin/spotultra`.
 6. Verify prints counts and failures. Fix and `ship` again (`--from report|verify` resumes). Done: no column, measure or visual errors, every check passing.
 7. Prototype: STOP (`guide review`): give the user the URL, ids, what was built and your decisions; wait for their review.
 
-`guide -p .` reprints the current step; `guide model|report-project|report|review|hardening` prints one.
+`guide -p .` prints this workflow until `discover` has written model.yaml, then the current step; `guide model|report-project|report|review|hardening` prints one.
 
 Errors read `file:line:col: message`. Deploys overwrite this project's items only; others need `--replace`.
 

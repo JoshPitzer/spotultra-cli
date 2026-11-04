@@ -234,3 +234,14 @@ def test_catalog_model_project_step_moves_to_the_report_project(project_dir, mon
     assert cli.parser().parse_args(["guide", "report-project"]).section == "report-project"
     operate.workflow(str(project_dir), "production")
     assert operate.step(project.load(project_dir)) == "hardening"
+
+
+def test_guide_for_a_fresh_project_prints_the_workflow_until_discover_has_run(tmp_path):
+    operate.init(str(tmp_path), "adls-delta", ["SourceUrl=u"], "WS", None, "Sales")
+    text = operate.guide(str(tmp_path), reference=cli.reference())
+    assert text.startswith("# SpotUltra authoring guide") and "## Workflow" in text and "`spotultra discover` writes `profile.md`" in text
+    assert "## Command reference" in text and "## model.yaml" not in text
+    assert text == operate.guide(reference=cli.reference()) and operate.workflow(str(tmp_path)).startswith("workflow: prototype")
+    assert "## Workflow" in operate.workflow(str(tmp_path))
+    (tmp_path / "model.yaml").write_text("name: Sales\ntables: {}\n")
+    assert operate.guide(str(tmp_path), reference=cli.reference()).startswith("## model.yaml")

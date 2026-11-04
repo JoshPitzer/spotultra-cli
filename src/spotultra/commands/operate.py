@@ -8,7 +8,7 @@ from .. import config
 from ..core import catalog, datasource, dax, library, requirement
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
-from ..core.project import PROJECT_FILE, WORKFLOWS, Project
+from ..core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
 from ..errors import ProjectError, ServiceError, SpotUltraError
 from ..service import fabric, powerbi
 from . import connect, state, target
@@ -132,6 +132,8 @@ def guide(project_dir: str | None = None, section: str | None = None, reference:
         return _join(_body(), reference)
     if project.report_only:
         return _join(_body(), leaf("report", project), (config.data_root() / REPORT_GUIDE).read_text(), reference)
+    if not project.path(MODEL_FILE).exists():
+        return _join(_body(), reference)
     return leaf(step(project), project)
 
 
