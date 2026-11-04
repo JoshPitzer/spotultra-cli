@@ -4,6 +4,26 @@ from dataclasses import dataclass, field
 from ...errors import SpecError
 
 SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
+STYLE_KINDS = (
+    "text_runs",
+    "page",
+    "container",
+    "page_title",
+    "text",
+    "banner",
+    "slicer",
+    "headline",
+    "card",
+    "strip",
+    "trend",
+    "reference_labels",
+    "button",
+    "button_active",
+    "grid",
+    "heatmap",
+    "chart",
+    "reference_line",
+)
 
 
 @dataclass(frozen=True)
@@ -14,11 +34,18 @@ class Theme:
     fonts: dict[str, object]
     layout: dict[str, object]
     power_bi: dict = field(default_factory=dict)
+    styles: dict = field(default_factory=dict)
 
     @classmethod
-    def from_data(cls, base: dict, override: dict | None = None, power_bi: dict | None = None) -> "Theme":
+    def from_data(cls, base: dict, override: dict | None = None, power_bi: dict | None = None, styles: dict | None = None) -> "Theme":
         data = merged(base, override)
-        return cls(data["name"], data["data_colors"], data["colors"], data["fonts"], data["layout"], power_bi or {})
+        return cls(data["name"], data["data_colors"], data["colors"], data["fonts"], data["layout"], power_bi or {}, styles or {})
+
+    def style(self, kind: str) -> dict:
+        section = self.styles.get(kind)
+        if not isinstance(section, dict):
+            raise SpecError(f"styles.yaml has no `{kind}` section")
+        return fill(section, self.values())
 
     def color(self, key: str) -> str:
         return self.colors[key]
@@ -73,6 +100,15 @@ def problems(structure: object, values: dict) -> list[str]:
     if not isinstance(filled.get("dataColors"), list) or not filled["dataColors"]:
         found.append("`dataColors` must be a list of colours")
     return found
+
+
+def style_problems(structure: object, values: dict) -> list[str]:
+    if not isinstance(structure, dict):
+        return ["the styles must be a mapping of sections"]
+    found = [f"`{kind}` section is missing" for kind in STYLE_KINDS if not isinstance(structure.get(kind), dict)]
+    missing: list[str] = []
+    _fill(structure, values, "", missing)
+    return found + missing
 
 
 def _fill(node, values: dict, where: str, missing: list[str]):

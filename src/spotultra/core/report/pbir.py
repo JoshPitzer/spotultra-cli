@@ -1,8 +1,6 @@
 import re
 import uuid
 
-from .theme import Theme
-
 SCHEMA = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition"
 
 
@@ -73,67 +71,47 @@ def topn_filter(name: str, entity: str, prop: str, n: int, measure_entity: str, 
     }
 
 
-def container(theme: Theme, title: str | None = None, background: str | None = "panel", border: bool = True) -> dict:
-    title_props = {"show": literal(bool(title))} | ({"text": literal(title)} if title else {})
-    out = {"title": [{"properties": title_props}]}
-    if background != "panel":
-        props = {"show": literal(background is not None)}
-        if background:
-            props["color"] = solid(theme.color(background))
-        out["background"] = [{"properties": props}]
-    if not border:
-        out["border"] = [{"properties": {"show": literal(False)}}]
-    return out
+def styled(node, where: str = ""):
+    if isinstance(node, dict):
+        if set(node) == {"solid"}:
+            return solid(node["solid"])
+        return {k: (v if k == "selector" else styled(v, f"{where}.{k}")) for k, v in node.items()}
+    if isinstance(node, list):
+        return [styled(v, where) for v in node]
+    return literal(node)
 
 
-def padding(vertical: int, horizontal: int) -> dict:
-    return {"top": literal(vertical), "bottom": literal(vertical), "left": literal(horizontal), "right": literal(horizontal)}
+def properties(objects: dict, key: str, index: int = 0) -> dict:
+    entries = objects.setdefault(key, [])
+    while len(entries) <= index:
+        entries.append({"properties": {}})
+    return entries[index].setdefault("properties", {})
 
 
-def text_run(text: str, size: str, color: str, bold: bool = False, family: str | None = None) -> dict:
-    style = {"fontSize": size, "color": color} | ({"fontFamily": family} if family else {}) | ({"fontWeight": "bold"} if bold else {})
-    return {"value": text, "textStyle": style}
-
-
-def paragraphs(theme: Theme, text: str) -> list[dict]:
-    regular, semibold = theme.font("family"), theme.font("family_semibold")
+def paragraphs(runs: dict, text: str) -> list[dict]:
     out = []
     for line in str(text).strip().split("\n"):
         if line.startswith("# "):
-            out.append({"textRuns": [text_run(line[2:], theme.font("heading"), theme.color("ink"), True, semibold)]})
+            out.append({"textRuns": [{"value": line[2:], "textStyle": dict(runs["heading"])}]})
             continue
         match = re.match(r"^\*\*(.+?)\*\*\s*(.*)$", line)
         if match:
-            runs = [
-                text_run(match.group(1) + " ", theme.font("text"), theme.color("ink"), True, semibold),
-                text_run(match.group(2), theme.font("text"), theme.color("body"), family=regular),
-            ]
+            parts = [{"value": match.group(1) + " ", "textStyle": dict(runs["lead"])}, {"value": match.group(2), "textStyle": dict(runs["body"])}]
         else:
-            runs = [text_run(line, theme.font("text"), theme.color("body"), family=regular)]
-        out.append({"textRuns": runs})
+            parts = [{"value": line, "textStyle": dict(runs["body"])}]
+        out.append({"textRuns": parts})
     return out
 
 
-def gradient(theme: Theme, measure_field: dict, query_ref: str) -> list[dict]:
-    def stop(key: str) -> dict:
-        return {"color": {"Literal": {"Value": f"'{theme.color(key)}'"}}}
-
+def gradient(low: str, high: str, measure_field: dict) -> dict:
     rule = {
-        "linearGradient2": {"min": stop("heatmap_low"), "max": stop("heatmap_high"), "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'asZero'"}}}}
-    }
-    fill = {"solid": {"color": {"expr": {"FillRule": {"Input": measure_field, "FillRule": rule}}}}}
-    return [
-        {
-            "properties": {"fontSize": literal(theme.font("data_label")), "backColor": fill},
-            "selector": {"data": [{"dataViewWildcard": {"matchingOption": 1}}], "metadata": query_ref},
+        "linearGradient2": {
+            "min": {"color": {"Literal": {"Value": f"'{low}'"}}},
+            "max": {"color": {"Literal": {"Value": f"'{high}'"}}},
+            "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'asZero'"}}},
         }
-    ]
-
-
-def tint(hex_color: str, amount: float) -> str:
-    r, g, b = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
-    r, g, b = (round(c + (255 - c) * amount) for c in (r, g, b))
-    return f"#{r:02X}{g:02X}{b:02X}"
+    }
+    return {"solid": {"color": {"expr": {"FillRule": {"Input": measure_field, "FillRule": rule}}}}}
 
 
 def stable_id(prefix: str, *parts: str) -> str:
@@ -173,16 +151,3 @@ def bookmark(name: str, label: str, page_id: str, shown: list[str], hidden: list
 
 def drillthrough_binding(page_id: str, filter_name: str, column_field: dict) -> dict:
     return {"name": "Pod", "type": "Drillthrough", "parameters": [{"name": f"{page_id}_param", "boundFilter": filter_name, "fieldExpr": column_field}]}
-
-
-def value_gradient(theme: Theme, measure_field: dict) -> list[dict]:
-    base = theme.data_colors[0]
-    rule = {
-        "linearGradient2": {
-            "min": {"color": {"Literal": {"Value": f"'{tint(base, 0.78)}'"}}},
-            "max": {"color": {"Literal": {"Value": f"'{base}'"}}},
-            "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'asZero'"}}},
-        }
-    }
-    fill = {"solid": {"color": {"expr": {"FillRule": {"Input": measure_field, "FillRule": rule}}}}}
-    return [{"properties": {"fill": fill}, "selector": {"data": [{"dataViewWildcard": {"matchingOption": 0}}]}}]

@@ -18,6 +18,9 @@ colors:
   row_header: "#F2F5FA"
   heatmap_low: "#EAF3FE"
   heatmap_high: "#1B8CF5"
+  value_low: "#CDE6FD"
+  button_hover: "#DDEEFE"
+  button_active_hover: "#3C7DBD"
 fonts:
   # Full Power BI font stacks: a bare family name falls back to the browser default (serif) where the font is not installed.
   family: "'Segoe UI', wf_segoe-ui_normal, helvetica, arial, sans-serif"

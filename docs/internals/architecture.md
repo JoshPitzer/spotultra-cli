@@ -20,7 +20,7 @@ spotultra/
     settings.py       a project's report template (theme, visuals, rules) from the catalog that governs it
     mcode.py          Power Query (M) generation shared by project, model and discovery
     model/            semantic types, model.yaml parsing and validation, TMDL writer, declare (companions), edit operations on a model.yaml dict, shape (deployed model rows to Model)
-    report/           report.yaml: fields, layout, theme, cost, visual factory, PBIR writer, visual-to-DAX
+    report/           report.yaml: fields, layout, theme (slot filling for the template's power-bi-theme and styles), cost, visual factory (binds fields and places; formatting comes from the template's styles), PBIR writer, visual-to-DAX
     discovery/        discovery models, profiling queries, join detection, type hints, draft model.yaml, profile rendering
     summary/          reads PBIP folders already loaded as text: TMDL syntax, model (tables, measures, relationships), report (PBIR and PBIR-Legacy), markdown summary
     specyaml.py       YAML loader keeping file:line:col marks and raw scalar text; collects spec errors
@@ -73,6 +73,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | a report visual type | `visuals.yaml` of the default report template in the catalog's `_settings/report-templates/<template-id>/`, named in `report-templates.json` (shipped: `spotultra/data/settings/report-templates/spotultra-default/`) |
 | colors, fonts, layout | `theme.yaml` of the report template, or `theme:` in report.yaml |
 | which Power BI theme property gets which colour, font or size | `power-bi-theme.yaml` of the report template: the Power BI theme as Power BI reads it, with `{{colors.ink}}`-style slots filled from `theme.yaml` at build (`core/report/theme.fill`) |
+| how a card, strip, text box, banner, slicer, button, trend, gradient, reference line or the page is formatted | `styles.yaml` of the report template: one section per kind the writer makes, in Power BI's `objects` nesting with the same slots; the writer wraps plain values into literals (`core/report/pbir.styled`) and adds only what it computes |
 | which measures get a card zero-display companion, the grid cost thresholds `check` warns at, and the recency gap `discover` flags | `rules.yaml` of the report template |
 | app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |

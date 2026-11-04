@@ -44,8 +44,10 @@ def run(project: Project, shape: Model | None = None) -> dict:
             template = settings.report_template(project.dir, project.requirement)
             shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
             template_file = settings.report_template_file(project.dir, project.requirement, "power-bi-theme")
-            problems = theme.problems(shipped["power-bi-theme"], shipped["theme"])
-            errors += [f"{template_file}: {p}" for p in problems]
+            problems = [f"{template_file}: {p}" for p in theme.problems(shipped["power-bi-theme"], shipped["theme"])]
+            styles_file = settings.report_template_file(project.dir, project.requirement, "styles")
+            problems += [f"{styles_file}: {p}" for p in theme.style_problems(shipped["styles"], shipped["theme"])]
+            errors += problems
             if not problems:
                 with tempfile.TemporaryDirectory() as out:
                     built = report_writer.write(spec, model, Path(out), shipped, config.get("cloud", "powerbi_xmla"), None, project.path(REPORT_FILE))

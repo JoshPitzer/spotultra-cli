@@ -691,6 +691,18 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(loc
         Exception, match=r"power-bi-theme\.yaml: visualStyles\.\*\.\*\.title\[0\]\.fontColor\.solid\.color: slot \{\{colors\.brand\}\} names no theme value"
     ):
         check.run(project_spec.load(folder), shape)
+    template_file.write_text(
+        yaml.safe_dump(
+            yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / "power-bi-theme.yaml").read_text()),
+            sort_keys=False,
+        )
+    )
+    styles_file = catalog.report_template_dir(root) / "styles.yaml"
+    styles = yaml.safe_load(styles_file.read_text())
+    styles["card"]["container"]["padding"][0]["properties"]["top"] = "{{layout.nope}}"
+    styles_file.write_text(yaml.safe_dump(styles, sort_keys=False))
+    with pytest.raises(Exception, match=r"styles\.yaml: card\.container\.padding\[0\]\.properties\.top: slot \{\{layout\.nope\}\} names no theme value"):
+        check.run(project_spec.load(folder), shape)
     template_file.unlink()
     with pytest.raises(ProjectError, match=r"power-bi-theme\.yaml is missing: the default report template is incomplete"):
         check.run(project_spec.load(folder), shape)

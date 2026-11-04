@@ -14,6 +14,8 @@ report-templates/         how interactive reports look and what they may contain
     rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap
     power-bi-theme.yaml   the Power BI theme written into every report, as Power BI reads it; values written as {{colors.ink}},
                           {{fonts.grid}}, {{layout.radius}}, {{data_colors}} or {{name}} are slots filled from theme.yaml at build
+    styles.yaml           how each visual the report writer makes is formatted (cards, strips, text, banners, slicers, buttons,
+                          trends, gradients, reference lines, the page), in Power BI's objects nesting with the same slots
 ```
 
 `spotultra catalog init` wrote the shipped template, `spotultra-default`, under a GUID minted for this catalog and named it in `report-templates.json`. Every report built from this catalog uses the default template; choosing a template per report project comes later.

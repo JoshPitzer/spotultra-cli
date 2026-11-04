@@ -10,8 +10,6 @@ _SLICER = re.compile(r"^(.*?\])\s*(between|dropdown|list)?\s*(?:\"(.*?)\")?\s*(?
 _SORT = re.compile(r"^(.*?)(?:\s+(asc|desc))?$", re.I)
 _SLICER_MODES = {"between": "Between", "dropdown": "Dropdown", "list": "Basic"}
 _COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference"}
-_STATE = {"id": "default"}
-_HOVER = {"id": "hover"}
 
 
 class VisualFactory:
@@ -22,36 +20,39 @@ class VisualFactory:
     def kinds(self) -> set[str]:
         return set(self.registry) | {"text"}
 
+    def _style_of(self, kind: str) -> dict:
+        return self.theme.style(kind)
+
+    def _objects(self, kind: str) -> dict:
+        return pbir.styled(self._style_of(kind).get("objects") or {})
+
+    def _container(self, kind: str = "container", title: str | None = None) -> dict:
+        section = self._style_of(kind)
+        out = pbir.styled(section.get("container") if kind != "container" else section)
+        if title is not None:
+            pbir.properties(out, "title").update({"show": pbir.literal(bool(title))} | ({"text": pbir.literal(title)} if title else {}))
+        return out
+
     def title_block(self, title: str, subtitle: str | None) -> dict:
-        t = self.theme
-        paragraphs = [{"textRuns": [pbir.text_run(title, t.font("page_title"), t.color("ink"), True, t.font("family_semibold"))]}]
+        runs = self._style_of("text_runs")
+        paragraphs = [{"textRuns": [{"value": title, "textStyle": dict(runs["page_title"])}]}]
         if subtitle:
-            paragraphs.append({"textRuns": [pbir.text_run(subtitle, t.font("subtitle"), t.color("muted"), family=t.font("family"))]})
+            paragraphs.append({"textRuns": [{"value": subtitle, "textStyle": dict(runs["page_subtitle"])}]})
         return {
             "visualType": "textbox",
             "objects": {"general": [{"properties": {"paragraphs": paragraphs}}]},
-            "visualContainerObjects": pbir.container(t, None, None, False),
+            "visualContainerObjects": self._container("page_title"),
         }
 
     def banner(self, spec: dict) -> dict:
-        t = self.theme
-        value = {
-            "fontSize": pbir.literal(t.font("banner")),
-            "bold": pbir.literal(False),
-            "horizontalAlignment": pbir.literal("left"),
-            "textWrap": pbir.literal(False),
-        }
-        value["fontColor"] = pbir.measure_color(self.fields.ref(spec["color"]).field()) if spec.get("color") else pbir.solid(t.color("ink"))
+        objects = self._objects("banner")
+        if spec.get("color"):
+            pbir.properties(objects, "value")["fontColor"] = pbir.measure_color(self.fields.ref(spec["color"]).field())
         return {
             "visualType": "cardVisual",
             "query": {"queryState": {"Data": {"projections": [self.fields.ref(spec["measure"]).projection()]}}},
-            "objects": {
-                "value": [{"properties": value, "selector": _STATE}],
-                "label": [{"properties": {"show": pbir.literal(False)}, "selector": _STATE}],
-                "outline": [{"properties": {"show": pbir.literal(False)}, "selector": _STATE}],
-                "padding": [{"properties": {"paddingUniform": pbir.literal(4)}, "selector": _STATE}],
-            },
-            "visualContainerObjects": pbir.container(t, None, "banner") | {"padding": [{"properties": pbir.padding(4, 8), "selector": _STATE}]},
+            "objects": objects,
+            "visualContainerObjects": self._container("banner"),
         }
 
     def slicer(self, text: str, filter_name: str = "") -> tuple[dict, list[dict]]:
@@ -60,38 +61,26 @@ class VisualFactory:
             raise SpecError(f"slicer '{text}': use 'Table[Column] [between|dropdown|list] [\"Label\"] [= default]'")
         ref = self.fields.ref(match.group(1))
         mode = (match.group(2) or ("between" if ref.type == "dateTime" else "dropdown")).lower()
-        header = {"show": pbir.literal(True), "text": pbir.literal(match.group(3) or ref.prop)}
+        objects = {"data": [{"properties": {"mode": pbir.literal(_SLICER_MODES[mode])}}], **self._objects("slicer")}
+        pbir.properties(objects, "header")["text"] = pbir.literal(match.group(3) or ref.prop)
         filters = [self.fields.filter(f"{match.group(1)} = {match.group(4)}", filter_name or "default")] if match.group(4) else []
         return {
             "visualType": "slicer",
             "syncGroup": {"groupName": re.sub(r"[^A-Za-z0-9]+", "_", f"sync_{ref.entity}_{ref.prop}"), "fieldChanges": True, "filterChanges": True},
             "query": {"queryState": {"Values": {"projections": [ref.projection()]}}},
-            "objects": {"data": [{"properties": {"mode": pbir.literal(_SLICER_MODES[mode])}}], "header": [{"properties": header}]},
-            "visualContainerObjects": pbir.container(self.theme) | {"padding": [{"properties": pbir.padding(4, 8)}]},
+            "objects": objects,
+            "visualContainerObjects": self._container("slicer"),
         }, filters
 
     def headline(self, measure: str) -> dict:
-        t = self.theme
         ref = self.fields.ref(measure)
         if ref.kind != "Measure":
             raise SpecError(f"headline '{measure}': name a text measure")
-        value = {
-            "fontSize": pbir.literal(t.font("heading")),
-            "bold": pbir.literal(False),
-            "horizontalAlignment": pbir.literal("left"),
-            "textWrap": pbir.literal(True),
-        }
-        value["fontColor"] = pbir.solid(t.color("ink"))
         return {
             "visualType": "cardVisual",
             "query": {"queryState": {"Data": {"projections": [ref.projection()]}}},
-            "objects": {
-                "value": [{"properties": value, "selector": _STATE}],
-                "label": [{"properties": {"show": pbir.literal(False)}, "selector": _STATE}],
-                "outline": [{"properties": {"show": pbir.literal(False)}, "selector": _STATE}],
-                "padding": [{"properties": {"paddingUniform": pbir.literal(4)}, "selector": _STATE}],
-            },
-            "visualContainerObjects": pbir.container(t, None, None, border=False) | {"padding": [{"properties": pbir.padding(0, 0), "selector": _STATE}]},
+            "objects": self._objects("headline"),
+            "visualContainerObjects": self._container("headline"),
         }
 
     def card(self, item, width: int) -> dict:
@@ -107,16 +96,11 @@ class VisualFactory:
                 "shorten it, the date basis belongs in the visual titles"
             )
         units, precision = pbir.display_units(self.fields.sample(ref), width, float(t.font("card_value")))
-        value = {"fontSize": pbir.literal(t.font("card_value")), "bold": pbir.literal(True), "labelDisplayUnits": pbir.literal(units)}
-        label_style = {"show": pbir.literal(True), "fontSize": pbir.literal(t.font("card_label")), "textWrap": pbir.literal(False)}
+        objects = self._objects("card")
+        value = pbir.properties(objects, "value")
+        value["labelDisplayUnits"] = pbir.literal(units)
         if precision is not None:
             value["labelPrecision"] = pbir.literal(precision)
-        objects = {
-            "value": [{"properties": value, "selector": _STATE}],
-            "label": [{"selector": _STATE, "properties": label_style}],
-            "outline": [{"properties": {"show": pbir.literal(False)}, "selector": _STATE}],
-            "padding": [{"properties": {"paddingUniform": pbir.literal(8)}, "selector": _STATE}],
-        }
         if extras:
             objects |= self._reference_labels(caption, f"{ref.entity}.{ref.prop}", field_list(extras))
         query = {"Data": {"projections": [ref.projection(label or shown)]}}
@@ -125,12 +109,12 @@ class VisualFactory:
             if axis.kind != "Column":
                 raise SpecError(f"card '{caption}': trend needs a column such as Date[Month Start]")
             query["TrendVisualCategory"] = {"projections": [axis.projection()]}
-            objects |= self._trend(axis)
+            objects |= self._objects("trend")
         return {
             "visualType": "cardVisual",
             "query": {"queryState": query, "sortDefinition": {"sort": [{"field": axis.field(), "direction": "Ascending"}]}} if trend else {"queryState": query},
             "objects": objects,
-            "visualContainerObjects": pbir.container(t) | {"padding": [{"properties": pbir.padding(8, 8), "selector": _STATE}]},
+            "visualContainerObjects": self._container("card"),
         }
 
     def strip(self, items: list, width: int) -> dict:
@@ -145,48 +129,12 @@ class VisualFactory:
             if len(caption) > fits:
                 raise SpecError(f"strip '{caption}': the label is {len(caption)} characters and its callout fits about {fits}; shorten it")
             projections.append(ref.projection(label or shown))
-        value = {"fontSize": pbir.literal(t.font("card_value")), "bold": pbir.literal(True), "labelDisplayUnits": pbir.literal("0")}
-        label_style = {"show": pbir.literal(True), "fontSize": pbir.literal(t.font("card_label")), "textWrap": pbir.literal(False)}
-        lines = {
-            "style": pbir.literal("Table"),
-            "customizeLines": pbir.literal(True),
-            "gridlineWidth": pbir.literal(1),
-            "gridlineColor": pbir.solid(t.color("border")),
-            "gridlineStyle": pbir.literal("solid"),
-        }
         return {
             "visualType": "cardVisual",
             "query": {"queryState": {"Data": {"projections": projections}}},
-            "objects": {
-                "value": [{"properties": value, "selector": _STATE}],
-                "label": [{"selector": _STATE, "properties": label_style}],
-                "outline": [{"properties": {"show": pbir.literal(False)}, "selector": _STATE}],
-                "layout": [{"properties": lines, "selector": _STATE}],
-                "cardCalloutArea": [{"properties": {"paddingUniform": pbir.literal(8)}}],
-                "padding": [{"properties": {"paddingUniform": pbir.literal(8)}, "selector": _STATE}],
-            },
-            "visualContainerObjects": pbir.container(t) | {"padding": [{"properties": pbir.padding(8, 8), "selector": _STATE}]},
+            "objects": self._objects("strip"),
+            "visualContainerObjects": self._container("strip"),
         }
-
-    def _trend(self, axis: Ref) -> dict:
-        t = self.theme
-        library = {
-            "show": pbir.literal(True),
-            "chartType": pbir.literal("line"),
-            "includePrimaryMeasure": pbir.literal(True),
-            "showTooltip": pbir.literal(True),
-            "legendShow": pbir.literal(False),
-        }
-        line = {
-            "lineWidth": pbir.literal(2),
-            "lineColor": pbir.solid(t.color("accent")),
-            "lineShape": pbir.literal("smooth"),
-            "fillArea": pbir.literal(True),
-            "fillAreaTransparency": pbir.literal(85),
-            "showMarkers": pbir.literal(False),
-        }
-        axes = {"showXAxis": pbir.literal(False), "showYAxis": pbir.literal(False)}
-        return {"trendVisualLibrary": [{"properties": library}], "lineTrendVisual": [{"properties": line}], "cartesianTrendVisual": [{"properties": axes}]}
 
     def _reference_labels(self, caption: str, query_ref: str, extras: list) -> dict:
         if len(extras) > 3:
@@ -207,67 +155,31 @@ class VisualFactory:
             if detail:
                 detail_ref = self.fields.ref(str(detail))
                 details.append({"properties": {"detailValue": {"expr": detail_ref.field()}}, "selector": key | wild})
-        layout = {
-            "position": pbir.literal("below"),
-            "arrangement": pbir.literal("columns"),
-            "style": pbir.literal("sentence"),
-            "horizontalAlignment": pbir.literal("center"),
-        }
-        divider = [{"properties": {"show": pbir.literal(False)}, "selector": _STATE}]
-        objects = {"referenceLabel": labels, "referenceLabelTitle": titles, "referenceLabelLayout": [{"properties": layout}], "divider": divider}
+        objects = {"referenceLabel": labels, "referenceLabelTitle": titles, **self._objects("reference_labels")}
         if details:
             objects["referenceLabelDetail"] = details
         return objects
 
     def button(self, text: str, link: dict, tooltip: str, active: bool = False) -> dict:
-        t = self.theme
-        accent, panel, ink, border = t.color("accent_dark"), t.color("panel"), t.color("ink"), t.color("border")
-        fill, text_color = (accent, panel) if active else (panel, ink)
-        hover_fill, hover_line = (pbir.tint(accent, 0.2), accent) if active else (pbir.tint(t.color("accent"), 0.85), t.color("accent"))
-        label = {
-            "fontSize": pbir.literal(t.font("button")),
-            "horizontalAlignment": pbir.literal("center"),
-            "text": pbir.literal(text),
-            "fontColor": pbir.solid(text_color),
-        }
+        objects = self._objects("button_active" if active else "button")
+        for entry in objects.get("text", []):
+            if "selector" in entry:
+                entry["properties"]["text"] = pbir.literal(text)
+        container = self._container("button_active" if active else "button")
+        container["visualLink"] = [{"properties": {"show": pbir.literal(True), "tooltip": pbir.literal(tooltip)} | link}]
         return {
             "visualType": "actionButton",
             "query": {"queryState": {}},
-            "objects": {
-                "text": [{"properties": {"show": pbir.literal(True)}}, {"properties": label, "selector": _STATE}, {"properties": label, "selector": _HOVER}],
-                "icon": [
-                    {"properties": {"show": pbir.literal(False)}},
-                    {"properties": {"shapeType": pbir.literal("blank"), "placement": pbir.literal("left")}, "selector": _STATE},
-                ],
-                "fill": [
-                    {"properties": {"show": pbir.literal(True)}},
-                    {"properties": {"fillColor": pbir.solid(fill), "transparency": pbir.literal(0)}, "selector": _STATE},
-                    {"properties": {"fillColor": pbir.solid(hover_fill), "transparency": pbir.literal(0)}, "selector": _HOVER},
-                ],
-                "outline": [
-                    {"properties": {"show": pbir.literal(True)}},
-                    {"properties": {"lineColor": pbir.solid(border), "weight": pbir.literal(1)}, "selector": _STATE},
-                    {"properties": {"lineColor": pbir.solid(hover_line), "weight": pbir.literal(1)}, "selector": _HOVER},
-                ],
-                "shape": [
-                    {"properties": {"tileShape": pbir.literal("rectangleRounded"), "roundEdge": pbir.literal(t.size("radius"))}},
-                    {"properties": {"tileShape": pbir.literal("rectangleRounded")}, "selector": _STATE},
-                ],
-            },
-            "visualContainerObjects": {
-                "background": [{"properties": {"show": pbir.literal(False)}}],
-                "border": [{"properties": {"show": pbir.literal(False)}}],
-                "visualHeader": [{"properties": {"show": pbir.literal(False)}}],
-                "visualLink": [{"properties": {"show": pbir.literal(True), "tooltip": pbir.literal(tooltip)} | link}],
-            },
+            "objects": objects,
+            "visualContainerObjects": container,
             "drillFilterOtherVisuals": True,
         }
 
     def text(self, body: str) -> dict:
         return {
             "visualType": "textbox",
-            "objects": {"general": [{"properties": {"paragraphs": pbir.paragraphs(self.theme, body)}}]},
-            "visualContainerObjects": pbir.container(self.theme),
+            "objects": {"general": [{"properties": {"paragraphs": pbir.paragraphs(self._style_of("text_runs"), body)}}]},
+            "visualContainerObjects": self._container("text"),
         }
 
     def data_visual(self, spec: dict, filter_prefix: str, hover: list[Ref] = (), tooltip_page: str | None = None) -> tuple[dict, list[dict], bool]:
@@ -301,7 +213,7 @@ class VisualFactory:
         visual["objects"] = self._style(entry, spec, bare)
         if spec.get("reference"):
             visual["objects"] |= self._reference_line(kind, spec, entry)
-        visual["visualContainerObjects"] = pbir.container(self.theme, spec[kind] if isinstance(spec[kind], str) else None)
+        visual["visualContainerObjects"] = self._container("container", spec[kind] if isinstance(spec[kind], str) else "")
         if entry["style"] == "chart" and tooltip_page:
             visual["visualContainerObjects"]["visualTooltip"] = [
                 {"properties": {"show": pbir.literal(True), "type": pbir.literal("Canvas"), "section": pbir.literal(tooltip_page)}}
@@ -315,18 +227,8 @@ class VisualFactory:
         ref = self.fields.ref(str(spec["reference"]))
         if entry["style"] != "chart" or ref.kind != "Measure":
             raise SpecError(f"{kind} '{spec[kind]}': reference names a measure drawn as a line across a chart")
-        t = self.theme
-        props = {
-            "show": pbir.literal(True),
-            "displayName": pbir.literal(ref.prop),
-            "value": {"expr": ref.field()},
-            "lineColor": pbir.solid(t.color("ink")),
-            "style": pbir.literal("dashed"),
-            "width": pbir.literal(1),
-            "position": pbir.literal("front"),
-            "dataLabelShow": pbir.literal(True),
-            "dataLabelText": pbir.literal("Name"),
-        }
+        props = pbir.properties(self._objects("reference_line"), "line")
+        props = {"show": props.pop("show", pbir.literal(True)), "displayName": pbir.literal(ref.prop), "value": {"expr": ref.field()}, **props}
         horizontal = entry["visual"].endswith("BarChart") and not entry["visual"].endswith("ColumnChart")
         return {("xAxisReferenceLine" if horizontal else "y1AxisReferenceLine"): [{"properties": props, "selector": {"id": "0"}}]}
 
@@ -349,11 +251,14 @@ class VisualFactory:
 
     def _style(self, entry: dict, spec: dict, refs: dict[str, list[Ref]]) -> dict:
         if entry["style"] == "grid":
-            header = {"autoSizeColumnWidth": pbir.literal(True), "columnAdjustment": pbir.literal("growToFit"), "wordWrap": pbir.literal(True)}
-            objects = {"columnHeaders": [{"properties": header}]}
+            objects = self._objects("grid")
             if spec.get("heatmap"):
                 first = refs["Values"][0]
-                objects["values"] = pbir.gradient(self.theme, first.field(), f"{first.entity}.{first.prop}")
+                heat = self._style_of("heatmap")
+                objects |= pbir.styled(heat.get("objects") or {})
+                values = objects.setdefault("values", [{"properties": {}}])[0]
+                values["properties"]["backColor"] = pbir.gradient(heat["low"], heat["high"], first.field())
+                values["selector"] = {"data": [{"dataViewWildcard": {"matchingOption": 1}}], "metadata": f"{first.entity}.{first.prop}"}
             return objects
         if entry["style"] != "chart":
             return {}
@@ -364,7 +269,9 @@ class VisualFactory:
         if entry.get("axis"):
             objects["valueAxis"] = [{"properties": {"show": pbir.literal(not labels)}}]
             if labels and len(refs.get("Y", [])) == 1 and refs["Y"][0].kind == "Measure":
-                objects["dataPoint"] = pbir.value_gradient(self.theme, refs["Y"][0].field())
+                chart = self._style_of("chart")
+                fill = pbir.gradient(chart["low"], chart["high"], refs["Y"][0].field())
+                objects["dataPoint"] = [{"properties": {"fill": fill}, "selector": {"data": [{"dataViewWildcard": {"matchingOption": 0}}]}}]
         return objects
 
     def _labels_by_default(self, entry: dict, refs: dict[str, list[Ref]]) -> bool:

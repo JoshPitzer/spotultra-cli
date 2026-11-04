@@ -1,0 +1,164 @@
+# How each visual the report writer makes is formatted, in Power BI's own `objects` nesting. One section per kind the
+# writer makes. A value written as {{colors.ink}}, {{fonts.grid}}, {{layout.radius}}, {{data_colors.0}} or {{name}} is a
+# slot filled from theme.yaml at build. A plain value is written plainly (bold: true, paddingUniform: 8, alignment: left)
+# and the writer wraps it into Power BI's literal form; a colour is written as {solid: "{{colors.ink}}"}; a `selector` is
+# written as Power BI expects it. `objects` and `container` (visualContainerObjects) are wrapped that way; `low` and `high`
+# are gradient stops the writer binds to a field; `text_runs` are text-box run styles written as they are. The writer adds
+# only what it computes: titles, display units, the field a gradient or reference line is bound to, link targets.
+# Code places and binds; this file styles. `spotultra check` refuses a slot that names no theme value or a missing section.
+
+text_runs:
+  page_title: {fontSize: "{{fonts.page_title}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
+  page_subtitle: {fontSize: "{{fonts.subtitle}}", color: "{{colors.muted}}", fontFamily: "{{fonts.family}}"}
+  heading: {fontSize: "{{fonts.heading}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
+  lead: {fontSize: "{{fonts.text}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
+  body: {fontSize: "{{fonts.text}}", color: "{{colors.body}}", fontFamily: "{{fonts.family}}"}
+
+page:
+  objects:
+    background: [{properties: {color: {solid: "{{colors.canvas}}"}, transparency: 0}}]
+    outspace: [{properties: {color: {solid: "{{colors.canvas}}"}}}]
+
+container:
+  title: [{properties: {show: false}}]
+
+page_title:
+  container:
+    title: [{properties: {show: false}}]
+    background: [{properties: {show: false}}]
+    border: [{properties: {show: false}}]
+
+text:
+  container:
+    title: [{properties: {show: false}}]
+
+banner:
+  objects:
+    value: [{properties: {fontSize: "{{fonts.banner}}", bold: false, horizontalAlignment: left, textWrap: false, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: default}}]
+    label: [{properties: {show: false}, selector: {id: default}}]
+    outline: [{properties: {show: false}, selector: {id: default}}]
+    padding: [{properties: {paddingUniform: 4}, selector: {id: default}}]
+  container:
+    title: [{properties: {show: false}}]
+    background: [{properties: {show: true, color: {solid: "{{colors.banner}}"}}}]
+    padding: [{properties: {top: 4, bottom: 4, left: 8, right: 8}, selector: {id: default}}]
+
+slicer:
+  objects:
+    header: [{properties: {show: true}}]
+  container:
+    title: [{properties: {show: false}}]
+    padding: [{properties: {top: 4, bottom: 4, left: 8, right: 8}}]
+
+headline:
+  objects:
+    value: [{properties: {fontSize: "{{fonts.heading}}", bold: false, horizontalAlignment: left, textWrap: true, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: default}}]
+    label: [{properties: {show: false}, selector: {id: default}}]
+    outline: [{properties: {show: false}, selector: {id: default}}]
+    padding: [{properties: {paddingUniform: 4}, selector: {id: default}}]
+  container:
+    title: [{properties: {show: false}}]
+    background: [{properties: {show: false}}]
+    border: [{properties: {show: false}}]
+    padding: [{properties: {top: 0, bottom: 0, left: 0, right: 0}, selector: {id: default}}]
+
+card:
+  objects:
+    value: [{properties: {fontSize: "{{fonts.card_value}}", bold: true}, selector: {id: default}}]
+    label: [{selector: {id: default}, properties: {show: true, fontSize: "{{fonts.card_label}}", textWrap: false}}]
+    outline: [{properties: {show: false}, selector: {id: default}}]
+    padding: [{properties: {paddingUniform: 8}, selector: {id: default}}]
+  container:
+    title: [{properties: {show: false}}]
+    padding: [{properties: {top: 8, bottom: 8, left: 8, right: 8}, selector: {id: default}}]
+
+strip:
+  objects:
+    value: [{properties: {fontSize: "{{fonts.card_value}}", bold: true, labelDisplayUnits: "0"}, selector: {id: default}}]
+    label: [{selector: {id: default}, properties: {show: true, fontSize: "{{fonts.card_label}}", textWrap: false}}]
+    outline: [{properties: {show: false}, selector: {id: default}}]
+    layout: [{properties: {style: Table, customizeLines: true, gridlineWidth: 1, gridlineColor: {solid: "{{colors.border}}"}, gridlineStyle: solid}, selector: {id: default}}]
+    cardCalloutArea: [{properties: {paddingUniform: 8}}]
+    padding: [{properties: {paddingUniform: 8}, selector: {id: default}}]
+  container:
+    title: [{properties: {show: false}}]
+    padding: [{properties: {top: 8, bottom: 8, left: 8, right: 8}, selector: {id: default}}]
+
+trend:
+  objects:
+    trendVisualLibrary: [{properties: {show: true, chartType: line, includePrimaryMeasure: true, showTooltip: true, legendShow: false}}]
+    lineTrendVisual: [{properties: {lineWidth: 2, lineColor: {solid: "{{colors.accent}}"}, lineShape: smooth, fillArea: true, fillAreaTransparency: 85, showMarkers: false}}]
+    cartesianTrendVisual: [{properties: {showXAxis: false, showYAxis: false}}]
+
+reference_labels:
+  objects:
+    referenceLabelLayout: [{properties: {position: below, arrangement: columns, style: sentence, horizontalAlignment: center}}]
+    divider: [{properties: {show: false}, selector: {id: default}}]
+
+button:
+  objects:
+    text:
+      - {properties: {show: true}}
+      - {properties: {fontSize: "{{fonts.button}}", horizontalAlignment: center, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: default}}
+      - {properties: {fontSize: "{{fonts.button}}", horizontalAlignment: center, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: hover}}
+    icon:
+      - {properties: {show: false}}
+      - {properties: {shapeType: blank, placement: left}, selector: {id: default}}
+    fill:
+      - {properties: {show: true}}
+      - {properties: {fillColor: {solid: "{{colors.panel}}"}, transparency: 0}, selector: {id: default}}
+      - {properties: {fillColor: {solid: "{{colors.button_hover}}"}, transparency: 0}, selector: {id: hover}}
+    outline:
+      - {properties: {show: true}}
+      - {properties: {lineColor: {solid: "{{colors.border}}"}, weight: 1}, selector: {id: default}}
+      - {properties: {lineColor: {solid: "{{colors.accent}}"}, weight: 1}, selector: {id: hover}}
+    shape:
+      - {properties: {tileShape: rectangleRounded, roundEdge: "{{layout.radius}}"}}
+      - {properties: {tileShape: rectangleRounded}, selector: {id: default}}
+  container:
+    background: [{properties: {show: false}}]
+    border: [{properties: {show: false}}]
+    visualHeader: [{properties: {show: false}}]
+
+button_active:
+  objects:
+    text:
+      - {properties: {show: true}}
+      - {properties: {fontSize: "{{fonts.button}}", horizontalAlignment: center, fontColor: {solid: "{{colors.panel}}"}}, selector: {id: default}}
+      - {properties: {fontSize: "{{fonts.button}}", horizontalAlignment: center, fontColor: {solid: "{{colors.panel}}"}}, selector: {id: hover}}
+    icon:
+      - {properties: {show: false}}
+      - {properties: {shapeType: blank, placement: left}, selector: {id: default}}
+    fill:
+      - {properties: {show: true}}
+      - {properties: {fillColor: {solid: "{{colors.accent_dark}}"}, transparency: 0}, selector: {id: default}}
+      - {properties: {fillColor: {solid: "{{colors.button_active_hover}}"}, transparency: 0}, selector: {id: hover}}
+    outline:
+      - {properties: {show: true}}
+      - {properties: {lineColor: {solid: "{{colors.border}}"}, weight: 1}, selector: {id: default}}
+      - {properties: {lineColor: {solid: "{{colors.accent_dark}}"}, weight: 1}, selector: {id: hover}}
+    shape:
+      - {properties: {tileShape: rectangleRounded, roundEdge: "{{layout.radius}}"}}
+      - {properties: {tileShape: rectangleRounded}, selector: {id: default}}
+  container:
+    background: [{properties: {show: false}}]
+    border: [{properties: {show: false}}]
+    visualHeader: [{properties: {show: false}}]
+
+grid:
+  objects:
+    columnHeaders: [{properties: {autoSizeColumnWidth: true, columnAdjustment: growToFit, wordWrap: true}}]
+
+heatmap:
+  objects:
+    values: [{properties: {fontSize: "{{fonts.data_label}}"}}]
+  low: "{{colors.heatmap_low}}"
+  high: "{{colors.heatmap_high}}"
+
+chart:
+  low: "{{colors.value_low}}"
+  high: "{{data_colors.0}}"
+
+reference_line:
+  objects:
+    line: [{properties: {show: true, lineColor: {solid: "{{colors.ink}}"}, style: dashed, width: 1, position: front, dataLabelShow: true, dataLabelText: Name}}]

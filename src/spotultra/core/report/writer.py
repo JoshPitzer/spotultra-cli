@@ -290,7 +290,6 @@ class PageWriter:
         return container["name"]
 
     def _page(self) -> dict:
-        canvas = pbir.solid(self.theme.color("canvas"))
         page = {
             "$schema": f"{pbir.SCHEMA}/page/{'2.1.0' if not self.frame.chrome else '1.0.0'}/schema.json",
             "name": self.id,
@@ -298,7 +297,7 @@ class PageWriter:
             "displayOption": "FitToPage" if self.frame.chrome else "ActualSize",
             "height": self.frame.height if self.frame.chrome else min(self.frame.height, self.bottom + self.frame.margin),
             "width": self.frame.width,
-            "objects": {"background": [{"properties": {"color": canvas, "transparency": pbir.literal(0)}}], "outspace": [{"properties": {"color": canvas}}]},
+            "objects": pbir.styled(self.theme.style("page").get("objects") or {}),
         }
         if not self.frame.chrome:
             page["type"] = "Tooltip"
@@ -325,7 +324,7 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
     override = dict(spec.get("theme") or {})
     if spec.get("size"):
         override["layout"] = {**override.get("layout", {}), "width": int(spec["size"][0]), "height": int(spec["size"][1])}
-    theme = Theme.from_data(library["theme"], override, library["power-bi-theme"])
+    theme = Theme.from_data(library["theme"], override, library["power-bi-theme"], library["styles"])
     factory = VisualFactory(theme, Fields(model), library["visuals"], library.get("rules"))
     banner = {"measure": spec["banner"]} if isinstance(spec.get("banner"), str) else spec.get("banner")
     root = Path(out_dir) / f"{spec.get('name', model.name)}.Report"

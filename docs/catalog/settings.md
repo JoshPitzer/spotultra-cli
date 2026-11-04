@@ -20,6 +20,7 @@ _settings/
       visuals.yaml            the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options
       rules.yaml              authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap
       power-bi-theme.yaml     the Power BI theme written into every report, with slots filled from theme.yaml at build
+      styles.yaml             how each visual the report writer makes is formatted, with the same slots
 ```
 
 A setting that fits one file is one file here; a setting with many parts gets its own directory.
@@ -42,6 +43,8 @@ probe: "{name} Probe"
 A report template is how interactive reports look and what they may contain: the theme, the visual vocabulary and the authoring rules that `check`, `report build`, `ship`, `discover` and the guide's visual list read. Templates are folders named by GUID, each with a `report-template.json` record holding its id, name, and created and modified times. `report-templates.json` names the default template by id, and every report built from the catalog uses it, so editing it changes every report. `catalog init` writes the shipped template, named `spotultra-default`, and names it the default. `modified_utc` is written at init; nothing in SpotUltra writes a template yet.
 
 A template is complete data. `theme.yaml` holds the values: the brand colours, the fonts, and the layout numbers the report writer places visuals with. `power-bi-theme.yaml` holds the Power BI theme's structure as Power BI reads it (`name`, `dataColors`, `textClasses`, `visualStyles`), with slots where a value comes from `theme.yaml`: a value written as `{{colors.ink}}`, `{{fonts.grid}}`, `{{layout.radius}}`, `{{data_colors}}`, `{{data_colors.0}}` or `{{name}}` is replaced at build by the value at that path, and every other value is written as it is. The structure is SpotUltra's, written by `catalog init`; the slots are what an agent sets. `check` refuses a slot that names no theme value, with the file and the slot's path, and a filled theme without a name or data colours. A project's `theme:` override changes the values before the slots are filled, so it reaches the Power BI theme too.
+
+`styles.yaml` holds how each visual the report writer makes is formatted: one section per kind (`page`, `page_title`, `text`, `banner`, `slicer`, `headline`, `card`, `strip`, `trend`, `reference_labels`, `button`, `button_active`, `grid`, `heatmap`, `chart`, `reference_line`, the default `container`, and the `text_runs` of a text box), in Power BI's own `objects` nesting with the same slots. A plain value is written plainly and the writer wraps it into Power BI's literal form; a colour is written as `{solid: "{{colors.ink}}"}`; a `selector` is written as Power BI expects it; `low` and `high` are gradient stops the writer binds to a field. The writer adds only what it computes: titles, display units, the field a gradient or reference line is bound to, link targets. Code places and binds; the template styles. `check` refuses a missing section and a slot that names no theme value.
 
 ## What is coming
 

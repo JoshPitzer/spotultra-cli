@@ -133,6 +133,18 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
     assert theme_mod.problems({"dataColors": []}, values) == ["`name` is missing", "`dataColors` must be a list of colours"]
     assert theme_mod.problems(["not", "a", "mapping"], values) == ["the Power BI theme must be a mapping"]
     assert theme_mod.fill({"accent": "{{data_colors.1}}", "plain": "{{not a slot"}, values) == {"accent": values["data_colors"][1], "plain": "{{not a slot"}
+    styles = template["styles"]
+    assert theme_mod.style_problems(styles, values) == [] and set(theme_mod.STYLE_KINDS) <= set(styles)
+    broken = {**styles, "card": {"objects": {"value": [{"properties": {"fontSize": "{{fonts.nope}}"}}]}}}
+    broken.pop("button")
+    assert theme_mod.style_problems(broken, values) == [
+        "`button` section is missing",
+        "card.objects.value[0].properties.fontSize: slot {{fonts.nope}} names no theme value",
+    ]
+    assert theme_mod.style_problems([], values) == ["the styles must be a mapping of sections"]
+    assert "{{" not in json.dumps([json.loads(p.read_text()) for p in result["folder"].rglob("*.json")])
+    with pytest.raises(SpecError, match=r"styles\.yaml has no `button` section"):
+        theme_mod.Theme.from_data(values, None, template["power-bi-theme"], broken).style("button")
 
 
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
