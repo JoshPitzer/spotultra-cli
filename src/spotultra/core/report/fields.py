@@ -62,6 +62,10 @@ class Fields:
                 raise SpecError(f"{item}: write a labelled field as {{Field: Label}}")
             text, label = next(iter(item.items()))
             return self.ref(text), str(label)
+        if isinstance(item, str) and item.strip().startswith("{"):
+            raise SpecError(
+                f"{item.strip()}: a rename inside a comma-separated string is read as a name; write the fields as a YAML list, e.g. [Revenue, {item.strip()}]"
+            )
         return self.ref(item), None
 
     def sample(self, ref: Ref, samples: dict, units: dict) -> str:

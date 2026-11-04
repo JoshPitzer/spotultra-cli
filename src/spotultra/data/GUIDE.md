@@ -23,7 +23,7 @@ Errors read `file:line:col: message`. Deploys overwrite this project's items onl
 ## spotultra.yaml
 
 ```yaml
-name: Sales Analytics  # project name; in a catalog, _settings/naming-conventions.yaml derives the model and report names from it
+name: Sales Analytics  # project name; the naming convention derives the model and report names
 workspace: My Workspace  # name or id
 source:
   template: adls-delta  # spotultra sources
@@ -39,7 +39,7 @@ Without a template: give `parameters`, `source_m` (one connector call over the p
 ## model.yaml
 
 ```yaml
-name: Sales Analytics
+name: Sales Analytics  # the draft's; keep it
 culture: en-US  # optional; model culture and default parsing culture
 expressions:  # optional shared M (Source is injected)
   Clean: '(t as table) => Table.SelectRows(t, each [Amount] <> null)'
@@ -85,7 +85,6 @@ A semantic model and its interactive reports are separate projects. The model pr
 ## report.yaml
 
 ```yaml
-name: Sales Analytics
 banner: Data As-Of Label  # optional measure shown in the footer of every page
 pages:
   - name: Overview
@@ -107,9 +106,9 @@ pages:
 Report keys: name, banner (measure, or {measure, color: color measure}), theme, size, pages. Page keys: name, subtitle, headline (a text measure), filters, rows, views, open, tooltip, drillthrough (Table[Column]), hidden. Row keys: one of slicers, cards, strip (related figures in one card), visuals.
 - Slicer: `'Table[Column] [mode] ["Label"] [= default]'`; modes in the template section.
 - Filter (page or visual): `Table[Column] = v`, `in a, b`, `not in a, b`; values typed as the column.
-- Field lists: comma-separated, or a YAML list of quoted strings (quote `Table[Column]` in `[...]`); `{Measure: Label}` renames a column.
+- Field lists: comma-separated, or a YAML list (quote `Table[Column]`); a rename `{Measure: Label}` needs the list form.
 - `with: [Measure, {Measure: Title, detail: Measure}]` on a card adds reference labels: few headline cards, comparisons as charts.
-- `top: 10 by Revenue` keeps the top rows; `labels: true|false` overrides the default; `reference: Measure` draws a line across a chart.
+- `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
 
 - `views:` a list of `{name, rows}`, row sets switched by buttons; rows above stay. `open: [Page]` adds a footer button there and a return button. `tooltip:` rows make the charts' hover page.
 - A page is one canvas; `check` rejects more than the template's budgets showing at once: keep headline cards in `rows`, group the rest into `views`; `check` names the limit.
@@ -154,6 +153,6 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 - Unmatched many-side keys add a blank row to the one side, so `VALUES`/`COUNTROWS` count one extra: use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
 - A page filter is fixed; a slicer on the same column can only narrow it. For a default scope readers may widen, filter the scoped pages and add an unscoped page.
 - Codes may share a label in `labels:` (and its sort position): group many codes into one business label.
-- An empty visual the data explains is not a failure; say so, do not ship again. Cards bind to the template's zero-display companion of a count.
+- An empty visual the data explains is not a failure; say so without a `query`, do not ship again. Cards bind to the template's zero-display companion of a count.
 - A grid with no measure and columns from several tables runs for minutes (`check` warns): add a measure.
 - Verify cannot see rendering; give the user the URL.

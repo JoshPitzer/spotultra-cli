@@ -364,6 +364,15 @@ def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_templa
     assert _build(project_dir, report_dir, tmp_path / "long")["visuals"] > 0
 
 
+def test_a_rename_inside_a_comma_string_is_refused_with_the_list_form(project_dir, report_dir, tmp_path):
+    path = report_dir / "report.yaml"
+    path.write_text(path.read_text().replace("values: Order[Id], Revenue", 'values: "Order[Id], {Revenue: Net}"'))
+    with pytest.raises(
+        SpecError, match=r"a rename inside a comma-separated string is read as a name; write the fields as a YAML list, e\.g\. \[Revenue, \{Revenue: Net\}\]"
+    ):
+        _build(project_dir, report_dir, tmp_path)
+
+
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
