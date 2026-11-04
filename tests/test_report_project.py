@@ -115,6 +115,8 @@ def report_project(catalog_root, monkeypatch):
 
 
 def test_shape_from_rows_maps_types_and_drops_generated_objects():
+    priced = [*COLUMNS, {"Table": "Order", "Name": "Price", "Type": "Data", "DataType": "Number", "IsHidden": False}]
+    assert next(c for c in shape.from_rows("Shop", TABLES, priced, MEASURES, RELATIONSHIPS).table("Order").columns if c.name == "Price").type == "double"
     model = shape.from_rows("Shop", TABLES, COLUMNS, MEASURES, RELATIONSHIPS)
     assert [t.name for t in model.tables] == ["Customer", "Order", "_Measures"]
     customer = model.table("Customer")

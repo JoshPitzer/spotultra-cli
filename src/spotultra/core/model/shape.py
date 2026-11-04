@@ -7,6 +7,7 @@ TYPES = {
     "integer": "int64",
     "int64": "int64",
     "double": "double",
+    "number": "double",
     "decimal": "decimal",
     "currency": "decimal",
     "datetime": "dateTime",

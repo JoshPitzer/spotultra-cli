@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from spotultra.core import dax
@@ -167,3 +169,40 @@ def test_compare_prior_year_generates_measures(tmp_path):
     assert names["Rate vs Prior Year"].expr == "([Rate] - [Rate Prior Year]) * 100" and "pts" in names["Rate vs Prior Year"].format
     with pytest.raises(SpecError, match="compare: unknown measure 'Nope'"):
         model_spec.load(tmp_path / "model.yaml", text=text.replace("[Revenue, Rate]", "[Nope]"))
+
+
+def _model(tmp_path, columns: str, measures: str = "") -> Path:
+    path = tmp_path / "model.yaml"
+    path.write_text(
+        "name: Shop\ntables:\n  Order:\n    m: '#table(type table [Id = number, Amount = number, Status = text], {})'\n    columns:\n"
+        "      Id: int64\n      Amount: decimal\n      Status: string\n" + columns + ("measures:\n" + measures if measures else "")
+    )
+    return path
+
+
+def test_check_refuses_a_measure_named_like_a_column_before_deploy(tmp_path):
+    with pytest.raises(SpecError, match=r"measure 'Amount' has the name of column Order\[Amount\]; the engine refuses a measure named like a column at deploy"):
+        model_spec.load(_model(tmp_path, "", "  - {name: Amount, expr: 'SUM(Order[Amount])'}\n"))
+    model, _ = model_spec.load(_model(tmp_path, "", "  - {name: Total Amount, expr: 'SUM(Order[Amount])'}\n"))
+    assert list(model.measures()) == ["Total Amount"]
+
+
+def test_check_refuses_a_sort_column_computed_from_the_column_it_sorts(tmp_path):
+    band = '      Band: {type: string, expr: \'IF(Order[Amount] > 10, "High", "Low")\', sort_by: Band Sort}\n'
+    circular = band + "      Band Sort: {type: int64, expr: 'IF(Order[Band] = \"High\", 1, 2)'}\n"
+    with pytest.raises(SpecError, match=r"Order\[Band\]: sort_by column 'Band Sort' is computed from Order\[Band\], a circular dependency"):
+        model_spec.load(_model(tmp_path, circular))
+    independent = band + "      Band Sort: {type: int64, expr: 'IF(Order[Amount] > 10, 1, 2)'}\n"
+    model, _ = model_spec.load(_model(tmp_path, independent))
+    assert next(c for c in model.table("Order").columns if c.name == "Band").sort_by == "Band Sort"
+
+
+def test_row_level_warning_skips_columns_that_build_on_dax_columns(tmp_path):
+    columns = (
+        "      Lines: {type: int64, expr: 'COUNTROWS(RELATEDTABLE(Order))'}\n      Band: {type: string, expr: 'IF(Order[Lines] > 1, \"Multi\", \"Single\")'}\n"
+    )
+    _, warnings = model_spec.load(_model(tmp_path, columns))
+    assert not any("Order[Band]" in w for w in warnings)
+    columns = '      Band: {type: string, expr: \'IF(Order[Amount] > 10, "High", "Low")\'}\n'
+    _, warnings = model_spec.load(_model(tmp_path, columns))
+    assert any("Order[Band]" in w and "use only their own row" in w for w in warnings)

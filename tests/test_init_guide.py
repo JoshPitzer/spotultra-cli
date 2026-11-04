@@ -8,7 +8,7 @@ from spotultra.core import library, project
 from spotultra.errors import AuthError, ProjectError, ServiceError
 
 BASELINE_GUIDE_CHARS = 8198
-GROWTH_BUDGET_CHARS = 6200
+GROWTH_BUDGET_CHARS = 6300
 
 
 class Workspace:
@@ -91,7 +91,8 @@ def test_guide_prints_the_body_and_serves_leaves_by_step(project_dir):
     assert "## checks.yaml" not in model and "## Workflow" not in model
     report = operate.guide(section="report")
     assert "## report.yaml" in report and "between|dropdown|list" in report
-    assert "## Visual types" in report and "- `matrix`: rows, columns, values; options: heatmap: true" in report
+    assert "## Visual types" in report and "- `matrix`: rows, columns, values; also `heatmap: true` as a key of the visual" in report
+    assert "a text box inside `visuals:`" in report and "a list of `{name, rows}`" in report and "fits about 21 characters" in report
     assert "## model.yaml" not in report
     assert operate.guide(str(project_dir)) == operate.guide(str(project_dir), "model")
     hardening = operate.guide(section="hardening")

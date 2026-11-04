@@ -198,10 +198,10 @@ def visual_grammar(project: Project | None = None) -> str:
     grouped: dict[str, list[str]] = {}
     visuals = settings.visuals(project.dir, project.requirement) if project is not None else settings.visuals()
     for name, entry in visuals.items():
-        options = f"; options: {', '.join(f'{o}: true' for o in entry['options'])}" if entry.get("options") else ""
+        options = f"; also {', '.join(f'`{o}: true`' for o in entry['options'])} as a key of the visual" if entry.get("options") else ""
         grouped.setdefault(f"{', '.join(entry['roles'])}{options}", []).append(f"`{name}`")
     lines += [f"- {', '.join(names)}: {roles}" for roles, names in grouped.items()]
-    lines.append("- `text`: markdown-like body (`# heading`, `**Label:** text` lines)")
+    lines.append("- `text`: a text box inside `visuals:` (`text: Title`, `body:` markdown-like lines: `# heading`, `**Label:** text`)")
     lines.append("")
     lines.append("Every visual also takes: sort (`Field asc|desc`), filters (list), width (relative), labels (true/false).")
     return "\n".join(lines)
