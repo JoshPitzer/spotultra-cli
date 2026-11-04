@@ -485,3 +485,20 @@ def test_production_ship_reports_checks_and_check_warns_without_them(project_dir
     assert any("workflow production without checks.yaml" in w for w in check.run(load(project_dir))["warnings"])
     (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\n")
     assert check.run(load(project_dir))["warnings"] == []
+
+
+def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir, service, monkeypatch):
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(project_dir / "dot"))
+    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
+    (project_dir / "report.yaml").unlink()
+    (project_dir / "checks.yaml").unlink()
+    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\nrequirement: r-1\n")
+    lines = []
+    result = ship.run(load(project_dir), until="model", log=lines.append)
+    assert result["workflow"] == "prototype" and result["next"] == lines[-1] and "report" not in result
+    assert lines[-1].startswith("model ready: Shop in workspace Test (model SemanticModel-id); 0 checks passed, 0 errors.")
+    assert 'spotultra init --requirement r-1 --model "Shop" --workspace Test' in lines[-1] and "Never put report.yaml here" in lines[-1]
+    assert not any(line.startswith("## report.yaml") for line in lines)
+    lines.clear()
+    result = ship.run(load(project_dir), log=lines.append)
+    assert result["next"].startswith("model ready: Shop") and "report" not in result and ("deploy", "Report") not in service.calls

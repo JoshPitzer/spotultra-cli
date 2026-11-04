@@ -6,7 +6,8 @@ Content the SpotUltra CLI reads at run time, from this folder in the installed p
 - `config/settings.yaml`: app registration, cloud endpoints, token audiences
 - `catalog/steps.md`: the first-run instructions printed by `spotultra catalog` (and by a bare `spotultra`), followed by the state it reports
 - `catalog/next.yaml`: the next-step line `spotultra catalog` chooses from that state (`no_catalog`, `not_signed_in`, `no_requirement`, `no_data_source`, `no_source_documentation`, `no_project`, `build`, `built`)
-- `catalog/brief.md`: the build subagent's whole instruction, printed by `spotultra catalog` while a project has no shipped evidence; placeholders `{requirement_path}`, `{source_paths}`, `{project_folder}`, `{spotultra}`
+- `catalog/brief.md`: the build subagent's whole instruction for a semantic model project, printed by `spotultra catalog` while the project has no shipped evidence; placeholders `{requirement_path}`, `{source_paths}`, `{profile_paths}`, `{project_folder}`, `{spotultra}`
+- `catalog/brief-report.md`: the same for an interactive report project; adds `{model}` and `{workspace}`, the deployed model the report binds to
 - `scaffold/catalog.md`: the catalog's README, printed by `spotultra about`
 - `help/spotultra.yaml`: the CLI description, shared option help (`--json`, `-p`, `--model`, `--replace`) and the command-reference headings
 - `help/commands/<name>.yaml`: one file per command: `help` (its one-line summary), `arguments` (help per positional or flag), optional `group` (`catalog` or `tool`, left out of the guide's command reference) and `description`

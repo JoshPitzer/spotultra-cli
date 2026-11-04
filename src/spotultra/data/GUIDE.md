@@ -11,12 +11,12 @@ Run `spotultra` (`pip install -e <path>`) or `<path>/.venv/bin/spotultra`.
 1. `spotultra catalog` first: it reports where things stand and the next step; requirement and source documentation must be in the catalog first.
 2. Read the requirement's extracted items; documentation is read after the draft. `spotultra init --requirement <id> --template <name> --param K=V --workspace <ws>` writes `spotultra.yaml` in a folder (templates: `spotultra sources`); set parameters to an existing connection's path. It prints the template's `table_m` and same-named workspace items; to overwrite those pass `--replace` to `discover` and every `ship`, otherwise change `name`.
 3. `spotultra discover` writes `profile.md` (types, nulls, ranges, values, parse hints, joins) and a `model.yaml` draft (typed columns, keys, joins, Date and freshness tables) and prints the model guide. Read profile.md and the draft. From the source documentation read the metric definitions, code labels and control totals only; open another document only when the requirement names it or a check fails. Do not query the Discovery model.
-4. Rename, drop and label per the requirement, activate one date per fact table, add measures (in production also write `checks.yaml`), then `spotultra ship --until model`: offline `check`, deploy, bind data sources to existing connections, refresh, evaluate every measure and check, print the report guide. No matching connection: nothing refreshes; fix the path or ask the user. A failure: compare with the data in one `query "<DAX>"` (`EVALUATE` added; scalars as `ROW("v", x)`), fix the model or check, `ship` again; unchanged stages skip.
-5. Write `report.yaml`, then `spotultra ship`. It checks offline, skips an unchanged refreshed model (`--refresh` forces one), deploys the report, verifies every visual and writes evidence to `.spotultra/evidence`.
+4. Rename, drop and label per the requirement, activate one date per fact table, add measures (in production also write `checks.yaml`), then `spotultra ship --until model`: offline `check`, deploy, bind data sources to existing connections, refresh, evaluate every measure and check. No matching connection: nothing refreshes; fix the path or ask the user. A failure: compare with the data in one `query "<DAX>"` (`EVALUATE` added; scalars as `ROW("v", x)`), fix the model or check, `ship` again; unchanged stages skip.
+5. The report is a project of its own on the deployed model (`guide report-project`): the model ship's `next` line gives the `init --requirement <id> --model "<name>" --workspace <ws>` command; from the new folder, `spotultra dictionary`, write `report.yaml`, `spotultra ship` (deploys the report bound to the model, verifies every visual, writes evidence). Never put report.yaml in the model project; only a standalone folder with no `requirement` holds both.
 6. Verify prints counts and failures. Fix and `ship` again (`--from report|verify` resumes). Done: no column, measure or visual errors, every check passing.
 7. Prototype: STOP (`guide review`): give the user the URL, ids, what was built and your decisions; wait for their review.
 
-`guide -p .` reprints the current step; `guide model|report|review|hardening` prints one.
+`guide -p .` reprints the current step; `guide model|report-project|report|review|hardening` prints one.
 
 Errors read `file:line:col: message`. Deploys overwrite this project's items only; others need `--replace`.
 
@@ -75,6 +75,12 @@ Derived columns: a row-level value is a column `m:`, one Power Query expression 
 The draft's Date table relates to each fact date; secondary dates stay inactive for `USERELATIONSHIP`.
 
 Freshness: the draft's Source Freshness table gives `Source Refreshed UTC`. profile.md's Data recency compares the file write date with the latest data date; when they differ, the as-of date is a requirement decision: say which you anchor to.
+
+## Interactive report project
+
+A semantic model and its interactive reports are separate projects. The model project ends when the model is deployed and refreshed; each report binds to that deployed model from its own project under `projects/interactive-reports/`, so a report can be added, revised and shipped without touching the model, and a model project never holds report.yaml.
+
+`spotultra init --requirement <id> --model "<deployed model name>" --workspace <ws>` (add `--model-workspace` when the model is elsewhere) writes the report project; its `spotultra.yaml` records `model`, `requirement` and `model_project`. From that folder: `spotultra dictionary` reads the deployed model into dictionary.md, the fields the report may use; write `report.yaml`; `spotultra check`; `spotultra ship`. Nothing in a report project builds, deploys or refreshes the model.
 
 ## report.yaml
 

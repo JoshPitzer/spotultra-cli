@@ -113,6 +113,7 @@ REPORT_GUIDE = "GUIDE-report.md"
 BODY_SECTIONS = ("", "## Workflow", "## spotultra.yaml", "## Rules that save iterations")
 LEAVES = {
     "model": ("## model.yaml",),
+    "report-project": ("## Interactive report project",),
     "report": ("## report.yaml",),
     "review": ("## Prototype review",),
     "hardening": ("## Production hardening", "## checks.yaml"),
@@ -137,6 +138,8 @@ def guide(project_dir: str | None = None, section: str | None = None, reference:
 def step(project: Project) -> str:
     if not _model_shipped(project):
         return "model"
+    if project.requirement:
+        return "report-project" if project.workflow == "prototype" else "hardening"
     if not any(key.startswith("Report:") for key in state.read(project)):
         return "report"
     return "review" if project.workflow == "prototype" else "hardening"
@@ -306,6 +309,14 @@ def _registered(link: dict | None, root: Path) -> str:
     return f"requirement: {link['requirement']} ({link['name']}); data sources: {names}; registered in {link['home'] / requirement.PROJECTS_FILE}"
 
 
+def _model_project(link: dict, model: str) -> str | None:
+    for pid in requirement.projects_of(link["home"])[catalog.SEMANTIC_MODELS_DIR]:
+        folder = link["root"] / catalog.PROJECTS_DIR / catalog.SEMANTIC_MODELS_DIR / pid
+        if catalog.deployed_model(folder)[0] == model:
+            return pid
+    return None
+
+
 def _init_report(directory: str, workspace: str, name: str | None, force: bool, model: str, model_workspace: str | None, link: dict | None = None) -> str:
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
@@ -314,6 +325,9 @@ def _init_report(directory: str, workspace: str, name: str | None, force: bool, 
     config_data = {"name": name or root.name, "workspace": workspace, "model": model}
     if link:
         config_data["requirement"] = link["requirement"]
+        model_project = _model_project(link, model)
+        if model_project:
+            config_data["model_project"] = model_project
     if model_workspace and model_workspace != workspace:
         config_data["model_workspace"] = model_workspace
     root.mkdir(parents=True, exist_ok=True)

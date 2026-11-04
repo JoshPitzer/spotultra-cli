@@ -64,7 +64,13 @@ build: >-
   only the context it needs. Provision a fresh subagent with no conversation history and give it exactly the Brief below as its whole instruction. When
   it hands back, check `<project>/.spotultra/evidence`, then give the user the report URL, the ids, what was built and the decisions, and wait for their
   review.
+no_report_project: >-
+  the semantic model of requirement {requirement} ({title}) is built and deployed as "{model}" in workspace {workspace}; its interactive report is a
+  project of its own, bound to that deployed model, and none exists yet. Run `spotultra init --requirement {requirement} --model "{model}" --workspace
+  {workspace}`: it creates `projects/interactive-reports/<guid>/` with a spotultra.yaml naming the model and registers it in the requirement's
+  projects.json. Never put report.yaml in the model project. Then run `spotultra catalog` again: it hands the report build to a fresh subagent with its
+  own Brief.
 built: >-
   every project of every requirement has shipped evidence: give the user the report URL, ids and decisions from `<project>/.spotultra/evidence` and wait
-  for their review. If a requirement also needs an interactive report on its model, `spotultra init --requirement <id> --model <deployed model name>
-  --workspace <workspace>` creates that project; `spotultra workflow production` starts hardening once the user agrees the design.
+  for their review. Another interactive report on the same model is another project: `spotultra init --requirement <id> --model "<deployed model name>"
+  --workspace <workspace>`. `spotultra workflow production` on the model project starts hardening once the user agrees the design.

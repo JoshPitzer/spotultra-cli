@@ -55,7 +55,7 @@ def run(
             if failed or any(errors.values()):
                 result["stopped"] = _stopped(verified["column_errors"], bool(failed or verified["measure_errors"]))
                 return _finish(project, result, verified, timed)
-            if until == "model" and not project.path(REPORT_FILE).exists():
+            if until == "model" and not project.path(REPORT_FILE).exists() and not project.requirement:
                 log(operate.leaf("report", project))
         if "report" in active and project.path(REPORT_FILE).exists():
             result["report"] = timed("report", _report, project, workspace, loaded[0], force, replace, found)
@@ -65,9 +65,13 @@ def run(
             parts = ("visuals",) if "checks" in active or project.report_only else ("columns", "measures", "checks", "visuals")
             seen = timed("verify", verify.run, project, full=True, parts=parts)
             verified = verify.merge(verified, seen) if verified else seen
-        if "report" in result and "verify" in active and not project.report_only:
+        if "report" in result and "verify" in active:
             result["workflow"] = project.workflow
-            result["next"] = _handover(project, workspace, result, verified, loaded[0].name)
+            result["next"] = _handover(project, workspace, result, verified, loaded[0].name, found)
+            log(result["next"])
+        elif "checks" in active and project.requirement and not project.report_only:
+            result["workflow"] = project.workflow
+            result["next"] = _model_handover(project, result, verified, loaded[0].name)
             log(result["next"])
     except Exception as e:
         result["failed"] = f"{timed.current}: {' '.join(str(e).split())[:300]}"
@@ -81,13 +85,15 @@ def run(
     return _finish(project, result, verified, timed)
 
 
-def _handover(project: Project, workspace: str, result: dict, verified: dict, model_name: str) -> str:
+def _handover(project: Project, workspace: str, result: dict, verified: dict, model_name: str, found: target.ModelTarget | None = None) -> str:
     report = result["report"]
     url = report.get("url") or powerbi.report_url(workspace, report["id"])
-    model_id = result.get("model", {}).get("id") or state.item(project, "SemanticModel", model_name).get("item_id")
+    model_id = (found.model_id if found else None) or result.get("model", {}).get("id") or state.item(project, "SemanticModel", model_name).get("item_id")
     ids = f"report {report['id']}" + (f", model {model_id}" if model_id else "")
     visuals = verified.get("visuals") or {}
     problems = len(visuals.get("errors") or []) + len(verified.get("measure_errors") or {}) + len(verified.get("column_errors") or {})
+    if project.report_only and project.workflow != "prototype":
+        return f"production ship complete: {url} ({ids}); {problems} errors; evidence: {result.get('evidence', '')}"
     if project.workflow == "prototype":
         return (
             f"prototype ready for review: {url} ({ids}); {problems} errors. STOP: give the user the URL, the ids, what was built and the "
@@ -97,6 +103,18 @@ def _handover(project: Project, workspace: str, result: dict, verified: dict, mo
     checks = result.get("checks") or {}
     passed, failed = checks.get("passed", 0), len(checks.get("failed") or [])
     return f"production ship complete: {url} ({ids}); {passed} checks passed, {failed} failed, {problems} errors; evidence: {result.get('evidence', '')}"
+
+
+def _model_handover(project: Project, result: dict, verified: dict, model_name: str) -> str:
+    model_id = result.get("model", {}).get("id") or state.item(project, "SemanticModel", model_name).get("item_id")
+    problems = len(verified.get("measure_errors") or {}) + len(verified.get("column_errors") or {})
+    checks = result.get("checks") or {}
+    return (
+        f"model ready: {model_name} in workspace {project.workspace} (model {model_id}); {checks.get('passed', 0)} checks passed, {problems} errors. "
+        f'The interactive report is a project of its own: run `spotultra init --requirement {project.requirement} --model "{model_name}" '
+        f"--workspace {project.workspace}` (it prints the new folder), then from that folder `spotultra dictionary`, write report.yaml and `spotultra ship`; "
+        "`spotultra guide report-project` explains. Never put report.yaml here"
+    )
 
 
 def _stopped(column_errors: dict, failed: bool) -> str:

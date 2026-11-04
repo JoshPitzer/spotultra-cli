@@ -307,7 +307,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     datasource_cmd.run("add", "Halverson CRM", None, None, None, None, None, "The CRM holds accounts, opportunities and activities.")
     report = catalog_cmd.report(as_json=True)
     assert "is documented and has no project" in report["next"] and f"--requirement {rid}" in report["next"]
-    assert report["state"]["next_project"] == {"requirement": rid, "name": "Pipeline View"}
+    assert report["state"]["next_project"] == {"requirement": rid, "name": "Pipeline View", "kind": catalog.SEMANTIC_MODELS_DIR}
 
     operate_cmd.init(None, "adls-csv", ["SourceUrl=https://lake/silver/crm"], "WS", requirement_ref=rid)
     report = catalog_cmd.report(as_json=True)
@@ -332,6 +332,43 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     text = catalog_cmd.report()
     assert text.rstrip().endswith(brief.rstrip()) and "## Brief" in text
     (folder / catalog_cmd.EVIDENCE).mkdir(parents=True)
+    (folder / ".spotultra" / "state.json").write_text(
+        json.dumps({"SemanticModel:Pipeline Model": {"item_id": "m1", "workspace_id": "ws"}, "SemanticModel:X Discovery": {"item_id": "d1"}})
+    )
+    report = catalog_cmd.report(as_json=True)
+    assert report["next"].startswith(f'the semantic model of requirement {rid} (Pipeline View) is built and deployed as "Pipeline Model" in workspace WS')
+    assert (
+        f'spotultra init --requirement {rid} --model "Pipeline Model" --workspace WS' in report["next"]
+        and "Never put report.yaml in the model project" in report["next"]
+    )
+    assert report["state"]["next_project"] == {
+        "requirement": rid,
+        "name": "Pipeline View",
+        "kind": catalog.INTERACTIVE_REPORTS_DIR,
+        "model": "Pipeline Model",
+        "workspace": "WS",
+    }
+    assert "brief" not in report and "build" not in report["state"]
+    text = operate_cmd.init(None, None, [], "WS", None, None, False, "Pipeline Model", None, requirement_ref=rid)
+    report = catalog_cmd.report(as_json=True)
+    reports = report["state"]["requirements"][0]["projects"][catalog.INTERACTIVE_REPORTS_DIR]
+    assert (
+        len(reports) == 1
+        and reports[0]["built"] is False
+        and Path(reports[0]["folder"]).parent == root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR
+    )
+    report_folder = Path(reports[0]["folder"])
+    assert str(report_folder) in text and yaml.safe_load((report_folder / "spotultra.yaml").read_text())["model_project"] == folder.name
+    assert report["next"].startswith(f"project {report_folder} of requirement {rid}") and report["state"]["build"]["project"] == str(report_folder)
+    brief = report["brief"]
+    assert (
+        brief.startswith("# Build brief: interactive report")
+        and "`Pipeline Model` in workspace `WS`" in brief
+        and str(report_folder) in brief
+        and "{" not in brief
+    )
+    assert "spotultra dictionary" in brief and "Nothing here builds, deploys or refreshes the model" in brief
+    (report_folder / catalog_cmd.EVIDENCE).mkdir(parents=True)
     report = catalog_cmd.report(as_json=True)
     assert report["next"] == catalog_cmd.next_texts()["built"] and "brief" not in report and "build" not in report["state"]
     (root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "22222222-2222-2222-2222-222222222222").mkdir()
@@ -347,6 +384,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
         "no_raw",
         "no_overview",
         "no_data_source",
+        "no_report_project",
         "no_connection",
         "no_profile",
         "no_source_documentation",
@@ -483,3 +521,20 @@ def test_deployments_from_catalog_projects_are_inventoried(location, tmp_path, p
     assert catalog.inventory(root) == {"deployed": []}
     state.record(project, "SemanticModel", "CRM", workspace_id="ws", item_id="m2", deployed_at="2026-01-01T00:06:00Z")
     assert [e["item_id"] for e in catalog.inventory(root)["deployed"]] == ["m2"]
+
+
+def test_a_catalog_model_project_refuses_report_yaml(tmp_path, pointer, monkeypatch):
+    from spotultra.core import project as project_spec
+
+    folder = tmp_path / "model-project"
+    folder.mkdir()
+    (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\nrequirement: r-1\n")
+    (folder / "model.yaml").write_text("name: Shop\n")
+    assert project_spec.load(folder).requirement == "r-1"
+    (folder / "report.yaml").write_text("name: Shop\npages: []\n")
+    with pytest.raises(
+        ProjectError, match=r"report\.yaml does not belong in a semantic model project.*init --requirement r-1 --model .*--workspace WS.*guide report-project"
+    ):
+        project_spec.load(folder)
+    (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
+    assert project_spec.load(folder).requirement is None

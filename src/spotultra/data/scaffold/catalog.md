@@ -58,8 +58,8 @@ projects/
       .spotultra/        evidence, run log and remediation written by `spotultra ship`
   interactive-reports/
     <project-id>/        one folder per interactive report project
-      spotultra.yaml     name, requirement, model (semantic model project guid), workspace, workflow
-      report.yaml        the interactive report
+      spotultra.yaml     name, requirement, model (the deployed semantic model's name), model_project (its project guid), workspace, workflow
+      report.yaml        the interactive report; never in a semantic model project
       .spotultra/        evidence, run log and remediation written by `spotultra ship`
 ```
 

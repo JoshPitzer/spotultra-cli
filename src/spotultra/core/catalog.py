@@ -3,6 +3,8 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 from .. import config
 from ..errors import ProjectError
 
@@ -160,6 +162,32 @@ def forget_deployment(root: Path, workspace_id: str, item_id: str) -> list[dict]
 
 def _write_inventory(root: Path, data: dict) -> None:
     (root / INVENTORY_FILE).write_text(json.dumps(data, indent=1) + "\n")
+
+
+def deployed_model(project_dir: Path) -> tuple[str | None, str | None]:
+    settings = _yaml(project_dir / "spotultra.yaml")
+    workspace = str(settings["workspace"]) if settings.get("workspace") else None
+    try:
+        state = json.loads((project_dir / ".spotultra" / "state.json").read_text())
+    except (OSError, ValueError):
+        state = {}
+    deployed = [
+        k.split(":", 1)[1]
+        for k, v in state.items()
+        if k.startswith("SemanticModel:") and isinstance(v, dict) and v.get("item_id") and not k.endswith(" Discovery")
+    ]
+    if deployed:
+        return deployed[0], workspace
+    declared = _yaml(project_dir / "model.yaml").get("name")
+    return (str(declared) if declared else None), workspace
+
+
+def _yaml(path: Path) -> dict:
+    try:
+        data = yaml.safe_load(path.read_text()) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def status(root: Path) -> dict:

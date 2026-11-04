@@ -14,6 +14,7 @@ TEXT_DIR = "catalog"
 STEPS_FILE = "steps.md"
 NEXT_FILE = "next.yaml"
 BRIEF_FILE = "brief.md"
+REPORT_BRIEF_FILE = "brief-report.md"
 EVIDENCE = f"{project.WORK_DIR}/evidence"
 
 QUESTION = "Where should the SpotUltra catalog go? It is created there as a `{catalog.CATALOG_DIR}` directory: "
@@ -152,10 +153,28 @@ def plan(found: dict) -> tuple[str, dict]:
         undocumented = [d["name"] for d in r["data_sources"] if not d["documents"]]
         if undocumented:
             return "no_source_documentation", {**context, "undocumented": ", ".join(undocumented)}
-        projects = [p for kind in r["projects"].values() for p in kind]
-        if not projects:
-            return "no_project", {**context, "next_project": {"requirement": r["requirement"], "name": context["title"]}}
-        unbuilt = [p for p in projects if not p["built"]]
+        models, reports = r["projects"][catalog.SEMANTIC_MODELS_DIR], r["projects"][catalog.INTERACTIVE_REPORTS_DIR]
+        if not models:
+            return "no_project", {**context, "next_project": {"requirement": r["requirement"], "name": context["title"], "kind": catalog.SEMANTIC_MODELS_DIR}}
+        unbuilt = [p for p in models if not p["built"]]
+        if unbuilt:
+            return "build", {**context, "project": unbuilt[0]["folder"]}
+        if not reports:
+            model, workspace = catalog.deployed_model(Path(models[0]["folder"]))
+            proposal = {
+                "requirement": r["requirement"],
+                "name": context["title"],
+                "kind": catalog.INTERACTIVE_REPORTS_DIR,
+                "model": model,
+                "workspace": workspace,
+            }
+            return "no_report_project", {
+                **context,
+                "model": model or "<deployed model name>",
+                "workspace": workspace or "<workspace>",
+                "next_project": proposal,
+            }
+        unbuilt = [p for p in reports if not p["built"]]
         if unbuilt:
             return "build", {**context, "project": unbuilt[0]["folder"]}
     return "built", {}
@@ -175,6 +194,8 @@ def _text(key: str, context: dict) -> str:
         "project": "",
         "data_source": "",
         "connections": "",
+        "model": "",
+        "workspace": "",
         "tenant": _tenant(),
         **{k: v for k, v in context.items() if isinstance(v, str)},
     }
@@ -204,8 +225,9 @@ def brief(found: dict, context: dict) -> str | None:
         for cid in (mapping.get(ds) or {}).get("connections") or []
         if connection.profiled(root, cid)
     ]
+    report_project = Path(folder).parent.name == catalog.INTERACTIVE_REPORTS_DIR or bool(settings.get("model"))
     return (
-        (config.data_root() / TEXT_DIR / BRIEF_FILE)
+        (config.data_root() / TEXT_DIR / (REPORT_BRIEF_FILE if report_project else BRIEF_FILE))
         .read_text()
         .format(
             requirement_path=str(home) if home else "(none)",
@@ -213,6 +235,8 @@ def brief(found: dict, context: dict) -> str | None:
             profile_paths=", ".join(f"`{p}`" for p in profiles) or "(none yet)",
             project_folder=folder,
             spotultra=str(Path(sys.argv[0]).resolve()),
+            model=settings.get("model") or "(see spotultra.yaml)",
+            workspace=settings.get("model_workspace") or settings.get("workspace") or "(see spotultra.yaml)",
         )
     )
 
@@ -230,7 +254,7 @@ def report(as_json: bool = False):
     found = state()
     key, context = plan(found)
     following = _text(key, context)
-    if key == "no_project":
+    if key in ("no_project", "no_report_project"):
         found["next_project"] = context["next_project"]
     if key == "build":
         found["build"] = {"project": context["project"], "requirement": context["requirement"]}

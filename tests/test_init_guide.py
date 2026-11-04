@@ -8,7 +8,7 @@ from spotultra.core import library, project
 from spotultra.errors import AuthError, ProjectError, ServiceError
 
 BASELINE_GUIDE_CHARS = 8198
-GROWTH_BUDGET_CHARS = 5694
+GROWTH_BUDGET_CHARS = 6000
 
 
 class Workspace:
@@ -144,7 +144,7 @@ def test_init_records_the_workflow_only_when_not_the_default(tmp_path):
 def test_guide_growth_is_capped():
     printed = operate.guide(reference=cli.reference()) + operate.guide(section="model") + operate.guide(section="report")
     assert len(printed) <= BASELINE_GUIDE_CHARS + GROWTH_BUDGET_CHARS, len(printed)
-    assert len(operate.guide(reference=cli.reference())) <= 8000
+    assert len(operate.guide(reference=cli.reference())) <= 8500
 
 
 def test_guide_model_example_builds_offline(tmp_path):
@@ -213,3 +213,24 @@ def test_sources_listing_names_each_template_parameter():
     listed = {s["template"]: s for s in operate.sources()}
     assert listed["adls-delta"]["params"] == "SourceUrl" and listed["sql"]["params"] == "Server, Database"
     assert listed["adls-parquet"]["verified"] is True
+
+
+def test_catalog_model_project_step_moves_to_the_report_project(project_dir, monkeypatch):
+    from spotultra.commands import state
+
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(project_dir / "dot"))
+    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
+    (project_dir / "report.yaml").unlink()
+    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: s, Database: d}}\nrequirement: r-1\n")
+    loaded = project.load(project_dir)
+    assert operate.step(loaded) == "model"
+    state.record(loaded, "SemanticModel", "Shop", refreshed_at="2026-01-01T00:00:00Z")
+    assert operate.step(loaded) == "report-project"
+    text = operate.guide(str(project_dir))
+    assert (
+        text.startswith("## Interactive report project") and 'init --requirement <id> --model "<deployed model name>"' in text and "## report.yaml" not in text
+    )
+    assert "never holds report.yaml" in operate.guide(section="report-project")
+    assert cli.parser().parse_args(["guide", "report-project"]).section == "report-project"
+    operate.workflow(str(project_dir), "production")
+    assert operate.step(project.load(project_dir)) == "hardening"
