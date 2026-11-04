@@ -3,7 +3,8 @@
 # slot filled from theme.yaml at build. A plain value is written plainly (bold: true, paddingUniform: 8, alignment: left)
 # and the writer wraps it into Power BI's literal form; a colour is written as {solid: "{{colors.ink}}"}; a `selector` is
 # written as Power BI expects it. `objects` and `container` (visualContainerObjects) are wrapped that way; `low` and `high`
-# are gradient stops the writer binds to a field; `text_runs` are text-box run styles written as they are. The writer adds
+# are gradient stops the writer binds to a field; `text_runs` are text-box run styles written as they are, plus an optional
+# `transform` (upper, lower or none) the writer applies to the text. The writer adds
 # only what it computes: titles, display units, the field a gradient or reference line is bound to, link targets.
 # Code places and binds; this file styles. `spotultra check` refuses a slot that names no theme value or a missing section.
 # A container's `title` entry is what a visual gets when the writer has no title for it; a visual the report names shows
@@ -33,6 +34,7 @@ page:
 
 container:
   title: [{properties: {show: false}}]
+  subTitle: [{properties: {show: false, fontFamily: "{{fonts.family}}", fontSize: "{{fonts.visual_subtitle}}", fontColor: {solid: "{{colors.muted}}"}}}]
 
 page_title:
   container:
@@ -174,6 +176,12 @@ chart:
   low: "{{colors.value_low}}"
   high: "{{data_colors.0}}"
   nulls: asZero
+
+# Data bars on a table or matrix with `databars: true`: one entry per measure, which the writer binds to the field.
+databars:
+  objects:
+    dataBars:
+      - {properties: {positiveColor: {solid: "{{colors.databar_positive}}"}, negativeColor: {solid: "{{colors.databar_negative}}"}, axisColor: {solid: "{{colors.databar_axis}}"}, hideText: false}}
 
 reference_line:
   objects:

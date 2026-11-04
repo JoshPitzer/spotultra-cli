@@ -9,10 +9,12 @@ RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limi
 COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 FONT_POINTS = re.compile(r"^\d+(\.\d+)?pt$")
 THEME_KEYS = ("name", "data_colors", "colors", "fonts", "layout")
-COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference"}
+COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference", "subtitle"}
+RESERVED_KINDS = {"text"}
 FONT_RUNS = ("page_title", "subtitle", "heading", "text")
 FONT_NUMBERS = (
     "visual_title",
+    "visual_subtitle",
     "data_label",
     "axis",
     "legend",
@@ -46,6 +48,7 @@ STYLE_KINDS = (
     "grid",
     "heatmap",
     "chart",
+    "databars",
     "reference_line",
 )
 
@@ -151,7 +154,12 @@ def _fill(node, values: dict, where: str, missing: list[str]):
             if not found:
                 missing.append(f"{where}: slot {node} names no theme value")
                 return node
+            if isinstance(value, dict):
+                missing.append(f"{where}: slot {node} names a mapping, not a value")
+                return node
             return value
+        if "{{" in node or "}}" in node:
+            missing.append(f"{where}: `{node}` is not a whole slot such as {{{{colors.ink}}}}")
     return node
 
 
@@ -198,13 +206,18 @@ LAYOUT_SIZES = (
     "tooltip_margin",
     "tooltip_gap",
     "tooltip_top",
+    "columns",
 )
 LAYOUT_RATIOS = ("row_fill_min",)
+LAYOUT_KEYS = (*LAYOUT_SIZES, *LAYOUT_RATIOS, "columns", "tooltip_size", "row_heights", "tooltip_row_heights", "fit")
+VISUAL_ENTRY_KEYS = ("visual", "style", "roles", "options", "labels", "axis")
+TRANSFORMS = ("none", "upper", "lower")
 POSITIVE_SIZES = ("width", "height", "grid", "card_min_width", "slicer_width", "header_height", "page_budget", "visual_budget", "subtitle_chars")
 ROW_KINDS = ("slicers", "cards", "visuals")
 FIT_NUMBERS = ("inner", "pt_px", "label_char", "value_char")
 SAMPLE_KINDS = ("percent", "currency", "measure", "column")
 UNIT_KEYS = ("currency_marker", "currency_word", "currency_scale", "other_scale")
+ALL_UNIT_KEYS = (*UNIT_KEYS, "currency_signs", "currency_min_digits", "never_scale", "precision")
 SYNC_KEYS = ("enabled", "field_changes", "filter_changes")
 NULL_STRATEGIES = ("asZero", "asNull")
 RULE_KEYS = {
@@ -269,10 +282,11 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
     theme = template.get("theme")
     if not isinstance(theme, dict):
         return [("theme", "must be a mapping")]
+    found += [("theme", f"`{key}` is not a theme value; the theme holds {', '.join(THEME_KEYS)}") for key in theme if key not in THEME_KEYS]
     if override:
         found += [("theme", f"the override names no theme value `{key}`; the theme holds {', '.join(THEME_KEYS)}") for key in override if key not in THEME_KEYS]
-        if found:
-            return found
+    if found:
+        return found
     theme = merged(theme, override)
     found += [("theme", p) for p in _theme_problems(theme)]
     found += [("visuals", p) for p in _visual_problems(template.get("visuals"))]
@@ -315,7 +329,10 @@ def _theme_problems(theme: dict) -> list[str]:
     if any(not _colour(value) for value in theme["data_colors"]):
         out.append("`data_colors` must be colours such as #1B8CF5")
     layout = theme["layout"]
+    out += [f"`layout.{key}` is not a layout value the writer reads" for key in layout if key not in LAYOUT_KEYS]
     out += [f"`layout.{key}` must be a whole number of pixels" for key in LAYOUT_SIZES if not _whole(layout.get(key))]
+    if _number(layout.get("row_fill_min")) and not 0 <= layout["row_fill_min"] <= 1:
+        out.append("`layout.row_fill_min` must be between 0 and 1")
     out += [f"`layout.{key}` must be a number" for key in LAYOUT_RATIOS if not _number(layout.get(key))]
     out += [f"`layout.{key}` must not be below zero" for key in LAYOUT_SIZES if _number(layout.get(key)) and layout[key] < 0]
     out += [f"`layout.{key}` must be above zero" for key in POSITIVE_SIZES if _number(layout.get(key)) and not _positive(layout.get(key))]
@@ -328,6 +345,7 @@ def _theme_problems(theme: dict) -> list[str]:
     fit = layout.get("fit")
     if not isinstance(fit, dict):
         return [*out, "`layout.fit` must be a mapping"]
+    out += [f"`layout.fit.{key}` is not a fit value the writer reads" for key in fit if key not in (*FIT_NUMBERS, "samples", "units")]
     out += [f"`layout.fit.{key}` must be a number above zero" for key in FIT_NUMBERS if not _positive(fit.get(key))]
     samples, units = fit.get("samples"), fit.get("units")
     if not isinstance(samples, dict) or any(not samples.get(kind) for kind in SAMPLE_KINDS):
@@ -335,7 +353,10 @@ def _theme_problems(theme: dict) -> list[str]:
     if not isinstance(units, dict):
         out.append("`layout.fit.units` must be a mapping")
     else:
+        out += [f"`layout.fit.units.{key}` is not a unit value the writer reads" for key in units if key not in ALL_UNIT_KEYS]
         out += [f"`layout.fit.units.{key}` is missing" for key in UNIT_KEYS if not units.get(key)]
+        if _number(units.get("precision")) and not (_whole(units["precision"]) and units["precision"] >= 0):
+            out.append("`layout.fit.units.precision` must be a whole number, zero or more")
         out += [
             f'`layout.fit.units.{key}` must be a whole number as text, such as "1000"'
             for key in ("currency_scale", "other_scale")
@@ -350,10 +371,19 @@ def _visual_problems(visuals: object) -> list[str]:
     if not isinstance(visuals, dict) or not visuals:
         return ["must be a mapping of visual kinds"]
     out: list[str] = []
+    role_keys = {k for e in visuals.values() if isinstance(e, dict) and isinstance(e.get("roles"), dict) for k in e["roles"]}
+    option_names = {o for e in visuals.values() if isinstance(e, dict) and isinstance(e.get("options"), list) for o in e["options"] if isinstance(o, str)}
     for name, entry in visuals.items():
+        if not isinstance(name, str) or not name:
+            out.append("every visual kind needs a name")
+            continue
+        if name in COMMON_KEYS or name in RESERVED_KINDS or name in role_keys or name in option_names:
+            out.append(f"`{name}` cannot name a visual kind: it is a key a visual takes, a field key or an option")
+            continue
         if not isinstance(entry, dict):
             out.append(f"`{name}` must be a mapping")
             continue
+        out += [f"`{name}.{key}` is not a key a visual kind takes" for key in entry if key not in VISUAL_ENTRY_KEYS]
         if not isinstance(entry.get("visual"), str) or not entry["visual"]:
             out.append(f"`{name}.visual` must be a Power BI visual type as text")
         if entry.get("style") not in VISUAL_STYLES:
@@ -373,10 +403,14 @@ def _rule_key_problems(rules: object) -> list[str]:
     out = rule_problems(rules)
     if out:
         return out
+    out += [f"`{section}` is not a rules section the writer reads" for section in rules if section not in RULE_SECTIONS]
     for section, keys in RULE_KEYS.items():
         out += [f"`{section}.{key}` is missing" for key in keys if rules[section].get(key) is None]
+        out += [f"`{section}.{key}` is not a key of `{section}`" for key in rules[section] if key not in keys]
     if out:
         return out
+    if _number(rules["recency"]["gap_days"]) and rules["recency"]["gap_days"] < 0:
+        out.append("`recency.gap_days` must not be below zero")
     out += [
         f"`limits.{key}` must be a whole number of one or more"
         for key in ("views", "strip_min", "strip_max")
@@ -436,8 +470,13 @@ def _rule_key_problems(rules: object) -> list[str]:
         out.append("`formats.date` must be a format string")
     out += [f"`labels.{key}` must be true or false" for key in RULE_KEYS["labels"] if not isinstance(rules["labels"][key], bool)]
     slicers = rules["slicers"]
-    if not isinstance(slicers["modes"], dict) or not slicers["modes"] or not _texts(list(slicers["modes"])) or not _texts(list(slicers["modes"].values())):
-        out.append("`slicers.modes` must map slicer words to Power BI modes, both text")
+    if (
+        not isinstance(slicers["modes"], dict)
+        or not slicers["modes"]
+        or not _texts(list(slicers["modes"]))
+        or any(not _mode(v) for v in slicers["modes"].values())
+    ):
+        out.append("`slicers.modes` must map slicer words to Power BI modes: text, or {mode: text, objects: mapping}")
     else:
         out += [f"`slicers.modes` keys must be lower case: `{w}`" for w in slicers["modes"] if w != w.lower()]
         out += [
@@ -463,7 +502,11 @@ def _rule_key_problems(rules: object) -> list[str]:
 def _style_key_problems(styles: object) -> list[str]:
     if not isinstance(styles, dict) or any(not isinstance(styles.get(k), dict) for k in ("wording", "text_runs", "heatmap", "chart")):
         return []
-    out: list[str] = []
+    out: list[str] = [f"`{kind}` is not a styles section the writer reads" for kind in styles if kind not in STYLE_KINDS]
+    for key in TEXT_RUNS:
+        run = styles["text_runs"].get(key)
+        if isinstance(run, dict) and "transform" in run and run["transform"] not in TRANSFORMS:
+            out.append(f"`text_runs.{key}.transform` must be one of {', '.join(TRANSFORMS)}")
     for kind in STYLE_KINDS:
         section = styles.get(kind)
         if kind in ("wording", "text_runs") or not isinstance(section, dict):
@@ -515,6 +558,18 @@ def _placeholder_problems(value: object, allowed: set[str], missing: str = " is 
 
 def _colour(value: object) -> bool:
     return isinstance(value, str) and bool(COLOUR.match(value))
+
+
+def _mode(value: object) -> bool:
+    if isinstance(value, str) and value:
+        return True
+    return (
+        isinstance(value, dict)
+        and isinstance(value.get("mode"), str)
+        and bool(value["mode"])
+        and isinstance(value.get("objects", {}), dict)
+        and set(value) <= {"mode", "objects"}
+    )
 
 
 def _positive(value: object) -> bool:

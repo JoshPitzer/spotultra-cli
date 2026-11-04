@@ -134,7 +134,10 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
         theme_mod.fill(structure, values)
     assert theme_mod.problems({"dataColors": []}, values) == ["`dataColors` must be a list of colours"]
     assert theme_mod.problems(["not", "a", "mapping"], values) == ["the Power BI theme must be a mapping"]
-    assert theme_mod.fill({"accent": "{{data_colors.1}}", "plain": "{{not a slot"}, values) == {"accent": values["data_colors"][1], "plain": "{{not a slot"}
+    assert theme_mod.fill({"accent": "{{data_colors.1}}", "plain": "plain text"}, values) == {"accent": values["data_colors"][1], "plain": "plain text"}
+    with pytest.raises(SpecError, match=r"plain: `\{\{not a slot` is not a whole slot such as \{\{colors\.ink\}\}"):
+        theme_mod.fill({"plain": "{{not a slot"}, values)
+    assert theme_mod.problems({"dataColors": "{{data_colors}}", "x": "{{colors}}"}, values) == ["x: slot {{colors}} names a mapping, not a value"]
     styles = template["styles"]
     assert theme_mod.style_problems(styles, values) == [] and set(theme_mod.STYLE_KINDS) <= set(styles)
     broken = {**styles, "card": {"objects": {"value": [{"properties": {"fontSize": "{{fonts.nope}}"}}]}}}
@@ -235,7 +238,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     broken["theme"]["fonts"]["card_label"] = "11pt"
     broken["visuals"]["bar"]["style"] = "fancy"
     broken["visuals"]["pie"] = "pieChart"
-    broken["rules"]["slicers"]["default"] = "tiles"
+    broken["rules"]["slicers"]["default"] = "cards"
     broken["rules"]["labels"]["series"] = "no"
     broken["rules"]["behaviour"]["report"]["allow_change_filter_types"] = 1
     broken["styles"]["wording"]["open_button"] = "Open {page}"
@@ -249,7 +252,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
         ("visuals", "`bar.style` must be one of chart, grid, plain"),
         ("visuals", "`pie` must be a mapping"),
         ("rules", "`labels.series` must be true or false"),
-        ("rules", "`slicers.default` must be one of the modes: between, dropdown, list"),
+        ("rules", "`slicers.default` must be one of the modes: between, dropdown, list, tiles"),
         (
             "rules",
             "`behaviour.report` must give true or false for use_stylable_visual_container_header, default_drill_filter_other_visuals, "
@@ -373,6 +376,40 @@ def test_a_rename_inside_a_comma_string_is_refused_with_the_list_form(project_di
         _build(project_dir, report_dir, tmp_path)
 
 
+def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_template(project_dir, report_dir, tmp_path):
+    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    theme = yaml.safe_load((template / "theme.yaml").read_text())
+    theme["layout"]["columns"] = 4
+    (template / "theme.yaml").write_text(yaml.safe_dump(theme))
+    styles = yaml.safe_load((template / "styles.yaml").read_text())
+    styles["text_runs"]["page_subtitle"]["transform"] = "upper"
+    (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
+    path = report_dir / "report.yaml"
+    text = path.read_text().replace("  - name: Overview\n", "  - name: Overview\n    subtitle: active only\n", 1)
+    text = text.replace(
+        "- slicers: ['Order[Shipped]', 'Customer[Segment] \"Segment\"']", "- slicers: ['Order[Shipped]', 'Customer[Segment] tiles \"Segment\"']"
+    )
+    text = text.replace("          - bar: Revenue by segment\n", "          - bar: Revenue by segment\n            subtitle: by customer segment\n", 1)
+    text = text.replace("          - table: Orders\n", "          - table: Orders\n            databars: true\n", 1)
+    path.write_text(text)
+    visuals = _visuals(_build(project_dir, report_dir, tmp_path))
+    bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
+    table = next(v for v in visuals if v["visual"]["visualType"] == "tableEx")
+    assert bar["position"]["width"] == 296 and table["position"]["width"] == 1232 - 296 - 16
+    assert bar["visual"]["visualContainerObjects"]["subTitle"][0]["properties"]["text"]["expr"]["Literal"]["Value"] == "'by customer segment'"
+    assert bar["visual"]["visualContainerObjects"]["subTitle"][0]["properties"]["show"]["expr"]["Literal"]["Value"] == "true"
+    bars = table["visual"]["objects"]["dataBars"]
+    assert [b["selector"]["metadata"] for b in bars] == ["_Measures.Revenue"] and bars[0]["properties"]["positiveColor"]["solid"]["color"]["expr"]["Literal"][
+        "Value"
+    ] == "'#1B8CF5'"
+    title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
+    assert title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["value"] == "ACTIVE ONLY"
+    assert "transform" not in title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["textStyle"]
+    tiles = next(v for v in visuals if v["visual"]["visualType"] == "slicer" and "general" in v["visual"]["objects"])
+    assert tiles["visual"]["objects"]["general"][0]["properties"]["orientation"]["expr"]["Literal"]["Value"] == "'horizontal'"
+    assert tiles["visual"]["objects"]["data"][0]["properties"]["mode"]["expr"]["Literal"]["Value"] == "'Basic'"
+
+
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
@@ -387,7 +424,7 @@ def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_
     assert '"Segoe UI"' not in fonts and '"Segoe UI Semibold"' not in fonts
     assert len(fonts) < 10_000
     chart = next(v for v in _visuals(result) if v["visual"]["visualType"] == "clusteredBarChart")
-    assert set(chart["visual"]["visualContainerObjects"]) == {"title"}
+    assert set(chart["visual"]["visualContainerObjects"]) == {"title", "subTitle"}
 
 
 def test_labels_replace_the_axis_only_for_one_series_over_categories(project_dir, report_dir, tmp_path):

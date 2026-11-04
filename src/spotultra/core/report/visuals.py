@@ -40,9 +40,9 @@ class VisualFactory:
 
     def title_block(self, title: str, subtitle: str | None) -> dict:
         runs = self._style_of("text_runs")
-        paragraphs = [{"textRuns": [{"value": title, "textStyle": dict(runs["page_title"])}]}]
+        paragraphs = [{"textRuns": [pbir.run(title, runs["page_title"])]}]
         if subtitle:
-            paragraphs.append({"textRuns": [{"value": subtitle, "textStyle": dict(runs["page_subtitle"])}]})
+            paragraphs.append({"textRuns": [pbir.run(subtitle, runs["page_subtitle"])]})
         return {
             "visualType": "textbox",
             "objects": {"general": [{"properties": {"paragraphs": paragraphs}}]},
@@ -68,7 +68,12 @@ class VisualFactory:
             raise SpecError(f"slicer '{text}': use 'Table[Column] [{'|'.join(rule['modes'])}] [\"Label\"] [= default]'")
         ref = self.fields.ref(match.group(1))
         mode = (match.group(2) or (rule["date"] if ref.type == "dateTime" else rule["default"])).lower()
-        objects = {"data": [{"properties": {"mode": pbir.literal(rule["modes"][mode])}}], **self._objects("slicer")}
+        chosen = rule["modes"][mode]
+        pbi_mode = chosen["mode"] if isinstance(chosen, dict) else chosen
+        objects = {"data": [{"properties": {"mode": pbir.literal(pbi_mode)}}], **self._objects("slicer")}
+        if isinstance(chosen, dict):
+            for key, entries in pbir.styled(chosen.get("objects") or {}).items():
+                objects[key] = [*objects.get(key, []), *entries]
         pbir.properties(objects, "header")["text"] = pbir.literal(match.group(3) or ref.prop)
         filters = [self.fields.filter(f"{match.group(1)} = {match.group(4)}", filter_name or "default")] if match.group(4) else []
         visual = {"visualType": "slicer"}
@@ -234,6 +239,8 @@ class VisualFactory:
             entry["style"] if isinstance(self.theme.styles.get(entry["style"]), dict) and "container" in self.theme.styles[entry["style"]] else "container"
         )
         visual["visualContainerObjects"] = self._container(section, spec[kind] if isinstance(spec[kind], str) else "")
+        if spec.get("subtitle"):
+            pbir.properties(visual["visualContainerObjects"], "subTitle").update({"show": pbir.literal(True), "text": pbir.literal(str(spec["subtitle"]))})
         if entry["style"] == "chart" and tooltip_page:
             visual["visualContainerObjects"]["visualTooltip"] = [
                 {"properties": {"show": pbir.literal(True), "type": pbir.literal("Canvas"), "section": pbir.literal(tooltip_page)}}
@@ -283,6 +290,14 @@ class VisualFactory:
                 values["selector"] = {"data": [{"dataViewWildcard": {"matchingOption": 1}}], "metadata": f"{first.entity}.{first.prop}"}
                 for key, entries in extra.items():
                     objects[key] = [*objects.get(key, []), *entries]
+            if spec.get("databars"):
+                measures = [r for r in refs.get("Values", []) if r.kind == "Measure"]
+                if not measures:
+                    raise SpecError(f"{entry['visual']} '{spec.get('matrix', spec.get('table', ''))}': databars need a measure among the values")
+                bars = pbir.styled(self._style_of("databars").get("objects") or {})
+                for key, entries in bars.items():
+                    for ref in measures:
+                        objects[key] = [*objects.get(key, []), *({**e, "selector": {"metadata": f"{ref.entity}.{ref.prop}"}} for e in entries)]
             return objects
         if entry["style"] != "chart":
             return {}
@@ -304,6 +319,8 @@ class VisualFactory:
         rule = self.rule("labels")
         if entry.get("labels") is False:
             return False
+        if entry.get("labels") is True:
+            return True
         if "Series" in refs:
             return bool(rule["series"])
         if len(refs.get("Y", [])) > 1:

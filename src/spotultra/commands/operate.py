@@ -228,7 +228,7 @@ def template_section(project: Project | None = None) -> str:
     lines += [f"- {', '.join(names)}: {roles}" for roles, names in grouped.items()]
     lines.append("- `text`: a text box (`text: Title`, `body:` lines: `# heading`, `**Label:** text`)")
     lines.append("")
-    lines.append("Every visual takes sort (`Field asc|desc`), filters, width; charts also labels (true/false).")
+    lines.append("Every visual takes sort (`Field asc|desc`), filters, width, subtitle; charts also labels (true/false).")
     return "\n".join(lines)
 
 

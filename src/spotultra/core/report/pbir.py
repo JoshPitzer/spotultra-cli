@@ -88,17 +88,20 @@ def properties(objects: dict, key: str, index: int = 0) -> dict:
     return entries[index].setdefault("properties", {})
 
 
+def run(text: str, style: dict) -> dict:
+    transform = style.get("transform", "none")
+    value = text.upper() if transform == "upper" else text.lower() if transform == "lower" else text
+    return {"value": value, "textStyle": {k: v for k, v in style.items() if k != "transform"}}
+
+
 def paragraphs(runs: dict, text: str) -> list[dict]:
     out = []
     for line in str(text).strip().split("\n"):
         if line.startswith("# "):
-            out.append({"textRuns": [{"value": line[2:], "textStyle": dict(runs["heading"])}]})
+            out.append({"textRuns": [run(line[2:], runs["heading"])]})
             continue
         match = re.match(r"^\*\*(.+?)\*\*\s*(.*)$", line)
-        if match:
-            parts = [{"value": match.group(1) + " ", "textStyle": dict(runs["lead"])}, {"value": match.group(2), "textStyle": dict(runs["body"])}]
-        else:
-            parts = [{"value": line, "textStyle": dict(runs["body"])}]
+        parts = [run(match.group(1) + " ", runs["lead"]), run(match.group(2), runs["body"])] if match else [run(line, runs["body"])]
         out.append({"textRuns": parts})
     return out
 

@@ -734,7 +734,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
     theme["colors"]["accent"] = "#ABCDEF"
     (template / "theme.yaml").write_text(yaml.safe_dump(theme))
     (template / "visuals.yaml").write_text(
-        (template / "visuals.yaml").read_text() + "ribbon: {visual: ribbonChart, style: chart, roles: {category: Category, values: Y}}\n"
+        (template / "visuals.yaml").read_text() + "sunburst: {visual: sunburstChart, style: chart, roles: {category: Category, values: Y}}\n"
     )
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     rules["card_zero"], rules["grid_cost"], rules["recency"] = (
@@ -744,11 +744,11 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
     )
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
     read = settings.report_template(folder)
-    assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "ribbon" in read["visuals"] and settings.rules(folder)["recency"] == {"gap_days": 1}
-    assert shipped["theme"]["colors"]["accent"] != "#ABCDEF" and "ribbon" not in shipped["visuals"]
+    assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "sunburst" in read["visuals"] and settings.rules(folder)["recency"] == {"gap_days": 1}
+    assert shipped["theme"]["colors"]["accent"] != "#ABCDEF" and "sunburst" not in shipped["visuals"]
     monkeypatch.chdir(folder)
     guide = operate.guide(str(folder), "report")
-    assert "`ribbon`" in guide and "`ribbon`" in operate.guide(section="report") and "strip holds 2 to 6 figures" in guide
+    assert "`sunburst`" in guide and "`sunburst`" in operate.guide(section="report") and "strip holds 2 to 6 figures" in guide
     assert settings.visuals() == read["visuals"]
     del rules["limits"]
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))

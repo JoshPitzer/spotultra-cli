@@ -1,4 +1,6 @@
-# style: chart | grid | plain. labels: false turns data labels off by default. axis: true means data labels replace the value axis.
+# style: chart | grid | plain. labels: false turns data labels off by default (true turns them on whatever the shape); axis: true
+# means data labels replace the value axis. roles map report.yaml keys to the Power BI role names of the visual. options are
+# keys a visual of that kind may carry (heatmap, databars).
 bar: {visual: clusteredBarChart, style: chart, axis: true, roles: {category: Category, values: Y, series: Series}}
 column: {visual: clusteredColumnChart, style: chart, axis: true, roles: {category: Category, values: Y, series: Series}}
 stacked_bar: {visual: barChart, style: chart, axis: true, roles: {category: Category, values: Y, series: Series}}
@@ -9,6 +11,20 @@ combo: {visual: lineClusteredColumnComboChart, style: chart, labels: false, role
 donut: {visual: donutChart, style: chart, roles: {category: Category, values: Y}}
 pie: {visual: pieChart, style: chart, roles: {category: Category, values: Y}}
 funnel: {visual: funnel, style: chart, roles: {category: Category, values: Y}}
-table: {visual: tableEx, style: grid, roles: {values: Values}}
-matrix: {visual: pivotTable, style: grid, roles: {rows: Rows, columns: Columns, values: Values}, options: [heatmap]}
+table: {visual: tableEx, style: grid, roles: {values: Values}, options: [databars]}
+matrix: {visual: pivotTable, style: grid, roles: {rows: Rows, columns: Columns, values: Values}, options: [heatmap, databars]}
 scatter: {visual: scatterChart, style: plain, roles: {category: Category, x: X, y: Y, size: Size}}
+stacked_area: {visual: stackedAreaChart, style: chart, labels: false, roles: {category: Category, values: Y, series: Series}}
+hundred_stacked_bar: {visual: hundredPercentStackedBarChart, style: chart, roles: {category: Category, values: Y, series: Series}}
+hundred_stacked_column: {visual: hundredPercentStackedColumnChart, style: chart, roles: {category: Category, values: Y, series: Series}}
+line_stacked_combo: {visual: lineStackedColumnComboChart, style: chart, labels: false, roles: {category: Category, values: Y, line_values: Y2, series: Series}}
+ribbon: {visual: ribbonChart, style: chart, roles: {category: Category, values: Y, series: Series}}
+waterfall: {visual: waterfallChart, style: chart, roles: {category: Category, values: Y, breakdown: Breakdown}}
+treemap: {visual: treemap, style: chart, roles: {group: Group, details: Details, values: Values}}
+map: {visual: map, style: plain, roles: {location: Category, legend: Series, latitude: X, longitude: Y, size: Size}}
+filled_map: {visual: filledMap, style: plain, roles: {location: Category, legend: Series, values: Y}}
+gauge: {visual: gauge, style: plain, roles: {value: Y, min: MinValue, max: MaxValue, target: TargetValue}}
+kpi: {visual: kpi, style: plain, roles: {indicator: Indicator, trend: TrendLine, goal: Goal}}
+multirow_card: {visual: multiRowCard, style: plain, roles: {values: Values}}
+decomposition_tree: {visual: decompositionTreeVisual, style: plain, roles: {analyze: Analyze, explain: ExplainBy}}
+key_influencers: {visual: keyDriversVisual, style: plain, roles: {analyze: Analyze, explain: ExplainBy}}

@@ -27,6 +27,7 @@ class Frame:
     gap: int
     top: int
     grid: int
+    columns: int = 0
     chrome: bool = True
 
     @property
@@ -39,7 +40,9 @@ class Frame:
 
 
 def page_frame(theme: Theme) -> Frame:
-    return Frame(theme.size("width"), theme.size("height"), theme.size("margin"), theme.size("gap"), theme.size("top"), theme.size("grid"))
+    return Frame(
+        theme.size("width"), theme.size("height"), theme.size("margin"), theme.size("gap"), theme.size("top"), theme.size("grid"), theme.size("columns")
+    )
 
 
 def tooltip_frame(theme: Theme) -> Frame:
@@ -57,6 +60,14 @@ def split_row(frame: Frame, y: int, height: int, weights: list[float], x0: int |
     right = x + span
     available = span - frame.gap * (len(weights) - 1)
     boxes = []
+    if frame.columns > 0:
+        unit = (span - frame.gap * (frame.columns - 1)) / frame.columns
+        spans = [max(1, round(w)) for w in weights]
+        for i, count in enumerate(spans):
+            w = snap(frame, round(unit * count + frame.gap * (count - 1))) if i < len(spans) - 1 else right - x
+            boxes.append(Box(x, y, w, height))
+            x += w + frame.gap
+        return boxes
     for i, weight in enumerate(weights):
         w = snap(frame, round(available * weight / sum(weights))) if i < len(weights) - 1 else right - x
         boxes.append(Box(x, y, w, height))

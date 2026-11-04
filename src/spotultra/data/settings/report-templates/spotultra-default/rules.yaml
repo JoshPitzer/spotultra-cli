@@ -14,12 +14,17 @@ labels:
   time_category: false
   series: false
   several_measures: false
-# Slicer modes: the words report.yaml may write after the column, each mapped to Power BI's mode; the default when no
-# word is written, and the default for a date or time column.
+# Slicer modes: the words report.yaml may write after the column, each mapped to Power BI's mode, or to a mapping with
+# the mode and the slicer objects that word adds; the default when no word is written, and the default for a date or
+# time column.
 slicers:
   default: dropdown
   date: between
-  modes: {between: Between, dropdown: Dropdown, list: Basic}
+  modes:
+    between: Between
+    dropdown: Dropdown
+    list: Basic
+    tiles: {mode: Basic, objects: {general: [{properties: {orientation: horizontal}}]}}
 # Authoring limits `check` enforces: views on one page, figures in a strip, reference labels on a card, and whether a
 # card or strip label must fit its callout on one line (`label_fit`).
 limits:
