@@ -1,0 +1,3 @@
+help: delete the named semantic model
+arguments:
+  --model: semantic model name or id to delete

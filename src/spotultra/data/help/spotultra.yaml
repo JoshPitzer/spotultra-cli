@@ -1,0 +1,16 @@
+description: >-
+  Build a Power BI semantic model and interactive report from the user's business requirement and source documentation,
+  deploy them to the user's workspace with the user's sign-in, refresh and verify them, and hand the user a link to review.
+  Run `spotultra catalog` first and alone: a read-only report that changes nothing and reaches no network. It prints everything about this machine
+  (catalog, sign-in, requirements, data sources, connections, projects) and the one next step, so no other command is needed before it. When it reports
+  no catalog, `spotultra catalog init --chosen-by-user <location>` creates one at a location the user chooses, never one you chose. `spotultra about` is the
+  explanation to relay when the user asks what SpotUltra is; `spotultra guide` is the authoring guide and command reference, read before building.
+options:
+  json: machine-readable output
+  project: "project folder with spotultra.yaml (default: .)"
+  model: "semantic model name or id (default: model.yaml name)"
+  replace: overwrite a same-named item this project did not deploy
+reference:
+  title: Command reference (generated from the CLI)
+  intro: Every command also takes `--json` (before or after the command name); project commands take `-p <folder>` (default `.`).
+  tools: "Tools ({names}): `spotultra <command> -h`."

@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 import pytest
 
 from spotultra import cli
+from spotultra.commands import evidence, manage, publish, ship, target, verify
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, ServiceError
-from spotultra.commands import evidence, manage, publish, ship, target, verify
 
 
 class Service:

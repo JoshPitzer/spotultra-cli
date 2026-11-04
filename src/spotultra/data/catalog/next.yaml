@@ -1,0 +1,58 @@
+no_catalog: >-
+  nothing works until the SpotUltra catalog exists. Ask the user where it should go, then run `spotultra catalog init --chosen-by-user <location>`
+  with their answer: a `spotultra-catalog` directory is created inside that location, alongside whatever else is there. Never choose the location
+  yourself, and never pass a path the user did not give you, even when told to hurry or that the location does not matter: stop and ask. There is no
+  default. No sign-in or network is needed yet.
+not_signed_in: "run `spotultra auth login` (opens the user's browser; `--device-code` prints a code to relay to the user) before anything that reaches the service"
+no_requirement: "when the user brings a business requirement, run `spotultra requirement new`, then `spotultra requirement add <id> --file <document>` or `--text \"<their words>\"`"
+no_data_source: >-
+  requirement {requirement} ({title}) names no data source yet. Read its extracted items (`<catalog>/requirements/{requirement}/extracted/*/*.yaml`):
+  the sources items say which source systems it draws on. For each, ask the user its name and kind and run `spotultra data-source new --name "<name>" --kind <kind>`
+  (or find it in State), add `data_source: <id>` to that sources item, run `spotultra requirement check {requirement}`, then
+  `spotultra connection add <connection-id> --data-source "<name>"` for each tenant connection that reaches it
+no_connection: >-
+  requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. `spotultra connections`
+  lists the tenant's shared connections; ask the user which reach this source and run `spotultra connection add <connection-id> --data-source "{data_source}"`
+  for each. Never create a connection or enter credentials.
+no_profile: >-
+  requirement {requirement} ({title}) names the data source {data_source}, reached by connection(s) {connections}, and none is profiled yet. The schema comes
+  from the Power BI service, not from documents. Ask the user two things: which connection the model reads from, and whether the probe and Discovery models
+  may go to their My Workspace (the default, https://app.powerbi.com/groups/me/list?ctid={tenant}) or to another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
+  Then run `spotultra connection discover <connection-id>` (add `--workspace <name or id>` for another workspace): it first probes the connection with a
+  one-table model (what folders, files or tables it can see and in what format) and picks the source template from that, then deploys a Discovery model,
+  refreshes it once, writes profile.md under the connection with every table and column as the data is (types, nulls, distinct counts, ranges, parse hints,
+  and the values of low-cardinality columns), and deletes both models; their definitions stay under the connection, so running it again refreshes the
+  profile. Pass `--template` only when the probe reports it could not decide. Both models use the connection's own path and bind to that existing
+  connection; nothing is created in the tenant. Then run `spotultra catalog` again.
+no_source_documentation: >-
+  read requirement {requirement} ({title}) first: `<catalog>/requirements/{requirement}/extracted/*/*.yaml` (objectives, questions, definitions, rules,
+  sources) says which terms, codes, dates and totals the build must get right. The schema of {undocumented} is already in its connection's profile.md
+  (State shows which connection), so do not ask the user for a data dictionary. What the profile cannot give is meaning, and the build cannot start without
+  it: the guide reads this documentation after the model draft, so it must be in the catalog before the project is created. Explain to the user why: SpotUltra
+  turns the requirement's business terms into model columns, measures and labels, and it can only do that from what the source system itself says its data
+  means. The profile shows that a status column holds ACT, DOR, HLD and INA; only the documentation says what those stand for, which stages count as open
+  pipeline, how a metric is defined, and what totals the result must reconcile to. Without it the model would guess, and the user would find those guesses
+  in review. Ask the user for whatever exists about the source, in this order of value: the code lists and their labels (status codes, stage codes, types;
+  the profile tells you which columns need them), the metric or KPI definitions the source team uses, the control totals or reconciliation figures the
+  business trusts, the operational facts (refresh cadence, retention, known data issues), and any field descriptions that add meaning the profile lacks.
+  Partial is fine: store what they have, and their own words count as documentation. For each item run `spotultra data-source add "<name>" --file <document>`
+  or `--text "<their words>"`; then write the items into its extracted/ folders in the format `spotultra about` describes under Extracted items, run
+  `spotultra data-source check "<name>"`, and run `spotultra catalog` again for the next step.
+no_project: >-
+  requirement {requirement} ({title}) is documented and has no project. Tell the user what State holds and ask them two things: whether to deploy into
+  their My Workspace (the default, https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace, and which connection the model reads from
+  (its data sources, connections and profiled templates are in State). Then run
+  `spotultra init --requirement {requirement} --template <the template the connection's probe chose>
+  --param <each of that template's parameters>=<its value from the connection's path>` (add `--workspace <name or id>` for another workspace): it creates the project folder inside
+  the catalog, names the project after the requirement, records the requirement and its data sources in spotultra.yaml and registers the project in
+  the requirement's projects.json. A report-only requirement takes `--model <deployed semantic model name>` instead of a template. Then run
+  `spotultra catalog` again.
+build: >-
+  project {project} of requirement {requirement} ({title}) has no shipped evidence. Do not build it yourself: the build is a separate agent's job, with
+  only the context it needs. Provision a fresh subagent with no conversation history and give it exactly the Brief below as its whole instruction. When
+  it hands back, check `<project>/.spotultra/evidence`, then give the user the report URL, the ids, what was built and the decisions, and wait for their
+  review.
+built: >-
+  every project of every requirement has shipped evidence: give the user the report URL, ids and decisions from `<project>/.spotultra/evidence` and wait
+  for their review. If a requirement also needs an interactive report on its model, `spotultra init --requirement <id> --model <deployed model name>
+  --workspace <workspace>` creates that project; `spotultra workflow production` starts hardening once the user agrees the design.

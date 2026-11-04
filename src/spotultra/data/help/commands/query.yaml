@@ -1,0 +1,4 @@
+help: run DAX against the model
+arguments:
+  dax: DAX query, or a table expression (EVALUATE is added)
+  --max-rows: "rows to print (default: 50)"

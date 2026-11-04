@@ -2,11 +2,11 @@ import json
 
 import pytest
 
+from spotultra.commands import publish
 from spotultra.core import checks, specyaml
 from spotultra.core.model import spec as model_spec
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
-from spotultra.commands import publish
 
 
 def test_keys_and_scalars_keep_raw_text(tmp_path):

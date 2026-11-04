@@ -4,10 +4,10 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
+from spotultra.commands import publish, target, verify
 from spotultra.core.project import load
 from spotultra.core.report import query as report_query
 from spotultra.errors import ServiceError
-from spotultra.commands import publish, target, verify
 
 
 def _rows(query: str) -> list[dict]:

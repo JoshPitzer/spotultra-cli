@@ -1,0 +1,3 @@
+help: "list source templates (verified: tested live), or print one"
+arguments:
+  name: template to print (its list_m, table_m and freshness_m)

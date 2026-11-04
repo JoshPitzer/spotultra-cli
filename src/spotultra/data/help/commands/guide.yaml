@@ -1,0 +1,3 @@
+help: print this guide; with a project folder, the guide for its current step; or one section by name
+arguments:
+  section: "print one section: model, report, review or hardening"

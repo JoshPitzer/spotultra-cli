@@ -1,0 +1,9 @@
+help: list the connections stored in the catalog, offline (`spotultra connections` queries the tenant); `add <connection-id> --data-source <id|name|alias>` records a tenant connection as reaching that data source; `probe <connection-id>` lists what the connection can see; `discover <connection-id>` profiles it into its profile.md (both in the user's My Workspace unless --workspace says otherwise)
+group: catalog
+arguments:
+  action: "add: record a connection as reaching a data source; probe: deploy a one-table probe model through it, list what it can see (folders, files, tables, their formats), pick the template, delete the model; discover: profile through it with a Discovery model (probing first when no template is stored), write profile.md under the connection, delete the model"
+  id: "the connection id, from `spotultra connections` (add) or `spotultra connection` (probe, discover)"
+  --data-source: "add: the data source this connection reaches"
+  --template: "discover: a source template that binds to this connection's type; optional, the probe picks it from the format it finds (State lists the choices per connection)"
+  --workspace: "probe, discover: the workspace the probe or Discovery model is deployed to and deleted from (default: the user's My Workspace; ask the user whether that or another workspace)"
+  --param: "discover: a parameter value NAME=VALUE when the template cannot fill it from the connection path; repeat for each"

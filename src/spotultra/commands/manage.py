@@ -6,7 +6,7 @@ import yaml
 from ..core.project import REPORT_FILE, Project
 from ..errors import ProjectError
 from ..service import fabric, powerbi
-from . import target
+from . import state, target
 from .operate import _target
 from .publish import load_model
 
@@ -107,4 +107,5 @@ def remove_model(project: Project, model: str) -> dict:
     target.refuse_model_commands(project, "remove-model")
     workspace, model_id = _target(project, model)
     powerbi.delete_model(workspace, model_id)
-    return {"workspace_id": workspace, "model_id": model_id, "requested_model": model, "deleted": True}
+    forgotten = state.forget(project, workspace, model_id)
+    return {"workspace_id": workspace, "model_id": model_id, "requested_model": model, "deleted": True, **({"forgotten": forgotten} if forgotten else {})}

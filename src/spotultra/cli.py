@@ -4,8 +4,26 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from . import help
+from .commands import (
+    catalog,
+    check,
+    connection,
+    datasource,
+    dictionary,
+    discover,
+    edit,
+    evidence,
+    extract,
+    manage,
+    operate,
+    publish,
+    requirement,
+    session,
+    ship,
+    verify,
+)
 from .errors import SpotUltraError
-from .commands import check, dictionary, discover, edit, evidence, extract, manage, operate, publish, session, ship, verify
 
 
 def _project(args):
@@ -17,8 +35,15 @@ def _progress(line: str) -> None:
 
 
 COMMANDS = {
+    "about": lambda a: operate.about(),
     "guide": lambda a: operate.guide(a.project, a.section, reference()),
-    "init": lambda a: operate.init(a.project, a.template, a.param, a.workspace, a.connection, a.name, a.force, a.model, a.model_workspace, a.workflow),
+    "catalog": lambda a: catalog.run(a.action, a.path, a.chosen_by_user, a.force, a.json),
+    "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
+    "data-source": lambda a: datasource.run(a.action, a.data_source, a.name, a.kind, a.alias, a.about, a.file, a.text),
+    "connection": lambda a: connection.run(a.action, a.id, a.data_source, template=a.template, workspace=a.workspace, params=a.param, replace=a.replace),
+    "init": lambda a: operate.init(
+        a.project, a.template, a.param, a.workspace, a.connection, a.name, a.force, a.model, a.model_workspace, a.workflow, a.requirement
+    ),
     "workflow": lambda a: operate.workflow(a.project, a.name),
     "sources": lambda a: operate.source(a.name) if a.name else operate.sources(),
     "auth": lambda a: {"login": lambda: session.login(a.device_code), "status": session.status, "logout": session.logout}[a.action](),
@@ -26,7 +51,7 @@ COMMANDS = {
     "model": lambda a: publish.build_model(_project(a)) if a.action == "build" else publish.deploy_model(_project(a), not a.no_refresh, a.replace),
     "report": lambda a: publish.build_report(_project(a)) if a.action == "build" else publish.deploy_report(_project(a), a.replace),
     "deploy": lambda a: publish.deploy_all(_project(a), a.replace),
-    "connections": lambda a: operate.connections(_project(a), a.model) if a.model else operate.connections(),
+    "connections": lambda a: operate.connections(_project(a), a.model) if a.model else operate.connections(name=a.name, kind=a.type, details=a.details),
     "refresh": lambda a: operate.refresh(_project(a), a.model),
     "inspect": lambda a: manage.inspect(_project(a), a.model, a.full),
     "schedule": lambda a: manage.schedule(_project(a), a.model, a.time, a.timezone, a.days),
@@ -44,95 +69,133 @@ COMMANDS = {
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="spotultra", description="Power BI models and reports from compact specs. Start with `spotultra guide`.")
-    root.add_argument("--json", action="store_true", help="machine-readable output")
-    sub = root.add_subparsers(dest="command", required=True)
+    root = argparse.ArgumentParser(prog="spotultra", description=help.root().get("description"))
+    root.add_argument("--json", action="store_true", help=help.option("json"))
+    sub = root.add_subparsers(dest="command")
 
-    def command(name: str, help_text: str, project: bool = True, model: bool = False) -> argparse.ArgumentParser:
-        p = sub.add_parser(name, help=help_text)
-        p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="machine-readable output")
-        p.add_argument("-p", "--project", default=".", help="project folder with spotultra.yaml (default: .)" if project else argparse.SUPPRESS)
+    def command(name: str, project: bool = True, model: bool = False) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=help.command(name).get("help"))
+        p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=help.option("json"))
+        p.add_argument("-p", "--project", default=".", help=help.option("project") if project else argparse.SUPPRESS)
         if model:
-            p.add_argument("--model", help="semantic model name or id (default: model.yaml name)")
+            p.add_argument("--model", help=help.option("model"))
         return p
 
-    p = command("guide", "print this guide; with a project folder, the guide for its current step; or one section by name")
-    p.add_argument("section", nargs="?", choices=list(operate.LEAVES), help="print one section: model, report, review or hardening")
-    p = command("workflow", "print the project's workflow and current step; with a name, switch to it (production prints the hardening steps)")
-    p.add_argument("name", nargs="?", choices=list(operate.WORKFLOWS), help="prototype: deploy, refresh, stop for review; production: adds checks and schedule")
-    p = command("init", "write spotultra.yaml; print table_m and same-named workspace items")
-    p.add_argument("--template", help="source template (spotultra sources); omit for a report project")
-    p.add_argument("--model", help="report project: name of the deployed semantic model the report binds to")
-    p.add_argument("--model-workspace", help="report project: the model's workspace when it differs from --workspace")
-    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="template parameter; repeat for each")
-    p.add_argument("--workspace", required=True, help="workspace name or id")
-    p.add_argument("--connection", help="connection name or id, only when several connections match")
-    p.add_argument("--name", help="project name: names the Discovery model and the evidence, not the model (default: folder name)")
-    p.add_argument("--force", action="store_true", help="overwrite an existing spotultra.yaml")
-    p.add_argument(
-        "--workflow", choices=list(operate.WORKFLOWS), default=operate.WORKFLOWS[0], help="prototype (default): stop for user review; production: checks too"
-    )
-    p = command("sources", "list source templates, or print one", project=False)
-    p.add_argument("name", nargs="?", help="template to print (its list_m, table_m and freshness_m)")
-    p = command("auth", "sign in, show status, sign out", project=False)
-    p.add_argument("action", choices=["login", "status", "logout"])
-    p.add_argument("--device-code", action="store_true", help="sign in with a device code instead of a browser")
-    replace_help = "overwrite a same-named item this project did not deploy"
-    p = command("discover", "profile the source into profile.md")
-    p.add_argument("--replace", action="store_true", help=replace_help)
-    p = command("model", "build TMDL, or deploy, bind and refresh")
-    p.add_argument("action", choices=["build", "deploy"])
-    p.add_argument("--no-refresh", action="store_true")
-    p.add_argument("--replace", action="store_true", help=replace_help)
-    p = command("report", "build PBIR, or deploy bound to the model")
-    p.add_argument("action", choices=["build", "deploy"])
-    p.add_argument("--replace", action="store_true", help=replace_help)
-    p = command("deploy", "deploy model and report")
-    p.add_argument("--replace", action="store_true", help=replace_help)
-    command("connections", "list connections, or how a model's sources match them", model=True)
-    command("refresh", "refresh the model and wait", model=True)
-    p = command("inspect", "binding, data sources, refresh history, schedule", model=True)
-    p.add_argument("--full", action="store_true", help="raw service payloads")
-    p = command("schedule", "set the refresh schedule", model=True)
-    p.add_argument("--time", default="06:30", help="local refresh time, HH:00 or HH:30 (default: 06:30)")
-    p.add_argument("--timezone", required=True, help="Power BI Windows time-zone id the requirement names, e.g. 'W. Europe Standard Time'")
-    p.add_argument(
+    def arg(p: argparse.ArgumentParser, *flags: str, **kwargs) -> None:
+        key = kwargs.pop("key", None) or max(flags, key=len)
+        p.add_argument(*flags, help=help.argument(p.prog.split()[-1], key), **kwargs)
+
+    def replace(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--replace", action="store_true", help=help.option("replace"))
+
+    command("about", project=False)
+    p = command("guide")
+    arg(p, "section", nargs="?", choices=list(operate.LEAVES))
+    p = command("workflow")
+    arg(p, "name", nargs="?", choices=list(operate.WORKFLOWS))
+    p = command("catalog", project=False)
+    arg(p, "action", nargs="?", choices=["init", "status"])
+    arg(p, "path", nargs="?")
+    arg(p, "--chosen-by-user", metavar="LOCATION")
+    arg(p, "--force", action="store_true")
+    p = command("requirement", project=False)
+    arg(p, "action", nargs="?", choices=["new", "add", "check"])
+    arg(p, "id", nargs="?")
+    arg(p, "--file")
+    arg(p, "--text")
+    p = command("data-source", project=False)
+    arg(p, "action", nargs="?", choices=["new", "add", "check"])
+    arg(p, "data_source", nargs="?", metavar="data-source", key="data-source")
+    arg(p, "--name")
+    arg(p, "--kind", choices=list(datasource.KINDS))
+    arg(p, "--alias", action="append")
+    arg(p, "--about")
+    arg(p, "--file")
+    arg(p, "--text")
+    p = command("connection", project=False)
+    arg(p, "action", nargs="?", choices=["add", "probe", "discover"])
+    arg(p, "id", nargs="?")
+    arg(p, "--data-source")
+    arg(p, "--template")
+    arg(p, "--workspace")
+    arg(p, "--param", action="append", default=[], metavar="NAME=VALUE")
+    replace(p)
+    p = command("init")
+    p.set_defaults(project=None)
+    arg(p, "--requirement", metavar="ID")
+    arg(p, "--template")
+    arg(p, "--model")
+    arg(p, "--model-workspace")
+    arg(p, "--param", action="append", default=[], metavar="NAME=VALUE")
+    arg(p, "--workspace", default="My Workspace")
+    arg(p, "--connection")
+    arg(p, "--name")
+    arg(p, "--force", action="store_true")
+    arg(p, "--workflow", choices=list(operate.WORKFLOWS), default=operate.WORKFLOWS[0])
+    p = command("sources", project=False)
+    arg(p, "name", nargs="?")
+    p = command("auth", project=False)
+    arg(p, "action", choices=["login", "status", "logout"])
+    arg(p, "--device-code", action="store_true")
+    p = command("discover")
+    replace(p)
+    p = command("model")
+    arg(p, "action", choices=["build", "deploy"])
+    arg(p, "--no-refresh", action="store_true")
+    replace(p)
+    p = command("report")
+    arg(p, "action", choices=["build", "deploy"])
+    replace(p)
+    p = command("deploy")
+    replace(p)
+    p = command("connections", model=True)
+    arg(p, "--name")
+    arg(p, "--type")
+    arg(p, "--details")
+    command("refresh", model=True)
+    p = command("inspect", model=True)
+    arg(p, "--full", action="store_true")
+    p = command("schedule", model=True)
+    arg(p, "--time", default="06:30")
+    arg(p, "--timezone", required=True)
+    arg(
+        p,
         "--days",
         nargs="+",
         default=["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
         choices=["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
     )
-    p = command("remove-model", "delete the named semantic model")
-    p.add_argument("--model", required=True, help="semantic model name or id to delete")
-    p = command("query", "run DAX against the model", model=True)
-    p.add_argument("dax", help="DAX query, or a table expression (EVALUATE is added)")
-    p.add_argument("--max-rows", type=int, default=50)
-    command("check", "offline: resolve every reference in the three spec files")
-    p = command("edit", "change model.yaml by operations (`edit -h` lists them); renames rewrite every reference")
-    p.add_argument("-f", "--file", help="edits.yaml: a list of operations")
-    p.add_argument("--op", help="one operation as inline YAML or JSON")
+    p = command("remove-model")
+    arg(p, "--model", required=True)
+    p = command("query", model=True)
+    arg(p, "dax")
+    arg(p, "--max-rows", type=int, default=50)
+    command("check")
+    p = command("edit")
+    arg(p, "-f", "--file")
+    arg(p, "--op")
     p.formatter_class = argparse.RawDescriptionHelpFormatter
-    p.description = "Operations, applied in order, one mapping each, {operation: arguments}:\n" + "\n".join(f"  {k}: {v}" for k, v in edit.FORMS.items())
-    p = command("ship", "check, deploy model, run checks, deploy report, verify, write .spotultra/evidence")
-    p.add_argument("--from", dest="start", choices=["model", "report", "verify"], default="model")
-    p.add_argument("--until", choices=["model", "report", "verify"], default="verify", help="model = model stage and checks")
-    p.add_argument("--refresh", action="store_true", help="refresh even when the model is unchanged")
-    p.add_argument("--rebind", action="store_true", help="re-bind connections even when the model is unchanged")
-    p.add_argument("--force", action="store_true", help="redeploy model and report even when unchanged")
-    p.add_argument("--replace", action="store_true", help=replace_help)
-    command("evidence", "rewrite .spotultra/evidence")
-    p = command("verify", "evaluate measures, visuals and checks")
-    p.add_argument("--no-report", action="store_true")
-    command("dictionary", "write dictionary.md for report authoring")
-    p = command("extract", "publish .pbix files, save each report (PBIR) and semantic model (TMDL), then delete what was published", project=False)
-    p.add_argument("source", help=".pbix file, or a folder searched recursively")
-    p.add_argument("--workspace", required=True, help="workspace name or id to publish into")
-    p.add_argument("-o", "--out", required=True, help="output folder: <out>/<name>/ per .pbix and <out>/mapping.json from each source to its conversion")
-    p.add_argument("--keep", action="store_true", help="leave the published report and semantic model in the workspace")
-    p.add_argument("--force", action="store_true", help="extract again even when the conversion is current, and replace folders the mapping does not list")
-    p.add_argument("--parallel", type=int, default=4, help="files converted at once (default: 4)")
-    p = command("summarize", "write <name>/summary.md for every conversion in an extract folder, and index.md", project=False)
-    p.add_argument("out", help="the folder extract wrote (holds mapping.json)")
+    p.description = help.command("edit").get("description", "") + "\n" + "\n".join(f"  {k}: {v}" for k, v in edit.FORMS.items())
+    p = command("ship")
+    arg(p, "--from", dest="start", choices=["model", "report", "verify"], default="model")
+    arg(p, "--until", choices=["model", "report", "verify"], default="verify")
+    arg(p, "--refresh", action="store_true")
+    arg(p, "--rebind", action="store_true")
+    arg(p, "--force", action="store_true")
+    replace(p)
+    command("evidence")
+    p = command("verify")
+    arg(p, "--no-report", action="store_true")
+    command("dictionary")
+    p = command("extract", project=False)
+    arg(p, "source")
+    arg(p, "--workspace", required=True)
+    arg(p, "-o", "--out", required=True)
+    arg(p, "--keep", action="store_true")
+    arg(p, "--force", action="store_true")
+    arg(p, "--parallel", type=int, default=4)
+    p = command("summarize", project=False)
+    arg(p, "out")
     return root
 
 
@@ -159,22 +222,23 @@ def _usage(command: argparse.ArgumentParser) -> list[str]:
     return words
 
 
-TOOL_COMMANDS = {"extract", "summarize"}
+def grouped(group: str) -> set[str]:
+    return {name for name in help.commands() if help.group(name) == group}
+
+
+TOOL_COMMANDS = grouped("tool")
+CATALOG_COMMANDS = grouped("catalog")
 
 
 def reference() -> str:
-    lines = [
-        "## Command reference (generated from the CLI)",
-        "",
-        "Every command also takes `--json` (before or after the command name); project commands take `-p <folder>` (default `.`).",
-        "",
-    ]
+    texts = help.root().get("reference") or {}
+    lines = [f"## {texts.get('title', '')}", "", texts.get("intro", ""), ""]
     lines += [
         f"- `spotultra {' '.join([name, *_usage(command)])}`: {help_text}"
         for name, (command, help_text) in _subcommands(parser()).items()
-        if name not in TOOL_COMMANDS
+        if name not in TOOL_COMMANDS | CATALOG_COMMANDS
     ]
-    lines += ["", f"Tools ({', '.join(sorted(TOOL_COMMANDS))}): `spotultra <command> -h`."]
+    lines += ["", texts.get("tools", "").format(names=", ".join(sorted(TOOL_COMMANDS)))]
     return "\n".join(lines) + "\n"
 
 
@@ -209,7 +273,11 @@ def _lines(value, pad: str = "", seconds: bool = False) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    args = parser().parse_args(argv)
+    root = parser()
+    args = root.parse_args(argv)
+    if not args.command:
+        print(render(catalog.report(args.json), args), end="")
+        return
     started, clock = datetime.now(timezone.utc), time.monotonic()
     argv_used = list(sys.argv[1:] if argv is None else argv)
     logged = getattr(args, "project", None) and args.command != "guide"

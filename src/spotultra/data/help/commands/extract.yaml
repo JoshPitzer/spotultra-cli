@@ -1,0 +1,9 @@
+help: publish .pbix files, save each report (PBIR) and semantic model (TMDL), then delete what was published
+group: tool
+arguments:
+  source: .pbix file, or a folder searched recursively
+  --workspace: workspace name or id to publish into
+  --out: "output folder: <out>/<name>/ per .pbix and <out>/mapping.json from each source to its conversion"
+  --keep: leave the published report and semantic model in the workspace
+  --force: extract again even when the conversion is current, and replace folders the mapping does not list
+  --parallel: "files converted at once (default: 4)"

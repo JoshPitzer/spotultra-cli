@@ -1,0 +1,3 @@
+help: binding, data sources, refresh history, schedule
+arguments:
+  --full: raw service payloads

@@ -1,9 +1,9 @@
 import pytest
 
 from spotultra.cli import parser
+from spotultra.commands import manage
 from spotultra.core.project import load
 from spotultra.errors import ProjectError
-from spotultra.commands import manage
 
 
 class Response:
@@ -110,3 +110,16 @@ def test_remove_model_requires_explicit_model(project_dir, monkeypatch):
     monkeypatch.setattr(manage, "_target", lambda *a: pytest.fail("must not resolve model"))
     with pytest.raises(ProjectError):
         manage.remove_model(load(project_dir), " ")
+
+
+def test_remove_model_forgets_the_deleted_item(project_dir, monkeypatch):
+    from spotultra.commands import state
+
+    monkeypatch.setattr(manage, "_target", lambda project, model: ("workspace", "probe"))
+    monkeypatch.setattr(manage.powerbi, "_call", lambda method, path, body=None: Response({}))
+    project = load(project_dir)
+    state.record(project, "SemanticModel", "Probe", workspace_id="workspace", item_id="probe", deployed_at="2026-01-01T00:00:00Z")
+    state.record(project, "SemanticModel", "Other", workspace_id="workspace", item_id="other", deployed_at="2026-01-01T00:00:00Z")
+    result = manage.remove_model(project, "Probe")
+    assert result["deleted"] is True and result["forgotten"] == 1
+    assert state.item(project, "SemanticModel", "Probe") == {} and state.item(project, "SemanticModel", "Other")["item_id"] == "other"

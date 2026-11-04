@@ -1,6 +1,6 @@
 description: CSV files in ADLS Gen2, one folder per table, first row is the header.
 verified: false
-connection: {type: AzureDataLakeStorage, path: "https://{server}{path}"}
+connection: {type: AzureDataLakeStorage, path: "https://{server}{path}", params: {SourceUrl: "https://{server}{path}"}, format: csv}
 parameters:
   SourceUrl: {about: "path of an existing ADLS connection"}
   Delimiter: {about: "field delimiter", default: ","}

@@ -6,6 +6,7 @@ PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 DEPENDS_ON = {
     "errors": set(),
     "config": {"errors"},
+    "help": {"config", "errors"},
     "core.dax": {"errors"},
     "core.pbip": set(),
     "core.specyaml": {"errors"},
@@ -13,10 +14,16 @@ DEPENDS_ON = {
     "core.checks": {"errors", "core.specyaml", "core.dax"},
     "core.connections": set(),
     "core.library": {"config", "errors"},
+    "core.catalog": {"config", "errors"},
+    "core.raw": {"errors"},
+    "core.extracted": {"errors", "core.raw", "core.specyaml"},
+    "core.datasource": {"errors", "core.catalog", "core.raw", "core.extracted"},
+    "core.connection": {"errors", "core.catalog", "core.raw"},
+    "core.requirement": {"errors", "core.catalog", "core.specyaml", "core.raw", "core.datasource", "core.extracted"},
     "core.project": {"errors", "core.library", "core.mcode"},
     "core.model": {"errors", "core.dax", "core.specyaml", "core.mcode"},
     "core.report": {"errors", "core.dax", "core.model", "core.specyaml"},
-    "core.discovery": {"core.dax", "core.model", "core.project", "core.mcode"},
+    "core.discovery": {"core.library", "core.dax", "core.model", "core.project", "core.mcode"},
     "core.summary": set(),
     "service": {"config", "errors"},
     "commands": {
@@ -24,6 +31,12 @@ DEPENDS_ON = {
         "errors",
         "service",
         "core.library",
+        "core.catalog",
+        "core.raw",
+        "core.extracted",
+        "core.datasource",
+        "core.connection",
+        "core.requirement",
         "core.project",
         "core.dax",
         "core.mcode",
@@ -36,7 +49,7 @@ DEPENDS_ON = {
         "core.discovery",
         "core.summary",
     },
-    "cli": {"errors", "commands"},
+    "cli": {"errors", "commands", "help"},
 }
 FORMAT_IDENTIFIERS = {"https://developer.microsoft.com/json-schemas/fabric/item/report/definition", "00000000-0000-0000-0000-000000000000"}
 

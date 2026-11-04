@@ -1,6 +1,6 @@
 description: Delta Lake tables in ADLS Gen2, one folder per table (folders holding a _delta_log).
 verified: true
-connection: {type: AzureDataLakeStorage, path: "https://{server}{path}"}
+connection: {type: AzureDataLakeStorage, path: "https://{server}{path}", params: {SourceUrl: "https://{server}{path}"}, format: delta}
 parameters:
   SourceUrl: {about: "path of an existing ADLS connection, e.g. https://<account>.dfs.core.windows.net/<container>/<path>"}
 source_m: AzureStorage.DataLake(SourceUrl, [HierarchicalNavigation = true])

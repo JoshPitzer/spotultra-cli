@@ -1,10 +1,11 @@
 import re
+import uuid
 from pathlib import Path
 
 import yaml
 
 from .. import config
-from ..core import dax, library
+from ..core import catalog, datasource, dax, library, requirement
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
 from ..core.project import PROJECT_FILE, WORKFLOWS, Project
@@ -19,9 +20,11 @@ def _target(project: Project, model: str | None) -> tuple[str, str]:
     return found.workspace_id, found.model_id
 
 
-def connections(project: Project | None = None, model: str | None = None) -> list[dict]:
+def connections(
+    project: Project | None = None, model: str | None = None, name: str | None = None, kind: str | None = None, details: str | None = None
+) -> list[dict]:
     if project is None:
-        return connect.available()
+        return connect.available(name, kind, details)
     workspace, model_id = _target(project, model)
     return [vars(m) for m in connect.plan(workspace, model_id, project.connection)]
 
@@ -116,6 +119,10 @@ LEAVES = {
 }
 
 
+def about() -> str:
+    return (config.data_root() / "scaffold" / "catalog.md").read_text()
+
+
 def guide(project_dir: str | None = None, section: str | None = None, reference: str = "") -> str:
     project = project_spec.load(project_dir) if project_dir and Path(project_dir, PROJECT_FILE).exists() else None
     if section:
@@ -199,7 +206,7 @@ def visual_grammar() -> str:
 
 
 def init(
-    directory: str,
+    directory: str | None,
     template: str | None,
     params: list[str],
     workspace: str,
@@ -209,11 +216,16 @@ def init(
     model: str | None = None,
     model_workspace: str | None = None,
     workflow: str = WORKFLOWS[0],
+    requirement_ref: str | None = None,
 ) -> str:
     if bool(template) == bool(model):
         raise ProjectError("init needs --template <source template> for a model project, or --model <deployed model name> for a report project")
+    kind = catalog.INTERACTIVE_REPORTS_DIR if model else catalog.SEMANTIC_MODELS_DIR
+    link = _link(requirement_ref, kind) if requirement_ref else None
+    directory = directory or (link["folder"] if link else ".")
+    name = name or (link["name"] if link else None)
     if model:
-        return _init_report(directory, workspace, name, force, model, model_workspace)
+        return _init_report(directory, workspace, name, force, model, model_workspace, link)
     templates = library.sources()
     if template not in templates:
         raise ProjectError(f"unknown source template '{template}'; available: {', '.join(templates)}")
@@ -235,7 +247,15 @@ def init(
     path = root / PROJECT_FILE
     if path.exists() and not force:
         raise ProjectError(f"{path} already exists; pass --force to overwrite it")
+    if link and not link["data_sources"]:
+        raise ProjectError(
+            f"requirement {link['requirement']} names no data source: add `data_source: <id>` to its extracted/sources items "
+            f"and run `spotultra requirement check {link['requirement']}`; `spotultra data-source` lists the ids"
+        )
     config_data = {"name": name or root.name, "workspace": workspace, "source": {"template": template, "params": values}}
+    if link:
+        config_data["requirement"] = link["requirement"]
+        config_data["data_sources"] = link["data_sources"]
     if connection:
         config_data["connection"] = connection
     if workflow != WORKFLOWS[0]:
@@ -244,18 +264,48 @@ def init(
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=200, allow_unicode=True))
     loaded = project_spec.load(root)
     table_m = project_spec.resolve_source(loaded)["table_m"].strip()
-    lines = [f"wrote {path}", f"table_m (what an `m:` table uses to reach a source table):\n{table_m}", _same_named(loaded)]
+    lines = [f"wrote {path}", _registered(link, root), f"table_m (what an `m:` table uses to reach a source table):\n{table_m}", _same_named(loaded)]
     lines.append(f"workflow: {loaded.workflow}")
     lines.append("next: `spotultra discover`; it prints the model guide")
     return "\n".join(line for line in lines if line) + "\n"
 
 
-def _init_report(directory: str, workspace: str, name: str | None, force: bool, model: str, model_workspace: str | None) -> str:
+def _link(reference: str, kind: str) -> dict:
+    root = catalog.resolve(None, Path.cwd())
+    home = requirement.find(root, reference)
+    listed = {r["requirement"]: r for r in requirement.listing(root)}
+    sources = [datasource.locate(root, ds).name for ds in requirement.named_sources(home)]
+    return {
+        "root": root,
+        "home": home,
+        "requirement": home.name,
+        "name": (listed.get(home.name) or {}).get("name"),
+        "data_sources": sources,
+        "kind": kind,
+        "folder": str(root / catalog.PROJECTS_DIR / kind / str(uuid.uuid4())),
+    }
+
+
+def _registered(link: dict | None, root: Path) -> str:
+    if not link:
+        return ""
+    requirement.register_project(link["home"], link["kind"], root.name)
+    names = (
+        ", ".join(datasource.record(link["root"] / catalog.DATA_SOURCES_DIR / ds).get("name") or ds for ds in link["data_sources"])
+        if link["data_sources"]
+        else "none"
+    )
+    return f"requirement: {link['requirement']} ({link['name']}); data sources: {names}; registered in {link['home'] / requirement.PROJECTS_FILE}"
+
+
+def _init_report(directory: str, workspace: str, name: str | None, force: bool, model: str, model_workspace: str | None, link: dict | None = None) -> str:
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
     if path.exists() and not force:
         raise ProjectError(f"{path} already exists; pass --force to overwrite it")
     config_data = {"name": name or root.name, "workspace": workspace, "model": model}
+    if link:
+        config_data["requirement"] = link["requirement"]
     if model_workspace and model_workspace != workspace:
         config_data["model_workspace"] = model_workspace
     root.mkdir(parents=True, exist_ok=True)
@@ -263,6 +313,7 @@ def _init_report(directory: str, workspace: str, name: str | None, force: bool, 
     loaded = project_spec.load(root)
     lines = [
         f"wrote {path}",
+        _registered(link, root),
         f"report project: the report is named '{loaded.name}' and binds to the deployed semantic model '{model}' in workspace "
         f"'{model_workspace or workspace}'; nothing here builds, deploys or refreshes that model",
         _same_named(loaded),

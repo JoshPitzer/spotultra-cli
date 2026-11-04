@@ -15,6 +15,8 @@ CHECKS_FILE = "checks.yaml"
 PROFILE_FILE = "profile.md"
 BUILD_DIR = "build"
 WORK_DIR = ".spotultra"
+DISCOVERY_DIR = f"{WORK_DIR}/discovery"
+PROBE_DIR = f"{WORK_DIR}/probe"
 WORKFLOWS = ("prototype", "production")
 RESERVED = {"Source", "SourceTables", "SourceTable", "SampledTable", "ValueKind", "IsDateTime", "ToDateTime"}
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?0[xX][0-9A-Fa-f]+")
@@ -31,6 +33,8 @@ class Project:
     model_workspace: str | None = None
     theme: dict = field(default_factory=dict)
     workflow: str = WORKFLOWS[0]
+    requirement: str | None = None
+    data_sources: list[str] = field(default_factory=list)
 
     def path(self, name: str) -> Path:
         return self.dir / name
@@ -82,6 +86,8 @@ def load(project_dir: str | Path) -> Project:
         str(workspace_of_model) if workspace_of_model else None,
         _theme(config.get("theme"), root, config_file),
         workflow,
+        str(config["requirement"]) if config.get("requirement") else None,
+        [str(ds) for ds in config.get("data_sources") or []],
     )
 
 

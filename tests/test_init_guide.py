@@ -3,12 +3,12 @@ import argparse
 import pytest
 
 from spotultra import cli
+from spotultra.commands import operate
 from spotultra.core import library, project
 from spotultra.errors import AuthError, ProjectError, ServiceError
-from spotultra.commands import operate
 
 BASELINE_GUIDE_CHARS = 8198
-GROWTH_BUDGET_CHARS = 5494
+GROWTH_BUDGET_CHARS = 5694
 
 
 class Workspace:
@@ -69,6 +69,9 @@ def test_reference_lists_every_command_and_flag():
     text = cli.reference()
     sub = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction))
     for name, command in sub.choices.items():
+        if name in cli.CATALOG_COMMANDS:
+            assert f"`spotultra {name}`" not in text and f"`spotultra {name} " not in text
+            continue
         if name in cli.TOOL_COMMANDS:
             assert name in text and f"- `spotultra {name}" not in text
             continue

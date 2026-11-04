@@ -5,10 +5,10 @@ import textwrap
 import pytest
 from conftest import REPORT
 
+from spotultra.commands import check, dictionary, discover, edit, evidence, manage, operate, publish, ship, target, verify
 from spotultra.core.model import shape
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
-from spotultra.commands import check, dictionary, discover, edit, evidence, manage, operate, publish, ship, target, verify
 
 TABLES = [
     {"Name": "Customer", "IsHidden": False, "Description": "One row per customer."},

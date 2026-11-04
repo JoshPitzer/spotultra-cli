@@ -1,11 +1,12 @@
 import json
+from pathlib import Path
 
 import pytest
 
+from spotultra.commands import discover, publish, state
 from spotultra.core.discovery import models
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, ServiceError
-from spotultra.commands import discover, publish, state
 
 
 class Service:
@@ -145,3 +146,61 @@ def test_duplicate_listed_names_are_an_error(project_dir, fake):
     fake.listed = [{"Name": "Sales", "Kind": "Sheet"}, {"Name": "Sales", "Kind": "Table"}, {"Name": "Other"}]
     with pytest.raises(ProjectError, match=r"same Name .*'Sales'"):
         _discover(project_dir)
+
+
+def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_dir, fake, tmp_path, monkeypatch):
+    from spotultra.commands import catalog as catalog_cmd
+    from spotultra.commands import connection as connection_cmd
+    from spotultra.commands import datasource as datasource_cmd
+    from spotultra.core import connection
+    from spotultra.core.discovery import render
+    from spotultra.core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE
+
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
+    place = tmp_path / "place"
+    place.mkdir()
+    root = catalog_cmd.init(str(place), chosen_by_user=True)["catalog"]
+    monkeypatch.setenv("SPOTULTRA_CATALOG", root)
+    monkeypatch.chdir(root)
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    tenant = [{"id": "11111111-1111-1111-1111-111111111111", "displayName": "lake", "connectionDetails": {"type": "AzureDataLakeStorage", "path": "u"}}]
+    connection_cmd.run("add", tenant[0]["id"], "Halverson CRM", fetch=lambda: tenant)
+    home = connection.home(Path(root), tenant[0]["id"])
+    summary = {
+        "model_id": "disc-1",
+        "notes": [],
+        "tables": [{"name": "T", "rows": 2, "columns": [{"name": "Id", "type": "Text", "nulls": 0, "distinct": 2}]}],
+        "joins": [],
+    }
+    (home / DISCOVERY_DIR).mkdir(parents=True)
+    (home / DISCOVERY_DIR / "profile.json").write_text(render.to_json(summary))
+    (home / PROFILE_FILE).write_text("# Source profile: via connection\n")
+    stored = json.loads((home / connection.RECORD_FILE).read_text())
+    stored["profile"] = {
+        "profiled_utc": "2026-11-03T00:00:00Z",
+        "template": "adls-csv",
+        "params": {"SourceUrl": "u"},
+        "workspace": "W",
+        "model_id": "disc-1",
+        "tables": 1,
+    }
+    (home / connection.RECORD_FILE).write_text(json.dumps(stored))
+
+    (project_dir / "spotultra.yaml").write_text(f"name: Shop\nworkspace: W\nsource: {{template: adls-csv, params: {{SourceUrl: u}}}}\ndata_sources: [{crm}]\n")
+    (project_dir / MODEL_FILE).unlink()
+    logged = []
+    result = discover.run(load(project_dir), log=logged.append)
+    assert result["reused"] == tenant[0]["id"] and result["model_id"] == "disc-1" and result["tables"] == 1 and fake.calls == []
+    assert (
+        (project_dir / PROFILE_FILE).read_text().startswith("# Source profile: Shop")
+        and (project_dir / MODEL_FILE).is_file()
+        and (project_dir / DISCOVERY_DIR / "profile.json").is_file()
+    )
+    assert any("profile reused from connection" in line for line in logged)
+
+    (project_dir / "spotultra.yaml").write_text(
+        f"name: Shop\nworkspace: W\nsource: {{template: adls-parquet, params: {{SourceUrl: u}}}}\ndata_sources: [{crm}]\n"
+    )
+    (project_dir / MODEL_FILE).unlink()
+    result = discover.run(load(project_dir), log=lambda s: None)
+    assert "reused" not in result and fake.calls == ["deploy", "refresh"]

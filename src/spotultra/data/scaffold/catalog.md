@@ -1,0 +1,79 @@
+# SpotUltra
+
+SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's documentation, deploys them to your workspace with your own sign-in, refreshes and verifies them, and hands you a link to review. The first delivery is a prototype for you and your stakeholders to review; hardening comes after the design is agreed.
+
+## The SpotUltra catalog
+
+The SpotUltra catalog is the one place on your machine that SpotUltra maintains for everything it is given and everything it builds. It is created as a `spotultra-catalog` directory inside the location the user chose, alongside whatever else lives there. `scaffold.json` at its root marks it and records the scaffold version, when it was created and the tenant. Every folder under the catalog is named by a GUID; friendly names live inside the files, never in the path.
+
+```
+scaffold.json            marks this directory as the catalog: scaffold_version, created_utc, tenant_id
+inventory.json           everything SpotUltra has deployed from this catalog: workspace, model and report ids, by project; `ship` and `deploy` write it, `remove-model` drops the item
+data-sources/
+  mapping.json           data-source id -> the connection ids that reach it (one or many)
+  connections/
+    <connection-id>/     one folder per Power BI connection, named by its connection id; `spotultra connection add` stores it
+      connection.json    the connection as the service reports it, the data source it reaches, tenant, and when it was observed
+      profile.md         the data as it actually is through this connection, written by `spotultra connection discover`
+      .spotultra/        that discovery's model definition (the deployed model is deleted after profiling), profile.json and draft
+  <data-source-id>/      one folder per data source the requirements name: a database, files, an api, static or streaming data
+    data-source.json     name, aliases, kind, what it is the system of record for; `spotultra data-source` lists them
+    raw/                 what was received about it, never modified
+      manifest.json      each raw item: sha256, file, kind (document or transcript), name, added_utc, from
+      <sha256>.<ext>     a document as handed over; <sha256>.transcript.md holds the user's own words
+    extracted/           what a developer needs to know about the source, pulled from raw; every item cites the raw sha256 it came from
+      entities/          what one record is: grain, how it is identified
+      attributes/        what each field means: type, units, nullability, examples
+      relationships/     how entities relate: keys, cardinality, optionality
+      codes/             code sets and their labels
+      temporal/          date and time semantics: timezone, calendar, effective dating, as-of
+      metrics/           metric and KPI definitions the source itself documents
+      controls/          control totals, reconciliation figures, quality rules
+      operations/        refresh cadence, retention, access, lineage, known issues
+                         each holds <kind>.yaml, authored, and <kind>.json, written by `spotultra data-source check`
+requirements/
+  <requirement-id>/      one folder per business requirement
+    raw/                 what was received, never modified
+      manifest.json      each raw item: sha256, file, kind (document or transcript), name, added_utc, from
+      <sha256>.<ext>     a document as handed over; <sha256>.transcript.md holds the user's own words
+    extracted/           what SpotUltra needs from the raw items; every item cites the raw sha256 it came from
+      objectives/        what the business wants to see or decide, and why
+      stakeholders/      who asked, who will use it, who signs off
+      questions/         the business questions the output must answer
+      definitions/       business terms and KPIs as the business defines them, in words
+      rules/             business rules, default scopes, classifications, thresholds
+      constraints/       freshness, security, delivery, exclusions, out of scope
+      sources/           the source systems and data the requirement names
+      acceptance/        how the business will judge it done
+                         each holds <kind>.yaml, authored, and <kind>.json, written by `spotultra requirement check`
+    projects.json        the semantic-model and interactive-report project guids built from this requirement
+    feedback/            stakeholder review rounds, one file per round
+projects/
+  semantic-models/
+    <project-id>/        one folder per semantic model project
+      spotultra.yaml     name, requirement, source (documentation guid), connection, workspace, workflow
+      model.yaml         the semantic model
+      checks.yaml        reconciliation checks (production workflow)
+      .spotultra/        evidence, run log and remediation written by `spotultra ship`
+  interactive-reports/
+    <project-id>/        one folder per interactive report project
+      spotultra.yaml     name, requirement, model (semantic model project guid), workspace, workflow
+      report.yaml        the interactive report
+      .spotultra/        evidence, run log and remediation written by `spotultra ship`
+```
+
+## Extracted items
+
+`extracted/<kind>/<kind>.yaml` is a list of items. Each item has a unique `id`, a `text` stating one fact in a sentence or two, and `sources`, the raw items it came from: `sha256` (a prefix is enough) and optionally `where` inside that item. Data-source items may add `object`, the table or column as the source names it; `codes` items add `labels`, code to label. Other keys are kept as given. `check` validates the files, with `file:line:col` errors, and writes `<kind>.json`.
+
+```yaml
+- id: C1
+  text: Opportunity stage codes; the first four are open pipeline.
+  object: Opportunity.StageCode
+  labels: {QUAL: Qualify, DEV: Develop, PROP: Propose, NEG: Negotiate, CW: Closed Won, CL: Closed Lost}
+  sources: [{sha256: 3f9c1a2b, where: "Stage codes table"}]
+```
+
+A data source is one system; several connections may reach it with different accounts and scopes, so what is known about it is kept once, under the data source, and `mapping.json` lists the connections that belong to it. A document is held once in the whole catalog: `add` refuses content already stored under any data source or requirement. Data sources exist because a requirement names them; the requirement's `sources` items link to them by id. Workspace and workflow are properties of a project, held in its `spotultra.yaml`, not of the catalog.
+
+Nothing has to be rediscovered from one project to the next, and SpotUltra always knows where its inputs and outputs are.

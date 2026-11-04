@@ -11,15 +11,41 @@ def _api() -> str:
 
 _SEGMENT = {"SemanticModel": "semanticModels", "Report": "reports"}
 _GUID = re.compile(r"[0-9a-fA-F-]{36}")
+MY_WORKSPACE = "My Workspace"
+_PERSONAL_NAMES = {"my workspace", "me"}
+_personal: dict = {}
+
+
+def workspaces() -> list[dict]:
+    return request("GET", f"{_api()}/workspaces").ok("list workspaces").get("value", [])
 
 
 def workspace_id(workspace: str) -> str:
     if _GUID.fullmatch(workspace or ""):
         return workspace
-    for w in request("GET", f"{_api()}/workspaces").ok("list workspaces").get("value", []):
+    listed = workspaces()
+    if (workspace or "").strip().lower() in _PERSONAL_NAMES:
+        return personal_workspace_id(listed)
+    for w in listed:
         if w["displayName"] == workspace:
             return w["id"]
     raise ServiceError(f"workspace not found: {workspace}")
+
+
+def personal_workspace_id(listed: list[dict] | None = None) -> str:
+    if "id" not in _personal:
+        personal = next((w for w in (listed if listed is not None else workspaces()) if w.get("type") == "Personal"), None)
+        if personal is None:
+            raise ServiceError("no personal workspace (My Workspace) is visible to this sign-in")
+        _personal["id"] = personal["id"]
+    return _personal["id"]
+
+
+def is_personal(workspace_id: str) -> bool:
+    try:
+        return workspace_id == personal_workspace_id()
+    except ServiceError:
+        return False
 
 
 def items(workspace: str, item_type: str | None = None) -> list[dict]:
@@ -58,12 +84,15 @@ def workspace_name(workspace: str) -> str:
 
 
 def connections() -> list[dict]:
-    found, url = [], f"{_api()}/connections"
+    return list(iter_connections())
+
+
+def iter_connections():
+    url = f"{_api()}/connections"
     while url:
         body = request("GET", url).ok("list connections")
-        found += body.get("value", [])
+        yield from body.get("value", [])
         url = body.get("continuationUri")
-    return found
 
 
 def bind_connection(workspace: str, model: str, connection_id: str, connectivity: str, source_type: str, path: str) -> None:

@@ -3,12 +3,12 @@ import re
 import pytest
 import yaml
 
+from spotultra.commands import publish
 from spotultra.core import library, mcode
 from spotultra.core.discovery import models
 from spotultra.core.model import tmdl
 from spotultra.core.project import Project, resolve_source
 from spotultra.errors import ProjectError
-from spotultra.commands import publish
 
 NAMES = [
     "Order Lines",

@@ -2,7 +2,7 @@
 
 Settings ship in `src/spotultra/data/config/settings.yaml`. Three layers override them, lowest to highest:
 
-1. `SPOTULTRA_DATA_ROOT`: another `data/` folder (guide, templates, theme, rules and `config/settings.yaml`).
+1. `SPOTULTRA_DATA_ROOT`: another `data/` folder (guide, help text, templates, theme, rules and `config/settings.yaml`).
 2. `SPOTULTRA_CONFIG`: a YAML file whose sections are merged over the shipped settings, key by key.
 3. `SPOTULTRA_<SECTION>_<KEY>`: one setting from the environment, for example `SPOTULTRA_CLOUD_FABRIC_API`.
 
@@ -24,7 +24,7 @@ Settings ship in `src/spotultra/data/config/settings.yaml`. Three layers overrid
 | `connections.paths` | ADLS, Blob, SQL | fallback path formats for source types whose template declares no `connection:` |
 | `connections.ignore` | `,1433` | fragments dropped before matching a path |
 
-`SPOTULTRA_WORKSPACE` overrides `workspace` in `spotultra.yaml`; it is the one environment variable that is not a settings key.
+Two environment variables are not settings keys: `SPOTULTRA_WORKSPACE` overrides `workspace` in `spotultra.yaml`, and `SPOTULTRA_CATALOG` names the SpotUltra catalog (the `spotultra-catalog` directory holding `scaffold.json`) ahead of the walk up from the current directory (a `scaffold.json` in each directory or in a `spotultra-catalog` beside it) and the catalogs `catalog init` remembered under `auth.home/catalog.json`, newest first.
 
 ## Entra application
 
@@ -36,3 +36,5 @@ A public client registration with redirect `http://localhost` (Mobile and deskto
 ## Data source connections
 
 SpotUltra never sends credentials and never creates connections. After deploying a model it reads the model's data sources from Power BI, matches each to an existing shared connection by type and path, and binds them. A source with no matching connection stops the deploy before any refresh. A source template declares how its models bind (`connection: {type, path}` in `data/library/sources/<name>.yaml`); `connections.paths` is used only for source types no template declares.
+
+The workspace `init`, `connection probe` and `connection discover` deploy to defaults to the user's My Workspace, resolved through the Fabric workspace list as the workspace of type Personal; the CLI tells the agent to ask the user whether that or another workspace is wanted. Power BI REST calls drop the `/groups/<id>` segment for the personal workspace, and every portal URL SpotUltra hands back names the tenant (`?ctid=<tenant id>`), as in `https://app.powerbi.com/groups/me/list?ctid=<tenant id>`.

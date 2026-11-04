@@ -1,0 +1,48 @@
+import argparse
+
+import pytest
+
+from spotultra import cli, config, help
+from spotultra.errors import ConfigError
+
+SHARED = {"help", "project", "json"}
+
+
+def _subparsers():
+    found = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction))
+    return found.choices
+
+
+def test_every_command_has_a_help_file_and_every_file_a_command():
+    assert set(_subparsers()) == set(help.commands())
+    for name in help.commands():
+        assert help.command(name).get("help"), name
+
+
+def test_every_argument_takes_its_help_from_data():
+    for name, command in _subparsers().items():
+        declared = set(help.command(name).get("arguments") or {})
+        for action in command._actions:
+            if action.dest in SHARED or (action.dest in ("model", "replace") and action.help == help.option(action.dest)):
+                continue
+            key = max(action.option_strings, key=len) if action.option_strings else (action.metavar or action.dest)
+            assert action.help == help.argument(name, key), (name, key)
+            declared.discard(key)
+        assert not declared, (name, declared)
+
+
+def test_shared_options_and_groups_come_from_data():
+    root = cli.parser()
+    assert root.description == help.root()["description"]
+    assert next(a for a in root._actions if a.dest == "json").help == help.option("json")
+    assert {"about", "catalog", "requirement", "data-source", "connection"} == cli.CATALOG_COMMANDS
+    assert {"extract", "summarize"} == cli.TOOL_COMMANDS
+    with pytest.raises(ConfigError, match="no help for argument --nope"):
+        help.argument("ship", "--nope")
+    with pytest.raises(ConfigError, match="no help for option nope"):
+        help.option("nope")
+
+
+def test_help_files_ship_with_the_package():
+    assert (config.data_root() / help.HELP_DIR / help.ROOT_FILE).is_file()
+    assert len(list((config.data_root() / help.HELP_DIR / help.COMMANDS_DIR).glob("*.yaml"))) == len(help.commands())

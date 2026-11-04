@@ -1,3 +1,4 @@
+import re
 from functools import cache
 
 import yaml
@@ -17,6 +18,45 @@ def _read(relative: str):
 def sources() -> dict[str, dict]:
     folder = data_root() / "library" / "sources"
     return {f.stem: yaml.safe_load(f.read_text()) for f in sorted(folder.glob("*.yaml"))}
+
+
+def templates_for(connection_type: str | None) -> dict[str, list[str]]:
+    wanted = (connection_type or "").lower()
+    return {
+        name: list(t.get("parameters") or {}) for name, t in sources().items() if wanted and ((t.get("connection") or {}).get("type") or "").lower() == wanted
+    }
+
+
+def connection_params(template_name: str, path: str) -> dict[str, str]:
+    template = sources().get(template_name)
+    if template is None:
+        raise ConfigError(f"unknown source template '{template_name}'; available: {', '.join(sources())}")
+    declared = template.get("connection") or {}
+    shape, params = declared.get("path"), declared.get("params")
+    if not shape or not params:
+        raise ConfigError(
+            f"template {template_name} does not say how a connection path fills its parameters; "
+            f"pass --param NAME=VALUE for {', '.join(template.get('parameters') or {})}"
+        )
+    names = re.findall(r"{(\w+)}", shape)
+    pattern = "".join(
+        re.escape(part) if i % 2 == 0 else (f"(?P<{part}>.+)" if part == names[-1] else f"(?P<{part}>.+?)")
+        for i, part in enumerate(re.split(r"{(\w+)}", shape))
+    )
+    match = re.fullmatch(pattern, path or "")
+    if not match:
+        raise ConfigError(f"connection path {path!r} does not have the shape {shape!r} that template {template_name} binds to")
+    return {name: str(value).format_map(match.groupdict()) for name, value in params.items()}
+
+
+@cache
+def probe() -> dict:
+    return _read("probe.yaml")
+
+
+def template_for(connection_type: str | None) -> dict | None:
+    wanted = (connection_type or "").lower()
+    return next((t for t in sources().values() if ((t.get("connection") or {}).get("type") or "").lower() == wanted), None)
 
 
 @cache

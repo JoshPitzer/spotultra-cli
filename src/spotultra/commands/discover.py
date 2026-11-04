@@ -1,20 +1,26 @@
+import json
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core import library, pbip
+from ..core import catalog, connection, library, pbip, raw
 from ..core.discovery import draft, joins, models, profile, render
 from ..core.model import tmdl
-from ..core.project import MODEL_FILE, PROFILE_FILE, WORK_DIR, Project, resolve_source
-from ..errors import ProjectError, ServiceError
+from ..core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, Project, resolve_source
+from ..errors import ProjectError, ServiceError, SpotUltraError
 from ..service import fabric, powerbi
 from . import connect, operate, publish, state, target
+
+PROFILE_JSON = "profile.json"
 
 
 def run(project: Project, log: Callable[[str], None] = print, replace: bool = False) -> dict:
     target.refuse_model_commands(project, "discover")
-    workspace = fabric.workspace_id(project.workspace)
     source = resolve_source(project)
-    work = project.path(WORK_DIR) / "discovery"
+    work = project.path(DISCOVERY_DIR)
+    reused = _reuse(project, source, work, log)
+    if reused:
+        return reused
+    workspace = fabric.workspace_id(project.workspace)
     model = models.model(f"{project.name} Discovery", source, source.get("sample_rows"))
     folder = tmdl.write(model, work)
     model_id, refresh_key = _resumable(project, workspace, model.name, folder)
@@ -27,7 +33,7 @@ def run(project: Project, log: Callable[[str], None] = print, replace: bool = Fa
         model_id = item["id"]
         for bound in connect.bind(workspace, model_id, project.connection):
             log(f"connection: {bound['path']} -> {bound['connection']}")
-        refreshed = _refresh(workspace, model_id)
+        refreshed = refresh(workspace, model_id)
         publish.record_refresh(project, model.name, refreshed)
         refresh_key = _refresh_key(refreshed)
 
@@ -69,15 +75,52 @@ def run(project: Project, log: Callable[[str], None] = print, replace: bool = Fa
     recency = profile.recency(profiles, int((library.rules().get("recency") or {}).get("gap_days", 0)))
     if recency:
         summary["recency"] = recency
-    project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
-    (work / "profile.json").write_text(render.to_json(summary))
     state.record(project, "SemanticModel", model.name, profiled_refresh_id=refresh_key)
+    result.update(model_id=model_id, **_write(project, source, work, summary, log))
+    return {**result, **({"notes": notes} if notes else {})}
+
+
+def _write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None]) -> dict:
+    work.mkdir(parents=True, exist_ok=True)
+    project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
+    (work / PROFILE_JSON).write_text(render.to_json(summary))
     drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / "model.draft.yaml"
     drafted.write_text(draft.model_yaml(project.name, summary, source))
-    result.update(model_id=model_id, tables=len(profiles), joins=len(found), profile=str(project.path(PROFILE_FILE)), draft=str(drafted))
     log(f"model draft: {drafted} (typed columns, relationships, Date and freshness tables; rename, drop, label, then add measures)")
     log(operate.leaf("model", project))
-    return {**result, **({"notes": notes} if notes else {})}
+    return {
+        "tables": len(summary.get("tables") or []),
+        "joins": len(summary.get("joins") or []),
+        "profile": str(project.path(PROFILE_FILE)),
+        "draft": str(drafted),
+    }
+
+
+def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None]) -> dict | None:
+    if not project.data_sources:
+        return None
+    try:
+        root = catalog.resolve(None, project.dir)
+        mapping = catalog.mapping(root)
+    except SpotUltraError:
+        return None
+    wanted = {"template": source.get("template"), "params": {k: str(v) for k, v in (source.get("params") or {}).items()}}
+    for ds in project.data_sources:
+        for connection_id in (mapping.get(ds) or {}).get("connections") or []:
+            home = connection.home(root, connection_id)
+            record_file, saved = home / connection.RECORD_FILE, home / DISCOVERY_DIR / PROFILE_JSON
+            if not record_file.is_file() or not saved.is_file():
+                continue
+            profile_info = raw.read_json(record_file).get("profile") or {}
+            if profile_info.get("template") != wanted["template"] or {k: str(v) for k, v in (profile_info.get("params") or {}).items()} != wanted["params"]:
+                continue
+            summary = json.loads(saved.read_text())
+            log(
+                f"profile reused from connection {connection_id} ({home / PROFILE_FILE}, profiled {profile_info.get('profiled_utc')}); "
+                "no Discovery model deployed"
+            )
+            return {"reused": connection_id, "model_id": profile_info.get("model_id"), **_write(project, source, work, summary, log)}
+    return None
 
 
 def _resumable(project: Project, workspace: str, name: str, folder: Path) -> tuple[str | None, object]:
@@ -112,7 +155,7 @@ def _short(error: Exception) -> str:
     return " ".join(str(error).split())[:300]
 
 
-def _refresh(workspace: str, model_id: str) -> dict:
+def refresh(workspace: str, model_id: str) -> dict:
     result = powerbi.refresh(workspace, model_id)
     if result["status"] == "Completed":
         return result

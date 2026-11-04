@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from spotultra.commands import check, operate, target, verify
 from spotultra.core import dax
 from spotultra.core.project import load
 from spotultra.errors import SpecError
-from spotultra.commands import check, operate, target, verify
 
 TABLES = ["Lead", "Date", "Table", "Order", "Engagement Band", "Order Line", "Year", "Desc"]
 

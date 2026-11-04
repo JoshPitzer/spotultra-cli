@@ -29,14 +29,27 @@ def bound_ids(bound: list[dict]) -> list[str]:
     return sorted(b.get("connection_id") or "" for b in bound)
 
 
-def available() -> list[dict]:
-    return [
-        {
-            "name": c.get("displayName"),
-            "type": (c.get("connectionDetails") or {}).get("type"),
-            "path": (c.get("connectionDetails") or {}).get("path"),
-            "id": c.get("id"),
-        }
-        for c in fabric.connections()
-        if c.get("connectivityType") == "ShareableCloud"
-    ]
+def available(name: str | None = None, kind: str | None = None, details: str | None = None) -> list[dict]:
+    return [_row(c) for c in fabric.iter_connections() if c.get("connectivityType") == "ShareableCloud" and _matches(c, name, kind, details)]
+
+
+def _row(c: dict) -> dict:
+    return {
+        "name": c.get("displayName"),
+        "type": (c.get("connectionDetails") or {}).get("type"),
+        "path": (c.get("connectionDetails") or {}).get("path"),
+        "id": c.get("id"),
+    }
+
+
+def _matches(c: dict, name: str | None, kind: str | None, details: str | None) -> bool:
+    found = c.get("connectionDetails") or {}
+    if name and name.casefold() not in str(c.get("displayName") or "").casefold():
+        return False
+    if kind and kind.casefold() != str(found.get("type") or "").casefold():
+        return False
+    if details:
+        values = [str(v) for k, v in found.items() if k != "type" and isinstance(v, (str, int))]
+        if not any(details.casefold() in v.casefold() for v in values):
+            return False
+    return True

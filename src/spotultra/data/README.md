@@ -4,7 +4,14 @@ Content the SpotUltra CLI reads at run time, from this folder in the installed p
 
 - `GUIDE.md`: the authoring guide (`spotultra guide`)
 - `config/settings.yaml`: app registration, cloud endpoints, token audiences
+- `catalog/steps.md`: the first-run instructions printed by `spotultra catalog` (and by a bare `spotultra`), followed by the state it reports
+- `catalog/next.yaml`: the next-step line `spotultra catalog` chooses from that state (`no_catalog`, `not_signed_in`, `no_requirement`, `no_data_source`, `no_source_documentation`, `no_project`, `build`, `built`)
+- `catalog/brief.md`: the build subagent's whole instruction, printed by `spotultra catalog` while a project has no shipped evidence; placeholders `{requirement_path}`, `{source_paths}`, `{project_folder}`, `{spotultra}`
+- `scaffold/catalog.md`: the catalog's README, printed by `spotultra about`
+- `help/spotultra.yaml`: the CLI description, shared option help (`--json`, `-p`, `--model`, `--replace`) and the command-reference headings
+- `help/commands/<name>.yaml`: one file per command: `help` (its one-line summary), `arguments` (help per positional or flag), optional `group` (`catalog` or `tool`, left out of the guide's command reference) and `description`
 - `library/sources/*.yaml`: source templates (`spotultra sources`)
+- `library/probe.yaml`: the generic probe: `walker_m`, one Power Query function applied to any connector's `Source`, walks navigation tables and file listings to `max_depth` and `max_rows` per level and returns one row per folder, file, table or view; `formats` maps file extensions and object kinds to a format, `delta_marker` names the folder that marks a Delta table
 - `library/visuals.yaml`: report visual types and their field roles
 - `library/theme.yaml`: report colors, fonts and layout
 - `library/rules.yaml`: which measures get a card zero-display companion (`card_zero`: suffix, count functions), when `check` warns about a slow grid (`grid_cost`: style, minimum columns and tables), and the file-write to latest-data gap above which `discover` calls the as-of date a decision (`recency`: gap_days)
@@ -21,7 +28,7 @@ Content the SpotUltra CLI reads at run time, from this folder in the installed p
 | `list_columns` | extra `list_m` columns available to `table_m` (default `[Name]`) |
 | `table_m` | Power Query for one table from `Source`; `{{Name}}` and other list columns, always inside string literals, are filled from each listed row |
 | `freshness_m` | optional Power Query from `Source` returning `Name`, `LastModifiedUtc` |
-| `connection` | `{type, path}`: the Power BI data source type the connector produces and its connection path as a format over the data source's `connectionDetails` fields (`"https://{server}{path}"`), so `ship` can bind the model to an existing connection of that type; `spotultra connections --model` prints the fields when a type has no format yet |
+| `connection` | `{type, path}`: the Power BI data source type the connector produces and its connection path as a format over the data source's `connectionDetails` fields (`"https://{server}{path}"`), so `ship` can bind the model to an existing connection of that type; `params` maps each template parameter to a format over the fields that path captures, so `connection discover` and `catalog` can fill the parameters from a stored connection; `format` names what the template reads (parquet, delta, csv, table), so the probe can pick the template from what it finds; `spotultra connections --model` prints the fields when a type has no format yet |
 
 Add a connector by adding a file; no code change is needed. Mark it `verified: true` only after `discover`, `ship` and the connection binding have run against a live source.
 

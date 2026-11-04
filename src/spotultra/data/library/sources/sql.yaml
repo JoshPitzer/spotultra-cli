@@ -1,6 +1,6 @@
 description: SQL Server family - Azure SQL, Fabric warehouse / lakehouse SQL endpoint, Synapse. Lists tables and views.
 verified: false
-connection: {type: Sql, path: "{server};{database}"}
+connection: {type: Sql, path: "{server};{database}", params: {Server: "{server}", Database: "{database}"}, format: table}
 parameters:
   Server: {about: "server of an existing SQL connection"}
   Database: {about: "database of that connection"}

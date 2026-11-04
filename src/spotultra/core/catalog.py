@@ -1,0 +1,226 @@
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .. import config
+from ..errors import ProjectError
+
+CATALOG_DIR = "spotultra-catalog"
+SCAFFOLD_FILE = "scaffold.json"
+SCAFFOLD_VERSION = 1
+README_FILE = "README.md"
+TEMPLATE_FILE = "catalog.md"
+INVENTORY_FILE = "inventory.json"
+DATA_SOURCES_DIR = "data-sources"
+CONNECTIONS_DIR = "connections"
+MAPPING_FILE = "mapping.json"
+REQUIREMENTS_DIR = "requirements"
+PROJECTS_DIR = "projects"
+SEMANTIC_MODELS_DIR = "semantic-models"
+INTERACTIVE_REPORTS_DIR = "interactive-reports"
+DIRS = (
+    f"{DATA_SOURCES_DIR}/{CONNECTIONS_DIR}",
+    REQUIREMENTS_DIR,
+    f"{PROJECTS_DIR}/{SEMANTIC_MODELS_DIR}",
+    f"{PROJECTS_DIR}/{INTERACTIVE_REPORTS_DIR}",
+)
+INVENTORY_KEYS = ("workspace_id", "item_id", "deployed_at", "refreshed_at", "model_id")
+POINTER_FILE = "catalog.json"
+KNOWN_KEY = "known"
+CATALOG_ENV = "SPOTULTRA_CATALOG"
+ASK = (
+    "ask the user where the SpotUltra catalog should go and run `spotultra catalog init --chosen-by-user <location>`, "
+    "or set SPOTULTRA_CATALOG to an existing one"
+)
+
+
+def create(location: str | Path, tenant_id: str, force: bool = False) -> dict:
+    parent = Path(location).expanduser().resolve()
+    if not parent.is_dir():
+        raise ProjectError(f"{parent} is not an existing directory; the catalog is created inside the location the user chose")
+    root = parent / CATALOG_DIR
+    marker = root / SCAFFOLD_FILE
+    if marker.exists() and not force:
+        raise ProjectError(f"{root} is already a SpotUltra catalog (scaffold version {read(root)['scaffold_version']}); pass --force to rewrite its scaffold")
+    if root.exists() and any(root.iterdir()) and not marker.exists() and not force:
+        raise ProjectError(f"{root} exists and is not empty; choose another location or pass --force")
+    root.mkdir(exist_ok=True)
+    for name in DIRS:
+        (root / name).mkdir(parents=True, exist_ok=True)
+    scaffold = {
+        "scaffold_version": SCAFFOLD_VERSION,
+        "created_utc": _now(),
+        "tenant_id": tenant_id,
+    }
+    marker.write_text(json.dumps(scaffold, indent=1) + "\n")
+    for path, empty in ((root / INVENTORY_FILE, {"deployed": []}), (root / DATA_SOURCES_DIR / MAPPING_FILE, {})):
+        if not path.exists() or force:
+            path.write_text(json.dumps(empty, indent=1) + "\n")
+    (root / README_FILE).write_text(readme())
+    remember(root)
+    return {"catalog": str(root), **scaffold}
+
+
+def read(root: str | Path) -> dict:
+    marker = Path(root) / SCAFFOLD_FILE
+    try:
+        data = json.loads(marker.read_text())
+    except (OSError, ValueError) as e:
+        raise ProjectError(f"{marker}: unreadable scaffold: {e}") from None
+    if not isinstance(data, dict) or not isinstance(data.get("scaffold_version"), int):
+        raise ProjectError(f"{marker}: expected a scaffold with scaffold_version")
+    return data
+
+
+def find(start: str | Path) -> Path | None:
+    here = Path(start).expanduser().resolve()
+    for candidate in (here, *here.parents):
+        if (candidate / SCAFFOLD_FILE).is_file():
+            return candidate
+        if (candidate / CATALOG_DIR / SCAFFOLD_FILE).is_file():
+            return candidate / CATALOG_DIR
+    return None
+
+
+def resolve(explicit: str | Path | None = None, start: str | Path | None = None) -> Path:
+    for candidate in (explicit, os.environ.get(CATALOG_ENV)):
+        if candidate:
+            root = Path(candidate).expanduser().resolve()
+            if not (root / SCAFFOLD_FILE).is_file():
+                raise ProjectError(f"{root} is not a SpotUltra catalog ({SCAFFOLD_FILE} missing): {ASK}")
+            return _seen(root)
+    found = find(start or Path.cwd())
+    if found:
+        return _seen(found)
+    present, gone = known()
+    if present:
+        return present[0]
+    missing = f" (remembered but no longer present: {', '.join(str(p) for p in gone)})" if gone else ""
+    raise ProjectError(f"no SpotUltra catalog found{missing}: {ASK}")
+
+
+def _seen(root: Path) -> Path:
+    if root not in known()[0]:
+        remember(root)
+    return root
+
+
+def mapping(root: Path) -> dict:
+    path = root / DATA_SOURCES_DIR / MAPPING_FILE
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise ProjectError(f"{path}: unreadable: {e}") from None
+    if not isinstance(data, dict):
+        raise ProjectError(f"{path}: expected an object of data-source-id to connections")
+    return data
+
+
+def write_mapping(root: Path, data: dict) -> None:
+    (root / DATA_SOURCES_DIR / MAPPING_FILE).write_text(json.dumps(data, indent=1) + "\n")
+
+
+def inventory(root: Path) -> dict:
+    try:
+        data = json.loads((root / INVENTORY_FILE).read_text())
+    except (OSError, ValueError):
+        data = {}
+    deployed = data.get("deployed") if isinstance(data, dict) else None
+    return {"deployed": [e for e in deployed if isinstance(e, dict)] if isinstance(deployed, list) else []}
+
+
+def owns_project(root: Path, project_dir: Path) -> bool:
+    return (root / PROJECTS_DIR).resolve() in project_dir.resolve().parents
+
+
+def record_deployment(root: Path, project_dir: Path, item_type: str, name: str, values: dict, requirement: str | None = None) -> dict:
+    data = inventory(root)
+    project = str(project_dir.resolve().relative_to(root.resolve())) if owns_project(root, project_dir) else str(project_dir.resolve())
+    entry = next((e for e in data["deployed"] if (e.get("project"), e.get("type"), e.get("name")) == (project, item_type, name)), None)
+    if entry is None:
+        entry = {"project": project, "type": item_type, "name": name}
+        data["deployed"].append(entry)
+    if requirement:
+        entry["requirement"] = requirement
+    entry.update({k: values[k] for k in INVENTORY_KEYS if values.get(k) is not None})
+    entry["recorded_utc"] = _now()
+    _write_inventory(root, data)
+    return entry
+
+
+def forget_deployment(root: Path, workspace_id: str, item_id: str) -> list[dict]:
+    data = inventory(root)
+    gone = [e for e in data["deployed"] if e.get("workspace_id") == workspace_id and e.get("item_id") == item_id]
+    if gone:
+        data["deployed"] = [e for e in data["deployed"] if e not in gone]
+        _write_inventory(root, data)
+    return gone
+
+
+def _write_inventory(root: Path, data: dict) -> None:
+    (root / INVENTORY_FILE).write_text(json.dumps(data, indent=1) + "\n")
+
+
+def status(root: Path) -> dict:
+    scaffold = read(root)
+    counts = {name: sum(1 for p in (root / name).iterdir() if p.is_dir()) if (root / name).is_dir() else None for name in DIRS}
+    data_sources = root / DATA_SOURCES_DIR
+    counts[DATA_SOURCES_DIR] = sum(1 for p in data_sources.iterdir() if p.is_dir() and (p / "data-source.json").is_file()) if data_sources.is_dir() else None
+    deployed = len(inventory(root)["deployed"]) if (root / INVENTORY_FILE).is_file() else None
+    missing = [name for name, n in counts.items() if n is None]
+    return {
+        "catalog": str(root),
+        "scaffold_version": scaffold["scaffold_version"],
+        "current_version": SCAFFOLD_VERSION,
+        "tenant_id": scaffold.get("tenant_id"),
+        "counts": {name: n for name, n in counts.items() if n is not None},
+        "deployed": deployed,
+        **({"missing": missing} if missing else {}),
+    }
+
+
+def remember(root: Path) -> Path:
+    pointer = _pointer_path()
+    pointer.parent.mkdir(parents=True, exist_ok=True)
+    data = _pointer_data()
+    legacy = (
+        [{"catalog": data["catalog"], "remembered_utc": data.get("remembered_utc")}] if isinstance(data.get("catalog"), str) and not data.get(KNOWN_KEY) else []
+    )
+    entries = [e for e in [*(data.get(KNOWN_KEY) or []), *legacy] if isinstance(e, dict) and e.get("catalog") != str(root)]
+    entries.insert(0, {"catalog": str(root), "remembered_utc": _now()})
+    pointer.write_text(json.dumps({"catalog": str(root), KNOWN_KEY: entries}, indent=1) + "\n")
+    return pointer
+
+
+def known() -> tuple[list[Path], list[Path]]:
+    data = _pointer_data()
+    paths = [Path(e["catalog"]) for e in data.get(KNOWN_KEY) or [] if isinstance(e, dict) and isinstance(e.get("catalog"), str)]
+    current = data.get("catalog")
+    if isinstance(current, str) and Path(current) not in paths:
+        paths.insert(0, Path(current))
+    present = [p for p in paths if (p / SCAFFOLD_FILE).is_file()]
+    return present, [p for p in paths if p not in present]
+
+
+def _pointer_data() -> dict:
+    try:
+        data = json.loads(_pointer_path().read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _pointer_path() -> Path:
+    return Path(config.get("auth", "home")).expanduser() / POINTER_FILE
+
+
+def readme() -> str:
+    path = config.data_root() / "scaffold" / TEMPLATE_FILE
+    if not path.exists():
+        raise ProjectError(f"scaffold text missing: {path}")
+    return path.read_text()
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")

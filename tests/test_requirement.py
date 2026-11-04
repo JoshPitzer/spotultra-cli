@@ -1,0 +1,281 @@
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from spotultra import cli
+from spotultra.commands import catalog as catalog_cmd
+from spotultra.commands import datasource as datasource_cmd
+from spotultra.commands import requirement as requirement_cmd
+from spotultra.core import catalog, requirement
+from spotultra.errors import ProjectError, SpecError
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
+    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
+    location = tmp_path / "projects"
+    location.mkdir()
+    created = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    monkeypatch.chdir(created)
+    return created
+
+
+def _yaml(home: Path, kind: str, text: str, name: str | None = None) -> Path:
+    path = home / requirement.EXTRACTED_DIR / kind / (name or f"{kind}.yaml")
+    path.write_text(text)
+    return path
+
+
+def test_new_creates_the_requirement_structure(root):
+    result = requirement_cmd.run("new", None, None, None)
+    home = Path(result["path"])
+    assert home.parent == root / catalog.REQUIREMENTS_DIR and len(result["requirement"]) == 36
+    assert sorted(p.name for p in home.iterdir()) == sorted(
+        [requirement.RAW_DIR, requirement.EXTRACTED_DIR, requirement.PROJECTS_FILE, requirement.FEEDBACK_DIR]
+    )
+    assert json.loads((home / requirement.RAW_DIR / requirement.MANIFEST_FILE).read_text()) == {"documents": []}
+    assert json.loads((home / requirement.PROJECTS_FILE).read_text()) == {catalog.SEMANTIC_MODELS_DIR: [], catalog.INTERACTIVE_REPORTS_DIR: []}
+    assert sorted(p.name for p in (home / requirement.EXTRACTED_DIR).iterdir()) == sorted(requirement.KINDS)
+    for kind in requirement.KINDS:
+        assert [p.name for p in (home / requirement.EXTRACTED_DIR / kind).iterdir()] == [f"{kind}.yaml"]
+        assert (home / requirement.EXTRACTED_DIR / kind / f"{kind}.yaml").read_text() == "[]\n"
+    assert list((home / requirement.FEEDBACK_DIR).iterdir()) == []
+    assert "requirement add" in result["next"]
+    assert requirement_cmd.run(None, None, None, None) == [
+        {"requirement": result["requirement"], "name": None, "about": None, "documents": 0, "items": 0, "projects": 0}
+    ]
+
+
+def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    doc = tmp_path / "BR-01 Sales.MD"
+    doc.write_text("# Sales analytics\nShow open pipeline by stage.\n")
+    sha = hashlib.sha256(doc.read_bytes()).hexdigest()
+    entry = requirement_cmd.run("add", rid, str(doc), None)
+    assert (
+        entry["sha256"] == sha
+        and entry["file"] == f"raw/{sha}.md"
+        and entry["kind"] == "document"
+        and entry["name"] == doc.name
+        and entry["from"] == str(doc.resolve())
+    )
+    assert (home / entry["file"]).read_bytes() == doc.read_bytes()
+    copy = tmp_path / "renamed-copy.md"
+    copy.write_bytes(doc.read_bytes())
+    with pytest.raises(ProjectError, match=f"already in raw/ as {doc.name}.*identical content"):
+        requirement_cmd.run("add", rid, str(copy), None)
+    words = "We need to see which deals close in the next 30, 60 and 90 days."
+    spoken = requirement_cmd.run("add", rid, None, words)
+    tsha = hashlib.sha256(words.encode()).hexdigest()
+    assert spoken["kind"] == "transcript" and spoken["file"] == f"raw/{tsha}.transcript.md" and spoken["from"] == "conversation"
+    assert (home / spoken["file"]).read_text() == words
+    with pytest.raises(ProjectError, match="identical content"):
+        requirement_cmd.run("add", rid, None, words)
+    manifest = json.loads((home / requirement.RAW_DIR / requirement.MANIFEST_FILE).read_text())
+    assert [d["sha256"] for d in manifest["documents"]] == [sha, tsha] and all(d["added_utc"].endswith("Z") for d in manifest["documents"])
+    assert sorted(p.name for p in (home / requirement.RAW_DIR).iterdir()) == sorted([requirement.MANIFEST_FILE, f"{sha}.md", f"{tsha}.transcript.md"])
+    with pytest.raises(ProjectError, match="exactly one of --file"):
+        requirement_cmd.run("add", rid, str(doc), words)
+    with pytest.raises(ProjectError, match="exactly one of --file"):
+        requirement_cmd.run("add", rid, None, None)
+    with pytest.raises(ProjectError, match="is not a file"):
+        requirement_cmd.run("add", rid, str(tmp_path / "missing.md"), None)
+    with pytest.raises(ProjectError, match="transcript is empty"):
+        requirement_cmd.run("add", rid, None, "   ")
+    with pytest.raises(ProjectError, match="needs the requirement id"):
+        requirement_cmd.run("add", None, str(doc), None)
+    with pytest.raises(ProjectError, match="not a requirement in this catalog"):
+        requirement_cmd.run("add", "nope", str(doc), None)
+
+
+def test_check_validates_items_and_writes_json(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    doc = tmp_path / "br.md"
+    doc.write_text("Pipeline by stage; win rate by owner.\n")
+    sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
+    empty = requirement_cmd.run("check", rid, None, None)
+    assert empty["total"] == 0 and empty["items"] == dict.fromkeys(requirement.KINDS, 0)
+    for kind in requirement.KINDS:
+        assert json.loads((home / requirement.EXTRACTED_DIR / kind / f"{kind}.json").read_text())["items"] == []
+    _yaml(
+        home,
+        "questions",
+        f"""- id: Q1
+  text: What is the open pipeline by sales stage?
+  asked_by: Sales operations
+  sources:
+    - {{sha256: {sha}, where: "paragraph 1"}}
+- id: Q2
+  text: What is the win rate by owner?
+  sources:
+    - {{sha256: {sha[:12]}}}
+""",
+    )
+    _yaml(
+        home,
+        "questions",
+        f"""- id: Q3
+  text: A question in a second file of the same kind.
+  sources: [{{sha256: {sha}}}]
+""",
+        "more-questions.yaml",
+    )
+    _yaml(
+        home,
+        "objectives",
+        f"""- id: O1
+  text: Give sales leadership a weekly view of pipeline health.
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    result = requirement_cmd.run("check", rid, None, None)
+    assert result["total"] == 4 and result["items"]["questions"] == 3 and result["items"]["objectives"] == 1
+    questions = json.loads((home / requirement.EXTRACTED_DIR / "questions" / "questions.json").read_text())
+    assert questions["kind"] == "questions" and [q["id"] for q in questions["items"]] == ["Q1", "Q2", "Q3"]
+    assert questions["items"][0] == {
+        "id": "Q1",
+        "kind": "questions",
+        "text": "What is the open pipeline by sales stage?",
+        "sources": [{"sha256": sha, "where": "paragraph 1"}],
+        "asked_by": "Sales operations",
+    }
+    assert requirement_cmd.run(None, None, None, None)[0]["items"] == 4
+
+
+def test_check_reports_every_problem_with_position(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    doc = tmp_path / "br.md"
+    doc.write_text("x\n")
+    sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
+    _yaml(
+        home,
+        "rules",
+        f"""- id: R1
+  text: Default scope is active customer-like accounts.
+  sources: [{{sha256: {sha}}}]
+- id: R1
+  text: duplicate id
+  sources: [{{sha256: {sha}}}]
+- id: R2
+  text: ""
+  sources: []
+- text: no id, unknown hash
+  sources: [{{sha256: deadbeef, where: 1, extra: 2}}]
+- just a string
+- id: R9
+  kind: measure
+  text: an authored key must not clobber the system kind
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    _yaml(home, "constraints", "key: not a list\n")
+    _yaml(home, "acceptance", "- id: [bad\n")
+    with pytest.raises(SpecError) as failure:
+        requirement_cmd.run("check", rid, None, None)
+    message = str(failure.value)
+    assert "rules.yaml:4:3: id 'R1' is already used in rules.yaml:1:3" in message
+    assert "rules.yaml:8:3: rules item needs a non-empty `text`" in message
+    assert "rules.yaml:9:3: rules item 'R2' needs `sources`" in message
+    assert "rules.yaml:10:3: rules item needs a non-empty `id`" in message
+    assert "rules.yaml:11:14: sha256 deadbeef… is not in raw/manifest.json" in message
+    assert "rules.yaml:12:3: each rules item is a mapping" in message
+    assert "rules.yaml:14:3: `kind` is reserved (the item's kind is rules)" in message
+    assert "constraints.yaml: expected a list of constraints items" in message
+    assert "acceptance.yaml" in message and "invalid YAML" in message
+    assert not (home / requirement.EXTRACTED_DIR / "rules" / "rules.json").exists()
+
+
+def test_sources_items_may_link_a_registered_data_source(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    doc = tmp_path / "br.md"
+    doc.write_text("Uses the CRM.\n")
+    sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    _yaml(
+        home,
+        "sources",
+        f"""- id: SRC1
+  text: The CRM is the system of record.
+  data_source: {crm}
+  sources: [{{sha256: {sha}}}]
+- id: SRC2
+  text: unknown link
+  data_source: nope
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    _yaml(
+        home,
+        "rules",
+        f"""- id: R1
+  text: a rule must not link a data source
+  data_source: {crm}
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    with pytest.raises(SpecError) as failure:
+        requirement_cmd.run("check", rid, None, None)
+    assert "sources.yaml:7:3: data source 'nope' is not in this catalog" in str(failure.value)
+    assert "rules.yaml:3:3: `data_source` belongs on sources items only" in str(failure.value)
+    _yaml(
+        home,
+        "sources",
+        f"""- id: SRC1
+  text: The CRM is the system of record.
+  data_source: {crm}
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    _yaml(home, "rules", "[]\n")
+    assert requirement_cmd.run("check", rid, None, None)["items"]["sources"] == 1
+    assert json.loads((home / requirement.EXTRACTED_DIR / "sources" / "sources.json").read_text())["items"][0]["data_source"] == crm
+
+
+def test_a_document_is_held_once_across_requirements_and_data_sources(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)
+    doc = tmp_path / "dictionary.md"
+    doc.write_text("Account: one row per account.\n")
+    datasource_cmd.run("add", "Halverson CRM", None, None, None, None, str(doc), None)
+    with pytest.raises(ProjectError, match="already held by data source Halverson CRM"):
+        requirement_cmd.run("add", rid, str(doc), None)
+    other = requirement_cmd.run("new", None, None, None)["requirement"]
+    br = tmp_path / "br.md"
+    br.write_text("the requirement\n")
+    requirement_cmd.run("add", rid, str(br), None)
+    with pytest.raises(ProjectError, match=f"already held by requirement {rid}"):
+        requirement_cmd.run("add", other, str(br), None)
+    with pytest.raises(ProjectError, match="already held by requirement"):
+        datasource_cmd.run("add", "Halverson CRM", None, None, None, None, str(br), None)
+
+
+def test_cli_parses_requirement_commands_and_keeps_them_out_of_the_guide():
+    args = cli.parser().parse_args(["requirement", "add", "abc", "--file", "/tmp/x.md"])
+    assert (args.action, args.id, args.file, args.text) == ("add", "abc", "/tmp/x.md", None)
+    args = cli.parser().parse_args(["requirement", "add", "abc", "--text", "we need pipeline by stage"])
+    assert args.text == "we need pipeline by stage"
+    assert cli.parser().parse_args(["requirement"]).action is None
+    assert cli.parser().parse_args(["requirement", "new"]).action == "new"
+    assert cli.parser().parse_args(["requirement", "check", "abc"]).id == "abc"
+    assert "spotultra requirement" not in cli.reference()
+
+
+def test_listing_titles_a_requirement_from_its_document_heading(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    plain = tmp_path / "notes.txt"
+    plain.write_text("no heading here\n")
+    requirement_cmd.run("add", rid, str(plain), None)
+    assert requirement_cmd.run(None, None, None, None)[0]["name"] == "notes.txt"
+    other = requirement_cmd.run("new", None, None, None)["requirement"]
+    doc = tmp_path / "br-01.md"
+    doc.write_text("Preamble line\n\n# CRM Sales Analytics\n\nBody.\n")
+    requirement_cmd.run("add", other, str(doc), None)
+    named = {r["requirement"]: r["name"] for r in requirement_cmd.run(None, None, None, None)}
+    assert named[other] == "CRM Sales Analytics" and named[rid] == "notes.txt"

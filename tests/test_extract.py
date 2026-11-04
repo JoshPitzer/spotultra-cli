@@ -4,10 +4,10 @@ import json
 import pytest
 
 from spotultra.cli import parser
+from spotultra.commands import extract
 from spotultra.core import pbip
 from spotultra.errors import ProjectError, ServiceError
 from spotultra.service import http, powerbi
-from spotultra.commands import extract
 
 
 def part(path: str, content) -> dict:

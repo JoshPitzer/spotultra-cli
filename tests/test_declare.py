@@ -3,10 +3,10 @@ import textwrap
 
 import pytest
 
+from spotultra.commands import publish
 from spotultra.core.model import declare, tmdl
 from spotultra.core.project import load
 from spotultra.errors import SpecError
-from spotultra.commands import publish
 
 SQL_PROJECT = "name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: srv, Database: db}}\n"
 
