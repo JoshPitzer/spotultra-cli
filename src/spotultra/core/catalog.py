@@ -1,5 +1,6 @@
 import json
 import os
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,7 +34,9 @@ SETTINGS_SOURCE_DIR = "settings"
 SETTINGS_README = "README.md"
 NAMING_FILE = "naming-conventions.yaml"
 REPORT_TEMPLATES_DIR = "report-templates"
-DEFAULT_TEMPLATE = "default"
+REPORT_TEMPLATES_FILE = "report-templates.json"
+TEMPLATE_RECORD = "report-template.json"
+DEFAULT_TEMPLATE = "spotultra-default"
 TEMPLATE_FILES = ("theme", "visuals", "rules")
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
 POINTER_FILE = "catalog.json"
@@ -75,12 +78,54 @@ def create(location: str | Path, tenant_id: str, force: bool = False) -> dict:
 
 def write_settings(root: Path, force: bool = False) -> Path:
     source, settings = settings_source(), root / SETTINGS_DIR
-    for shipped in sorted(p for p in source.rglob("*") if p.is_file()):
+    templates = source / REPORT_TEMPLATES_DIR
+    for shipped in sorted(p for p in source.rglob("*") if p.is_file() and templates not in p.parents):
         target = settings / shipped.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists() or force:
             target.write_text(shipped.read_text())
+    write_report_templates(root, force)
     return settings
+
+
+def write_report_templates(root: Path, force: bool = False) -> Path:
+    templates = root / SETTINGS_DIR / REPORT_TEMPLATES_DIR
+    index = templates / REPORT_TEMPLATES_FILE
+    if index.is_file() and not force:
+        return templates
+    template_id = (_default_id(index) if index.is_file() else None) or str(uuid.uuid4())
+    folder = templates / template_id
+    folder.mkdir(parents=True, exist_ok=True)
+    shipped = settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE
+    for kind in TEMPLATE_FILES:
+        (folder / f"{kind}.yaml").write_text((shipped / f"{kind}.yaml").read_text())
+    now = _now()
+    record = {"report_template": template_id, "name": DEFAULT_TEMPLATE, "created_utc": now, "modified_utc": now}
+    (folder / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
+    index.write_text(json.dumps({"default": template_id}, indent=1) + "\n")
+    return templates
+
+
+def _default_id(index: Path) -> str | None:
+    try:
+        data = json.loads(index.read_text())
+    except ValueError as e:
+        raise ProjectError(f"{index}: invalid JSON: {e}") from None
+    value = data.get("default") if isinstance(data, dict) else None
+    return str(value) if value else None
+
+
+def report_template_dir(root: Path) -> Path:
+    index = root / SETTINGS_DIR / REPORT_TEMPLATES_DIR / REPORT_TEMPLATES_FILE
+    if not index.is_file():
+        raise ProjectError(f"{index} is missing: the catalog names no default report template; `spotultra catalog init` writes it")
+    template_id = _default_id(index)
+    if template_id is None:
+        raise ProjectError(f"{index}: `default` names no report template")
+    folder = index.parent / template_id
+    if not folder.is_dir():
+        raise ProjectError(f"{index}: the default report template {template_id} has no folder under {index.parent}")
+    return folder
 
 
 def settings_source() -> Path:
@@ -90,13 +135,13 @@ def settings_source() -> Path:
     return path
 
 
-def report_template(root: Path, name: str = DEFAULT_TEMPLATE) -> dict:
-    base = root / SETTINGS_DIR / REPORT_TEMPLATES_DIR / name
+def report_template(root: Path) -> dict:
+    base = report_template_dir(root)
     found = {}
     for kind in TEMPLATE_FILES:
         path = base / f"{kind}.yaml"
         if not path.is_file():
-            raise ProjectError(f"{path} is missing: the catalog has no such report template; `spotultra catalog init` writes the default one")
+            raise ProjectError(f"{path} is missing: the default report template is incomplete; `spotultra catalog init` writes every file of it")
         try:
             data = yaml.safe_load(path.read_text())
         except yaml.YAMLError as e:

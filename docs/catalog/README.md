@@ -19,7 +19,7 @@ projects/
 
 **The location is the user's.** `catalog init` accepts a location only with `--chosen-by-user`, the agent's explicit assertion that it is the user's answer. With no location it prompts on an interactive terminal and refuses otherwise. The help text, `catalog` and every refusal tell the agent to ask the user, never to choose a location or pass one the user did not give.
 
-**Folders are GUIDs; names live in files.** Requirements, data sources, connections and projects are folders named by id, with their friendly names inside. The one exception is `_settings/`, whose entries are configuration the user names.
+**Folders are GUIDs; names live in files.** Requirements, data sources, connections, projects and report templates are folders named by id, with their friendly names inside. `_settings/` holds the single-file settings the user names, such as `naming-conventions.yaml`, and `report-templates.json`, which names the default template by id.
 
 **Raw is never modified.** What the user hands over is stored by its sha256 and never changed. A correction is a new raw item. Content is held once in the whole catalog: `add` refuses a document already stored under any data source or requirement, naming where.
 

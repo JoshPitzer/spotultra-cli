@@ -3,8 +3,8 @@ from pathlib import Path
 from . import catalog
 
 
-def report_template(project_dir: Path, requirement: str | None = None, name: str = catalog.DEFAULT_TEMPLATE) -> dict:
-    return catalog.report_template(catalog.root_of(project_dir, requirement), name)
+def report_template(project_dir: Path, requirement: str | None = None) -> dict:
+    return catalog.report_template(catalog.root_of(project_dir, requirement))
 
 
 def rules(project_dir: Path, requirement: str | None = None) -> dict:

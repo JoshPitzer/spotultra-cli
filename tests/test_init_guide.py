@@ -81,7 +81,8 @@ def test_reference_lists_every_command_and_flag():
                 assert max(action.option_strings, key=len) in line, (name, action.dest)
 
 
-def test_guide_prints_the_body_and_serves_leaves_by_step(project_dir):
+def test_guide_prints_the_body_and_serves_leaves_by_step(project_dir, monkeypatch):
+    monkeypatch.chdir(project_dir)
     (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: s, Database: d}}\n")
     body = operate.guide(reference=cli.reference())
     assert "## Workflow" in body and "## Rules that save iterations" in body and "## Command reference" in body
@@ -140,7 +141,8 @@ def test_init_records_the_workflow_only_when_not_the_default(workbench):
         project.load(workbench / "b")
 
 
-def test_guide_growth_is_capped():
+def test_guide_growth_is_capped(project_dir, monkeypatch):
+    monkeypatch.chdir(project_dir)
     printed = operate.guide(reference=cli.reference()) + operate.guide(section="model") + operate.guide(section="report")
     assert len(printed) <= BASELINE_GUIDE_CHARS + GROWTH_BUDGET_CHARS, len(printed)
     assert len(operate.guide(reference=cli.reference())) <= 8700

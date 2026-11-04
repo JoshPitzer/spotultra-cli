@@ -12,8 +12,10 @@ inventory.json           everything SpotUltra has deployed from this catalog: wo
 _settings/               every default the user may change; written from SpotUltra's defaults at `catalog init`, read at run time from here only
   README.md              what each setting holds
   naming-conventions.yaml  how deployed items are named from the project name: `semantic_model`, `report`, `discovery` and `probe` patterns over `{name}`
-  report-templates/      how interactive reports look and what they may contain, one directory per template
-    default/
+  report-templates/      how interactive reports look and what they may contain, one directory per template, named by GUID
+    report-templates.json  which template is the default, by GUID
+    <template-id>/
+      report-template.json  the template's record: its GUID, name, created_utc, modified_utc
       theme.yaml         colours, fonts, layout numbers and page budgets
       visuals.yaml       the visual vocabulary of report.yaml and its Power BI mapping
       rules.yaml         the card zero-display companion, the slow-grid warning, the discovery recency gap

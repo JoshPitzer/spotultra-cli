@@ -1,5 +1,6 @@
 import json
 import shutil
+import uuid
 from pathlib import Path
 
 import pytest
@@ -46,9 +47,19 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
         ]
     )
     assert catalog.naming_path(root).read_text() == (catalog.settings_source() / catalog.NAMING_FILE).read_text()
+    templates = root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR
+    index = json.loads((templates / catalog.REPORT_TEMPLATES_FILE).read_text())
+    template = catalog.report_template_dir(root)
+    assert set(index) == {"default"} and template == templates / index["default"] and uuid.UUID(template.name)
+    assert sorted(p.name for p in templates.iterdir()) == sorted([catalog.REPORT_TEMPLATES_FILE, template.name])
     for kind in catalog.TEMPLATE_FILES:
         shipped = catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml"
-        assert (root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml").read_text() == shipped.read_text()
+        assert (template / f"{kind}.yaml").read_text() == shipped.read_text()
+    record = json.loads((template / catalog.TEMPLATE_RECORD).read_text())
+    assert set(record) == {"report_template", "name", "created_utc", "modified_utc"}
+    assert record["report_template"] == template.name and record["name"] == catalog.DEFAULT_TEMPLATE
+    assert record["created_utc"] == record["modified_utc"] and record["created_utc"].endswith("Z")
+    assert sorted(p.name for p in template.iterdir()) == sorted([catalog.TEMPLATE_RECORD, *(f"{kind}.yaml" for kind in catalog.TEMPLATE_FILES)])
     assert (root / catalog.SETTINGS_DIR / catalog.SETTINGS_README).read_text().startswith("# SpotUltra catalog settings")
     assert sorted(p.name for p in (root / catalog.SETTINGS_DIR).iterdir()) == sorted(
         [catalog.SETTINGS_README, catalog.NAMING_FILE, catalog.REPORT_TEMPLATES_DIR]
@@ -77,8 +88,12 @@ def test_init_refuses_a_missing_location_an_existing_catalog_and_a_busy_catalog_
     (busy / catalog.CATALOG_DIR / "x.txt").write_text("x")
     with pytest.raises(ProjectError, match="exists and is not empty"):
         catalog_cmd.init(str(busy), chosen_by_user=True)
+    before = catalog.report_template_dir(location / catalog.CATALOG_DIR)
     rewritten = catalog_cmd.init(str(location), chosen_by_user=True, force=True)
     assert rewritten["scaffold_version"] == catalog.SCAFFOLD_VERSION
+    templates = location / catalog.CATALOG_DIR / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR
+    assert catalog.report_template_dir(location / catalog.CATALOG_DIR) == before
+    assert sorted(p.name for p in templates.iterdir()) == sorted([catalog.REPORT_TEMPLATES_FILE, before.name])
 
 
 def test_init_with_a_location_but_no_assertion_is_refused(location, pointer):
@@ -667,7 +682,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
         for kind in catalog.TEMPLATE_FILES
     }
     assert settings.report_template(folder) == shipped and set(shipped) == set(catalog.TEMPLATE_FILES)
-    template = root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE
+    template = catalog.report_template_dir(root)
     theme = yaml.safe_load((template / "theme.yaml").read_text())
     theme["colors"]["accent"] = "#ABCDEF"
     (template / "theme.yaml").write_text(yaml.safe_dump(theme))
@@ -680,17 +695,28 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
     read = settings.report_template(folder)
     assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "ribbon" in read["visuals"] and settings.rules(folder)["recency"] == {"gap_days": 1}
     assert shipped["theme"]["colors"]["accent"] != "#ABCDEF" and "ribbon" not in shipped["visuals"]
-    guide = operate.guide(str(folder), "report")
-    assert "`ribbon`" in guide and "`ribbon`" not in operate.guide(section="report")
     monkeypatch.chdir(folder)
+    guide = operate.guide(str(folder), "report")
+    assert "`ribbon`" in guide and "`ribbon`" in operate.guide(section="report")
     assert settings.visuals() == read["visuals"]
     solo = tmp_path / "solo"
     solo.mkdir()
     with pytest.raises(ProjectError, match="is not in a SpotUltra catalog"):
         settings.report_template(solo)
     (template / "rules.yaml").unlink()
-    with pytest.raises(ProjectError, match=r"rules\.yaml is missing: the catalog has no such report template"):
+    with pytest.raises(ProjectError, match=r"rules\.yaml is missing: the default report template is incomplete"):
         settings.report_template(folder)
-    with pytest.raises(ProjectError, match=r"executive/theme\.yaml is missing: the catalog has no such report template"):
-        catalog.report_template(root, "executive")
+    index = template.parent / catalog.REPORT_TEMPLATES_FILE
+    index.write_text('{"default": "11111111-1111-1111-1111-111111111111"}\n')
+    with pytest.raises(ProjectError, match=r"report-templates\.json: the default report template 11111111-1111-1111-1111-111111111111 has no folder"):
+        settings.report_template(folder)
+    index.write_text("{}\n")
+    with pytest.raises(ProjectError, match=r"report-templates\.json: `default` names no report template"):
+        settings.report_template(folder)
+    index.write_text("{\n")
+    with pytest.raises(ProjectError, match=r"report-templates\.json: invalid JSON"):
+        settings.report_template(folder)
+    index.unlink()
+    with pytest.raises(ProjectError, match=r"report-templates\.json is missing: the catalog names no default report template"):
+        settings.report_template(folder)
     assert project_spec.load(folder).name == "Sales"

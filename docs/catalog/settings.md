@@ -4,7 +4,7 @@
 
 ## How settings get into a catalog
 
-`src/spotultra/data/settings/` in the package is the image of a catalog's `_settings/`. `catalog init` copies that tree file for file. Adding a default to the product is adding a file there; `init` needs no change. The package keeps shipping the defaults because `init` needs them, but nothing at run time reaches past the catalog.
+`src/spotultra/data/settings/` in the package is the image of a catalog's `_settings/`. `catalog init` copies that tree file for file, with one exception: the shipped report template, `report-templates/spotultra-default/`, is written under a GUID minted for the catalog, with its `report-template.json` record and `report-templates.json` naming it the default. Adding a default to the product is adding a file there; `init` needs no change. The package keeps shipping the defaults because `init` needs them, but nothing at run time reaches past the catalog.
 
 ## What is there
 
@@ -13,7 +13,9 @@ _settings/
   README.md                   what each setting holds
   naming-conventions.yaml     how deployed items are named from the project name
   report-templates/
-    default/
+    report-templates.json     which template is the default: `default`, its GUID
+    <template-id>/
+      report-template.json    the template's record: report_template (its GUID), name, created_utc, modified_utc
       theme.yaml              colours, fonts, the layout numbers and page budgets the report writer uses
       visuals.yaml            the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options
       rules.yaml              authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap
@@ -36,10 +38,10 @@ probe: "{name} Probe"
 
 ### Report templates
 
-A report template is how interactive reports look and what they may contain. The `default` template holds the theme, the visual vocabulary and the authoring rules that `check`, `report build`, `ship`, `discover` and the guide's visual list read. Editing it changes every report built from this catalog.
+A report template is how interactive reports look and what they may contain: the theme, the visual vocabulary and the authoring rules that `check`, `report build`, `ship`, `discover` and the guide's visual list read. Templates are folders named by GUID, each with a `report-template.json` record holding its id, name, and created and modified times. `report-templates.json` names the default template by id, and every report built from the catalog uses it, so editing it changes every report. `catalog init` writes the shipped template, named `spotultra-default`, and names it the default. `modified_utc` is written at init; nothing in SpotUltra writes a template yet, so an edit by hand does not update it.
 
 ## What is coming
 
-- A project choosing its report template by name, so several templates sit side by side and a report project says which it uses. Today every project reads `default`.
+- A report project choosing its template by id, so several templates sit side by side and a project says which it uses. Today every project reads the default named in `report-templates.json`.
 - The Power BI theme mapping, today in `core/report/theme.py`, as part of the template, so a template is complete data.
 - Creating and maintaining templates and other settings with the client agent, which needs each setting to stay plain, documented YAML that `check` can validate.

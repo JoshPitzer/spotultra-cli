@@ -5,11 +5,15 @@ Everything in this directory is a default the user may change. `spotultra catalo
 ```
 naming-conventions.yaml   how deployed items are named from the project name: one pattern per kind over {name}
                           (semantic_model, report, discovery, probe); {requirement} is also available
-report-templates/         how interactive reports look and what they may contain, one directory per template
-  default/
+report-templates/         how interactive reports look and what they may contain, one directory per template, named by GUID
+  report-templates.json   which template is the default: `default`, its GUID
+  <template-id>/
+    report-template.json  the template's record: report_template (its GUID), name, created_utc, modified_utc
     theme.yaml            colours, fonts, and the layout numbers and page budgets the report writer uses
     visuals.yaml          the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options
     rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap
 ```
+
+`spotultra catalog init` wrote the shipped template, `spotultra-default`, under a GUID minted for this catalog and named it in `report-templates.json`. Every report built from this catalog uses the default template; choosing a template per report project comes later.
 
 Edit a file to change a default. A file that is missing is an error, not a fallback.
