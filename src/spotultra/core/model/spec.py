@@ -133,7 +133,7 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
     names = list(spec["tables"]) + ([measures_table] if spec.get("measures") else [])
     warnings: list[str] = []
     culture = str(specyaml.raw(spec, "culture") or "en-US")
-    context = {"names": names, "warnings": warnings, "errors": errors, "culture": culture, "source": source, "row_level": []}
+    context = {"names": names, "warnings": warnings, "errors": errors, "culture": culture, "source": source, "row_level": [], "rules": rules}
     tables = [table for n, s in spec["tables"].items() if (table := _table(n, s, context, spec["tables"]))]
     row_level = [where for where in context["row_level"] if not _builds_on_dax_columns(where, tables, names)]
     if row_level:
@@ -382,8 +382,9 @@ def _column(table_name: str, column_name: str, spec, context: dict, parent, decl
     if declared and "format" in spec and raw_type in ("date", "datetime") and not spec.get("expr"):
         parse_format = specyaml.raw(spec, "format")
         values.pop("format")
-    if raw_type == "date" and "format" not in values:
-        values["format"] = "yyyy-mm-dd"
+    formats = (context.get("rules") or {}).get("formats")
+    if raw_type == "date" and "format" not in values and isinstance(formats, dict) and formats.get("date"):
+        values["format"] = str(formats["date"])
     if values.get("expr"):
         try:
             values["expr"] = dax.quote_tables(str(values["expr"]), context["names"])

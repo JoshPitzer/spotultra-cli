@@ -8,6 +8,7 @@ from ...errors import SpecError
 from .. import specyaml
 from ..model.semantic import Model
 from . import layout, pbir
+from . import theme as theme_mod
 from .fields import Fields, Ref, field_list
 from .theme import Theme
 from .visuals import VisualFactory
@@ -219,7 +220,11 @@ class PageWriter:
                 self.errors.add(self.spec, "open", f"page '{self.spec['name']}': open names page '{name}', which is not in this report")
                 continue
             buttons.append(
-                (str(name), {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(target)}, str(wording["open_button"]).format(name=name))
+                (
+                    str(wording["open_button_label"]).format(name=name),
+                    {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(target)},
+                    str(wording["open_button"]).format(name=name),
+                )
             )
         opener = self.context.openers.get(self.spec["name"])
         if opener:
@@ -323,11 +328,15 @@ class PageWriter:
         return page
 
 
+def override(spec: dict, project_theme: dict | None = None) -> dict:
+    out = theme_mod.merged(dict(project_theme or {}), spec.get("theme") if isinstance(spec.get("theme"), dict) else None)
+    if isinstance(spec.get("size"), list) and len(spec["size"]) == 2:
+        out["layout"] = {**out.get("layout", {}), "width": int(spec["size"][0]), "height": int(spec["size"][1])}
+    return out
+
+
 def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: str, model_id: str | None = None, spec_path: Path | None = None) -> dict:
-    override = dict(spec.get("theme") or {})
-    if spec.get("size"):
-        override["layout"] = {**override.get("layout", {}), "width": int(spec["size"][0]), "height": int(spec["size"][1])}
-    theme = Theme.from_data(library["theme"], override, library["power-bi-theme"], library["styles"])
+    theme = Theme.from_data(library["theme"], override(spec), library["power-bi-theme"], library["styles"])
     factory = VisualFactory(theme, Fields(model), library["visuals"], library.get("rules"))
     banner = {"measure": spec["banner"]} if isinstance(spec.get("banner"), str) else spec.get("banner")
     root = Path(out_dir) / f"{spec.get('name', model.name)}.Report"

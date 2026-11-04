@@ -66,7 +66,7 @@ relationships:
   - Sales[Ship Date] -> Date[Date] inactive  # use with USERELATIONSHIP
 ```
 
-Model keys: name, culture, expressions, tables, measures, relationships, measures_table, compare (`prior_year: [measures]` adds `X Prior Year`, `X vs Prior Year`). Table keys: m or source, columns, measures, hidden, desc. Column keys: type, expr, format, hidden, folder, category, summarize, sort_by, desc; with `source:` also from, m, culture, strict, labels, else, else_sort. Measure keys: name, expr, format, folder, hidden, desc. Types: string, int64, double, decimal, date, datetime, boolean.
+Model keys: name, culture, expressions, tables, measures, relationships, measures_table, compare (`prior_year: [measures]` adds the prior-year measures the template names). Table keys: m or source, columns, measures, hidden, desc. Column keys: type, expr, format, hidden, folder, category, summarize, sort_by, desc; with `source:` also from, m, culture, strict, labels, else, else_sort. Measure keys: name, expr, format, folder, hidden, desc. Types: string, int64, double, decimal, date, datetime, boolean.
 
 Derived columns: a row-level value is a column `m:`, one Power Query expression over the declared columns; `expr` (DAX) only when it needs a relationship (`RELATED`, `LOOKUPVALUE`), else `check` warns. In an `m:` table, add a step to its M.
 

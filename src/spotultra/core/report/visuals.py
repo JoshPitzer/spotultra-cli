@@ -71,8 +71,10 @@ class VisualFactory:
         pbir.properties(objects, "header")["text"] = pbir.literal(match.group(3) or ref.prop)
         filters = [self.fields.filter(f"{match.group(1)} = {match.group(4)}", filter_name or "default")] if match.group(4) else []
         visual = {"visualType": "slicer"}
-        if self.rule("behaviour")["slicers_sync"]:
-            visual["syncGroup"] = {"groupName": re.sub(r"[^A-Za-z0-9]+", "_", f"sync_{ref.entity}_{ref.prop}"), "fieldChanges": True, "filterChanges": True}
+        sync = self.rule("behaviour")["slicers_sync"]
+        if sync["enabled"]:
+            group = re.sub(r"[^A-Za-z0-9]+", "_", f"sync_{ref.entity}_{ref.prop}")
+            visual["syncGroup"] = {"groupName": group, "fieldChanges": bool(sync["field_changes"]), "filterChanges": bool(sync["filter_changes"])}
         visual |= {
             "query": {"queryState": {"Values": {"projections": [ref.projection()]}}},
             "objects": objects,
@@ -103,7 +105,7 @@ class VisualFactory:
                 f"card '{caption}': the label is {len(caption)} characters and the card fits about {fits} on one line; "
                 "shorten it, the date basis belongs in the visual titles"
             )
-        units, precision = pbir.display_units(self.fields.sample(ref, t.fit["samples"]), width, float(t.font("card_value")), t.fit)
+        units, precision = pbir.display_units(self.fields.sample(ref, t.fit["samples"], t.fit["units"]), width, float(t.font("card_value")), t.fit)
         objects = self._objects("card")
         value = pbir.properties(objects, "value")
         value["labelDisplayUnits"] = pbir.literal(units)
@@ -208,7 +210,7 @@ class VisualFactory:
         if not refs:
             raise SpecError(f"{kind} '{spec[kind]}' has no fields; use {', '.join(entry['roles'])}")
         plotted = {r.prop for items in refs.values() for r, _ in items}
-        if entry["style"] == "chart" and hover:
+        if entry["style"] == "chart" and hover and self.rule("behaviour")["charts_show_card_tooltips"]:
             extra = [(r, None) for r in hover if r.prop not in plotted]
             if extra:
                 refs["Tooltips"] = extra
@@ -263,6 +265,8 @@ class VisualFactory:
         if entry["style"] == "grid":
             objects = self._objects("grid")
             if spec.get("heatmap"):
+                if not refs.get("Values"):
+                    raise SpecError(f"{entry['visual']} '{spec.get('matrix', spec.get('table', ''))}': heatmap needs values")
                 first = refs["Values"][0]
                 heat = self._style_of("heatmap")
                 objects |= pbir.styled(heat.get("objects") or {})

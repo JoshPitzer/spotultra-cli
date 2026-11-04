@@ -66,8 +66,6 @@ def split_row(frame: Frame, y: int, height: int, weights: list[float], x0: int |
 
 def header(theme: Theme, frame: Frame, slicers: int) -> tuple[Box, list[Box]]:
     band, slicer_h, slicer_w = theme.size("header_height"), theme.size("slicer_height"), theme.size("slicer_width")
-    if slicers > theme.size("inline_slicers"):
-        slicer_w = snap(frame, int(slicer_w * theme.ratio("slicer_crowded_scale")))
     first_x = frame.right - slicers * slicer_w - max(slicers - 1, 0) * frame.gap
     title_right = first_x - frame.gap if slicers else frame.right
     inset = theme.size("title_inset")

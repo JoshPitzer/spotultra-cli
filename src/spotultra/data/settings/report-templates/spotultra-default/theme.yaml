@@ -64,13 +64,11 @@ layout:
   row_heights: {slicers: 64, cards: 88, visuals: 240}
   tooltip_row_heights: {slicers: 64, cards: 64, visuals: 160}
   # The grid the writer places on: positions and widths snap to `grid` pixels; the page frame starts `top` pixels down; the
-  # page title sits `title_inset` pixels inside the header band; header slicers shrink to `slicer_crowded_scale` of
-  # slicer_width when more than inline_slicers; the last row of visuals grows to the canvas bottom when at least
-  # `row_fill_min` of its height is left; tooltip pages use their own margin, gap and top.
+  # page title sits `title_inset` pixels inside the header band; the last row of visuals grows to the canvas bottom when
+  # at least `row_fill_min` of its height is left; tooltip pages use their own margin, gap and top.
   grid: 8
   top: 8
   title_inset: 4
-  slicer_crowded_scale: 0.875
   row_fill_min: 0.5
   tooltip_margin: 8
   tooltip_gap: 8
@@ -78,13 +76,22 @@ layout:
   # The fit estimates behind card labels and display units: `inner` pixels of a card go to padding; a point is `pt_px`
   # pixels; a label or value character is that fraction of its font's pixel size wide.
   # `samples` are the values assumed when sizing a card: a percent measure, a currency measure, any other measure, a column.
-  # `units` decide how a card value is scaled when the sample does not fit: a sample starting with `currency_marker` is
-  # currency and is scaled by `currency_scale`, always so from `currency_min_digits` whole digits; any other measure by
-  # `other_scale`; a sample containing one of `never_scale` is never scaled; a scaled value shows `precision` decimals.
+  # `units` decide how a card value is scaled when the sample does not fit: a measure whose format string holds one of
+  # `currency_signs` or the word `currency_word` is currency and sized with the currency sample; a sample starting with
+  # `currency_marker` is scaled by `currency_scale`, always so from `currency_min_digits` whole digits; any other measure
+  # by `other_scale`; a sample containing one of `never_scale` is never scaled; a scaled value shows `precision` decimals.
   fit:
     inner: 32
     pt_px: 1.333
     label_char: 0.5
     value_char: 0.58
     samples: {percent: "99.9%", currency: "$99,999,999", measure: "9,999", column: "Xxxxxxxxxxxx"}
-    units: {currency_marker: "$", currency_min_digits: 7, currency_scale: "1000000", other_scale: "1000", never_scale: ["%"], precision: 1}
+    units:
+      currency_signs: ["$", "€", "£", "¥"]
+      currency_word: currency
+      currency_marker: "$"
+      currency_min_digits: 7
+      currency_scale: "1000000"
+      other_scale: "1000"
+      never_scale: ["%"]
+      precision: 1

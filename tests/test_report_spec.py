@@ -182,7 +182,7 @@ def test_label_and_slicer_defaults_come_from_the_template_rules(project_dir, rep
     assert "'Basic'" in json.dumps(_visuals(_build(project_dir, report_dir, tmp_path / "tiles")))
     del rules["slicers"]
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
-    with pytest.raises(SpecError, match=r"rules\.yaml has no `slicers` section"):
+    with pytest.raises(SpecError, match=r"rules\.yaml: `slicers` section is missing"):
         _build(project_dir, report_dir, tmp_path / "missing")
 
 
@@ -242,7 +242,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     del broken["styles"]["chart"]["nulls"]
     found = theme_mod.template_problems(broken)
     expected = [
-        ("theme", "`fonts.card_label` must be a number"),
+        ("theme", "`fonts.card_label` must be a number above zero"),
         ("theme", "`layout.grid` must be a number"),
         ("theme", "`layout.row_heights` must give a number for slicers, cards, visuals"),
         ("visuals", "`bar.style` must be one of chart, grid, plain"),

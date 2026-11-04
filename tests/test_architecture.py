@@ -20,7 +20,7 @@ DEPENDS_ON = {
     "core.datasource": {"errors", "core.catalog", "core.raw", "core.extracted"},
     "core.connection": {"errors", "core.catalog", "core.raw"},
     "core.naming": {"errors", "core.catalog"},
-    "core.settings": {"core.catalog"},
+    "core.settings": {"errors", "core.catalog", "core.report"},
     "core.requirement": {"errors", "core.catalog", "core.specyaml", "core.raw", "core.datasource", "core.extracted"},
     "core.project": {"errors", "core.library", "core.mcode"},
     "core.model": {"errors", "core.dax", "core.specyaml", "core.mcode"},

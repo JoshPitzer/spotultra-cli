@@ -11,6 +11,7 @@
 wording:
   view_button: "Show the {label} view"
   view_button_active: "{label} view, shown now"
+  open_button_label: "{name}"
   open_button: "Open {name} with the current filters"
   back_button: "Back to {name}"
   back_button_tooltip: "Return to {name}"

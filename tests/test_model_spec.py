@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from spotultra.core import dax
+from spotultra.core import dax, settings
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
 from spotultra.errors import SpecError
@@ -12,7 +12,9 @@ def test_loads_model(project_dir):
     model, warnings = model_spec.load(project_dir / "model.yaml")
     assert [t.name for t in model.tables] == ["Customer", "Order", "_Measures"]
     assert model.measures() == {"Revenue": "_Measures", "Orders": "_Measures"}
-    assert model.columns()[("Order", "Shipped")].format == "yyyy-mm-dd"
+    assert model.columns()[("Order", "Shipped")].format is None
+    with_rules, _ = model_spec.load(project_dir / "model.yaml", rules=settings.rules(project_dir))
+    assert with_rules.columns()[("Order", "Shipped")].format == "yyyy-mm-dd"
     assert warnings == []
 
 
@@ -59,7 +61,7 @@ def test_rejects_unknown_column_keys(project_dir):
 
 
 def test_writes_tmdl(project_dir, tmp_path):
-    model, _ = model_spec.load(project_dir / "model.yaml")
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=settings.rules(project_dir))
     root = tmdl.write(model, tmp_path / "out")
     order = (root / "definition" / "tables" / "Order.tmdl").read_text()
     assert order.startswith("table Order\n")

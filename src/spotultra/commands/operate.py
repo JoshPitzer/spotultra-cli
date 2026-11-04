@@ -11,9 +11,10 @@ from ..core.discovery import models as discovery_models
 from ..core.project import MODEL_FILE, PROJECT_FILE, REPORT_FILE, WORKFLOWS, Project
 from ..core.report import pbir
 from ..core.report import theme as theme_mod
+from ..core.report import writer as report_writer
 from ..errors import ProjectError, ServiceError, SpotUltraError
 from ..service import fabric, powerbi
-from . import connect, publish, state, target
+from . import connect, state, target
 from .publish import load_model
 
 
@@ -196,29 +197,21 @@ def _join(*parts: str) -> str:
 
 
 def _report_override(project: Project | None) -> dict:
-    override = dict(project.theme or {}) if project is not None else {}
     report = project.path(REPORT_FILE) if project is not None else None
-    if report is not None and report.exists():
-        spec = yaml.safe_load(report.read_text()) or {}
-        if isinstance(spec, dict):
-            override = theme_mod.merged(override, spec.get("theme") if isinstance(spec.get("theme"), dict) else None)
-            if isinstance(spec.get("size"), list) and len(spec["size"]) == 2:
-                override["layout"] = {**override.get("layout", {}), "width": int(spec["size"][0]), "height": int(spec["size"][1])}
-    return override
+    spec = yaml.safe_load(report.read_text()) if report is not None and report.exists() else None
+    return report_writer.override(spec if isinstance(spec, dict) else {}, project.theme if project is not None else None)
 
 
 def template_section(project: Project | None = None) -> str:
-    template = settings.report_template(project.dir, project.requirement) if project is not None else settings.report_template_here()
     override = _report_override(project)
-    problems = publish.template_problems(project.dir if project else None, project.requirement if project else None, template, override)
-    if problems:
-        raise ProjectError("\n".join(problems))
+    template = settings.report_template(project.dir if project else None, project.requirement if project else None, override)
     theme, rules = theme_mod.merged(template["theme"], override), template["rules"]
     layout, fit, limits = theme["layout"], theme["layout"]["fit"], rules["limits"]
     content = int(layout["width"]) - 2 * int(layout["margin"])
     gap = int(layout["gap"])
     per_line = max(1, (content + gap) // (int(layout["card_min_width"]) + gap))
-    card_fit = pbir.label_chars((content - gap * (per_line - 1)) // per_line, float(theme["fonts"]["card_label"]), fit)
+    grid = int(layout["grid"])
+    card_fit = pbir.label_chars((content - gap * (per_line - 1)) // per_line // grid * grid, float(theme["fonts"]["card_label"]), fit)
     strip_fit = pbir.label_chars(content // int(limits["strip_max"]), float(theme["fonts"]["card_label"]), fit)
     facts = (
         f"Canvas {layout['width']} x {layout['height']}. Per page at most {layout['page_budget']} cards and visuals, {layout['visual_budget']} charts and "
@@ -235,7 +228,7 @@ def template_section(project: Project | None = None) -> str:
     lines += [f"- {', '.join(names)}: {roles}" for roles, names in grouped.items()]
     lines.append("- `text`: a text box inside `visuals:` (`text: Title`, `body:` markdown-like lines: `# heading`, `**Label:** text`)")
     lines.append("")
-    lines.append("Every visual also takes: sort (`Field asc|desc`), filters (list), width (relative), labels (true/false).")
+    lines.append("Every visual takes sort (`Field asc|desc`), filters, width; charts also labels (true/false).")
     return "\n".join(lines)
 
 

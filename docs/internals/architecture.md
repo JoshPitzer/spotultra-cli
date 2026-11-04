@@ -17,7 +17,7 @@ spotultra/
     connection.py     a tenant connection stored under data-sources/connections as reaching one data source
     naming.py         the naming convention for deployed items: the catalog's _settings/naming-conventions.yaml (written from data/settings/naming-conventions.yaml at catalog init), rendered over the project name
     library.py        reads data/library (source templates, probe)
-    settings.py       a project's report template (theme, power-bi-theme, styles, visuals, rules) from the catalog that governs it
+    settings.py       a project's report template (theme, power-bi-theme, styles, visuals, rules) from the catalog that governs it, validated on every read
     mcode.py          Power Query (M) generation shared by project, model and discovery
     model/            semantic types, model.yaml parsing and validation, TMDL writer, declare (companions), edit operations on a model.yaml dict, shape (deployed model rows to Model)
     report/           report.yaml: fields, layout, theme (slot filling for the template's power-bi-theme and styles), cost, visual factory (binds fields and places; formatting comes from the template's styles), PBIR writer, visual-to-DAX
@@ -50,7 +50,7 @@ spotultra/
 | `core.datasource` | errors, core.catalog, core.raw, core.extracted |
 | `core.connection` | errors, core.catalog, core.raw |
 | `core.naming` | errors, core.catalog |
-| `core.settings` | core.catalog |
+| `core.settings` | errors, core.catalog, core.report |
 | `core.requirement` | errors, core.catalog, core.specyaml, core.raw, core.datasource, core.extracted |
 | `core.project` | errors, core.library, core.mcode |
 | `core.model` | errors, core.dax, core.specyaml, core.mcode |
@@ -74,8 +74,8 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | colors, fonts, layout | `theme.yaml` of the report template, or `theme:` in report.yaml |
 | which Power BI theme property gets which colour, font or size | `power-bi-theme.yaml` of the report template: the Power BI theme as Power BI reads it, with `{{colors.ink}}`-style slots filled from `theme.yaml` at build (`core/report/theme.fill`) |
 | how a card, strip, text box, banner, slicer, button, trend, gradient, reference line or the page is formatted | `styles.yaml` of the report template: one section per kind the writer makes, in Power BI's `objects` nesting with the same slots; the writer wraps plain values into literals (`core/report/pbir.styled`) and adds only what it computes |
-| which measures get a card zero-display companion, the grid cost thresholds `check` warns at, the recency gap `discover` flags, whether charts show data labels by default, the slicer words and their modes, and the limits on views, strip figures and reference labels | `rules.yaml` of the report template |
-| the words on view, open and back buttons | `wording` in `styles.yaml` of the report template |
+| which measures get a card zero-display companion, the grid cost thresholds `check` warns at, the recency gap `discover` flags, whether charts show data labels by default, the slicer words and their modes, the limits on views, strip figures and reference labels, the report behaviours (slicer sync, button and chart tooltip behaviour, report settings), the prior-year measure words and formats, and the default date format | `rules.yaml` of the report template |
+| the words on view, open and back buttons and the tooltip page name | `wording` in `styles.yaml` of the report template |
 | app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
 | how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |

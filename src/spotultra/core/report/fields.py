@@ -64,11 +64,11 @@ class Fields:
             return self.ref(text), str(label)
         return self.ref(item), None
 
-    def sample(self, ref: Ref, samples: dict) -> str:
+    def sample(self, ref: Ref, samples: dict, units: dict) -> str:
         fmt = self.formats.get(ref.prop, "") if ref.kind == "Measure" else ""
         if "%" in fmt:
             return str(samples["percent"])
-        if any(sign in fmt for sign in "$€£¥") or "currency" in fmt.lower():
+        if any(str(sign) in fmt for sign in units["currency_signs"]) or str(units["currency_word"]).lower() in fmt.lower():
             return str(samples["currency"])
         return str(samples["measure"] if ref.kind == "Measure" else samples["column"])
 
