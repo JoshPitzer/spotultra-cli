@@ -198,11 +198,12 @@ def zero_display_base(expr: str) -> str | None:
 
 
 def companions(measures: list[Measure], rules: dict | None) -> list[Measure]:
-    settings = (rules or {}).get("card_zero") or {}
-    functions = settings.get("functions") or []
-    suffix = str(settings.get("suffix") or "")
-    if not functions or not suffix:
+    if rules is None:
         return []
+    settings = rules.get("card_zero")
+    if not isinstance(settings, dict) or not settings.get("functions") or not settings.get("suffix"):
+        raise SpecError("the report template's rules.yaml needs `card_zero` with `suffix` and `functions`")
+    functions, suffix = settings["functions"], str(settings["suffix"])
     counts = count_measures(measures, functions)
     return [
         Measure(f"{m.name}{suffix}", zero_display(m.name), m.format, m.folder, True, None, zero_for=m.name)

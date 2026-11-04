@@ -9,7 +9,7 @@ from ..core.model.semantic import Model
 from ..core.project import BUILD_DIR, MODEL_FILE, REPORT_FILE, WORK_DIR, Project, fill, resolve_source
 from ..core.report import theme
 from ..core.report import writer as report_writer
-from ..errors import ProjectError, ServiceError
+from ..errors import ProjectError, ServiceError, SpecError
 from ..service import fabric, powerbi
 from . import connect, state, target
 
@@ -83,6 +83,10 @@ def build_model(project: Project, loaded: tuple[Model, list[str]] | None = None)
     }
 
 
+def template_problems(project_dir: Path | None, requirement: str | None, template: dict, override: dict | None = None) -> list[str]:
+    return [f"{settings.report_template_file(project_dir, requirement, kind)}: {message}" for kind, message in theme.template_problems(template, override)]
+
+
 def build_report(project: Project, model_id: str | None = None, workspace_name: str = "", model: Model | None = None) -> dict:
     model = model or model_for_report(project)[0]
     spec = report_writer.load(project.path(REPORT_FILE))
@@ -90,6 +94,9 @@ def build_report(project: Project, model_id: str | None = None, workspace_name: 
         spec.setdefault("name", naming.item("report", project.dir, project.name, project.requirement))
     data_source = f"{config.get('cloud', 'powerbi_xmla')}/{workspace_name}"
     template = settings.report_template(project.dir, project.requirement)
+    problems = template_problems(project.dir, project.requirement, template, project.theme)
+    if problems:
+        raise SpecError("\n".join(problems))
     shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
     result = report_writer.write(spec, model, project.path(BUILD_DIR), shipped, data_source, model_id, project.path(REPORT_FILE))
     return {**result, "folder": str(result["folder"])}

@@ -9,7 +9,7 @@ from ..core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, Project
 from ..core.report import theme
 from ..core.report import writer as report_writer
 from ..errors import SpecError
-from . import target
+from . import publish, target
 from .publish import parse_model
 
 
@@ -43,12 +43,7 @@ def run(project: Project, shape: Model | None = None) -> dict:
                 errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get("name")), expected))
             template = settings.report_template(project.dir, project.requirement)
             shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
-            template_file = settings.report_template_file(project.dir, project.requirement, "power-bi-theme")
-            problems = [f"{template_file}: {p}" for p in theme.problems(shipped["power-bi-theme"], shipped["theme"])]
-            styles_file = settings.report_template_file(project.dir, project.requirement, "styles")
-            problems += [f"{styles_file}: {p}" for p in theme.style_problems(shipped["styles"], shipped["theme"])]
-            rules_file = settings.report_template_file(project.dir, project.requirement, "rules")
-            problems += [f"{rules_file}: {p}" for p in theme.rule_problems(shipped["rules"])]
+            problems = publish.template_problems(project.dir, project.requirement, template, project.theme)
             errors += problems
             if not problems:
                 with tempfile.TemporaryDirectory() as out:

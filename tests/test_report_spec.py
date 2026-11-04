@@ -216,6 +216,52 @@ def test_limits_wording_and_fit_samples_come_from_the_template(project_dir, repo
     assert units and set(units) == {"'0'"}
 
 
+def test_template_problems_name_every_key_the_writer_reads(project_dir):
+    from spotultra.core.report import theme as theme_mod
+
+    template = settings.report_template(project_dir)
+    assert theme_mod.template_problems(template) == []
+    assert theme_mod.template_problems(template, {"layout": {"fit": {"inner": 40}}}) == []
+    merged = theme_mod.merged(template["theme"], {"layout": {"fit": {"inner": 40}, "row_heights": {"cards": 100}}})
+    assert (
+        merged["layout"]["fit"]["inner"] == 40
+        and merged["layout"]["fit"]["pt_px"] == 1.333
+        and merged["layout"]["row_heights"] == {"slicers": 64, "cards": 100, "visuals": 240}
+    )
+    broken = yaml.safe_load(yaml.safe_dump(template))
+    del broken["theme"]["layout"]["grid"]
+    broken["theme"]["layout"]["row_heights"] = {"cards": 88}
+    broken["theme"]["fonts"]["card_label"] = "11pt"
+    broken["visuals"]["bar"]["style"] = "fancy"
+    broken["visuals"]["pie"] = "pieChart"
+    broken["rules"]["slicers"]["default"] = "tiles"
+    broken["rules"]["labels"]["series"] = "no"
+    broken["rules"]["behaviour"]["report"]["allow_change_filter_types"] = 1
+    broken["styles"]["wording"]["open_button"] = "Open {page}"
+    broken["styles"]["wording"]["back_button"] = "Back {"
+    del broken["styles"]["chart"]["nulls"]
+    found = theme_mod.template_problems(broken)
+    expected = [
+        ("theme", "`fonts.card_label` must be a number"),
+        ("theme", "`layout.grid` must be a number"),
+        ("theme", "`layout.row_heights` must give a number for slicers, cards, visuals"),
+        ("visuals", "`bar.style` must be one of chart, grid, plain"),
+        ("visuals", "`pie` must be a mapping"),
+        ("rules", "`labels.series` must be true or false"),
+        ("rules", "`slicers.default` must be one of the modes: between, dropdown, list"),
+        (
+            "rules",
+            "`behaviour.report` must give true or false for use_stylable_visual_container_header, default_drill_filter_other_visuals, "
+            "allow_change_filter_types",
+        ),
+        ("styles", "`wording.open_button` may use only {name}"),
+        ("styles", "`wording.back_button`: unbalanced braces"),
+        ("styles", "`chart.nulls` is missing"),
+    ]
+    assert found == expected, found
+    assert theme_mod.template_problems({"theme": []}) == [("theme", "must be a mapping")]
+
+
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())

@@ -13,7 +13,7 @@ from ..core.report import pbir
 from ..core.report import theme as theme_mod
 from ..errors import ProjectError, ServiceError, SpotUltraError
 from ..service import fabric, powerbi
-from . import connect, state, target
+from . import connect, publish, state, target
 from .publish import load_model
 
 
@@ -209,10 +209,11 @@ def _report_override(project: Project | None) -> dict:
 
 def template_section(project: Project | None = None) -> str:
     template = settings.report_template(project.dir, project.requirement) if project is not None else settings.report_template_here()
-    theme, rules = theme_mod.merged(template["theme"], _report_override(project)), template["rules"]
-    problems = theme_mod.rule_problems(rules)
+    override = _report_override(project)
+    problems = publish.template_problems(project.dir if project else None, project.requirement if project else None, template, override)
     if problems:
-        raise ProjectError(f"the report template's rules.yaml: {'; '.join(problems)}")
+        raise ProjectError("\n".join(problems))
+    theme, rules = theme_mod.merged(template["theme"], override), template["rules"]
     layout, fit, limits = theme["layout"], theme["layout"]["fit"], rules["limits"]
     content = int(layout["width"]) - 2 * int(layout["margin"])
     gap = int(layout["gap"])

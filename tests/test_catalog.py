@@ -703,6 +703,14 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(loc
     styles_file.write_text(yaml.safe_dump(styles, sort_keys=False))
     with pytest.raises(Exception, match=r"styles\.yaml: card\.container\.padding\[0\]\.properties\.top: slot \{\{layout\.nope\}\} names no theme value"):
         check.run(project_spec.load(folder), shape)
+    theme_file = catalog.report_template_dir(root) / "theme.yaml"
+    theme_data = yaml.safe_load(theme_file.read_text())
+    del theme_data["layout"]["view_button_height"]
+    theme_file.write_text(yaml.safe_dump(theme_data))
+    with pytest.raises(Exception, match=r"theme\.yaml: `layout\.view_button_height` must be a number"):
+        check.run(project_spec.load(folder), shape)
+    with pytest.raises(ProjectError, match=r"theme\.yaml: `layout\.view_button_height` must be a number"):
+        operate.guide(str(folder), "report")
     template_file.unlink()
     with pytest.raises(ProjectError, match=r"power-bi-theme\.yaml is missing: the default report template is incomplete"):
         check.run(project_spec.load(folder), shape)

@@ -1,4 +1,5 @@
 import re
+import string
 from dataclasses import dataclass, field
 
 from ...errors import SpecError
@@ -79,10 +80,10 @@ class Theme:
 
 
 def merged(base: dict, override: dict | None) -> dict:
-    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.items()}
+    out = {k: (merged(v, None) if isinstance(v, dict) else v) for k, v in base.items()}
     for key, value in (override or {}).items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key].update(value)
+            out[key] = merged(out[key], value)
         else:
             out[key] = value
     return out
@@ -152,3 +153,197 @@ def rule_problems(structure: object) -> list[str]:
     if not isinstance(structure, dict):
         return ["the rules must be a mapping of sections"]
     return [f"`{section}` section is missing" for section in RULE_SECTIONS if not isinstance(structure.get(section), dict)]
+
+
+LAYOUT_SIZES = (
+    "width",
+    "height",
+    "margin",
+    "gap",
+    "header_height",
+    "slicer_height",
+    "slicer_width",
+    "inline_slicers",
+    "footer_height",
+    "headline_height",
+    "button_width",
+    "view_button_height",
+    "card_min_width",
+    "card_context_height",
+    "radius",
+    "subtitle_chars",
+    "page_budget",
+    "visual_budget",
+    "grid",
+    "top",
+    "title_inset",
+    "tooltip_margin",
+    "tooltip_gap",
+    "tooltip_top",
+)
+LAYOUT_RATIOS = ("slicer_crowded_scale", "row_fill_min")
+ROW_KINDS = ("slicers", "cards", "visuals")
+FIT_NUMBERS = ("inner", "pt_px", "label_char", "value_char")
+SAMPLE_KINDS = ("percent", "currency", "measure", "column")
+UNIT_KEYS = ("currency_marker", "currency_scale", "other_scale")
+RULE_KEYS = {
+    "card_zero": ("suffix", "functions"),
+    "grid_cost": ("style", "min_columns", "min_tables"),
+    "recency": ("gap_days",),
+    "labels": ("default", "time_category", "series", "several_measures"),
+    "slicers": ("default", "date", "modes"),
+    "limits": ("views", "strip_min", "strip_max", "reference_labels"),
+    "behaviour": ("slicers_sync", "buttons_filter_other_visuals", "report"),
+    "prior_year": ("name", "description", "change_name", "change_description", "change_format", "points_description", "points_format"),
+}
+REPORT_BEHAVIOURS = ("use_stylable_visual_container_header", "default_drill_filter_other_visuals", "allow_change_filter_types")
+WORDING = {
+    "view_button": {"label"},
+    "view_button_active": {"label"},
+    "open_button": {"name"},
+    "back_button": {"name"},
+    "back_button_tooltip": {"name"},
+    "tooltip_page": {"name"},
+}
+TEXT_RUNS = ("page_title", "page_subtitle", "heading", "lead", "body")
+VISUAL_STYLES = ("chart", "grid", "plain")
+
+
+def template_problems(template: dict, override: dict | None = None) -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    theme = template.get("theme")
+    if not isinstance(theme, dict):
+        return [("theme", "must be a mapping")]
+    theme = merged(theme, override)
+    found += [("theme", p) for p in _theme_problems(theme)]
+    found += [("visuals", p) for p in _visual_problems(template.get("visuals"))]
+    found += [("rules", p) for p in _rule_key_problems(template.get("rules"))]
+    found += [("styles", p) for p in _style_key_problems(template.get("styles"))]
+    if not any(kind == "theme" for kind, _ in found):
+        found += [("power-bi-theme", p) for p in problems(template.get("power-bi-theme"), theme)]
+        found += [("styles", p) for p in style_problems(template.get("styles"), theme)]
+    return found
+
+
+def _theme_problems(theme: dict) -> list[str]:
+    out: list[str] = []
+    if not theme.get("name"):
+        out.append("`name` is missing")
+    if not isinstance(theme.get("data_colors"), list) or not theme["data_colors"]:
+        out.append("`data_colors` must be a list of colours")
+    for key in ("colors", "fonts", "layout"):
+        if not isinstance(theme.get(key), dict):
+            out.append(f"`{key}` must be a mapping")
+    if out:
+        return out
+    for key in ("family", "family_semibold"):
+        if not theme["fonts"].get(key):
+            out.append(f"`fonts.{key}` is missing")
+    for key in ("card_label", "card_value"):
+        if not _number(theme["fonts"].get(key)):
+            out.append(f"`fonts.{key}` must be a number")
+    layout = theme["layout"]
+    out += [f"`layout.{key}` must be a number" for key in LAYOUT_SIZES + LAYOUT_RATIOS if not _number(layout.get(key))]
+    if not (isinstance(layout.get("tooltip_size"), list) and len(layout["tooltip_size"]) == 2 and all(_number(v) for v in layout["tooltip_size"])):
+        out.append("`layout.tooltip_size` must be [width, height]")
+    for key in ("row_heights", "tooltip_row_heights"):
+        rows = layout.get(key)
+        if not isinstance(rows, dict) or any(not _number(rows.get(kind)) for kind in ROW_KINDS):
+            out.append(f"`layout.{key}` must give a number for {', '.join(ROW_KINDS)}")
+    fit = layout.get("fit")
+    if not isinstance(fit, dict):
+        return [*out, "`layout.fit` must be a mapping"]
+    out += [f"`layout.fit.{key}` must be a number" for key in FIT_NUMBERS if not _number(fit.get(key))]
+    samples, units = fit.get("samples"), fit.get("units")
+    if not isinstance(samples, dict) or any(not samples.get(kind) for kind in SAMPLE_KINDS):
+        out.append(f"`layout.fit.samples` must give a sample for {', '.join(SAMPLE_KINDS)}")
+    if not isinstance(units, dict):
+        out.append("`layout.fit.units` must be a mapping")
+    else:
+        out += [f"`layout.fit.units.{key}` is missing" for key in UNIT_KEYS if not units.get(key)]
+        out += [f"`layout.fit.units.{key}` must be a number" for key in ("currency_min_digits", "precision") if not _number(units.get(key))]
+        if not isinstance(units.get("never_scale"), list):
+            out.append("`layout.fit.units.never_scale` must be a list")
+    return out
+
+
+def _visual_problems(visuals: object) -> list[str]:
+    if not isinstance(visuals, dict) or not visuals:
+        return ["must be a mapping of visual kinds"]
+    out: list[str] = []
+    for name, entry in visuals.items():
+        if not isinstance(entry, dict):
+            out.append(f"`{name}` must be a mapping")
+            continue
+        if not entry.get("visual"):
+            out.append(f"`{name}.visual` is missing")
+        if entry.get("style") not in VISUAL_STYLES:
+            out.append(f"`{name}.style` must be one of {', '.join(VISUAL_STYLES)}")
+        if not isinstance(entry.get("roles"), dict) or not entry["roles"]:
+            out.append(f"`{name}.roles` must map report.yaml keys to Power BI roles")
+        if "options" in entry and not isinstance(entry["options"], list):
+            out.append(f"`{name}.options` must be a list")
+    return out
+
+
+def _rule_key_problems(rules: object) -> list[str]:
+    out = rule_problems(rules)
+    if out:
+        return out
+    for section, keys in RULE_KEYS.items():
+        out += [f"`{section}.{key}` is missing" for key in keys if rules[section].get(key) is None]
+    if out:
+        return out
+    out += [f"`{section}.{key}` must be a number" for section in ("limits",) for key in RULE_KEYS[section] if not _number(rules[section][key])]
+    out += [f"`{k}` must be a number" for k in ("grid_cost.min_columns", "grid_cost.min_tables", "recency.gap_days") if not _number(_at(rules, k))]
+    if not isinstance(rules["card_zero"]["functions"], list):
+        out.append("`card_zero.functions` must be a list")
+    out += [f"`labels.{key}` must be true or false" for key in RULE_KEYS["labels"] if not isinstance(rules["labels"][key], bool)]
+    slicers = rules["slicers"]
+    if not isinstance(slicers["modes"], dict) or not slicers["modes"]:
+        out.append("`slicers.modes` must map slicer words to Power BI modes")
+    else:
+        out += [f"`slicers.modes` keys must be lower case: `{w}`" for w in slicers["modes"] if str(w) != str(w).lower()]
+        out += [
+            f"`slicers.{key}` must be one of the modes: {', '.join(slicers['modes'])}" for key in ("default", "date") if slicers[key] not in slicers["modes"]
+        ]
+    behaviour = rules["behaviour"]
+    out += [f"`behaviour.{key}` must be true or false" for key in ("slicers_sync", "buttons_filter_other_visuals") if not isinstance(behaviour[key], bool)]
+    report = behaviour["report"]
+    if not isinstance(report, dict) or any(not isinstance(report.get(key), bool) for key in REPORT_BEHAVIOURS):
+        out.append(f"`behaviour.report` must give true or false for {', '.join(REPORT_BEHAVIOURS)}")
+    return out
+
+
+def _style_key_problems(styles: object) -> list[str]:
+    if not isinstance(styles, dict) or any(not isinstance(styles.get(k), dict) for k in ("wording", "text_runs", "heatmap", "chart")):
+        return []
+    out: list[str] = []
+    for key, allowed in WORDING.items():
+        value = styles["wording"].get(key)
+        if not isinstance(value, str) or not value:
+            out.append(f"`wording.{key}` is missing")
+            continue
+        try:
+            fields = {f for _, f, _, _ in string.Formatter().parse(value) if f}
+        except ValueError:
+            out.append(f"`wording.{key}`: unbalanced braces")
+            continue
+        if fields - allowed:
+            out.append(f"`wording.{key}` may use only {{{', '.join(sorted(allowed))}}}")
+    out += [f"`text_runs.{key}` must be a mapping of text style" for key in TEXT_RUNS if not isinstance(styles["text_runs"].get(key), dict)]
+    for section in ("heatmap", "chart"):
+        if "low" in styles[section] or "high" in styles[section] or section == "heatmap":
+            out += [f"`{section}.{key}` is missing" for key in ("low", "high", "nulls") if not styles[section].get(key)]
+    return out
+
+
+def _number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _at(data: dict, path: str) -> object:
+    node: object = data
+    for part in path.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    return node
