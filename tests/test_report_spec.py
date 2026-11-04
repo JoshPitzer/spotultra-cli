@@ -263,6 +263,49 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     assert theme_mod.template_problems({"theme": []}) == [("theme", "must be a mapping")]
 
 
+def test_template_problems_refuse_what_an_agent_might_write(project_dir):
+    from spotultra.core.report import theme as theme_mod
+    from spotultra.core.report import writer as writer_mod
+
+    template = settings.report_template(project_dir)
+    broken = yaml.safe_load(yaml.safe_dump(template))
+    broken["theme"]["name"] = "Spot/Ultra"
+    broken["theme"]["colors"]["ink"] = "blue"
+    broken["theme"]["data_colors"][0] = "red"
+    broken["theme"]["fonts"]["axis"] = "nine"
+    broken["theme"]["layout"]["gap"] = -4
+    broken["theme"]["layout"]["fit"]["units"]["other_scale"] = "1k"
+    broken["rules"]["limits"]["strip_min"] = 7
+    broken["rules"]["card_zero"]["suffix"] = " "
+    broken["rules"]["grid_cost"]["style"] = "fancy"
+    broken["rules"]["prior_year"]["name"] = "{measure:d} Prior Year"
+    broken["styles"]["wording"]["view_button"] = "Show {label!r}"
+    broken["styles"]["card"]["objects"]["value"] = {"properties": {}}
+    broken["styles"]["chart"]["low"] = "not-a-colour"
+    found = theme_mod.template_problems(broken)
+    assert found == [
+        ("theme", "`name` must be letters, digits, spaces, _ or - (it names the theme file)"),
+        ("theme", "`fonts.axis` must be a number (visual properties) or points such as 9pt (text runs)"),
+        ("theme", "`colors.ink` must be a colour such as #1B8CF5"),
+        ("theme", "`data_colors` must be colours such as #1B8CF5"),
+        ("theme", "`layout.gap` must not be below zero"),
+        ("theme", '`layout.fit.units.other_scale` must be a whole number as text, such as "1000"'),
+        ("rules", "`limits.strip_min` must not exceed `limits.strip_max`"),
+        ("rules", "`card_zero.suffix` must be text"),
+        ("rules", "`grid_cost.style` must be one of chart, grid, plain"),
+        ("rules", "`prior_year.name`: a placeholder takes no format or conversion"),
+        ("styles", "`card.objects.value` must be a list of entries, each with `properties`"),
+        ("styles", "`chart.low` must be a colour or a slot"),
+        ("styles", "`wording.view_button`: a placeholder takes no format or conversion"),
+    ], found
+    assert theme_mod.template_problems(template, {"colours": {"ink": "#000000"}}) == [
+        ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, layout")
+    ]
+    with pytest.raises(SpecError, match=r"size: two whole numbers"):
+        writer_mod.override({"size": ["wide", 720]})
+    assert writer_mod.override({"size": [800, 600]}, {"colors": {"ink": "#000000"}})["layout"] == {"width": 800, "height": 600}
+
+
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())

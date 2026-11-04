@@ -241,8 +241,6 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
 
 def _theme_problems(theme: dict) -> list[str]:
     out: list[str] = []
-    if not isinstance(theme.get("name"), str) or not re.match(r"^[A-Za-z0-9 _-]+$", theme["name"]):
-        out.append("`name` must be letters, digits, spaces, _ or - (it names the theme file)")
     if not isinstance(theme.get("data_colors"), list) or not theme["data_colors"]:
         out.append("`data_colors` must be a list of colours")
     for key in ("colors", "fonts", "layout"):
@@ -250,6 +248,8 @@ def _theme_problems(theme: dict) -> list[str]:
             out.append(f"`{key}` must be a mapping")
     if out:
         return out
+    if not isinstance(theme.get("name"), str) or not re.match(r"^[A-Za-z0-9 _-]+$", theme["name"]):
+        out.append("`name` must be letters, digits, spaces, _ or - (it names the theme file)")
     for key in ("family", "family_semibold"):
         if not theme["fonts"].get(key):
             out.append(f"`fonts.{key}` is missing")
@@ -348,7 +348,7 @@ def _rule_key_problems(rules: object) -> list[str]:
     fresh = rules["draft"]["freshness"]
     if not isinstance(fresh, dict) or any(not isinstance(fresh.get(key), str) or not fresh[key] for key in FRESHNESS_KEYS):
         out.append(f"`draft.freshness` must give text for {', '.join(FRESHNESS_KEYS)}")
-    out += [f"`prior_year.{key}`: {p}" for key in PRIOR_YEAR_WORDS for p in _placeholder_problems(rules["prior_year"][key], {"measure"})]
+    out += [f"`prior_year.{key}`{p}" for key in PRIOR_YEAR_WORDS for p in _placeholder_problems(rules["prior_year"][key], {"measure"})]
     out += [f"`prior_year.{key}` must be text" for key in ("change_format", "points_format") if not isinstance(rules["prior_year"][key], str)]
     if not isinstance(rules["formats"]["date"], str) or not rules["formats"]["date"]:
         out.append("`formats.date` must be a format string")
