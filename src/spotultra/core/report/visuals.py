@@ -70,13 +70,15 @@ class VisualFactory:
         objects = {"data": [{"properties": {"mode": pbir.literal(rule["modes"][mode])}}], **self._objects("slicer")}
         pbir.properties(objects, "header")["text"] = pbir.literal(match.group(3) or ref.prop)
         filters = [self.fields.filter(f"{match.group(1)} = {match.group(4)}", filter_name or "default")] if match.group(4) else []
-        return {
-            "visualType": "slicer",
-            "syncGroup": {"groupName": re.sub(r"[^A-Za-z0-9]+", "_", f"sync_{ref.entity}_{ref.prop}"), "fieldChanges": True, "filterChanges": True},
+        visual = {"visualType": "slicer"}
+        if self.rule("behaviour")["slicers_sync"]:
+            visual["syncGroup"] = {"groupName": re.sub(r"[^A-Za-z0-9]+", "_", f"sync_{ref.entity}_{ref.prop}"), "fieldChanges": True, "filterChanges": True}
+        visual |= {
             "query": {"queryState": {"Values": {"projections": [ref.projection()]}}},
             "objects": objects,
             "visualContainerObjects": self._container("slicer"),
-        }, filters
+        }
+        return visual, filters
 
     def headline(self, measure: str) -> dict:
         ref = self.fields.ref(measure)
@@ -180,7 +182,7 @@ class VisualFactory:
             "query": {"queryState": {}},
             "objects": objects,
             "visualContainerObjects": container,
-            "drillFilterOtherVisuals": True,
+            "drillFilterOtherVisuals": bool(self.rule("behaviour")["buttons_filter_other_visuals"]),
         }
 
     def text(self, body: str) -> dict:
@@ -265,7 +267,7 @@ class VisualFactory:
                 heat = self._style_of("heatmap")
                 objects |= pbir.styled(heat.get("objects") or {})
                 values = objects.setdefault("values", [{"properties": {}}])[0]
-                values["properties"]["backColor"] = pbir.gradient(heat["low"], heat["high"], first.field())
+                values["properties"]["backColor"] = pbir.gradient(heat["low"], heat["high"], heat["nulls"], first.field())
                 values["selector"] = {"data": [{"dataViewWildcard": {"matchingOption": 1}}], "metadata": f"{first.entity}.{first.prop}"}
             return objects
         if entry["style"] != "chart":
@@ -276,9 +278,9 @@ class VisualFactory:
         objects = {"labels": [{"properties": {"show": pbir.literal(bool(labels))}}]}
         if entry.get("axis"):
             objects["valueAxis"] = [{"properties": {"show": pbir.literal(not labels)}}]
-            if labels and len(refs.get("Y", [])) == 1 and refs["Y"][0].kind == "Measure":
-                chart = self._style_of("chart")
-                fill = pbir.gradient(chart["low"], chart["high"], refs["Y"][0].field())
+            chart = self._style_of("chart")
+            if labels and len(refs.get("Y", [])) == 1 and refs["Y"][0].kind == "Measure" and chart.get("low") and chart.get("high"):
+                fill = pbir.gradient(chart["low"], chart["high"], chart["nulls"], refs["Y"][0].field())
                 objects["dataPoint"] = [{"properties": {"fill": fill}, "selector": {"data": [{"dataViewWildcard": {"matchingOption": 0}}]}}]
         return objects
 

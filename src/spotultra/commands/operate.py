@@ -8,7 +8,7 @@ from .. import config
 from ..core import catalog, datasource, dax, library, naming, requirement, settings
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
-from ..core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
+from ..core.project import MODEL_FILE, PROJECT_FILE, REPORT_FILE, WORKFLOWS, Project
 from ..core.report import pbir
 from ..core.report import theme as theme_mod
 from ..errors import ProjectError, ServiceError, SpotUltraError
@@ -195,9 +195,21 @@ def _join(*parts: str) -> str:
     return "\n\n".join(p.rstrip() for p in parts if p and p.strip()) + "\n"
 
 
+def _report_override(project: Project | None) -> dict:
+    override = dict(project.theme or {}) if project is not None else {}
+    report = project.path(REPORT_FILE) if project is not None else None
+    if report is not None and report.exists():
+        spec = yaml.safe_load(report.read_text()) or {}
+        if isinstance(spec, dict):
+            override = theme_mod.merged(override, spec.get("theme") if isinstance(spec.get("theme"), dict) else None)
+            if isinstance(spec.get("size"), list) and len(spec["size"]) == 2:
+                override["layout"] = {**override.get("layout", {}), "width": int(spec["size"][0]), "height": int(spec["size"][1])}
+    return override
+
+
 def template_section(project: Project | None = None) -> str:
     template = settings.report_template(project.dir, project.requirement) if project is not None else settings.report_template_here()
-    theme, rules = template["theme"], template["rules"]
+    theme, rules = theme_mod.merged(template["theme"], _report_override(project)), template["rules"]
     problems = theme_mod.rule_problems(rules)
     if problems:
         raise ProjectError(f"the report template's rules.yaml: {'; '.join(problems)}")
@@ -210,9 +222,11 @@ def template_section(project: Project | None = None) -> str:
     facts = (
         f"Canvas {layout['width']} x {layout['height']}. Per page at most {layout['page_budget']} cards and visuals, {layout['visual_budget']} charts and "
         f"tables, {layout['inline_slicers']} header slicers, {limits['views']} views. A strip holds {limits['strip_min']} to {limits['strip_max']} figures, "
-        f"a card up to {limits['reference_labels']} reference labels. A card label fits about {card_fit} characters, a strip label about {strip_fit}."
+        f"a card up to {limits['reference_labels']} reference labels. A card label fits about {card_fit} characters, a strip label about {strip_fit}, "
+        f"a subtitle {layout['subtitle_chars']}. Slicer modes: {', '.join(rules['slicers']['modes'])} (dates default {rules['slicers']['date']}, "
+        f"else {rules['slicers']['default']})."
     )
-    lines = ["## The report template", "", facts, "", "Visuals:"]
+    lines = ["## The report template", "", facts, ""]
     grouped: dict[str, list[str]] = {}
     for name, entry in template["visuals"].items():
         options = f"; also {', '.join(f'`{o}: true`' for o in entry['options'])} as a key of the visual" if entry.get("options") else ""

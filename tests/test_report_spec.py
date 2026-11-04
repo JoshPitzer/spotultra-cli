@@ -597,7 +597,8 @@ def test_card_values_in_millions_always_abbreviate(project_dir):
     assert pbir.display_units("$16,235,881", 600, 20.0, fit) == ("1000000", 1)
     assert pbir.display_units("$36,241", 296, 20.0, fit) == ("0", None)
     assert pbir.display_units("32.0%", 100, 20.0, fit) == ("0", None)
-    assert pbir.display_units("$16,235,881", 600, 20.0, {**fit, "million_digits": 9}) == ("0", None)
+    assert pbir.display_units("$16,235,881", 600, 20.0, {**fit, "units": {**fit["units"], "currency_min_digits": 9}}) == ("0", None)
+    assert pbir.display_units("€16,235,881", 600, 20.0, {**fit, "units": {**fit["units"], "currency_marker": "€"}}) == ("1000000", 1)
     assert pbir.label_chars(176, 11.0, fit) == 19 and pbir.label_chars(176, 11.0, {**fit, "inner": 0}) == 24
 
 

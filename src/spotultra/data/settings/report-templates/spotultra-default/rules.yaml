@@ -26,3 +26,19 @@ limits:
   strip_min: 2
   strip_max: 6
   reference_labels: 3
+# Behaviours the writer builds into every report: whether slicers on one column stay in step across pages, whether a
+# button's click filters other visuals, and the report's own settings.
+behaviour:
+  slicers_sync: true
+  buttons_filter_other_visuals: true
+  report: {use_stylable_visual_container_header: true, default_drill_filter_other_visuals: true, allow_change_filter_types: true}
+# The measures `compare: {prior_year: [...]}` in model.yaml declares, named and described over {measure}: the prior-year
+# value, and the change against it as a percentage, or in points when the measure is itself a percentage.
+prior_year:
+  name: "{measure} Prior Year"
+  description: "{measure} over the same period one year earlier."
+  change_name: "{measure} vs Prior Year"
+  change_description: "Change in {measure} against the prior year."
+  change_format: "+0.0%;-0.0%;0.0%"
+  points_description: "Change in {measure} against the prior year, percentage points."
+  points_format: '+0.0 "pts";-0.0 "pts";0.0 "pts"'

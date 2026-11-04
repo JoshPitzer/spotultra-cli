@@ -156,7 +156,7 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
             errors.add(spec, "compare", "compare: needs a Date table with a Date column (the draft's Calendar)")
         for table in tables:
             if table.name == measures_table and isinstance(spec["compare"], dict):
-                table.measures += declare.comparisons(table.measures, spec["compare"])
+                table.measures += declare.comparisons(table.measures, spec["compare"], rules)
     for table in tables:
         table.measures += declare.companions(table.measures, rules)
     relationships = [r for i, text in enumerate(spec.get("relationships") or []) if (r := _relationship(text, errors, spec["relationships"], i))]

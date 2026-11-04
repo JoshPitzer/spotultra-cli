@@ -184,7 +184,7 @@ class PageWriter:
         most = int(self.factory.rule("limits")["views"])
         if len(views) > most:
             self.errors.add(self.spec, "views", f"page '{self.spec['name']}': {len(views)} views; keep to {most} or split the page")
-        height = self.theme.size("footer_height")
+        height = self.theme.size("view_button_height")
         wording = self.theme.style("wording")
         buttons: list[tuple[str, str]] = []
         for i, (label, box) in enumerate(zip(labels, layout.split_row(self.frame, y, height, [1.0] * len(labels)), strict=True)):
@@ -333,7 +333,7 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
     root = Path(out_dir) / f"{spec.get('name', model.name)}.Report"
     if root.exists():
         shutil.rmtree(root)
-    _write_static(root, theme, model, data_source, model_id or NULL_MODEL_ID)
+    _write_static(root, theme, model, data_source, model_id or NULL_MODEL_ID, factory.rule("behaviour")["report"])
     pages_dir = root / "definition" / "pages"
     errors = specyaml.Errors(spec_path)
     pages = [(i, p) for i, p in enumerate(spec["pages"]) if isinstance(p, dict) and p.get("name")]
@@ -350,7 +350,7 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
         page, containers = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, layout.page_frame(theme)).build()
         count += _emit(pages_dir, page_id, page, containers, order)
         if page_spec.get("tooltip"):
-            tip_spec = {"name": f"{page_spec['name']} tooltip", "rows": page_spec["tooltip"]}
+            tip_spec = {"name": str(theme.style("wording")["tooltip_page"]).format(name=page_spec["name"]), "rows": page_spec["tooltip"]}
             tip, tip_containers = PageWriter(f"{page_id}_tip", tip_spec, factory, None, errors, spec, context, layout.tooltip_frame(theme)).build()
             count += _emit(pages_dir, f"{page_id}_tip", tip, tip_containers, order)
     errors.check()
@@ -375,7 +375,7 @@ def _emit(pages_dir: Path, page_id: str, page: dict, containers: list[dict], ord
     return len(containers)
 
 
-def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str) -> None:
+def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str, report: dict) -> None:
     theme_file = f"{theme.name}.json"
     _json(root / "StaticResources" / "RegisteredResources" / theme_file, theme.power_bi_theme() | {"name": theme_file})
     connection = f"Data Source={data_source};Initial Catalog={model.name};semanticmodelid={model_id}"
@@ -394,7 +394,11 @@ def _write_static(root: Path, theme: Theme, model: Model, data_source: str, mode
             "resourcePackages": [
                 {"name": "RegisteredResources", "type": "RegisteredResources", "items": [{"name": theme_file, "path": theme_file, "type": "CustomTheme"}]}
             ],
-            "settings": {"useStylableVisualContainerHeader": True, "defaultDrillFilterOtherVisuals": True, "allowChangeFilterTypes": True},
+            "settings": {
+                "useStylableVisualContainerHeader": bool(report["use_stylable_visual_container_header"]),
+                "defaultDrillFilterOtherVisuals": bool(report["default_drill_filter_other_visuals"]),
+                "allowChangeFilterTypes": bool(report["allow_change_filter_types"]),
+            },
         },
     )
 

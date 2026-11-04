@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from ...errors import SpecError
 
 SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
-RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits")
+RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year")
 STYLE_KINDS = (
     "wording",
     "text_runs",

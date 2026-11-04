@@ -17,7 +17,7 @@ spotultra/
     connection.py     a tenant connection stored under data-sources/connections as reaching one data source
     naming.py         the naming convention for deployed items: the catalog's _settings/naming-conventions.yaml (written from data/settings/naming-conventions.yaml at catalog init), rendered over the project name
     library.py        reads data/library (source templates, probe)
-    settings.py       a project's report template (theme, visuals, rules) from the catalog that governs it
+    settings.py       a project's report template (theme, power-bi-theme, styles, visuals, rules) from the catalog that governs it
     mcode.py          Power Query (M) generation shared by project, model and discovery
     model/            semantic types, model.yaml parsing and validation, TMDL writer, declare (companions), edit operations on a model.yaml dict, shape (deployed model rows to Model)
     report/           report.yaml: fields, layout, theme (slot filling for the template's power-bi-theme and styles), cost, visual factory (binds fields and places; formatting comes from the template's styles), PBIR writer, visual-to-DAX

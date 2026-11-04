@@ -53,6 +53,7 @@ layout:
   footer_height: 40
   headline_height: 40
   button_width: 232
+  view_button_height: 40
   card_min_width: 176
   card_context_height: 32
   radius: 8
@@ -75,13 +76,15 @@ layout:
   tooltip_gap: 8
   tooltip_top: 8
   # The fit estimates behind card labels and display units: `inner` pixels of a card go to padding; a point is `pt_px`
-  # pixels; a label or value character is that fraction of its font's pixel size wide; a currency sample with
-  # `million_digits` whole digits is shown in millions; `samples` are the values assumed when sizing a card: a percent
-  # measure, a currency measure, any other measure, a column.
+  # pixels; a label or value character is that fraction of its font's pixel size wide.
+  # `samples` are the values assumed when sizing a card: a percent measure, a currency measure, any other measure, a column.
+  # `units` decide how a card value is scaled when the sample does not fit: a sample starting with `currency_marker` is
+  # currency and is scaled by `currency_scale`, always so from `currency_min_digits` whole digits; any other measure by
+  # `other_scale`; a sample containing one of `never_scale` is never scaled; a scaled value shows `precision` decimals.
   fit:
     inner: 32
     pt_px: 1.333
     label_char: 0.5
     value_char: 0.58
-    million_digits: 7
     samples: {percent: "99.9%", currency: "$99,999,999", measure: "9,999", column: "Xxxxxxxxxxxx"}
+    units: {currency_marker: "$", currency_min_digits: 7, currency_scale: "1000000", other_scale: "1000", never_scale: ["%"], precision: 1}

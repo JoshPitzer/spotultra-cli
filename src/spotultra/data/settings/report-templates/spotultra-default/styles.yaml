@@ -14,6 +14,7 @@ wording:
   open_button: "Open {name} with the current filters"
   back_button: "Back to {name}"
   back_button_tooltip: "Return to {name}"
+  tooltip_page: "{name} tooltip"
 
 text_runs:
   page_title: {fontSize: "{{fonts.page_title}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
@@ -157,15 +158,19 @@ grid:
   objects:
     columnHeaders: [{properties: {autoSizeColumnWidth: true, columnAdjustment: growToFit, wordWrap: true}}]
 
+# Gradients: `low` and `high` are the stops the writer binds to a field; `nulls` is Power BI's strategy for a blank
+# (asZero or asNull). A chart with no stops gets no gradient.
 heatmap:
   objects:
     values: [{properties: {fontSize: "{{fonts.data_label}}"}}]
   low: "{{colors.heatmap_low}}"
   high: "{{colors.heatmap_high}}"
+  nulls: asZero
 
 chart:
   low: "{{colors.value_low}}"
   high: "{{data_colors.0}}"
+  nulls: asZero
 
 reference_line:
   objects:

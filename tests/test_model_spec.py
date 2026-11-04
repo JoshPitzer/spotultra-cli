@@ -152,7 +152,12 @@ def test_model_counts_report_companions_apart(project_dir):
 def test_compare_prior_year_generates_measures(tmp_path):
     import textwrap
 
+    import yaml
     from conftest import MODEL
+
+    from spotultra.core import catalog
+
+    rules = yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / "rules.yaml").read_text())
 
     base = textwrap.dedent(MODEL).replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue, Rate]}\n")
     base = base.replace(
@@ -160,15 +165,15 @@ def test_compare_prior_year_generates_measures(tmp_path):
         '  - {name: Orders, expr: "COUNTROWS(Order)"}\n  - {name: Rate, expr: "DIVIDE([Orders], 10)", format: "0.0%"}\n',
     )
     with pytest.raises(SpecError, match="compare: needs a Date table"):
-        model_spec.load(tmp_path / "model.yaml", text=base)
+        model_spec.load(tmp_path / "model.yaml", text=base, rules=rules)
     text = base.replace("measures:\n", "  Date:\n    m: '#table(type table [Date = date], {})'\n    columns: {Date: date}\nmeasures:\n", 1)
-    model, _ = model_spec.load(tmp_path / "model.yaml", text=text)
+    model, _ = model_spec.load(tmp_path / "model.yaml", text=text, rules=rules)
     names = {m.name: m for t in model.tables for m in t.measures}
     assert names["Revenue Prior Year"].expr == "CALCULATE([Revenue], SAMEPERIODLASTYEAR('Date'[Date]))"
     assert names["Revenue vs Prior Year"].expr == "DIVIDE([Revenue] - [Revenue Prior Year], [Revenue Prior Year])"
     assert names["Rate vs Prior Year"].expr == "([Rate] - [Rate Prior Year]) * 100" and "pts" in names["Rate vs Prior Year"].format
     with pytest.raises(SpecError, match="compare: unknown measure 'Nope'"):
-        model_spec.load(tmp_path / "model.yaml", text=text.replace("[Revenue, Rate]", "[Nope]"))
+        model_spec.load(tmp_path / "model.yaml", text=text.replace("[Revenue, Rate]", "[Nope]"), rules=rules)
 
 
 def _model(tmp_path, columns: str, measures: str = "") -> Path:

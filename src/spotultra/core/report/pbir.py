@@ -103,12 +103,12 @@ def paragraphs(runs: dict, text: str) -> list[dict]:
     return out
 
 
-def gradient(low: str, high: str, measure_field: dict) -> dict:
+def gradient(low: str, high: str, nulls: str, measure_field: dict) -> dict:
     rule = {
         "linearGradient2": {
             "min": {"color": {"Literal": {"Value": f"'{low}'"}}},
             "max": {"color": {"Literal": {"Value": f"'{high}'"}}},
-            "nullColoringStrategy": {"strategy": {"Literal": {"Value": "'asZero'"}}},
+            "nullColoringStrategy": {"strategy": {"Literal": {"Value": f"'{nulls}'"}}},
         }
     }
     return {"solid": {"color": {"expr": {"FillRule": {"Input": measure_field, "FillRule": rule}}}}}
@@ -123,13 +123,15 @@ def label_chars(width: int, label_pt: float, fit: dict) -> int:
 
 
 def display_units(sample: str, width: int, value_pt: float, fit: dict) -> tuple[str, int | None]:
+    units = fit["units"]
     char_px = value_pt * fit["pt_px"] * fit["value_char"]
     digits = sum(ch.isdigit() for ch in sample.split(".")[0])
-    if sample.startswith("$") and digits >= int(fit["million_digits"]):
-        return "1000000", 1
-    if len(sample) * char_px <= width - fit["inner"] or "%" in sample:
+    currency = sample.startswith(str(units["currency_marker"]))
+    if currency and digits >= int(units["currency_min_digits"]):
+        return str(units["currency_scale"]), int(units["precision"])
+    if len(sample) * char_px <= width - fit["inner"] or any(str(w) in sample for w in units["never_scale"]):
         return "0", None
-    return ("1000000", 1) if sample.startswith("$") else ("1000", 1)
+    return str(units["currency_scale"] if currency else units["other_scale"]), int(units["precision"])
 
 
 def bookmark(name: str, label: str, page_id: str, shown: list[str], hidden: list[str]) -> dict:

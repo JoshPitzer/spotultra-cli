@@ -2,6 +2,7 @@ import math
 import re
 from decimal import Decimal
 
+from ...errors import SpecError
 from .. import dax, mcode
 from .semantic import Measure
 
@@ -210,8 +211,13 @@ def companions(measures: list[Measure], rules: dict | None) -> list[Measure]:
     ]
 
 
-def comparisons(measures: list[Measure], spec: dict | None) -> list[Measure]:
+def comparisons(measures: list[Measure], spec: dict | None, rules: dict | None) -> list[Measure]:
     names = (spec or {}).get("prior_year") or []
+    if not names:
+        return []
+    words = (rules or {}).get("prior_year")
+    if not isinstance(words, dict):
+        raise SpecError("compare: prior_year needs the report template's rules.yaml `prior_year` section")
     by_name = {m.name: m for m in measures}
     out: list[Measure] = []
     for name in names:
@@ -220,31 +226,31 @@ def comparisons(measures: list[Measure], spec: dict | None) -> list[Measure]:
             continue
         base = "[" + m.name.replace("]", "]]") + "]"
         prior = Measure(
-            f"{m.name} Prior Year",
+            str(words["name"]).format(measure=m.name),
             f"CALCULATE({base}, SAMEPERIODLASTYEAR('Date'[Date]))",
             m.format,
             m.folder,
             False,
-            f"{m.name} over the same period one year earlier.",
+            str(words["description"]).format(measure=m.name),
         )
         prior_ref = "[" + prior.name.replace("]", "]]") + "]"
         if "%" in (m.format or ""):
             delta = Measure(
-                f"{m.name} vs Prior Year",
+                str(words["change_name"]).format(measure=m.name),
                 f"({base} - {prior_ref}) * 100",
-                '+0.0 "pts";-0.0 "pts";0.0 "pts"',
+                str(words["points_format"]),
                 m.folder,
                 False,
-                f"Change in {m.name} against the prior year, percentage points.",
+                str(words["points_description"]).format(measure=m.name),
             )
         else:
             delta = Measure(
-                f"{m.name} vs Prior Year",
+                str(words["change_name"]).format(measure=m.name),
                 f"DIVIDE({base} - {prior_ref}, {prior_ref})",
-                "+0.0%;-0.0%;0.0%",
+                str(words["change_format"]),
                 m.folder,
                 False,
-                f"Change in {m.name} against the prior year.",
+                str(words["change_description"]).format(measure=m.name),
             )
         out += [prior, delta]
     return out
