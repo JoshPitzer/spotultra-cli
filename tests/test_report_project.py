@@ -53,6 +53,10 @@ RELATIONSHIPS = [
 ]
 
 
+def _xmla_only(original):
+    return lambda section, key: "powerbi://example" if key == "powerbi_xmla" else original(section, key)
+
+
 def _rows(query: str) -> list[dict]:
     for key, rows in (
         ("INFO.VIEW.TABLES", TABLES),
@@ -109,7 +113,7 @@ def report_project(catalog_root, monkeypatch):
         monkeypatch.setattr(module, "fabric", fake)
         monkeypatch.setattr(module, "powerbi", fake)
     monkeypatch.setattr(verify, "powerbi", fake)
-    monkeypatch.setattr(publish.config, "get", lambda section, key: "powerbi://example")
+    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
     monkeypatch.setattr(evidence.manage, "inspect", lambda p: {"workspace_id": "ws-analytics", "model_id": "model-1", "model": {"name": "Shop"}})
     return tmp_path, fake
 

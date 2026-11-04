@@ -10,6 +10,10 @@ from spotultra.core.report import query as report_query
 from spotultra.errors import ServiceError
 
 
+def _xmla_only(original):
+    return lambda section, key: "powerbi://example" if key == "powerbi_xmla" else original(section, key)
+
+
 def _rows(query: str) -> list[dict]:
     if "SUMMARIZECOLUMNS" in query:
         return [{"x": 1}]
@@ -25,7 +29,7 @@ def built(project_dir, monkeypatch):
 
 @pytest.fixture
 def built_report(project_dir, report_dir, monkeypatch):
-    monkeypatch.setattr(publish.config, "get", lambda section, key: "powerbi://example")
+    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
     monkeypatch.setattr(target.fabric, "workspace_id", lambda w: "ws")
     monkeypatch.setattr(target.fabric, "find", lambda *a: "model")
     model, _ = publish.load_model(load(project_dir))

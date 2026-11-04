@@ -9,6 +9,10 @@ from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
 
 
+def _xmla_only(original):
+    return lambda section, key: "powerbi://example" if key == "powerbi_xmla" else original(section, key)
+
+
 def test_keys_and_scalars_keep_raw_text(tmp_path):
     path = tmp_path / "x.yaml"
     path.write_text("labels: {NO: Norway, ON: Ontario, 010: ten, 08: eight, 1: one, true: yes, null: none, Y: Yes}\nother: 1.50\n")
@@ -131,7 +135,7 @@ def test_deploy_report_reports_created(project_dir, report_dir, monkeypatch):
     _stub(monkeypatch, fabric)
     monkeypatch.setattr(publish.target, "fabric", fabric)
     monkeypatch.setattr(publish.target, "read_shape", lambda found: model_spec.load(project_dir / "model.yaml")[0])
-    monkeypatch.setattr(publish.config, "get", lambda section, key: "powerbi://example")
+    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
     monkeypatch.setattr(publish.powerbi, "report_url", lambda w, r: "url")
     project = load(report_dir)
     publish.state.record(project, "Report", "Shop Report", workspace_id="ws", item_id="report-id")

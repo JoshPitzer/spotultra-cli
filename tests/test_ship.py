@@ -68,11 +68,15 @@ def service(project_dir, monkeypatch):
     monkeypatch.setattr(verify, "powerbi", fake)
     monkeypatch.setattr(publish.connect, "bind", lambda *a: [])
     monkeypatch.setattr(publish.connect, "plan", lambda *a: [])
-    monkeypatch.setattr(publish.config, "get", lambda section, key: "powerbi://example")
+    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
     monkeypatch.setattr(evidence.manage, "inspect", lambda p: {"workspace_id": "ws", "model_id": fake.items.get("SemanticModel"), "model": {"name": "Shop"}})
     monkeypatch.setattr(evidence.operate, "connections", lambda p: [{"type": "Sql", "path": "s;d", "connection_name": "c", "connectivity": "ShareableCloud"}])
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 0, source: structural}\n')
     return fake
+
+
+def _xmla_only(original):
+    return lambda section, key: "powerbi://example" if key == "powerbi_xmla" else original(section, key)
 
 
 def _deploys(service):
