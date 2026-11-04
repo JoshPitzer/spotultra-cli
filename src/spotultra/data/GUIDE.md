@@ -1,8 +1,8 @@
 # SpotUltra authoring guide
 
-Build a Power BI model and report for any source from four small YAML files; SpotUltra generates TMDL/PBIR, deploys and checks them.
+Build a Power BI model and report for any source from small YAML files; SpotUltra generates TMDL/PBIR, deploys and checks them.
 
-Run `spotultra` (`pip install -e <path>`) or `<path>/.venv/bin/spotultra`.
+Run every command from the project folder.
 
 ## Workflow
 

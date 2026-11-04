@@ -1,7 +1,8 @@
 [project]
 name = "spotultra"
 version = "0.1.0"
-description = "Build Power BI semantic models and reports from compact specs, for any source and any business requirement."
+description = "Build Power BI semantic models and interactive reports from a business requirement and the source system's documentation, for any data source."
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["msal>=1.28", "msal-extensions>=1.1", "pyyaml>=6"]
 
