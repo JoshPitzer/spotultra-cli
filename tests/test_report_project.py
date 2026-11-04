@@ -217,7 +217,7 @@ def test_guide_for_a_report_project_replaces_the_model_sections(report_project):
     root, _ = report_project
     text = operate.guide(str(root))
     assert "## Report project" in text and "## model.yaml" not in text and "## checks.yaml" not in text
-    assert "## report.yaml" in text and "## Visual types" in text and "## Workflow" in text
+    assert "## report.yaml" in text and "## The report template" in text and "## Workflow" in text
     assert "## model.yaml" in operate.guide(section="model")
 
 

@@ -86,13 +86,13 @@ def test_guide_prints_the_body_and_serves_leaves_by_step(project_dir, monkeypatc
     (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: s, Database: d}}\n")
     body = operate.guide(reference=cli.reference())
     assert "## Workflow" in body and "## Rules that save iterations" in body and "## Command reference" in body
-    assert "## model.yaml" not in body and "## report.yaml" not in body and "## Visual types" not in body
+    assert "## model.yaml" not in body and "## report.yaml" not in body and "## The report template" not in body
     model = operate.guide(str(project_dir), "model")
     assert "## model.yaml" in model and "This project's source template: sql" in model and "table_m:" in model
     assert "## checks.yaml" not in model and "## Workflow" not in model
     report = operate.guide(section="report")
     assert "## report.yaml" in report and "between|dropdown|list" in report
-    assert "## Visual types" in report and "- `matrix`: rows, columns, values; also `heatmap: true` as a key of the visual" in report
+    assert "## The report template" in report and "- `matrix`: rows, columns, values; also `heatmap: true` as a key of the visual" in report
     assert "a text box inside `visuals:`" in report and "a list of `{name, rows}`" in report and "fits about 21 characters" in report
     assert "## model.yaml" not in report
     assert operate.guide(str(project_dir)) == operate.guide(str(project_dir), "model")

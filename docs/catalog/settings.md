@@ -49,6 +49,8 @@ A template is complete data. `theme.yaml` holds the values: the brand colours, t
 
 `rules.yaml` holds authoring policy, the defaults the writer applies when `report.yaml` does not say: `labels` (whether a chart shows data labels by default, with its own answer for a time axis, a series split and several measures; `labels: true|false` on a visual overrides it), `slicers` (the words a slicer may carry after its column, each mapped to Power BI's mode, the default when none is written, and the default for a date column), `limits` (how many views a page holds, how many figures a strip holds, how many reference labels a card holds), with `card_zero`, `grid_cost` and `recency` as before. `check` refuses a missing section.
 
+The authoring guide states none of these numbers itself. `spotultra guide` prints a template section from the catalog's template at print time (canvas, budgets, header slicers, limits, label fits, the visual vocabulary), so a changed template changes the guide the builder reads, and the guide stays within its size budget because the section replaces words in the body rather than adding to them.
+
 `styles.yaml` also holds `wording`: the words the writer puts on view, open and back buttons and their tooltips, with `{label}` for a view's name and `{name}` for a page's. `theme.yaml`'s `fit.samples` are the values assumed when sizing a card for a percent, currency or other measure and for a column.
 
 ## What is coming

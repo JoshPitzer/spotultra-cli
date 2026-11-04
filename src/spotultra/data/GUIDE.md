@@ -104,15 +104,15 @@ pages:
             width: 2  # relative width
 ```
 
-Report keys: name, banner (measure, or {measure, color: color measure}), theme, size, pages. Page keys: name, subtitle, headline (a text measure), filters, rows, views, open, tooltip, drillthrough (Table[Column]), hidden. Row keys: one of slicers, cards, strip (two to six related figures in one card), visuals.
+Report keys: name, banner (measure, or {measure, color: color measure}), theme, size, pages. Page keys: name, subtitle, headline (a text measure), filters, rows, views, open, tooltip, drillthrough (Table[Column]), hidden. Row keys: one of slicers, cards, strip (related figures in one card), visuals.
 - Slicer: `'Table[Column] [between|dropdown|list] ["Label"] [= default]'`; between for dates, else dropdown.
 - Filter (page or visual): `Table[Column] = v`, `in a, b`, `not in a, b`; values typed as the column.
 - Field lists: comma-separated, or a YAML list of quoted strings (quote `Table[Column]` in `[...]`); `{Measure: Label}` renames a column.
-- `with: [Measure, {Measure: Title, detail: Measure}]` on a card adds up to three reference labels: few headline cards, comparisons as charts.
+- `with: [Measure, {Measure: Title, detail: Measure}]` on a card adds reference labels: few headline cards, comparisons as charts.
 - `top: 10 by Revenue` keeps the top rows by a measure; `labels: false|true` overrides the label default; `reference: Measure` adds a line across a chart.
 
 - `views:` a list of `{name, rows}`, row sets switched by buttons; rows above stay. `open: [Page]` adds a footer button there and a return button. `tooltip:` rows make the charts' hover page.
-- A page is one 1280 x 720 canvas; `check` rejects more than 12 cards and visuals, or more than 6 charts and tables, showing at once: keep headline cards in `rows`, group the rest into `views`. Three slicers or fewer sit in the header. A card label fits about 21 characters and a strip label about 23; `check` names the limit.
+- A page is one canvas; `check` rejects more than the template's budgets showing at once: keep headline cards in `rows`, group the rest into `views`. The template section gives the numbers; `check` names the limit.
 
 ## Prototype review
 

@@ -9,6 +9,8 @@ from ..core import catalog, datasource, dax, library, naming, requirement, setti
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
 from ..core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
+from ..core.report import pbir
+from ..core.report import theme as theme_mod
 from ..errors import ProjectError, ServiceError, SpotUltraError
 from ..service import fabric, powerbi
 from . import connect, state, target
@@ -167,7 +169,7 @@ def leaf(section: str, project: Project | None = None) -> str:
     if section == "model" and project is not None and project.workflow == "production":
         parts.append(_sections()["## checks.yaml"])
     if section == "report":
-        parts.append(visual_grammar(project))
+        parts.append(template_section(project))
     template = (project.source or {}).get("template") if section == "model" and project else None
     if template:
         parts.append(f"## This project's source template: {template}\n\n```yaml\n{source(template).rstrip()}\n```")
@@ -193,11 +195,26 @@ def _join(*parts: str) -> str:
     return "\n\n".join(p.rstrip() for p in parts if p and p.strip()) + "\n"
 
 
-def visual_grammar(project: Project | None = None) -> str:
-    lines = ["## Visual types (the report template's visuals.yaml)", ""]
+def template_section(project: Project | None = None) -> str:
+    template = settings.report_template(project.dir, project.requirement) if project is not None else settings.report_template_here()
+    theme, rules = template["theme"], template["rules"]
+    problems = theme_mod.rule_problems(rules)
+    if problems:
+        raise ProjectError(f"the report template's rules.yaml: {'; '.join(problems)}")
+    layout, fit, limits = theme["layout"], theme["layout"]["fit"], rules["limits"]
+    content = int(layout["width"]) - 2 * int(layout["margin"])
+    gap = int(layout["gap"])
+    per_line = max(1, (content + gap) // (int(layout["card_min_width"]) + gap))
+    card_fit = pbir.label_chars((content - gap * (per_line - 1)) // per_line, float(theme["fonts"]["card_label"]), fit)
+    strip_fit = pbir.label_chars(content // int(limits["strip_max"]), float(theme["fonts"]["card_label"]), fit)
+    facts = (
+        f"Canvas {layout['width']} x {layout['height']}. Per page at most {layout['page_budget']} cards and visuals, {layout['visual_budget']} charts and "
+        f"tables, {layout['inline_slicers']} header slicers, {limits['views']} views. A strip holds {limits['strip_min']} to {limits['strip_max']} figures, "
+        f"a card up to {limits['reference_labels']} reference labels. A card label fits about {card_fit} characters, a strip label about {strip_fit}."
+    )
+    lines = ["## The report template", "", facts, "", "Visuals:"]
     grouped: dict[str, list[str]] = {}
-    visuals = settings.visuals(project.dir, project.requirement) if project is not None else settings.visuals()
-    for name, entry in visuals.items():
+    for name, entry in template["visuals"].items():
         options = f"; also {', '.join(f'`{o}: true`' for o in entry['options'])} as a key of the visual" if entry.get("options") else ""
         grouped.setdefault(f"{', '.join(entry['roles'])}{options}", []).append(f"`{name}`")
     lines += [f"- {', '.join(names)}: {roles}" for roles, names in grouped.items()]
