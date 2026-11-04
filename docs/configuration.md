@@ -2,7 +2,7 @@
 
 Settings ship in `src/spotultra/data/config/settings.yaml`. Three layers override them, lowest to highest:
 
-1. `SPOTULTRA_DATA_ROOT`: another `data/` folder (guide, help text, templates, theme, rules and `config/settings.yaml`).
+1. `SPOTULTRA_DATA_ROOT`: another `data/` folder (guide, help text, source templates, the shipped catalog settings and `config/settings.yaml`).
 2. `SPOTULTRA_CONFIG`: a YAML file whose sections are merged over the shipped settings, key by key.
 3. `SPOTULTRA_<SECTION>_<KEY>`: one setting from the environment, for example `SPOTULTRA_CLOUD_FABRIC_API`.
 
@@ -23,6 +23,8 @@ Settings ship in `src/spotultra/data/config/settings.yaml`. Three layers overrid
 | `http.poll_seconds` | 1 | first poll of a long-running operation; grows by half each time up to the service's `Retry-After` |
 | `connections.paths` | ADLS, Blob, SQL | fallback path formats for source types whose template declares no `connection:` |
 | `connections.ignore` | `,1433` | fragments dropped before matching a path |
+
+The report theme, visual vocabulary, authoring rules and naming convention are not package settings: they live in the catalog's `_settings/`, written from the package at `catalog init` and read from the catalog alone.
 
 Two environment variables are not settings keys: `SPOTULTRA_WORKSPACE` overrides `workspace` in `spotultra.yaml`, and `SPOTULTRA_CATALOG` names the SpotUltra catalog (the `spotultra-catalog` directory holding `scaffold.json`) ahead of the walk up from the current directory (a `scaffold.json` in each directory or in a `spotultra-catalog` beside it) and the catalogs `catalog init` remembered under `auth.home/catalog.json`, newest first.
 

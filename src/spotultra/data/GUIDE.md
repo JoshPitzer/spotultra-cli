@@ -126,7 +126,7 @@ A `workflow: production` project: from `init --workflow production`, or `spotult
 
 1. Write `checks.yaml` (below): the documented control totals (`source: documentation`), one row count per table and the code sets (`source: structural`), and the requirement's decisions (`source: requirement`). About 50; every ship runs them all.
 2. `spotultra ship --until model` runs them. A failed check: compare with the data in one `query`, fix the model or the check, ship again. Where the data contradicts a document, follow the data, say so in the `desc`, and keep the decision as a check.
-3. `spotultra ship` once every check passes; the evidence README lists the checks beside the bindings, refresh and visuals.
+3. `spotultra ship` once every check passes; the model project's evidence README lists the checks beside the bindings and refresh, the report project's lists the visuals.
 4. A refresh schedule only when the requirement names one: `spotultra schedule --timezone <Windows time-zone id> [--time HH:00] [--days ...]`.
 5. Done when every check passes, `check` prints no warnings and there are no column, measure or visual errors. Report the evidence folder to the user.
 
