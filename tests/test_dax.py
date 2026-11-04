@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
+from conftest import template_rules
 
 from spotultra.commands import check, operate, target, verify
 from spotultra.core import dax
@@ -76,7 +77,7 @@ def test_check_reports_report_errors(project_dir, report_dir):
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("values: [Orders]", "values: [Profit]"))
     with pytest.raises(SpecError, match="unknown measure 'Profit'"):
-        check.run(load(report_dir), model_spec.load(project_dir / "model.yaml")[0])
+        check.run(load(report_dir), model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
     assert not (report_dir / "build").exists()
 
 

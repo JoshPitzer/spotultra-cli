@@ -3,7 +3,7 @@ import time
 from dataclasses import asdict
 
 from ..core import checks as checks_spec
-from ..core import dax
+from ..core import dax, settings
 from ..core.project import BUILD_DIR, CHECKS_FILE, WORK_DIR, Project
 from ..core.report import query as report_query
 from ..errors import ServiceError
@@ -15,7 +15,6 @@ VERIFY_FILE = "verify.json"
 NOT_QUERIED = "slicers, titles, banners and text boxes have no data query, so `report.visuals` (built) exceeds `queried`"
 EMPTY_MEANS = "no rows or BLANK under the page and visual filters; not a failure, confirm each is empty for a data reason and say so"
 _CHUNK = 12
-_SLOW = 10  # seconds a visual query may take before verify reports it
 SLOW_MEANS = "the service took this long to answer the visual, so readers wait as long: use fewer columns from fewer tables, or a measure, and ship again"
 
 
@@ -47,7 +46,7 @@ def run(project: Project, include_report: bool = True, full: bool = False, parts
         result["checks"] = _checks(execute, loaded, types)
     report_dir = next(project.path(BUILD_DIR).glob("*.Report"), None) if include_report and "visuals" in parts else None
     if report_dir:
-        result["visuals"] = _visuals(execute, report_dir)
+        result["visuals"] = _visuals(execute, report_dir, float(settings.rules(project.dir, project.requirement)["verify"]["slow_seconds"]))
     result["queries"] = len(sent)
     details = save(project, result)
     return result if full else summary(result, str(details))
@@ -158,7 +157,7 @@ def _check(execute, check: dict) -> dict:
     return checks_spec.evaluate(check, got)
 
 
-def _visuals(execute, report_dir) -> dict:
+def _visuals(execute, report_dir, slow: float) -> dict:
     result = {"ok": 0, "empty": [], "errors": [], "slow": []}
     for unit in report_query.grouped_queries(report_dir):
         started = time.monotonic()
@@ -171,7 +170,7 @@ def _visuals(execute, report_dir) -> dict:
             for v in unit["visuals"]:
                 _tally(result, v["visual"], _attempt(execute, v["query"], result, v["visual"]))
             continue
-        _slow(result, unit, time.monotonic() - started)
+        _slow(result, unit, time.monotonic() - started, slow)
         for v in unit["visuals"]:
             if v["aliases"] is None:
                 _tally(result, v["visual"], rows)
@@ -180,8 +179,8 @@ def _visuals(execute, report_dir) -> dict:
     return result
 
 
-def _slow(result: dict, unit: dict, seconds: float) -> None:
-    if seconds >= _SLOW:
+def _slow(result: dict, unit: dict, seconds: float, limit: float) -> None:
+    if seconds >= limit:
         for v in unit["visuals"]:
             result["slow"].append(_entry(v["visual"], f"{seconds:.0f} s"))
 

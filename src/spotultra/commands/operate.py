@@ -211,13 +211,13 @@ def template_section(project: Project | None = None) -> str:
     gap = int(layout["gap"])
     per_line = max(1, (content + gap) // (int(layout["card_min_width"]) + gap))
     grid = int(layout["grid"])
-    card_fit = pbir.label_chars((content - gap * (per_line - 1)) // per_line // grid * grid, float(theme["fonts"]["card_label"]), fit)
+    card_fit = pbir.label_chars(round((content - gap * (per_line - 1)) / per_line) // grid * grid, float(theme["fonts"]["card_label"]), fit)
     strip_fit = pbir.label_chars(content // int(limits["strip_max"]), float(theme["fonts"]["card_label"]), fit)
     facts = (
         f"Canvas {layout['width']} x {layout['height']}. Per page at most {layout['page_budget']} cards and visuals, {layout['visual_budget']} charts and "
         f"tables, {layout['inline_slicers']} header slicers, {limits['views']} views. A strip holds {limits['strip_min']} to {limits['strip_max']} figures, "
         f"a card up to {limits['reference_labels']} reference labels. A card label fits about {card_fit} characters, a strip label about {strip_fit}, "
-        f"a subtitle {layout['subtitle_chars']}. Slicer modes: {', '.join(rules['slicers']['modes'])} (dates default {rules['slicers']['date']}, "
+        f"a subtitle {layout['subtitle_chars']}. Slicer modes: {', '.join(rules['slicers']['modes'])} (dates: {rules['slicers']['date']}, "
         f"else {rules['slicers']['default']})."
     )
     lines = ["## The report template", "", facts, ""]
@@ -226,7 +226,7 @@ def template_section(project: Project | None = None) -> str:
         options = f"; also {', '.join(f'`{o}: true`' for o in entry['options'])} as a key of the visual" if entry.get("options") else ""
         grouped.setdefault(f"{', '.join(entry['roles'])}{options}", []).append(f"`{name}`")
     lines += [f"- {', '.join(names)}: {roles}" for roles, names in grouped.items()]
-    lines.append("- `text`: a text box inside `visuals:` (`text: Title`, `body:` markdown-like lines: `# heading`, `**Label:** text`)")
+    lines.append("- `text`: a text box (`text: Title`, `body:` lines: `# heading`, `**Label:** text`)")
     lines.append("")
     lines.append("Every visual takes sort (`Field asc|desc`), filters, width; charts also labels (true/false).")
     return "\n".join(lines)

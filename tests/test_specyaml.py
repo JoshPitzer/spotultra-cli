@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from conftest import template_rules
 
 from spotultra.commands import publish
 from spotultra.core import checks, specyaml
@@ -41,7 +42,7 @@ def test_model_reports_every_error_with_location_and_quoting_hint(project_dir):
     path.write_text(text)
     lines = text.splitlines()
     with pytest.raises(SpecError) as e:
-        model_spec.load(path)
+        model_spec.load(path, rules=template_rules())
     message = str(e.value)
     amount = next(i for i, line in enumerate(lines, 1) if "Amount:" in line)
     shipped = next(i for i, line in enumerate(lines, 1) if "Shipped:" in line)
@@ -55,7 +56,7 @@ def test_model_collects_errors_across_tables_measures_and_relationships(project_
     text = path.read_text().replace("SegmentSort: int64 hidden", "SegmentSort: int65 hidden").replace("Order[CustomerId] ->", "Order[CustomerId] =>")
     path.write_text(text.replace('{name: Orders, expr: "COUNTROWS(Order)"}', '{name: Orders, exp: "COUNTROWS(Order)"}'))
     with pytest.raises(SpecError) as e:
-        model_spec.load(path)
+        model_spec.load(path, rules=template_rules())
     message = str(e.value)
     assert "unknown type int65" in message and "needs name and expr" in message and "relationship 'Order[CustomerId] =>" in message
     assert len(message.splitlines()) == 3
@@ -67,7 +68,7 @@ def test_report_errors_are_located_and_collected(project_dir, report_dir):
         path.read_text().replace("sort: Revenue desc", "sort: Revenue desc\n            colour: red").replace("values: [Orders]", "values: [Profit]")
     )
     with pytest.raises(SpecError) as e:
-        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml")[0])
+        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
     message = str(e.value)
     assert "report.yaml:" in message and "unknown keys ['colour']" in message and "unknown measure 'Profit'" in message
 
@@ -134,7 +135,7 @@ def test_deploy_report_reports_created(project_dir, report_dir, monkeypatch):
     fabric.find = lambda ws, item_type, name: "model-id" if item_type == "SemanticModel" else "report-id"
     _stub(monkeypatch, fabric)
     monkeypatch.setattr(publish.target, "fabric", fabric)
-    monkeypatch.setattr(publish.target, "read_shape", lambda found: model_spec.load(project_dir / "model.yaml")[0])
+    monkeypatch.setattr(publish.target, "read_shape", lambda found: model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
     monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
     monkeypatch.setattr(publish.powerbi, "report_url", lambda w, r: "url")
     project = load(report_dir)
@@ -165,22 +166,22 @@ def test_check_expect_is_raw_text_unless_numeric(tmp_path, raw, got, status):
 def test_measure_names_stay_literal(project_dir):
     path = project_dir / "model.yaml"
     path.write_text(path.read_text().replace("{name: Orders,", "{name: NO,").replace("{name: Revenue,", "{name: 010,"))
-    model, _ = model_spec.load(path)
-    assert list(model.measures()) == ["010", "NO"]
+    model, _ = model_spec.load(path, rules=template_rules())
+    assert [m.name for m in model.table("_Measures").measures if m.zero_for is None] == ["010", "NO"]
 
 
 def test_banner_error_is_located(project_dir, report_dir):
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("banner: Revenue", "banner: Nonexistent"))
     with pytest.raises(SpecError) as e:
-        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml")[0])
+        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
     assert str(e.value).startswith("report.yaml:3:1: unknown measure 'Nonexistent'")
 
 
 def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_its_project(project_dir, report_dir):
     from spotultra.commands import check
 
-    good = model_spec.load(project_dir / "model.yaml")[0]
+    good = model_spec.load(project_dir / "model.yaml", rules=template_rules())[0]
     path = project_dir / "model.yaml"
     path.write_text(path.read_text().replace("Amount: decimal", "Amount: decmal"))
     (project_dir / "checks.yaml").write_text("- {name: a, dax: 'Foo[Bar]', source: structural}\n- {dax: '1'}\n")

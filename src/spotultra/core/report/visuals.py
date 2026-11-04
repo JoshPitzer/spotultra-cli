@@ -32,7 +32,7 @@ class VisualFactory:
 
     def _container(self, kind: str = "container", title: str | None = None) -> dict:
         section = self._style_of(kind)
-        out = pbir.styled(section.get("container") if kind != "container" else section)
+        out = pbir.styled((section.get("container") if kind != "container" else section) or {})
         if title is not None:
             pbir.properties(out, "title").update({"show": pbir.literal(bool(title))} | ({"text": pbir.literal(title)} if title else {}))
         return out
@@ -187,17 +187,21 @@ class VisualFactory:
             "drillFilterOtherVisuals": bool(self.rule("behaviour")["buttons_filter_other_visuals"]),
         }
 
-    def text(self, body: str) -> dict:
+    def text(self, text: str, body: str | None = None) -> dict:
+        title = text if body is not None else None
         return {
             "visualType": "textbox",
-            "objects": {"general": [{"properties": {"paragraphs": pbir.paragraphs(self._style_of("text_runs"), body)}}]},
-            "visualContainerObjects": self._container("text"),
+            "objects": {"general": [{"properties": {"paragraphs": pbir.paragraphs(self._style_of("text_runs"), body if body is not None else text)}}]},
+            "visualContainerObjects": self._container("text", title),
         }
 
     def data_visual(self, spec: dict, filter_prefix: str, hover: list[Ref] = (), tooltip_page: str | None = None) -> tuple[dict, list[dict], bool]:
         kind = self._kind(spec)
         if kind == "text":
-            return self.text(spec["text"]), [], False
+            unknown = specyaml.unknown_keys(spec, {"text", "body", "width"})
+            if unknown:
+                raise SpecError(f"text '{spec['text']}': {unknown[0]}; allowed body, width")
+            return self.text(str(spec["text"]), None if spec.get("body") is None else str(spec["body"])), [], False
         entry = self.registry[kind]
         allowed = {kind, *entry["roles"], *_COMMON_KEYS, *(entry.get("options") or [])}
         unknown = specyaml.unknown_keys(spec, allowed)
@@ -283,7 +287,8 @@ class VisualFactory:
         if entry.get("axis"):
             objects["valueAxis"] = [{"properties": {"show": pbir.literal(not labels)}}]
             chart = self._style_of("chart")
-            if labels and len(refs.get("Y", [])) == 1 and refs["Y"][0].kind == "Measure" and chart.get("low") and chart.get("high"):
+            wanted = self.rule("behaviour")["charts_value_gradient"] and chart.get("low") and chart.get("high")
+            if wanted and labels and len(refs.get("Y", [])) == 1 and refs["Y"][0].kind == "Measure":
                 fill = pbir.gradient(chart["low"], chart["high"], chart["nulls"], refs["Y"][0].field())
                 objects["dataPoint"] = [{"properties": {"fill": fill}, "selector": {"data": [{"dataViewWildcard": {"matchingOption": 0}}]}}]
         return objects

@@ -23,11 +23,13 @@ colors:
   button_active_hover: "#3C7DBD"
 fonts:
   # Full Power BI font stacks: a bare family name falls back to the browser default (serif) where the font is not installed.
+  # A size written as "9pt" is for text runs (page title, subtitle, text-box lines); a bare number is for visual properties.
   family: "'Segoe UI', wf_segoe-ui_normal, helvetica, arial, sans-serif"
   family_semibold: "'Segoe UI Semibold', wf_segoe-ui_semibold, helvetica, arial, sans-serif"
   page_title: 16pt
   subtitle: 9pt
   heading: 12pt
+  headline: 12
   text: 9pt
   visual_title: 11
   data_label: 8

@@ -154,6 +154,6 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 - Unmatched many-side keys add a blank row to the one side, so `VALUES`/`COUNTROWS` count one extra: use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
 - A page filter is fixed; a slicer on the same column can only narrow it. For a default scope readers may widen, filter the scoped pages and add an unscoped page.
 - Codes may share a label in `labels:` (and its sort position): group many codes into one business label.
-- An empty visual the data explains is not a failure; say so, do not ship again. Cards show blank counts as 0.
+- An empty visual the data explains is not a failure; say so, do not ship again. Cards bind to the template's zero-display companion of a count.
 - A grid with no measure and columns from several tables runs for minutes (`check` warns): add a measure.
 - Verify cannot see rendering; give the user the URL.

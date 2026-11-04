@@ -72,6 +72,12 @@ def no_catalog_in_reach(tmp_path_factory, monkeypatch) -> Path:
     return away
 
 
+def template_rules() -> dict:
+    import yaml
+
+    return yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / "rules.yaml").read_text())
+
+
 @pytest.fixture
 def catalog_root(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))

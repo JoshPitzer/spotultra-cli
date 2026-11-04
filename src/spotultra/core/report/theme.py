@@ -5,7 +5,10 @@ from dataclasses import dataclass, field
 from ...errors import SpecError
 
 SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
-RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year", "formats")
+RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year", "formats", "model", "draft", "verify")
+COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+FONT_POINTS = re.compile(r"^\d+(\.\d+)?pt$")
+THEME_KEYS = ("name", "data_colors", "colors", "fonts", "layout")
 STYLE_KINDS = (
     "wording",
     "text_runs",
@@ -104,12 +107,9 @@ def problems(structure: object, values: dict) -> list[str]:
     filled = _fill(structure, values, "", missing)
     if missing:
         return missing
-    found = []
-    if not filled.get("name"):
-        found.append("`name` is missing")
     if not isinstance(filled.get("dataColors"), list) or not filled["dataColors"]:
-        found.append("`dataColors` must be a list of colours")
-    return found
+        return ["`dataColors` must be a list of colours"]
+    return []
 
 
 def style_problems(structure: object, values: dict) -> list[str]:
@@ -196,10 +196,14 @@ RULE_KEYS = {
     "labels": ("default", "time_category", "series", "several_measures"),
     "slicers": ("default", "date", "modes"),
     "limits": ("views", "strip_min", "strip_max", "reference_labels"),
-    "behaviour": ("slicers_sync", "buttons_filter_other_visuals", "charts_show_card_tooltips", "report"),
-    "prior_year": ("name", "description", "change_name", "change_description", "change_format", "points_description", "points_format"),
+    "behaviour": ("slicers_sync", "buttons_filter_other_visuals", "charts_show_card_tooltips", "charts_value_gradient", "report"),
+    "prior_year": ("name", "description", "change_name", "change_description", "change_format", "points_description", "points_format", "points_scale"),
     "formats": ("date",),
+    "model": ("culture", "measures_table", "measures_description", "codes_folder", "key_suffix", "sort_suffix"),
+    "draft": ("year", "quarter", "quarter_separator", "month", "month_format", "month_sort", "month_start", "datetime_suffix", "date_suffix", "freshness"),
+    "verify": ("slow_seconds",),
 }
+FRESHNESS_KEYS = ("name", "format", "folder", "description")
 PRIOR_YEAR_WORDS = ("name", "description", "change_name", "change_description", "points_description")
 REPORT_BEHAVIOURS = ("use_stylable_visual_container_header", "default_drill_filter_other_visuals", "allow_change_filter_types")
 WORDING = {
@@ -220,6 +224,10 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
     theme = template.get("theme")
     if not isinstance(theme, dict):
         return [("theme", "must be a mapping")]
+    if override:
+        found += [("theme", f"the override names no theme value `{key}`; the theme holds {', '.join(THEME_KEYS)}") for key in override if key not in THEME_KEYS]
+        if found:
+            return found
     theme = merged(theme, override)
     found += [("theme", p) for p in _theme_problems(theme)]
     found += [("visuals", p) for p in _visual_problems(template.get("visuals"))]
@@ -233,8 +241,8 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
 
 def _theme_problems(theme: dict) -> list[str]:
     out: list[str] = []
-    if not theme.get("name"):
-        out.append("`name` is missing")
+    if not isinstance(theme.get("name"), str) or not re.match(r"^[A-Za-z0-9 _-]+$", theme["name"]):
+        out.append("`name` must be letters, digits, spaces, _ or - (it names the theme file)")
     if not isinstance(theme.get("data_colors"), list) or not theme["data_colors"]:
         out.append("`data_colors` must be a list of colours")
     for key in ("colors", "fonts", "layout"):
@@ -245,11 +253,20 @@ def _theme_problems(theme: dict) -> list[str]:
     for key in ("family", "family_semibold"):
         if not theme["fonts"].get(key):
             out.append(f"`fonts.{key}` is missing")
-    for key in ("card_label", "card_value"):
+    for key in ("card_label", "card_value", "headline"):
         if not _positive(theme["fonts"].get(key)):
             out.append(f"`fonts.{key}` must be a number above zero")
+    out += [
+        f"`fonts.{key}` must be a number (visual properties) or points such as 9pt (text runs)"
+        for key, value in theme["fonts"].items()
+        if key not in ("family", "family_semibold") and not _positive(value) and not (isinstance(value, str) and FONT_POINTS.match(value))
+    ]
+    out += [f"`colors.{key}` must be a colour such as #1B8CF5" for key, value in theme["colors"].items() if not _colour(value)]
+    if any(not _colour(value) for value in theme["data_colors"]):
+        out.append("`data_colors` must be colours such as #1B8CF5")
     layout = theme["layout"]
     out += [f"`layout.{key}` must be a number" for key in LAYOUT_SIZES + LAYOUT_RATIOS if not _number(layout.get(key))]
+    out += [f"`layout.{key}` must not be below zero" for key in LAYOUT_SIZES if _number(layout.get(key)) and layout[key] < 0]
     out += [f"`layout.{key}` must be above zero" for key in POSITIVE_SIZES if _number(layout.get(key)) and not _positive(layout.get(key))]
     if not (isinstance(layout.get("tooltip_size"), list) and len(layout["tooltip_size"]) == 2 and all(_number(v) for v in layout["tooltip_size"])):
         out.append("`layout.tooltip_size` must be [width, height]")
@@ -268,6 +285,11 @@ def _theme_problems(theme: dict) -> list[str]:
         out.append("`layout.fit.units` must be a mapping")
     else:
         out += [f"`layout.fit.units.{key}` is missing" for key in UNIT_KEYS if not units.get(key)]
+        out += [
+            f'`layout.fit.units.{key}` must be a whole number as text, such as "1000"'
+            for key in ("currency_scale", "other_scale")
+            if units.get(key) and not str(units[key]).isdigit()
+        ]
         out += [f"`layout.fit.units.{key}` must be a number" for key in ("currency_min_digits", "precision") if not _number(units.get(key))]
         out += [f"`layout.fit.units.{key}` must be a list of text" for key in ("never_scale", "currency_signs") if not _texts(units.get(key))]
     return out
@@ -302,11 +324,30 @@ def _rule_key_problems(rules: object) -> list[str]:
     if out:
         return out
     out += [f"`limits.{key}` must be a number above zero" for key in ("views", "strip_min", "strip_max") if not _positive(rules["limits"][key])]
+    if _positive(rules["limits"]["strip_min"]) and _positive(rules["limits"]["strip_max"]) and rules["limits"]["strip_min"] > rules["limits"]["strip_max"]:
+        out.append("`limits.strip_min` must not exceed `limits.strip_max`")
     if not _number(rules["limits"]["reference_labels"]):
         out.append("`limits.reference_labels` must be a number")
     out += [f"`{k}` must be a number" for k in ("grid_cost.min_columns", "grid_cost.min_tables", "recency.gap_days") if not _number(_at(rules, k))]
     if not _texts(rules["card_zero"]["functions"]):
         out.append("`card_zero.functions` must be a list of DAX function names")
+    if not isinstance(rules["card_zero"]["suffix"], str) or not rules["card_zero"]["suffix"].strip():
+        out.append("`card_zero.suffix` must be text")
+    if rules["grid_cost"]["style"] not in VISUAL_STYLES:
+        out.append(f"`grid_cost.style` must be one of {', '.join(VISUAL_STYLES)}")
+    if not _positive(rules["prior_year"]["points_scale"]):
+        out.append("`prior_year.points_scale` must be a number above zero")
+    if not _positive(rules["verify"]["slow_seconds"]):
+        out.append("`verify.slow_seconds` must be a number above zero")
+    out += [f"`model.{key}` must be text" for key in RULE_KEYS["model"] if not isinstance(rules["model"][key], str) or not rules["model"][key]]
+    out += [
+        f"`draft.{key}` must be text"
+        for key in RULE_KEYS["draft"]
+        if key != "freshness" and (not isinstance(rules["draft"][key], str) or not rules["draft"][key])
+    ]
+    fresh = rules["draft"]["freshness"]
+    if not isinstance(fresh, dict) or any(not isinstance(fresh.get(key), str) or not fresh[key] for key in FRESHNESS_KEYS):
+        out.append(f"`draft.freshness` must give text for {', '.join(FRESHNESS_KEYS)}")
     out += [f"`prior_year.{key}`: {p}" for key in PRIOR_YEAR_WORDS for p in _placeholder_problems(rules["prior_year"][key], {"measure"})]
     out += [f"`prior_year.{key}` must be text" for key in ("change_format", "points_format") if not isinstance(rules["prior_year"][key], str)]
     if not isinstance(rules["formats"]["date"], str) or not rules["formats"]["date"]:
@@ -339,6 +380,28 @@ def _style_key_problems(styles: object) -> list[str]:
     if not isinstance(styles, dict) or any(not isinstance(styles.get(k), dict) for k in ("wording", "text_runs", "heatmap", "chart")):
         return []
     out: list[str] = []
+    for kind in STYLE_KINDS:
+        section = styles.get(kind)
+        if kind in ("wording", "text_runs") or not isinstance(section, dict):
+            continue
+        for part in ("objects", "container") if kind != "container" else ("",):
+            objects = section.get(part) if part else section
+            if objects is None:
+                continue
+            if not isinstance(objects, dict):
+                out.append(f"`{kind}{'.' + part if part else ''}` must be a mapping of Power BI object names")
+                continue
+            for name, entries in objects.items():
+                where = f"`{kind}{'.' + part if part else ''}.{name}`"
+                if not isinstance(entries, list) or not entries or any(not isinstance(e, dict) or not isinstance(e.get("properties"), dict) for e in entries):
+                    out.append(f"{where} must be a list of entries, each with `properties`")
+                elif any("selector" in e and not isinstance(e["selector"], dict) for e in entries):
+                    out.append(f"{where}: a `selector` must be a mapping")
+    for section in ("heatmap", "chart"):
+        for key in ("low", "high"):
+            value = styles[section].get(key)
+            if isinstance(value, str) and not SLOT.match(value) and not _colour(value):
+                out.append(f"`{section}.{key}` must be a colour or a slot")
     for key, allowed in WORDING.items():
         out += [f"`wording.{key}`{p}" for p in _placeholder_problems(styles["wording"].get(key), allowed, missing=" is missing")]
     out += [f"`text_runs.{key}` must be a mapping of text style" for key in TEXT_RUNS if not isinstance(styles["text_runs"].get(key), dict)]
@@ -354,14 +417,20 @@ def _placeholder_problems(value: object, allowed: set[str], missing: str = " is 
     if not isinstance(value, str) or not value:
         return [missing]
     try:
-        fields = [f for _, f, _, _ in string.Formatter().parse(value) if f is not None]
+        parsed = [(f, spec, conv) for _, f, spec, conv in string.Formatter().parse(value) if f is not None]
     except ValueError:
         return [": unbalanced braces"]
-    if any(not f for f in fields):
+    if any(not f for f, _, _ in parsed):
         return [": an empty {} placeholder"]
-    if set(fields) - allowed:
+    if any(spec or conv for _, spec, conv in parsed):
+        return [": a placeholder takes no format or conversion"]
+    if {f for f, _, _ in parsed} - allowed:
         return [f" may use only {{{', '.join(sorted(allowed))}}}"]
     return []
+
+
+def _colour(value: object) -> bool:
+    return isinstance(value, str) and bool(COLOUR.match(value))
 
 
 def _positive(value: object) -> bool:

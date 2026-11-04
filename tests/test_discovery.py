@@ -1,4 +1,5 @@
 import pytest
+from conftest import template_rules
 
 from spotultra.core import dax, settings
 from spotultra.core.discovery import joins, profile, render, typehints
@@ -286,7 +287,7 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, projec
         ],
     }
     source = library.sources()["adls-parquet"]
-    text = draft.model_yaml("Shop", profile, source)
+    text = draft.model_yaml("Shop", profile, source, template_rules())
     assert "  Sales Order:\n    source: SalesOrder\n" in text
     assert "Order ID: {from: OrderID, type: int64, hidden: true}" in text
     assert "Customer Key: {from: CustomerKey, type: int64, hidden: true}" in text

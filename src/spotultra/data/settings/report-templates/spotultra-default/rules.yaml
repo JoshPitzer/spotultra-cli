@@ -33,6 +33,7 @@ behaviour:
   slicers_sync: {enabled: true, field_changes: true, filter_changes: true}
   buttons_filter_other_visuals: true
   charts_show_card_tooltips: true
+  charts_value_gradient: true
   report: {use_stylable_visual_container_header: true, default_drill_filter_other_visuals: true, allow_change_filter_types: true}
 # Display formats the model gives a column when model.yaml does not: a date column.
 formats:
@@ -47,3 +48,29 @@ prior_year:
   change_format: "+0.0%;-0.0%;0.0%"
   points_description: "Change in {measure} against the prior year, percentage points."
   points_format: '+0.0 "pts";-0.0 "pts";0.0 "pts"'
+  points_scale: 100
+# The words the model writes that a report can show: the measures table and its description, the folder of code
+# columns, the suffixes of the hidden key and sort columns, and the culture.
+model:
+  culture: en-US
+  measures_table: _Measures
+  measures_description: "Measures."
+  codes_folder: Codes
+  key_suffix: " Key"
+  sort_suffix: " Sort"
+# What `discover` writes into the draft model.yaml: the Date table's column names and formats, the quarter label's
+# separator, the suffixes of a split date-time column, and the freshness measure.
+draft:
+  year: Year
+  quarter: Quarter
+  quarter_separator: " Q"
+  month: Month
+  month_format: "MMM yyyy"
+  month_sort: Month Sort
+  month_start: Month Start
+  datetime_suffix: " DateTime"
+  date_suffix: " Date"
+  freshness: {name: Source Refreshed UTC, format: "yyyy-mm-dd hh:nn", folder: Freshness, description: "Earliest last write across the source tables, UTC."}
+# What `verify` reports: a visual whose query takes at least this many seconds is listed as slow.
+verify:
+  slow_seconds: 10

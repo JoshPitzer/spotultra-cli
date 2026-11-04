@@ -1,6 +1,7 @@
 import json
 
 import yaml
+from conftest import template_rules
 
 from spotultra import config
 from spotultra.core import library, project, settings
@@ -15,7 +16,7 @@ def test_new_visual_type_is_data_only(project_dir, report_dir, tmp_path):
     }
     report = yaml.safe_load((report_dir / "report.yaml").read_text())
     report["pages"][0]["rows"].append({"height": 160, "visuals": [{"ribbon": "Ranked", "category": "Customer[Segment]", "values": "Revenue"}]})
-    model, _ = model_spec.load(project_dir / "model.yaml")
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     result = writer.write(report, model, tmp_path / "out", {**settings.report_template(project_dir), "visuals": visuals}, "powerbi://example/ws")
     types = [json.loads(p.read_text())["visual"]["visualType"] for p in result["folder"].rglob("visual.json")]
     assert "ribbonChart" in types
@@ -78,7 +79,7 @@ def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch)
 
 def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
     rules = {"card_zero": {"suffix": " zero", "functions": ["sum"]}, "grid_cost": {"style": "grid", "min_columns": 2, "min_tables": 1}}
-    model, _ = model_spec.load(project_dir / "model.yaml", rules=rules)
+    model, _ = model_spec.load(project_dir / "model.yaml", rules={**template_rules(), **rules})
     assert [m.name for m in model.table("_Measures").measures] == ["Revenue", "Orders", "Revenue zero"]
     report = yaml.safe_load((report_dir / "report.yaml").read_text())
     report["pages"][0]["rows"].append({"height": 160, "visuals": [{"table": "Two columns", "values": "Order[Id], Order[Amount]"}]})

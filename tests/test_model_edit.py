@@ -2,6 +2,7 @@ import copy
 import json
 
 import pytest
+from conftest import template_rules
 
 from spotultra import cli
 from spotultra.commands import edit as edit_flow
@@ -240,7 +241,7 @@ def test_the_workflow_writes_the_valid_result_in_the_edit_layout(project_dir):
     assert written.startswith(edit_flow.HEADER + "\nname: Shop\n")
     assert "      Customer Segment: {type: string, sort_by: SegmentSort}\n" in written and "- Sales Order[CustomerId] -> Customer[Id]\n" in written
     assert "- {name: Revenue, expr: 'SUM(''Sales Order''[Amount])', format: '\\$#,0', folder: Sales}\n" in written
-    model, warnings = spec.load(project_dir / "model.yaml")
+    model, warnings = spec.load(project_dir / "model.yaml", rules=template_rules())
     assert warnings == [] and [t.name for t in model.tables][:2] == ["Customer", "Sales Order"]
     assert edit_flow.run(found, op="{set: {culture: en-GB}}").endswith("check: ok")
     assert (project_dir / "model.yaml").read_text().startswith(edit_flow.HEADER + "\nname: Shop\nculture: en-GB\n")

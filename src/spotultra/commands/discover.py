@@ -85,7 +85,11 @@ def _write(project: Project, source: dict, work: Path, summary: dict, log: Calla
     project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
     (work / PROFILE_JSON).write_text(render.to_json(summary))
     drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / "model.draft.yaml"
-    drafted.write_text(draft.model_yaml(naming.item("semantic_model", project.dir, project.name, project.requirement), summary, source))
+    drafted.write_text(
+        draft.model_yaml(
+            naming.item("semantic_model", project.dir, project.name, project.requirement), summary, source, settings.rules(project.dir, project.requirement)
+        )
+    )
     log(f"model draft: {drafted} (typed columns, relationships, Date and freshness tables; rename, drop, label, then add measures)")
     log(operate.leaf("model", project))
     return {

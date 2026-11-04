@@ -197,9 +197,7 @@ def zero_display_base(expr: str) -> str | None:
     return match.group(2).replace("]]", "]") if match else None
 
 
-def companions(measures: list[Measure], rules: dict | None) -> list[Measure]:
-    if rules is None:
-        return []
+def companions(measures: list[Measure], rules: dict) -> list[Measure]:
     settings = rules.get("card_zero")
     if not isinstance(settings, dict) or not settings.get("functions") or not settings.get("suffix"):
         raise SpecError("the report template's rules.yaml needs `card_zero` with `suffix` and `functions`")
@@ -212,11 +210,11 @@ def companions(measures: list[Measure], rules: dict | None) -> list[Measure]:
     ]
 
 
-def comparisons(measures: list[Measure], spec: dict | None, rules: dict | None) -> list[Measure]:
+def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list[Measure]:
     names = (spec or {}).get("prior_year") or []
     if not names:
         return []
-    words = (rules or {}).get("prior_year")
+    words = rules.get("prior_year")
     if not isinstance(words, dict):
         raise SpecError("compare: prior_year needs the report template's rules.yaml `prior_year` section")
     by_name = {m.name: m for m in measures}
@@ -238,7 +236,7 @@ def comparisons(measures: list[Measure], spec: dict | None, rules: dict | None) 
         if "%" in (m.format or ""):
             delta = Measure(
                 str(words["change_name"]).format(measure=m.name),
-                f"({base} - {prior_ref}) * 100",
+                f"({base} - {prior_ref}) * {words['points_scale']}",
                 str(words["points_format"]),
                 m.folder,
                 False,

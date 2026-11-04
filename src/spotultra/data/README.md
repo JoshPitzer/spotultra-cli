@@ -33,4 +33,4 @@ Add a connector by adding a file; no code change is needed. Mark it `verified: t
 
 ## Visual registry format
 
-`settings/report-templates/spotultra-default/visuals.yaml` maps each report.yaml visual key to a Power BI visual: `visual` (PBIR visual type), `style` (`chart`, `grid` or `plain` formatting), `roles` (report.yaml key to PBIR query role), optional `options`. Add a visual type by adding an entry.
+`settings/report-templates/spotultra-default/visuals.yaml` maps each report.yaml visual key to a Power BI visual: `visual` (PBIR visual type), `style` (`chart`, `grid` or `plain` formatting), `roles` (report.yaml key to PBIR query role), optional `options`, `labels: false` (no data labels by default) and `axis: true` (data labels replace the value axis). Add a visual type by adding an entry.

@@ -1,8 +1,7 @@
 # The Power BI theme written into every report built from this template, as Power BI reads it (name, dataColors,
 # textClasses, visualStyles). A value written as {{colors.ink}}, {{fonts.grid}}, {{layout.radius}}, {{data_colors}} or
 # {{name}} is a slot filled from theme.yaml at build; everything else is written as it is. `spotultra check` refuses a slot
-# that names no theme value.
-name: '{{name}}'
+# that names no theme value. The theme's `name` is the file name the writer gives it, from theme.yaml's name.
 dataColors: '{{data_colors}}'
 background: '{{colors.panel}}'
 foreground: '{{colors.ink}}'

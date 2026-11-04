@@ -120,6 +120,9 @@ def load(path: Path, source: dict | None = None, text: str | None = None, rules:
 
 
 def parse(path: Path, source: dict | None = None, text: str | None = None, rules: dict | None = None) -> tuple[Model, list[str], list[str], dict]:
+    if not isinstance(rules, dict) or not isinstance(rules.get("model"), dict):
+        raise SpecError("model.yaml needs the report template's rules.yaml with its `model` section (the catalog's _settings/report-templates)")
+    words = rules["model"]
     path = Path(path)
     if text is None and not path.exists():
         raise SpecError(f"{path} not found: write model.yaml (name, tables, measures, relationships; see `spotultra guide`)")
@@ -129,10 +132,10 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
     errors = specyaml.Errors(path)
     for message in specyaml.unknown_keys(spec, MODEL_KEYS):
         errors.add(spec, next(k for k in spec if k not in MODEL_KEYS), f"model: {message}; model keys: {', '.join(sorted(MODEL_KEYS))}")
-    measures_table = spec.get("measures_table", "_Measures")
+    measures_table = spec.get("measures_table", str(words["measures_table"]))
     names = list(spec["tables"]) + ([measures_table] if spec.get("measures") else [])
     warnings: list[str] = []
-    culture = str(specyaml.raw(spec, "culture") or "en-US")
+    culture = str(specyaml.raw(spec, "culture") or words["culture"])
     context = {"names": names, "warnings": warnings, "errors": errors, "culture": culture, "source": source, "row_level": [], "rules": rules}
     tables = [table for n, s in spec["tables"].items() if (table := _table(n, s, context, spec["tables"]))]
     row_level = [where for where in context["row_level"] if not _builds_on_dax_columns(where, tables, names)]
@@ -143,7 +146,7 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
         )
     if spec.get("measures"):
         measures = [m for i, s in enumerate(spec["measures"]) if (m := _measure(s, names, warnings, errors, spec["measures"], i))]
-        tables.append(Table(measures_table, "#table(type table [x = text], {})", [Column("x", hidden=True)], measures, desc="Measures."))
+        tables.append(Table(measures_table, "#table(type table [x = text], {})", [Column("x", hidden=True)], measures, desc=str(words["measures_description"])))
     if spec.get("compare"):
         unknown = specyaml.unknown_keys(spec["compare"], {"prior_year"}) if isinstance(spec["compare"], dict) else ["compare: a mapping with prior_year"]
         for message in unknown:
@@ -270,20 +273,20 @@ def _labels(
         return added
     key = next((p for p in plain if p["from"] == origin), None) if declared else None
     if declared and key is None:
-        key_name = origin if origin not in taken else f"{origin} Key"
+        key_name = origin if origin not in taken else f"{origin}{context['rules']['model']['key_suffix']}"
         if key_name in taken:
             errors.add(parent, column.name, f"{table_name}[{column.name}]: cannot add hidden key column '{key_name}': the name is taken")
             return added
         key = {"name": key_name, "from": origin, "kind": "string", "culture": context["culture"], "format": None, "strict": False}
         plain.append(key)
         taken.add(key_name)
-        added.append(Column(key_name, "string", hidden=True, folder="Codes"))
+        added.append(Column(key_name, "string", hidden=True, folder=str(context["rules"]["model"]["codes_folder"])))
     key_name = key["name"] if key else origin
     key_column = next((c for c in [*columns, *added] if c.name == key_name), None)
     if key_column is None:
         errors.add(parent, column.name, f"{table_name}[{column.name}]: `from: {origin}` is not a column of this table")
         return added
-    sort_name = column.sort_by or f"{column.name} Sort"
+    sort_name = column.sort_by or f"{column.name}{context['rules']['model']['sort_suffix']}"
     if not column.sort_by and sort_name in taken:
         errors.add(parent, column.name, f"{table_name}[{column.name}]: cannot add sort column '{sort_name}': the name is taken; set sort_by")
         return added
@@ -382,9 +385,8 @@ def _column(table_name: str, column_name: str, spec, context: dict, parent, decl
     if declared and "format" in spec and raw_type in ("date", "datetime") and not spec.get("expr"):
         parse_format = specyaml.raw(spec, "format")
         values.pop("format")
-    formats = (context.get("rules") or {}).get("formats")
-    if raw_type == "date" and "format" not in values and isinstance(formats, dict) and formats.get("date"):
-        values["format"] = str(formats["date"])
+    if raw_type == "date" and "format" not in values:
+        values["format"] = str(context["rules"]["formats"]["date"])
     if values.get("expr"):
         try:
             values["expr"] = dax.quote_tables(str(values["expr"]), context["names"])

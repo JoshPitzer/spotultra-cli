@@ -2,6 +2,7 @@ import json
 
 import pytest
 import yaml
+from conftest import template_rules
 
 from spotultra.core import catalog, settings
 from spotultra.core.model import spec as model_spec
@@ -11,7 +12,7 @@ from spotultra.errors import SpecError
 
 
 def _build(project_dir, report_dir, tmp_path):
-    model, _ = model_spec.load(project_dir / "model.yaml")
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = writer.load(report_dir / "report.yaml")
     shipped = settings.report_template(project_dir)
     return writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
@@ -83,7 +84,7 @@ def test_cards_bind_the_zero_companion_and_keep_the_measure_name(project_dir, re
     ]
 
 
-def test_cards_without_rules_bind_the_measure_itself(project_dir, report_dir, tmp_path):
+def test_cards_bind_the_template_companion_of_a_count(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
     bound = {
@@ -91,7 +92,7 @@ def test_cards_without_rules_bind_the_measure_itself(project_dir, report_dir, tm
         for v in visuals
         if v["visual"]["visualType"] == "cardVisual"
     }
-    assert bound == {"Revenue", "Orders"} and result["warnings"] == []
+    assert bound == {"Revenue", "Orders (card)"} and result["warnings"] == []
 
 
 def test_check_warns_on_a_wide_measureless_grid(project_dir, report_dir, tmp_path):
@@ -131,7 +132,7 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
     assert theme_mod.problems(structure, values) == ["styles[0].color: slot {{colors.nope}} names no theme value"]
     with pytest.raises(SpecError, match=r"styles\[0\]\.color: slot \{\{colors\.nope\}\} names no theme value"):
         theme_mod.fill(structure, values)
-    assert theme_mod.problems({"dataColors": []}, values) == ["`name` is missing", "`dataColors` must be a list of colours"]
+    assert theme_mod.problems({"dataColors": []}, values) == ["`dataColors` must be a list of colours"]
     assert theme_mod.problems(["not", "a", "mapping"], values) == ["the Power BI theme must be a mapping"]
     assert theme_mod.fill({"accent": "{{data_colors.1}}", "plain": "{{not a slot"}, values) == {"accent": values["data_colors"][1], "plain": "{{not a slot"}
     styles = template["styles"]
@@ -372,7 +373,7 @@ def test_project_theme_overrides_the_library_theme(project_dir, report_dir, tmp_
     data = theme_mod.merged(settings.report_template(project_dir)["theme"], project.theme)
     assert data["colors"]["ink"] == "#101010" and data["colors"]["muted"] == settings.report_template(project_dir)["theme"]["colors"]["muted"]
     assert data["data_colors"] == ["#FF6600", "#0066FF"] and data["fonts"] == settings.report_template(project_dir)["theme"]["fonts"]
-    model, _ = model_spec.load(project_dir / "model.yaml")
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = writer.load(report_dir / "report.yaml")
     result = writer.write(
         spec,
@@ -629,7 +630,7 @@ def test_strip_row_is_one_multi_value_card(project_dir, report_dir, tmp_path):
     strips = [v for v in _visuals(result, "p01_overview") if v["visual"]["visualType"] == "cardVisual" and v["position"]["height"] == 88]
     assert len(strips) == 1 and strips[0]["position"]["width"] == 1232
     projections = strips[0]["visual"]["query"]["queryState"]["Data"]["projections"]
-    assert [p["queryRef"] for p in projections] == ["_Measures.Revenue", "_Measures.Orders", "_Measures.Revenue"]
+    assert [p["queryRef"] for p in projections] == ["_Measures.Revenue", "_Measures.Orders (card)", "_Measures.Revenue"]
     assert strips[0]["visual"]["objects"]["layout"][0]["properties"]["style"]["expr"]["Literal"]["Value"] == "'Table'"
     path.write_text(path.read_text().replace("strip: [Revenue, {Orders: Order count}, {Revenue: Net}]", "strip: [Revenue]"))
     with pytest.raises(SpecError, match="a strip holds 2 to 6"):

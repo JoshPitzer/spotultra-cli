@@ -330,8 +330,11 @@ class PageWriter:
 
 def override(spec: dict, project_theme: dict | None = None) -> dict:
     out = theme_mod.merged(dict(project_theme or {}), spec.get("theme") if isinstance(spec.get("theme"), dict) else None)
-    if isinstance(spec.get("size"), list) and len(spec["size"]) == 2:
-        out["layout"] = {**out.get("layout", {}), "width": int(spec["size"][0]), "height": int(spec["size"][1])}
+    if "size" in spec:
+        size = spec["size"]
+        if not (isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in size)):
+            raise SpecError("size: two whole numbers, width and height in pixels, e.g. [1280, 720]")
+        out["layout"] = {**out.get("layout", {}), "width": size[0], "height": size[1]}
     return out
 
 

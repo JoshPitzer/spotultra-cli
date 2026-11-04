@@ -66,7 +66,7 @@ def test_measure_only_visuals_merge_by_filter_set(built_report):
 def test_grouped_results_match_one_query_per_visual(built_report, monkeypatch):
     folder = next(built_report.path("build").glob("*.Report"))
     _stub(monkeypatch)
-    grouped = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder)
+    grouped = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder, 10)
     single = {"ok": 0, "empty": [], "errors": [], "slow": []}
     for visual, q in report_query.visual_queries(folder):
         verify._tally(single, visual, _rows(q))
@@ -76,7 +76,7 @@ def test_grouped_results_match_one_query_per_visual(built_report, monkeypatch):
 def test_failing_group_falls_back_per_visual(built_report, monkeypatch):
     folder = next(built_report.path("build").glob("*.Report"))
     sent = _stub(monkeypatch, fail=lambda q: "[Orders (card)]" in q and "SUMMARIZECOLUMNS" not in q)
-    result = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder)
+    result = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder, 10)
     assert len(result["errors"]) == 1 and result["errors"][0]["type"] == "cardVisual"
     assert result["ok"] == len(list(report_query.visual_queries(folder))) - 1
     assert len(sent) == len(report_query.grouped_queries(folder)) + 3
@@ -272,8 +272,7 @@ def test_summary_counts_queried_visuals():
 def test_slow_visual_is_reported_with_its_seconds(built_report, monkeypatch):
     folder = next(built_report.path("build").glob("*.Report"))
     _stub(monkeypatch)
-    monkeypatch.setattr(verify, "_SLOW", 0)
-    result = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder)
+    result = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder, 0)
     assert len(result["slow"]) == len(list(report_query.visual_queries(folder)))
     out = verify.summary({"model": "M", "measures": 1, "queries": 1, "visuals": result}, "d")["visuals"]
     assert out["slow"][0].endswith(" s") and "readers wait" in out["slow_means"]

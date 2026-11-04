@@ -14,7 +14,8 @@ report-templates/         how interactive reports look and what they may contain
     rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap,
                           when charts show data labels by default, the slicer words and their default modes, the limits
                           on views per page, figures per strip and reference labels per card, the report behaviours,
-                          the words and formats of prior-year measures
+                          the words and formats of prior-year measures, the default formats, the model's and the draft's words,
+                          the slow-visual threshold
     power-bi-theme.yaml   the Power BI theme written into every report, as Power BI reads it; values written as {{colors.ink}},
                           {{fonts.grid}}, {{layout.radius}}, {{data_colors}} or {{name}} are slots filled from theme.yaml at build
     styles.yaml           how each visual the report writer makes is formatted (cards, strips, text, banners, slicers, buttons,

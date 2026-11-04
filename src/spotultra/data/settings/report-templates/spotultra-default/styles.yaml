@@ -62,7 +62,7 @@ slicer:
 
 headline:
   objects:
-    value: [{properties: {fontSize: "{{fonts.heading}}", bold: false, horizontalAlignment: left, textWrap: true, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: default}}]
+    value: [{properties: {fontSize: "{{fonts.headline}}", bold: false, horizontalAlignment: left, textWrap: true, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: default}}]
     label: [{properties: {show: false}, selector: {id: default}}]
     outline: [{properties: {show: false}, selector: {id: default}}]
     padding: [{properties: {paddingUniform: 4}, selector: {id: default}}]
