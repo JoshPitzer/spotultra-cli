@@ -76,5 +76,12 @@ layout:
   tooltip_top: 8
   # The fit estimates behind card labels and display units: `inner` pixels of a card go to padding; a point is `pt_px`
   # pixels; a label or value character is that fraction of its font's pixel size wide; a currency sample with
-  # `million_digits` whole digits is shown in millions.
-  fit: {inner: 32, pt_px: 1.333, label_char: 0.5, value_char: 0.58, million_digits: 7}
+  # `million_digits` whole digits is shown in millions; `samples` are the values assumed when sizing a card: a percent
+  # measure, a currency measure, any other measure, a column.
+  fit:
+    inner: 32
+    pt_px: 1.333
+    label_char: 0.5
+    value_char: 0.58
+    million_digits: 7
+    samples: {percent: "99.9%", currency: "$99,999,999", measure: "9,999", column: "Xxxxxxxxxxxx"}

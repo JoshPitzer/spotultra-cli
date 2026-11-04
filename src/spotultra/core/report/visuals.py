@@ -18,7 +18,7 @@ class VisualFactory:
     def kinds(self) -> set[str]:
         return set(self.registry) | {"text"}
 
-    def _rule(self, section: str) -> dict:
+    def rule(self, section: str) -> dict:
         value = self.rules.get(section)
         if not isinstance(value, dict):
             raise SpecError(f"rules.yaml has no `{section}` section")
@@ -60,7 +60,7 @@ class VisualFactory:
         }
 
     def slicer(self, text: str, filter_name: str = "") -> tuple[dict, list[dict]]:
-        rule = self._rule("slicers")
+        rule = self.rule("slicers")
         words = "|".join(re.escape(w) for w in rule["modes"])
         match = re.match(r"^(.*?\])\s*(" + words + r")?\s*(?:\"(.*?)\")?\s*(?:=\s*(.+?))?\s*$", str(text).strip(), re.I)
         if not match:
@@ -101,7 +101,7 @@ class VisualFactory:
                 f"card '{caption}': the label is {len(caption)} characters and the card fits about {fits} on one line; "
                 "shorten it, the date basis belongs in the visual titles"
             )
-        units, precision = pbir.display_units(self.fields.sample(ref), width, float(t.font("card_value")), t.fit)
+        units, precision = pbir.display_units(self.fields.sample(ref, t.fit["samples"]), width, float(t.font("card_value")), t.fit)
         objects = self._objects("card")
         value = pbir.properties(objects, "value")
         value["labelDisplayUnits"] = pbir.literal(units)
@@ -125,8 +125,9 @@ class VisualFactory:
 
     def strip(self, items: list, width: int) -> dict:
         t = self.theme
-        if not 2 <= len(items) <= 6:
-            raise SpecError(f"strip: {len(items)} values; a strip holds two to six related figures")
+        low, high = int(self.rule("limits")["strip_min"]), int(self.rule("limits")["strip_max"])
+        if not low <= len(items) <= high:
+            raise SpecError(f"strip: {len(items)} values; a strip holds {low} to {high} related figures")
         projections, each = [], width // len(items)
         for item in items:
             text, label = next(iter(item.items())) if isinstance(item, dict) else (item, None)
@@ -143,8 +144,9 @@ class VisualFactory:
         }
 
     def _reference_labels(self, caption: str, query_ref: str, extras: list) -> dict:
-        if len(extras) > 3:
-            raise SpecError(f"card '{caption}': {len(extras)} reference labels; a card fits three")
+        most = int(self.rule("limits")["reference_labels"])
+        if len(extras) > most:
+            raise SpecError(f"card '{caption}': {len(extras)} reference labels; a card fits {most}")
         labels, titles, details = [], [], []
         for i, entry in enumerate(extras):
             spec = dict(entry) if isinstance(entry, dict) else {entry: None}
@@ -281,7 +283,7 @@ class VisualFactory:
         return objects
 
     def _labels_by_default(self, entry: dict, refs: dict[str, list[Ref]]) -> bool:
-        rule = self._rule("labels")
+        rule = self.rule("labels")
         if entry.get("labels") is False:
             return False
         if "Series" in refs:

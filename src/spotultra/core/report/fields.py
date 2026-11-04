@@ -64,13 +64,13 @@ class Fields:
             return self.ref(text), str(label)
         return self.ref(item), None
 
-    def sample(self, ref: Ref) -> str:
+    def sample(self, ref: Ref, samples: dict) -> str:
         fmt = self.formats.get(ref.prop, "") if ref.kind == "Measure" else ""
         if "%" in fmt:
-            return "99.9%"
+            return str(samples["percent"])
         if any(sign in fmt for sign in "$€£¥") or "currency" in fmt.lower():
-            return "$99,999,999"
-        return "9,999" if ref.kind == "Measure" else "Xxxxxxxxxxxx"
+            return str(samples["currency"])
+        return str(samples["measure"] if ref.kind == "Measure" else samples["column"])
 
     def card(self, text: str) -> tuple[Ref, str | None]:
         ref = self.ref(text)

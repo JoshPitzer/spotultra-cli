@@ -181,14 +181,16 @@ class PageWriter:
                 self.errors.add(views, i, f"page '{self.spec['name']}': each view needs `name` and `rows`")
                 return y
             labels.append(str(view["name"]))
-        if len(views) > 8:
-            self.errors.add(self.spec, "views", f"page '{self.spec['name']}': {len(views)} views; keep to 8 or split the page")
+        most = int(self.factory.rule("limits")["views"])
+        if len(views) > most:
+            self.errors.add(self.spec, "views", f"page '{self.spec['name']}': {len(views)} views; keep to {most} or split the page")
         height = self.theme.size("footer_height")
+        wording = self.theme.style("wording")
         buttons: list[tuple[str, str]] = []
         for i, (label, box) in enumerate(zip(labels, layout.split_row(self.frame, y, height, [1.0] * len(labels)), strict=True)):
             link = {"type": pbir.literal("Bookmark"), "bookmark": pbir.literal(f"{self.id}_view{i + 1}")}
-            off = self._place(box, self.factory.button(label, link, f"Show the {label} view"), hidden=i == 0)
-            on = self._place(box, self.factory.button(label, link, f"{label} view, shown now", active=True), hidden=i != 0)
+            off = self._place(box, self.factory.button(label, link, str(wording["view_button"]).format(label=label)), hidden=i == 0)
+            on = self._place(box, self.factory.button(label, link, str(wording["view_button_active"]).format(label=label), active=True), hidden=i != 0)
             buttons.append((off, on))
         top = y + height + self.frame.gap
         members: list[list[str]] = []
@@ -210,21 +212,22 @@ class PageWriter:
     def _footer(self) -> None:
         y, height, width = layout.footer_y(self.theme, self.frame), self.theme.size("footer_height"), self.theme.size("button_width")
         buttons = []
+        wording = self.theme.style("wording")
         for name in field_list(self.spec.get("open") or []):
             target = self.context.ids.get(str(name))
             if not target:
                 self.errors.add(self.spec, "open", f"page '{self.spec['name']}': open names page '{name}', which is not in this report")
                 continue
             buttons.append(
-                (str(name), {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(target)}, f"Open {name} with the current filters")
+                (str(name), {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(target)}, str(wording["open_button"]).format(name=name))
             )
         opener = self.context.openers.get(self.spec["name"])
         if opener:
             buttons.append(
                 (
-                    f"Back to {opener}",
+                    str(wording["back_button"]).format(name=opener),
                     {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[opener])},
-                    f"Return to {opener}",
+                    str(wording["back_button_tooltip"]).format(name=opener),
                 )
             )
         boxes = layout.right_aligned(self.frame, y, height, [width] * len(buttons))

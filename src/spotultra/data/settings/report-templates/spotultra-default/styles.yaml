@@ -7,6 +7,14 @@
 # only what it computes: titles, display units, the field a gradient or reference line is bound to, link targets.
 # Code places and binds; this file styles. `spotultra check` refuses a slot that names no theme value or a missing section.
 
+# The words the writer puts on buttons and their tooltips; {label} is the view's name, {name} the page's.
+wording:
+  view_button: "Show the {label} view"
+  view_button_active: "{label} view, shown now"
+  open_button: "Open {name} with the current filters"
+  back_button: "Back to {name}"
+  back_button_tooltip: "Return to {name}"
+
 text_runs:
   page_title: {fontSize: "{{fonts.page_title}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
   page_subtitle: {fontSize: "{{fonts.subtitle}}", color: "{{colors.muted}}", fontFamily: "{{fonts.family}}"}

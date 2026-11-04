@@ -186,6 +186,36 @@ def test_label_and_slicer_defaults_come_from_the_template_rules(project_dir, rep
         _build(project_dir, report_dir, tmp_path / "missing")
 
 
+def test_limits_wording_and_fit_samples_come_from_the_template(project_dir, report_dir, tmp_path):
+    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    rules = yaml.safe_load((template / "rules.yaml").read_text())
+    rules["limits"]["strip_max"] = 2
+    (template / "rules.yaml").write_text(yaml.safe_dump(rules))
+    path = report_dir / "report.yaml"
+    path.write_text(path.read_text().replace("cards: [Revenue, {Orders: Order count}]", "strip: [Revenue, Orders, Orders]"))
+    with pytest.raises(SpecError, match="3 values; a strip holds 2 to 2"):
+        _build(project_dir, report_dir, tmp_path)
+    styles = yaml.safe_load((template / "styles.yaml").read_text())
+    styles["wording"]["view_button"] = "Zeige {label}"
+    (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
+    path.write_text(
+        path.read_text().replace("strip: [Revenue, Orders, Orders]", "cards: [Revenue]") + "    views:\n      - name: Mix\n        rows: [{cards: [Orders]}]\n"
+    )
+    built = _build(project_dir, report_dir, tmp_path / "wording")
+    text = json.dumps([json.loads(p.read_text()) for p in built["folder"].rglob("visual.json")])
+    assert "'Zeige Mix'" in text and "Show the" not in text
+    theme = yaml.safe_load((template / "theme.yaml").read_text())
+    theme["layout"]["fit"]["samples"]["measure"], theme["layout"]["fit"]["samples"]["currency"] = "9", "$9"
+    (template / "theme.yaml").write_text(yaml.safe_dump(theme))
+    cards = [v for v in _visuals(_build(project_dir, report_dir, tmp_path / "samples")) if v["visual"]["visualType"] == "cardVisual"]
+    units = [
+        c["visual"]["objects"]["value"][0]["properties"]["labelDisplayUnits"]["expr"]["Literal"]["Value"]
+        for c in cards
+        if "labelDisplayUnits" in c["visual"]["objects"]["value"][0]["properties"]
+    ]
+    assert units and set(units) == {"'0'"}
+
+
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
@@ -523,7 +553,7 @@ def test_cards_take_reference_labels(project_dir, report_dir, tmp_path):
     assert details[0]["properties"]["detailValue"]["expr"]["Measure"]["Property"] == "Orders" and details[0]["selector"]["id"] == labels[1]["selector"]["id"]
     assert labels[0]["selector"]["id"] != labels[1]["selector"]["id"] and labels[0]["selector"]["id"].startswith("field-")
     path.write_text(path.read_text().replace("with: [Orders, {Revenue: Net, detail: Orders}]", "with: [Orders, Orders, Orders, Orders]"))
-    with pytest.raises(SpecError, match="4 reference labels; a card fits three"):
+    with pytest.raises(SpecError, match="4 reference labels; a card fits 3"):
         _build(project_dir, report_dir, tmp_path)
 
 
@@ -556,7 +586,7 @@ def test_strip_row_is_one_multi_value_card(project_dir, report_dir, tmp_path):
     assert [p["queryRef"] for p in projections] == ["_Measures.Revenue", "_Measures.Orders", "_Measures.Revenue"]
     assert strips[0]["visual"]["objects"]["layout"][0]["properties"]["style"]["expr"]["Literal"]["Value"] == "'Table'"
     path.write_text(path.read_text().replace("strip: [Revenue, {Orders: Order count}, {Revenue: Net}]", "strip: [Revenue]"))
-    with pytest.raises(SpecError, match="a strip holds two to six"):
+    with pytest.raises(SpecError, match="a strip holds 2 to 6"):
         _build(project_dir, report_dir, tmp_path)
 
 

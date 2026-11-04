@@ -20,3 +20,9 @@ slicers:
   default: dropdown
   date: between
   modes: {between: Between, dropdown: Dropdown, list: Basic}
+# Authoring limits `check` enforces: views on one page, figures in a strip, reference labels on a card.
+limits:
+  views: 8
+  strip_min: 2
+  strip_max: 6
+  reference_labels: 3
