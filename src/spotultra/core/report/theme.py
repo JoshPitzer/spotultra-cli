@@ -56,6 +56,13 @@ class Theme:
     def size(self, key: str) -> int:
         return int(self.layout[key])
 
+    def ratio(self, key: str) -> float:
+        return float(self.layout[key])
+
+    @property
+    def fit(self) -> dict:
+        return self.layout["fit"]
+
     def row_height(self, kind: str) -> int:
         return int(self.layout["row_heights"][kind])
 

@@ -118,16 +118,16 @@ def stable_id(prefix: str, *parts: str) -> str:
     return f"{prefix}-{uuid.uuid5(uuid.NAMESPACE_URL, '|'.join(parts))}"
 
 
-def label_chars(width: int, label_pt: float, inner: int = 32) -> int:
-    return int((width - inner) / (label_pt * 1.333 * 0.5))
+def label_chars(width: int, label_pt: float, fit: dict) -> int:
+    return int((width - fit["inner"]) / (label_pt * fit["pt_px"] * fit["label_char"]))
 
 
-def display_units(sample: str, width: int, value_pt: float, inner: int = 32) -> tuple[str, int | None]:
-    char_px = value_pt * 1.333 * 0.58
+def display_units(sample: str, width: int, value_pt: float, fit: dict) -> tuple[str, int | None]:
+    char_px = value_pt * fit["pt_px"] * fit["value_char"]
     digits = sum(ch.isdigit() for ch in sample.split(".")[0])
-    if sample.startswith("$") and digits >= 7:
+    if sample.startswith("$") and digits >= int(fit["million_digits"]):
         return "1000000", 1
-    if len(sample) * char_px <= width - inner or "%" in sample:
+    if len(sample) * char_px <= width - fit["inner"] or "%" in sample:
         return "0", None
     return ("1000000", 1) if sample.startswith("$") else ("1000", 1)
 

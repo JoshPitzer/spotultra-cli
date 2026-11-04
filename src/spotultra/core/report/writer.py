@@ -133,7 +133,7 @@ class PageWriter:
             if self.frame.chrome
             else self.theme.tooltip_row_height("cards" if kind == "strip" else kind)
         )
-        if fill and kind == "visuals" and "height" not in row and self.limit - y >= default // 2:
+        if fill and kind == "visuals" and "height" not in row and self.limit - y >= int(default * self.theme.ratio("row_fill_min")):
             default = self.limit - y
         if kind == "cards" and any(isinstance(v, dict) and (v.get("with") or v.get("trend")) for v in items):
             default += self.theme.size("card_context_height")

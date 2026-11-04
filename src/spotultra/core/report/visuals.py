@@ -89,13 +89,13 @@ class VisualFactory:
         extras, trend = spec.pop("with", None), spec.pop("trend", None)
         text, label = next(iter(spec.items()))
         ref, shown = self.fields.card(text)
-        caption, fits = label or shown or ref.prop, pbir.label_chars(width, float(t.font("card_label")))
+        caption, fits = label or shown or ref.prop, pbir.label_chars(width, float(t.font("card_label")), t.fit)
         if len(caption) > fits:
             raise SpecError(
                 f"card '{caption}': the label is {len(caption)} characters and the card fits about {fits} on one line; "
                 "shorten it, the date basis belongs in the visual titles"
             )
-        units, precision = pbir.display_units(self.fields.sample(ref), width, float(t.font("card_value")))
+        units, precision = pbir.display_units(self.fields.sample(ref), width, float(t.font("card_value")), t.fit)
         objects = self._objects("card")
         value = pbir.properties(objects, "value")
         value["labelDisplayUnits"] = pbir.literal(units)
@@ -125,7 +125,7 @@ class VisualFactory:
         for item in items:
             text, label = next(iter(item.items())) if isinstance(item, dict) else (item, None)
             ref, shown = self.fields.card(text)
-            caption, fits = label or shown or ref.prop, pbir.label_chars(each, float(t.font("card_label")))
+            caption, fits = label or shown or ref.prop, pbir.label_chars(each, float(t.font("card_label")), t.fit)
             if len(caption) > fits:
                 raise SpecError(f"strip '{caption}': the label is {len(caption)} characters and its callout fits about {fits}; shorten it")
             projections.append(ref.projection(label or shown))

@@ -62,3 +62,19 @@ layout:
   tooltip_size: [400, 264]
   row_heights: {slicers: 64, cards: 88, visuals: 240}
   tooltip_row_heights: {slicers: 64, cards: 64, visuals: 160}
+  # The grid the writer places on: positions and widths snap to `grid` pixels; the page frame starts `top` pixels down; the
+  # page title sits `title_inset` pixels inside the header band; header slicers shrink to `slicer_crowded_scale` of
+  # slicer_width when more than inline_slicers; the last row of visuals grows to the canvas bottom when at least
+  # `row_fill_min` of its height is left; tooltip pages use their own margin, gap and top.
+  grid: 8
+  top: 8
+  title_inset: 4
+  slicer_crowded_scale: 0.875
+  row_fill_min: 0.5
+  tooltip_margin: 8
+  tooltip_gap: 8
+  tooltip_top: 8
+  # The fit estimates behind card labels and display units: `inner` pixels of a card go to padding; a point is `pt_px`
+  # pixels; a label or value character is that fraction of its font's pixel size wide; a currency sample with
+  # `million_digits` whole digits is shown in millions.
+  fit: {inner: 32, pt_px: 1.333, label_char: 0.5, value_char: 0.58, million_digits: 7}

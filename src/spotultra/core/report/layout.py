@@ -26,6 +26,7 @@ class Frame:
     margin: int
     gap: int
     top: int
+    grid: int
     chrome: bool = True
 
     @property
@@ -38,16 +39,16 @@ class Frame:
 
 
 def page_frame(theme: Theme) -> Frame:
-    return Frame(theme.size("width"), theme.size("height"), theme.size("margin"), theme.size("gap"), 8)
+    return Frame(theme.size("width"), theme.size("height"), theme.size("margin"), theme.size("gap"), theme.size("top"), theme.size("grid"))
 
 
 def tooltip_frame(theme: Theme) -> Frame:
     width, height = (int(v) for v in theme.layout["tooltip_size"])
-    return Frame(width, height, 8, 8, 8, chrome=False)
+    return Frame(width, height, theme.size("tooltip_margin"), theme.size("tooltip_gap"), theme.size("tooltip_top"), theme.size("grid"), chrome=False)
 
 
-def snap(value: int) -> int:
-    return value // 8 * 8
+def snap(frame: Frame, value: int) -> int:
+    return value // frame.grid * frame.grid
 
 
 def split_row(frame: Frame, y: int, height: int, weights: list[float], x0: int | None = None, width: int | None = None) -> list[Box]:
@@ -57,7 +58,7 @@ def split_row(frame: Frame, y: int, height: int, weights: list[float], x0: int |
     available = span - frame.gap * (len(weights) - 1)
     boxes = []
     for i, weight in enumerate(weights):
-        w = snap(round(available * weight / sum(weights))) if i < len(weights) - 1 else right - x
+        w = snap(frame, round(available * weight / sum(weights))) if i < len(weights) - 1 else right - x
         boxes.append(Box(x, y, w, height))
         x += w + frame.gap
     return boxes
@@ -66,10 +67,11 @@ def split_row(frame: Frame, y: int, height: int, weights: list[float], x0: int |
 def header(theme: Theme, frame: Frame, slicers: int) -> tuple[Box, list[Box]]:
     band, slicer_h, slicer_w = theme.size("header_height"), theme.size("slicer_height"), theme.size("slicer_width")
     if slicers > theme.size("inline_slicers"):
-        slicer_w = snap(slicer_w * 7 // 8)
+        slicer_w = snap(frame, int(slicer_w * theme.ratio("slicer_crowded_scale")))
     first_x = frame.right - slicers * slicer_w - max(slicers - 1, 0) * frame.gap
     title_right = first_x - frame.gap if slicers else frame.right
-    title = Box(frame.margin, frame.top + 4, title_right - frame.margin, band - 8)
+    inset = theme.size("title_inset")
+    title = Box(frame.margin, frame.top + inset, title_right - frame.margin, band - 2 * inset)
     y = frame.top + (band - slicer_h) // 2
     return title, [Box(first_x + i * (slicer_w + frame.gap), y, slicer_w, slicer_h) for i in range(slicers)]
 

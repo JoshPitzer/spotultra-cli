@@ -1,8 +1,9 @@
 import json
 
 import pytest
+import yaml
 
-from spotultra.core import settings
+from spotultra.core import catalog, settings
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import query as report_query
 from spotultra.core.report import writer
@@ -145,6 +146,19 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
     assert "{{" not in json.dumps([json.loads(p.read_text()) for p in result["folder"].rglob("*.json")])
     with pytest.raises(SpecError, match=r"styles\.yaml has no `button` section"):
         theme_mod.Theme.from_data(values, None, template["power-bi-theme"], broken).style("button")
+
+
+def test_grid_numbers_come_from_the_template(project_dir, report_dir, tmp_path):
+    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    theme = yaml.safe_load((template / "theme.yaml").read_text())
+    theme["layout"]["top"], theme["layout"]["title_inset"], theme["layout"]["grid"] = 16, 2, 7
+    (template / "theme.yaml").write_text(yaml.safe_dump(theme))
+    result = _build(project_dir, report_dir, tmp_path)
+    visuals = _visuals(result)
+    title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
+    assert title["position"]["y"] == 18 and title["position"]["height"] == 76
+    bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
+    assert bar["position"]["width"] == 399
 
 
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
@@ -521,12 +535,15 @@ def test_strip_row_is_one_multi_value_card(project_dir, report_dir, tmp_path):
         _build(project_dir, report_dir, tmp_path)
 
 
-def test_card_values_in_millions_always_abbreviate():
+def test_card_values_in_millions_always_abbreviate(project_dir):
     from spotultra.core.report import pbir
 
-    assert pbir.display_units("$16,235,881", 600, 20.0) == ("1000000", 1)
-    assert pbir.display_units("$36,241", 296, 20.0) == ("0", None)
-    assert pbir.display_units("32.0%", 100, 20.0) == ("0", None)
+    fit = settings.report_template(project_dir)["theme"]["layout"]["fit"]
+    assert pbir.display_units("$16,235,881", 600, 20.0, fit) == ("1000000", 1)
+    assert pbir.display_units("$36,241", 296, 20.0, fit) == ("0", None)
+    assert pbir.display_units("32.0%", 100, 20.0, fit) == ("0", None)
+    assert pbir.display_units("$16,235,881", 600, 20.0, {**fit, "million_digits": 9}) == ("0", None)
+    assert pbir.label_chars(176, 11.0, fit) == 19 and pbir.label_chars(176, 11.0, {**fit, "inner": 0}) == 24
 
 
 def test_headline_slicer_default_and_reference_line(project_dir, report_dir, tmp_path):
