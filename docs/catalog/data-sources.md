@@ -1,0 +1,46 @@
+# Data sources and connections
+
+A data source is the thing a requirement needs data from: a relational database, files, an api, static or streaming data. It is one system however many connections reach it, so what is known about it is kept once.
+
+## Layout
+
+```
+data-sources/
+  mapping.json                 data-source id -> the connection ids that reach it
+  <data-source-id>/
+    data-source.json           name, aliases, kind, what it is the system of record for
+    raw/                       what was received about it, never modified; manifest.json as for a requirement
+    extracted/
+      entities/                what one record is: grain, how it is identified
+      attributes/              what each field means: type, units, nullability, examples
+      relationships/           how entities relate: keys, cardinality, optionality
+      codes/                   code sets and their labels
+      temporal/                date and time semantics: timezone, calendar, effective dating, as-of
+      metrics/                 metric and KPI definitions the source itself documents
+      controls/                control totals, reconciliation figures, quality rules
+      operations/              refresh cadence, retention, access, lineage, known issues
+  connections/
+    <connection-id>/
+      connection.json          the connection as the service reports it, the data source it reaches, tenant, observation time, probe and profile records
+      profile.md               the data as it actually is through this connection
+      .spotultra/              the probe's contents, the Discovery model's definition, profile.json, the model draft
+```
+
+## Data sources
+
+- `data-source new --name <n> --kind relational|files|api|static|streaming [--alias <a>] [--about <line>]` registers a source the user named. A name or alias already registered is refused; a source is registered once, with aliases added to it.
+- `data-source add <id|name|alias> --file <path>` or `--text "<words>"` stores what the user handed over about it, same record as a requirement's raw. An unknown name is refused and lists the known sources, because a new source is a deliberate `new`, never a side effect of a typo.
+- `data-source check <id|name|alias>` validates the eight kinds. Items follow the requirement item shape plus an optional `object`, the table or column as the source names it; `codes` items add `labels`.
+
+The schema of a source comes from the connection's profile, not from documents. What the documentation adds is meaning: what codes stand for, how a metric is defined, what totals the result must reconcile to. `spotultra catalog` says so when it asks the user for documentation.
+
+## Connections
+
+A connection is a Power BI shared connection in the user's tenant. SpotUltra never creates one and never enters credentials.
+
+- `connections [--name <text>] [--type <type>] [--details <text>]` searches the tenant's shared connections.
+- `connection add <connection-id> --data-source <ref>` stores the connection verbatim under `connections/<id>/` and adds its id to the data source's list in `mapping.json`. A connection reaches one data source.
+- `connection probe <id>` deploys a one-table model that walks what the connection can see, infers each dataset's format, picks the source template whose format matches, deletes the model and records the result in `connection.json`. One generic Power Query walker serves every connector.
+- `connection discover <id>` profiles what the connection can access: the probe's template (or `--template`), parameters filled from the connection's path, a Discovery model deployed and refreshed once, every table and column profiled, then the model deleted and `profile.md` left under the connection. Running it again refreshes the profile.
+
+A project's `discover` reuses the connection's profile when the project's template and parameters match, so no second Discovery model is deployed for a project. [Discovery](../internals/discovery.md) describes the profile.

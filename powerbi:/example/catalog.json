@@ -1,6 +1,10 @@
 {
- "catalog": "/private/var/folders/g6/_wblxjln4jdcq4n74qpk9w2w0000gn/T/pytest-of-kjk/pytest-629/test_catalog_model_project_shi0/spotultra-catalog",
+ "catalog": "/private/var/folders/g6/_wblxjln4jdcq4n74qpk9w2w0000gn/T/pytest-of-kjk/pytest-630/test_catalog_model_project_shi0/spotultra-catalog",
  "known": [
+  {
+   "catalog": "/private/var/folders/g6/_wblxjln4jdcq4n74qpk9w2w0000gn/T/pytest-of-kjk/pytest-630/test_catalog_model_project_shi0/spotultra-catalog",
+   "remembered_utc": "2026-11-04T16:56:33Z"
+  },
   {
    "catalog": "/private/var/folders/g6/_wblxjln4jdcq4n74qpk9w2w0000gn/T/pytest-of-kjk/pytest-629/test_catalog_model_project_shi0/spotultra-catalog",
    "remembered_utc": "2026-11-04T16:52:37Z"

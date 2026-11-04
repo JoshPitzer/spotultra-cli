@@ -1,0 +1,21 @@
+# SpotUltra documentation
+
+Read in this order; each page goes one level deeper than the one before.
+
+1. [What SpotUltra is and where it is going](vision.md): the product, who uses it, and the shape we are building toward.
+2. [The catalog](catalog/README.md): the one place on the user's machine that SpotUltra maintains. Its layout and principles, then one page per concern:
+   - [Requirements](catalog/requirements.md): what the business asked for, as received and as extracted.
+   - [Data sources and connections](catalog/data-sources.md): what a requirement draws on, and how SpotUltra reaches and profiles it.
+   - [Projects](catalog/projects.md): semantic model projects and interactive report projects, their names and their records.
+   - [Settings](catalog/settings.md): the defaults the user may change, how they get into a catalog, and what is coming.
+   - [The workflow](catalog/workflow.md): how an agent takes a requirement to a reviewed prototype, step by step.
+3. Internals, for changing SpotUltra itself:
+   - [Architecture](internals/architecture.md): modules, the import rules the tests enforce, and what is extended by data.
+   - [Discovery](internals/discovery.md): how a source is probed and profiled.
+   - [Verification](internals/verification.md): what `check`, `ship` and `verify` prove before and after deployment.
+   - [Extraction](internals/extraction.md): turning `.pbix` files into PBIP folders and summaries.
+4. Reference:
+   - [Commands](reference/commands.md): every command, what it does and what it refuses.
+   - [Configuration](reference/configuration.md): package settings, environment variables, the Entra registration.
+
+The authoring guide the build agent reads is data, not documentation: `src/spotultra/data/GUIDE.md`, printed by `spotultra guide`. The catalog's own README is written from `src/spotultra/data/scaffold/catalog.md` at `catalog init`.

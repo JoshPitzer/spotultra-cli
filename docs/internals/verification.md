@@ -1,0 +1,7 @@
+# Verification
+
+What `check` proves offline and what `ship` and `verify` prove against the deployed items.
+
+A `source:` table's `columns` may carry `m:` (one Power Query expression over the declared columns), added after the typed columns in the generated M and cleaned to null on error unless `strict`; `spec` warns when a calculated column `expr` references only its own row, since that belongs in M, unless it builds on other DAX columns, which Power Query cannot compute; it refuses a measure named like a column anywhere in the model and a `sort_by` column computed from the column it sorts, both of which the engine rejects only at deploy or refresh.
+
+`verify` probes every calculated column (a model.yaml column with `expr`) once with `COUNTROWS(FILTER(VALUES(column), TRUE()))`, so a column whose expression failed at refresh is reported in `column_errors` as `Table[Column]` with the engine's error text; it then evaluates every measure in the deployed model (`measure_errors`), compares `checks.yaml` (scalar `dax` checks batched twelve to a query; `column` + `in` lists values outside the set with counts, `column` + `between` compares MIN and MAX, `dax` + `by` evaluates one value per group and names the failing groups), and runs every built visual's fields as DAX with page and visual filters. When `ship`'s checks stage stops, the stop message names each calculated column error before the failed checks. It cannot see rendering.

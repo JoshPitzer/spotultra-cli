@@ -1,0 +1,91 @@
+# Architecture
+
+The module map, the import rules the tests enforce, what is extended by data, and the corrections built into the specs. What the catalog holds and how an agent works through it is in [the catalog](../catalog/README.md).
+
+```
+spotultra/
+  cli.py              presentation only; imports commands
+  commands/           one module per CLI command (use-case layer): session (project open, auth, run log), connect, discover, check, edit, publish (build and deploy), ship (stages and remediation.json), verify, evidence, operate (about, guide, workflow, init, sources, query, refresh), catalog (the catalog report, init and status), requirement (new, add, check), datasource (new, add, check), connection (add, probe, discover), manage (inspect, schedule, remove-model), dictionary (dictionary.md for report authoring), remediation (remediation.json from a ship result), state, target (deployed-model resolution and readback), extract (.pbix to PBIP folders), summarize (summary.md per conversion)
+  service/            Microsoft Entra auth, HTTP, Fabric items and definitions, Power BI datasets and imports; no spec knowledge
+  core/
+    project.py        spotultra.yaml, source resolution, {{placeholder}} filling
+    catalog.py        the SpotUltra catalog: scaffold.json marker, directory layout, catalog resolution
+    extracted.py      extracted kinds shared by requirements and data sources: <kind>.yaml items checked, with positioned errors, into <kind>.json
+    raw.py            raw items as received: stored by sha256, never modified, listed in a manifest; duplicates refused across the catalog
+    requirement.py    a requirement in the catalog: raw items, extracted/<kind> yaml checked into json
+    datasource.py     a data source the requirements name: data-source.json record, raw items, mapping.json entry
+    connection.py     a tenant connection stored under data-sources/connections as reaching one data source
+    naming.py         the naming convention for deployed items: the catalog's _settings/naming-conventions.yaml (written from data/settings/naming-conventions.yaml at catalog init), rendered over the project name
+    library.py        reads data/library (source templates, probe)
+    settings.py       a project's report template (theme, visuals, rules) from the catalog that governs it
+    mcode.py          Power Query (M) generation shared by project, model and discovery
+    model/            semantic types, model.yaml parsing and validation, TMDL writer, declare (companions), edit operations on a model.yaml dict, shape (deployed model rows to Model)
+    report/           report.yaml: fields, layout, theme, cost, visual factory, PBIR writer, visual-to-DAX
+    discovery/        discovery models, profiling queries, join detection, type hints, draft model.yaml, profile rendering
+    summary/          reads PBIP folders already loaded as text: TMDL syntax, model (tables, measures, relationships), report (PBIR and PBIR-Legacy), markdown summary
+    specyaml.py       YAML loader keeping file:line:col marks and raw scalar text; collects spec errors
+    checks.py dax.py pbip.py connections.py
+  config.py           settings from data/config/settings.yaml, SPOTULTRA_CONFIG, env
+  help.py             CLI help text from data/help (one file per command)
+  commands/catalog.py `spotultra catalog`: first-run steps from data/catalog/steps.md, the current state, the next step from data/catalog/next.yaml and the build subagent's brief from data/catalog/brief.md; `catalog init` and `catalog status`
+  errors.py           SpotUltraError hierarchy
+```
+
+## Modularity rules (enforced by tests/test_architecture.py)
+
+| Unit | May import |
+|---|---|
+| `errors` | nothing |
+| `config` | errors |
+| `core.dax` | errors |
+| `core.pbip` | nothing |
+| `core.specyaml` | errors |
+| `core.mcode` | errors |
+| `core.checks` | errors, core.specyaml, core.dax |
+| `core.connections` | nothing |
+| `core.library` | config, errors |
+| `core.catalog` | config, errors |
+| `core.raw` | errors |
+| `core.extracted` | errors, core.raw, core.specyaml |
+| `core.datasource` | errors, core.catalog, core.raw, core.extracted |
+| `core.connection` | errors, core.catalog, core.raw |
+| `core.naming` | errors, core.catalog |
+| `core.settings` | core.catalog |
+| `core.requirement` | errors, core.catalog, core.specyaml, core.raw, core.datasource, core.extracted |
+| `core.project` | errors, core.library, core.mcode |
+| `core.model` | errors, core.dax, core.specyaml, core.mcode |
+| `core.report` | errors, core.dax, core.model, core.specyaml |
+| `core.discovery` | core.library, core.dax, core.model, core.project, core.mcode |
+| `core.summary` | nothing |
+| `service` | config, errors |
+| `commands` | config, errors, service, core.* |
+| `cli` | errors, commands |
+
+`core.model` and `core.report` read no files outside their inputs and touch no network; library data is passed in by commands.
+
+Also enforced: no comments or docstrings in code, no IDs or service URLs in code.
+
+## Extension by data
+
+| To add | Edit |
+|---|---|
+| a data source connector, including how its models bind to connections | `spotultra/data/library/sources/<name>.yaml` (`connection: {type, path}`) |
+| a report visual type | `visuals.yaml` of the report template in the catalog's `_settings/report-templates/<name>/` (shipped default: `spotultra/data/settings/report-templates/default/`) |
+| colors, fonts, layout | `theme.yaml` of the report template, or `theme:` in report.yaml |
+| which measures get a card zero-display companion, the grid cost thresholds `check` warns at, and the recency gap `discover` flags | `rules.yaml` of the report template |
+| app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
+| a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
+| how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |
+
+`tests/test_extension.py` proves a new visual type, source template (including its connection binding format), setting and rule work with no code change. `config/settings.yaml` `connections.paths` remains only as a fallback for data source types no template declares.
+
+## Built-in corrections
+
+Two failures that cost earlier runs a ship cycle are now decided before deployment, from the specs alone. `core/model/declare.companions` adds a hidden companion measure (`VAR _v = [Base] RETURN IF(ISBLANK(_v), 0, _v)`, named by `rules.yaml` `card_zero.suffix`) for every visible measure whose outer function is a count (`card_zero.functions`), or whose outer value is another count measure, resolved transitively; `core/report/fields.Fields.card` binds a card to the companion, labeled with the base measure's name, and every other visual keeps the base measure's blank, so no measure is ever written with `COALESCE` or `+ 0`. `core/model/shape` recognizes the companion shape in a deployed model, so report projects on a SpotUltra-built model get the same binding. `core/report/cost.grid_warning` flags a `grid` visual with no measure whose columns reach `grid_cost.min_columns` from `grid_cost.min_tables` tables; `check` and `ship` return it as a warning, since `verify` saw such a visual take over 100 s.
+
+`check`, `model build` and `deploy` report `measures` (authored) and `card_companions` apart.
+
+## Report projects
+
+A semantic model and the reports on it are authored apart. A model project holds model.yaml and checks.yaml; a report project holds report.yaml and a `model:` reference in spotultra.yaml (name, and `model_workspace` when the model is elsewhere). The separation is enforced: `project.load` refuses report.yaml in any model project, a model project's `ship` ends with the `init --requirement ... --model` command that creates the report project, `guide -p` prints the whole guide until `discover` has written model.yaml (a builder given only the project folder otherwise never sees the workflow) and moves to the `report-project` step once the model is shipped, and `spotultra catalog` proposes the report project (`no_report_project`, with the model name read from the model project's state) and hands its build to a subagent with `data/catalog/brief-report.md`. `init --requirement ... --model` records `model_project`, the semantic-model project that deploys that model. `commands/target.py` resolves the referenced model and reads its shape with four `INFO.VIEW` DAX queries through the same executeQueries endpoint `verify` uses, which needs only Build permission and works for models SpotUltra did not build; `core/model/shape.py` turns those rows into the same `Model` type the report writer and `dictionary` already consume, so nothing downstream knows which loader ran. There is no cache and no interface file: `check` reads live. Report projects refuse every model command, ship the report bound to the referenced model (cross-workspace when needed), verify visuals only, and take the report's name from the catalog's naming convention over the project name, so sibling reports on one model do not collide.
+
