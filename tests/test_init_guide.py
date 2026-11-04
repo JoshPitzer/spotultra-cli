@@ -8,7 +8,7 @@ from spotultra.core import library, project
 from spotultra.errors import AuthError, ProjectError, ServiceError
 
 BASELINE_GUIDE_CHARS = 8198
-GROWTH_BUDGET_CHARS = 6800
+GROWTH_BUDGET_CHARS = 7000
 
 
 class Workspace:

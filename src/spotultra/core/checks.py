@@ -206,4 +206,3 @@ def _ranged(check: dict, got) -> dict:
     allowed = list(check["in"])
     passed = any(str(got) == str(v) or (isinstance(got, (int, float)) and _number(v) == got) for v in allowed)
     return {"name": name, "status": "pass" if passed else "FAIL", "got": got, "expect": f"in {allowed}"}
-

@@ -223,7 +223,7 @@ class VisualFactory:
         if entry["style"] == "chart" and hover and self.rule("behaviour")["charts_show_card_tooltips"]:
             extra = [(r, None) for r in hover if r.prop not in plotted]
             if extra:
-                refs["Tooltips"] = extra
+                refs["Tooltips"] = [*refs.get("Tooltips", []), *extra]
         state = {role: {"projections": [r.projection(label) for r, label in items]} for role, items in refs.items()}
         note = cost.grid_warning(kind, str(spec[kind]), entry, state, self.rules)
         if note:

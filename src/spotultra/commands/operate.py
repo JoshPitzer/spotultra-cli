@@ -222,10 +222,16 @@ def template_section(project: Project | None = None) -> str:
     )
     lines = ["## The report template", "", facts, ""]
     grouped: dict[str, list[str]] = {}
+    without = []
     for name, entry in template["visuals"].items():
         options = f"; also {', '.join(f'`{o}: true`' for o in entry['options'])} as a key of the visual" if entry.get("options") else ""
-        grouped.setdefault(f"{', '.join(entry['roles'])}{options}", []).append(f"`{name}`")
+        roles = [k for k, role in entry["roles"].items() if role != "Tooltips"]
+        if len(roles) == len(entry["roles"]):
+            without.append(f"`{name}`")
+        grouped.setdefault(f"{', '.join(roles)}{options}", []).append(f"`{name}`")
     lines += [f"- {', '.join(names)}: {roles}" for roles, names in grouped.items()]
+    if len(without) < len(template["visuals"]):
+        lines.append(f"- `tooltips` (hover fields): every kind{' except ' + ', '.join(without) if without else ''}; `rows` is small multiples")
     lines.append("- `text`: a text box (`text: Title`, `body:` lines: `# heading`, `**Label:** text`)")
     lines.append("")
     lines.append("Every visual takes sort (`Field asc|desc`), filters, width, subtitle; charts also labels (true/false).")
