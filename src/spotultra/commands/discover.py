@@ -2,7 +2,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core import catalog, connection, library, pbip, raw
+from ..core import catalog, connection, library, naming, pbip, raw
 from ..core.discovery import draft, joins, models, profile, render
 from ..core.model import tmdl
 from ..core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, Project, resolve_source
@@ -21,7 +21,7 @@ def run(project: Project, log: Callable[[str], None] = print, replace: bool = Fa
     if reused:
         return reused
     workspace = fabric.workspace_id(project.workspace)
-    model = models.model(f"{project.name} Discovery", source, source.get("sample_rows"))
+    model = models.model(naming.item("discovery", project.dir, project.name, project.requirement), source, source.get("sample_rows"))
     folder = tmdl.write(model, work)
     model_id, refresh_key = _resumable(project, workspace, model.name, folder)
     result = {}
@@ -85,7 +85,7 @@ def _write(project: Project, source: dict, work: Path, summary: dict, log: Calla
     project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
     (work / PROFILE_JSON).write_text(render.to_json(summary))
     drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / "model.draft.yaml"
-    drafted.write_text(draft.model_yaml(project.name, summary, source))
+    drafted.write_text(draft.model_yaml(naming.item("semantic_model", project.dir, project.name, project.requirement), summary, source))
     log(f"model draft: {drafted} (typed columns, relationships, Date and freshness tables; rename, drop, label, then add measures)")
     log(operate.leaf("model", project))
     return {

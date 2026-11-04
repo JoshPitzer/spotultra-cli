@@ -182,7 +182,7 @@ def test_ship_deploys_only_the_report_bound_across_workspaces(report_project):
     binding = json.loads((root / ".spotultra" / "evidence" / "binding.json").read_text())
     assert binding["referenced_model"] == "Shop" and binding["model_workspace"] == "Analytics" and binding["managed_here"] is False
     readme = (root / ".spotultra" / "evidence" / "README.md").read_text()
-    assert "referenced (Analytics / Shop)" in readme and "Data source binding" not in readme
+    assert "referenced (Analytics / Shop)" in readme and "Data source binding" not in readme and "Measures:" not in readme and "- Visuals:" in readme
     assert result["workflow"] == "prototype" and result["next"].startswith("prototype ready for review: url (report Report-id, model model-1); 0 errors. STOP")
     with pytest.raises(ProjectError, match="report project: the semantic model is Analytics / Shop"):
         ship.run(load(root), until="model", log=lambda line: None)

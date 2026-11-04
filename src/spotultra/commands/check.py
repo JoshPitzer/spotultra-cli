@@ -3,9 +3,9 @@ from pathlib import Path
 
 from .. import config
 from ..core import checks as checks_spec
-from ..core import dax, library, specyaml
+from ..core import dax, library, naming, specyaml
 from ..core.model.semantic import Model
-from ..core.project import CHECKS_FILE, REPORT_FILE, Project
+from ..core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, Project
 from ..core.report import theme
 from ..core.report import writer as report_writer
 from ..errors import SpecError
@@ -28,12 +28,19 @@ def run(project: Project, shape: Model | None = None) -> dict:
         except SpecError as e:
             errors += str(e).splitlines()
     result = {"model": model.name if model else None}
+    governing = naming.governed(project.dir, project.requirement)
     if model is not None and not project.report_only:
         result.update({"tables": len(model.tables), **model.counts()})
         resolve(model, locations, errors, warnings)
+        expected = naming.item("semantic_model", project.dir, project.name, project.requirement)
+        if governing is not None and model.name != expected:
+            errors.append(naming.mismatch(governing, "semantic_model", project.path(MODEL_FILE), model.name, expected))
     if model is not None and project.path(REPORT_FILE).exists():
         try:
             spec = report_writer.load(project.path(REPORT_FILE))
+            expected = naming.item("report", project.dir, project.name, project.requirement)
+            if governing is not None and project.report_only and (spec.get("name") or expected) != expected:
+                errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get("name")), expected))
             with tempfile.TemporaryDirectory() as out:
                 shipped = {"theme": theme.merged(library.theme(), project.theme), "visuals": library.visuals(), "rules": library.rules()}
                 built = report_writer.write(spec, model, Path(out), shipped, config.get("cloud", "powerbi_xmla"), None, project.path(REPORT_FILE))

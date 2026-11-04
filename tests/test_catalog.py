@@ -8,7 +8,7 @@ import yaml
 from spotultra import cli
 from spotultra.commands import catalog as catalog_cmd
 from spotultra.commands import operate
-from spotultra.core import catalog, connection
+from spotultra.core import catalog, connection, library, naming
 from spotultra.errors import ProjectError
 
 
@@ -35,8 +35,17 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
     assert sorted(p.name for p in location.iterdir()) == sorted(["other-repo", "notes.txt", catalog.CATALOG_DIR])
     assert (location / "notes.txt").read_text() == "sibling"
     assert sorted(p.name for p in root.iterdir()) == sorted(
-        [catalog.DATA_SOURCES_DIR, catalog.REQUIREMENTS_DIR, catalog.PROJECTS_DIR, catalog.SCAFFOLD_FILE, catalog.INVENTORY_FILE, catalog.README_FILE]
+        [
+            catalog.DATA_SOURCES_DIR,
+            catalog.REQUIREMENTS_DIR,
+            catalog.PROJECTS_DIR,
+            catalog.SCAFFOLD_FILE,
+            catalog.INVENTORY_FILE,
+            catalog.README_FILE,
+            catalog.NAMING_FILE,
+        ]
     )
+    assert (root / catalog.NAMING_FILE).read_text() == (library.data_root() / "library" / catalog.NAMING_FILE).read_text()
     assert sorted(p.name for p in (root / catalog.DATA_SOURCES_DIR).iterdir()) == sorted([catalog.CONNECTIONS_DIR, catalog.MAPPING_FILE])
     assert sorted(p.name for p in (root / catalog.PROJECTS_DIR).iterdir()) == sorted([catalog.SEMANTIC_MODELS_DIR, catalog.INTERACTIVE_REPORTS_DIR])
     assert list((root / catalog.REQUIREMENTS_DIR).iterdir()) == []
@@ -538,3 +547,79 @@ def test_a_catalog_model_project_refuses_report_yaml(tmp_path, pointer, monkeypa
         project_spec.load(folder)
     (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
     assert project_spec.load(folder).requirement is None
+
+
+def test_naming_convention_is_data_the_catalog_copies_and_the_user_overrides(location, tmp_path, pointer, monkeypatch):
+    from spotultra.commands import check
+    from spotultra.core import project as project_spec
+
+    monkeypatch.chdir(tmp_path)
+    _fake_fabric(monkeypatch)
+    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    assert (
+        catalog.naming(root)
+        == catalog.naming_default()
+        == {"semantic_model": "{name} Semantic Model", "report": "{name} Report", "discovery": "{name} Discovery", "probe": "{name} Probe"}
+    )
+    folder = root / catalog.PROJECTS_DIR / catalog.SEMANTIC_MODELS_DIR / "33333333-3333-3333-3333-333333333333"
+    folder.mkdir()
+    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
+    assert naming.governed(folder) == root and naming.item("semantic_model", folder, "Sales") == "Sales Semantic Model"
+    assert naming.item("report", folder, "Sales") == "Sales Report" and naming.item("discovery", folder, "Sales") == "Sales Discovery"
+    solo = tmp_path / "solo"
+    solo.mkdir()
+    assert naming.governed(solo) is None and naming.item("semantic_model", solo, "Sales") == "Sales" and naming.item("report", solo, "Sales") == "Sales"
+    assert naming.item("discovery", solo, "Sales") == "Sales Discovery" and naming.item("probe", solo, "Sales") == "Sales Probe"
+    linked = tmp_path / "linked"
+    linked.mkdir()
+    assert naming.governed(linked, "r-1") == root and naming.item("semantic_model", linked, "Sales", "r-1") == "Sales Semantic Model"
+
+    (folder / "model.yaml").write_text("name: Sales\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
+    with pytest.raises(
+        Exception,
+        match=r"model\.yaml: name 'Sales' does not follow the catalog's naming convention \(.*naming\.yaml: semantic_model: '\{name\} Semantic Model'\); "
+        r"expected 'Sales Semantic Model'",
+    ):
+        check.run(project_spec.load(folder))
+    (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
+    assert check.run(project_spec.load(folder))["model"] == "Sales Semantic Model"
+
+    (root / catalog.NAMING_FILE).write_text('semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\n')
+    assert catalog.naming(root)["semantic_model"] == "SM - {name}" and catalog.naming(root)["discovery"] == "{name} Discovery"
+    assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
+    with pytest.raises(Exception, match="expected 'SM - Sales'"):
+        check.run(project_spec.load(folder))
+    for bad, message in (
+        ("- a list\n", "expected a mapping"),
+        ("colour: x\n", "unknown kind 'colour'"),
+        ("report: Fixed\n", "must be a text pattern containing {name}"),
+    ):
+        (root / catalog.NAMING_FILE).write_text(bad)
+        with pytest.raises(ProjectError, match=message):
+            catalog.naming(root)
+    (root / catalog.NAMING_FILE).write_text('report: "{name} {nope}"\n')
+    with pytest.raises(ProjectError, match="unknown placeholder"):
+        naming.item("report", folder, "Sales")
+    (root / catalog.NAMING_FILE).unlink()
+    assert catalog.naming(root) == catalog.naming_default()
+    assert "naming.yaml" in (root / catalog.README_FILE).read_text() and "naming.yaml" in operate.about()
+
+
+def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(location, tmp_path, pointer, monkeypatch):
+    from spotultra.commands import check
+    from spotultra.core import project as project_spec
+    from spotultra.core.model.semantic import Model
+
+    monkeypatch.chdir(tmp_path)
+    _fake_fabric(monkeypatch)
+    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    folder = root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "44444444-4444-4444-4444-444444444444"
+    folder.mkdir()
+    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nmodel: Sales Semantic Model\n")
+    (folder / "report.yaml").write_text("name: Sales\npages:\n  - name: Overview\n    rows:\n      - visuals:\n          - text: Hello\n            body: Hi\n")
+    shape = Model("Sales Semantic Model", [], {})
+    with pytest.raises(Exception, match=r"report\.yaml: name 'Sales' does not follow the catalog's naming convention .*expected 'Sales Report'"):
+        check.run(project_spec.load(folder), shape)
+    (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    rows:\n      - visuals:\n          - text: Hello\n            body: Hi\n")
+    assert check.run(project_spec.load(folder), shape)["model"] == "Sales Semantic Model"
+    assert operate._deployable(project_spec.load(folder)) == [("Report", "Sales Report")]

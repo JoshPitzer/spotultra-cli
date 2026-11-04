@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ..core import catalog
 from ..core.project import WORK_DIR, Project
-from ..errors import ProjectError, SpotUltraError
+from ..errors import ProjectError
 
 STATE_FILE = "state.json"
 
@@ -54,13 +54,7 @@ def forget(project: Project, workspace_id: str, item_id: str) -> int:
 
 
 def catalog_root(project: Project) -> Path | None:
-    try:
-        root = catalog.resolve(None, project.dir) if project.requirement else catalog.find(project.dir)
-    except SpotUltraError:
-        return None
-    if root is None or not (project.requirement or catalog.owns_project(root, project.dir)):
-        return None
-    return root
+    return catalog.root_for(project.dir, project.requirement)
 
 
 def _inventory(project: Project, item_type: str, name: str, entry: dict) -> None:

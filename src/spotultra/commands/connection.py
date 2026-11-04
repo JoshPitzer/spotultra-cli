@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .. import config
-from ..core import catalog, connection, datasource, library, raw
+from ..core import catalog, connection, datasource, library, naming, raw
 from ..core.discovery import probe as probe_model
 from ..core.model import tmdl
 from ..core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, Project, resolve_source
@@ -112,7 +112,7 @@ def discover(
     deleted = bool(model_id) and (remover or _remove)(workspace, model_id)
     if deleted:
         say(f"Discovery model {model_id} deleted from the workspace; its definition stays under the connection")
-    definition = folder / DISCOVERY_DIR / f"{project.name} Discovery.SemanticModel"
+    definition = folder / DISCOVERY_DIR / f"{naming.item('discovery', project.dir, project.name)}.SemanticModel"
     stored["profile"] = {
         "profiled_utc": raw.now(),
         "template": template,
@@ -168,7 +168,9 @@ def probe(root: Path, connection_id: str, workspace: str | None, replace: bool =
         folder, f"{source_name} {connection_id[:8]}", workspace, {"template": template_name, "params": values}, record.get("displayName") or connection_id
     )
     say = log or (lambda line: print(line, file=sys.stderr))
-    rows = (runner or _run_probe)(project, probe_model.model(f"{project.name} Probe", resolve_source(project)["expressions"]), replace, say)
+    rows = (runner or _run_probe)(
+        project, probe_model.model(naming.item("probe", project.dir, project.name), resolve_source(project)["expressions"]), replace, say
+    )
     summary = probe_model.summarize(rows)
     chosen, reason = probe_model.choose_template(connection_type, summary)
     say(f"probe: {summary['entries']} entries, formats {summary['formats'] or 'none recognised'}; {reason}")

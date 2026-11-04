@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from .. import config
-from ..core import library, mcode, pbip
+from ..core import library, mcode, naming, pbip
 from ..core.model import spec as model_spec
 from ..core.model import tmdl
 from ..core.model.semantic import Model
@@ -87,7 +87,7 @@ def build_report(project: Project, model_id: str | None = None, workspace_name: 
     model = model or model_for_report(project)[0]
     spec = report_writer.load(project.path(REPORT_FILE))
     if project.report_only:
-        spec.setdefault("name", project.name)
+        spec.setdefault("name", naming.item("report", project.dir, project.name, project.requirement))
     data_source = f"{config.get('cloud', 'powerbi_xmla')}/{workspace_name}"
     shipped = {"theme": theme.merged(library.theme(), project.theme), "visuals": library.visuals(), "rules": library.rules()}
     result = report_writer.write(spec, model, project.path(BUILD_DIR), shipped, data_source, model_id, project.path(REPORT_FILE))

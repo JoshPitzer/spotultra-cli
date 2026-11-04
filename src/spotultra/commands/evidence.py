@@ -78,8 +78,9 @@ def _readme(project: Project, inspected: dict, binding, verified: dict | None, r
         failed = [c for c in checks if c.get("status") != "pass"]
         visuals = verified.get("visuals") or {}
         lines += ["", "## Verification", ""]
-        lines.append(f"- Measures: {verified.get('measures')}, errors: {len(verified.get('measure_errors') or {})}")
-        lines.append(f"- Calculated column errors: {len(verified.get('column_errors') or {})}")
+        if not project.report_only:
+            lines.append(f"- Measures: {verified.get('measures')}, errors: {len(verified.get('measure_errors') or {})}")
+            lines.append(f"- Calculated column errors: {len(verified.get('column_errors') or {})}")
         lines.append(f"- Checks: {len(checks) - len(failed)} passed, {len(failed)} failed or errored")
         lines += [f"  - {c['name']}: {c.get('status')} (got {c.get('got')}, expect {c.get('expect')}) {c.get('detail', '')}".rstrip() for c in failed]
         if visuals:

@@ -13,6 +13,7 @@ Content the SpotUltra CLI reads at run time, from this folder in the installed p
 - `help/commands/<name>.yaml`: one file per command: `help` (its one-line summary), `arguments` (help per positional or flag), optional `group` (`catalog` or `tool`, left out of the guide's command reference) and `description`
 - `library/sources/*.yaml`: source templates (`spotultra sources`)
 - `library/probe.yaml`: the generic probe: `walker_m`, one Power Query function applied to any connector's `Source`, walks navigation tables and file listings to `max_depth` and `max_rows` per level and returns one row per folder, file, table or view; `formats` maps file extensions and object kinds to a format, `delta_marker` names the folder that marks a Delta table
+- `library/naming.yaml`: the default naming convention for deployed items (`semantic_model`, `report`, `discovery`, `probe` patterns over `{name}`), copied into a catalog at `catalog init` as its `naming.yaml`, which the user edits to override
 - `library/visuals.yaml`: report visual types and their field roles
 - `library/theme.yaml`: report colors, fonts and layout
 - `library/rules.yaml`: which measures get a card zero-display companion (`card_zero`: suffix, count functions), when `check` warns about a slow grid (`grid_cost`: style, minimum columns and tables), and the file-write to latest-data gap above which `discover` calls the as-of date a decision (`recency`: gap_days)

@@ -3,6 +3,7 @@ import re
 
 import yaml
 
+from ..core import naming
 from ..core.project import REPORT_FILE, Project
 from ..errors import ProjectError
 from ..service import fabric, powerbi
@@ -74,7 +75,7 @@ def _inspect(project: Project, model: str | None = None) -> dict:
     }
     report_spec = project.path(REPORT_FILE)
     if report_spec.exists():
-        default_name = project.name if project.report_only else load_model(project)[0].name
+        default_name = naming.item("report", project.dir, project.name, project.requirement) if project.report_only else load_model(project)[0].name
         report_name = (yaml.safe_load(report_spec.read_text()) or {}).get("name", default_name)
         report_workspace = fabric.workspace_id(project.workspace) if project.report_only else workspace
         report_id = fabric.find(report_workspace, "Report", report_name)

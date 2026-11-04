@@ -28,6 +28,8 @@ DIRS = (
     f"{PROJECTS_DIR}/{INTERACTIVE_REPORTS_DIR}",
 )
 INVENTORY_KEYS = ("workspace_id", "item_id", "deployed_at", "refreshed_at", "model_id")
+NAMING_FILE = "naming.yaml"
+NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
 POINTER_FILE = "catalog.json"
 KNOWN_KEY = "known"
 CATALOG_ENV = "SPOTULTRA_CATALOG"
@@ -60,6 +62,8 @@ def create(location: str | Path, tenant_id: str, force: bool = False) -> dict:
         if not path.exists() or force:
             path.write_text(json.dumps(empty, indent=1) + "\n")
     (root / README_FILE).write_text(readme())
+    if not (root / NAMING_FILE).exists() or force:
+        (root / NAMING_FILE).write_text(_naming_default_path().read_text())
     remember(root)
     return {"catalog": str(root), **scaffold}
 
@@ -121,6 +125,52 @@ def mapping(root: Path) -> dict:
 
 def write_mapping(root: Path, data: dict) -> None:
     (root / DATA_SOURCES_DIR / MAPPING_FILE).write_text(json.dumps(data, indent=1) + "\n")
+
+
+def root_for(project_dir: Path, requirement: str | None = None) -> Path | None:
+    try:
+        root = resolve(None, project_dir) if requirement else find(project_dir)
+    except ProjectError:
+        return None
+    if root is None or not (requirement or owns_project(root, project_dir)):
+        return None
+    return root
+
+
+def naming(root: Path | None) -> dict:
+    default = naming_default()
+    path = root / NAMING_FILE if root is not None else None
+    if path is None or not path.is_file():
+        return default
+    try:
+        data = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as e:
+        raise ProjectError(f"{path}: invalid YAML: {e}") from None
+    return {**default, **_naming(data, path)}
+
+
+def naming_default() -> dict:
+    path = _naming_default_path()
+    if not path.exists():
+        raise ProjectError(f"naming convention missing: {path}")
+    return _naming(yaml.safe_load(path.read_text()), path)
+
+
+def _naming_default_path() -> Path:
+    return config.data_root() / "library" / NAMING_FILE
+
+
+def _naming(data, path: Path) -> dict:
+    if not isinstance(data, dict):
+        raise ProjectError(f"{path}: expected a mapping of {', '.join(NAMING_KINDS)} to name patterns")
+    out = {}
+    for kind, pattern in data.items():
+        if kind not in NAMING_KINDS:
+            raise ProjectError(f"{path}: unknown kind {kind!r}; the kinds are {', '.join(NAMING_KINDS)}")
+        if not isinstance(pattern, str) or "{name}" not in pattern:
+            raise ProjectError(f"{path}: {kind} must be a text pattern containing {{name}}, the project name")
+        out[kind] = pattern
+    return out
 
 
 def inventory(root: Path) -> dict:

@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 from .. import config
-from ..core import catalog, datasource, dax, library, requirement
+from ..core import catalog, datasource, dax, library, naming, requirement
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
 from ..core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
@@ -53,7 +53,7 @@ def query(project: Project, text: str, model: str | None = None) -> list[dict]:
     try:
         return powerbi.execute_dax(*_target(project, model), dax.quote_tables(wrapped, _table_names(project, model)))
     except ServiceError as e:
-        if model == f"{project.name} Discovery":
+        if model == naming.item("discovery", project.dir, project.name, project.requirement):
             raise ServiceError(
                 f"{e}\nthe Discovery model holds only the profile tables ({', '.join(discovery_models.PROFILE_TABLES)}), not the source tables; "
                 "read profile.md, or query the source tables after `ship --until model` against the model itself"
@@ -84,7 +84,7 @@ def cell(value) -> str:
 
 
 def _table_names(project: Project, model: str | None) -> list[str]:
-    if model == f"{project.name} Discovery":
+    if model == naming.item("discovery", project.dir, project.name, project.requirement):
         return list(discovery_models.PROFILE_TABLES)
     if project.report_only:
         return target.read_table_names(target.resolve(project)) if model is None else []
@@ -338,7 +338,8 @@ def _init_report(directory: str, workspace: str, name: str | None, force: bool, 
     lines = [
         f"wrote {path}",
         _registered(link, root),
-        f"report project: the report is named '{loaded.name}' and binds to the deployed semantic model '{model}' in workspace "
+        f"report project: the report is named '{naming.item('report', loaded.dir, loaded.name, loaded.requirement)}' "
+        f"and binds to the deployed semantic model '{model}' in workspace "
         f"'{model_workspace or workspace}'; nothing here builds, deploys or refreshes that model",
         _same_named(loaded),
         "next: `spotultra dictionary` (reads the deployed model into dictionary.md), write report.yaml, `spotultra check`, `spotultra ship`",
@@ -346,13 +347,25 @@ def _init_report(directory: str, workspace: str, name: str | None, force: bool, 
     return "\n".join(line for line in lines if line) + "\n"
 
 
+def _deployable(project: Project) -> list[tuple[str, str]]:
+    if project.report_only:
+        return [("Report", naming.item("report", project.dir, project.name, project.requirement))]
+    names = dict.fromkeys(
+        [
+            project.name,
+            naming.item("semantic_model", project.dir, project.name, project.requirement),
+            naming.item("discovery", project.dir, project.name, project.requirement),
+        ]
+    )
+    return [(item_type, name) for name in names for item_type in ("SemanticModel", "Report")]
+
+
 def _same_named(project: Project) -> str:
     try:
         workspace = fabric.workspace_id(project.workspace)
         found = [
             (item_type, name, item_id)
-            for name in (project.name, f"{project.name} Discovery")
-            for item_type in ("SemanticModel", "Report")
+            for item_type, name in _deployable(project)
             for item_id in [fabric.find(workspace, item_type, name)]
             if item_id and state.item(project, item_type, name).get("item_id") != item_id
         ]
