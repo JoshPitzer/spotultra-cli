@@ -1,7 +1,7 @@
 help: list the catalog's requirements; `new` creates one when the user brings a requirement, `add <id>` stores a document the user handed over or their words, `check <id>` validates extracted/ and writes its json
 group: catalog
 arguments:
-  action: "new: create a requirement; add: store a raw item; check: validate extracted/"
+  action: "new: create a requirement; add: store a raw item; check: validate extracted/ (overview items need `field`; `name` and `summary` once each)"
   id: "add, check: the requirement id"
   --file: "add: a document the user handed over; copied into raw/ under its sha256, refused if already there"
   --text: "add: what the user said, stored in raw/ as a transcript under its sha256"

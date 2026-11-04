@@ -10,8 +10,14 @@ MANIFEST_FILE = raw.MANIFEST_FILE
 EXTRACTED_DIR = extracted.EXTRACTED_DIR
 PROJECTS_FILE = "projects.json"
 FEEDBACK_DIR = "feedback"
-KINDS = ("objectives", "stakeholders", "questions", "definitions", "rules", "constraints", "sources", "acceptance")
+OVERVIEW_KIND = "overview"
+KINDS = (OVERVIEW_KIND, "objectives", "stakeholders", "questions", "definitions", "rules", "constraints", "sources", "acceptance")
 DATA_SOURCE_KEY = "data_source"
+FIELD_KEY = "field"
+NAME_FIELD = "name"
+SUMMARY_FIELD = "summary"
+SINGLE_FIELDS = (NAME_FIELD, SUMMARY_FIELD)
+NAME_MAX = 100
 
 
 def create(root: Path) -> dict:
@@ -34,12 +40,12 @@ def locate(root: Path, requirement_id: str) -> Path:
 def find(root: Path, reference: str) -> Path:
     reference = (reference or "").strip()
     if not reference:
-        raise ProjectError("name the requirement: its id or title; `spotultra requirement` lists them")
+        raise ProjectError("name the requirement: its id or name; `spotultra requirement` lists them")
     candidates = homes(root)
     exact = [h for h in candidates if h.name == reference]
     prefix = [h for h in candidates if h.name.startswith(reference)]
-    titled = [h for h in candidates if (_name(h) or "").casefold() == reference.casefold()]
-    for found in (exact, prefix, titled):
+    named = [h for h in candidates if (name(h) or "").casefold() == reference.casefold()]
+    for found in (exact, prefix, named):
         if len(found) == 1:
             return found[0]
         if len(found) > 1:
@@ -48,14 +54,35 @@ def find(root: Path, reference: str) -> Path:
 
 
 def named_sources(home: Path) -> list[str]:
-    path = home / EXTRACTED_DIR / "sources" / "sources.json"
-    items = raw.read_json(path).get("items", []) if path.is_file() else []
     out = []
-    for item in items:
-        linked = item.get(DATA_SOURCE_KEY) if isinstance(item, dict) else None
+    for item in _items(home, "sources"):
+        linked = item.get(DATA_SOURCE_KEY)
         if isinstance(linked, str) and linked not in out:
             out.append(linked)
     return out
+
+
+def overview(home: Path) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for item in _items(home, OVERVIEW_KIND):
+        field, text = item.get(FIELD_KEY), item.get("text")
+        if isinstance(field, str) and isinstance(text, str) and field not in found:
+            found[field] = text
+    return found
+
+
+def name(home: Path) -> str | None:
+    return overview(home).get(NAME_FIELD)
+
+
+def summary(home: Path) -> str | None:
+    return overview(home).get(SUMMARY_FIELD)
+
+
+def _items(home: Path, kind: str) -> list[dict]:
+    path = home / EXTRACTED_DIR / kind / f"{kind}.json"
+    items = raw.read_json(path).get("items", []) if path.is_file() else []
+    return [item for item in items if isinstance(item, dict)]
 
 
 def projects_of(home: Path) -> dict[str, list[str]]:
@@ -79,8 +106,8 @@ def listing(root: Path) -> list[dict]:
     return [
         {
             "requirement": home.name,
-            "name": _name(home),
-            "about": _about(home),
+            "name": name(home),
+            "about": summary(home),
             "documents": len(raw.manifest(home)["documents"]),
             "items": extracted.count(home, KINDS),
             "projects": sum(len(v) for v in raw.read_json(home / PROJECTS_FILE).values()),
@@ -89,42 +116,49 @@ def listing(root: Path) -> list[dict]:
     ]
 
 
-def _name(home: Path) -> str | None:
-    documents = raw.manifest(home)["documents"]
-    first = next((d for d in documents if d.get("kind") == "document" and d.get("name")), None) or next((d for d in documents if d.get("name")), None)
-    if first is None:
-        return None
-    return _heading(home / first["file"]) or first["name"]
-
-
-def _heading(path: Path) -> str | None:
-    if path.suffix.lower() != ".md" or not path.is_file():
-        return None
-    for line in path.read_text(errors="replace").splitlines():
-        if line.startswith("# "):
-            return line[2:].strip() or None
-    return None
-
-
-def _about(home: Path) -> str | None:
-    path = home / EXTRACTED_DIR / "objectives" / "objectives.json"
-    items = raw.read_json(path).get("items", []) if path.is_file() else []
-    return items[0].get("text") if items and isinstance(items[0], dict) else None
-
-
 def check(home: Path, root: Path) -> dict:
     data_sources = {p.name for p in datasource.homes(root)}
+    seen_fields: dict[str, str] = {}
 
-    def links(path: Path, item: Mapping, kind: str, errors: list[str]) -> bool:
-        if DATA_SOURCE_KEY not in item:
-            return True
-        linked = item[DATA_SOURCE_KEY]
-        if kind != "sources":
-            errors.append(f"{specyaml.where(path, item, DATA_SOURCE_KEY)}: `{DATA_SOURCE_KEY}` belongs on sources items only")
-            return False
-        if not isinstance(linked, str) or linked not in data_sources:
-            errors.append(f"{specyaml.where(path, item, DATA_SOURCE_KEY)}: data source {linked!r} is not in this catalog; `spotultra data-source` lists them")
+    def extra(path: Path, item: Mapping, kind: str, errors: list[str]) -> bool:
+        return _links(path, item, kind, errors, data_sources) and _overview(path, item, kind, errors, seen_fields)
+
+    return extracted.write(home, extracted.check(home, KINDS, extra), "requirement")
+
+
+def _links(path: Path, item: Mapping, kind: str, errors: list[str], data_sources: set[str]) -> bool:
+    if DATA_SOURCE_KEY not in item:
+        return True
+    linked = item[DATA_SOURCE_KEY]
+    if kind != "sources":
+        errors.append(f"{specyaml.where(path, item, DATA_SOURCE_KEY)}: `{DATA_SOURCE_KEY}` belongs on sources items only")
+        return False
+    if not isinstance(linked, str) or linked not in data_sources:
+        errors.append(f"{specyaml.where(path, item, DATA_SOURCE_KEY)}: data source {linked!r} is not in this catalog; `spotultra data-source` lists them")
+        return False
+    return True
+
+
+def _overview(path: Path, item: Mapping, kind: str, errors: list[str], seen_fields: dict[str, str]) -> bool:
+    if kind != OVERVIEW_KIND:
+        if FIELD_KEY in item:
+            errors.append(f"{specyaml.where(path, item, FIELD_KEY)}: `{FIELD_KEY}` belongs on {OVERVIEW_KIND} items only")
             return False
         return True
-
-    return extracted.write(home, extracted.check(home, KINDS, links), "requirement")
+    where = specyaml.where(path, item, FIELD_KEY) if FIELD_KEY in item else specyaml.where(path, item, "id")
+    field = item.get(FIELD_KEY)
+    if not isinstance(field, str) or not field.strip():
+        errors.append(f"{where}: {OVERVIEW_KIND} item needs `{FIELD_KEY}`, what the item states: {NAME_FIELD}, {SUMMARY_FIELD}, or another high-level fact")
+        return False
+    if field in SINGLE_FIELDS and field in seen_fields:
+        errors.append(f"{where}: `{FIELD_KEY}: {field}` is already given in {seen_fields[field]}; a requirement has one {field}")
+        return False
+    seen_fields.setdefault(field, where)
+    text = item.get("text")
+    if field == NAME_FIELD and isinstance(text, str) and ("\n" in text.strip() or len(text.strip()) > NAME_MAX):
+        errors.append(
+            f"{specyaml.where(path, item, 'text')}: the {NAME_FIELD} is one line of at most {NAME_MAX} characters; "
+            "it names the project and the items deployed from it"
+        )
+        return False
+    return True

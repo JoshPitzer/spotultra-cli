@@ -133,6 +133,10 @@ def plan(found: dict) -> tuple[str, dict]:
         return "no_requirement", {}
     for r in found["requirements"]:
         context = {"requirement": r["requirement"], "title": r.get("name") or r["requirement"]}
+        if not r.get("documents"):
+            return "no_raw", context
+        if not r.get("name"):
+            return "no_overview", context
         if not r["data_sources"]:
             return "no_data_source", context
         unconnected = [d["name"] for d in r["data_sources"] if not d["connections"]]

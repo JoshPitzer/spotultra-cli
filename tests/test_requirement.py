@@ -267,15 +267,99 @@ def test_cli_parses_requirement_commands_and_keeps_them_out_of_the_guide():
     assert "spotultra requirement" not in cli.reference()
 
 
-def test_listing_titles_a_requirement_from_its_document_heading(root, tmp_path):
+def test_overview_names_the_requirement_and_is_validated(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    plain = tmp_path / "notes.txt"
-    plain.write_text("no heading here\n")
-    requirement_cmd.run("add", rid, str(plain), None)
-    assert requirement_cmd.run(None, None, None, None)[0]["name"] == "notes.txt"
-    other = requirement_cmd.run("new", None, None, None)["requirement"]
-    doc = tmp_path / "br-01.md"
-    doc.write_text("Preamble line\n\n# CRM Sales Analytics\n\nBody.\n")
-    requirement_cmd.run("add", other, str(doc), None)
-    named = {r["requirement"]: r["name"] for r in requirement_cmd.run(None, None, None, None)}
-    assert named[other] == "CRM Sales Analytics" and named[rid] == "notes.txt"
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    plain = tmp_path / "ticket-export.txt"
+    plain.write_text("PROJ-42 Build the sales dashboard\nReporter: J. Doe\n")
+    sha = requirement_cmd.run("add", rid, str(plain), None)["sha256"]
+    requirement_cmd.run("check", rid, None, None)
+    listed = requirement_cmd.run(None, None, None, None)[0]
+    assert listed["name"] is None and listed["about"] is None
+    _yaml(
+        home,
+        "overview",
+        f"""- id: OV1
+  field: name
+  text: Sales Dashboard
+  sources: [{{sha256: {sha}, where: "summary line"}}]
+- id: OV2
+  field: summary
+  text: One view of pipeline and activity for the sales team.
+  sources: [{{sha256: {sha}}}]
+- id: OV3
+  field: sponsor
+  text: J. Doe
+  sources: [{{sha256: {sha}, where: "Reporter"}}]
+""",
+    )
+    assert requirement_cmd.run("check", rid, None, None)["items"]["overview"] == 3
+    listed = requirement_cmd.run(None, None, None, None)[0]
+    assert listed["name"] == "Sales Dashboard" and listed["about"] == "One view of pipeline and activity for the sales team."
+    assert requirement.overview(home) == {"name": "Sales Dashboard", "summary": "One view of pipeline and activity for the sales team.", "sponsor": "J. Doe"}
+    assert requirement.find(root, "sales dashboard") == home and requirement.find(root, rid[:8]) == home
+    _yaml(
+        home,
+        "overview",
+        f"""- id: OV1
+  text: no field
+  sources: [{{sha256: {sha}}}]
+- id: OV2
+  field: name
+  text: First
+  sources: [{{sha256: {sha}}}]
+- id: OV3
+  field: name
+  text: Second
+  sources: [{{sha256: {sha}}}]
+- id: OV4
+  field: summary
+  text: |
+    A multi-line
+    summary is fine.
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    _yaml(
+        home,
+        "rules",
+        f"""- id: R1
+  field: name
+  text: a rule must not carry field
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    with pytest.raises(SpecError) as failure:
+        requirement_cmd.run("check", rid, None, None)
+    message = str(failure.value)
+    assert "overview.yaml:1:3: overview item needs `field`" in message
+    assert "overview.yaml:9:3: `field: name` is already given in overview.yaml:5:3; a requirement has one name" in message
+    assert "rules.yaml:2:3: `field` belongs on overview items only" in message
+    assert "overview.yaml:13" not in message
+    _yaml(home, "rules", "[]\n")
+    _yaml(
+        home,
+        "overview",
+        f"""- id: OV1
+  field: name
+  text: |
+    Two
+    lines
+  sources: [{{sha256: {sha}}}]
+""",
+    )
+    with pytest.raises(SpecError, match=r"overview\.yaml:3:3: the name is one line of at most 100 characters"):
+        requirement_cmd.run("check", rid, None, None)
+    _yaml(home, "overview", f'- {{id: OV1, field: name, text: "{"x" * 101}", sources: [{{sha256: {sha}}}]}}\n')
+    with pytest.raises(SpecError, match="at most 100 characters"):
+        requirement_cmd.run("check", rid, None, None)
+
+
+def test_check_creates_a_kind_folder_an_older_requirement_lacks(root, tmp_path):
+    import shutil
+
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    shutil.rmtree(home / requirement.EXTRACTED_DIR / "overview")
+    result = requirement_cmd.run("check", rid, None, None)
+    assert result["items"]["overview"] == 0 and (home / requirement.EXTRACTED_DIR / "overview" / "overview.json").is_file()

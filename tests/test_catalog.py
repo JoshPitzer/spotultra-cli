@@ -256,13 +256,25 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     assert catalog_cmd.report(as_json=True)["next"] == catalog_cmd.next_texts()["no_requirement"]
 
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    report = catalog_cmd.report(as_json=True)
+    assert report["next"].startswith(f"requirement {rid} holds nothing yet") and f"requirement add {rid}" in report["next"]
     sha = requirement_cmd.run("add", rid, None, "We need pipeline by stage from the CRM.")["sha256"]
     report = catalog_cmd.report(as_json=True)
     assert report["state"]["requirements"][0]["requirement"] == rid and report["state"]["requirements"][0]["data_sources"] == []
-    assert report["next"].startswith(f"requirement {rid} (") and "names no data source yet" in report["next"] and "next_project" not in report["state"]
+    assert report["next"].startswith(f"requirement {rid} has raw items but no checked overview") and "field: name" in report["next"]
+    assert "nothing is read from them mechanically" in report["next"] and f"requirement check {rid}" in report["next"]
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    (home / "extracted" / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: Pipeline View, sources: [{{sha256: {sha}}}]}}\n")
+    requirement_cmd.run("check", rid, None, None)
+    report = catalog_cmd.report(as_json=True)
+    assert report["state"]["requirements"][0]["name"] == "Pipeline View"
+    assert (
+        report["next"].startswith(f"requirement {rid} (Pipeline View)")
+        and "names no data source yet" in report["next"]
+        and "next_project" not in report["state"]
+    )
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
     assert "names no data source yet" in catalog_cmd.report(as_json=True)["next"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
     (home / "extracted" / "sources" / "sources.yaml").write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
     requirement_cmd.run("check", rid, None, None)
     report = catalog_cmd.report(as_json=True)
@@ -295,7 +307,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     datasource_cmd.run("add", "Halverson CRM", None, None, None, None, None, "The CRM holds accounts, opportunities and activities.")
     report = catalog_cmd.report(as_json=True)
     assert "is documented and has no project" in report["next"] and f"--requirement {rid}" in report["next"]
-    assert report["state"]["next_project"] == {"requirement": rid, "name": report["state"]["requirements"][0]["name"]}
+    assert report["state"]["next_project"] == {"requirement": rid, "name": "Pipeline View"}
 
     operate_cmd.init(None, "adls-csv", ["SourceUrl=https://lake/silver/crm"], "WS", requirement_ref=rid)
     report = catalog_cmd.report(as_json=True)
@@ -332,6 +344,8 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
         "no_catalog",
         "not_signed_in",
         "no_requirement",
+        "no_raw",
+        "no_overview",
         "no_data_source",
         "no_connection",
         "no_profile",
@@ -354,12 +368,19 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(location
     root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
     doc = tmp_path / "br.md"
-    doc.write_text("# CRM Sales Analytics\n\nPipeline by stage.\n")
+    doc.write_text("# CRM Sales Analytics Business Requirements Document\n\nPipeline by stage.\n")
     sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
+    home = root / catalog.REQUIREMENTS_DIR / rid
+    with pytest.raises(
+        ProjectError, match=f"requirement {rid} has no project name.*field: name.*{home}/extracted/overview/overview.yaml.*requirement check {rid}"
+    ):
+        operate_cmd.init(None, "adls-csv", ["SourceUrl=u"], "WS", requirement_ref=rid)
+    assert list((root / catalog.PROJECTS_DIR / catalog.SEMANTIC_MODELS_DIR).iterdir()) == []
+    (home / "extracted" / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: CRM Sales Analytics, sources: [{{sha256: {sha}}}]}}\n")
+    requirement_cmd.run("check", rid, None, None)
     with pytest.raises(ProjectError, match="names no data source"):
         operate_cmd.init(None, "adls-csv", ["SourceUrl=u"], "WS", requirement_ref=rid)
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
     (home / "extracted" / "sources" / "sources.yaml").write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
     requirement_cmd.run("check", rid, None, None)
 
@@ -406,6 +427,9 @@ def test_deployments_from_catalog_projects_are_inventoried(location, tmp_path, p
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
     sha = requirement_cmd.run("add", rid, None, "Pipeline by stage.")["sha256"]
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    (root / catalog.REQUIREMENTS_DIR / rid / "extracted" / "overview" / "overview.yaml").write_text(
+        f"- {{id: OV1, field: name, text: CRM, sources: [{{sha256: {sha}}}]}}\n"
+    )
     sources = root / catalog.REQUIREMENTS_DIR / rid / "extracted" / "sources" / "sources.yaml"
     sources.write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
     requirement_cmd.run("check", rid, None, None)

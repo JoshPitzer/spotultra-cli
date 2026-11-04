@@ -5,6 +5,18 @@ no_catalog: >-
   default. No sign-in or network is needed yet.
 not_signed_in: "run `spotultra auth login` (opens the user's browser; `--device-code` prints a code to relay to the user) before anything that reaches the service"
 no_requirement: "when the user brings a business requirement, run `spotultra requirement new`, then `spotultra requirement add <id> --file <document>` or `--text \"<their words>\"`"
+no_raw: >-
+  requirement {requirement} holds nothing yet. Store what the user handed over, as received and whatever its form (a document, a ticket export, an email,
+  a PDF, or their own words), with `spotultra requirement add {requirement} --file <path>` or `--text "<their words>"`, one item each.
+no_overview: >-
+  requirement {requirement} has raw items but no checked overview, so SpotUltra does not know what the deliverable is called. Raw items take any form, so
+  nothing is read from them mechanically: extract the requirement now. Read every item in `<catalog>/requirements/{requirement}/raw/` and write what it
+  says into `<catalog>/requirements/{requirement}/extracted/<kind>/<kind>.yaml` in the format `spotultra about` describes under Extracted items. Start
+  with overview: one item with `field: name`, the short name the deliverable will be called (it names the project, the Discovery model and the evidence;
+  when the material does not state one, ask the user and store their answer with `spotultra requirement add {requirement} --text "<their words>"` first,
+  so the item can cite it), one with `field: summary`, the executive summary in a few sentences, and one per further high-level fact that fits no other
+  kind (`field: sponsor`, `scope`, `timeline`, `priority`, `delivery`, ...). Then objectives, stakeholders, questions, definitions, rules, constraints,
+  sources and acceptance. Run `spotultra requirement check {requirement}`, then `spotultra catalog` again.
 no_data_source: >-
   requirement {requirement} ({title}) names no data source yet. Read its extracted items (`<catalog>/requirements/{requirement}/extracted/*/*.yaml`):
   the sources items say which source systems it draws on. For each, ask the user its name and kind and run `spotultra data-source new --name "<name>" --kind <kind>`

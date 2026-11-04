@@ -37,6 +37,7 @@ requirements/
       manifest.json      each raw item: sha256, file, kind (document or transcript), name, added_utc, from
       <sha256>.<ext>     a document as handed over; <sha256>.transcript.md holds the user's own words
     extracted/           what SpotUltra needs from the raw items; every item cites the raw sha256 it came from
+      overview/          what the deliverable is: `field: name` (what it will be called), `field: summary` (the executive summary), and any other high-level fact
       objectives/        what the business wants to see or decide, and why
       stakeholders/      who asked, who will use it, who signs off
       questions/         the business questions the output must answer
@@ -64,7 +65,20 @@ projects/
 
 ## Extracted items
 
-`extracted/<kind>/<kind>.yaml` is a list of items. Each item has a unique `id`, a `text` stating one fact in a sentence or two, and `sources`, the raw items it came from: `sha256` (a prefix is enough) and optionally `where` inside that item. Data-source items may add `object`, the table or column as the source names it; `codes` items add `labels`, code to label. Other keys are kept as given. `check` validates the files, with `file:line:col` errors, and writes `<kind>.json`.
+`extracted/<kind>/<kind>.yaml` is a list of items. Each item has a unique `id`, a `text` stating one fact in a sentence or two, and `sources`, the raw items it came from: `sha256` (a prefix is enough) and optionally `where` inside that item. Data-source items may add `object`, the table or column as the source names it; `codes` items add `labels`, code to label. A requirement's `overview` items carry `field`, what the item states: `name` (one line, the name the project and everything deployed from it take; given once), `summary` (the executive summary; given once), or any other high-level fact that fits no other kind, such as `sponsor`, `scope`, `timeline` or `priority`. Other keys are kept as given. `check` validates the files, with `file:line:col` errors, and writes `<kind>.json`.
+
+```yaml
+- id: OV1
+  field: name
+  text: CRM Sales Analytics
+  sources: [{sha256: 9b2e4c7d, where: "title"}]
+- id: OV2
+  field: summary
+  text: One reporting view of pipeline, win rate, lead funnel, account coverage and sales activity for sales, marketing and executives.
+  sources: [{sha256: 9b2e4c7d, where: "Business Background"}]
+```
+
+Raw items arrive in any form, so nothing is read from them mechanically: the extraction is the one structure SpotUltra works from, and the overview `name` is where a project gets its name.
 
 ```yaml
 - id: C1

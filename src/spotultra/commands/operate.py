@@ -224,6 +224,14 @@ def init(
     link = _link(requirement_ref, kind) if requirement_ref else None
     directory = directory or (link["folder"] if link else ".")
     name = name or (link["name"] if link else None)
+    if link and not name:
+        raise ProjectError(
+            f"requirement {link['requirement']} has no project name: "
+            f"its extracted/{requirement.OVERVIEW_KIND} has no `{requirement.FIELD_KEY}: {requirement.NAME_FIELD}` item. "
+            f"Add one (what the deliverable will be called; ask the user when the material does not say) to "
+            f"{link['home'] / requirement.EXTRACTED_DIR / requirement.OVERVIEW_KIND / f'{requirement.OVERVIEW_KIND}.yaml'}, "
+            f"run `spotultra requirement check {link['requirement']}`, then init again"
+        )
     if model:
         return _init_report(directory, workspace, name, force, model, model_workspace, link)
     templates = library.sources()
