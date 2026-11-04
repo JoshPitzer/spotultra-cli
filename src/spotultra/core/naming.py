@@ -31,9 +31,14 @@ def item(kind: str, project_dir: Path, name: str, requirement: str | None = None
     return render(patterns, kind, name, requirement)
 
 
+def source(root: Path) -> str:
+    path = root / catalog.NAMING_FILE
+    return str(path) if path.is_file() else f"SpotUltra's default; create {path} to change it"
+
+
 def mismatch(root: Path, kind: str, path: Path, given: str, expected: str) -> str:
     pattern = catalog.naming(root)[kind]
     return (
-        f"{path}: name '{given}' does not follow the catalog's naming convention ({root / catalog.NAMING_FILE}: {kind}: '{pattern}'); "
-        f"expected '{expected}'. Change the name, or change the convention in that file"
+        f"{path}: name '{given}' does not follow the catalog's naming convention ({kind}: '{pattern}', from {source(root)}); "
+        f"expected '{expected}'. Change the name, or change the convention"
     )
