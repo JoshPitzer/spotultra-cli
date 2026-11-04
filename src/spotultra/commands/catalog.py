@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 from .. import config
-from ..core import catalog, datasource, naming, project, raw, requirement
+from ..core import catalog, datasource, project, raw, requirement
 from ..core import connection as core_connection
 from ..errors import ProjectError, SpotUltraError
 from ..service import auth
@@ -97,7 +97,7 @@ def state() -> dict:
         if orphans:
             found["unregistered_projects"] = orphans
         found["deployed"] = catalog.inventory(root)["deployed"]
-        found["naming"] = {"source": naming.source(root), **catalog.naming(root)}
+        found["naming"] = {"file": str(catalog.naming_path(root)), **catalog.naming(root)}
     try:
         found["signed_in"] = auth.status().get("user")
     except SpotUltraError as e:

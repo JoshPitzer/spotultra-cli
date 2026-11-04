@@ -23,7 +23,7 @@ Errors read `file:line:col: message`. Deploys overwrite this project's items onl
 ## spotultra.yaml
 
 ```yaml
-name: Sales Analytics  # project name; in a catalog, its naming.yaml derives the model and report names from it
+name: Sales Analytics  # project name; in a catalog, _settings/naming-conventions.yaml derives the model and report names from it
 workspace: My Workspace  # name or id
 source:
   template: adls-delta  # spotultra sources

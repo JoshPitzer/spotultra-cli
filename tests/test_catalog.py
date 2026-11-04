@@ -42,10 +42,12 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
             catalog.SCAFFOLD_FILE,
             catalog.INVENTORY_FILE,
             catalog.README_FILE,
-            catalog.NAMING_FILE,
+            catalog.SETTINGS_DIR,
         ]
     )
-    assert (root / catalog.NAMING_FILE).read_text() == (library.data_root() / "library" / catalog.NAMING_FILE).read_text()
+    assert catalog.naming_path(root).read_text() == (library.data_root() / "library" / catalog.NAMING_FILE).read_text()
+    assert (root / catalog.SETTINGS_DIR / catalog.SETTINGS_README).read_text().startswith("# SpotUltra catalog settings")
+    assert sorted(p.name for p in (root / catalog.SETTINGS_DIR).iterdir()) == sorted([catalog.SETTINGS_README, catalog.NAMING_FILE])
     assert sorted(p.name for p in (root / catalog.DATA_SOURCES_DIR).iterdir()) == sorted([catalog.CONNECTIONS_DIR, catalog.MAPPING_FILE])
     assert sorted(p.name for p in (root / catalog.PROJECTS_DIR).iterdir()) == sorted([catalog.SEMANTIC_MODELS_DIR, catalog.INTERACTIVE_REPORTS_DIR])
     assert list((root / catalog.REQUIREMENTS_DIR).iterdir()) == []
@@ -549,7 +551,7 @@ def test_a_catalog_model_project_refuses_report_yaml(tmp_path, pointer, monkeypa
     assert project_spec.load(folder).requirement is None
 
 
-def test_naming_convention_is_data_the_catalog_copies_and_the_user_overrides(location, tmp_path, pointer, monkeypatch):
+def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(location, tmp_path, pointer, monkeypatch):
     from spotultra.commands import check
     from spotultra.core import project as project_spec
 
@@ -577,38 +579,47 @@ def test_naming_convention_is_data_the_catalog_copies_and_the_user_overrides(loc
     (folder / "model.yaml").write_text("name: Sales\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
     with pytest.raises(
         Exception,
-        match=r"model\.yaml: name 'Sales' does not follow the catalog's naming convention \(semantic_model: '\{name\} Semantic Model', from .*naming\.yaml\); "
+        match=r"model\.yaml: name 'Sales' does not follow the catalog's naming convention "
+        r"\(semantic_model: '\{name\} Semantic Model' in .*_settings/naming-conventions\.yaml\); "
         r"expected 'Sales Semantic Model'",
     ):
         check.run(project_spec.load(folder))
     (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
     assert check.run(project_spec.load(folder))["model"] == "Sales Semantic Model"
 
-    (root / catalog.NAMING_FILE).write_text('semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\n')
-    assert catalog.naming(root)["semantic_model"] == "SM - {name}" and catalog.naming(root)["discovery"] == "{name} Discovery"
+    edited = 'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+    catalog.naming_path(root).write_text(edited)
+    assert catalog.naming(root)["semantic_model"] == "SM - {name}"
     assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
     with pytest.raises(Exception, match="expected 'SM - Sales'"):
         check.run(project_spec.load(folder))
+    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": None})
+    reported = catalog_cmd.report(as_json=True)["state"]["naming"]
+    assert reported == {
+        "file": str(catalog.naming_path(root)),
+        "semantic_model": "SM - {name}",
+        "report": "RPT - {name} ({requirement})",
+        "discovery": "{name} Discovery",
+        "probe": "{name} Probe",
+    }
     for bad, message in (
         ("- a list\n", "expected a mapping"),
         ("colour: x\n", "unknown kind 'colour'"),
         ("report: Fixed\n", "must be a text pattern containing {name}"),
+        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing report, discovery, probe"),
     ):
-        (root / catalog.NAMING_FILE).write_text(bad)
+        catalog.naming_path(root).write_text(bad)
         with pytest.raises(ProjectError, match=message):
             catalog.naming(root)
-    (root / catalog.NAMING_FILE).write_text('report: "{name} {nope}"\n')
+    catalog.naming_path(root).write_text(edited.replace("SM - {name}", "{name} {nope}"))
     with pytest.raises(ProjectError, match="unknown placeholder"):
-        naming.item("report", folder, "Sales")
-    (root / catalog.NAMING_FILE).unlink()
+        naming.item("semantic_model", folder, "Sales")
+    catalog.naming_path(root).unlink()
+    with pytest.raises(ProjectError, match=r"naming-conventions\.yaml is missing: the catalog has no naming convention"):
+        catalog.naming(root)
+    assert "_settings/" in (root / catalog.README_FILE).read_text() and "naming-conventions.yaml" in operate.about()
+    catalog.write_settings(root)
     assert catalog.naming(root) == catalog.naming_default()
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": None})
-    reported = catalog_cmd.report(as_json=True)["state"]["naming"]
-    assert reported["source"].startswith("SpotUltra's default; create") and reported["semantic_model"] == "{name} Semantic Model"
-    (folder / "model.yaml").write_text("name: Sales\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
-    with pytest.raises(Exception, match=r"from SpotUltra's default; create .*naming\.yaml to change it"):
-        check.run(project_spec.load(folder))
-    assert "naming.yaml" in (root / catalog.README_FILE).read_text() and "naming.yaml" in operate.about()
 
 
 def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(location, tmp_path, pointer, monkeypatch):

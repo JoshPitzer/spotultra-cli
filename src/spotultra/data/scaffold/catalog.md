@@ -9,7 +9,9 @@ The SpotUltra catalog is the one place on your machine that SpotUltra maintains 
 ```
 scaffold.json            marks this directory as the catalog: scaffold_version, created_utc, tenant_id
 inventory.json           everything SpotUltra has deployed from this catalog: workspace, model and report ids, by project; `ship` and `deploy` write it, `remove-model` drops the item
-naming.yaml              how deployed items are named from the project name: `semantic_model`, `report`, `discovery` and `probe` patterns over `{name}`; SpotUltra's default is copied here at `catalog init`, edit it to set your own convention
+_settings/               every default the user may change; written from SpotUltra's defaults at `catalog init`, read at run time from here only
+  README.md              what each setting holds
+  naming-conventions.yaml  how deployed items are named from the project name: `semantic_model`, `report`, `discovery` and `probe` patterns over `{name}`
 data-sources/
   mapping.json           data-source id -> the connection ids that reach it (one or many)
   connections/
@@ -91,6 +93,6 @@ Raw items arrive in any form, so nothing is read from them mechanically: the ext
 
 A data source is one system; several connections may reach it with different accounts and scopes, so what is known about it is kept once, under the data source, and `mapping.json` lists the connections that belong to it. A document is held once in the whole catalog: `add` refuses content already stored under any data source or requirement. Data sources exist because a requirement names them; the requirement's `sources` items link to them by id. Workspace and workflow are properties of a project, held in its `spotultra.yaml`, not of the catalog.
 
-`naming.yaml` is the naming convention for everything deployed from this catalog. Each kind is a pattern over `{name}`, the project name (for a project created from a requirement, the requirement's overview `name`); `{requirement}` is also available. The default names a model `{name} Semantic Model` and a report `{name} Report`, so the two never share a name. `discover` writes the model's name into the draft, a report project's report takes its name from the convention, and `check` refuses a model.yaml or report.yaml whose name departs from it. Edit this file to change the convention; the shipped default is used where a kind is not given.
+`_settings/naming-conventions.yaml` is the naming convention for everything deployed from this catalog. Each kind is a pattern over `{name}`, the project name (for a project created from a requirement, the requirement's overview `name`); `{requirement}` is also available. The default names a model `{name} Semantic Model` and a report `{name} Report`, so the two never share a name. `discover` writes the model's name into the draft, a report project's report takes its name from the convention, and `check` refuses a model.yaml or report.yaml whose name departs from it. Edit this file to change the convention; every kind needs a pattern.
 
 Nothing has to be rediscovered from one project to the next, and SpotUltra always knows where its inputs and outputs are.

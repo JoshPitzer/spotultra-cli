@@ -28,7 +28,10 @@ DIRS = (
     f"{PROJECTS_DIR}/{INTERACTIVE_REPORTS_DIR}",
 )
 INVENTORY_KEYS = ("workspace_id", "item_id", "deployed_at", "refreshed_at", "model_id")
-NAMING_FILE = "naming.yaml"
+SETTINGS_DIR = "_settings"
+SETTINGS_README = "README.md"
+SETTINGS_TEMPLATE = "settings.md"
+NAMING_FILE = "naming-conventions.yaml"
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
 POINTER_FILE = "catalog.json"
 KNOWN_KEY = "known"
@@ -62,10 +65,23 @@ def create(location: str | Path, tenant_id: str, force: bool = False) -> dict:
         if not path.exists() or force:
             path.write_text(json.dumps(empty, indent=1) + "\n")
     (root / README_FILE).write_text(readme())
-    if not (root / NAMING_FILE).exists() or force:
-        (root / NAMING_FILE).write_text(_naming_default_path().read_text())
+    write_settings(root, force)
     remember(root)
     return {"catalog": str(root), **scaffold}
+
+
+def write_settings(root: Path, force: bool = False) -> Path:
+    settings = root / SETTINGS_DIR
+    settings.mkdir(exist_ok=True)
+    (settings / SETTINGS_README).write_text(_scaffold_text(SETTINGS_TEMPLATE))
+    path = naming_path(root)
+    if not path.exists() or force:
+        path.write_text(_naming_default_path().read_text())
+    return settings
+
+
+def naming_path(root: Path) -> Path:
+    return root / SETTINGS_DIR / NAMING_FILE
 
 
 def read(root: str | Path) -> dict:
@@ -137,16 +153,15 @@ def root_for(project_dir: Path, requirement: str | None = None) -> Path | None:
     return root
 
 
-def naming(root: Path | None) -> dict:
-    default = naming_default()
-    path = root / NAMING_FILE if root is not None else None
-    if path is None or not path.is_file():
-        return default
+def naming(root: Path) -> dict:
+    path = naming_path(root)
+    if not path.is_file():
+        raise ProjectError(f"{path} is missing: the catalog has no naming convention; `spotultra catalog init` writes it, with SpotUltra's default")
     try:
         data = yaml.safe_load(path.read_text())
     except yaml.YAMLError as e:
         raise ProjectError(f"{path}: invalid YAML: {e}") from None
-    return {**default, **_naming(data, path)}
+    return _naming(data, path)
 
 
 def naming_default() -> dict:
@@ -170,6 +185,9 @@ def _naming(data, path: Path) -> dict:
         if not isinstance(pattern, str) or "{name}" not in pattern:
             raise ProjectError(f"{path}: {kind} must be a text pattern containing {{name}}, the project name")
         out[kind] = pattern
+    missing = [kind for kind in NAMING_KINDS if kind not in out]
+    if missing:
+        raise ProjectError(f"{path}: every kind needs a pattern; missing {', '.join(missing)}")
     return out
 
 
@@ -294,7 +312,11 @@ def _pointer_path() -> Path:
 
 
 def readme() -> str:
-    path = config.data_root() / "scaffold" / TEMPLATE_FILE
+    return _scaffold_text(TEMPLATE_FILE)
+
+
+def _scaffold_text(name: str) -> str:
+    path = config.data_root() / "scaffold" / name
     if not path.exists():
         raise ProjectError(f"scaffold text missing: {path}")
     return path.read_text()

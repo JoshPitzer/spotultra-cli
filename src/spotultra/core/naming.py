@@ -13,7 +13,7 @@ def governed(project_dir: Path, requirement: str | None = None) -> Path | None:
 
 def convention(project_dir: Path, requirement: str | None = None) -> tuple[dict, Path | None]:
     root = governed(project_dir, requirement)
-    return catalog.naming(root), root
+    return (catalog.naming(root) if root is not None else catalog.naming_default()), root
 
 
 def render(patterns: dict, kind: str, name: str, requirement: str | None = None) -> str:
@@ -31,14 +31,9 @@ def item(kind: str, project_dir: Path, name: str, requirement: str | None = None
     return render(patterns, kind, name, requirement)
 
 
-def source(root: Path) -> str:
-    path = root / catalog.NAMING_FILE
-    return str(path) if path.is_file() else f"SpotUltra's default; create {path} to change it"
-
-
 def mismatch(root: Path, kind: str, path: Path, given: str, expected: str) -> str:
     pattern = catalog.naming(root)[kind]
     return (
-        f"{path}: name '{given}' does not follow the catalog's naming convention ({kind}: '{pattern}', from {source(root)}); "
-        f"expected '{expected}'. Change the name, or change the convention"
+        f"{path}: name '{given}' does not follow the catalog's naming convention ({kind}: '{pattern}' in {catalog.naming_path(root)}); "
+        f"expected '{expected}'. Change the name, or change the convention in that file"
     )
