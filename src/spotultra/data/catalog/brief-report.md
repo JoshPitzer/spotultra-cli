@@ -19,4 +19,4 @@ Use the SpotUltra CLI (`{spotultra}`) for all Power BI work; run every command f
 
 ## Done
 
-The report is deployed to the workspace in `spotultra.yaml`, bound to the model, and `spotultra ship` has verified every visual. Then hand back: the report URL, the workspace, model and report ids, what was built, the decisions you made, and any friction with the CLI. Do no bookkeeping beyond what `spotultra ship` writes.
+The report is deployed to the workspace in `spotultra.yaml`, bound to the model, and `spotultra ship` has verified every visual. Then hand back: the report URL, the workspace, model and report ids, what was built, the decisions you made, and any friction with the CLI. The user reviews the report in the Power BI service, so the hand-back carries no figures. Do no bookkeeping beyond what `spotultra ship` writes.
