@@ -81,6 +81,16 @@ def styled(node, where: str = ""):
     return literal(node)
 
 
+def merge_entries(objects: dict, key: str, entries: list) -> None:
+    existing = objects.setdefault(key, [])
+    for entry in entries:
+        plain = next((e for e in existing if "selector" not in e), None) if "selector" not in entry else None
+        if plain is not None:
+            plain.setdefault("properties", {}).update(entry.get("properties", {}))
+        else:
+            existing.append(entry)
+
+
 def properties(objects: dict, key: str, index: int = 0) -> dict:
     entries = objects.setdefault(key, [])
     while len(entries) <= index:

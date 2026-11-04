@@ -69,8 +69,9 @@ layout:
   tooltip_size: [400, 264]
   row_heights: {slicers: 64, cards: 88, visuals: 240}
   tooltip_row_heights: {slicers: 64, cards: 64, visuals: 160}
-  # The grid the writer places on: positions and widths snap to `grid` pixels; with `columns` above zero a row is that many
-  # equal columns and a visual's `width` is how many it spans (zero keeps free widths); the page frame starts `top` pixels down; the
+  # The grid the writer places on: positions and widths snap to `grid` pixels; with `columns` above zero a visuals row is
+  # that many equal columns and each visual's `width` is the whole number it spans, at most `columns` in a row (zero keeps
+  # free widths; card, slicer and strip rows always share a row equally); the page frame starts `top` pixels down; the
   # page title sits `title_inset` pixels inside the header band; the last row of visuals grows to the canvas bottom when
   # at least `row_fill_min` of its height is left; tooltip pages use their own margin, gap and top.
   grid: 8

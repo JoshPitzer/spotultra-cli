@@ -156,11 +156,14 @@ class PageWriter:
             self.bottom = max(self.bottom, y + height)
             return y + height
         per_line = -(-len(items) // lines)
+        grid = kind == "visuals" and self.frame.columns > 0
         for i, item in enumerate(items):
             line, column = divmod(i, per_line)
             chunk = items[line * per_line : (line + 1) * per_line]
-            weights = [float(v.get("width", 1)) if isinstance(v, dict) else 1.0 for v in chunk] if kind == "visuals" else [1.0] * len(chunk)
-            box = layout.split_row(self.frame, y + line * (height + self.frame.gap), height, weights)[column]
+            weights = self._widths(chunk, grid, rows, index) if kind == "visuals" else [1.0] * len(chunk)
+            if weights is None:
+                return y
+            box = layout.split_row(self.frame, y + line * (height + self.frame.gap), height, weights, grid=grid)[column]
             where = (located, i) if located is not None else (row, kind)
             if kind == "slicers":
                 self._attempt(*where, lambda b=box, x=item: self._place(b, *self.factory.slicer(x, f"{self.id}_s{self._next_name()}"), hidden=hidden))
@@ -296,6 +299,24 @@ class PageWriter:
             self.errors.messages.append(f"page '{self.spec['name']}': visual {container['name']} runs outside the margins ({box.x} to {box.right} px)")
         self.containers.append(container)
         return container["name"]
+
+    def _widths(self, chunk: list, grid: bool, rows: list, index: int) -> list[float] | None:
+        weights: list[float] = []
+        for v in chunk:
+            width = v.get("width", 1) if isinstance(v, dict) else 1
+            if isinstance(width, bool) or not isinstance(width, (int, float)) or width <= 0:
+                self.errors.add(rows, index, f"page '{self.spec['name']}': `width` must be a number above zero, not {width!r}")
+                return None
+            if grid and (not isinstance(width, int) or width > self.frame.columns):
+                self.errors.add(rows, index, f"page '{self.spec['name']}': `width` is a whole number of columns from 1 to {self.frame.columns}, not {width!r}")
+                return None
+            weights.append(float(width))
+        if grid and sum(weights) > self.frame.columns:
+            self.errors.add(
+                rows, index, f"page '{self.spec['name']}': the row spans {int(sum(weights))} columns and the template's grid has {self.frame.columns}"
+            )
+            return None
+        return weights
 
     def _page(self) -> dict:
         page = {

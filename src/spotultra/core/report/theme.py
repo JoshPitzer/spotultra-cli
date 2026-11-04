@@ -211,6 +211,8 @@ LAYOUT_SIZES = (
 LAYOUT_RATIOS = ("row_fill_min",)
 LAYOUT_KEYS = (*LAYOUT_SIZES, *LAYOUT_RATIOS, "columns", "tooltip_size", "row_heights", "tooltip_row_heights", "fit")
 VISUAL_ENTRY_KEYS = ("visual", "style", "roles", "options", "labels", "axis")
+KNOWN_OPTIONS = ("heatmap", "databars")
+SECTION_KEYS = {"heatmap": ("objects", "low", "high", "nulls"), "chart": ("objects", "container", "low", "high", "nulls")}
 TRANSFORMS = ("none", "upper", "lower")
 POSITIVE_SIZES = ("width", "height", "grid", "card_min_width", "slicer_width", "header_height", "page_budget", "visual_budget", "subtitle_chars")
 ROW_KINDS = ("slicers", "cards", "visuals")
@@ -290,7 +292,7 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
     theme = merged(theme, override)
     found += [("theme", p) for p in _theme_problems(theme)]
     found += [("visuals", p) for p in _visual_problems(template.get("visuals"))]
-    found += [("rules", p) for p in _rule_key_problems(template.get("rules"))]
+    found += [("rules", p) for p in _rule_key_problems(template.get("rules"), theme)]
     found += [("styles", p) for p in _style_key_problems(template.get("styles"))]
     if not any(kind == "theme" for kind, _ in found):
         found += [("power-bi-theme", p) for p in problems(template.get("power-bi-theme"), theme)]
@@ -329,8 +331,11 @@ def _theme_problems(theme: dict) -> list[str]:
     if any(not _colour(value) for value in theme["data_colors"]):
         out.append("`data_colors` must be colours such as #1B8CF5")
     layout = theme["layout"]
-    out += [f"`layout.{key}` is not a layout value the writer reads" for key in layout if key not in LAYOUT_KEYS]
-    out += [f"`layout.{key}` must be a whole number of pixels" for key in LAYOUT_SIZES if not _whole(layout.get(key))]
+    out += [f"`layout.{key}` must be a whole number" for key in LAYOUT_SIZES if not _whole(layout.get(key))]
+    if all(_whole(layout.get(k)) for k in ("columns", "width", "margin", "gap", "grid")) and layout["grid"] > 0:
+        most = (layout["width"] - 2 * layout["margin"] + layout["gap"]) // (layout["grid"] + layout["gap"])
+        if layout["columns"] > most:
+            out.append(f"`layout.columns` must be at most {most}, so a column is at least one grid step wide")
     if _number(layout.get("row_fill_min")) and not 0 <= layout["row_fill_min"] <= 1:
         out.append("`layout.row_fill_min` must be between 0 and 1")
     out += [f"`layout.{key}` must be a number" for key in LAYOUT_RATIOS if not _number(layout.get(key))]
@@ -384,6 +389,19 @@ def _visual_problems(visuals: object) -> list[str]:
             out.append(f"`{name}` must be a mapping")
             continue
         out += [f"`{name}.{key}` is not a key a visual kind takes" for key in entry if key not in VISUAL_ENTRY_KEYS]
+        roles_here = set(entry["roles"]) if isinstance(entry.get("roles"), dict) else set()
+        out += [
+            f"`{name}.roles.{key}` collides with a key every visual takes, an option or a text-box key"
+            for key in roles_here
+            if key in COMMON_KEYS or key in option_names or key in ("text", "body")
+        ]
+        for option in entry.get("options") if isinstance(entry.get("options"), list) else []:
+            if option not in KNOWN_OPTIONS:
+                out.append(f"`{name}.options`: `{option}` is not an option the writer knows ({', '.join(KNOWN_OPTIONS)})")
+            elif entry.get("style") != "grid":
+                out.append(f"`{name}.options`: `{option}` applies to the grid style only")
+            elif option in roles_here or option in COMMON_KEYS:
+                out.append(f"`{name}.options`: `{option}` collides with a field key or a key every visual takes")
         if not isinstance(entry.get("visual"), str) or not entry["visual"]:
             out.append(f"`{name}.visual` must be a Power BI visual type as text")
         if entry.get("style") not in VISUAL_STYLES:
@@ -391,15 +409,13 @@ def _visual_problems(visuals: object) -> list[str]:
         roles = entry.get("roles")
         if not isinstance(roles, dict) or not roles or not _texts(list(roles)) or not _texts(list(roles.values())):
             out.append(f"`{name}.roles` must map report.yaml keys to Power BI roles, both text")
-        elif set(roles) & COMMON_KEYS:
-            out.append(f"`{name}.roles` may not use a key every visual takes: {', '.join(sorted(set(roles) & COMMON_KEYS))}")
         if "options" in entry and not _texts(entry["options"]):
             out.append(f"`{name}.options` must be a list of option names")
         out += [f"`{name}.{key}` must be true or false" for key in ("axis", "labels") if key in entry and not isinstance(entry[key], bool)]
     return out
 
 
-def _rule_key_problems(rules: object) -> list[str]:
+def _rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     out = rule_problems(rules)
     if out:
         return out
@@ -479,6 +495,12 @@ def _rule_key_problems(rules: object) -> list[str]:
         out.append("`slicers.modes` must map slicer words to Power BI modes: text, or {mode: text, objects: mapping}")
     else:
         out += [f"`slicers.modes` keys must be lower case: `{w}`" for w in slicers["modes"] if w != w.lower()]
+        for word, chosen in slicers["modes"].items():
+            if isinstance(chosen, dict) and chosen.get("objects"):
+                out += _object_problems(f"slicers.modes.{word}.objects", chosen["objects"])
+                missing: list[str] = []
+                _fill(chosen["objects"], values or {}, f"slicers.modes.{word}.objects", missing)
+                out += missing
         out += [
             f"`slicers.{key}` must be one of the modes: {', '.join(slicers['modes'])}"
             for key in ("default", "date")
@@ -503,6 +525,15 @@ def _style_key_problems(styles: object) -> list[str]:
     if not isinstance(styles, dict) or any(not isinstance(styles.get(k), dict) for k in ("wording", "text_runs", "heatmap", "chart")):
         return []
     out: list[str] = [f"`{kind}` is not a styles section the writer reads" for kind in styles if kind not in STYLE_KINDS]
+    for kind, section in styles.items():
+        if kind in ("wording", "text_runs", "container") or not isinstance(section, dict):
+            continue
+        allowed = SECTION_KEYS.get(kind, ("objects", "container"))
+        out += [f"`{kind}.{key}` is not a key of a styles section ({', '.join(allowed)})" for key in section if key not in allowed]
+    out += [f"`wording.{key}` is not a wording the writer uses" for key in styles["wording"] if key not in WORDING]
+    out += [f"`text_runs.{key}` is not a text run the writer uses" for key in styles["text_runs"] if key not in TEXT_RUNS]
+    if isinstance(styles.get("databars"), dict) and not (isinstance(styles["databars"].get("objects"), dict) and styles["databars"]["objects"]):
+        out.append("`databars.objects` must hold the column formatting the writer binds per measure")
     for key in TEXT_RUNS:
         run = styles["text_runs"].get(key)
         if isinstance(run, dict) and "transform" in run and run["transform"] not in TRANSFORMS:
@@ -513,17 +544,8 @@ def _style_key_problems(styles: object) -> list[str]:
             continue
         for part in ("objects", "container") if kind != "container" else ("",):
             objects = section.get(part) if part else section
-            if objects is None:
-                continue
-            if not isinstance(objects, dict):
-                out.append(f"`{kind}{'.' + part if part else ''}` must be a mapping of Power BI object names")
-                continue
-            for name, entries in objects.items():
-                where = f"`{kind}{'.' + part if part else ''}.{name}`"
-                if not isinstance(entries, list) or not entries or any(not isinstance(e, dict) or not isinstance(e.get("properties"), dict) for e in entries):
-                    out.append(f"{where} must be a list of entries, each with `properties`")
-                elif any("selector" in e and not isinstance(e["selector"], dict) for e in entries):
-                    out.append(f"{where}: a `selector` must be a mapping")
+            if objects is not None:
+                out += _object_problems(f"{kind}{'.' + part if part else ''}", objects)
     for section in ("heatmap", "chart"):
         for key in ("low", "high"):
             value = styles[section].get(key)
@@ -537,6 +559,18 @@ def _style_key_problems(styles: object) -> list[str]:
             out += [f"`{section}.{key}` is missing" for key in ("low", "high", "nulls") if not styles[section].get(key)]
             if styles[section].get("nulls") and styles[section]["nulls"] not in NULL_STRATEGIES:
                 out.append(f"`{section}.nulls` must be one of {', '.join(NULL_STRATEGIES)}")
+    return out
+
+
+def _object_problems(where: str, objects: object) -> list[str]:
+    if not isinstance(objects, dict):
+        return [f"`{where}` must be a mapping of Power BI object names"]
+    out: list[str] = []
+    for name, entries in objects.items():
+        if not isinstance(entries, list) or not entries or any(not isinstance(e, dict) or not isinstance(e.get("properties"), dict) for e in entries):
+            out.append(f"`{where}.{name}` must be a list of entries, each with `properties`")
+        elif any("selector" in e and not isinstance(e["selector"], dict) for e in entries):
+            out.append(f"`{where}.{name}`: a `selector` must be a mapping")
     return out
 
 

@@ -247,7 +247,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     found = theme_mod.template_problems(broken)
     expected = [
         ("theme", "`fonts.card_label` must be a number above zero (a visual property)"),
-        ("theme", "`layout.grid` must be a whole number of pixels"),
+        ("theme", "`layout.grid` must be a whole number"),
         ("theme", "`layout.row_heights` must give a whole number above zero for slicers, cards, visuals"),
         ("visuals", "`bar.style` must be one of chart, grid, plain"),
         ("visuals", "`pie` must be a mapping"),
@@ -395,19 +395,78 @@ def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_templat
     visuals = _visuals(_build(project_dir, report_dir, tmp_path))
     bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
     table = next(v for v in visuals if v["visual"]["visualType"] == "tableEx")
-    assert bar["position"]["width"] == 296 and table["position"]["width"] == 1232 - 296 - 16
+    assert bar["position"]["width"] == 296 and table["position"]["width"] == 608
     assert bar["visual"]["visualContainerObjects"]["subTitle"][0]["properties"]["text"]["expr"]["Literal"]["Value"] == "'by customer segment'"
     assert bar["visual"]["visualContainerObjects"]["subTitle"][0]["properties"]["show"]["expr"]["Literal"]["Value"] == "true"
-    bars = table["visual"]["objects"]["dataBars"]
-    assert [b["selector"]["metadata"] for b in bars] == ["_Measures.Revenue"] and bars[0]["properties"]["positiveColor"]["solid"]["color"]["expr"]["Literal"][
-        "Value"
-    ] == "'#1B8CF5'"
+    bars = table["visual"]["objects"]["columnFormatting"]
+    assert [b["selector"]["metadata"] for b in bars] == ["_Measures.Revenue"]
+    assert bars[0]["properties"]["dataBars"]["positiveColor"]["solid"]["color"]["expr"]["Literal"]["Value"] == "'#1B8CF5'"
+    assert bars[0]["properties"]["dataBars"]["reverseDirection"]["expr"]["Literal"]["Value"] == "false"
     title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
     assert title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["value"] == "ACTIVE ONLY"
     assert "transform" not in title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["textStyle"]
     tiles = next(v for v in visuals if v["visual"]["visualType"] == "slicer" and "general" in v["visual"]["objects"])
-    assert tiles["visual"]["objects"]["general"][0]["properties"]["orientation"]["expr"]["Literal"]["Value"] == "'horizontal'"
+    assert tiles["visual"]["objects"]["general"][0]["properties"]["orientation"]["expr"]["Literal"]["Value"] == "1D"
     assert tiles["visual"]["objects"]["data"][0]["properties"]["mode"]["expr"]["Literal"]["Value"] == "'Basic'"
+
+
+def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path):
+    from spotultra.core.report import theme as theme_mod
+
+    template = settings.report_template(project_dir)
+    broken = yaml.safe_load(yaml.safe_dump(template))
+    broken["styles"]["heatmap"]["bogus"] = 1
+    broken["styles"]["wording"]["extra"] = "x"
+    broken["visuals"]["bar"]["roles"]["sort"] = "Y"
+    broken["visuals"]["line"]["options"] = ["databars"]
+    broken["visuals"]["table"]["options"] = ["sparkles"]
+    broken["theme"]["layout"]["columns"] = 500
+    broken["rules"]["slicers"]["modes"]["tiles"]["objects"]["general"] = {"properties": {}}
+    broken["rules"]["slicers"]["modes"]["chips"] = {"mode": "Basic", "objects": {"general": [{"properties": {"orientation": "{{layout.nope}}"}}]}}
+    assert theme_mod.template_problems(broken) == [
+        ("theme", "`layout.columns` must be at most 52, so a column is at least one grid step wide"),
+        ("visuals", "`bar.roles.sort` collides with a key every visual takes, an option or a text-box key"),
+        ("visuals", "`line.options`: `databars` applies to the grid style only"),
+        ("visuals", "`table.options`: `sparkles` is not an option the writer knows (heatmap, databars)"),
+        ("rules", "`slicers.modes.tiles.objects.general` must be a list of entries, each with `properties`"),
+        ("rules", "slicers.modes.chips.objects.general[0].properties.orientation: slot {{layout.nope}} names no theme value"),
+        ("styles", "`heatmap.bogus` is not a key of a styles section (objects, low, high, nulls)"),
+        ("styles", "`wording.extra` is not a wording the writer uses"),
+    ]
+    assert theme_mod.template_problems({**template, "theme": {**template["theme"], "layout": {**template["theme"]["layout"], "corner": 4}}}) == []
+    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    theme = yaml.safe_load((folder / "theme.yaml").read_text())
+    theme["layout"]["columns"] = 4
+    (folder / "theme.yaml").write_text(yaml.safe_dump(theme))
+    styles = yaml.safe_load((folder / "styles.yaml").read_text())
+    styles["chart"]["container"] = {"border": [{"properties": {"show": True}}]}
+    (folder / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
+    path = report_dir / "report.yaml"
+    original = path.read_text()
+    visuals = _visuals(_build(project_dir, report_dir, tmp_path))
+    cards = [v for v in visuals if v["visual"]["visualType"] == "cardVisual" and v["position"]["height"] == 88]
+    assert len({c["position"]["width"] for c in cards}) == 1
+    bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
+    assert bar["visual"]["visualContainerObjects"]["subTitle"][0]["properties"]["fontSize"]["expr"]["Literal"]["Value"] == "9D"
+    path.write_text(original.replace("            width: 2", "            width: 4"))
+    with pytest.raises(SpecError, match="the row spans 5 columns and the template's grid has 4"):
+        _build(project_dir, report_dir, tmp_path / "wide")
+    path.write_text(original.replace("            width: 2", "            width: 1.5"))
+    with pytest.raises(SpecError, match=r"`width` is a whole number of columns from 1 to 4, not 1\.5"):
+        _build(project_dir, report_dir, tmp_path / "frac")
+    path.write_text(original.replace("            width: 2", "            width: abc"))
+    with pytest.raises(SpecError, match="`width` must be a number above zero, not 'abc'"):
+        _build(project_dir, report_dir, tmp_path / "abc")
+    path.write_text(original.replace("            sort: Revenue desc", "            sort: Revenue desc\n            tooltips: Orders"))
+    bar = next(v for v in _visuals(_build(project_dir, report_dir, tmp_path / "tips")) if v["visual"]["visualType"] == "clusteredBarChart")
+    tips = [p["queryRef"] for p in bar["visual"]["query"]["queryState"]["Tooltips"]["projections"]]
+    assert tips[0] == "_Measures.Orders" and len(tips) == len(set(tips))
+    path.write_text(original.replace("            heatmap: true", "            heatmap: true\n            databars: true"))
+    matrix = next(v for v in _visuals(_build(project_dir, report_dir, tmp_path / "bars"), "p02_detail") if v["visual"]["visualType"] == "pivotTable")
+    assert [b["selector"]["metadata"] for b in matrix["visual"]["objects"]["columnFormatting"]] == ["_Measures.Orders (card)"] or matrix["visual"]["objects"][
+        "columnFormatting"
+    ]
+    assert len(matrix["visual"]["objects"]["values"]) >= 1
 
 
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):

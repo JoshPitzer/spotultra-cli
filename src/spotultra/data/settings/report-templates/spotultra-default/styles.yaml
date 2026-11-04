@@ -177,11 +177,18 @@ chart:
   high: "{{data_colors.0}}"
   nulls: asZero
 
-# Data bars on a table or matrix with `databars: true`: one entry per measure, which the writer binds to the field.
+# Data bars on a table or matrix with `databars: true`: Power BI reads them inside columnFormatting; the writer writes one
+# entry per measure, bound to the field.
 databars:
   objects:
-    dataBars:
-      - {properties: {positiveColor: {solid: "{{colors.databar_positive}}"}, negativeColor: {solid: "{{colors.databar_negative}}"}, axisColor: {solid: "{{colors.databar_axis}}"}, hideText: false}}
+    columnFormatting:
+      - properties:
+          dataBars:
+            positiveColor: {solid: "{{colors.databar_positive}}"}
+            negativeColor: {solid: "{{colors.databar_negative}}"}
+            axisColor: {solid: "{{colors.databar_axis}}"}
+            reverseDirection: false
+            hideText: false
 
 reference_line:
   objects:

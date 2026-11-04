@@ -54,17 +54,18 @@ def snap(frame: Frame, value: int) -> int:
     return value // frame.grid * frame.grid
 
 
-def split_row(frame: Frame, y: int, height: int, weights: list[float], x0: int | None = None, width: int | None = None) -> list[Box]:
+def split_row(frame: Frame, y: int, height: int, weights: list[float], x0: int | None = None, width: int | None = None, grid: bool = False) -> list[Box]:
     x = frame.margin if x0 is None else x0
     span = frame.content_width if width is None else width
     right = x + span
     available = span - frame.gap * (len(weights) - 1)
     boxes = []
-    if frame.columns > 0:
+    if grid and frame.columns > 0:
         unit = (span - frame.gap * (frame.columns - 1)) / frame.columns
-        spans = [max(1, round(w)) for w in weights]
+        spans = [int(w) for w in weights]
+        full = sum(spans) == frame.columns
         for i, count in enumerate(spans):
-            w = snap(frame, round(unit * count + frame.gap * (count - 1))) if i < len(spans) - 1 else right - x
+            w = right - x if full and i == len(spans) - 1 else snap(frame, round(unit * count + frame.gap * (count - 1)))
             boxes.append(Box(x, y, w, height))
             x += w + frame.gap
         return boxes

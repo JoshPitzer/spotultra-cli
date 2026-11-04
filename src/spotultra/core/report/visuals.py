@@ -4,7 +4,7 @@ from ...errors import SpecError
 from .. import specyaml
 from . import cost, pbir
 from .fields import Fields, Ref, field_list
-from .theme import COMMON_KEYS, Theme
+from .theme import COMMON_KEYS, Theme, fill
 
 _SORT = re.compile(r"^(.*?)(?:\s+(asc|desc))?$", re.I)
 
@@ -33,6 +33,8 @@ class VisualFactory:
         section = self._style_of(kind)
         raw = (section.get("container") if kind != "container" else section) or {}
         out = pbir.styled(raw)
+        if title is not None and kind != "container" and "subTitle" not in raw and "subTitle" in (self._style_of("container") or {}):
+            out["subTitle"] = pbir.styled(self._style_of("container")["subTitle"])
         if title is not None:
             shown = bool(title) and bool(self.rule("behaviour")["visual_titles"])
             pbir.properties(out, "title").update({"show": pbir.literal(shown)} | ({"text": pbir.literal(title)} if shown else {}))
@@ -72,8 +74,8 @@ class VisualFactory:
         pbi_mode = chosen["mode"] if isinstance(chosen, dict) else chosen
         objects = {"data": [{"properties": {"mode": pbir.literal(pbi_mode)}}], **self._objects("slicer")}
         if isinstance(chosen, dict):
-            for key, entries in pbir.styled(chosen.get("objects") or {}).items():
-                objects[key] = [*objects.get(key, []), *entries]
+            for key, entries in pbir.styled(fill(chosen.get("objects") or {}, self.theme.values())).items():
+                pbir.merge_entries(objects, key, entries)
         pbir.properties(objects, "header")["text"] = pbir.literal(match.group(3) or ref.prop)
         filters = [self.fields.filter(f"{match.group(1)} = {match.group(4)}", filter_name or "default")] if match.group(4) else []
         visual = {"visualType": "slicer"}
@@ -239,8 +241,10 @@ class VisualFactory:
             entry["style"] if isinstance(self.theme.styles.get(entry["style"]), dict) and "container" in self.theme.styles[entry["style"]] else "container"
         )
         visual["visualContainerObjects"] = self._container(section, spec[kind] if isinstance(spec[kind], str) else "")
-        if spec.get("subtitle"):
-            pbir.properties(visual["visualContainerObjects"], "subTitle").update({"show": pbir.literal(True), "text": pbir.literal(str(spec["subtitle"]))})
+        if spec.get("subtitle") is not None:
+            if not isinstance(spec["subtitle"], str):
+                raise SpecError(f"{kind} '{spec[kind]}': subtitle must be text")
+            pbir.properties(visual["visualContainerObjects"], "subTitle").update({"show": pbir.literal(True), "text": pbir.literal(spec["subtitle"])})
         if entry["style"] == "chart" and tooltip_page:
             visual["visualContainerObjects"]["visualTooltip"] = [
                 {"properties": {"show": pbir.literal(True), "type": pbir.literal("Canvas"), "section": pbir.literal(tooltip_page)}}
@@ -277,6 +281,9 @@ class VisualFactory:
         return {"sort": [{"field": self.fields.ref(match.group(1)).field(), "direction": direction}], "isDefaultSort": True}
 
     def _style(self, entry: dict, spec: dict, refs: dict[str, list[Ref]]) -> dict:
+        for option in ("heatmap", "databars"):
+            if option in spec and not isinstance(spec[option], bool):
+                raise SpecError(f"{entry['visual']} '{spec.get('matrix', spec.get('table', ''))}': `{option}` is true or false")
         if entry["style"] == "grid":
             objects = self._objects("grid")
             if spec.get("heatmap"):
