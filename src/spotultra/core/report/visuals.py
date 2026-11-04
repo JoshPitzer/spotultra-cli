@@ -101,7 +101,7 @@ class VisualFactory:
         text, label = next(iter(spec.items()))
         ref, shown = self.fields.card(text)
         caption, fits = label or shown or ref.prop, pbir.label_chars(width, float(t.font("card_label")), t.fit)
-        if len(caption) > fits:
+        if self.rule("limits")["label_fit"] and len(caption) > fits:
             raise SpecError(
                 f"card '{caption}': the label is {len(caption)} characters and the card fits about {fits} on one line; "
                 "shorten it, the date basis belongs in the visual titles"
@@ -138,7 +138,7 @@ class VisualFactory:
             text, label = next(iter(item.items())) if isinstance(item, dict) else (item, None)
             ref, shown = self.fields.card(text)
             caption, fits = label or shown or ref.prop, pbir.label_chars(each, float(t.font("card_label")), t.fit)
-            if len(caption) > fits:
+            if self.rule("limits")["label_fit"] and len(caption) > fits:
                 raise SpecError(f"strip '{caption}': the label is {len(caption)} characters and its callout fits about {fits}; shorten it")
             projections.append(ref.projection(label or shown))
         return {
@@ -230,7 +230,10 @@ class VisualFactory:
         visual["objects"] = self._style(entry, spec, bare)
         if spec.get("reference"):
             visual["objects"] |= self._reference_line(kind, spec, entry)
-        visual["visualContainerObjects"] = self._container("container", spec[kind] if isinstance(spec[kind], str) else "")
+        section = (
+            entry["style"] if isinstance(self.theme.styles.get(entry["style"]), dict) and "container" in self.theme.styles[entry["style"]] else "container"
+        )
+        visual["visualContainerObjects"] = self._container(section, spec[kind] if isinstance(spec[kind], str) else "")
         if entry["style"] == "chart" and tooltip_page:
             visual["visualContainerObjects"]["visualTooltip"] = [
                 {"properties": {"show": pbir.literal(True), "type": pbir.literal("Canvas"), "section": pbir.literal(tooltip_page)}}
@@ -274,19 +277,22 @@ class VisualFactory:
                     raise SpecError(f"{entry['visual']} '{spec.get('matrix', spec.get('table', ''))}': heatmap needs values")
                 first = refs["Values"][0]
                 heat = self._style_of("heatmap")
-                objects |= pbir.styled(heat.get("objects") or {})
-                values = objects.setdefault("values", [{"properties": {}}])[0]
+                extra = pbir.styled(heat.get("objects") or {})
+                values = extra.setdefault("values", [{"properties": {}}])[0]
                 values["properties"]["backColor"] = pbir.gradient(heat["low"], heat["high"], heat["nulls"], first.field())
                 values["selector"] = {"data": [{"dataViewWildcard": {"matchingOption": 1}}], "metadata": f"{first.entity}.{first.prop}"}
+                for key, entries in extra.items():
+                    objects[key] = [*objects.get(key, []), *entries]
             return objects
         if entry["style"] != "chart":
             return {}
         labels = spec.get("labels")
         if labels is None:
             labels = self._labels_by_default(entry, refs)
-        objects = {"labels": [{"properties": {"show": pbir.literal(bool(labels))}}]}
+        objects = self._objects("chart")
+        objects["labels"] = [*objects.get("labels", []), {"properties": {"show": pbir.literal(bool(labels))}}]
         if entry.get("axis"):
-            objects["valueAxis"] = [{"properties": {"show": pbir.literal(not labels)}}]
+            objects["valueAxis"] = [*objects.get("valueAxis", []), {"properties": {"show": pbir.literal(not labels)}}]
             chart = self._style_of("chart")
             wanted = self.rule("behaviour")["charts_value_gradient"] and chart.get("low") and chart.get("high")
             if wanted and labels and len(refs.get("Y", [])) == 1 and refs["Y"][0].kind == "Measure":

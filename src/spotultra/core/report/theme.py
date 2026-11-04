@@ -213,23 +213,34 @@ RULE_KEYS = {
     "recency": ("gap_days",),
     "labels": ("default", "time_category", "series", "several_measures"),
     "slicers": ("default", "date", "modes"),
-    "limits": ("views", "strip_min", "strip_max", "reference_labels"),
+    "limits": ("views", "strip_min", "strip_max", "reference_labels", "label_fit"),
     "behaviour": ("slicers_sync", "buttons_filter_other_visuals", "charts_show_card_tooltips", "charts_value_gradient", "visual_titles", "report"),
-    "prior_year": ("name", "description", "change_name", "change_description", "change_format", "points_description", "points_format", "points_scale"),
+    "prior_year": (
+        "name",
+        "description",
+        "change_name",
+        "change_description",
+        "change_format",
+        "points_description",
+        "points_format",
+        "points_scale",
+        "folder",
+    ),
     "formats": ("date",),
-    "model": ("culture", "measures_table", "measures_description", "codes_folder", "key_suffix", "sort_suffix"),
+    "model": ("culture", "measures_table", "measures_description", "codes_folder", "key_suffix", "sort_suffix", "else_sort"),
     "draft": (
         "date_table",
         "date_column",
         "calendar_expression",
         "year",
         "quarter",
-        "quarter_separator",
+        "quarter_label",
         "month",
         "month_format",
         "month_sort",
         "month_start",
         "month_start_format",
+        "split_words",
         "datetime_suffix",
         "date_suffix",
         "freshness_table",
@@ -366,8 +377,14 @@ def _rule_key_problems(rules: object) -> list[str]:
         out += [f"`{section}.{key}` is missing" for key in keys if rules[section].get(key) is None]
     if out:
         return out
-    out += [f"`limits.{key}` must be a number above zero" for key in ("views", "strip_min", "strip_max") if not _positive(rules["limits"][key])]
-    if _positive(rules["limits"]["strip_min"]) and _positive(rules["limits"]["strip_max"]) and rules["limits"]["strip_min"] > rules["limits"]["strip_max"]:
+    out += [
+        f"`limits.{key}` must be a whole number of one or more"
+        for key in ("views", "strip_min", "strip_max")
+        if not (_whole(rules["limits"][key]) and rules["limits"][key] >= 1)
+    ]
+    if not isinstance(rules["limits"]["label_fit"], bool):
+        out.append("`limits.label_fit` must be true or false")
+    if _whole(rules["limits"]["strip_min"]) and _whole(rules["limits"]["strip_max"]) and rules["limits"]["strip_min"] > rules["limits"]["strip_max"]:
         out.append("`limits.strip_min` must not exceed `limits.strip_max`")
     if not _whole(rules["limits"]["reference_labels"]) or rules["limits"]["reference_labels"] < 0:
         out.append("`limits.reference_labels` must be a whole number, zero or more")
@@ -383,11 +400,16 @@ def _rule_key_problems(rules: object) -> list[str]:
     if not _positive(rules["verify"]["slow_seconds"]):
         out.append("`verify.slow_seconds` must be a number above zero")
     out += [f"`model.{key}` must be text" for key in RULE_KEYS["model"] if not isinstance(rules["model"][key], str) or not rules["model"][key]]
+    if rules["model"]["else_sort"] not in ("first", "last"):
+        out.append("`model.else_sort` must be first or last")
     out += [
         f"`draft.{key}` must be text"
         for key in RULE_KEYS["draft"]
-        if key != "freshness" and (not isinstance(rules["draft"][key], str) or not rules["draft"][key])
+        if key not in ("freshness", "split_words") and (not isinstance(rules["draft"][key], str) or not rules["draft"][key])
     ]
+    if not isinstance(rules["draft"]["split_words"], bool):
+        out.append("`draft.split_words` must be true or false")
+    out += [f"`draft.quarter_label`{p}" for p in _placeholder_problems(rules["draft"]["quarter_label"], {"year", "quarter"})]
     fresh = rules["draft"]["freshness"]
     if not isinstance(fresh, dict) or any(not isinstance(fresh.get(key), str) or not fresh[key] for key in FRESHNESS_KEYS):
         out.append(f"`draft.freshness` must give text for {', '.join(FRESHNESS_KEYS)}")
@@ -404,7 +426,12 @@ def _rule_key_problems(rules: object) -> list[str]:
         for key in RULE_KEYS["draft"]
         if key != "freshness" and isinstance(rules["draft"][key], str) and '"' in rules["draft"][key]
     ]
-    out += [f"`prior_year.{key}` must be text" for key in ("change_format", "points_format") if not isinstance(rules["prior_year"][key], str)]
+    out += [
+        f"`draft.{key}` may not hold [ or ]"
+        for key in ("date_table", "date_column")
+        if isinstance(rules["draft"][key], str) and any(c in rules["draft"][key] for c in "[]")
+    ]
+    out += [f"`prior_year.{key}` must be text" for key in ("change_format", "points_format", "folder") if not isinstance(rules["prior_year"][key], str)]
     if not isinstance(rules["formats"]["date"], str) or not rules["formats"]["date"]:
         out.append("`formats.date` must be a format string")
     out += [f"`labels.{key}` must be true or false" for key in RULE_KEYS["labels"] if not isinstance(rules["labels"][key], bool)]

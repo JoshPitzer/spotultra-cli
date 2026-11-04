@@ -72,7 +72,7 @@ Derived columns: a row-level value is a column `m:`, one Power Query expression 
 
 `source:` tables: the template's `Source` and parameters are added from spotultra.yaml unless model.yaml defines `Source`. Generated M trims text, turns "" into null, converts datetimezone to UTC, parses text with `culture`/`format`, and nulls conversion errors unless `strict: true`. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text compares case-insensitively. Blank codes get `else`; without `else`, unmapped codes show as themselves, sorted after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
 
-The draft's Date table relates to each fact date; secondary dates stay inactive for `USERELATIONSHIP`.
+The draft's date table relates to each fact date; secondary dates stay inactive for `USERELATIONSHIP`.
 
 Freshness: the draft's freshness table gives the template's freshness measure. profile.md's Data recency compares the file write date with the latest data date; when they differ, the as-of date is a requirement decision: say which you anchor to.
 

@@ -1,4 +1,5 @@
 import re
+import string
 from datetime import date
 
 import yaml
@@ -10,25 +11,26 @@ _CALENDAR = """let
     D = List.Dates(#date({start}, 1, 1), {days}, #duration(1, 0, 0, 0)),
     T = Table.FromList(D, Splitter.SplitByNothing(), type table [{date} = date]),
     Y = Table.AddColumn(T, "{year}", each Date.Year([{date}]), Int64.Type),
-    Q = Table.AddColumn(Y, "{quarter}", each Text.From(Date.Year([{date}])) & "{quarter_separator}" & Text.From(Date.QuarterOfYear([{date}])), type text),
-    M = Table.AddColumn(Q, "{month}", each Date.ToText([Date], [Format = "{month_format}", Culture = "{culture}"]), type text),
+    Q = Table.AddColumn(Y, "{quarter}", each {quarter_m}, type text),
+    M = Table.AddColumn(Q, "{month}", each Date.ToText([{date}], [Format = "{month_format}", Culture = "{culture}"]), type text),
     S = Table.AddColumn(M, "{month_sort}", each Date.Year([{date}]) * 100 + Date.Month([{date}]), Int64.Type),
     B = Table.AddColumn(S, "{month_start}", each Date.StartOfMonth([{date}]), type date)
 in
     B"""
 
 
-def words(name: str) -> str:
-    return " ".join(part for part in _WORDS.split(str(name)) if part)
+def words(name: str, split: bool = True) -> str:
+    return " ".join(part for part in _WORDS.split(str(name)) if part) if split else str(name)
 
 
 def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     draft, culture = rules["draft"], str(rules["model"]["culture"])
+    split = bool(draft["split_words"])
     date_table, date_column, calendar, freshness_table = (str(draft[k]) for k in ("date_table", "date_column", "calendar_expression", "freshness_table"))
     tables = [t for t in profile.get("tables") or [] if t.get("columns")]
     joins = profile.get("joins") or []
     keys = {ref for j in joins for ref in (j["from"], j["to"])}
-    names = {t["name"]: words(t["name"]) for t in tables}
+    names = {t["name"]: words(t["name"], split) for t in tables}
     calendar_m = _calendar(tables, draft, culture, date_column)
     out = [
         f"name: {_scalar(name)}",
@@ -89,7 +91,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
 
     for j in sorted(joins, key=lambda j: -rows.get(_split(j["from"])[0], 0)):
         a, b = _split(j["from"]), _split(j["to"])
-        line = f"  - {names[a[0]]}[{column_names.get(a, words(a[1]))}] -> {names[b[0]]}[{column_names.get(b, words(b[1]))}]"
+        line = f"  - {names[a[0]]}[{column_names.get(a, words(a[1], split))}] -> {names[b[0]]}[{column_names.get(b, words(b[1], split))}]"
         if a[0] == b[0]:
             hint = "a hierarchy: resolve with a LOOKUPVALUE column" if _hierarchy(j, tables) else "a value coincidence"
             out.append(f"  # {line.strip()}  # same table ({hint}); Power BI has no self-relationships")
@@ -111,7 +113,7 @@ def spec_type(spec: str) -> str | None:
 
 
 def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[str, str, str | None]]:
-    raw, display = column["name"], words(column["name"])
+    raw, display = column["name"], words(column["name"], bool(draft["split_words"]))
     kind, fmt = _kind(column)
     hours = next((t["hours"] for t in table.get("times") or [] if t["column"] == raw), None)
     spec: dict = {}
@@ -182,8 +184,23 @@ def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -
     start = min(years) if years else date.today().year - 2
     end = max(years) + 1 if years else date.today().year + 1
     days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
-    names = {k: str(draft[k]).replace('"', '""') for k in ("year", "quarter", "quarter_separator", "month", "month_format", "month_sort", "month_start")}
-    return _CALENDAR.format(start=start, days=days, culture=culture.replace('"', '""'), date=date_column.replace('"', '""'), **names)
+    names = {k: str(draft[k]).replace('"', '""') for k in ("year", "quarter", "month", "month_format", "month_sort", "month_start")}
+    column = date_column.replace('"', '""')
+    return _CALENDAR.format(
+        start=start, days=days, culture=culture.replace('"', '""'), date=column, quarter_m=_quarter_m(str(draft["quarter_label"]), column), **names
+    )
+
+
+def _quarter_m(label: str, date: str) -> str:
+    parts = []
+    for literal, field, _, _ in string.Formatter().parse(label):
+        if literal:
+            parts.append('"' + literal.replace('"', '""') + '"')
+        if field == "year":
+            parts.append(f"Text.From(Date.Year([{date}]))")
+        elif field == "quarter":
+            parts.append(f"Text.From(Date.QuarterOfYear([{date}]))")
+    return " & ".join(parts) or '""'
 
 
 def _year(value) -> int | None:

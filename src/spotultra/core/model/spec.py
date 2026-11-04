@@ -375,7 +375,7 @@ def _column(table_name: str, column_name: str, spec, context: dict, parent, decl
         errors.add(spec, "else", f"{where}: `else` needs a single label")
     if labels is not None and TYPES.get(raw_type) != "string":
         problems.append("a `labels:` column is a text column; omit `type` or use string")
-    else_sort = specyaml.raw(spec, "else_sort") or "last"
+    else_sort = specyaml.raw(spec, "else_sort") or str(context["rules"]["model"]["else_sort"])
     if else_sort not in ("first", "last"):
         problems.append("`else_sort` must be first or last")
     for message in problems:

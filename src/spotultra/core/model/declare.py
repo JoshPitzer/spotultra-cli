@@ -224,11 +224,12 @@ def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list
         if m is None:
             continue
         base = "[" + m.name.replace("]", "]]") + "]"
+        folder = str(words["folder"]) or m.folder
         prior = Measure(
             str(words["name"]).format(measure=m.name),
             f"CALCULATE({base}, SAMEPERIODLASTYEAR('{str(draft['date_table']).replace(chr(39), chr(39) * 2)}'[{draft['date_column']}]))",
             m.format,
-            m.folder,
+            folder,
             False,
             str(words["description"]).format(measure=m.name),
         )
@@ -238,7 +239,7 @@ def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list
                 str(words["change_name"]).format(measure=m.name),
                 f"({base} - {prior_ref}) * {words['points_scale']}",
                 str(words["points_format"]),
-                m.folder,
+                folder,
                 False,
                 str(words["points_description"]).format(measure=m.name),
             )
@@ -247,7 +248,7 @@ def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list
                 str(words["change_name"]).format(measure=m.name),
                 f"DIVIDE({base} - {prior_ref}, {prior_ref})",
                 str(words["change_format"]),
-                m.folder,
+                folder,
                 False,
                 str(words["change_description"]).format(measure=m.name),
             )

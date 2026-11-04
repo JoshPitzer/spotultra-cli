@@ -328,6 +328,42 @@ def test_visual_titles_gradient_and_date_names_follow_the_template(project_dir, 
         model_spec.load(project_dir / "model.yaml", text=text.replace("  Calendar:\n", "  Cal:\n"), rules=settings.rules(project_dir))
 
 
+def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_template(project_dir, report_dir, tmp_path):
+    from spotultra.core.discovery import draft
+    from spotultra.core.model import spec as model_spec
+
+    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    rules = yaml.safe_load((template / "rules.yaml").read_text())
+    rules["draft"]["quarter_label"], rules["draft"]["split_words"] = "Q{quarter}/{year}", False
+    rules["prior_year"]["folder"], rules["model"]["else_sort"], rules["limits"]["label_fit"] = "Comparisons", "first", False
+    (template / "rules.yaml").write_text(yaml.safe_dump(rules))
+    styles = yaml.safe_load((template / "styles.yaml").read_text())
+    styles["chart"]["objects"] = {"categoryAxis": [{"properties": {"fontSize": "{{fonts.axis}}"}}]}
+    styles["chart"]["container"] = {"border": [{"properties": {"show": True, "width": 2}}]}
+    (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
+    profile = {
+        "tables": [{"name": "SalesOrder", "rows": 10, "columns": [{"name": "OrderDate", "type": "Date", "min": "2024-01-05", "max": "2024-03-01"}]}],
+        "joins": [],
+    }
+    text = draft.model_yaml("Shop", profile, {}, settings.rules(project_dir))
+    assert 'each "Q" & Text.From(Date.QuarterOfYear([Date])) & "/" & Text.From(Date.Year([Date]))' in text
+    assert "  SalesOrder:\n" in text and "Sales Order" not in text
+    model_text = (project_dir / "model.yaml").read_text().replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue]}\n")
+    model_text = model_text.replace("measures:\n", "  Date:\n    m: '#table(type table [Date = date], {})'\n    columns: {Date: date}\nmeasures:\n", 1)
+    model, _ = model_spec.load(project_dir / "model.yaml", text=model_text, rules=settings.rules(project_dir))
+    assert next(m for m in model.table("_Measures").measures if m.name == "Revenue Prior Year").folder == "Comparisons"
+    visuals = _visuals(_build(project_dir, report_dir, tmp_path))
+    bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
+    assert bar["visual"]["objects"]["categoryAxis"][0]["properties"]["fontSize"]["expr"]["Literal"]["Value"] == "9D"
+    assert bar["visual"]["visualContainerObjects"]["border"][0]["properties"]["width"]["expr"]["Literal"]["Value"] == "2D"
+    assert "labels" in bar["visual"]["objects"]
+    path = report_dir / "report.yaml"
+    path.write_text(
+        path.read_text().replace("cards: [Revenue, {Orders: Order count}]", "cards: [{Revenue: A label far too long to fit on one card line at all}]")
+    )
+    assert _build(project_dir, report_dir, tmp_path / "long")["visuals"] > 0
+
+
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())

@@ -20,12 +20,14 @@ slicers:
   default: dropdown
   date: between
   modes: {between: Between, dropdown: Dropdown, list: Basic}
-# Authoring limits `check` enforces: views on one page, figures in a strip, reference labels on a card.
+# Authoring limits `check` enforces: views on one page, figures in a strip, reference labels on a card, and whether a
+# card or strip label must fit its callout on one line (`label_fit`).
 limits:
   views: 8
   strip_min: 2
   strip_max: 6
   reference_labels: 3
+  label_fit: true
 # Behaviours the writer builds into every report: whether slicers on one column stay in step across pages (and whether
 # that covers the field and the filter), whether a button's click filters other visuals, whether a page's charts carry
 # its card measures as hover tooltips, whether a labelled single-measure bar or column chart gets the value gradient
@@ -42,7 +44,8 @@ behaviour:
 formats:
   date: "yyyy-mm-dd"
 # The measures `compare: {prior_year: [...]}` in model.yaml declares, named and described over {measure}: the prior-year
-# value, and the change against it as a percentage, or in points when the measure is itself a percentage.
+# value, and the change against it as a percentage, or in points when the measure is itself a percentage. `folder` is
+# their display folder; empty means the compared measure's own.
 prior_year:
   name: "{measure} Prior Year"
   description: "{measure} over the same period one year earlier."
@@ -52,8 +55,10 @@ prior_year:
   points_description: "Change in {measure} against the prior year, percentage points."
   points_format: '+0.0 "pts";-0.0 "pts";0.0 "pts"'
   points_scale: 100
+  folder: ""
 # The words the model writes that a report can show: the measures table and its description, the folder of code
-# columns, the suffixes of the hidden key and sort columns, and the culture.
+# columns, the suffixes of the hidden key and sort columns, the culture, and where a code column's `else` label sorts
+# when the column does not say (first or last).
 model:
   culture: en-US
   measures_table: _Measures
@@ -61,22 +66,25 @@ model:
   codes_folder: Codes
   key_suffix: " Key"
   sort_suffix: " Sort"
+  else_sort: last
 # What `discover` writes into the draft model.yaml, and what `compare:` relies on: the date table, its date column and
 # its calendar expression; the other calendar columns' names and formats (`month_format` is Power Query's format for the
-# month text, `month_start_format` is the DAX display format of the month-start date); the quarter label's separator; the
-# suffixes of a split date-time column; the freshness table and measure. No word may hold a double quote.
+# month text, `month_start_format` is the DAX display format of the month-start date); the quarter label over {year} and
+# {quarter}; the suffixes of a split date-time column; whether source names are split into words (`split_words`: Camel
+# and snake case become spaced words); the freshness table and measure. No word may hold a double quote.
 draft:
   date_table: Date
   date_column: Date
   calendar_expression: Calendar
   year: Year
   quarter: Quarter
-  quarter_separator: " Q"
+  quarter_label: "{year} Q{quarter}"
   month: Month
   month_format: "MMM yyyy"
   month_sort: Month Sort
   month_start: Month Start
   month_start_format: "MMM yyyy"
+  split_words: true
   datetime_suffix: " DateTime"
   date_suffix: " Date"
   freshness_table: Source Freshness
