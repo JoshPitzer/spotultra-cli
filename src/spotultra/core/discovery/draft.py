@@ -8,12 +8,12 @@ _NATIVE = {"Int64": "int64", "Double": "double", "Boolean": "boolean", "DateTime
 _HINT = {"datetime": "datetime", "datetimezone": "datetime", "date": "date", "number": "double", "logical": "boolean"}
 _CALENDAR = """let
     D = List.Dates(#date({start}, 1, 1), {days}, #duration(1, 0, 0, 0)),
-    T = Table.FromList(D, Splitter.SplitByNothing(), type table [Date = date]),
-    Y = Table.AddColumn(T, "{year}", each Date.Year([Date]), Int64.Type),
-    Q = Table.AddColumn(Y, "{quarter}", each Text.From(Date.Year([Date])) & "{quarter_separator}" & Text.From(Date.QuarterOfYear([Date])), type text),
+    T = Table.FromList(D, Splitter.SplitByNothing(), type table [{date} = date]),
+    Y = Table.AddColumn(T, "{year}", each Date.Year([{date}]), Int64.Type),
+    Q = Table.AddColumn(Y, "{quarter}", each Text.From(Date.Year([{date}])) & "{quarter_separator}" & Text.From(Date.QuarterOfYear([{date}])), type text),
     M = Table.AddColumn(Q, "{month}", each Date.ToText([Date], [Format = "{month_format}", Culture = "{culture}"]), type text),
-    S = Table.AddColumn(M, "{month_sort}", each Date.Year([Date]) * 100 + Date.Month([Date]), Int64.Type),
-    B = Table.AddColumn(S, "{month_start}", each Date.StartOfMonth([Date]), type date)
+    S = Table.AddColumn(M, "{month_sort}", each Date.Year([{date}]) * 100 + Date.Month([{date}]), Int64.Type),
+    B = Table.AddColumn(S, "{month_start}", each Date.StartOfMonth([{date}]), type date)
 in
     B"""
 
@@ -24,12 +24,20 @@ def words(name: str) -> str:
 
 def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     draft, culture = rules["draft"], str(rules["model"]["culture"])
+    date_table, date_column, calendar, freshness_table = (str(draft[k]) for k in ("date_table", "date_column", "calendar_expression", "freshness_table"))
     tables = [t for t in profile.get("tables") or [] if t.get("columns")]
     joins = profile.get("joins") or []
     keys = {ref for j in joins for ref in (j["from"], j["to"])}
     names = {t["name"]: words(t["name"]) for t in tables}
-    calendar = _calendar(tables, draft, culture)
-    out = [f"name: {_scalar(name)}", f"culture: {culture}", "expressions:", "  Calendar: |", *(f"    {line}" for line in calendar.splitlines()), "tables:"]
+    calendar_m = _calendar(tables, draft, culture, date_column)
+    out = [
+        f"name: {_scalar(name)}",
+        f"culture: {culture}",
+        "expressions:",
+        f"  {_key(calendar)}: |",
+        *(f"    {line}" for line in calendar_m.splitlines()),
+        "tables:",
+    ]
     dates: list[tuple[str, str]] = []
     column_names: dict[tuple[str, str], str] = {}
     for table in tables:
@@ -45,26 +53,26 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
                     dates.append((names[table["name"]], display))
     if source.get("freshness_m"):
         out += [
-            "  Source Freshness:",
+            f"  {_key(freshness_table)}:",
             "    m: |",
             *(f"      {line}" for line in str(source["freshness_m"]).strip().splitlines()),
             "    columns: {Name: string, LastModifiedUtc: datetime}",
         ]
     date_columns = {
-        "Date": "date",
+        date_column: "date",
         str(draft["year"]): "int64",
         str(draft["quarter"]): "string",
         str(draft["month"]): {"type": "string", "sort_by": str(draft["month_sort"])},
         str(draft["month_sort"]): "int64 hidden",
-        str(draft["month_start"]): {"type": "date", "format": str(draft["month_format"])},
+        str(draft["month_start"]): {"type": "date", "format": str(draft["month_start_format"])},
     }
-    out += ["  Date:", "    m: Calendar", f"    columns: {_flow(date_columns)}"]
+    out += [f"  {_key(date_table)}:", f"    m: {_scalar(calendar)}", f"    columns: {_flow(date_columns)}"]
     out.append("measures:")
     if source.get("freshness_m"):
         fresh = draft["freshness"]
         freshness = {
             "name": str(fresh["name"]),
-            "expr": "MIN('Source Freshness'[LastModifiedUtc])",
+            "expr": f"MIN('{freshness_table.replace(chr(39), chr(39) * 2)}'[LastModifiedUtc])",
             "format": str(fresh["format"]),
             "folder": str(fresh["folder"]),
         }
@@ -91,7 +99,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
             connected[root(a[0])] = root(b[0])
             out.append(line)
     for table, column in dates:
-        out.append(f"  - {table}[{column}] -> Date[Date] inactive")
+        out.append(f"  - {table}[{column}] -> {date_table}[{date_column}] inactive")
     if dates:
         out.append("  # activate the reporting date of each fact table (one active path); the others stay inactive for USERELATIONSHIP")
     return "\n".join(out) + "\n"
@@ -160,7 +168,7 @@ def _hierarchy(join: dict, tables: list[dict]) -> bool:
     return bool(column and rows and (column.get("null") or 0) / rows >= 0.5)
 
 
-def _calendar(tables: list[dict], draft: dict, culture: str) -> str:
+def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -> str:
     years = []
     largest = max((t.get("rows") or 0 for t in tables), default=0)
     for table in [t for t in tables if (t.get("rows") or 0) * 10 >= largest]:
@@ -174,8 +182,8 @@ def _calendar(tables: list[dict], draft: dict, culture: str) -> str:
     start = min(years) if years else date.today().year - 2
     end = max(years) + 1 if years else date.today().year + 1
     days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
-    names = {k: str(draft[k]) for k in ("year", "quarter", "quarter_separator", "month", "month_format", "month_sort", "month_start")}
-    return _CALENDAR.format(start=start, days=days, culture=culture, **names)
+    names = {k: str(draft[k]).replace('"', '""') for k in ("year", "quarter", "quarter_separator", "month", "month_format", "month_sort", "month_start")}
+    return _CALENDAR.format(start=start, days=days, culture=culture.replace('"', '""'), date=date_column.replace('"', '""'), **names)
 
 
 def _year(value) -> int | None:

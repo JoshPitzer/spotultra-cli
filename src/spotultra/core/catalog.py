@@ -100,7 +100,13 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     for kind in TEMPLATE_FILES:
         (folder / f"{kind}.yaml").write_text((shipped / f"{kind}.yaml").read_text())
     now = _now()
-    record = {"report_template": template_id, "name": DEFAULT_TEMPLATE, "created_utc": now, "modified_utc": now}
+    created = now
+    if (folder / TEMPLATE_RECORD).is_file():
+        try:
+            created = str(json.loads((folder / TEMPLATE_RECORD).read_text()).get("created_utc") or now)
+        except ValueError:
+            created = now
+    record = {"report_template": template_id, "name": DEFAULT_TEMPLATE, "created_utc": created, "modified_utc": now}
     (folder / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
     index.write_text(json.dumps({"default": template_id}, indent=1) + "\n")
     return templates

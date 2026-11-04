@@ -146,6 +146,8 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
         )
     if spec.get("measures"):
         measures = [m for i, s in enumerate(spec["measures"]) if (m := _measure(s, names, warnings, errors, spec["measures"], i))]
+        if measures_table in {t.name for t in tables}:
+            errors.add(spec, "measures", f"measures: the measures table '{measures_table}' is also a table of the model; set measures_table to another name")
         tables.append(Table(measures_table, "#table(type table [x = text], {})", [Column("x", hidden=True)], measures, desc=str(words["measures_description"])))
     if spec.get("compare"):
         unknown = specyaml.unknown_keys(spec["compare"], {"prior_year"}) if isinstance(spec["compare"], dict) else ["compare: a mapping with prior_year"]
@@ -155,8 +157,9 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
         for name in (spec["compare"].get("prior_year") or []) if isinstance(spec["compare"], dict) else []:
             if str(name) not in known:
                 errors.add(spec, "compare", f"compare: unknown measure '{name}'")
-        if "Date" not in {t.name for t in tables}:
-            errors.add(spec, "compare", "compare: needs a Date table with a Date column (the draft's Calendar)")
+        date_table, date_column = str(rules["draft"]["date_table"]), str(rules["draft"]["date_column"])
+        if date_table not in {t.name for t in tables}:
+            errors.add(spec, "compare", f"compare: needs a {date_table} table with a {date_column} column (the draft's calendar)")
         for table in tables:
             if table.name == measures_table and isinstance(spec["compare"], dict):
                 table.measures += declare.comparisons(table.measures, spec["compare"], rules)

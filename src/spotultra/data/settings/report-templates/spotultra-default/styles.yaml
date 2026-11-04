@@ -6,6 +6,8 @@
 # are gradient stops the writer binds to a field; `text_runs` are text-box run styles written as they are. The writer adds
 # only what it computes: titles, display units, the field a gradient or reference line is bound to, link targets.
 # Code places and binds; this file styles. `spotultra check` refuses a slot that names no theme value or a missing section.
+# A container's `title` entry is what a visual gets when the writer has no title for it; a visual the report names shows
+# that name as its title unless rules.yaml's behaviour.visual_titles is false.
 
 # The words the writer puts on buttons and their tooltips; {label} is the view's name, {name} the page's.
 wording:

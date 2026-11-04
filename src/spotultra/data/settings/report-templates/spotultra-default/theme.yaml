@@ -82,6 +82,8 @@ layout:
   # `currency_signs` or the word `currency_word` is currency and sized with the currency sample; a sample starting with
   # `currency_marker` is scaled by `currency_scale`, always so from `currency_min_digits` whole digits; any other measure
   # by `other_scale`; a sample containing one of `never_scale` is never scaled; a scaled value shows `precision` decimals.
+  # The sizing assumes a leading currency marker and `.` as the decimal separator; a house style that writes numbers
+  # otherwise is sized by its samples' lengths only.
   fit:
     inner: 32
     pt_px: 1.333

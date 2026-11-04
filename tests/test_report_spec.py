@@ -243,9 +243,9 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     del broken["styles"]["chart"]["nulls"]
     found = theme_mod.template_problems(broken)
     expected = [
-        ("theme", "`fonts.card_label` must be a number above zero"),
-        ("theme", "`layout.grid` must be a number"),
-        ("theme", "`layout.row_heights` must give a number for slicers, cards, visuals"),
+        ("theme", "`fonts.card_label` must be a number above zero (a visual property)"),
+        ("theme", "`layout.grid` must be a whole number of pixels"),
+        ("theme", "`layout.row_heights` must give a whole number above zero for slicers, cards, visuals"),
         ("visuals", "`bar.style` must be one of chart, grid, plain"),
         ("visuals", "`pie` must be a mapping"),
         ("rules", "`labels.series` must be true or false"),
@@ -285,7 +285,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     found = theme_mod.template_problems(broken)
     assert found == [
         ("theme", "`name` must be letters, digits, spaces, _ or - (it names the theme file)"),
-        ("theme", "`fonts.axis` must be a number (visual properties) or points such as 9pt (text runs)"),
+        ("theme", "`fonts.axis` must be a number above zero (a visual property)"),
         ("theme", "`colors.ink` must be a colour such as #1B8CF5"),
         ("theme", "`data_colors` must be colours such as #1B8CF5"),
         ("theme", "`layout.gap` must not be below zero"),
@@ -294,6 +294,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
         ("rules", "`card_zero.suffix` must be text"),
         ("rules", "`grid_cost.style` must be one of chart, grid, plain"),
         ("rules", "`prior_year.name`: a placeholder takes no format or conversion"),
+        ("rules", "`prior_year.name` must hold {measure}, or every compared measure gets the same name"),
         ("styles", "`card.objects.value` must be a list of entries, each with `properties`"),
         ("styles", "`chart.low` must be a colour or a slot"),
         ("styles", "`wording.view_button`: a placeholder takes no format or conversion"),
@@ -304,6 +305,27 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     with pytest.raises(SpecError, match=r"size: two whole numbers"):
         writer_mod.override({"size": ["wide", 720]})
     assert writer_mod.override({"size": [800, 600]}, {"colors": {"ink": "#000000"}})["layout"] == {"width": 800, "height": 600}
+
+
+def test_visual_titles_gradient_and_date_names_follow_the_template(project_dir, report_dir, tmp_path):
+    from spotultra.core.model import spec as model_spec
+
+    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    rules = yaml.safe_load((template / "rules.yaml").read_text())
+    rules["behaviour"]["visual_titles"], rules["behaviour"]["charts_value_gradient"] = False, False
+    rules["draft"]["date_table"], rules["draft"]["date_column"] = "Calendar", "Day"
+    (template / "rules.yaml").write_text(yaml.safe_dump(rules))
+    visuals = _visuals(_build(project_dir, report_dir, tmp_path))
+    bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
+    assert bar["visual"]["visualContainerObjects"]["title"][0]["properties"]["show"]["expr"]["Literal"]["Value"] == "false"
+    assert "text" not in bar["visual"]["visualContainerObjects"]["title"][0]["properties"] and "dataPoint" not in bar["visual"]["objects"]
+    text = (project_dir / "model.yaml").read_text().replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue]}\n")
+    text = text.replace("measures:\n", "  Calendar:\n    m: '#table(type table [Day = date], {})'\n    columns: {Day: date}\nmeasures:\n", 1)
+    model, _ = model_spec.load(project_dir / "model.yaml", text=text, rules=settings.rules(project_dir))
+    prior = next(m for m in model.table("_Measures").measures if m.name == "Revenue Prior Year")
+    assert prior.expr == "CALCULATE([Revenue], SAMEPERIODLASTYEAR('Calendar'[Day]))"
+    with pytest.raises(SpecError, match="compare: needs a Calendar table with a Day column"):
+        model_spec.load(project_dir / "model.yaml", text=text.replace("  Calendar:\n", "  Cal:\n"), rules=settings.rules(project_dir))
 
 
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):

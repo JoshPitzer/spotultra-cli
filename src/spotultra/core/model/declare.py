@@ -214,9 +214,9 @@ def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list
     names = (spec or {}).get("prior_year") or []
     if not names:
         return []
-    words = rules.get("prior_year")
-    if not isinstance(words, dict):
-        raise SpecError("compare: prior_year needs the report template's rules.yaml `prior_year` section")
+    words, draft = rules.get("prior_year"), rules.get("draft")
+    if not isinstance(words, dict) or not isinstance(draft, dict):
+        raise SpecError("compare: prior_year needs the report template's rules.yaml `prior_year` and `draft` sections")
     by_name = {m.name: m for m in measures}
     out: list[Measure] = []
     for name in names:
@@ -226,7 +226,7 @@ def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list
         base = "[" + m.name.replace("]", "]]") + "]"
         prior = Measure(
             str(words["name"]).format(measure=m.name),
-            f"CALCULATE({base}, SAMEPERIODLASTYEAR('Date'[Date]))",
+            f"CALCULATE({base}, SAMEPERIODLASTYEAR('{str(draft['date_table']).replace(chr(39), chr(39) * 2)}'[{draft['date_column']}]))",
             m.format,
             m.folder,
             False,

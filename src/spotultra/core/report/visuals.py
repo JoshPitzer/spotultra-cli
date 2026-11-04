@@ -4,10 +4,9 @@ from ...errors import SpecError
 from .. import specyaml
 from . import cost, pbir
 from .fields import Fields, Ref, field_list
-from .theme import Theme
+from .theme import COMMON_KEYS, Theme
 
 _SORT = re.compile(r"^(.*?)(?:\s+(asc|desc))?$", re.I)
-_COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference"}
 
 
 class VisualFactory:
@@ -32,9 +31,11 @@ class VisualFactory:
 
     def _container(self, kind: str = "container", title: str | None = None) -> dict:
         section = self._style_of(kind)
-        out = pbir.styled((section.get("container") if kind != "container" else section) or {})
+        raw = (section.get("container") if kind != "container" else section) or {}
+        out = pbir.styled(raw)
         if title is not None:
-            pbir.properties(out, "title").update({"show": pbir.literal(bool(title))} | ({"text": pbir.literal(title)} if title else {}))
+            shown = bool(title) and bool(self.rule("behaviour")["visual_titles"])
+            pbir.properties(out, "title").update({"show": pbir.literal(shown)} | ({"text": pbir.literal(title)} if shown else {}))
         return out
 
     def title_block(self, title: str, subtitle: str | None) -> dict:
@@ -203,7 +204,7 @@ class VisualFactory:
                 raise SpecError(f"text '{spec['text']}': {unknown[0]}; allowed body, width")
             return self.text(str(spec["text"]), None if spec.get("body") is None else str(spec["body"])), [], False
         entry = self.registry[kind]
-        allowed = {kind, *entry["roles"], *_COMMON_KEYS, *(entry.get("options") or [])}
+        allowed = {kind, *entry["roles"], *COMMON_KEYS, *(entry.get("options") or [])}
         unknown = specyaml.unknown_keys(spec, allowed)
         if unknown:
             raise SpecError(f"{kind} '{spec[kind]}': {unknown[0]}; allowed {sorted(allowed - {kind})}")

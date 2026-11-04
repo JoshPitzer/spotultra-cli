@@ -707,9 +707,9 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(loc
     theme_data = yaml.safe_load(theme_file.read_text())
     del theme_data["layout"]["view_button_height"]
     theme_file.write_text(yaml.safe_dump(theme_data))
-    with pytest.raises(Exception, match=r"theme\.yaml: `layout\.view_button_height` must be a number"):
+    with pytest.raises(Exception, match=r"theme\.yaml: `layout\.view_button_height` must be a whole number"):
         check.run(project_spec.load(folder), shape)
-    with pytest.raises(Exception, match=r"theme\.yaml: `layout\.view_button_height` must be a number"):
+    with pytest.raises(Exception, match=r"theme\.yaml: `layout\.view_button_height` must be a whole number"):
         operate.guide(str(folder), "report")
     template_file.unlink()
     with pytest.raises(ProjectError, match=r"power-bi-theme\.yaml is missing: the default report template is incomplete"):

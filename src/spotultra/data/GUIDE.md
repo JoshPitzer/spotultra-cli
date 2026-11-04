@@ -52,14 +52,14 @@ tables:
       Customer: {from: name}  # `from` defaults to the column name
       Joined: {from: joined, type: date, culture: en-GB, format: dd/MM/yyyy}  # format = how text is parsed
       Tier Code: {from: tier, folder: Codes}
-      Tier: {from: tier, labels: {G: Gold, S: Silver}, else: Other, else_sort: last}  # + hidden 'Tier Sort'
+      Tier: {from: tier, labels: {G: Gold, S: Silver}, else: Other, else_sort: last}  # + a hidden sort column
       Is Gold: {m: '[Tier Code] = "G"', type: boolean}  # Power Query over declared columns
       Orders: {type: int64, expr: "COUNTROWS(RELATEDTABLE(Sales))"}  # DAX: needs a relationship
   Sales:
     m: |  # raw Power Query for joins or custom logic
       let S = Clean(Source{[Name = "sales"]}[Content]) in S
     columns: {Customer ID: int64 hidden, Amount: decimal, Ship Date: date}
-measures:  # in a hidden _Measures table
+measures:  # in the hidden measures table
   - {name: Revenue, expr: "SUM(Sales[Amount])", format: "\\$#,0", folder: Sales, desc: "Invoiced amount, USD."}
 relationships:
   - Sales[Customer ID] -> Customer[Customer ID]
@@ -74,7 +74,7 @@ Derived columns: a row-level value is a column `m:`, one Power Query expression 
 
 The draft's Date table relates to each fact date; secondary dates stay inactive for `USERELATIONSHIP`.
 
-Freshness: the draft's Source Freshness table gives `Source Refreshed UTC`. profile.md's Data recency compares the file write date with the latest data date; when they differ, the as-of date is a requirement decision: say which you anchor to.
+Freshness: the draft's freshness table gives the template's freshness measure. profile.md's Data recency compares the file write date with the latest data date; when they differ, the as-of date is a requirement decision: say which you anchor to.
 
 ## Interactive report project
 

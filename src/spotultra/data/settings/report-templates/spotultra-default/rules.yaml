@@ -28,12 +28,15 @@ limits:
   reference_labels: 3
 # Behaviours the writer builds into every report: whether slicers on one column stay in step across pages (and whether
 # that covers the field and the filter), whether a button's click filters other visuals, whether a page's charts carry
-# its card measures as hover tooltips, and the report's own settings.
+# its card measures as hover tooltips, whether a labelled single-measure bar or column chart gets the value gradient
+# (styles.yaml's chart section gives its colours), whether a visual the report names shows that name as its title, and
+# the report's own settings.
 behaviour:
   slicers_sync: {enabled: true, field_changes: true, filter_changes: true}
   buttons_filter_other_visuals: true
   charts_show_card_tooltips: true
   charts_value_gradient: true
+  visual_titles: true
   report: {use_stylable_visual_container_header: true, default_drill_filter_other_visuals: true, allow_change_filter_types: true}
 # Display formats the model gives a column when model.yaml does not: a date column.
 formats:
@@ -58,9 +61,14 @@ model:
   codes_folder: Codes
   key_suffix: " Key"
   sort_suffix: " Sort"
-# What `discover` writes into the draft model.yaml: the Date table's column names and formats, the quarter label's
-# separator, the suffixes of a split date-time column, and the freshness measure.
+# What `discover` writes into the draft model.yaml, and what `compare:` relies on: the date table, its date column and
+# its calendar expression; the other calendar columns' names and formats (`month_format` is Power Query's format for the
+# month text, `month_start_format` is the DAX display format of the month-start date); the quarter label's separator; the
+# suffixes of a split date-time column; the freshness table and measure. No word may hold a double quote.
 draft:
+  date_table: Date
+  date_column: Date
+  calendar_expression: Calendar
   year: Year
   quarter: Quarter
   quarter_separator: " Q"
@@ -68,8 +76,10 @@ draft:
   month_format: "MMM yyyy"
   month_sort: Month Sort
   month_start: Month Start
+  month_start_format: "MMM yyyy"
   datetime_suffix: " DateTime"
   date_suffix: " Date"
+  freshness_table: Source Freshness
   freshness: {name: Source Refreshed UTC, format: "yyyy-mm-dd hh:nn", folder: Freshness, description: "Earliest last write across the source tables, UTC."}
 # What `verify` reports: a visual whose query takes at least this many seconds is listed as slow.
 verify:
