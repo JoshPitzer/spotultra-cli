@@ -74,7 +74,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | colors, fonts, layout | `theme.yaml` of the report template, or `theme:` in report.yaml |
 | which Power BI theme property gets which colour, font or size | `power-bi-theme.yaml` of the report template: the Power BI theme as Power BI reads it, with `{{colors.ink}}`-style slots filled from `theme.yaml` at build (`core/report/theme.fill`) |
 | how a card, strip, text box, banner, slicer, button, trend, gradient, reference line or the page is formatted | `styles.yaml` of the report template: one section per kind the writer makes, in Power BI's `objects` nesting with the same slots; the writer wraps plain values into literals (`core/report/pbir.styled`) and adds only what it computes |
-| which measures get a card zero-display companion, the grid cost thresholds `check` warns at, and the recency gap `discover` flags | `rules.yaml` of the report template |
+| which measures get a card zero-display companion, the grid cost thresholds `check` warns at, the recency gap `discover` flags, whether charts show data labels by default, and the slicer words and their modes | `rules.yaml` of the report template |
 | app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
 | how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |

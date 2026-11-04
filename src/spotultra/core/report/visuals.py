@@ -6,9 +6,7 @@ from . import cost, pbir
 from .fields import Fields, Ref, field_list
 from .theme import Theme
 
-_SLICER = re.compile(r"^(.*?\])\s*(between|dropdown|list)?\s*(?:\"(.*?)\")?\s*(?:=\s*(.+?))?\s*$", re.I)
 _SORT = re.compile(r"^(.*?)(?:\s+(asc|desc))?$", re.I)
-_SLICER_MODES = {"between": "Between", "dropdown": "Dropdown", "list": "Basic"}
 _COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference"}
 
 
@@ -19,6 +17,12 @@ class VisualFactory:
 
     def kinds(self) -> set[str]:
         return set(self.registry) | {"text"}
+
+    def _rule(self, section: str) -> dict:
+        value = self.rules.get(section)
+        if not isinstance(value, dict):
+            raise SpecError(f"rules.yaml has no `{section}` section")
+        return value
 
     def _style_of(self, kind: str) -> dict:
         return self.theme.style(kind)
@@ -56,12 +60,14 @@ class VisualFactory:
         }
 
     def slicer(self, text: str, filter_name: str = "") -> tuple[dict, list[dict]]:
-        match = _SLICER.match(str(text).strip())
+        rule = self._rule("slicers")
+        words = "|".join(re.escape(w) for w in rule["modes"])
+        match = re.match(r"^(.*?\])\s*(" + words + r")?\s*(?:\"(.*?)\")?\s*(?:=\s*(.+?))?\s*$", str(text).strip(), re.I)
         if not match:
-            raise SpecError(f"slicer '{text}': use 'Table[Column] [between|dropdown|list] [\"Label\"] [= default]'")
+            raise SpecError(f"slicer '{text}': use 'Table[Column] [{'|'.join(rule['modes'])}] [\"Label\"] [= default]'")
         ref = self.fields.ref(match.group(1))
-        mode = (match.group(2) or ("between" if ref.type == "dateTime" else "dropdown")).lower()
-        objects = {"data": [{"properties": {"mode": pbir.literal(_SLICER_MODES[mode])}}], **self._objects("slicer")}
+        mode = (match.group(2) or (rule["date"] if ref.type == "dateTime" else rule["default"])).lower()
+        objects = {"data": [{"properties": {"mode": pbir.literal(rule["modes"][mode])}}], **self._objects("slicer")}
         pbir.properties(objects, "header")["text"] = pbir.literal(match.group(3) or ref.prop)
         filters = [self.fields.filter(f"{match.group(1)} = {match.group(4)}", filter_name or "default")] if match.group(4) else []
         return {
@@ -275,6 +281,13 @@ class VisualFactory:
         return objects
 
     def _labels_by_default(self, entry: dict, refs: dict[str, list[Ref]]) -> bool:
-        if entry.get("labels") is False or "Series" in refs or len(refs.get("Y", [])) > 1:
+        rule = self._rule("labels")
+        if entry.get("labels") is False:
             return False
-        return not any(self.fields.is_time(r) for r in refs.get("Category", []))
+        if "Series" in refs:
+            return bool(rule["series"])
+        if len(refs.get("Y", [])) > 1:
+            return bool(rule["several_measures"])
+        if any(self.fields.is_time(r) for r in refs.get("Category", [])):
+            return bool(rule["time_category"])
+        return bool(rule["default"])

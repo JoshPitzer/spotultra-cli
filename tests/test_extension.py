@@ -86,7 +86,7 @@ def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
         report,
         model,
         tmp_path / "out",
-        {**settings.report_template(project_dir), "rules": rules},
+        {**settings.report_template(project_dir), "rules": {**settings.report_template(project_dir)["rules"], **rules}},
         "powerbi://example/ws",
     )
     assert [w[: len("table 'Two columns': 2 columns from 1 tables")] for w in result["warnings"]] == ["table 'Two columns': 2 columns from 1 tables"]

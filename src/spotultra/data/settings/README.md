@@ -11,7 +11,8 @@ report-templates/         how interactive reports look and what they may contain
     report-template.json  the template's record: report_template (its GUID), name, created_utc, modified_utc
     theme.yaml            colours, fonts, and the layout numbers and page budgets the report writer uses
     visuals.yaml          the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options
-    rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap
+    rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap,
+                          when charts show data labels by default, the slicer words and their default modes
     power-bi-theme.yaml   the Power BI theme written into every report, as Power BI reads it; values written as {{colors.ink}},
                           {{fonts.grid}}, {{layout.radius}}, {{data_colors}} or {{name}} are slots filled from theme.yaml at build
     styles.yaml           how each visual the report writer makes is formatted (cards, strips, text, banners, slicers, buttons,

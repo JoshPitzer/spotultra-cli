@@ -161,6 +161,31 @@ def test_grid_numbers_come_from_the_template(project_dir, report_dir, tmp_path):
     assert bar["position"]["width"] == 399
 
 
+def test_label_and_slicer_defaults_come_from_the_template_rules(project_dir, report_dir, tmp_path):
+    from spotultra.core.report import theme as theme_mod
+
+    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    rules = yaml.safe_load((template / "rules.yaml").read_text())
+    assert theme_mod.rule_problems(rules) == [] and theme_mod.rule_problems({"labels": {}}) == [
+        f"`{s}` section is missing" for s in theme_mod.RULE_SECTIONS if s != "labels"
+    ]
+    rules["labels"]["default"], rules["slicers"]["default"], rules["slicers"]["modes"]["tiles"] = False, "list", "Basic"
+    (template / "rules.yaml").write_text(yaml.safe_dump(rules))
+    visuals = _visuals(_build(project_dir, report_dir, tmp_path))
+    bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
+    assert bar["visual"]["objects"]["labels"][0]["properties"]["show"]["expr"]["Literal"]["Value"] == "false"
+    modes = sorted(
+        v["visual"]["objects"]["data"][0]["properties"]["mode"]["expr"]["Literal"]["Value"] for v in visuals if v["visual"]["visualType"] == "slicer"
+    )
+    assert modes == ["'Basic'", "'Between'"]
+    (report_dir / "report.yaml").write_text((report_dir / "report.yaml").read_text().replace("'Customer[Segment] \"Segment\"'", "'Customer[Segment] tiles'"))
+    assert "'Basic'" in json.dumps(_visuals(_build(project_dir, report_dir, tmp_path / "tiles")))
+    del rules["slicers"]
+    (template / "rules.yaml").write_text(yaml.safe_dump(rules))
+    with pytest.raises(SpecError, match=r"rules\.yaml has no `slicers` section"):
+        _build(project_dir, report_dir, tmp_path / "missing")
+
+
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())

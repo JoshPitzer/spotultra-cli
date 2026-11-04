@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from ...errors import SpecError
 
 SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
+RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers")
 STYLE_KINDS = (
     "text_runs",
     "page",
@@ -144,3 +145,9 @@ def _lookup(values: dict, path: str) -> tuple[bool, object]:
         else:
             return False, None
     return True, node
+
+
+def rule_problems(structure: object) -> list[str]:
+    if not isinstance(structure, dict):
+        return ["the rules must be a mapping of sections"]
+    return [f"`{section}` section is missing" for section in RULE_SECTIONS if not isinstance(structure.get(section), dict)]

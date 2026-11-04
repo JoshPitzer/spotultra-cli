@@ -47,6 +47,8 @@ def run(project: Project, shape: Model | None = None) -> dict:
             problems = [f"{template_file}: {p}" for p in theme.problems(shipped["power-bi-theme"], shipped["theme"])]
             styles_file = settings.report_template_file(project.dir, project.requirement, "styles")
             problems += [f"{styles_file}: {p}" for p in theme.style_problems(shipped["styles"], shipped["theme"])]
+            rules_file = settings.report_template_file(project.dir, project.requirement, "rules")
+            problems += [f"{rules_file}: {p}" for p in theme.rule_problems(shipped["rules"])]
             errors += problems
             if not problems:
                 with tempfile.TemporaryDirectory() as out:

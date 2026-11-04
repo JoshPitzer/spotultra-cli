@@ -7,3 +7,16 @@ grid_cost:
   min_tables: 2
 recency:
   gap_days: 30
+# Whether a chart shows data labels when report.yaml does not say (`labels: true|false` on the visual overrides): the default,
+# and the cases that get their own answer: a time axis, a series split, several measures on one chart.
+labels:
+  default: true
+  time_category: false
+  series: false
+  several_measures: false
+# Slicer modes: the words report.yaml may write after the column, each mapped to Power BI's mode; the default when no
+# word is written, and the default for a date or time column.
+slicers:
+  default: dropdown
+  date: between
+  modes: {between: Between, dropdown: Dropdown, list: Basic}
