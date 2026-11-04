@@ -63,6 +63,15 @@ pages:
 PLAIN_NAMES = 'semantic_model: "{name}"\nreport: "{name}"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
 
 
+@pytest.fixture(autouse=True)
+def no_catalog_in_reach(tmp_path_factory, monkeypatch) -> Path:
+    away = tmp_path_factory.mktemp("cwd")
+    monkeypatch.chdir(away)
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(away / "dot"))
+    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
+    return away
+
+
 @pytest.fixture
 def catalog_root(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))

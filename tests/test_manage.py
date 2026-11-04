@@ -99,6 +99,7 @@ def test_remove_model_deletes_only_explicit_resolved_model(project_dir, monkeypa
 
     monkeypatch.setattr(manage, "_target", target)
     monkeypatch.setattr(manage.powerbi, "_call", call)
+    monkeypatch.setattr(manage.powerbi.fabric, "is_personal", lambda w: False)
     result = manage.remove_model(load(project_dir), "Diagnostic Probe")
     assert requested == ["Diagnostic Probe"]
     assert calls == [("DELETE", "/groups/workspace/datasets/probe", None)]
@@ -119,6 +120,7 @@ def test_remove_model_forgets_the_deleted_item(project_dir, monkeypatch):
 
     monkeypatch.setattr(manage, "_target", lambda project, model: ("workspace", "probe"))
     monkeypatch.setattr(manage.powerbi, "_call", lambda method, path, body=None: Response({}))
+    monkeypatch.setattr(manage.powerbi.fabric, "is_personal", lambda w: False)
     project = load(project_dir)
     state.record(project, "SemanticModel", "Probe", workspace_id="workspace", item_id="probe", deployed_at="2026-01-01T00:00:00Z")
     state.record(project, "SemanticModel", "Other", workspace_id="workspace", item_id="other", deployed_at="2026-01-01T00:00:00Z")

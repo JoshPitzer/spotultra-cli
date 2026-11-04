@@ -130,6 +130,7 @@ def test_import_file_posts_once_retrying_only_throttling_and_waits(monkeypatch):
 
     monkeypatch.setattr(powerbi, "_call", call)
     monkeypatch.setattr(powerbi.time, "sleep", lambda s: None)
+    monkeypatch.setattr(powerbi.fabric, "is_personal", lambda w: False)
     assert powerbi.import_file("ws", "Shop", b"pbix")["reports"] == [{"id": "r"}]
     method, path, retry_status, content_type = calls[0]
     assert method == "POST" and "nameConflict=GenerateUniqueName" in path and "datasetDisplayName=Shop" in path
@@ -151,6 +152,7 @@ def test_import_file_reports_a_failed_import(monkeypatch):
     replies = iter([http.Response(202, {}, {"id": "imp"}), http.Response(200, {}, {"importState": "Failed", "error": {"code": "PackageNotValid"}})])
     monkeypatch.setattr(powerbi, "_call", lambda *a, **k: next(replies))
     monkeypatch.setattr(powerbi.time, "sleep", lambda s: None)
+    monkeypatch.setattr(powerbi.fabric, "is_personal", lambda w: False)
     with pytest.raises(ServiceError, match="PackageNotValid"):
         powerbi.import_file("ws", "Shop", b"pbix")
 

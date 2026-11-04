@@ -14,6 +14,7 @@ def _service(monkeypatch, polls, headers=None):
 
     monkeypatch.setattr(powerbi, "_call", call)
     monkeypatch.setattr(powerbi.time, "sleep", lambda s: None)
+    monkeypatch.setattr(powerbi.fabric, "is_personal", lambda w: False)
     return sent
 
 
@@ -44,4 +45,5 @@ def test_wait_without_history_takes_the_first_entry(monkeypatch):
     call.n = 0
     monkeypatch.setattr(powerbi, "_call", call)
     monkeypatch.setattr(powerbi.time, "sleep", lambda s: None)
+    monkeypatch.setattr(powerbi.fabric, "is_personal", lambda w: False)
     assert powerbi.refresh("ws", "m")["id"] == 1
