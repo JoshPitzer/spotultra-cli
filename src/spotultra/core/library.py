@@ -57,18 +57,3 @@ def probe() -> dict:
 def template_for(connection_type: str | None) -> dict | None:
     wanted = (connection_type or "").lower()
     return next((t for t in sources().values() if ((t.get("connection") or {}).get("type") or "").lower() == wanted), None)
-
-
-@cache
-def visuals() -> dict[str, dict]:
-    return _read("visuals.yaml")
-
-
-@cache
-def theme() -> dict:
-    return _read("theme.yaml")
-
-
-@cache
-def rules() -> dict:
-    return _read("rules.yaml") or {}

@@ -54,7 +54,8 @@ def forget(project: Project, workspace_id: str, item_id: str) -> int:
 
 
 def catalog_root(project: Project) -> Path | None:
-    return catalog.root_for(project.dir, project.requirement)
+    root = catalog.root_for(project.dir, project.requirement)
+    return root if root is not None and (project.requirement or catalog.owns_project(root, project.dir)) else None
 
 
 def _inventory(project: Project, item_type: str, name: str, entry: dict) -> None:

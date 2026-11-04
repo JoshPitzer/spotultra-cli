@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from spotultra.core import catalog
+
 MODEL = """
 name: Shop
 expressions:
@@ -58,9 +60,36 @@ pages:
 """
 
 
+PLAIN_NAMES = 'semantic_model: "{name}"\nreport: "{name}"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+
+
 @pytest.fixture
-def project_dir(tmp_path: Path) -> Path:
-    (tmp_path / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\n")
-    (tmp_path / "model.yaml").write_text(textwrap.dedent(MODEL))
-    (tmp_path / "report.yaml").write_text(textwrap.dedent(REPORT))
-    return tmp_path
+def catalog_root(tmp_path: Path, monkeypatch) -> Path:
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
+    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
+    root = Path(catalog.create(tmp_path, "tenant")["catalog"])
+    catalog.naming_path(root).write_text(PLAIN_NAMES)
+    return root
+
+
+@pytest.fixture
+def workbench(catalog_root: Path) -> Path:
+    return catalog_root / catalog.PROJECTS_DIR / catalog.SEMANTIC_MODELS_DIR
+
+
+@pytest.fixture
+def project_dir(workbench: Path) -> Path:
+    folder = workbench / "00000000-0000-4000-8000-000000000001"
+    folder.mkdir()
+    (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\n")
+    (folder / "model.yaml").write_text(textwrap.dedent(MODEL))
+    return folder
+
+
+@pytest.fixture
+def report_dir(catalog_root: Path) -> Path:
+    folder = catalog_root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "00000000-0000-4000-8000-000000000002"
+    folder.mkdir()
+    (folder / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\n")
+    (folder / "report.yaml").write_text(textwrap.dedent(REPORT))
+    return folder

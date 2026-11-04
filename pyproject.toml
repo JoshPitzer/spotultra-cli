@@ -16,7 +16,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-spotultra = ["data/*.md", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/catalog/*.md", "data/catalog/*.yaml"]
+spotultra = ["data/*.md", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/catalog/*.md", "data/catalog/*.yaml", "data/settings/*.md", "data/settings/*.yaml", "data/settings/report-templates/*/*.yaml"]
 
 [tool.ruff]
 line-length = 160

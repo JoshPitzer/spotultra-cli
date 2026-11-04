@@ -2,7 +2,7 @@
 
 ## Objective
 
-Deliver the interactive report that satisfies the business requirement below on its deployed semantic model, as a prototype for the user to review: follow the prototype workflow and stop where the guide says to stop for review.
+Deliver the interactive report that satisfies the business requirement below on its deployed semantic model, as a prototype for the user to review: follow the prototype workflow and stop where the guide says to stop for review. A prototype confirms that the report deploys bound to the model and that every visual verifies; it does not confirm figures or reconcile them. That is production work, after the review.
 
 ## Inputs, read in place and never modified
 

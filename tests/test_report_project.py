@@ -6,6 +6,7 @@ import pytest
 from conftest import REPORT
 
 from spotultra.commands import check, dictionary, discover, edit, evidence, manage, operate, publish, ship, target, verify
+from spotultra.core import catalog
 from spotultra.core.model import shape
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
@@ -98,7 +99,9 @@ class Service:
 
 
 @pytest.fixture
-def report_project(tmp_path, monkeypatch):
+def report_project(catalog_root, monkeypatch):
+    tmp_path = catalog_root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "00000000-0000-4000-8000-000000000002"
+    tmp_path.mkdir()
     (tmp_path / "spotultra.yaml").write_text("name: Pipeline Review\nworkspace: Reports\nmodel: Shop\nmodel_workspace: Analytics\n")
     (tmp_path / "report.yaml").write_text(textwrap.dedent(REPORT).replace("name: Shop Report\n", ""))
     fake = Service()
@@ -142,7 +145,8 @@ def test_project_with_model_reference_is_report_only_and_excludes_model_files(tm
         load(tmp_path)
 
 
-def test_init_model_writes_a_report_project(tmp_path, monkeypatch):
+def test_init_model_writes_a_report_project(catalog_root, monkeypatch):
+    tmp_path = catalog_root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "p"
     fake = Service()
     monkeypatch.setattr(operate, "fabric", fake)
     text = operate.init(str(tmp_path), None, [], "Reports", None, "Pipeline Review", False, "Shop", "Analytics")

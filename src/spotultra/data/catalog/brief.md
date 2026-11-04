@@ -2,7 +2,7 @@
 
 ## Objective
 
-Deliver the semantic model and the interactive report that satisfy the business requirement below, as a prototype for the user to review: follow the prototype workflow and stop where the guide says to stop for review.
+Deliver the semantic model and the interactive report that satisfy the business requirement below, as a prototype for the user to review: follow the prototype workflow and stop where the guide says to stop for review. A prototype confirms that the model deploys and refreshes and that the report deploys and verifies; it does not confirm figures against the documentation or reconcile them. That is production work, after the review.
 
 They are two projects. The semantic model is built in the project folder below. The interactive report is a project of its own, bound to the deployed model: once the model ship has completed, `spotultra init --requirement <id> --model "<model name>" --workspace <ws>` (the ship's `next` line gives the exact command) creates it under `projects/interactive-reports/`, and the report is written and shipped from that folder. Never put report.yaml in the model project.
 

@@ -8,7 +8,7 @@ import yaml
 from spotultra import cli
 from spotultra.commands import catalog as catalog_cmd
 from spotultra.commands import operate
-from spotultra.core import catalog, connection, library, naming
+from spotultra.core import catalog, connection, naming
 from spotultra.errors import ProjectError
 
 
@@ -45,9 +45,14 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
             catalog.SETTINGS_DIR,
         ]
     )
-    assert catalog.naming_path(root).read_text() == (library.data_root() / "library" / catalog.NAMING_FILE).read_text()
+    assert catalog.naming_path(root).read_text() == (catalog.settings_source() / catalog.NAMING_FILE).read_text()
+    for kind in catalog.TEMPLATE_FILES:
+        shipped = catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml"
+        assert (root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml").read_text() == shipped.read_text()
     assert (root / catalog.SETTINGS_DIR / catalog.SETTINGS_README).read_text().startswith("# SpotUltra catalog settings")
-    assert sorted(p.name for p in (root / catalog.SETTINGS_DIR).iterdir()) == sorted([catalog.SETTINGS_README, catalog.NAMING_FILE])
+    assert sorted(p.name for p in (root / catalog.SETTINGS_DIR).iterdir()) == sorted(
+        [catalog.SETTINGS_README, catalog.NAMING_FILE, catalog.REPORT_TEMPLATES_DIR]
+    )
     assert sorted(p.name for p in (root / catalog.DATA_SOURCES_DIR).iterdir()) == sorted([catalog.CONNECTIONS_DIR, catalog.MAPPING_FILE])
     assert sorted(p.name for p in (root / catalog.PROJECTS_DIR).iterdir()) == sorted([catalog.SEMANTIC_MODELS_DIR, catalog.INTERACTIVE_REPORTS_DIR])
     assert list((root / catalog.REQUIREMENTS_DIR).iterdir()) == []
@@ -548,6 +553,9 @@ def test_a_catalog_model_project_refuses_report_yaml(tmp_path, pointer, monkeypa
     ):
         project_spec.load(folder)
     (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
+    with pytest.raises(ProjectError, match=r"report\.yaml does not belong in a semantic model project.*init --requirement <id> --model"):
+        project_spec.load(folder)
+    (folder / "report.yaml").unlink()
     assert project_spec.load(folder).requirement is None
 
 
@@ -570,8 +578,12 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(location
     assert naming.item("report", folder, "Sales") == "Sales Report" and naming.item("discovery", folder, "Sales") == "Sales Discovery"
     solo = tmp_path / "solo"
     solo.mkdir()
-    assert naming.governed(solo) is None and naming.item("semantic_model", solo, "Sales") == "Sales" and naming.item("report", solo, "Sales") == "Sales"
-    assert naming.item("discovery", solo, "Sales") == "Sales Discovery" and naming.item("probe", solo, "Sales") == "Sales Probe"
+    with pytest.raises(ProjectError, match=r"solo is not in a SpotUltra catalog: a project lives inside the catalog's projects/ tree"):
+        naming.item("semantic_model", solo, "Sales")
+    beside = location / "beside"
+    beside.mkdir()
+    with pytest.raises(ProjectError, match="is not in a SpotUltra catalog"):
+        naming.item("discovery", beside, "Sales")
     linked = tmp_path / "linked"
     linked.mkdir()
     assert naming.governed(linked, "r-1") == root and naming.item("semantic_model", linked, "Sales", "r-1") == "Sales Semantic Model"
@@ -640,3 +652,45 @@ def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(locatio
     (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    rows:\n      - visuals:\n          - text: Hello\n            body: Hi\n")
     assert check.run(project_spec.load(folder), shape)["model"] == "Sales Semantic Model"
     assert operate._deployable(project_spec.load(folder)) == [("Report", "Sales Report")]
+
+
+def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp_path, pointer, monkeypatch):
+    from spotultra.core import project as project_spec
+    from spotultra.core import settings
+
+    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    folder = root / catalog.PROJECTS_DIR / catalog.SEMANTIC_MODELS_DIR / "55555555-5555-5555-5555-555555555555"
+    folder.mkdir()
+    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
+    shipped = {
+        kind: yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml").read_text())
+        for kind in catalog.TEMPLATE_FILES
+    }
+    assert settings.report_template(folder) == shipped and set(shipped) == set(catalog.TEMPLATE_FILES)
+    template = root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE
+    theme = yaml.safe_load((template / "theme.yaml").read_text())
+    theme["colors"]["accent"] = "#ABCDEF"
+    (template / "theme.yaml").write_text(yaml.safe_dump(theme))
+    (template / "visuals.yaml").write_text(
+        (template / "visuals.yaml").read_text() + "ribbon: {visual: ribbonChart, style: chart, roles: {category: Category, values: Y}}\n"
+    )
+    (template / "rules.yaml").write_text(
+        "card_zero: {suffix: ' zero', functions: [sum]}\ngrid_cost: {style: grid, min_columns: 9, min_tables: 9}\nrecency: {gap_days: 1}\n"
+    )
+    read = settings.report_template(folder)
+    assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "ribbon" in read["visuals"] and settings.rules(folder)["recency"] == {"gap_days": 1}
+    assert shipped["theme"]["colors"]["accent"] != "#ABCDEF" and "ribbon" not in shipped["visuals"]
+    guide = operate.guide(str(folder), "report")
+    assert "`ribbon`" in guide and "`ribbon`" not in operate.guide(section="report")
+    monkeypatch.chdir(folder)
+    assert settings.visuals() == read["visuals"]
+    solo = tmp_path / "solo"
+    solo.mkdir()
+    with pytest.raises(ProjectError, match="is not in a SpotUltra catalog"):
+        settings.report_template(solo)
+    (template / "rules.yaml").unlink()
+    with pytest.raises(ProjectError, match=r"rules\.yaml is missing: the catalog has no such report template"):
+        settings.report_template(folder)
+    with pytest.raises(ProjectError, match=r"executive/theme\.yaml is missing: the catalog has no such report template"):
+        catalog.report_template(root, "executive")
+    assert project_spec.load(folder).name == "Sales"

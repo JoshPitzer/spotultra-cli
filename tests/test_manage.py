@@ -14,9 +14,10 @@ class Response:
         return self.body
 
 
-def test_inspect_reads_service_binding_and_refresh_evidence(project_dir, monkeypatch):
+def test_inspect_reads_service_binding_and_refresh_evidence(report_dir, monkeypatch):
     monkeypatch.setattr(manage, "_target", lambda p, m: ("workspace", "model"))
     monkeypatch.setattr(manage.fabric, "find", lambda *a: "report")
+    monkeypatch.setattr(manage.fabric, "workspace_id", lambda w: "workspace")
     monkeypatch.setattr(manage.powerbi, "datasources", lambda *a: [{"datasourceType": "AzureDataLakeStorage"}])
     calls = []
 
@@ -29,18 +30,19 @@ def test_inspect_reads_service_binding_and_refresh_evidence(project_dir, monkeyp
         return Response({"enabled": True})
 
     monkeypatch.setattr(manage.powerbi, "_call", call)
-    result = manage.inspect(load(project_dir))
+    result = manage.inspect(load(report_dir))
     assert result["report_bound_to_intended_model"] is True
     assert result["refresh_history"] == [{"status": "Completed"}]
     assert all(method == "GET" for method, _, _ in calls)
 
 
-def test_inspect_detects_wrong_service_binding(project_dir, monkeypatch):
+def test_inspect_detects_wrong_service_binding(report_dir, monkeypatch):
     monkeypatch.setattr(manage, "_target", lambda p, m: ("workspace", "model"))
     monkeypatch.setattr(manage.fabric, "find", lambda *a: "report")
+    monkeypatch.setattr(manage.fabric, "workspace_id", lambda w: "workspace")
     monkeypatch.setattr(manage.powerbi, "datasources", lambda *a: [])
     monkeypatch.setattr(manage.powerbi, "_call", lambda *a: Response({"datasetId": "other"}))
-    assert manage.inspect(load(project_dir))["report_bound_to_intended_model"] is False
+    assert manage.inspect(load(report_dir))["report_bound_to_intended_model"] is False
 
 
 def test_schedule_writes_once_and_reads_back(project_dir, monkeypatch):
@@ -121,5 +123,5 @@ def test_remove_model_forgets_the_deleted_item(project_dir, monkeypatch):
     state.record(project, "SemanticModel", "Probe", workspace_id="workspace", item_id="probe", deployed_at="2026-01-01T00:00:00Z")
     state.record(project, "SemanticModel", "Other", workspace_id="workspace", item_id="other", deployed_at="2026-01-01T00:00:00Z")
     result = manage.remove_model(project, "Probe")
-    assert result["deleted"] is True and result["forgotten"] == 1
+    assert result["deleted"] is True and result["forgotten"] == 2
     assert state.item(project, "SemanticModel", "Probe") == {} and state.item(project, "SemanticModel", "Other")["item_id"] == "other"

@@ -65,15 +65,15 @@ def test_m_text_escapes_round_trip():
         assert literals(mcode.text(name)) == [name]
 
 
-def _project(tmp_path, template):
+def _project(project_dir, template):
     declared = library.sources()[template].get("parameters") or {}
     params = {k: "1" if (v or {}).get("type") == "Number" else "p" for k, v in declared.items()}
-    return Project(tmp_path, "P", "W", {"template": template, "params": params})
+    return Project(project_dir, "P", "W", {"template": template, "params": params})
 
 
 @pytest.mark.parametrize("template", sorted(library.sources()))
-def test_every_template_round_trips_any_source_name(tmp_path, template):
-    project = _project(tmp_path, template)
+def test_every_template_round_trips_any_source_name(project_dir, template):
+    project = _project(project_dir, template)
     source = resolve_source(project)
     keys = {"Name", *(source.get("list_columns") or [])}
     function = models.table_function(source["table_m"])
@@ -82,19 +82,19 @@ def test_every_template_round_trips_any_source_name(tmp_path, template):
     for name in NAMES:
         mapping = {k: ("Sheet" if k == "Kind" else name) for k in keys}
         model = {"name": "M", "tables": {"T": {"source": mapping, "columns": {"C": {"from": name}}}}}
-        (tmp_path / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True))
+        (project_dir / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True))
         built, _ = publish.load_model(project)
         m = built.table("T").m
         found = literals(m)
         assert name in found, (template, name)
-        folder = tmdl.write(built, tmp_path / "build")
+        folder = tmdl.write(built, project_dir / "build")
         written = next((folder / "definition" / "tables").glob("*.tmdl")).read_text()
         for line in written.splitlines():
             assert not re.search(r'"[^"]*$', line) or line.count('"') % 2 == 0 or "///" in line, (template, name, line)
 
 
-def test_placeholder_outside_a_literal_is_a_located_error(tmp_path):
-    project = Project(tmp_path, "P", "W", {"source_m": "S", "list_m": "L", "table_m": "Source[{{Name}}]"})
+def test_placeholder_outside_a_literal_is_a_located_error(project_dir):
+    project = Project(project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": "Source[{{Name}}]"})
     with pytest.raises(ProjectError, match=r"table_m line 1:8: placeholder \{\{Name\}\} is outside a text literal"):
         resolve_source(project)
     project.source["table_m"] = 'Source{[Name = #"{{Name}}"]}'
@@ -112,25 +112,27 @@ def test_placeholder_outside_a_literal_is_a_located_error(tmp_path):
         ({"N": "12:30"}, {"N": {"type": "Number"}}, "not an M number"),
     ],
 )
-def test_source_param_rules(tmp_path, params, parameters, message):
+def test_source_param_rules(project_dir, params, parameters, message):
     project = Project(
-        tmp_path, "P", "W", {"source_m": "S", "list_m": "L", "table_m": 'Source{[Name = "{{Name}}"]}', "params": params, "parameters": parameters}
+        project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": 'Source{[Name = "{{Name}}"]}', "params": params, "parameters": parameters}
     )
     with pytest.raises(ProjectError, match=message):
         resolve_source(project)
 
 
-def test_number_params_accept_decimal_and_hex(tmp_path):
+def test_number_params_accept_decimal_and_hex(project_dir):
     for value in ("1433", "-1.5", "1e3", "0x1F"):
-        project = Project(tmp_path, "P", "W", {"source_m": "S", "list_m": "L", "table_m": "T", "params": {"N": value}, "parameters": {"N": {"type": "Number"}}})
+        project = Project(
+            project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": "T", "params": {"N": value}, "parameters": {"N": {"type": "Number"}}}
+        )
         assert resolve_source(project)["expressions"]["N"].startswith(value + " meta")
 
 
-def test_params_are_read_as_raw_text(tmp_path):
+def test_params_are_read_as_raw_text(project_dir):
     from spotultra.core.project import load
 
-    (tmp_path / "spotultra.yaml").write_text("name: P\nworkspace: W\nsource:\n  template: sql\n  params: {Server: 0123, Database: no}\n  sample_rows: 10\n")
-    loaded = load(tmp_path)
+    (project_dir / "spotultra.yaml").write_text("name: P\nworkspace: W\nsource:\n  template: sql\n  params: {Server: 0123, Database: no}\n  sample_rows: 10\n")
+    loaded = load(project_dir)
     assert loaded.source["params"] == {"Server": "0123", "Database": "no"} and loaded.source["sample_rows"] == 10
     assert '"0123" meta' in resolve_source(loaded)["expressions"]["Server"]
 
@@ -143,13 +145,13 @@ def test_table_file_names_are_stable_and_unique():
     assert tmdl.file_names(["Sales"]) == ["Sales"]
 
 
-def test_older_profile_rows_without_item_fall_back_to_name(tmp_path):
+def test_older_profile_rows_without_item_fall_back_to_name(project_dir):
     import json
 
-    project = _project(tmp_path, "excel-online")
-    discovery = tmp_path / ".spotultra" / "discovery"
+    project = _project(project_dir, "excel-online")
+    discovery = project_dir / ".spotultra" / "discovery"
     discovery.mkdir(parents=True)
     discovery.joinpath("profile.json").write_text(json.dumps({"tables": [{"name": "Sales", "source": {"Name": "Sales", "Kind": "Sheet"}}]}))
-    (tmp_path / "model.yaml").write_text("name: M\ntables:\n  T: {source: Sales, columns: {C: {}}}\n")
+    (project_dir / "model.yaml").write_text("name: M\ntables:\n  T: {source: Sales, columns: {C: {}}}\n")
     m = publish.load_model(project)[0].table("T").m
     assert 'Source{[Name = "Sales", Kind = "Sheet"]}[Data]' in m

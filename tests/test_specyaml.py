@@ -57,13 +57,13 @@ def test_model_collects_errors_across_tables_measures_and_relationships(project_
     assert len(message.splitlines()) == 3
 
 
-def test_report_errors_are_located_and_collected(project_dir, tmp_path):
-    path = project_dir / "report.yaml"
+def test_report_errors_are_located_and_collected(project_dir, report_dir):
+    path = report_dir / "report.yaml"
     path.write_text(
         path.read_text().replace("sort: Revenue desc", "sort: Revenue desc\n            colour: red").replace("values: [Orders]", "values: [Profit]")
     )
     with pytest.raises(SpecError) as e:
-        publish.build_report(load(project_dir))
+        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml")[0])
     message = str(e.value)
     assert "report.yaml:" in message and "unknown keys ['colour']" in message and "unknown measure 'Profit'" in message
 
@@ -123,15 +123,17 @@ def test_item_recorded_in_state_is_replaced_silently(project_dir, monkeypatch):
         publish.deploy_folder("other-ws", folder, project)
 
 
-def test_deploy_report_reports_created(project_dir, monkeypatch):
+def test_deploy_report_reports_created(project_dir, report_dir, monkeypatch):
     fabric = _Fabric(existing="report-id")
     fabric.workspace_id = lambda w: "ws"
     fabric.workspace_name = lambda w: "Test"
     fabric.find = lambda ws, item_type, name: "model-id" if item_type == "SemanticModel" else "report-id"
     _stub(monkeypatch, fabric)
+    monkeypatch.setattr(publish.target, "fabric", fabric)
+    monkeypatch.setattr(publish.target, "read_shape", lambda found: model_spec.load(project_dir / "model.yaml")[0])
     monkeypatch.setattr(publish.config, "get", lambda section, key: "powerbi://example")
     monkeypatch.setattr(publish.powerbi, "report_url", lambda w, r: "url")
-    project = load(project_dir)
+    project = load(report_dir)
     publish.state.record(project, "Report", "Shop Report", workspace_id="ws", item_id="report-id")
     result = publish.deploy_report(project)
     assert result["created"] is False and result["id"] == "report-id"
@@ -163,28 +165,31 @@ def test_measure_names_stay_literal(project_dir):
     assert list(model.measures()) == ["010", "NO"]
 
 
-def test_banner_error_is_located(project_dir):
-    path = project_dir / "report.yaml"
+def test_banner_error_is_located(project_dir, report_dir):
+    path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("banner: Revenue", "banner: Nonexistent"))
     with pytest.raises(SpecError) as e:
-        publish.build_report(load(project_dir))
+        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml")[0])
     assert str(e.value).startswith("report.yaml:3:1: unknown measure 'Nonexistent'")
 
 
-def test_check_collects_model_report_and_checks_errors_in_one_run(project_dir):
+def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_its_project(project_dir, report_dir):
     from spotultra.commands import check
 
+    good = model_spec.load(project_dir / "model.yaml")[0]
     path = project_dir / "model.yaml"
     path.write_text(path.read_text().replace("Amount: decimal", "Amount: decmal"))
-    report = project_dir / "report.yaml"
-    report.write_text(report.read_text().replace("values: [Orders]", "values: [Orderz]"))
     (project_dir / "checks.yaml").write_text("- {name: a, dax: 'Foo[Bar]', source: structural}\n- {dax: '1'}\n")
     with pytest.raises(SpecError) as e:
         check.run(load(project_dir))
     lines = str(e.value).splitlines()
     assert any("decmal" in m and m.startswith("model.yaml:") for m in lines)
-    assert any("Orderz" in m and m.startswith("report.yaml:") for m in lines)
     assert any(m.startswith("checks.yaml:2:3:") for m in lines) and any("Foo" in m and m.startswith("checks.yaml:1:3:") for m in lines)
+    report = report_dir / "report.yaml"
+    report.write_text(report.read_text().replace("values: [Orders]", "values: [Orderz]"))
+    with pytest.raises(SpecError) as e:
+        check.run(load(report_dir), good)
+    assert any("Orderz" in m and m.startswith("report.yaml:") for m in str(e.value).splitlines())
 
 
 @pytest.mark.parametrize(("raw", "status"), [("0", "pass"), ("'0'", "pass"), ("0.0", "pass"), ("1", "FAIL"), ("''", "pass"), ("x", "FAIL")])

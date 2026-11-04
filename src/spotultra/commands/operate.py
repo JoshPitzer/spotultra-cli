@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 from .. import config
-from ..core import catalog, datasource, dax, library, naming, requirement
+from ..core import catalog, datasource, dax, library, naming, requirement, settings
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
 from ..core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
@@ -140,11 +140,7 @@ def guide(project_dir: str | None = None, section: str | None = None, reference:
 def step(project: Project) -> str:
     if not _model_shipped(project):
         return "model"
-    if project.requirement:
-        return "report-project" if project.workflow == "prototype" else "hardening"
-    if not any(key.startswith("Report:") for key in state.read(project)):
-        return "report"
-    return "review" if project.workflow == "prototype" else "hardening"
+    return "report-project" if project.workflow == "prototype" else "hardening"
 
 
 def workflow(project_dir: str, name: str | None = None) -> str:
@@ -171,7 +167,7 @@ def leaf(section: str, project: Project | None = None) -> str:
     if section == "model" and project is not None and project.workflow == "production":
         parts.append(_sections()["## checks.yaml"])
     if section == "report":
-        parts.append(visual_grammar())
+        parts.append(visual_grammar(project))
     template = (project.source or {}).get("template") if section == "model" and project else None
     if template:
         parts.append(f"## This project's source template: {template}\n\n```yaml\n{source(template).rstrip()}\n```")
@@ -197,10 +193,11 @@ def _join(*parts: str) -> str:
     return "\n\n".join(p.rstrip() for p in parts if p and p.strip()) + "\n"
 
 
-def visual_grammar() -> str:
-    lines = ["## Visual types (library/visuals.yaml)", ""]
+def visual_grammar(project: Project | None = None) -> str:
+    lines = ["## Visual types (the report template's visuals.yaml)", ""]
     grouped: dict[str, list[str]] = {}
-    for name, entry in library.visuals().items():
+    visuals = settings.visuals(project.dir, project.requirement) if project is not None else settings.visuals()
+    for name, entry in visuals.items():
         options = f"; options: {', '.join(f'{o}: true' for o in entry['options'])}" if entry.get("options") else ""
         grouped.setdefault(f"{', '.join(entry['roles'])}{options}", []).append(f"`{name}`")
     lines += [f"- {', '.join(names)}: {roles}" for roles, names in grouped.items()]

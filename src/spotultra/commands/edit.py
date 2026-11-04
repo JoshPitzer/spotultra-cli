@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ..core import library, specyaml
+from ..core import settings, specyaml
 from ..core.model import edit as editor
 from ..core.model import spec as model_spec
 from ..core.project import MODEL_FILE, Project
@@ -66,7 +66,7 @@ def _head(before: str) -> list[str]:
 
 def _errors(project: Project, path: Path, text: str) -> tuple[list[str], list[str]]:
     try:
-        model, warnings, messages, locations = model_spec.parse(path, publish.model_source(project), text, library.rules())
+        model, warnings, messages, locations = model_spec.parse(path, publish.model_source(project), text, settings.rules(project.dir, project.requirement))
     except SpecError as e:
         return [_LOCATION.sub("", m) for m in str(e).splitlines()], []
     if not messages:

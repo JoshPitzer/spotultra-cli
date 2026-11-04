@@ -234,17 +234,14 @@ def test_the_workflow_writes_the_valid_result_in_the_edit_layout(project_dir):
         "2 rename_column: Customer[Segment] -> Customer[Customer Segment]; the table's M renames the column",
         "3 set_measure: Orders: set expr, format",
         f"wrote {project_dir / 'model.yaml'}",
-        "check: 7 errors outside model.yaml; fix them:",
-        *text.splitlines()[5:],
+        "check: ok",
     ]
-    assert "  report.yaml:24:13: unknown column Customer[Segment]" in text.splitlines()
     written = (project_dir / "model.yaml").read_text()
     assert written.startswith(edit_flow.HEADER + "\nname: Shop\n")
     assert "      Customer Segment: {type: string, sort_by: SegmentSort}\n" in written and "- Sales Order[CustomerId] -> Customer[Id]\n" in written
     assert "- {name: Revenue, expr: 'SUM(''Sales Order''[Amount])', format: '\\$#,0', folder: Sales}\n" in written
     model, warnings = spec.load(project_dir / "model.yaml")
     assert warnings == [] and [t.name for t in model.tables][:2] == ["Customer", "Sales Order"]
-    (project_dir / "report.yaml").unlink()
     assert edit_flow.run(found, op="{set: {culture: en-GB}}").endswith("check: ok")
     assert (project_dir / "model.yaml").read_text().startswith(edit_flow.HEADER + "\nname: Shop\nculture: en-GB\n")
 
@@ -264,7 +261,6 @@ def test_an_invalid_result_is_not_written_and_errors_name_the_operation(project_
 
 def test_the_cli_takes_one_inline_operation_and_returns_json(project_dir, capsys, monkeypatch):
     monkeypatch.setattr("sys.argv", ["spotultra"])
-    (project_dir / "report.yaml").unlink()
     cli.main(["edit", "-p", str(project_dir), "--op", '{"rename_table": {"from": "Customer", "to": "Client"}}', "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["changes"] == ["1 rename_table: Customer -> Client (relationships: 1)"] and result["errors"] == [] and result["check"] == "ok"

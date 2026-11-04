@@ -18,12 +18,19 @@ def _rows(query: str) -> list[dict]:
 
 @pytest.fixture
 def built(project_dir, monkeypatch):
-    monkeypatch.setattr(publish.config, "get", lambda section, key: "powerbi://example")
-    project = load(project_dir)
-    publish.build_report(project)
     monkeypatch.setattr(target.fabric, "workspace_id", lambda w: "ws")
     monkeypatch.setattr(target.fabric, "find", lambda *a: "model")
-    return project
+    return load(project_dir)
+
+
+@pytest.fixture
+def built_report(project_dir, report_dir, monkeypatch):
+    monkeypatch.setattr(publish.config, "get", lambda section, key: "powerbi://example")
+    monkeypatch.setattr(target.fabric, "workspace_id", lambda w: "ws")
+    monkeypatch.setattr(target.fabric, "find", lambda *a: "model")
+    model, _ = publish.load_model(load(project_dir))
+    publish.build_report(load(report_dir), model=model)
+    return load(report_dir)
 
 
 def _stub(monkeypatch, fail=lambda q: False, rows=_rows):
@@ -39,8 +46,8 @@ def _stub(monkeypatch, fail=lambda q: False, rows=_rows):
     return sent
 
 
-def test_measure_only_visuals_merge_by_filter_set(built):
-    folder = next(built.path("build").glob("*.Report"))
+def test_measure_only_visuals_merge_by_filter_set(built_report):
+    folder = next(built_report.path("build").glob("*.Report"))
     singles = list(report_query.visual_queries(folder))
     units = report_query.grouped_queries(folder)
     measure_only = [label for label, q in singles if q.startswith("EVALUATE CALCULATETABLE(ROW(")]
@@ -52,8 +59,8 @@ def test_measure_only_visuals_merge_by_filter_set(built):
     assert sorted(a for v in overview["visuals"] for a in v["aliases"]) == ["m0", "m0", "m1"]
 
 
-def test_grouped_results_match_one_query_per_visual(built, monkeypatch):
-    folder = next(built.path("build").glob("*.Report"))
+def test_grouped_results_match_one_query_per_visual(built_report, monkeypatch):
+    folder = next(built_report.path("build").glob("*.Report"))
     _stub(monkeypatch)
     grouped = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder)
     single = {"ok": 0, "empty": [], "errors": [], "slow": []}
@@ -62,8 +69,8 @@ def test_grouped_results_match_one_query_per_visual(built, monkeypatch):
     assert grouped == single and grouped["ok"] == len(list(report_query.visual_queries(folder)))
 
 
-def test_failing_group_falls_back_per_visual(built, monkeypatch):
-    folder = next(built.path("build").glob("*.Report"))
+def test_failing_group_falls_back_per_visual(built_report, monkeypatch):
+    folder = next(built_report.path("build").glob("*.Report"))
     sent = _stub(monkeypatch, fail=lambda q: "[Orders (card)]" in q and "SUMMARIZECOLUMNS" not in q)
     result = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder)
     assert len(result["errors"]) == 1 and result["errors"][0]["type"] == "cardVisual"
@@ -83,14 +90,17 @@ def test_checks_batch_in_twelves_and_fall_back_per_check(built, monkeypatch):
     assert len([q for q in sent if '"c0"' in q or '"v"' in q]) == 3
 
 
-def test_summary_prints_counts_and_failures_and_writes_details(built, monkeypatch):
+def test_summary_prints_counts_and_failures_and_writes_details(built, built_report, monkeypatch):
     built.path("checks.yaml").write_text('- {name: ok, dax: "1", expect: 1, source: structural}\n- {name: off, dax: "2", expect: 5, source: structural}\n')
     _stub(monkeypatch)
     result = verify.run(built)
     assert result["checks"]["passed"] == 1 and [c["name"] for c in result["checks"]["failed"]] == ["off"]
-    assert result["visuals"]["errors"] == [] and result["queries"] > 0
+    assert "visuals" not in result and result["queries"] > 0
     details = json.loads((built.path(".spotultra") / "verify.json").read_text())
     assert len(details["checks"]) == 2 and details["queries"] == result["queries"]
+    shown = verify.run(built_report)
+    assert shown["visuals"]["errors"] == [] and shown["queries"] > 0 and "checks" not in shown
+    assert json.loads((built_report.path(".spotultra") / "verify.json").read_text())["queries"] == shown["queries"]
 
 
 def _blank_orders(query: str) -> list[dict]:
@@ -103,28 +113,28 @@ def _no_order_rows(query: str) -> list[dict]:
     return [] if "'Order'[Id]" in query else _rows(query)
 
 
-def test_empty_card_in_merged_group_names_only_its_measure(built, monkeypatch):
+def test_empty_card_in_merged_group_names_only_its_measure(built_report, monkeypatch):
     _stub(monkeypatch, rows=_blank_orders)
-    result = verify.run(built, parts=("visuals",))
+    result = verify.run(built_report, parts=("visuals",))
     assert result["visuals"]["empty"] == ["Overview / cardVisual [Orders (card)]: BLANK"]
 
 
-def test_visual_with_columns_and_no_rows_names_title_and_fields(built, monkeypatch):
+def test_visual_with_columns_and_no_rows_names_title_and_fields(built_report, monkeypatch):
     _stub(monkeypatch, rows=_no_order_rows)
-    result = verify.run(built, parts=("visuals",))
+    result = verify.run(built_report, parts=("visuals",))
     assert result["visuals"]["empty"] == ['Overview / tableEx "Orders" [Id, Revenue]: no rows']
 
 
-def test_query_error_names_title_fields_and_message(built, monkeypatch):
+def test_query_error_names_title_fields_and_message(built_report, monkeypatch):
     _stub(monkeypatch, fail=lambda q: "'Order'[Id]" in q)
-    result = verify.run(built, parts=("visuals",))
+    result = verify.run(built_report, parts=("visuals",))
     assert result["visuals"]["errors"] == ['Overview / tableEx "Orders" [Id, Revenue]: boom']
 
 
-def test_details_keep_structured_entries(built, monkeypatch):
+def test_details_keep_structured_entries(built_report, monkeypatch):
     _stub(monkeypatch, rows=_blank_orders)
-    verify.run(built, parts=("visuals",))
-    details = json.loads((built.path(".spotultra") / "verify.json").read_text())
+    verify.run(built_report, parts=("visuals",))
+    details = json.loads((built_report.path(".spotultra") / "verify.json").read_text())
     entry = details["visuals"]["empty"][0]
     assert entry == {
         "page": "Overview",
@@ -137,18 +147,18 @@ def test_details_keep_structured_entries(built, monkeypatch):
     }
 
 
-def test_visual_descriptor_is_hashable_and_immutable(built):
-    folder = next(built.path("build").glob("*.Report"))
+def test_visual_descriptor_is_hashable_and_immutable(built_report):
+    folder = next(built_report.path("build").glob("*.Report"))
     visual, _ = next(report_query.visual_queries(folder))
     assert {visual: 1}[visual] == 1
     with pytest.raises(FrozenInstanceError):
         visual.title = "changed"
 
 
-def test_visual_queries_sent_match_grouped_units(built, monkeypatch):
-    folder = next(built.path("build").glob("*.Report"))
+def test_visual_queries_sent_match_grouped_units(built_report, monkeypatch):
+    folder = next(built_report.path("build").glob("*.Report"))
     _stub(monkeypatch)
-    result = verify.run(built, parts=("visuals",))
+    result = verify.run(built_report, parts=("visuals",))
     assert result["queries"] == len(report_query.grouped_queries(folder))
 
 
@@ -255,8 +265,8 @@ def test_summary_counts_queried_visuals():
     assert out["queried"] == 2 and "built" in out["not_queried"]
 
 
-def test_slow_visual_is_reported_with_its_seconds(built, monkeypatch):
-    folder = next(built.path("build").glob("*.Report"))
+def test_slow_visual_is_reported_with_its_seconds(built_report, monkeypatch):
+    folder = next(built_report.path("build").glob("*.Report"))
     _stub(monkeypatch)
     monkeypatch.setattr(verify, "_SLOW", 0)
     result = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder)

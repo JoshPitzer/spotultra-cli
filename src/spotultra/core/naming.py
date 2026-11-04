@@ -4,16 +4,15 @@ from ..errors import ProjectError
 from . import catalog
 
 KINDS = catalog.NAMING_KINDS
-PLAIN_OUTSIDE_CATALOG = ("semantic_model", "report")
 
 
-def governed(project_dir: Path, requirement: str | None = None) -> Path | None:
-    return catalog.root_for(project_dir, requirement)
+def governed(project_dir: Path, requirement: str | None = None) -> Path:
+    return catalog.root_of(project_dir, requirement)
 
 
-def convention(project_dir: Path, requirement: str | None = None) -> tuple[dict, Path | None]:
+def convention(project_dir: Path, requirement: str | None = None) -> tuple[dict, Path]:
     root = governed(project_dir, requirement)
-    return (catalog.naming(root) if root is not None else catalog.naming_default()), root
+    return catalog.naming(root), root
 
 
 def render(patterns: dict, kind: str, name: str, requirement: str | None = None) -> str:
@@ -25,9 +24,7 @@ def render(patterns: dict, kind: str, name: str, requirement: str | None = None)
 
 
 def item(kind: str, project_dir: Path, name: str, requirement: str | None = None) -> str:
-    patterns, root = convention(project_dir, requirement)
-    if root is None and kind in PLAIN_OUTSIDE_CATALOG:
-        return name
+    patterns, _ = convention(project_dir, requirement)
     return render(patterns, kind, name, requirement)
 
 

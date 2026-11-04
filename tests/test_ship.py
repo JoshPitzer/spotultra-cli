@@ -1,3 +1,4 @@
+import itertools
 import json
 import re
 from datetime import datetime, timezone
@@ -80,23 +81,11 @@ def _deploys(service):
 
 def test_first_ship_deploys_everything_and_writes_evidence(project_dir, service):
     result = ship.run(load(project_dir), log=lambda m: None)
-    assert _deploys(service) == [("deploy", "SemanticModel"), ("refresh",), ("deploy", "Report")]
-    assert result["checks"]["passed"] == 1 and result["verify"]["visuals"]["errors"] == []
+    assert _deploys(service) == [("deploy", "SemanticModel"), ("refresh",)]
+    assert result["checks"]["passed"] == 1 and "report" not in result and "visuals" not in result["verify"]
     folder = project_dir / ".spotultra" / "evidence"
     assert {p.name for p in folder.iterdir()} >= {"README.md", "inspect.json", "binding.json", "verify.json", "ship.json", "state.json"}
     assert "## Data source binding" in (folder / "README.md").read_text()
-
-
-def test_model_ship_prints_the_report_guide_until_report_yaml_exists(project_dir, service):
-    spec = (project_dir / "report.yaml").read_text()
-    (project_dir / "report.yaml").unlink()
-    lines = []
-    ship.run(load(project_dir), until="model", log=lines.append)
-    assert lines[-1].startswith("## report.yaml") and "## Visual types" in lines[-1]
-    (project_dir / "report.yaml").write_text(spec)
-    lines.clear()
-    ship.run(load(project_dir), until="model", log=lines.append)
-    assert not any(line.startswith("## report.yaml") for line in lines)
 
 
 def test_unchanged_project_skips_deploy_and_refresh(project_dir, service):
@@ -104,7 +93,7 @@ def test_unchanged_project_skips_deploy_and_refresh(project_dir, service):
     service.calls.clear()
     result = ship.run(load(project_dir), log=lambda m: None)
     assert _deploys(service) == []
-    assert result["model"]["skipped"] and result["report"]["skipped"]
+    assert result["model"]["skipped"]
 
 
 def test_changed_model_redeploys(project_dir, service):
@@ -114,7 +103,7 @@ def test_changed_model_redeploys(project_dir, service):
     path.write_text(path.read_text().replace("Amount: decimal", "Amount: {type: decimal, desc: Net amount.}"))
     result = ship.run(load(project_dir), log=lambda m: None)
     assert _deploys(service) == [("deploy", "SemanticModel"), ("refresh",)]
-    assert result["report"]["skipped"]
+    assert "report" not in result
 
 
 def test_skip_uses_service_refresh_ids_not_clocks(project_dir, service):
@@ -297,7 +286,7 @@ def test_cli_json_ship_stdout_is_json(project_dir, service, capsys):
 def test_stage_seconds_are_unrounded_and_sum_with_outside_row(project_dir, service):
     result = ship.run(load(project_dir), log=lambda m: None)
     stages = result["stages"]
-    assert {"check", "workspace", "build", "model", "checks", "report", "verify", "verify save", "evidence"} <= set(stages)
+    assert {"check", "workspace", "build", "model", "checks", "verify save", "evidence"} <= set(stages) and "report" not in stages
     assert all(isinstance(v, float) for v in stages.values())
     data = json.loads((project_dir / ".spotultra" / "evidence" / "ship.json").read_text())
     assert set(data["stages"]) >= {"model", "verify save"}
@@ -330,15 +319,15 @@ def test_stopped_ship_logs_stopped_and_exits_1(project_dir, service, capsys):
 
 def test_stage_exception_writes_ids_and_evidence_then_raises(project_dir, service, monkeypatch, capsys):
     def broken(*a, **k):
-        raise ship.ServiceError("report deploy rejected")
+        raise ship.ServiceError("checks rejected")
 
-    monkeypatch.setattr(ship, "_report", broken)
+    monkeypatch.setattr(ship.verify, "run", broken)
     with pytest.raises(SystemExit) as e:
         cli.main(["ship", "-p", str(project_dir)])
     run = json.loads((project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()[-1])
-    assert e.value.code == 2 and run["ids"].get("model.id") == "SemanticModel-id" and run["outcome"].startswith("error: report deploy rejected")
+    assert e.value.code == 2 and run["ids"].get("model.id") == "SemanticModel-id" and run["outcome"].startswith("error: checks rejected")
     shipped = json.loads((project_dir / ".spotultra" / "evidence" / "ship.json").read_text())
-    assert shipped["failed"].startswith("report: report deploy rejected") and "model" in shipped
+    assert shipped["failed"].startswith("checks: checks rejected") and "model" in shipped
 
 
 def test_evidence_project_error_keeps_the_ship_result(project_dir, service, monkeypatch):
@@ -421,7 +410,7 @@ def test_cli_text_rounds_stage_seconds(project_dir, service, capsys):
     cli.main(["ship", "-p", str(project_dir)])
     out = capsys.readouterr().out
     stage_lines = out.split("stages:\n")[1].split("\n")
-    shown = [line for line in stage_lines[:9] if line.startswith("  ")]
+    shown = list(itertools.takewhile(lambda line: line.startswith("  "), stage_lines))
     assert shown and all(len(line.split(": ")[1].split(".")[1]) == 1 for line in shown), shown
 
 
@@ -436,19 +425,14 @@ def test_readme_explains_evidence_time_during_ship(project_dir, service, capsys)
     assert "| evidence |" in readme and "counted under outside stages here" not in readme
 
 
-@pytest.mark.parametrize("start, expected", [("model", 0), ("model", 7), ("report", 0), ("verify", 7)])
-def test_ship_check_summary_is_not_duplicated(project_dir, service, start, expected):
-    if start != "model":
-        ship.run(load(project_dir), until="model", log=lambda m: None)
+@pytest.mark.parametrize("expected", [0, 7])
+def test_ship_check_summary_is_not_duplicated(project_dir, service, expected):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: ' + str(expected) + ", source: structural}\n")
-    result = ship.run(load(project_dir), start=start, log=lambda m: None)
-    if "checks" in result:
-        assert "checks" not in result["verify"]
-        assert result["verify"]["checks_ref"] == "#/checks"
-        summary = result["checks"]
-    else:
-        assert "checks_ref" not in result["verify"]
-        summary = result["verify"]["checks"]
+    result = ship.run(load(project_dir), log=lambda m: None)
+    assert "checks" not in result["verify"] and result["verify"]["checks_ref"] == "#/checks"
+    summary = result["checks"]
+    with pytest.raises(ProjectError, match="a semantic model project has no report stage"):
+        ship.run(load(project_dir), start="report", log=lambda m: None)
     assert summary["passed"] == int(expected == 0)
     assert len(summary["failed"]) == int(expected != 0)
     folder = project_dir / ".spotultra" / "evidence"
@@ -458,17 +442,15 @@ def test_ship_check_summary_is_not_duplicated(project_dir, service, start, expec
     assert details[0]["got"] == 0 and details[0]["expect"] == expected
 
 
-def test_prototype_ship_ends_with_the_review_handover(project_dir, service):
+def test_prototype_model_ship_ends_with_the_report_project_handover(project_dir, service):
     (project_dir / "checks.yaml").unlink()
     lines = []
     result = ship.run(load(project_dir), log=lines.append)
     assert result["workflow"] == "prototype" and result["next"] == lines[-1]
-    assert lines[-1].startswith("prototype ready for review: url (report Report-id, model SemanticModel-id); 0 errors. STOP")
-    assert "spotultra workflow production" in lines[-1]
+    assert lines[-1].startswith("model ready: Shop in workspace Test (model SemanticModel-id); 0 checks passed, 0 errors.")
+    assert 'spotultra init --requirement <id> --model "Shop" --workspace Test' in lines[-1] and "Never put report.yaml here" in lines[-1]
     assert result["checks"]["passed"] == 0 and result["check"].get("checks") is None
     assert "- Workflow: prototype" in (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
-    lines.clear()
-    ship.run(load(project_dir), until="model", log=lines.append)
     assert not any(line.startswith("prototype ready") for line in lines)
 
 
@@ -479,7 +461,7 @@ def test_production_ship_reports_checks_and_check_warns_without_them(project_dir
     lines = []
     result = ship.run(load(project_dir), log=lines.append)
     assert result["workflow"] == "production"
-    assert lines[-1].startswith("production ship complete: url (report Report-id, model SemanticModel-id); 1 checks passed, 0 failed")
+    assert lines[-1].startswith("model ready: Shop in workspace Test (model SemanticModel-id); 1 checks passed, 0 errors.")
     assert "- Workflow: production" in (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
     (project_dir / "checks.yaml").unlink()
     assert any("workflow production without checks.yaml" in w for w in check.run(load(project_dir))["warnings"])
@@ -490,7 +472,6 @@ def test_production_ship_reports_checks_and_check_warns_without_them(project_dir
 def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir, service, monkeypatch):
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(project_dir / "dot"))
     monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
-    (project_dir / "report.yaml").unlink()
     (project_dir / "checks.yaml").unlink()
     (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\nrequirement: r-1\n")
     lines = []
@@ -502,3 +483,6 @@ def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir
     lines.clear()
     result = ship.run(load(project_dir), log=lines.append)
     assert result["next"].startswith("model ready: Shop") and "report" not in result and ("deploy", "Report") not in service.calls
+    (project_dir / "report.yaml").write_text("name: Shop\npages: []\n")
+    with pytest.raises(ProjectError, match=r"report\.yaml does not belong in a semantic model project"):
+        load(project_dir)

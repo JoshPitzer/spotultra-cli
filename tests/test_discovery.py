@@ -1,6 +1,6 @@
 import pytest
 
-from spotultra.core import dax
+from spotultra.core import dax, settings
 from spotultra.core.discovery import joins, profile, render, typehints
 
 
@@ -205,8 +205,7 @@ def test_recency_query_limits_itself_to_datetime_columns():
     assert "TREATAS(SUMMARIZE('_Times'" in query and "DATEVALUE('_Values'[Value])" in query
 
 
-def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path):
-    from pathlib import Path
+def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, project_dir):
 
     from spotultra.commands.publish import model_source
     from spotultra.core import library
@@ -305,6 +304,6 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path):
     assert "Source Freshness:" in text and "name: Source Refreshed UTC" in text
     path = tmp_path / "model.yaml"
     path.write_text(text)
-    project = Project(Path("/tmp"), "Shop", "ws", {"template": "adls-parquet", "params": {"SourceUrl": "https://x.dfs.core.windows.net/c/p"}})
-    model, _, messages, _ = model_spec.parse(path, model_source(project), rules=library.rules())
+    project = Project(project_dir, "Shop", "ws", {"template": "adls-parquet", "params": {"SourceUrl": "https://x.dfs.core.windows.net/c/p"}})
+    model, _, messages, _ = model_spec.parse(path, model_source(project), rules=settings.rules(project_dir))
     assert messages == [] and [t.name for t in model.tables][:3] == ["Sales Order", "Customer", "Region"] and len(model.relationships) == 5

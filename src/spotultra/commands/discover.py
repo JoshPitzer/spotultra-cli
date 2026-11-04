@@ -2,7 +2,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core import catalog, connection, library, naming, pbip, raw
+from ..core import catalog, connection, naming, pbip, raw, settings
 from ..core.discovery import draft, joins, models, profile, render
 from ..core.model import tmdl
 from ..core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, Project, resolve_source
@@ -72,7 +72,7 @@ def run(project: Project, log: Callable[[str], None] = print, replace: bool = Fa
         found = []
         notes.append(f"joins unavailable: {_short(e)}")
     summary = {"model_id": model_id, "notes": notes, "tables": profiles, "joins": found}
-    recency = profile.recency(profiles, int((library.rules().get("recency") or {}).get("gap_days", 0)))
+    recency = profile.recency(profiles, int((settings.rules(project.dir, project.requirement).get("recency") or {}).get("gap_days", 0)))
     if recency:
         summary["recency"] = recency
     state.record(project, "SemanticModel", model.name, profiled_refresh_id=refresh_key)

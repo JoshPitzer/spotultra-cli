@@ -70,11 +70,11 @@ def load(project_dir: str | Path) -> Project:
         raise ProjectError(f"{config_file}: `model: {model}` references a deployed model, but {MODEL_FILE} is also present; a project holds one or the other")
     if model and (root / CHECKS_FILE).exists():
         raise ProjectError(f"{config_file}: a report project does not run {CHECKS_FILE}; checks belong to the model's own project")
-    if config.get("requirement") and not model and (root / REPORT_FILE).exists():
+    if not model and (root / REPORT_FILE).exists():
         raise ProjectError(
-            f"{root / REPORT_FILE} does not belong in a semantic model project: in the catalog an interactive report is a project of its own under "
+            f"{root / REPORT_FILE} does not belong in a semantic model project: an interactive report is a project of its own under "
             f"projects/interactive-reports, bound to the deployed model. "
-            f'Run `spotultra init --requirement {config["requirement"]} --model "<deployed model name>" '
+            f'Run `spotultra init --requirement {config.get("requirement") or "<id>"} --model "<deployed model name>" '
             f"--workspace {workspace}`, move {REPORT_FILE} into the folder it prints, and ship from there (`spotultra guide report-project`)"
         )
     workspace_of_model = config.get("model_workspace")

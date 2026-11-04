@@ -3,17 +3,22 @@ import json
 import yaml
 
 from spotultra import config
-from spotultra.core import library, project
+from spotultra.core import library, project, settings
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import writer
 
 
-def test_new_visual_type_is_data_only(project_dir, tmp_path):
-    visuals = {**library.visuals(), "ribbon": {"visual": "ribbonChart", "style": "chart", "roles": {"category": "Category", "values": "Y", "series": "Series"}}}
-    report = yaml.safe_load((project_dir / "report.yaml").read_text())
+def test_new_visual_type_is_data_only(project_dir, report_dir, tmp_path):
+    visuals = {
+        **settings.report_template(project_dir)["visuals"],
+        "ribbon": {"visual": "ribbonChart", "style": "chart", "roles": {"category": "Category", "values": "Y", "series": "Series"}},
+    }
+    report = yaml.safe_load((report_dir / "report.yaml").read_text())
     report["pages"][0]["rows"].append({"height": 160, "visuals": [{"ribbon": "Ranked", "category": "Customer[Segment]", "values": "Revenue"}]})
     model, _ = model_spec.load(project_dir / "model.yaml")
-    result = writer.write(report, model, tmp_path / "out", {"theme": library.theme(), "visuals": visuals}, "powerbi://example/ws")
+    result = writer.write(
+        report, model, tmp_path / "out", {"theme": settings.report_template(project_dir)["theme"], "visuals": visuals}, "powerbi://example/ws"
+    )
     types = [json.loads(p.read_text())["visual"]["visualType"] for p in result["folder"].rglob("visual.json")]
     assert "ribbonChart" in types
 
@@ -73,13 +78,19 @@ def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch)
         library.sources.cache_clear()
 
 
-def test_card_and_grid_rules_are_data_only(project_dir, tmp_path):
+def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
     rules = {"card_zero": {"suffix": " zero", "functions": ["sum"]}, "grid_cost": {"style": "grid", "min_columns": 2, "min_tables": 1}}
     model, _ = model_spec.load(project_dir / "model.yaml", rules=rules)
     assert [m.name for m in model.table("_Measures").measures] == ["Revenue", "Orders", "Revenue zero"]
-    report = yaml.safe_load((project_dir / "report.yaml").read_text())
+    report = yaml.safe_load((report_dir / "report.yaml").read_text())
     report["pages"][0]["rows"].append({"height": 160, "visuals": [{"table": "Two columns", "values": "Order[Id], Order[Amount]"}]})
-    result = writer.write(report, model, tmp_path / "out", {"theme": library.theme(), "visuals": library.visuals(), "rules": rules}, "powerbi://example/ws")
+    result = writer.write(
+        report,
+        model,
+        tmp_path / "out",
+        {"theme": settings.report_template(project_dir)["theme"], "visuals": settings.report_template(project_dir)["visuals"], "rules": rules},
+        "powerbi://example/ws",
+    )
     assert [w[: len("table 'Two columns': 2 columns from 1 tables")] for w in result["warnings"]] == ["table 'Two columns': 2 columns from 1 tables"]
     cards = [json.loads(p.read_text()) for p in result["folder"].rglob("visual.json")]
     bound = {

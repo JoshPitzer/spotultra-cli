@@ -66,16 +66,18 @@ def test_check_fails_offline_on_unknown_references(project_dir):
 def test_check_passes_and_warns_on_unresolved_bare_reference(project_dir):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order) + [Revenue] + [Profit]", source: structural}\n')
     result = check.run(load(project_dir))
-    assert result["checks"] == 1 and result["report"]["visuals"] > 0
+    assert result["checks"] == 1 and "report" not in result
     assert result["warnings"] == ["checks.yaml:1:3: check 'rows': [Profit] is not a measure or column in the model"]
 
 
-def test_check_reports_report_errors(project_dir):
-    path = project_dir / "report.yaml"
+def test_check_reports_report_errors(project_dir, report_dir):
+    from spotultra.core.model import spec as model_spec
+
+    path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("values: [Orders]", "values: [Profit]"))
     with pytest.raises(SpecError, match="unknown measure 'Profit'"):
-        check.run(load(project_dir))
-    assert not (project_dir / "build").exists()
+        check.run(load(report_dir), model_spec.load(project_dir / "model.yaml")[0])
+    assert not (report_dir / "build").exists()
 
 
 def test_verify_quotes_check_dax(project_dir, monkeypatch):

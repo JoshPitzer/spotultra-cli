@@ -1,7 +1,7 @@
-help: check, deploy model, run checks, deploy report, verify, write .spotultra/evidence
+help: check, deploy and refresh the model and run checks; in a report project deploy the report and verify; write .spotultra/evidence
 arguments:
   --from: "resume from this stage (default: model)"
   --until: "stop after this stage (default: verify); model = model stage and checks"
   --refresh: refresh even when the model is unchanged
   --rebind: re-bind connections even when the model is unchanged
-  --force: redeploy model and report even when unchanged
+  --force: redeploy even when unchanged

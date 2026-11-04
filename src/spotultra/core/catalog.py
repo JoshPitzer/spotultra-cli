@@ -29,9 +29,12 @@ DIRS = (
 )
 INVENTORY_KEYS = ("workspace_id", "item_id", "deployed_at", "refreshed_at", "model_id")
 SETTINGS_DIR = "_settings"
+SETTINGS_SOURCE_DIR = "settings"
 SETTINGS_README = "README.md"
-SETTINGS_TEMPLATE = "settings.md"
 NAMING_FILE = "naming-conventions.yaml"
+REPORT_TEMPLATES_DIR = "report-templates"
+DEFAULT_TEMPLATE = "default"
+TEMPLATE_FILES = ("theme", "visuals", "rules")
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
 POINTER_FILE = "catalog.json"
 KNOWN_KEY = "known"
@@ -71,13 +74,37 @@ def create(location: str | Path, tenant_id: str, force: bool = False) -> dict:
 
 
 def write_settings(root: Path, force: bool = False) -> Path:
-    settings = root / SETTINGS_DIR
-    settings.mkdir(exist_ok=True)
-    (settings / SETTINGS_README).write_text(_scaffold_text(SETTINGS_TEMPLATE))
-    path = naming_path(root)
-    if not path.exists() or force:
-        path.write_text(_naming_default_path().read_text())
+    source, settings = settings_source(), root / SETTINGS_DIR
+    for shipped in sorted(p for p in source.rglob("*") if p.is_file()):
+        target = settings / shipped.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists() or force:
+            target.write_text(shipped.read_text())
     return settings
+
+
+def settings_source() -> Path:
+    path = config.data_root() / SETTINGS_SOURCE_DIR
+    if not path.is_dir():
+        raise ProjectError(f"shipped settings missing: {path}")
+    return path
+
+
+def report_template(root: Path, name: str = DEFAULT_TEMPLATE) -> dict:
+    base = root / SETTINGS_DIR / REPORT_TEMPLATES_DIR / name
+    found = {}
+    for kind in TEMPLATE_FILES:
+        path = base / f"{kind}.yaml"
+        if not path.is_file():
+            raise ProjectError(f"{path} is missing: the catalog has no such report template; `spotultra catalog init` writes the default one")
+        try:
+            data = yaml.safe_load(path.read_text())
+        except yaml.YAMLError as e:
+            raise ProjectError(f"{path}: invalid YAML: {e}") from None
+        if data is not None and not isinstance(data, dict):
+            raise ProjectError(f"{path}: expected a mapping")
+        found[kind] = data or {}
+    return found
 
 
 def naming_path(root: Path) -> Path:
@@ -148,8 +175,18 @@ def root_for(project_dir: Path, requirement: str | None = None) -> Path | None:
         root = resolve(None, project_dir) if requirement else find(project_dir)
     except ProjectError:
         return None
-    if root is None or not (requirement or owns_project(root, project_dir)):
+    if root is None or not (requirement or root.resolve() in project_dir.resolve().parents):
         return None
+    return root
+
+
+def root_of(project_dir: Path, requirement: str | None = None) -> Path:
+    root = root_for(project_dir, requirement)
+    if root is None:
+        raise ProjectError(
+            f"{project_dir} is not in a SpotUltra catalog: a project lives inside the catalog's {PROJECTS_DIR}/ tree, "
+            f"where `spotultra init --requirement <id>` creates it; `spotultra catalog` says where the catalog is"
+        )
     return root
 
 
@@ -165,14 +202,10 @@ def naming(root: Path) -> dict:
 
 
 def naming_default() -> dict:
-    path = _naming_default_path()
+    path = settings_source() / NAMING_FILE
     if not path.exists():
         raise ProjectError(f"naming convention missing: {path}")
     return _naming(yaml.safe_load(path.read_text()), path)
-
-
-def _naming_default_path() -> Path:
-    return config.data_root() / "library" / NAMING_FILE
 
 
 def _naming(data, path: Path) -> dict:
@@ -312,11 +345,7 @@ def _pointer_path() -> Path:
 
 
 def readme() -> str:
-    return _scaffold_text(TEMPLATE_FILE)
-
-
-def _scaffold_text(name: str) -> str:
-    path = config.data_root() / "scaffold" / name
+    path = config.data_root() / "scaffold" / TEMPLATE_FILE
     if not path.exists():
         raise ProjectError(f"scaffold text missing: {path}")
     return path.read_text()
