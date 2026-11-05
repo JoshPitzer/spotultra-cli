@@ -17,6 +17,7 @@ FRAME_LEVEL = 0.3
 CANVAS_TOLERANCE = 3
 QUANTUM = 4
 CANVAS_LEVEL = 0.02
+RING_RATIO = 3
 CENTRE = 0.25
 CANVAS_MIN_SHARE = 0.6
 LINE_MAX = 4
@@ -112,10 +113,10 @@ def canvas_choice(image: Image.Image) -> tuple[Box, tuple[int, int, int]]:
     w, h = image.size
     px = image.load()
     colour = canvas_colour(image, (0, 0, w, h))
+    framed = framed_box(image, colour)
+    if framed:
+        return framed
     if _white(colour):
-        framed = framed_box(image)
-        if framed:
-            return framed, colour
         colour = tone(image, (0, 0, w, h))
     box = (int(w * CENTRE), int(h * CENTRE), int(w * (1 - CENTRE)), int(h * (1 - CENTRE)))
     for _ in range(2):
@@ -141,21 +142,30 @@ def content_box(image: Image.Image) -> Box:
     return left, top, right + 1, bottom + 1
 
 
-def framed_box(image: Image.Image) -> Box | None:
+def framed_box(image: Image.Image, colour: tuple[int, int, int]) -> tuple[Box, tuple[int, int, int]] | None:
     w, h = image.size
-    edges, rings = [], []
+    own = (colour, tone(image, (0, 0, w, h)))
+
+    def foreign(p: tuple) -> bool:
+        return all(_far(p, c, CONTENT_TOLERANCE) for c in own)
+
+    edges, rings, thickness, inside = [], [], [], []
     for line, limit in _edge_lines(image):
-        outer = next((d for d in range(limit) if not _white(line(d))), None)
-        inner = next((d for d in range(outer, limit) if _white(line(d))), None) if outer is not None else None
+        outer = next((d for d in range(limit) if foreign(line(d))), None)
+        inner = next((d for d in range(outer, limit) if not foreign(line(d))), None) if outer is not None else None
         if inner is None:
             return None
         edges.append(inner)
+        thickness.append(inner - outer)
         rings.append(line((outer + inner) // 2))
+        inside.append(line(inner))
     left, right, top, bottom = edges
     box = (left, top, w - right, h - bottom)
-    if not _white(canvas_colour(image, box)) or any(_share(image, box, ring, BORDER_TOLERANCE) > CANVAS_LEVEL for ring in rings):
+    if max(thickness) > RING_RATIO * max(min(thickness), 1):
         return None
-    return box
+    if foreign(canvas_colour(image, box)) or any(_share(image, box, ring, BORDER_TOLERANCE) > CANVAS_LEVEL for ring in rings):
+        return None
+    return box, _median(inside)
 
 
 def canvas_colour(image: Image.Image, box: Box) -> tuple[int, int, int]:

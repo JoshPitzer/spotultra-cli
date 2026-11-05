@@ -286,6 +286,27 @@ def test_a_white_card_in_a_coloured_frame_is_the_canvas(tmp_path):
         draw.rectangle((left, 330, left + 520, 660), fill=WHITE)
     assert design.canvas_colour(surround, (0, 0, 1200, 700)) == WHITE and design.tone(surround, (0, 0, 1200, 700)) == CANVAS
     assert design.canvas_box(surround) == (30, 60, 1170, 680)
+    cream = Image.new("RGB", (1200, 700), (255, 235, 205))
+    draw = ImageDraw.Draw(cream)
+    draw.rounded_rectangle((4, 4, 1195, 695), radius=20, fill=(248, 197, 166))
+    draw.rounded_rectangle((20, 24, 1179, 675), radius=12, fill=(255, 249, 238))
+    draw.rectangle((20, 24, 1179, 100), fill=(254, 241, 227))
+    draw.rectangle((60, 40, 500, 80), fill=INK)
+    for left in (40, 340, 640, 940):
+        draw.rectangle((left, 120, left + 200, 240), fill=WHITE)
+        draw.rectangle((left + 20, 140, left + 180, 175), fill=INK)
+    for left in (40, 620):
+        draw.rectangle((left, 280, left + 500, 640), fill=WHITE)
+        draw.rectangle((left + 40, 460, left + 460, 600), fill=(100, 120, 140))
+    assert design.canvas_choice(cream) == ((20, 24, 1180, 676), (255, 249, 238))
+    banded = Image.new("RGB", (1200, 700), WHITE)
+    draw = ImageDraw.Draw(banded)
+    draw.rectangle((0, 0, 1199, 139), fill=(18, 22, 61))
+    draw.rectangle((40, 40, 400, 90), fill=WHITE)
+    for left in (40, 620):
+        draw.rectangle((left, 200, left + 500, 640), fill=(245, 245, 250))
+        draw.rectangle((left + 40, 400, left + 460, 600), fill=(100, 120, 140))
+    assert design.framed_box(banded, WHITE) is None
 
 
 def test_a_white_page_leaves_its_layers_pending_with_a_warning(at_catalog, tmp_path):
