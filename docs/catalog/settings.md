@@ -24,6 +24,9 @@ _settings/
                               limits, the report behaviours, the prior-year measure words, the default date format
       power-bi-theme.yaml     the Power BI theme written into every report, with slots filled from theme.yaml at build
       styles.yaml             how each visual the report writer makes is formatted, with the same slots
+  preview/
+    model.yaml                the template preview's semantic model: small invented data written into the model, no source
+    report.yaml               the template preview's report: every visual kind and styled element, on that model
 ```
 
 A setting that fits one file is one file here; a setting with many parts gets its own directory.
@@ -61,9 +64,14 @@ The authoring guide states none of these numbers itself. `spotultra guide` print
 
 `styles.yaml` also holds `wording`: the words the writer puts on view, open and back buttons and their tooltips, with `{label}` for a view's name and `{name}` for a page's. `theme.yaml`'s `fit.samples` are the values assumed when sizing a card for a percent, currency or other measure and for a column.
 
+### The template preview
+
+A template is judged by looking at a report built with it, so the catalog carries the material to show one without a data source. `_settings/preview/model.yaml` is a semantic model whose tables are written into the model as Power Query literals and formulas: a two-year calendar, four regions, six products, eight customers and a sales fact of a few hundred rows with amounts from a fixed arithmetic, the same on every refresh. It has measures of each format the writer sizes (currency, percent, counts, text labels), the prior-year comparisons, the count companions, a banner label and a headline. `_settings/preview/report.yaml` is a report on that model that shows every visual kind the template's vocabulary names (`azure_map` aside), slicers in every mode, cards with reference labels, a strip, a headline, a text box, data bars, a heatmap, a reference line, a subtitle, views switched by buttons, a tooltip page, a page opened from the footer and a drillthrough page. Neither is a project: nothing judges their content, `check` never reads them, and they are the same in every catalog. They exist so that `report-template preview` can deploy the model to the user's My Workspace once and the report with any template, so a user sees what a template does before a real report is built with it; the preview is not inventoried, and its deployed ids are kept under `_settings/preview/`. A test holds the report to the vocabulary, so a kind added to `visuals.yaml` is added to the preview.
+
 ## What is coming
 
 - A report project choosing its template by id, so several templates sit side by side and a project says which it uses. Today every project reads the default named in `report-templates.json`, so a second template is used by making it the default.
-- A `catalog` step and a brief that tell the orchestrating agent how to build a house style from a user's words or a screenshot: which questions to ask, which file each preference lands in, and how to check the result.
+- `report-template preview [<id|name>]`: deploy the preview model to My Workspace and the preview report built with the named template, re-deploying the report on every change, so the user sees a template before it serves a real report.
+- The guidance that tells the orchestrating agent how to make a house style with the user: ask for examples of Power BI reports they like and what they like and dislike, write the template, preview it, change it with them, one thing at a time.
 - Per-project overrides for styles and rules, as `theme:` already has.
 - Removing a template, and maintaining the other settings with the client agent.

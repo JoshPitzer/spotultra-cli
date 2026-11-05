@@ -1,0 +1,170 @@
+# The template preview's report, on the preview semantic model. It exists to show what a template does: every kind of
+# visual and every styled element the writer makes, on data that means nothing. `spotultra report-template preview`
+# builds it with the template named and deploys it; it is not a project and nothing judges its content.
+name: SpotUltra Template Preview Report
+banner: Data As-Of Label
+pages:
+  - name: Overview
+    subtitle: Cards, a headline, slicers in each mode, and the everyday charts.
+    headline: Headline
+    rows:
+      - slicers: ['Date[Date] between "Period"', 'Region[Region] dropdown "Region"', 'Product[Category] tiles "Category"']
+      - cards: [{Revenue: Revenue, with: [Revenue Prior Year, {Revenue vs Prior Year: vs prior year, detail: Target}]}, Orders, Margin %, Customers]
+      - visuals:
+          - column: Revenue by month
+            category: Date[Month]
+            values: Revenue, Revenue Prior Year
+          - bar: Revenue by region
+            category: Region[Region]
+            values: Revenue
+            sort: Revenue desc
+            reference: Target
+          - donut: Revenue by category
+            category: Product[Category]
+            values: Revenue
+          - line: Revenue and target by month
+            category: Date[Month]
+            values: Revenue, Target
+            labels: false
+  - name: Tables
+    subtitle: A strip, a table with data bars, a matrix with a heatmap, and a text box.
+    rows:
+      - slicers: ['Customer[Segment] list "Segment"', 'Customer[Status] dropdown "Status" = Active']
+      - strip: [Revenue, Cost, Margin, Units]
+      - visuals:
+          - table: Products by revenue
+            values: Product[Product], Product[Category], Revenue, Units, Margin %
+            sort: Revenue desc
+            databars: true
+            subtitle: Data bars on every measure
+          - matrix: Revenue by region and category
+            rows: Region[Region]
+            columns: Product[Category]
+            values: Revenue
+            heatmap: true
+          - text: About this preview
+            body: |
+              # What you are looking at
+              **Data:** two years of invented sales, the same every time.
+              **Purpose:** every visual here is styled by the template, so changing the template changes this page.
+  - name: Views
+    subtitle: Buttons switching between sets of visuals, a tooltip page on hover, and a page opened from the footer.
+    open: [Detail]
+    tooltip:
+      - cards: [Revenue, Units, Margin %]
+      - visuals:
+          - column: Revenue by category
+            category: Product[Category]
+            values: Revenue
+    rows:
+      - slicers: ['Date[Year] dropdown "Year"']
+      - cards: [Revenue, Units]
+    views:
+      - name: Trend
+        rows:
+          - visuals:
+              - area: Revenue by month
+                category: Date[Month]
+                values: Revenue
+              - stacked_column: Revenue by month and category
+                category: Date[Month]
+                values: Revenue
+                series: Product[Category]
+      - name: Mix
+        rows:
+          - visuals:
+              - stacked_bar: Revenue by region and category
+                category: Region[Region]
+                values: Revenue
+                series: Product[Category]
+              - hundred_stacked_column: Category share by quarter
+                category: Date[Quarter]
+                values: Revenue
+                series: Product[Category]
+      - name: Targets
+        rows:
+          - visuals:
+              - combo: Revenue and target by month
+                category: Date[Month]
+                values: Revenue
+                line_values: Target
+              - line_stacked_combo: Revenue by category and target by month
+                category: Date[Month]
+                values: Revenue
+                line_values: Target
+                series: Product[Category]
+              - waterfall: Revenue gap by region
+                category: Region[Region]
+                values: Revenue Gap
+      - name: Shares
+        rows:
+          - visuals:
+              - hundred_stacked_bar: Segment share by region
+                category: Region[Region]
+                values: Revenue
+                series: Customer[Segment]
+              - hundred_stacked_area: Category share by month
+                category: Date[Month]
+                values: Revenue
+                series: Product[Category]
+  - name: More kinds
+    subtitle: The remaining chart kinds the template styles.
+    rows:
+      - slicers: ['Region[Region] dropdown "Region"']
+      - visuals:
+          - pie: Units by segment
+            category: Customer[Segment]
+            values: Units
+          - funnel: Revenue by customer
+            category: Customer[Customer]
+            values: Revenue
+            top: 5 by Revenue
+          - treemap: Revenue by category and product
+            group: Product[Category]
+            details: Product[Product]
+            values: Revenue
+      - visuals:
+          - scatter: Revenue against margin by customer
+            category: Customer[Customer]
+            x: Revenue
+            y: Margin %
+            size: Units
+          - ribbon: Revenue rank by region over quarters
+            category: Date[Quarter]
+            values: Revenue
+            series: Region[Region]
+          - stacked_area: Units by month and segment
+            category: Date[Month]
+            values: Units
+            series: Customer[Segment]
+  - name: Indicators
+    subtitle: A gauge, a KPI, a decomposition tree and key influencers.
+    rows:
+      - visuals:
+          - gauge: Revenue against target
+            value: Revenue
+            target: Target
+          - kpi: Revenue trend
+            indicator: Revenue
+            trend: Date[Month]
+            goal: Target
+      - visuals:
+          - decomposition_tree: What drives revenue
+            analyze: Revenue
+            explain: Region[Region], Product[Category], Customer[Segment]
+          - key_influencers: What influences margin
+            analyze: Margin %
+            explain: Region[Region], Product[Category]
+  - name: Detail
+    subtitle: Opened from the Views page; drills through on a product.
+    drillthrough: Product[Product]
+    hidden: true
+    rows:
+      - cards: [Revenue, Units, Orders]
+      - visuals:
+          - table: Sales by customer
+            values: Customer[Customer], Customer[Segment], Revenue, Units, Average Order Value
+            sort: Revenue desc
+          - line: Units by month
+            category: Date[Month]
+            values: Units, Units Prior Year

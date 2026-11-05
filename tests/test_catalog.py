@@ -62,7 +62,7 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
     assert sorted(p.name for p in template.iterdir()) == sorted([catalog.TEMPLATE_RECORD, *(f"{kind}.yaml" for kind in catalog.TEMPLATE_FILES)])
     assert (root / catalog.SETTINGS_DIR / catalog.SETTINGS_README).read_text().startswith("# SpotUltra catalog settings")
     assert sorted(p.name for p in (root / catalog.SETTINGS_DIR).iterdir()) == sorted(
-        [catalog.SETTINGS_README, catalog.NAMING_FILE, catalog.REPORT_TEMPLATES_DIR]
+        [catalog.SETTINGS_README, catalog.NAMING_FILE, "preview", catalog.REPORT_TEMPLATES_DIR]
     )
     assert sorted(p.name for p in (root / catalog.DATA_SOURCES_DIR).iterdir()) == sorted([catalog.CONNECTIONS_DIR, catalog.MAPPING_FILE])
     assert sorted(p.name for p in (root / catalog.PROJECTS_DIR).iterdir()) == sorted([catalog.SEMANTIC_MODELS_DIR, catalog.INTERACTIVE_REPORTS_DIR])

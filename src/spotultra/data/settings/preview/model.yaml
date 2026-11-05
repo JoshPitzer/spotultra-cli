@@ -1,0 +1,105 @@
+# The template preview's semantic model. Its data is written into the model: no data source, no connection, deterministic
+# and small, so it deploys and refreshes anywhere. It exists only so the preview report can show what a template does.
+# `spotultra report-template preview` deploys it; nothing else reads it, and nothing changes it.
+name: SpotUltra Template Preview Semantic Model
+culture: en-US
+tables:
+  Date:
+    desc: One row per day over two years, from January 2025.
+    m: |
+      let
+        Days = List.Dates(#date(2025, 1, 1), 730, #duration(1, 0, 0, 0)),
+        Listed = Table.FromList(Days, Splitter.SplitByNothing(), {"Date"}),
+        Typed = Table.TransformColumnTypes(Listed, {{"Date", type date}}),
+        WithYear = Table.AddColumn(Typed, "Year", each Date.Year([Date]), Int64.Type),
+        WithQuarter = Table.AddColumn(WithYear, "Quarter", each Text.From(Date.Year([Date])) & " Q" & Text.From(Date.QuarterOfYear([Date])), type text),
+        WithMonth = Table.AddColumn(WithQuarter, "Month", each Date.ToText([Date], "MMM yyyy", "en-US"), type text),
+        WithSort = Table.AddColumn(WithMonth, "Month Sort", each Date.Year([Date]) * 100 + Date.Month([Date]), Int64.Type)
+      in
+        WithSort
+    columns:
+      Date: {type: date, format: "yyyy-mm-dd"}
+      Year: int64
+      Quarter: string
+      Month: {type: string, sort_by: Month Sort}
+      Month Sort: int64 hidden
+  Region:
+    desc: The four sales regions and their countries.
+    m: |
+      #table(type table [Region = text, Country = text, Latitude = number, Longitude = number],
+        {{"North", "Canada", 56.1, -106.3}, {"South", "Mexico", 23.6, -102.5}, {"East", "United States", 40.7, -74.0}, {"West", "United States", 37.8, -122.4}})
+    columns:
+      Region: string
+      Country: string
+      Latitude: {type: double, hidden: true}
+      Longitude: {type: double, hidden: true}
+  Product:
+    desc: Six products in three categories, with a list price.
+    m: |
+      #table(type table [Product = text, Category = text, List Price = number],
+        {{"Alpha", "Hardware", 120}, {"Beta", "Hardware", 80}, {"Gamma", "Software", 60}, {"Delta", "Software", 45}, {"Epsilon", "Services", 150}, {"Zeta", "Services", 95}})
+    columns:
+      Product: string
+      Category: string
+      List Price: {type: decimal, format: "\\$#,0"}
+  Customer:
+    desc: Eight customers across three segments and two statuses.
+    m: |
+      #table(type table [Customer = text, Segment = text, Status = text],
+        {{"Acme", "Enterprise", "Active"}, {"Borealis", "Enterprise", "Active"}, {"Cobalt", "Mid-market", "Active"}, {"Dune", "Mid-market", "Churned"},
+         {"Ember", "Small business", "Active"}, {"Fjord", "Small business", "Active"}, {"Granite", "Mid-market", "Active"}, {"Harbor", "Enterprise", "Churned"}})
+    columns:
+      Customer: string
+      Segment: string
+      Status: string
+  Sales:
+    desc: One row per month, region and product over 24 months, with amounts from a fixed formula.
+    m: |
+      let
+        Regions = {"North", "South", "East", "West"},
+        Products = {"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"},
+        Customers = {"Acme", "Borealis", "Cobalt", "Dune", "Ember", "Fjord", "Granite", "Harbor"},
+        Rows = List.Combine(List.Transform({0..23}, (i) => List.Combine(List.Transform({0..3}, (j) => List.Transform({0..5}, (k) =>
+          [
+            Date = Date.AddDays(Date.AddMonths(#date(2025, 1, 1), i), Number.Mod(i * j + k * 3, 27)),
+            Region = Regions{j},
+            Product = Products{k},
+            Customer = Customers{Number.Mod(i + j + k, 8)},
+            Quantity = 1 + Number.Mod(i + j * 2 + k, 9),
+            Amount = 500 + 37 * i + 90 * j + 60 * k + Number.Mod(i * 7 + j * 3 + k * 5, 11) * 25,
+            Cost Amount = 300 + 20 * i + 50 * j + 35 * k + Number.Mod(i * 5 + j * 7 + k * 3, 7) * 20,
+            Target Amount = 620 + 40 * i + 80 * j + 55 * k
+          ]))))),
+        Typed = Table.FromRecords(Rows, type table [Date = date, Region = text, Product = text, Customer = text, Quantity = Int64.Type, Amount = number, Cost Amount = number, Target Amount = number])
+      in
+        Typed
+    columns:
+      Date: {type: date, hidden: true}
+      Region: {type: string, hidden: true}
+      Product: {type: string, hidden: true}
+      Customer: {type: string, hidden: true}
+      Quantity: {type: int64, hidden: true}
+      Amount: {type: decimal, hidden: true}
+      Cost Amount: {type: decimal, hidden: true}
+      Target Amount: {type: decimal, hidden: true}
+measures:
+  - {name: Revenue, expr: "SUM(Sales[Amount])", format: "\\$#,0", folder: Sales, desc: "Invoiced amount, USD."}
+  - {name: Cost, expr: "SUM(Sales[Cost Amount])", format: "\\$#,0", folder: Sales, desc: "Cost of sales, USD."}
+  - {name: Margin, expr: "[Revenue] - [Cost]", format: "\\$#,0", folder: Sales, desc: "Revenue less cost, USD."}
+  - {name: Margin %, expr: "DIVIDE([Margin], [Revenue])", format: "0.0%", folder: Sales, desc: "Margin as a share of revenue."}
+  - {name: Units, expr: "SUM(Sales[Quantity])", format: "#,0", folder: Sales, desc: "Units sold."}
+  - {name: Orders, expr: "COUNTROWS(Sales)", format: "#,0", folder: Sales, desc: "Order lines."}
+  - {name: Average Order Value, expr: "DIVIDE([Revenue], [Orders])", format: "\\$#,0", folder: Sales, desc: "Revenue per order line, USD."}
+  - {name: Customers, expr: "DISTINCTCOUNT(Sales[Customer])", format: "#,0", folder: Customers, desc: "Customers with an order line."}
+  - {name: Target, expr: "SUM(Sales[Target Amount])", format: "\\$#,0", folder: Targets, desc: "Revenue target, USD."}
+  - {name: Attainment %, expr: "DIVIDE([Revenue], [Target])", format: "0.0%", folder: Targets, desc: "Revenue against target."}
+  - {name: Revenue Gap, expr: "[Revenue] - [Target]", format: "\\$#,0;-\\$#,0;\\$0", folder: Targets, desc: "Revenue less target, USD."}
+  - {name: Data As-Of Label, expr: 'VAR _d = MAX(Sales[Date]) RETURN "Preview data as of " & FORMAT(_d, "d MMM yyyy")', folder: Labels, desc: "The latest sale date, as a label."}
+  - {name: Headline, expr: 'FORMAT([Revenue], "$#,0") & " revenue at " & FORMAT([Margin %], "0.0%") & " margin"', folder: Labels, desc: "One line for the page headline."}
+compare:
+  prior_year: [Revenue, Units]
+relationships:
+  - Sales[Date] -> Date[Date]
+  - Sales[Region] -> Region[Region]
+  - Sales[Product] -> Product[Product]
+  - Sales[Customer] -> Customer[Customer]
