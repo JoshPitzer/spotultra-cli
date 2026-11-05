@@ -16,12 +16,13 @@ _settings/               every default the user may change; written from SpotUlt
     report-templates.json  which template is the default, by GUID
     <template-id>/
       report-template.json  the template's record: its GUID, name, created_utc, modified_utc
-      theme.yaml         colours and fonts
+      theme.yaml         colours, fonts and the brand (company name, logo)
       layout.yaml        where things go on a page: the canvas, the regions and their order, the buttons, the budgets, the tooltip page, the fit estimates
       visuals.yaml       the visual vocabulary of report.yaml and its Power BI mapping
       rules.yaml         the card zero-display companion, the slow-grid warning, the discovery recency gap, the data-label default, the slicer modes, the limits, the behaviours, the prior-year words, the default formats, the model's and the draft's words, the slow-visual threshold
       power-bi-theme.yaml  the Power BI theme written into every report, with slots such as {{colors.ink}} filled from theme.yaml and layout.yaml
       styles.yaml        how each visual the report writer makes is formatted, with the same slots, the button wording and the tooltip page name
+      assets/            the template's images for its logo and page background
 data-sources/
   mapping.json           data-source id -> the connection ids that reach it (one or many)
   connections/

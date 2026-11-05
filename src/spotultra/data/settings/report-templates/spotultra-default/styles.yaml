@@ -23,6 +23,7 @@ wording:
 text_runs:
   page_title: {fontSize: "{{fonts.page_title}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
   page_subtitle: {fontSize: "{{fonts.subtitle}}", color: "{{colors.muted}}", fontFamily: "{{fonts.family}}"}
+  company: {fontSize: "{{fonts.company}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
   heading: {fontSize: "{{fonts.heading}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
   lead: {fontSize: "{{fonts.text}}", color: "{{colors.ink}}", fontFamily: "{{fonts.family_semibold}}", fontWeight: bold}
   body: {fontSize: "{{fonts.text}}", color: "{{colors.body}}", fontFamily: "{{fonts.family}}"}
@@ -45,6 +46,15 @@ page_title:
 text:
   container:
     title: [{properties: {show: false}}]
+
+# The logo image the header or footer shows when theme.yaml's brand names one; `scaling` is how the image fills its box
+# (Fit, Fill or Normal).
+logo:
+  scaling: Fit
+  container:
+    title: [{properties: {show: false}}]
+    background: [{properties: {show: false}}]
+    border: [{properties: {show: false}}]
 
 banner:
   objects:

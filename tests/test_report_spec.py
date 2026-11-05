@@ -306,7 +306,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
         ("styles", "`wording.view_button`: a placeholder takes no format or conversion"),
     ], found
     assert theme_mod.template_problems(template, {"colours": {"ink": "#000000"}}) == [
-        ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, and layout for layout.yaml")
+        ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, brand, and layout for layout.yaml")
     ]
     with pytest.raises(SpecError, match=r"size: two whole numbers"):
         writer_mod.override({"size": ["wide", 720]})

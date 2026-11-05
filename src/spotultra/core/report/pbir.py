@@ -16,6 +16,10 @@ def solid(hex_color: str) -> dict:
     return {"solid": {"color": literal(hex_color)}}
 
 
+def resource(name: str) -> dict:
+    return {"expr": {"ResourcePackageItem": {"PackageName": "RegisteredResources", "PackageType": 1, "ItemName": name}}}
+
+
 def measure_color(measure_field: dict) -> dict:
     return {"solid": {"color": {"expr": measure_field}}}
 
@@ -129,6 +133,10 @@ def gradient(low: str, high: str, nulls: str, measure_field: dict) -> dict:
 
 def stable_id(prefix: str, *parts: str) -> str:
     return f"{prefix}-{uuid.uuid5(uuid.NAMESPACE_URL, '|'.join(parts))}"
+
+
+def points(size: str) -> float:
+    return float(str(size).removesuffix("pt"))
 
 
 def label_chars(width: int, label_pt: float, fit: dict) -> int:

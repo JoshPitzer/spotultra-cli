@@ -12,7 +12,7 @@ from ..errors import ProjectError, ServiceError, SpecError
 from ..service import fabric, powerbi
 from . import state
 
-ACTIONS = ("new", "set", "default", "check", "preview")
+ACTIONS = ("new", "set", "default", "check", "preview", "asset")
 PREVIEW_FILES = ("model.yaml", "report.yaml")
 MODEL_SECTIONS = ("card_zero", "prior_year", "formats", "model", "draft")
 WORK_DIR = ".spotultra"
@@ -31,6 +31,7 @@ def run(
     file: str | None = None,
     workspace: str | None = None,
     replace: bool = False,
+    remove: str | None = None,
 ):
     root = catalog.resolve(None, Path.cwd())
     if action is None:
@@ -55,7 +56,33 @@ def run(
     folder = catalog.locate_report_template(root, reference)
     if action == "default":
         return {**catalog.set_default_report_template(root, folder), "name": catalog.template_record(folder)["name"]}
+    if action == "asset":
+        return asset(folder, file, remove, replace)
     return settings.set_values(folder, parse(values or [], file))
+
+
+def asset(folder: Path, file: str | None, remove: str | None, replace: bool) -> dict:
+    if file and remove:
+        raise ProjectError("report-template asset adds `--file <image>` or removes `--remove <name>`, not both")
+    if file:
+        added = catalog.add_asset(folder, file, replace)
+        added["next"] = (
+            f"name it: `spotultra report-template set {folder.name} --value theme.brand.logo={added['asset']}` for the logo the header or footer shows, "
+            f"or `--value layout.canvas.background.image={added['asset']}` for the page background"
+        )
+        return added
+    if remove:
+        template = catalog.read_report_template(folder)
+        used = [
+            where
+            for where, name in (
+                ("theme.brand.logo", template["theme"].get("brand", {}).get("logo")),
+                ("layout.canvas.background.image", template["layout"].get("canvas", {}).get("background", {}).get("image")),
+            )
+            if name == remove
+        ]
+        return catalog.remove_asset(folder, remove, used)
+    return {**catalog.template_record(folder), "assets": sorted(catalog.read_assets(folder))}
 
 
 def check(root: Path, reference: str | None) -> list[dict]:

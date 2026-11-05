@@ -44,6 +44,7 @@ def set_values(folder: Path, values: dict) -> dict:
         raise SpecError(f"{', '.join(bad)}: a template file holds a mapping; give a path into it, such as {bad[0]}.<key>=<value>")
     current = catalog.read_report_template(folder)
     merged = {kind: theme.merged(current[kind], values.get(kind)) for kind in catalog.TEMPLATE_FILES}
+    merged["assets"] = current["assets"]
     problems = problems_in(folder, merged)
     if problems:
         raise SpecError("\n".join(["refused, nothing written:", *problems]))

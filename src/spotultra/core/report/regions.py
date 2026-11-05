@@ -4,13 +4,16 @@ from dataclasses import dataclass
 from .layout import Box, Frame
 
 LAYOUT_KEYS = ("canvas", "order", "regions", "buttons", "budgets", "tooltip", "fit")
-CANVAS_KEYS = ("width", "height", "margin", "top", "gap", "grid", "columns", "radius")
+CANVAS_KEYS = ("width", "height", "margin", "top", "gap", "grid", "columns", "radius", "background")
+CANVAS_NUMBERS = tuple(key for key in CANVAS_KEYS if key != "background")
+BACKGROUND_KEYS = ("image", "scaling", "transparency")
+SCALINGS = ("Fit", "Fill", "Normal")
 CANVAS_POSITIVE = ("width", "height", "grid")
 REGION_NAMES = ("header", "headline", "figures", "filters", "body", "footer")
 BANDS = tuple(name for name in REGION_NAMES if name != "body")
 CHROME = ("header", "footer")
 SIDES = ("top", "bottom")
-ITEMS = ("title", "navigation", "filters", "banner", "open", "back")
+ITEMS = ("title", "logo", "company", "navigation", "filters", "banner", "open", "back")
 FLEXIBLE = ("title", "banner")
 FIGURE_STYLES = ("panels", "strip")
 OVERFLOW = ("wrap", "refuse")
@@ -146,11 +149,26 @@ def problems(layout: object) -> list[str]:
 
 
 def _canvas_problems(canvas: dict) -> list[str]:
-    out = _numbers("canvas", canvas, CANVAS_KEYS, CANVAS_POSITIVE)
+    out = _numbers("canvas", canvas, CANVAS_KEYS, CANVAS_POSITIVE, numeric=CANVAS_NUMBERS)
+    out += image_problems("canvas.background", canvas.get("background"))
     if not out and canvas["grid"] > 0:
         most = (canvas["width"] - 2 * canvas["margin"] + canvas["gap"]) // (canvas["grid"] + canvas["gap"])
         if canvas["columns"] > most:
             out.append(f"`canvas.columns` must be at most {most}, so a column is at least one grid step wide")
+    return out
+
+
+def image_problems(where: str, background: object) -> list[str]:
+    if not isinstance(background, dict):
+        return [f"`{where}` must be a mapping of {', '.join(BACKGROUND_KEYS)}"]
+    out = [f"`{where}.{key}` is not a background value the writer reads ({', '.join(BACKGROUND_KEYS)})" for key in background if key not in BACKGROUND_KEYS]
+    image = background.get("image")
+    if not (image == NONE or (isinstance(image, str) and image)):
+        out.append(f"`{where}.image` must be none or the name of an image in the template's assets folder")
+    if background.get("scaling") not in SCALINGS:
+        out.append(f"`{where}.scaling` must be one of {', '.join(SCALINGS)}")
+    if not (_whole(background.get("transparency")) and 0 <= background["transparency"] <= 100):
+        out.append(f"`{where}.transparency` must be a whole number from 0 to 100")
     return out
 
 

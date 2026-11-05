@@ -38,6 +38,8 @@ REPORT_TEMPLATES_FILE = "report-templates.json"
 TEMPLATE_RECORD = "report-template.json"
 DEFAULT_TEMPLATE = "spotultra-default"
 TEMPLATE_FILES = ("theme", "layout", "visuals", "rules", "power-bi-theme", "styles")
+ASSETS_DIR = "assets"
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg")
 PREVIEW_DIR = "preview"
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
 POINTER_FILE = "catalog.json"
@@ -100,6 +102,7 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     shipped = settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE
     for kind in TEMPLATE_FILES:
         (folder / f"{kind}.yaml").write_text((shipped / f"{kind}.yaml").read_text())
+    (folder / ASSETS_DIR).mkdir(exist_ok=True)
     now = _now()
     created = now
     if (folder / TEMPLATE_RECORD).is_file():
@@ -203,6 +206,9 @@ def new_report_template(root: Path, name: str | None, source: Path | None = None
     folder.mkdir()
     for kind in TEMPLATE_FILES:
         (folder / f"{kind}.yaml").write_text((source / f"{kind}.yaml").read_text())
+    (folder / ASSETS_DIR).mkdir()
+    for name_, data in read_assets(source).items():
+        (folder / ASSETS_DIR / name_).write_bytes(data)
     now = _now()
     record = {"report_template": template_id, "name": name, "created_utc": now, "modified_utc": now}
     (folder / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
@@ -263,7 +269,40 @@ def read_report_template(base: Path) -> dict:
         if data is not None and not isinstance(data, dict):
             raise ProjectError(f"{path}: expected a mapping")
         found[kind] = data or {}
+    found["assets"] = read_assets(base)
     return found
+
+
+def read_assets(base: Path) -> dict[str, bytes]:
+    home = base / ASSETS_DIR
+    if not home.is_dir():
+        return {}
+    return {p.name: p.read_bytes() for p in sorted(home.iterdir()) if p.is_file() and not p.name.startswith(".")}
+
+
+def add_asset(folder: Path, source: str | Path, replace: bool = False) -> dict:
+    path = Path(source).expanduser()
+    if not path.is_file():
+        raise ProjectError(f"{path} not found")
+    if path.suffix.lower() not in IMAGE_SUFFIXES:
+        raise ProjectError(f"{path.name}: an asset is an image ({', '.join(IMAGE_SUFFIXES)})")
+    home = folder / ASSETS_DIR
+    home.mkdir(exist_ok=True)
+    target = home / path.name
+    if target.exists() and not replace:
+        raise ProjectError(f"{folder.name} already holds an asset called {path.name}; pass --replace to overwrite it")
+    target.write_bytes(path.read_bytes())
+    return {**touch_report_template(folder), "asset": path.name, "assets": sorted(read_assets(folder))}
+
+
+def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:
+    target = folder / ASSETS_DIR / name
+    if not target.is_file():
+        raise ProjectError(f"{folder.name} holds no asset called {name}; it holds {', '.join(sorted(read_assets(folder))) or 'none'}")
+    if used_by:
+        raise ProjectError(f"{name} is named by {', '.join(used_by)}; set those to none first")
+    target.unlink()
+    return {**touch_report_template(folder), "removed": name, "assets": sorted(read_assets(folder))}
 
 
 def naming_path(root: Path) -> Path:

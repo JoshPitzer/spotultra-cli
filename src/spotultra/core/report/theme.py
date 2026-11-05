@@ -10,11 +10,12 @@ SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
 RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year", "formats", "model", "draft", "verify")
 COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 FONT_POINTS = re.compile(r"^\d+(\.\d+)?pt$")
-THEME_KEYS = ("name", "data_colors", "colors", "fonts")
+THEME_KEYS = ("name", "data_colors", "colors", "fonts", "brand")
+BRAND_KEYS = ("company", "logo", "logo_width")
 OVERRIDE_KEYS = (*THEME_KEYS, "layout")
 COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference", "subtitle"}
 RESERVED_KINDS = {"text"}
-FONT_RUNS = ("page_title", "subtitle", "heading", "text")
+FONT_RUNS = ("page_title", "company", "subtitle", "heading", "text")
 FONT_NUMBERS = (
     "visual_title",
     "visual_subtitle",
@@ -39,6 +40,7 @@ STYLE_KINDS = (
     "container",
     "page_title",
     "text",
+    "logo",
     "banner",
     "slicer",
     "headline",
@@ -65,13 +67,14 @@ class Theme:
     colors: dict[str, str]
     fonts: dict[str, object]
     layout: dict[str, object]
+    brand: dict[str, object] = field(default_factory=dict)
     power_bi: dict = field(default_factory=dict)
     styles: dict = field(default_factory=dict)
 
     @classmethod
     def from_data(cls, theme: dict, layout: dict, override: dict | None = None, power_bi: dict | None = None, styles: dict | None = None) -> "Theme":
         data = values_of(theme, layout, override)
-        return cls(data["name"], data["data_colors"], data["colors"], data["fonts"], data["layout"], power_bi or {}, styles or {})
+        return cls(data["name"], data["data_colors"], data["colors"], data["fonts"], data["layout"], data["brand"], power_bi or {}, styles or {})
 
     def style(self, kind: str) -> dict:
         section = self.styles.get(kind)
@@ -93,7 +96,7 @@ class Theme:
         return str(fill({"value": text}, self.values())["value"])
 
     def values(self) -> dict:
-        return {"name": self.name, "data_colors": self.data_colors, "colors": self.colors, "fonts": self.fonts, "layout": self.layout}
+        return {"name": self.name, "data_colors": self.data_colors, "colors": self.colors, "fonts": self.fonts, "brand": self.brand, "layout": self.layout}
 
     def power_bi_theme(self) -> dict:
         return fill(self.power_bi, self.values())
@@ -183,7 +186,7 @@ def rule_problems(structure: object) -> list[str]:
 
 VISUAL_ENTRY_KEYS = ("visual", "style", "roles", "options", "labels", "axis")
 KNOWN_OPTIONS = ("heatmap", "databars")
-SECTION_KEYS = {"heatmap": ("objects", "low", "high", "nulls"), "chart": ("objects", "container", "low", "high", "nulls")}
+SECTION_KEYS = {"heatmap": ("objects", "low", "high", "nulls"), "chart": ("objects", "container", "low", "high", "nulls"), "logo": ("container", "scaling")}
 TRANSFORMS = ("none", "upper", "lower")
 SYNC_KEYS = ("enabled", "field_changes", "filter_changes")
 NULL_STRATEGIES = ("asZero", "asNull")
@@ -240,7 +243,7 @@ WORDING = {
     "back_button_tooltip": {"name"},
     "tooltip_page": {"name"},
 }
-TEXT_RUNS = ("page_title", "page_subtitle", "heading", "lead", "body")
+TEXT_RUNS = ("page_title", "page_subtitle", "company", "heading", "lead", "body")
 VISUAL_STYLES = ("chart", "grid", "plain")
 
 
@@ -268,9 +271,24 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
     found += [("styles", p) for p in _style_key_problems(template.get("styles"))]
     if not any(kind in ("theme", "layout") for kind, _ in found):
         found += [("layout", p) for p in _background_problems(values)]
+        found += _asset_problems(values, template.get("assets") or {})
         found += [("power-bi-theme", p) for p in problems(template.get("power-bi-theme"), values)]
         found += [("styles", p) for p in style_problems(template.get("styles"), values)]
     return found
+
+
+def _asset_problems(values: dict, assets: dict) -> list[tuple[str, str]]:
+    named = (("theme", "brand.logo", values["brand"]["logo"]), ("layout", "canvas.background.image", values["layout"]["canvas"]["background"]["image"]))
+    known = ", ".join(sorted(assets)) or "none"
+    return [
+        (
+            kind,
+            f"`{where}`: {name} is not in the template's assets folder (it holds {known}); "
+            "`spotultra report-template asset <template> --file <image>` adds one",
+        )
+        for kind, where, name in named
+        if name != regions.NONE and name not in assets
+    ]
 
 
 def _background_problems(values: dict) -> list[str]:
@@ -287,11 +305,18 @@ def _theme_problems(theme: dict) -> list[str]:
     out: list[str] = []
     if not isinstance(theme.get("data_colors"), list) or not theme["data_colors"]:
         out.append("`data_colors` must be a list of colours")
-    for key in ("colors", "fonts"):
+    for key in ("colors", "fonts", "brand"):
         if not isinstance(theme.get(key), dict):
             out.append(f"`{key}` must be a mapping")
     if out:
         return out
+    out += [f"`brand.{key}` is not a brand value the writer reads ({', '.join(BRAND_KEYS)})" for key in theme["brand"] if key not in BRAND_KEYS]
+    if not isinstance(theme["brand"].get("company"), str):
+        out.append("`brand.company` must be text, empty for none")
+    if not (isinstance(theme["brand"].get("logo"), str) and theme["brand"]["logo"]):
+        out.append("`brand.logo` must be none or the name of an image in the template's assets folder")
+    if not (_whole(theme["brand"].get("logo_width")) and theme["brand"]["logo_width"] > 0):
+        out.append("`brand.logo_width` must be a whole number above zero")
     if not isinstance(theme.get("name"), str) or not re.match(r"^[A-Za-z0-9 _-]+$", theme["name"]):
         out.append("`name` must be letters, digits, spaces, _ or - (it names the theme file)")
     for key in ("family", "family_semibold"):
@@ -495,6 +520,8 @@ def _style_key_problems(styles: object) -> list[str]:
             value = styles[section].get(key)
             if value is not None and not (isinstance(value, str) and (SLOT.match(value) or _colour(value))):
                 out.append(f"`{section}.{key}` must be a colour or a slot")
+    if isinstance(styles.get("logo"), dict) and styles["logo"].get("scaling") not in regions.SCALINGS:
+        out.append(f"`logo.scaling` must be one of {', '.join(regions.SCALINGS)}")
     for key, allowed in WORDING.items():
         out += [f"`wording.{key}`{p}" for p in _placeholder_problems(styles["wording"].get(key), allowed, missing=" is missing")]
     out += [f"`text_runs.{key}` must be a mapping of text style" for key in TEXT_RUNS if not isinstance(styles["text_runs"].get(key), dict)]

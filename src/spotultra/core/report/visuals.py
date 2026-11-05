@@ -51,6 +51,25 @@ class VisualFactory:
             "visualContainerObjects": self._container("page_title"),
         }
 
+    def logo(self, name: str) -> dict:
+        section = self._style_of("logo")
+        return {
+            "visualType": "image",
+            "objects": {
+                "general": [{"properties": {"imageUrl": pbir.resource(name)}}],
+                "imageScaling": [{"properties": {"imageScalingType": pbir.literal(str(section["scaling"]))}}],
+            },
+            "visualContainerObjects": self._container("logo"),
+        }
+
+    def company(self, text: str) -> dict:
+        runs = self._style_of("text_runs")
+        return {
+            "visualType": "textbox",
+            "objects": {"general": [{"properties": {"paragraphs": [{"textRuns": [pbir.run(text, runs["company"])]}]}}]},
+            "visualContainerObjects": self._container("page_title"),
+        }
+
     def banner(self, spec: dict) -> dict:
         objects = self._objects("banner")
         if spec.get("color"):

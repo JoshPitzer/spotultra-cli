@@ -15,6 +15,9 @@ canvas:
   grid: 8
   columns: 0
   radius: 8
+  # A page background image: `image` names a file in the template's assets/ folder (none keeps the canvas colour),
+  # `scaling` is how it fills the page (Fit, Fill or Normal) and `transparency` runs from 0 to 100.
+  background: {image: none, scaling: Fit, transparency: 0}
 order: [header, headline, figures, filters, footer]
 regions:
   # The header and the footer hold the page chrome: `left` and `right` list what each side holds, left to right, from

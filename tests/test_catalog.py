@@ -59,7 +59,10 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
     assert set(record) == {"report_template", "name", "created_utc", "modified_utc"}
     assert record["report_template"] == template.name and record["name"] == catalog.DEFAULT_TEMPLATE
     assert record["created_utc"] == record["modified_utc"] and record["created_utc"].endswith("Z")
-    assert sorted(p.name for p in template.iterdir()) == sorted([catalog.TEMPLATE_RECORD, *(f"{kind}.yaml" for kind in catalog.TEMPLATE_FILES)])
+    assert sorted(p.name for p in template.iterdir()) == sorted(
+        [catalog.TEMPLATE_RECORD, catalog.ASSETS_DIR, *(f"{kind}.yaml" for kind in catalog.TEMPLATE_FILES)]
+    )
+    assert (template / catalog.ASSETS_DIR).is_dir() and not any((template / catalog.ASSETS_DIR).iterdir())
     assert (root / catalog.SETTINGS_DIR / catalog.SETTINGS_README).read_text().startswith("# SpotUltra catalog settings")
     assert sorted(p.name for p in (root / catalog.SETTINGS_DIR).iterdir()) == sorted(
         [catalog.SETTINGS_README, catalog.NAMING_FILE, "preview", catalog.REPORT_TEMPLATES_DIR]
@@ -728,7 +731,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
         kind: yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml").read_text())
         for kind in catalog.TEMPLATE_FILES
     }
-    assert settings.report_template(folder) == shipped and set(shipped) == set(catalog.TEMPLATE_FILES)
+    assert settings.report_template(folder) == {**shipped, "assets": {}} and set(shipped) == set(catalog.TEMPLATE_FILES)
     template = catalog.report_template_dir(root)
     theme = yaml.safe_load((template / "theme.yaml").read_text())
     theme["colors"]["accent"] = "#ABCDEF"

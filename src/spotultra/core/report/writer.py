@@ -153,8 +153,11 @@ class PageWriter:
         return body, body_rows
 
     def _content(self, item: str, inline: list) -> bool:
+        brand = self.theme.brand
         return {
             "title": True,
+            "logo": brand["logo"] != regions.NONE,
+            "company": bool(brand["company"]),
             "navigation": True,
             "filters": bool(inline),
             "banner": bool(self.banner),
@@ -166,6 +169,11 @@ class PageWriter:
         gap, buttons = self.frame.gap, self.layout.buttons
         if item == "navigation":
             return min(max(len(self.context.shown), 1) * int(buttons["width"]), box.width // 2)
+        if item == "logo":
+            return int(self.theme.brand["logo_width"])
+        if item == "company":
+            fit = self.theme.fit
+            return int(len(str(self.theme.brand["company"])) * pbir.points(str(self.theme.font("company"))) * fit["pt_px"] * fit["label_char"] + fit["inner"])
         if item == "filters":
             return len(inline) * int(self.layout.region("filters")["width"]) + gap * (len(inline) - 1)
         if item == "open":
@@ -196,6 +204,10 @@ class PageWriter:
         height = int(buttons["height"])
         if item == "title":
             self._title(box)
+        elif item == "logo":
+            self._place(box, self.factory.logo(str(self.theme.brand["logo"])))
+        elif item == "company":
+            self._place(box, self.factory.company(str(self.theme.brand["company"])))
         elif item == "navigation":
             self._place(layout.Box(box.x, layout.centred(box, height), box.width, height), self.factory.navigation())
         elif item == "filters":
@@ -478,6 +490,14 @@ class PageWriter:
             "width": self.frame.width,
             "objects": pbir.styled(self.theme.style("page").get("objects") or {}),
         }
+        background = self.layout.canvas["background"]
+        if self.frame.chrome and background["image"] != regions.NONE:
+            image = {
+                "name": pbir.literal(str(background["image"])),
+                "url": pbir.resource(str(background["image"])),
+                "scaling": pbir.literal(str(background["scaling"])),
+            }
+            pbir.properties(page["objects"], "background").update({"image": {"image": image}, "transparency": pbir.literal(int(background["transparency"]))})
         if not self.frame.chrome:
             page["type"] = "Tooltip"
         fields = self.factory.fields
@@ -517,7 +537,7 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
     root = Path(out_dir) / f"{spec.get('name', model.name)}.Report"
     if root.exists():
         shutil.rmtree(root)
-    _write_static(root, theme, model, data_source, model_id or NULL_MODEL_ID, factory.rule("behaviour")["report"])
+    _write_static(root, theme, model, data_source, model_id or NULL_MODEL_ID, factory.rule("behaviour")["report"], library.get("assets") or {})
     pages_dir = root / "definition" / "pages"
     errors = specyaml.Errors(spec_path)
     pages = [(i, p) for i, p in enumerate(spec["pages"]) if isinstance(p, dict) and p.get("name")]
@@ -560,9 +580,15 @@ def _emit(pages_dir: Path, page_id: str, page: dict, containers: list[dict], ord
     return len(containers)
 
 
-def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str, report: dict) -> None:
+def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str, report: dict, assets: dict) -> None:
     theme_file = f"{theme.name}.json"
-    _json(root / "StaticResources" / "RegisteredResources" / theme_file, theme.power_bi_theme() | {"name": theme_file})
+    resources = root / "StaticResources" / "RegisteredResources"
+    _json(resources / theme_file, theme.power_bi_theme() | {"name": theme_file})
+    used = [name for name in (theme.brand["logo"], Layout(theme.layout).canvas["background"]["image"]) if name != regions.NONE]
+    items = [{"name": theme_file, "path": theme_file, "type": "CustomTheme"}]
+    for name in dict.fromkeys(used):
+        (resources / name).write_bytes(assets[name])
+        items.append({"name": name, "path": name, "type": "Image"})
     connection = f"Data Source={data_source};Initial Catalog={model.name};semanticmodelid={model_id}"
     reference = {"connectionString": connection}
     _json(
@@ -576,9 +602,7 @@ def _write_static(root: Path, theme: Theme, model: Model, data_source: str, mode
             "$schema": f"{pbir.SCHEMA}/report/1.0.0/schema.json",
             "layoutOptimization": "None",
             "themeCollection": {"customTheme": {"name": theme_file, "reportVersionAtImport": "5.59", "type": "RegisteredResources"}},
-            "resourcePackages": [
-                {"name": "RegisteredResources", "type": "RegisteredResources", "items": [{"name": theme_file, "path": theme_file, "type": "CustomTheme"}]}
-            ],
+            "resourcePackages": [{"name": "RegisteredResources", "type": "RegisteredResources", "items": items}],
             "settings": {
                 "useStylableVisualContainerHeader": bool(report["use_stylable_visual_container_header"]),
                 "defaultDrillFilterOtherVisuals": bool(report["default_drill_filter_other_visuals"]),

@@ -9,7 +9,7 @@ report-templates/         how interactive reports look and what they may contain
   report-templates.json   which template is the default: `default`, its GUID
   <template-id>/
     report-template.json  the template's record: report_template (its GUID), name, created_utc, modified_utc
-    theme.yaml            colours and fonts
+    theme.yaml            colours, fonts and the brand: the company name and the logo the header or footer shows
     layout.yaml           where things go on a page: the canvas, the regions a page is carved into (header, headline, figures,
                           filters, body, footer) and their order, what the header and footer hold and on which side, how
                           filters and figures wrap, the buttons, the page budgets, the tooltip page and the fit estimates
@@ -27,6 +27,9 @@ report-templates/         how interactive reports look and what they may contain
                           trends, gradients, reference lines, the page), in Power BI's objects nesting with the same slots,
                           the data bars, the visual subtitle, the page navigator, the band behind a slicers row, and the
                           wording on view, open and back buttons and tooltip pages
+    assets/               the template's images (png, jpg, gif, svg) for its logo and page background, added with
+                          `spotultra report-template asset <template> --file <image>` and named by theme.yaml's brand.logo
+                          or layout.yaml's canvas.background.image
 preview/                  what `spotultra report-template preview` deploys to show a template: a semantic model with small
                           invented data written into it (no data source), and a report on it with every visual kind and
                           styled element; not a project, the same in every catalog, never edited

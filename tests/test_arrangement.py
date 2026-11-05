@@ -46,8 +46,8 @@ def test_the_layout_is_validated_by_name():
         "`regions.filters.overflow` must be one of wrap, refuse",
         "`regions.filters.fill` must be true or false",
     ]
-    assert _problems({"regions": {"header": {"right": ["filters", "logo"]}}}) == [
-        "`regions.header.right`: `logo` is not a word the writer places (title, navigation, filters, banner, open, back)"
+    assert _problems({"regions": {"header": {"right": ["filters", "clock"]}}}) == [
+        "`regions.header.right`: `clock` is not a word the writer places (title, logo, company, navigation, filters, banner, open, back)"
     ]
     assert _problems({"regions": {"footer": {"left": ["banner", "title"]}}}) == [
         "`regions.footer.left`: `title` is already placed in header",
