@@ -17,6 +17,7 @@ BAND = (221, 218, 226)
 INK = (30, 30, 40)
 WHITE = (255, 255, 255)
 TINTED = (248, 249, 253)
+FAINT = (253, 253, 253)
 
 
 @pytest.fixture
@@ -123,6 +124,7 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
         len(controls) == 1 and 740 <= controls[0][0] <= 760 and 296 <= controls[0][1] <= 308 and 900 <= controls[0][2] <= 940 and 318 <= controls[0][3] <= 336
     )
     assert {tuple(r) for name in ("canvas-figures", "canvas-slicers", "canvas-chart-area") for r in regions[name]} == {tuple(p["box"]) for p in panels}
+    assert all(p["found"] == "colour" for p in panels)
     control_image = design.load(stage / "canvas-controls.png")
     assert control_image.getpixel((799, 311)) == INK and control_image.getpixel((60, 330)) == CANVAS
     header_image = design.load(stage / "canvas-header.png")
@@ -214,7 +216,7 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
     assert finding == {"kind": "colour", "colour": design.hex_colour(CANVAS), "bands": [], "varies_across": False, "corners": square}
     assert image.getpixel((200, 100)) == CANVAS
     layers, panels, warnings = design.assign(im, image)
-    assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == layers["chart-area"] and warnings == []
+    assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == [{"box": (40, 40, 361, 161), "found": "colour"}] and warnings == []
     assert all(not layers[name] for name in design.LAYERS if name != "chart-area")
     assert design.controls(im, []) == []
 
@@ -228,13 +230,14 @@ def test_tinted_panels_on_a_white_canvas_are_found():
         draw.rectangle((left + 20, 105, left + 120, 112), fill=(110, 110, 120))
         draw.rectangle((left + 20, 120, left + 160, 155), fill=INK)
     for left in (30, 520):
-        draw.rectangle((left, 240, left + 450, 570), fill=TINTED)
+        draw.rectangle((left, 240, left + 450, 570), fill=FAINT)
         draw.rectangle((left + 20, 255, left + 200, 267), fill=INK)
         draw.rectangle((left + 40, 300, left + 400, 520), fill=(86, 59, 143))
     back, finding = design.background(im)
     assert finding["kind"] == "colour" and finding["colour"] == design.hex_colour(WHITE)
     layers, panels, warnings = design.assign(im, back)
     assert warnings == [] and len(panels) == 5
+    assert [p["found"] for p in panels] == ["colour", "colour", "colour", "tint", "tint"]
     assert len(layers["header"]) == 1 and layers["header"][0][3] < 90
     assert [r[1] for r in layers["figures"]] == [90, 90, 90] and all(r[3] == 171 for r in layers["figures"])
     assert [r[:2] for r in layers["chart-area"]] == [(30, 240), (520, 240)] and all(r[3] == 571 for r in layers["chart-area"])

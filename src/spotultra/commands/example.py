@@ -158,7 +158,7 @@ def _measure(raw: Path, stage: Path, box: str | None, crop: bool, raw_image: boo
     out["canvas_colour"] = finding.get("colour") or design.hex_colour(design.canvas_colour(image, (0, 0, *image.size)))
     if back is not None:
         layers, panels, warnings = design.assign(image, back)
-        out["panels"] = [{"id": f"p{i + 1}", **design.region(image, back, b)} for i, b in enumerate(panels)]
+        out["panels"] = [{"id": f"p{i + 1}", "found": p["found"], **design.region(image, back, p["box"])} for i, p in enumerate(panels)]
         out["proposed"] = {f"canvas-{name}": [list(b) for b in boxes] for name, boxes in layers.items()}
         out["warnings"] = warnings
     else:
@@ -219,7 +219,7 @@ def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, k
         touched = _refine(record, by_layer[layer], edits[0], box or add or drop or keep or exclude, canvas.size)
     else:
         layers, panels, warnings = design.assign(canvas, back)
-        record["panels"] = [{"id": f"p{i + 1}", "box": list(b)} for i, b in enumerate(panels)]
+        record["panels"] = [{"id": f"p{i + 1}", "box": list(p["box"]), "found": p["found"]} for i, p in enumerate(panels)]
         record["warnings"] = warnings
         for name, regions in layers.items():
             record["targets"][by_layer[name]] = _layer_entry(regions, [], False) if regions else {"status": PENDING, "found": "none"}
