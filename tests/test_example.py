@@ -189,7 +189,8 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
     assert finding == {"kind": "colour", "colour": design.hex_colour(CANVAS), "bands": [], "varies_across": False}
     assert image.getpixel((200, 100)) == CANVAS
     layers, panels = design.assign(im, image)
-    assert layers["header"] == [(0, 20, 400, 180)] and panels == [] and all(not layers[name] for name in design.LAYERS if name != "header")
+    assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == layers["chart-area"]
+    assert all(not layers[name] for name in design.LAYERS if name != "chart-area")
 
 
 def test_cli_parses_example():

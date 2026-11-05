@@ -34,6 +34,9 @@ DARKER = 40
 INK = 110
 INK_LEVEL = 0.02
 BIG_TEXT_SHARE = 0.013
+SIDEBAR_LEVEL = 0.6
+SIDEBAR_WIDTH_SHARE = 0.25
+SIDEBAR_HEIGHT_SHARE = 0.7
 GROUP_GAP = 60
 NAVIGATION_GAP_SHARE = 0.15
 HEADER_PAD = 20
@@ -120,23 +123,29 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
     w, h = canvas.size
     px, bp = canvas.load(), back.load()
     floor = min(canvas_colour(back, (0, 0, w, h))) + LIGHTER
-    rows = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) or _panel(px[x, y], floor) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
-    bands = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
     layers: dict[str, list[Box]] = {name: [] for name in LAYERS}
-    if not bands:
-        return layers, []
-    head = bands[0]
-    cols = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for y in range(head[0], head[1] + 1)) / (head[1] - head[0] + 1) for x in range(w)]
-    groups = _spans([v > ACTIVITY_LEVEL for v in cols], GROUP_GAP)
-    top, bottom = max(head[0] - HEADER_PAD, 0), min(head[1] + HEADER_PAD, h)
-    if len(groups) > 1 and groups[1][0] - groups[0][1] > NAVIGATION_GAP_SHARE * w and groups[-1][1] >= (1 - EDGE_SHARE) * w:
-        layers["header"].append((0, top, min(groups[0][1] + 2 * HEADER_PAD, w), bottom))
-        layers["navigation"].append((max(groups[1][0] - 2 * HEADER_PAD, 0), top, w, bottom))
-    else:
-        layers["header"].append((0, top, w, bottom))
-    panels: list[Box] = []
-    for band in bands[1:]:
-        found = panels_in(canvas, back, band, floor)
+    sides = sidebars(canvas, back, floor)
+    layers["navigation"] += sides
+    panels: list[Box] = list(sides)
+    x0 = max((b[2] for b in sides if b[0] < w // 2), default=0)
+    x1 = min((b[0] for b in sides if b[0] >= w // 2), default=w)
+    span = range(x0, x1, 2)
+    if not span:
+        return layers, panels
+    rows = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) or _panel(px[x, y], floor) for x in span) / len(span) for y in range(h)]
+    bands = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
+    if bands and bands[0][1] - bands[0][0] < THIN_SHARE * h:
+        head = bands.pop(0)
+        cols = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for y in range(head[0], head[1] + 1)) / (head[1] - head[0] + 1) for x in range(x0, x1)]
+        groups = [(a + x0, b + x0) for a, b in _spans([v > ACTIVITY_LEVEL for v in cols], GROUP_GAP)]
+        top, bottom = max(head[0] - HEADER_PAD, 0), min(head[1] + HEADER_PAD, h)
+        if len(groups) > 1 and groups[1][0] - groups[0][1] > NAVIGATION_GAP_SHARE * (x1 - x0) and groups[-1][1] >= x1 - EDGE_SHARE * (x1 - x0):
+            layers["header"].append((x0, top, min(groups[0][1] + 2 * HEADER_PAD, x1), bottom))
+            layers["navigation"].append((max(groups[1][0] - 2 * HEADER_PAD, x0), top, x1, bottom))
+        else:
+            layers["header"].append((x0, top, x1, bottom))
+    for band in bands:
+        found = panels_in(canvas, back, band, floor, (x0, x1))
         panels += found
         thin = band[1] - band[0] < THIN_SHARE * h
         for box in found:
@@ -149,14 +158,32 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
     return layers, panels
 
 
-def panels_in(canvas: Image.Image, back: Image.Image, band: tuple[int, int], floor: int) -> list[Box]:
+def sidebars(canvas: Image.Image, back: Image.Image, floor: int) -> list[Box]:
+    w, h = canvas.size
+    px, bp = canvas.load(), back.load()
+    rows = range(0, h, 2)
+    cols = [sum(_solid(px[x, y], bp[x, y], floor) for y in rows) / len(rows) for x in range(w)]
+    out: list[Box] = []
+    for a, b in _spans([v > SIDEBAR_LEVEL for v in cols], PANEL_GAP):
+        at_edge = a <= EDGE_SHARE * w or b >= (1 - EDGE_SHARE) * w
+        if at_edge and b - a <= SIDEBAR_WIDTH_SHARE * w and b - a >= PANEL_MIN_WIDTH:
+            lines = [sum(_solid(px[x, y], bp[x, y], floor) for x in range(a, b + 1, 2)) / ((b - a) // 2 + 1) for y in range(h)]
+            runs = _spans([v > PANEL_LEVEL for v in lines], BAND_GAP)
+            tallest = max(runs, key=lambda run: run[1] - run[0], default=None)
+            if tallest and tallest[1] - tallest[0] >= SIDEBAR_HEIGHT_SHARE * h:
+                out.append((a, tallest[0], b + 1, tallest[1] + 1))
+    return out
+
+
+def panels_in(canvas: Image.Image, back: Image.Image, band: tuple[int, int], floor: int, within: tuple[int, int] | None = None) -> list[Box]:
     w, _ = canvas.size
     px, bp = canvas.load(), back.load()
     a, b = band
+    left, right = within or (0, w)
     rows = range(a, b + 1, 2)
-    cols = [sum(_solid(px[x, y], bp[x, y], floor) for y in rows) / len(rows) for x in range(w)]
+    cols = [sum(_solid(px[x, y], bp[x, y], floor) for y in rows) / len(rows) for x in range(left, right)]
     out: list[Box] = []
-    for x0, x1 in _spans([v > PANEL_LEVEL for v in cols], PANEL_GAP):
+    for x0, x1 in [(c + left, d + left) for c, d in _spans([v > PANEL_LEVEL for v in cols], PANEL_GAP)]:
         if x1 - x0 < PANEL_MIN_WIDTH:
             continue
         lines = [sum(_solid(px[x, y], bp[x, y], floor) for x in range(x0, x1 + 1, 2)) / ((x1 - x0) // 2 + 1) for y in range(a, b + 1)]
