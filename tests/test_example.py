@@ -55,6 +55,7 @@ def _example_image(path: Path) -> Path:
 def test_the_steps_text_and_storage_come_from_data(at_catalog, tmp_path, monkeypatch):
     steps = example.run(None, None, None, None, None, steps=True)
     assert "canvas" in steps and "background" in steps and "layers" in steps and "spotultra example --file <image>" in steps
+    assert "a prefix of the id" in steps and "refine last" in steps and "nothing to drop or keep" in steps and "section heading" in steps
     assert list(example.targets()) == [
         "canvas-content",
         "canvas-background",
@@ -291,7 +292,8 @@ def test_a_white_page_leaves_its_layers_pending_with_a_warning(at_catalog, tmp_p
     layers = example.run(example_id, "layers", None, None, None)
     assert layers["warnings"] and "white on white" in layers["warnings"][0]
     assert "canvas-chart-area" in layers["pending"] and "canvas-figures" in layers["pending"] and layers["absent"] == []
-    assert layers["next"].startswith(f"example {example_id} has run its layers step and these targets are still pending")
+    assert layers["next"].startswith(f"example {example_id} has run its layers step and found no panel it could tell from the canvas")
+    assert "nothing to drop or keep" in layers["next"] and "--box none" in layers["next"]
     with pytest.raises(ProjectError, match="review comes last"):
         example.run(example_id, "review", None, None, None)
 

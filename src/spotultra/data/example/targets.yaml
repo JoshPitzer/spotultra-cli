@@ -7,6 +7,6 @@ canvas-background: {step: background, about: the canvas's own look with every pa
 canvas-header: {step: layers, layer: header, about: the logo, company name and page title on the background}
 canvas-navigation: {step: layers, layer: navigation, about: the page buttons on the background}
 canvas-figures: {step: layers, layer: figures, about: the figure cards on the background}
-canvas-slicers: {step: layers, layer: slicers, about: the filters on the background}
-canvas-chart-area: {step: layers, layer: chart-area, about: the charts and tables on the background}
+canvas-slicers: {step: layers, layer: slicers, about: the filters on the background, with a lone icon or button beside them}
+canvas-chart-area: {step: layers, layer: chart-area, about: the charts and tables on the background, with a section heading over them}
 canvas-controls: {step: layers, layer: controls, about: the buttons that change what a visual shows or act on the page without leaving it, such as view switches, a carousel, or a lone refresh, reset or info button, on the background}

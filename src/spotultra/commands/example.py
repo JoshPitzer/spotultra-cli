@@ -84,7 +84,7 @@ def state(root: Path, example: str) -> dict:
     key = "staged" if record.get(REVIEWED) else "review"
     for step, names in by_step.items():
         if any(n in pending for n in names):
-            key = "unconfirmed" if step == "layers" and record.get("panels") is not None else f"no_{step}"
+            key = ("unfound" if record["panels"] == [] else "unconfirmed") if step == "layers" and record.get("panels") is not None else f"no_{step}"
             break
     return {
         **entry,

@@ -17,13 +17,24 @@ no_layers: >-
   `panels`, p1, p2, ... with their boxes), assigns them to the layers it can tell apart, and cuts one image per layer in {stage}, each the full
   canvas with only that layer's regions on the background; `regions` says which boxes each layer holds. A layer it found nothing for stays
   pending, never absent: only you decide that. Then run `spotultra example {example}` again.
+unfound: >-
+  example {example} has run its layers step and found no panel it could tell from the canvas, so every layer is yours to set by eye, and
+  there is nothing to drop or keep: `spotultra example {example} layers --layer <name> --box left,top,right,bottom` (pixels of
+  canvas-content.png, right and bottom exclusive) when the image has that layer, or `--box none` when it does not; `--add` adds a second
+  box to a layer and `--exclude` paints the background back over part of one. A section heading over the charts belongs to the chart area
+  and a lone icon beside the filters to the slicers. `spotultra example {example} measure --box l,t,r,b` (with `--crop` for a zoomed crop
+  to open) tells what a box you have in mind holds, and `--row <y>` or `--column <x>` lists the runs of colour along a line, so a box is
+  measured, never guessed, and never with a script of your own. Running `layers` again without `--layer` discards these choices. Then run
+  `spotultra example {example}` again.
 unconfirmed: >-
   example {example} has run its layers step and these targets are still pending: {pending}. Open each image that was written and confirm it
   holds only its layer, then settle every pending target by eye: `spotultra example {example} layers --layer <name> --box left,top,right,bottom`
   (pixels of canvas-content.png, right and bottom exclusive) when the image has that layer, or `--box none` when it does not. Refine a captured
   layer the same way, one edit per command, edits accumulating: `--drop <panel>` takes a panel out, `--keep <panel>` moves one in from the layer
   that held it, `--exclude left,top,right,bottom` paints the background back over a region (a layer may be a box with regions painted out),
-  `--add left,top,right,bottom` adds a region to the ones the layer has, `--box` sets the region outright. Heed `warnings`: panels the tool could not tell from the canvas are yours to set. `spotultra example {example} measure` lists the
+  `--add left,top,right,bottom` adds a region to the ones the layer has, `--box` sets the region outright. Heed `warnings`: panels the tool could not tell from the canvas are yours to set. A section heading over the charts belongs to
+  the chart area and a lone icon beside the filters to the slicers. Running `layers` again without `--layer` discards every choice made.
+  `spotultra example {example} measure` lists the
   panels with their colours, text height and content share, and `measure --box l,t,r,b` (with `--crop` for a zoomed crop to open) tells what a
   box you have in mind holds, so a box is measured, never guessed, and never with a script of your own. Then run
   `spotultra example {example}` again.
