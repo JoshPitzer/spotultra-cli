@@ -113,6 +113,9 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     assert design.load(stage / "canvas-slicers.png").getpixel((700, 250)) == CANVAS
     with pytest.raises(ProjectError, match=r"rerun one layer with `--layer <header\|navigation\|slicers\|chart-area> --box"):
         example.run(name, example_id, "layers", None, "0,0,10,10", None)
+    gone = example.run(name, example_id, "layers", None, "none", "navigation")
+    assert gone["wrote"] == [] and gone["boxes"]["navigation"] is None and not (stage / "canvas-navigation.png").exists()
+    assert gone["layers"] == ["header", "slicers", "chart-area"] and json.loads((stage / example.STAGE_FILE).read_text())["layers"]["navigation"] is None
     with pytest.raises(ProjectError, match=r"--box '1,2,3': four whole numbers"):
         example.run(name, example_id, "canvas", None, "1,2,3", None)
     with pytest.raises(ProjectError, match="must lie within the image"):

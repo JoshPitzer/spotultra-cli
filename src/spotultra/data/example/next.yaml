@@ -12,5 +12,5 @@ no_layers: >-
   example {example} has its canvas and background. Run `spotultra example {template} {example} layers`: it cuts the canvas into
   canvas-header.png, canvas-navigation.png, canvas-slicers.png and canvas-chart-area.png in {stage}, each the full canvas with only that layer on
   the background. Open each and confirm it holds only its layer; a wrong one is rerun alone with `--layer <name> --box left,top,right,bottom` in
-  pixels of canvas-content.png, and a layer the image does not have is left out. Then run `spotultra example {template} {example}` again.
+  pixels of canvas-content.png, and a layer the image does not have (no page buttons, no filters) is taken out with `--layer <name> --box none`. Then run `spotultra example {template} {example}` again.
 staged: "example {example} is staged in {stage}: canvas, background and layers. Stop here; nothing reads the staged images yet."

@@ -12,6 +12,7 @@ STEPS_FILE = "steps.md"
 NEXT_FILE = "next.yaml"
 STAGE_FILE = "stage.json"
 ACTIONS = ("canvas", "background", "layers")
+NONE = "none"
 
 
 def run(template: str | None, example: str | None, action: str | None, file: str | None, box: str | None, layer: str | None):
@@ -110,8 +111,10 @@ def _layers(stage: Path, layer: str | None, box: str | None) -> dict:
     boxes = {k: tuple(v) if v else None for k, v in (record.get("layers") or {}).items()}
     if layer or box:
         if layer not in design.LAYERS or not box:
-            raise ProjectError(f"rerun one layer with `--layer <{'|'.join(design.LAYERS)}> --box left,top,right,bottom`")
-        boxes[layer] = design.parse_box(box, canvas.size)
+            raise ProjectError(
+                f"rerun one layer with `--layer <{'|'.join(design.LAYERS)}> --box left,top,right,bottom`, or `--box none` for a layer the image does not have"
+            )
+        boxes[layer] = None if box.strip().lower() == NONE else design.parse_box(box, canvas.size)
         chosen = [layer]
     else:
         boxes = design.layer_boxes(canvas, back)

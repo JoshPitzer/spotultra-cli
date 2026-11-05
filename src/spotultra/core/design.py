@@ -11,14 +11,21 @@ LAYERS = ("header", "navigation", "slicers", "chart-area")
 MARGIN = 12
 FRAME_TOLERANCE = 14
 FRAME_LEVEL = 0.3
-GROW_TOLERANCE = 6
+CANVAS_TOLERANCE = 3
+QUANTUM = 4
+CANVAS_LEVEL = 0.02
+CENTRE = 0.25
+MIN_SPAN_SHARE = 0.02
+CANVAS_GAP_SHARE = 0.3
 CONTENT_TOLERANCE = 18
 ACTIVITY_LEVEL = 0.02
 BAND_GAP = 12
 BAND_TOLERANCE = 8
 WHITE = 250
+LIGHTER = 4
+GREY_SPREAD = 12
 WHITE_LEVEL = 0.15
-WHITE_GAP = 20
+WHITE_GAP = 6
 PANEL_MIN_HEIGHT = 60
 THIN_SHARE = 0.12
 THIN_GAP = 20
@@ -54,27 +61,29 @@ def parse_box(text: str, size: tuple[int, int]) -> Box:
 def canvas_box(image: Image.Image) -> Box:
     w, h = image.size
     px = image.load()
-    border = [px[x, 0] for x in range(w)] + [px[x, h - 1] for x in range(w)] + [px[0, y] for y in range(h)] + [px[w - 1, y] for y in range(h)]
-    frame = _median(border)
-    rows = [sum(_far(px[x, y], frame, FRAME_TOLERANCE) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
-    cols = [sum(_far(px[x, y], frame, FRAME_TOLERANCE) for y in range(0, h, 2)) / (h / 2) for x in range(w)]
-    top, bottom = _outer(rows, FRAME_LEVEL)
-    left, right = _outer(cols, FRAME_LEVEL)
-    inner = (max(left, 0), max(top, 0), min(right + 1, w), min(bottom + 1, h))
-    column = lambda x: _median([px[x, y] for y in range(inner[1], inner[3], 4)])  # noqa: E731
-    row = lambda y: _median([px[x, y] for x in range(inner[0], inner[2], 4)])  # noqa: E731
-    left = _grow(inner[0], -1, 0, column, column(0))
-    right = _grow(inner[2] - 1, 1, w - 1, column, column(w - 1)) + 1
-    top = _grow(inner[1], -1, 0, row, row(0))
-    bottom = _grow(inner[3] - 1, 1, h - 1, row, row(h - 1)) + 1
-    return left, top, right, bottom
+    colour = canvas_colour(image, (0, 0, w, h))
+    box = (int(w * CENTRE), int(h * CENTRE), int(w * (1 - CENTRE)), int(h * (1 - CENTRE)))
+    for _ in range(2):
+        rows = [sum(not _far(px[x, y], colour, CANVAS_TOLERANCE) for x in range(box[0], box[2], 2)) / ((box[2] - box[0]) / 2) for y in range(h)]
+        cols = [sum(not _far(px[x, y], colour, CANVAS_TOLERANCE) for y in range(box[1], box[3], 2)) / ((box[3] - box[1]) / 2) for x in range(w)]
+        top, bottom = _outer(rows, CANVAS_LEVEL, int(h * CANVAS_GAP_SHARE))
+        left, right = _outer(cols, CANVAS_LEVEL, int(w * CANVAS_GAP_SHARE))
+        box = (left, top, right + 1, bottom + 1)
+    return box
 
 
-def _grow(start: int, step: int, limit: int, line, frame: tuple) -> int:
-    at = start
-    while at != limit and _far(line(at + step), frame, GROW_TOLERANCE):
-        at += step
-    return at
+def canvas_colour(image: Image.Image, box: Box) -> tuple[int, int, int]:
+    px = image.load()
+    buckets: dict[tuple, list] = {}
+    for y in range(box[1], box[3], 6):
+        for x in range(box[0], box[2], 6):
+            p = px[x, y]
+            if min(p) > WHITE:
+                continue
+            buckets.setdefault(tuple(c // QUANTUM for c in p), []).append(p)
+    if not buckets:
+        return _median([px[x, y] for y in range(box[1], box[3], 6) for x in range(box[0], box[2], 6)])
+    return _median(max(buckets.values(), key=len))
 
 
 def crop(image: Image.Image, box: Box) -> Image.Image:
@@ -119,7 +128,8 @@ def layer_boxes(canvas: Image.Image, back: Image.Image) -> dict[str, Box | None]
         boxes["navigation"] = (max(groups[1][0] - 2 * HEADER_PAD, 0), top, w, bottom)
     else:
         boxes["header"] = (0, top, w, bottom)
-    white = [sum(min(px[x, y]) > WHITE for x in range(0, w, 2)) / (w / 2) for y in range(h)]
+    floor = min(canvas_colour(back, (0, 0, w, h))) + LIGHTER
+    white = [sum(_panel(px[x, y], floor) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
     panels = [(a, b) for a, b in _spans([v > WHITE_LEVEL for v in white], WHITE_GAP) if b - a >= PANEL_MIN_HEIGHT]
     thin = [(a, b) for a, b in bands[1:] if b - a < THIN_SHARE * h and not any(pa <= a and b <= pb for pa, pb in panels)]
     thin = _merge(thin, THIN_GAP)
@@ -137,6 +147,10 @@ def cut(canvas: Image.Image, back: Image.Image, box: Box) -> Image.Image:
     out = back.copy()
     out.paste(canvas.crop(box), box[:2])
     return out
+
+
+def _panel(p: tuple, floor: int) -> bool:
+    return min(p) > floor and max(p) - min(p) <= GREY_SPREAD
 
 
 def _far(a: tuple, b: tuple, tolerance: int) -> bool:
@@ -168,8 +182,9 @@ def _merge(spans: list[tuple[int, int]], gap: int) -> list[tuple[int, int]]:
     return [(a, b) for a, b in out]
 
 
-def _outer(profile: list[float], level: float) -> tuple[int, int]:
-    inside = [i for i, v in enumerate(profile) if v > level]
-    if not inside:
+def _outer(profile: list[float], level: float, gap: int) -> tuple[int, int]:
+    least = int(len(profile) * MIN_SPAN_SHARE)
+    spans = _merge([(a, b) for a, b in _spans([v > level for v in profile], 1) if b - a >= least], gap)
+    if not spans:
         return 0, len(profile) - 1
-    return inside[0], inside[-1]
+    return max(spans, key=lambda span: span[1] - span[0])
