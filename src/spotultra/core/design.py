@@ -34,6 +34,7 @@ EDGE_SHARE = 0.1
 BAND_TOLERANCE = 8
 WHITE = 250
 LIGHTER = 4
+TINT = 4
 GREY_SPREAD = 12
 THIN_SHARE = 0.15
 PANEL_GAP = 8
@@ -168,7 +169,7 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
     span = range(x0, x1, 2)
     if not span:
         return layers, panels, warnings
-    rows = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) or _panel(px[x, y], floor) for x in span) / len(span) for y in range(h)]
+    rows = [sum(_active(px[x, y], bp[x, y], floor) for x in span) / len(span) for y in range(h)]
     bands = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
     if bands and bands[0][1] - bands[0][0] < THIN_SHARE * h:
         head = bands.pop(0)
@@ -333,8 +334,16 @@ def _panel(p: tuple, floor: int) -> bool:
     return min(p) > floor and max(p) - min(p) <= GREY_SPREAD
 
 
+def _tint(p: tuple, under: tuple) -> bool:
+    return max(p) - min(p) <= GREY_SPREAD and abs(sum(p) - sum(under)) >= 3 * TINT
+
+
+def _active(p: tuple, under: tuple, floor: int) -> bool:
+    return _far(p, under, CONTENT_TOLERANCE) or _panel(p, floor) or _tint(p, under)
+
+
 def _solid(p: tuple, under: tuple, floor: int) -> bool:
-    return _panel(p, floor) or sum(p) / 3 < sum(under) / 3 - DARKER
+    return _panel(p, floor) or _tint(p, under) or sum(p) / 3 < sum(under) / 3 - DARKER
 
 
 def _far(a: tuple, b: tuple, tolerance: int) -> bool:

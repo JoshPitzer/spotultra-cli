@@ -16,6 +16,7 @@ CANVAS = (245, 242, 248)
 BAND = (221, 218, 226)
 INK = (30, 30, 40)
 WHITE = (255, 255, 255)
+TINTED = (248, 249, 253)
 
 
 @pytest.fixture
@@ -207,6 +208,28 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
     assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == layers["chart-area"] and warnings == []
     assert all(not layers[name] for name in design.LAYERS if name != "chart-area")
     assert design.controls(im, []) == []
+
+
+def test_tinted_panels_on_a_white_canvas_are_found():
+    im = Image.new("RGB", (1000, 600), WHITE)
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((30, 20, 300, 50), fill=INK)
+    for left in (30, 350, 670):
+        draw.rectangle((left, 90, left + 300, 170), fill=TINTED)
+        draw.rectangle((left + 20, 105, left + 120, 112), fill=(110, 110, 120))
+        draw.rectangle((left + 20, 120, left + 160, 155), fill=INK)
+    for left in (30, 520):
+        draw.rectangle((left, 240, left + 450, 570), fill=TINTED)
+        draw.rectangle((left + 20, 255, left + 200, 267), fill=INK)
+        draw.rectangle((left + 40, 300, left + 400, 520), fill=(86, 59, 143))
+    back, finding = design.background(im)
+    assert finding["kind"] == "colour" and finding["colour"] == design.hex_colour(WHITE)
+    layers, panels, warnings = design.assign(im, back)
+    assert warnings == [] and len(panels) == 5
+    assert len(layers["header"]) == 1 and layers["header"][0][3] < 90
+    assert [r[1] for r in layers["figures"]] == [90, 90, 90] and all(r[3] == 171 for r in layers["figures"])
+    assert [r[:2] for r in layers["chart-area"]] == [(30, 240), (520, 240)] and all(r[3] == 571 for r in layers["chart-area"])
+    assert layers["slicers"] == [] and layers["navigation"] == []
 
 
 def test_a_white_page_leaves_its_layers_pending_with_a_warning(at_catalog, tmp_path):
