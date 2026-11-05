@@ -20,6 +20,8 @@ CANVAS_GAP_SHARE = 0.3
 CONTENT_TOLERANCE = 18
 ACTIVITY_LEVEL = 0.02
 BAND_GAP = 12
+BAND_MIN = 8
+EDGE_SHARE = 0.1
 BAND_TOLERANCE = 8
 WHITE = 250
 LIGHTER = 4
@@ -115,7 +117,7 @@ def layer_boxes(canvas: Image.Image, back: Image.Image) -> dict[str, Box | None]
     w, h = canvas.size
     px, bp = canvas.load(), back.load()
     rows = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
-    bands = _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP)
+    bands = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
     boxes: dict[str, Box | None] = dict.fromkeys(LAYERS)
     if not bands:
         return boxes
@@ -123,7 +125,7 @@ def layer_boxes(canvas: Image.Image, back: Image.Image) -> dict[str, Box | None]
     cols = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for y in range(head[0], head[1] + 1)) / (head[1] - head[0] + 1) for x in range(w)]
     groups = _spans([v > ACTIVITY_LEVEL for v in cols], GROUP_GAP)
     top, bottom = max(head[0] - HEADER_PAD, 0), min(head[1] + HEADER_PAD, h)
-    if len(groups) > 1 and groups[1][0] - groups[0][1] > NAVIGATION_GAP_SHARE * w:
+    if len(groups) > 1 and groups[1][0] - groups[0][1] > NAVIGATION_GAP_SHARE * w and groups[-1][1] >= (1 - EDGE_SHARE) * w:
         boxes["header"] = (0, top, min(groups[0][1] + 2 * HEADER_PAD, w), bottom)
         boxes["navigation"] = (max(groups[1][0] - 2 * HEADER_PAD, 0), top, w, bottom)
     else:
