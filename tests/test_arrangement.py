@@ -128,8 +128,8 @@ def test_slicers_row_draws_a_band_behind_the_slicers(project_dir, report_dir, tm
         ]
     )
     assert visual["position"]["height"] == 64 + 2 * 12
-    fill = visual["visual"]["objects"]["fill"][0]["properties"]["fillColor"]
-    assert "#E9EDF3" in json.dumps(fill)
+    fill = visual["visual"]["objects"]["fill"][1]["properties"]["fillColor"]
+    assert "#E9EDF3" in json.dumps(fill) and visual["visual"]["objects"]["fill"][1]["selector"] == {"id": "default"}
     assert (
         not [v for v in _visuals(row, "p01_overview_tip") if v["type"] == "shape"]
         if (Path(row["folder"]) / "definition" / "pages" / "p01_overview_tip").exists()

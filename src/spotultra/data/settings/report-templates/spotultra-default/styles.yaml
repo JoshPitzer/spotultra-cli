@@ -189,9 +189,15 @@ navigation:
 # The band drawn behind a slicers row when theme.yaml's layout.slicers is row: a shape the slicers sit on.
 band:
   objects:
-    shape: [{properties: {tileShape: rectangleRounded, roundEdge: "{{layout.radius}}"}}]
-    fill: [{properties: {show: true, fillColor: {solid: "{{colors.slicer_band}}"}, transparency: 0}}]
-    outline: [{properties: {show: false}}]
+    shape:
+      - {properties: {tileShape: rectangleRounded, roundEdge: "{{layout.radius}}"}}
+      - {properties: {tileShape: rectangleRounded}, selector: {id: default}}
+    fill:
+      - {properties: {show: true}}
+      - {properties: {fillColor: {solid: "{{colors.slicer_band}}"}, transparency: 0}, selector: {id: default}}
+    outline:
+      - {properties: {show: false}}
+      - {properties: {show: false}, selector: {id: default}}
   container:
     title: [{properties: {show: false}}]
     background: [{properties: {show: false}}]
