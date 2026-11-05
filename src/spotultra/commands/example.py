@@ -34,6 +34,7 @@ def run(
     raw_image: bool = False,
     row: int | None = None,
     column: int | None = None,
+    add: str | None = None,
 ):
     if steps:
         return (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
@@ -61,7 +62,7 @@ def run(
     elif action == "background":
         result = _background(stage)
     else:
-        result = _layers(stage, layer, box, drop, keep, exclude)
+        result = _layers(stage, layer, box, drop, keep, exclude, add)
     return {**result, **state(root, entry["example"])}
 
 
@@ -199,7 +200,7 @@ def _background(stage: Path) -> dict:
     return {"wrote": design.BACKGROUND_FILE, **finding}
 
 
-def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, keep: str | None, exclude: str | None) -> dict:
+def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, keep: str | None, exclude: str | None, add: str | None) -> dict:
     canvas = _canvas_image(stage)
     path = stage / design.BACKGROUND_FILE
     if not path.is_file():
@@ -208,14 +209,14 @@ def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, k
     record = manifest(stage)
     record.pop(REVIEWED, None)
     by_layer = {t["layer"]: name for name, t in targets().items() if t["step"] == "layers"}
-    edits = [name for name, value in (("box", box), ("drop", drop), ("keep", keep), ("exclude", exclude)) if value]
+    edits = [name for name, value in (("box", box), ("add", add), ("drop", drop), ("keep", keep), ("exclude", exclude)) if value]
     if layer or edits:
         if layer not in by_layer or len(edits) != 1:
             raise ProjectError(
                 f"refine one layer: `--layer <{'|'.join(by_layer)}>` with one of `--box left,top,right,bottom` (or `--box none`), "
-                "`--drop <panel>`, `--keep <panel>` or `--exclude left,top,right,bottom`"
+                "`--add left,top,right,bottom`, `--drop <panel>`, `--keep <panel>` or `--exclude left,top,right,bottom`"
             )
-        touched = _refine(record, by_layer[layer], edits[0], box or drop or keep or exclude, canvas.size)
+        touched = _refine(record, by_layer[layer], edits[0], box or add or drop or keep or exclude, canvas.size)
     else:
         layers, panels, warnings = design.assign(canvas, back)
         record["panels"] = [{"id": f"p{i + 1}", "box": list(b)} for i, b in enumerate(panels)]
@@ -254,6 +255,10 @@ def _refine(record: dict, target: str, edit: str, value: str, size: tuple[int, i
     touched = [target]
     if edit == "box":
         regions, excludes = ([] if value.strip().lower() == NONE else [design.parse_box(value, size)]), []
+    elif edit == "add":
+        added = design.parse_box(value, size)
+        if added not in regions:
+            regions.append(added)
     elif edit == "exclude":
         excludes.append(design.parse_box(value, size))
     else:

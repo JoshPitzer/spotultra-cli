@@ -169,6 +169,13 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
         example.run(example_id, "layers", None, None, "navigation", drop="p1")
     with pytest.raises(ProjectError, match=r"refine one layer: `--layer <header\|navigation\|figures\|slicers\|chart-area\|controls>` with one of"):
         example.run(example_id, "layers", None, "0,0,10,10", None)
+    added = example.run(example_id, "layers", None, None, "slicers", add="700,300,900,340")
+    assert added["wrote"] == ["canvas-slicers.png"] and len(added["regions"]["canvas-slicers"]) == 4
+    assert added["regions"]["canvas-slicers"][-1] == [700, 300, 900, 340]
+    assert added["excludes"] == {"canvas-slicers": [[0, 200, 600, 280]]} and design.load(stage / "canvas-slicers.png").getpixel((720, 335)) == WHITE
+    assert len(example.run(example_id, "layers", None, None, "slicers", add="700,300,900,340")["regions"]["canvas-slicers"]) == 4
+    with pytest.raises(ProjectError, match="refine one layer"):
+        example.run(example_id, "layers", None, None, "slicers", add="700,300,900,340", exclude="1,2,3,4")
     with pytest.raises(ProjectError, match="refine one layer"):
         example.run(example_id, "layers", None, "0,0,10,10", "slicers", drop="p1")
     gone = example.run(example_id, "layers", None, "none", "navigation")
@@ -333,8 +340,9 @@ def test_measure_reports_the_frame_the_canvas_the_panels_and_a_region(at_catalog
 def test_cli_parses_example():
     args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "slicers", "--box", "0,1,2,3"])
     assert (args.example, args.action, args.layer, args.box, args.file, args.steps) == ("abc", "layers", "slicers", "0,1,2,3", None, False)
-    args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "figures", "--keep", "p2", "--drop", "p3", "--exclude", "1,2,3,4"])
-    assert (args.layer, args.keep, args.drop, args.exclude) == ("figures", "p2", "p3", "1,2,3,4")
+    words = ["example", "abc", "layers", "--layer", "figures", "--keep", "p2", "--drop", "p3", "--exclude", "1,2,3,4", "--add", "5,6,7,8"]
+    args = cli.parser().parse_args(words)
+    assert (args.layer, args.keep, args.drop, args.exclude, args.add) == ("figures", "p2", "p3", "1,2,3,4", "5,6,7,8")
     args = cli.parser().parse_args(["example", "abc", "measure", "--box", "1,2,3,4", "--crop", "--raw"])
     assert (args.action, args.crop, args.raw, args.row, args.column) == ("measure", True, True, None, None)
     args = cli.parser().parse_args(["example", "abc", "measure", "--row", "36", "--column", "7"])
