@@ -35,6 +35,7 @@ class Project:
     workflow: str = WORKFLOWS[0]
     requirement: str | None = None
     data_sources: list[str] = field(default_factory=list)
+    report_template: str | None = None
 
     def path(self, name: str) -> Path:
         return self.dir / name
@@ -83,6 +84,11 @@ def load(project_dir: str | Path) -> Project:
     workflow = config.get("workflow", WORKFLOWS[0])
     if workflow not in WORKFLOWS:
         raise ProjectError(f"{config_file}: `workflow` is one of {', '.join(WORKFLOWS)} (default {WORKFLOWS[0]})")
+    chosen = config.get("report_template")
+    if chosen is not None and (not isinstance(chosen, str) or not chosen.strip()):
+        raise ProjectError(
+            f"{config_file}: `report_template` is the id or name of a template in the catalog's _settings/report-templates; omit it for the default"
+        )
     return Project(
         root,
         config.get("name") or root.name,
@@ -95,6 +101,7 @@ def load(project_dir: str | Path) -> Project:
         workflow,
         str(config["requirement"]) if config.get("requirement") else None,
         [str(ds) for ds in config.get("data_sources") or []],
+        chosen.strip() if chosen else None,
     )
 
 

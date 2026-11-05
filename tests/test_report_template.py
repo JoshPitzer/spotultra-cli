@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from spotultra import cli
-from spotultra.commands import report_template
+from spotultra.commands import operate, report_template
 from spotultra.core import catalog, settings
 from spotultra.errors import ProjectError, SpecError
 
@@ -63,6 +63,20 @@ def test_new_can_copy_another_template_and_become_the_default(at_catalog):
     assert settings.report_template_here()["rules"]["limits"]["views"] == 5
     with pytest.raises(ProjectError, match=r"no report template is called 'Third'; known: Second \(\w{8}…\), First \(\w{8}…\), spotultra-default"):
         catalog.locate_report_template(root, "Third")
+
+
+def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_dir):
+    house = report_template.run("new", None, name="House")
+    report_template.run("set", "House", values=["theme.name=House", "rules.limits.views=3"])
+    assert settings.report_template(report_dir)["theme"]["name"] == "SpotUltra"
+    for reference in ("House", house["report_template"]):
+        chosen = settings.report_template(report_dir, chosen=reference)
+        assert chosen["theme"]["name"] == "House" and settings.rules(project_dir, chosen=reference)["limits"]["views"] == 3
+        assert settings.template_dir(report_dir, None, reference).name == house["report_template"]
+    with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
+        settings.report_template(report_dir, chosen="Loft")
+    (report_dir / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\nreport_template: House\n")
+    assert "Per page at most 12 cards and visuals, 6 charts and tables, 3 header slicers, 3 views" in operate.guide(str(report_dir), "report")
 
 
 def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_catalog, monkeypatch):

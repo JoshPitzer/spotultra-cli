@@ -5,7 +5,7 @@ import textwrap
 import pytest
 from conftest import REPORT
 
-from spotultra.commands import check, dictionary, discover, edit, evidence, manage, operate, publish, ship, target, verify
+from spotultra.commands import check, dictionary, discover, edit, evidence, manage, operate, publish, report_template, ship, target, verify
 from spotultra.core import catalog
 from spotultra.core.model import shape
 from spotultra.core.project import load
@@ -149,6 +149,11 @@ def test_project_with_model_reference_is_report_only_and_excludes_model_files(tm
     (tmp_path / "spotultra.yaml").write_text("name: R\nworkspace: W\nmodel_workspace: A\n")
     with pytest.raises(ProjectError, match="`model_workspace` needs `model`"):
         load(tmp_path)
+    (tmp_path / "spotultra.yaml").write_text("name: R\nworkspace: W\nmodel: Shop\nreport_template: House\n")
+    assert load(tmp_path).report_template == "House"
+    (tmp_path / "spotultra.yaml").write_text("name: R\nworkspace: W\nmodel: Shop\nreport_template: ''\n")
+    with pytest.raises(ProjectError, match="`report_template` is the id or name of a template"):
+        load(tmp_path)
 
 
 def test_init_model_writes_a_report_project(catalog_root, monkeypatch):
@@ -162,6 +167,14 @@ def test_init_model_writes_a_report_project(catalog_root, monkeypatch):
         operate.init(str(tmp_path / "x"), None, [], "Reports")
     with pytest.raises(ProjectError, match=r"--template .* or --model"):
         operate.init(str(tmp_path / "x"), "adls-csv", [], "Reports", model="Shop")
+    monkeypatch.chdir(catalog_root)
+    house = report_template.run("new", None, name="House")
+    text = operate.init(str(tmp_path / "h"), None, [], "Reports", None, "Pipeline Review", False, "Shop", report_template="house")
+    assert f"report_template: {house['report_template']}\n" in (tmp_path / "h" / "spotultra.yaml").read_text() and "report template: House" in text
+    assert load(tmp_path / "h").report_template == house["report_template"]
+    with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
+        operate.init(str(tmp_path / "x"), None, [], "Reports", model="Shop", report_template="Loft")
+    assert "report template: spotultra-default" in operate.init(str(tmp_path / "d"), None, [], "Reports", model="Shop")
 
 
 def test_check_and_dictionary_read_the_deployed_model(report_project):

@@ -72,7 +72,7 @@ def run(project: Project, log: Callable[[str], None] = print, replace: bool = Fa
         found = []
         notes.append(f"joins unavailable: {_short(e)}")
     summary = {"model_id": model_id, "notes": notes, "tables": profiles, "joins": found}
-    recency = profile.recency(profiles, int(settings.rules(project.dir, project.requirement)["recency"]["gap_days"]))
+    recency = profile.recency(profiles, int(settings.rules(project.dir, project.requirement, project.report_template)["recency"]["gap_days"]))
     if recency:
         summary["recency"] = recency
     state.record(project, "SemanticModel", model.name, profiled_refresh_id=refresh_key)
@@ -87,7 +87,10 @@ def _write(project: Project, source: dict, work: Path, summary: dict, log: Calla
     drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / "model.draft.yaml"
     drafted.write_text(
         draft.model_yaml(
-            naming.item("semantic_model", project.dir, project.name, project.requirement), summary, source, settings.rules(project.dir, project.requirement)
+            naming.item("semantic_model", project.dir, project.name, project.requirement),
+            summary,
+            source,
+            settings.rules(project.dir, project.requirement, project.report_template),
         )
     )
     log(f"model draft: {drafted} (typed columns, relationships, Date and freshness tables; rename, drop, label, then add measures)")

@@ -66,7 +66,9 @@ def _head(before: str) -> list[str]:
 
 def _errors(project: Project, path: Path, text: str) -> tuple[list[str], list[str]]:
     try:
-        model, warnings, messages, locations = model_spec.parse(path, publish.model_source(project), text, settings.rules(project.dir, project.requirement))
+        model, warnings, messages, locations = model_spec.parse(
+            path, publish.model_source(project), text, settings.rules(project.dir, project.requirement, project.report_template)
+        )
     except SpecError as e:
         return [_LOCATION.sub("", m) for m in str(e).splitlines()], []
     if not messages:

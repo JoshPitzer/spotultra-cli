@@ -16,7 +16,7 @@ from . import connect, state, target
 
 def load_model(project: Project) -> tuple[Model, list[str]]:
     target.refuse_model_commands(project, "model.yaml")
-    return model_spec.load(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement))
+    return model_spec.load(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement, project.report_template))
 
 
 def model_for_report(project: Project) -> tuple[Model, target.ModelTarget | None]:
@@ -27,7 +27,7 @@ def model_for_report(project: Project) -> tuple[Model, target.ModelTarget | None
 
 
 def parse_model(project: Project) -> tuple[Model, list[str], list[str], dict]:
-    return model_spec.parse(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement))
+    return model_spec.parse(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement, project.report_template))
 
 
 def model_source(project: Project) -> dict | None:
@@ -89,7 +89,7 @@ def build_report(project: Project, model_id: str | None = None, workspace_name: 
     if project.report_only:
         spec.setdefault("name", naming.item("report", project.dir, project.name, project.requirement))
     data_source = f"{config.get('cloud', 'powerbi_xmla')}/{workspace_name}"
-    template = settings.report_template(project.dir, project.requirement, report_writer.override(spec, project.theme))
+    template = settings.report_template(project.dir, project.requirement, report_writer.override(spec, project.theme), project.report_template)
     shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
     result = report_writer.write(spec, model, project.path(BUILD_DIR), shipped, data_source, model_id, project.path(REPORT_FILE))
     return {**result, "folder": str(result["folder"])}

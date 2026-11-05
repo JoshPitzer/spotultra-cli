@@ -7,19 +7,26 @@ from . import catalog
 from .report import theme
 
 
-def report_template(project_dir: Path | None, requirement: str | None = None, override: dict | None = None) -> dict:
-    template = catalog.report_template(_root(project_dir, requirement))
-    problems = template_problems(project_dir, requirement, override, template)
+def report_template(project_dir: Path | None, requirement: str | None = None, override: dict | None = None, chosen: str | None = None) -> dict:
+    folder = template_dir(project_dir, requirement, chosen)
+    template = catalog.read_report_template(folder)
+    problems = problems_in(folder, template, override)
     if problems:
         raise SpecError("\n".join(problems))
     return template
 
 
-def template_problems(project_dir: Path | None, requirement: str | None, override: dict | None = None, template: dict | None = None) -> list[str]:
-    root = _root(project_dir, requirement)
-    folder = catalog.report_template_dir(root)
-    template = template if template is not None else catalog.report_template(root)
+def template_problems(
+    project_dir: Path | None, requirement: str | None, override: dict | None = None, template: dict | None = None, chosen: str | None = None
+) -> list[str]:
+    folder = template_dir(project_dir, requirement, chosen)
+    template = template if template is not None else catalog.read_report_template(folder)
     return problems_in(folder, template, override)
+
+
+def template_dir(project_dir: Path | None, requirement: str | None = None, chosen: str | None = None) -> Path:
+    root = _root(project_dir, requirement)
+    return catalog.locate_report_template(root, chosen) if chosen else catalog.report_template_dir(root)
 
 
 def report_template_in(folder: Path) -> dict:
@@ -86,20 +93,20 @@ class _Dumper(yaml.SafeDumper):
         return True
 
 
-def report_template_file(project_dir: Path | None, requirement: str | None, kind: str) -> Path:
-    return catalog.report_template_dir(_root(project_dir, requirement)) / f"{kind}.yaml"
+def report_template_file(project_dir: Path | None, requirement: str | None, kind: str, chosen: str | None = None) -> Path:
+    return template_dir(project_dir, requirement, chosen) / f"{kind}.yaml"
 
 
-def rules(project_dir: Path, requirement: str | None = None) -> dict:
-    return report_template(project_dir, requirement)["rules"]
+def rules(project_dir: Path, requirement: str | None = None, chosen: str | None = None) -> dict:
+    return report_template(project_dir, requirement, chosen=chosen)["rules"]
 
 
 def report_template_here() -> dict:
     return report_template(None)
 
 
-def visuals(project_dir: Path | None = None, requirement: str | None = None) -> dict:
-    return report_template(project_dir, requirement)["visuals"]
+def visuals(project_dir: Path | None = None, requirement: str | None = None, chosen: str | None = None) -> dict:
+    return report_template(project_dir, requirement, chosen=chosen)["visuals"]
 
 
 def _root(project_dir: Path | None, requirement: str | None) -> Path:

@@ -46,7 +46,7 @@ COMMANDS = {
         a.action, a.report_template, a.name, a.source, a.default, a.value, a.file, a.workspace, a.replace, a.remove
     ),
     "init": lambda a: operate.init(
-        a.project, a.template, a.param, a.workspace, a.connection, a.name, a.force, a.model, a.model_workspace, a.workflow, a.requirement
+        a.project, a.template, a.param, a.workspace, a.connection, a.name, a.force, a.model, a.model_workspace, a.workflow, a.requirement, a.report_template
     ),
     "workflow": lambda a: operate.workflow(a.project, a.name),
     "sources": lambda a: operate.source(a.name) if a.name else operate.sources(),
@@ -147,6 +147,7 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "--name")
     arg(p, "--force", action="store_true")
     arg(p, "--workflow", choices=list(operate.WORKFLOWS), default=operate.WORKFLOWS[0])
+    arg(p, "--report-template", metavar="ID|NAME")
     p = command("sources", project=False)
     arg(p, "name", nargs="?")
     p = command("auth", project=False)

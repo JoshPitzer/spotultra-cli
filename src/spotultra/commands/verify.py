@@ -46,7 +46,9 @@ def run(project: Project, include_report: bool = True, full: bool = False, parts
         result["checks"] = _checks(execute, loaded, types)
     report_dir = next(project.path(BUILD_DIR).glob("*.Report"), None) if include_report and "visuals" in parts else None
     if report_dir:
-        result["visuals"] = _visuals(execute, report_dir, float(settings.rules(project.dir, project.requirement)["verify"]["slow_seconds"]))
+        result["visuals"] = _visuals(
+            execute, report_dir, float(settings.rules(project.dir, project.requirement, project.report_template)["verify"]["slow_seconds"])
+        )
     result["queries"] = len(sent)
     details = save(project, result)
     return result if full else summary(result, str(details))

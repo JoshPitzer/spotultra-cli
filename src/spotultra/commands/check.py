@@ -41,9 +41,11 @@ def run(project: Project, shape: Model | None = None) -> dict:
             expected = naming.item("report", project.dir, project.name, project.requirement)
             if project.report_only and (spec.get("name") or expected) != expected:
                 errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get("name")), expected))
-            template = settings.report_template(project.dir, project.requirement)
+            template = settings.report_template(project.dir, project.requirement, chosen=project.report_template)
             shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
-            problems = settings.template_problems(project.dir, project.requirement, report_writer.override(spec, project.theme), template)
+            problems = settings.template_problems(
+                project.dir, project.requirement, report_writer.override(spec, project.theme), template, project.report_template
+            )
             errors += problems
             if not problems:
                 with tempfile.TemporaryDirectory() as out:

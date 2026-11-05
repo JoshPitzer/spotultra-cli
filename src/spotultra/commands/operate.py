@@ -204,7 +204,9 @@ def _report_override(project: Project | None) -> dict:
 
 def template_section(project: Project | None = None) -> str:
     override = _report_override(project)
-    template = settings.report_template(project.dir if project else None, project.requirement if project else None, override)
+    template = settings.report_template(
+        project.dir if project else None, project.requirement if project else None, override, project.report_template if project else None
+    )
     values, rules = theme_mod.values_of(template["theme"], template["layout"], override), template["rules"]
     page = regions.Layout(values["layout"])
     canvas, fit, limits, budgets = page.canvas, page.fit, rules["limits"], page.budgets
@@ -252,6 +254,7 @@ def init(
     model_workspace: str | None = None,
     workflow: str = WORKFLOWS[0],
     requirement_ref: str | None = None,
+    report_template: str | None = None,
 ) -> str:
     if bool(template) == bool(model):
         raise ProjectError("init needs --template <source template> for a model project, or --model <deployed model name> for a report project")
@@ -267,8 +270,9 @@ def init(
             f"{link['home'] / requirement.EXTRACTED_DIR / requirement.OVERVIEW_KIND / f'{requirement.OVERVIEW_KIND}.yaml'}, "
             f"run `spotultra requirement check {link['requirement']}`, then init again"
         )
+    chosen = _chosen_template(report_template)
     if model:
-        return _init_report(directory, workspace, name, force, model, model_workspace, link)
+        return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen)
     templates = library.sources()
     if template not in templates:
         raise ProjectError(f"unknown source template '{template}'; available: {', '.join(templates)}")
@@ -301,6 +305,8 @@ def init(
         config_data["data_sources"] = link["data_sources"]
     if connection:
         config_data["connection"] = connection
+    if chosen:
+        config_data["report_template"] = chosen
     if workflow != WORKFLOWS[0]:
         config_data["workflow"] = workflow
     root.mkdir(parents=True, exist_ok=True)
@@ -349,12 +355,23 @@ def _model_project(link: dict, model: str) -> str | None:
     return None
 
 
-def _init_report(directory: str, workspace: str, name: str | None, force: bool, model: str, model_workspace: str | None, link: dict | None = None) -> str:
+def _chosen_template(reference: str | None) -> str | None:
+    if not reference:
+        return None
+    root = catalog.resolve(None, Path.cwd())
+    return catalog.locate_report_template(root, reference).name
+
+
+def _init_report(
+    directory: str, workspace: str, name: str | None, force: bool, model: str, model_workspace: str | None, link: dict | None = None, chosen: str | None = None
+) -> str:
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
     if path.exists() and not force:
         raise ProjectError(f"{path} already exists; pass --force to overwrite it")
     config_data = {"name": name or root.name, "workspace": workspace, "model": model}
+    if chosen:
+        config_data["report_template"] = chosen
     if link:
         config_data["requirement"] = link["requirement"]
         model_project = _model_project(link, model)
@@ -371,6 +388,7 @@ def _init_report(directory: str, workspace: str, name: str | None, force: bool, 
         f"report project: the report is named '{naming.item('report', loaded.dir, loaded.name, loaded.requirement)}' "
         f"and binds to the deployed semantic model '{model}' in workspace "
         f"'{model_workspace or workspace}'; nothing here builds, deploys or refreshes that model",
+        f"report template: {catalog.template_record(settings.template_dir(loaded.dir, loaded.requirement, loaded.report_template))['name']}",
         _same_named(loaded),
         "next: `spotultra dictionary` (reads the deployed model into dictionary.md), write report.yaml, `spotultra check`, `spotultra ship`",
     ]

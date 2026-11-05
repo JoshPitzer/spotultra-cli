@@ -7,13 +7,13 @@ A project is one deliverable: a semantic model, or one interactive report on a d
 ```
 projects/
   semantic-models/<project-id>/
-    spotultra.yaml       name, workspace, source (template and params), requirement, data_sources, connection, workflow
+    spotultra.yaml       name, workspace, source (template and params), requirement, data_sources, connection, workflow, report_template
     model.yaml           the semantic model
     checks.yaml          reconciliation checks (production workflow)
     profile.md           the source profile discover wrote or reused
     .spotultra/          state, run log, evidence and remediation written by ship
   interactive-reports/<project-id>/
-    spotultra.yaml       name, workspace, model (the deployed model's name), model_project, requirement, workflow
+    spotultra.yaml       name, workspace, model (the deployed model's name), model_project, requirement, workflow, report_template
     report.yaml          the interactive report
     dictionary.md        the deployed model as the report may use it
     .spotultra/          state, run log, evidence and remediation written by ship
@@ -24,6 +24,10 @@ projects/
 `init --requirement <id> --template <t> --param K=V --workspace <ws>` creates a model project inside the catalog, named from the requirement's overview `name`, records the requirement and the data sources its sources items name, and registers the project in the requirement's `projects.json`. `spotultra catalog` proposes the exact command once the requirement is documented and its connection profiled.
 
 `init --requirement <id> --model "<deployed model name>" --workspace <ws>` creates a report project the same way, bound to the named deployed model, with `model_project` naming the model project that deploys it. The model project's `ship` prints this command when the model is ready, and `spotultra catalog` proposes it when a built model project has no report project.
+
+## The report template
+
+`report_template` in `spotultra.yaml` names the template the project builds with, by id or name, written by `init --report-template <id|name>` after resolving the name; a project that names none builds with the catalog's default. A model project reads the template's rules too (the companion suffix, the prior-year words, the draft's names), so a report and the model it binds to should name templates that agree on those; `report-template new` copies them from the source template.
 
 ## Names
 

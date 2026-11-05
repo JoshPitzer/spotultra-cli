@@ -10,3 +10,4 @@ arguments:
   --name: "project name: names the Discovery model and the evidence, not the model (default: the requirement's overview name, else the folder name)"
   --force: overwrite an existing spotultra.yaml
   --workflow: "prototype (default): stop for user review; production: checks too"
+  --report-template: "the report template this project builds with, by id or name (`spotultra report-template` lists them; default: the catalog's default template); written as `report_template` in spotultra.yaml"
