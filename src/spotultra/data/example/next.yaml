@@ -24,9 +24,9 @@ unfound: >-
   canvas-content.png, right and bottom exclusive) when the image has that layer, or `--box none` when it does not; `--add` adds a second
   box to a layer and `--exclude` paints the background back over part of one. A section heading over the charts belongs to the chart area
   and a lone icon beside the filters to the slicers. `spotultra example {example} measure --box l,t,r,b` (with `--crop` for a zoomed crop
-  to open) tells what a box you have in mind holds, and `--row <y>` or `--column <x>` lists the runs of colour along a line, so a box is
-  measured, never guessed, and never with a script of your own; `--row <y>` or `--column <x>`, with `--box` to bound them, list the runs of
-  colour along a line. Running `layers` again without `--layer` discards these choices. Then run
+  to open) tells what a box you have in mind holds, and `--row <y>` or `--column <x>`, with `--box` to bound them, list the runs of colour
+  along a line, so a box is measured, never guessed, and never with a script of your own. Running `layers` again without `--layer` discards
+  these choices. Then run
   `spotultra example {example}` again.
 unconfirmed: >-
   example {example} has run its layers step and these targets are still pending: {pending}. Open each image that was written and confirm it

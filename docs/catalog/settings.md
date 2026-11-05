@@ -77,6 +77,6 @@ A template is judged by looking at a report built with it, so the catalog carrie
 
 ## What is coming
 
-- The guidance that tells the orchestrating agent how to make a house style with the user: ask for examples of Power BI reports they like and what they like and dislike, write the template, preview it, change it with them, one thing at a time.
+- The guidance that tells the orchestrating agent how to make a house style with the user: ask for examples of Power BI reports they like and what they like and dislike, write the template, preview it, change it with them, one thing at a time. The examples are already kept and layered under `_processing/_images/` by `spotultra example`; nothing yet reads a staged example into a template's values.
 - Per-project overrides for styles and rules, as `theme:` already has.
 - Removing a template, and maintaining the other settings with the client agent.

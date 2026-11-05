@@ -23,6 +23,7 @@ _settings/               every default the user may change; written from SpotUlt
       power-bi-theme.yaml  the Power BI theme written into every report, with slots such as {{colors.ink}} filled from theme.yaml and layout.yaml
       styles.yaml        how each visual the report writer makes is formatted, with the same slots, the button wording and the tooltip page name
       assets/            the template's images for its logo and page background
+  _processing/_images/   the example report images the user shared, raw material for any template: manifest.json (example GUID, extension, sha256, shared_utc), _raw/<guid>.<ext> as shared, _stage/<guid>/ with the layered images `spotultra example` made of it and stage.json, every target's status
 data-sources/
   mapping.json           data-source id -> the connection ids that reach it (one or many)
   connections/

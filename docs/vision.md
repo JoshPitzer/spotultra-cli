@@ -33,7 +33,7 @@ Built and exercised end to end:
 Being built toward:
 
 - Report templates as catalog settings that a project chooses by id, so a user's house style for colours, fonts, layout and the visual vocabulary is data they own, with several templates side by side. The client agent creates and changes templates through `spotultra report-template`, validated on every write, previews them on a synthetic report, and a project names the one it builds with. The layout is data: where the title, logo, navigation, filters, figures and footer sit, how they wrap, a page background. What remains is the rest of a user's preferences, chart by chart, and the builder's spec thinning to content alone.
-- The `catalog` step that walks an agent through building a house style from a user's words or a screenshot, and maintaining the other settings the same way; nothing in the catalog is edited by a person.
+- The `catalog` step that walks an agent through building a house style from a user's words or a screenshot, and maintaining the other settings the same way; nothing in the catalog is edited by a person. The screenshot half exists: `spotultra example` keeps the images a user shares and layers each into canvas, background, header, navigation, figures, slicers, chart area and controls, which the agent confirms by eye and reviews. What remains is turning a reviewed example into a template's layout and theme values.
 - A published package on PyPI, installed with `pip install spotultra`.
 
 Nothing here supports building outside a catalog: a project is refused unless it lies in one.
