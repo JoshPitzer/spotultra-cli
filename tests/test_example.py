@@ -49,54 +49,52 @@ def _example_image(path: Path) -> Path:
 
 
 def test_the_steps_text_and_storage_come_from_data(at_catalog, tmp_path, monkeypatch):
-    steps = example.run(None, None, None, None, None, None)
-    assert "canvas" in steps and "background" in steps and "layers" in steps and "spotultra example <template> --file <image>" in steps
+    steps = example.run(None, None, None, None, None, steps=True)
+    assert "canvas" in steps and "background" in steps and "layers" in steps and "spotultra example --file <image>" in steps
     assert list(example.targets()) == ["canvas-content", "canvas-background", "canvas-header", "canvas-navigation", "canvas-slicers", "canvas-chart-area"]
-    name = catalog.DEFAULT_TEMPLATE
-    assert example.run(name, None, None, None, None, None)["next"].startswith("no example images yet")
+    assert example.run(None, None, None, None, None)["next"].startswith("no example images yet")
     monkeypatch.setattr(catalog, "_now", lambda: "2030-01-02T03:04:05Z")
     image = _example_image(tmp_path / "shared.png")
-    stored = example.run(name, None, None, str(image), None, None)
-    folder = catalog.report_template_dir(at_catalog)
-    entry = catalog.examples(folder)[0]
+    stored = example.run(None, None, str(image), None, None)
+    entry = catalog.examples(at_catalog)[0]
     assert uuid.UUID(entry["example"]) and entry["extension"] == ".png" and entry["sha256"] == hashlib.sha256(image.read_bytes()).hexdigest()
     assert stored["example"] == entry["example"] and stored["captured"] == [] and "canvas`" in stored["next"] and entry["example"] in stored["next"]
     assert stored["pending"] == list(example.targets()) and stored["targets"]["canvas-content"] == "pending"
-    raw = folder / catalog.EXAMPLES_DIR / catalog.EXAMPLES_RAW_DIR / f"{entry['example']}.png"
-    assert raw.read_bytes() == image.read_bytes()
-    assert json.loads((folder / catalog.EXAMPLES_DIR / catalog.EXAMPLES_MANIFEST).read_text()) == {"images": [entry]}
-    with pytest.raises(ProjectError, match=rf"already holds this image as example {entry['example']}"):
-        example.run(name, None, None, str(image), None, None)
+    home = at_catalog / catalog.SETTINGS_DIR / catalog.EXAMPLES_DIR
+    assert home == catalog.examples_home(at_catalog) and (home / catalog.EXAMPLES_RAW_DIR / f"{entry['example']}.png").read_bytes() == image.read_bytes()
+    assert json.loads((home / catalog.EXAMPLES_MANIFEST).read_text()) == {"images": [entry]}
+    with pytest.raises(ProjectError, match=rf"the catalog already holds this image as example {entry['example']}"):
+        example.run(None, None, str(image), None, None)
     (tmp_path / "notes.txt").write_text("x")
     with pytest.raises(ProjectError, match=r"notes\.txt: an example is an image"):
-        example.run(name, None, None, str(tmp_path / "notes.txt"), None, None)
-    with pytest.raises(ProjectError, match="no example 'nope' in template"):
-        example.run(name, "nope", None, None, None, None)
-    listed = example.run(name, None, None, None, None, None)
-    assert [e["example"] for e in listed["examples"]] == [entry["example"]] and catalog.read_assets(folder) == {}
+        example.run(None, None, str(tmp_path / "notes.txt"), None, None)
+    with pytest.raises(ProjectError, match="no example 'nope' in the catalog"):
+        example.run("nope", None, None, None, None)
+    listed = example.run(None, None, None, None, None)
+    assert [e["example"] for e in listed["examples"]] == [entry["example"]]
+    assert not (catalog.report_template_dir(at_catalog) / "_processing").exists() and catalog.read_assets(catalog.report_template_dir(at_catalog)) == {}
 
 
 def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tmp_path):
-    name = catalog.DEFAULT_TEMPLATE
-    stored = example.run(name, None, None, str(_example_image(tmp_path / "shared.png")), None, None)
-    folder = catalog.report_template_dir(at_catalog)
+    stored = example.run(None, None, str(_example_image(tmp_path / "shared.png")), None, None)
     example_id = stored["example"]
-    stage = catalog.example_stage(folder, example_id)
+    stage = catalog.example_stage(at_catalog, example_id)
+    assert stage == at_catalog / catalog.SETTINGS_DIR / catalog.EXAMPLES_DIR / catalog.EXAMPLES_STAGE_DIR / example_id
     with pytest.raises(ProjectError, match=r"canvas-content\.png is missing: run the `canvas` step first"):
-        example.run(name, example_id, "background", None, None, None)
-    canvas = example.run(name, example_id[:8], "canvas", None, None, None)
+        example.run(example_id, "background", None, None, None)
+    canvas = example.run(example_id[:8], "canvas", None, None, None)
     box = canvas["box"]
     assert canvas["wrote"] == "canvas-content.png" and 4 <= box[0] <= 14 and 4 <= box[1] <= 14 and 1006 <= box[2] <= 1016 and 606 <= box[3] <= 616
     assert canvas["captured"] == ["canvas-content"] and "canvas-background" in canvas["pending"] and "background`" in canvas["next"]
     with pytest.raises(ProjectError, match=r"canvas-background\.png is missing: run the `background` step first"):
-        example.run(name, example_id, "layers", None, None, None)
-    back = example.run(name, example_id, "background", None, None, None)
+        example.run(example_id, "layers", None, None, None)
+    back = example.run(example_id, "background", None, None, None)
     assert back["wrote"] == "canvas-background.png" and back["kind"] == "image" and back["colour"] == design.hex_colour(CANVAS)
     assert len(back["bands"]) == 1 and back["bands"][0]["colour"] == design.hex_colour(BAND) and 0.08 < back["bands"][0]["from"] < 0.12
     assert not back["varies_across"] and "layers`" in back["next"]
     image = design.load(stage / design.BACKGROUND_FILE)
     assert image.size == (box[2] - box[0], box[3] - box[1]) and image.getpixel((500, 400)) == CANVAS and image.getpixel((500, 120)) == BAND
-    layers = example.run(name, example_id, "layers", None, None, None)
+    layers = example.run(example_id, "layers", None, None, None)
     boxes = layers["boxes"]
     assert set(layers["wrote"]) == {f"canvas-{n}.png" for n in design.LAYERS} and set(boxes) == {f"canvas-{n}" for n in design.LAYERS}
     assert boxes["canvas-header"][0] == 0 and boxes["canvas-header"][2] < 400 and boxes["canvas-header"][3] < 80
@@ -113,14 +111,14 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     assert record["canvas-content"]["box"] == box and record["canvas-content"]["raw_size"] == [1020, 620] and record["canvas-content"]["chosen"] is False
     assert record["canvas-background"]["kind"] == "image" and record["canvas-background"]["file"] == "canvas-background.png"
     assert record["canvas-header"]["box"] == boxes["canvas-header"] and record["canvas-header"]["file"] == "canvas-header.png"
-    one = example.run(name, example_id, "layers", None, "0,200,600,280", "slicers")
+    one = example.run(example_id, "layers", None, "0,200,600,280", "slicers")
     assert one["wrote"] == ["canvas-slicers.png"] and one["boxes"] == {"canvas-slicers": [0, 200, 600, 280]}
     record = json.loads((stage / example.STAGE_FILE).read_text())["targets"]
     assert record["canvas-slicers"]["chosen"] is True and record["canvas-header"]["box"] == boxes["canvas-header"]
     assert design.load(stage / "canvas-slicers.png").getpixel((700, 250)) == CANVAS
     with pytest.raises(ProjectError, match=r"rerun one layer with `--layer <header\|navigation\|slicers\|chart-area> --box"):
-        example.run(name, example_id, "layers", None, "0,0,10,10", None)
-    gone = example.run(name, example_id, "layers", None, "none", "navigation")
+        example.run(example_id, "layers", None, "0,0,10,10", None)
+    gone = example.run(example_id, "layers", None, "none", "navigation")
     assert gone["wrote"] == [] and gone["boxes"] == {"canvas-navigation": None} and not (stage / "canvas-navigation.png").exists()
     assert gone["absent"] == ["canvas-navigation"] and gone["pending"] == [] and gone["next"].startswith(f"example {example_id} is staged")
     assert json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-navigation"] == {
@@ -129,10 +127,10 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
         "at": gone["targets"] and json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-navigation"]["at"],
     }
     with pytest.raises(ProjectError, match=r"--box '1,2,3': four whole numbers"):
-        example.run(name, example_id, "canvas", None, "1,2,3", None)
+        example.run(example_id, "canvas", None, "1,2,3", None)
     with pytest.raises(ProjectError, match="must lie within the image"):
-        example.run(name, example_id, "canvas", None, "0,0,5000,10", None)
-    again = example.run(name, example_id, "canvas", None, "10,10,1010,610", None)
+        example.run(example_id, "canvas", None, "0,0,5000,10", None)
+    again = example.run(example_id, "canvas", None, "10,10,1010,610", None)
     assert again["box"] == [10, 10, 1010, 610] and again["captured"] == ["canvas-content"] and len(again["pending"]) == len(example.targets()) - 1
     assert not (stage / "canvas-background.png").exists() and not (stage / "canvas-header.png").exists()
     record = json.loads((stage / example.STAGE_FILE).read_text())["targets"]
@@ -156,7 +154,7 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
 
 
 def test_cli_parses_example():
-    args = cli.parser().parse_args(["example", "House", "abc", "layers", "--layer", "slicers", "--box", "0,1,2,3"])
-    assert (args.template, args.example, args.action, args.layer, args.box, args.file) == ("House", "abc", "layers", "slicers", "0,1,2,3", None)
-    assert cli.parser().parse_args(["example"]).template is None
-    assert cli.parser().parse_args(["example", "House", "--file", "x.png"]).file == "x.png"
+    args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "slicers", "--box", "0,1,2,3"])
+    assert (args.example, args.action, args.layer, args.box, args.file, args.steps) == ("abc", "layers", "slicers", "0,1,2,3", None, False)
+    assert cli.parser().parse_args(["example", "--steps"]).steps is True and cli.parser().parse_args(["example"]).example is None
+    assert cli.parser().parse_args(["example", "--file", "x.png"]).file == "x.png"

@@ -27,9 +27,10 @@ _settings/
       power-bi-theme.yaml     the Power BI theme written into every report, with slots filled from theme.yaml and layout.yaml at build
       styles.yaml             how each visual the report writer makes is formatted, with the same slots
       assets/                 the template's images, for its logo and page background; `report-template asset` maintains it
-      _processing/_images/    the example report images the user shared for this template: manifest.json (example, extension,
-                              sha256, shared_utc), _raw/<guid>.<ext> as shared, and _stage/<guid>/ with what `spotultra example`
-                              made of it: the target images and stage.json, every target's status (pending, captured, absent)
+  _processing/_images/        the example report images the user shared, raw material any template may be judged against:
+                              manifest.json (example, extension, sha256, shared_utc), _raw/<guid>.<ext> as shared, and
+                              _stage/<guid>/ with what `spotultra example` made of it: the target images and stage.json,
+                              every target's status (pending, captured, absent)
   preview/
     model.yaml                the template preview's semantic model: small invented data written into the model, no source
     report.yaml               the template preview's report: every visual kind and styled element, on that model

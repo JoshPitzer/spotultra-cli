@@ -1,8 +1,8 @@
 # Processing an example report image
 
-A user shares an image of an interactive report they like. SpotUltra turns it into standardised reference material for a template, in layers, from the canvas forward and from the top down. The work is mechanical where it can be and yours where it must be: each step writes an image, you look at it, and you accept it or rerun the step with the box you see.
+A user shares an image of an interactive report they like. SpotUltra keeps it in the catalog and turns it into standardised reference material, in layers, from the canvas forward and from the top down. The work is mechanical where it can be and yours where it must be: each step writes an image, you look at it, and you accept it or rerun the step with the box you see.
 
-`spotultra example <template> --file <image>` stores the image with the template as an example, by GUID. `spotultra example <template>` reports every example's state and the one next step; `spotultra example <template> <example>` reports one. Run the step it names, look at the file it wrote (open the image), then run `spotultra example <template> <example>` again. Stop when `next` says the example is staged. Never describe an image from memory: open the file.
+`spotultra example --file <image>` stores the image in the catalog as an example, by GUID, once. `spotultra example` reports every example's state and the one next step; `spotultra example <example>` reports one. Run the step it names, look at the file it wrote (open the image), then run `spotultra example <example>` again. Stop when `next` says the example is staged. Never describe an image from memory: open the file.
 
 Everything that can be extracted from an image is a target, listed in SpotUltra's data (`targets.yaml`); the example's `stage.json` lists every target with its status: pending until a step runs, captured with its file and the box it came from, or absent when the image has no such thing. An example is staged when no target is pending.
 

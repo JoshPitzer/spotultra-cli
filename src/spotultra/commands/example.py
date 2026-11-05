@@ -18,33 +18,31 @@ NONE = "none"
 PENDING, CAPTURED, ABSENT = "pending", "captured", "absent"
 
 
-def run(template: str | None, example: str | None, action: str | None, file: str | None, box: str | None, layer: str | None):
-    if template is None:
+def run(example: str | None, action: str | None, file: str | None, box: str | None, layer: str | None, steps: bool = False):
+    if steps:
         return (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
     root = catalog.resolve(None, Path.cwd())
-    folder = catalog.locate_report_template(root, template)
-    name = catalog.template_record(folder)["name"]
     if file:
-        added = catalog.add_example(folder, file)
-        return {"template": name, **state(folder, added["example"])}
+        added = catalog.add_example(root, file)
+        return state(root, added["example"])
     if example is None:
-        listed = catalog.examples(folder)
+        listed = catalog.examples(root)
         if not listed:
-            return {"template": name, "examples": [], "next": _next("no_examples", name, "", "")}
-        return {"template": name, "examples": [state(folder, e["example"]) for e in listed]}
-    entry = _entry(folder, example)
+            return {"examples": [], "next": _next("no_examples", "", "")}
+        return {"examples": [state(root, e["example"]) for e in listed]}
+    entry = _entry(root, example)
     if action is None:
-        return {"template": name, **state(folder, entry["example"])}
-    stage = catalog.example_stage(folder, entry["example"])
+        return state(root, entry["example"])
+    stage = catalog.example_stage(root, entry["example"])
     stage.mkdir(parents=True, exist_ok=True)
-    raw = catalog.example_raw(folder, entry)
+    raw = catalog.example_raw(root, entry)
     if action == "canvas":
         result = _canvas(raw, stage, box)
     elif action == "background":
         result = _background(stage)
     else:
         result = _layers(stage, layer, box)
-    return {"template": name, **result, **state(folder, entry["example"])}
+    return {**result, **state(root, entry["example"])}
 
 
 def targets() -> dict:
@@ -55,9 +53,9 @@ def targets() -> dict:
     return data
 
 
-def state(folder: Path, example: str) -> dict:
-    entry = _entry(folder, example)
-    stage = catalog.example_stage(folder, example)
+def state(root: Path, example: str) -> dict:
+    entry = _entry(root, example)
+    stage = catalog.example_stage(root, example)
     record = manifest(stage)
     status = {name: target["status"] for name, target in record["targets"].items()}
     by_step = {step: [n for n, t in targets().items() if t["step"] == step] for step in ACTIONS}
@@ -67,7 +65,6 @@ def state(folder: Path, example: str) -> dict:
         if any(n in pending for n in names):
             key = f"no_{step}"
             break
-    name = catalog.template_record(folder)["name"]
     return {
         **entry,
         "stage": str(stage),
@@ -75,7 +72,7 @@ def state(folder: Path, example: str) -> dict:
         "captured": [n for n, s in status.items() if s == CAPTURED],
         "absent": [n for n, s in status.items() if s == ABSENT],
         "pending": pending,
-        "next": _next(key, name, example, str(stage)),
+        "next": _next(key, example, str(stage)),
     }
 
 
@@ -93,18 +90,18 @@ def manifest(stage: Path) -> dict:
     return record
 
 
-def _entry(folder: Path, example: str) -> dict:
-    listed = catalog.examples(folder)
+def _entry(root: Path, example: str) -> dict:
+    listed = catalog.examples(root)
     found = [e for e in listed if e["example"] == example or e["example"].startswith(example)]
     if len(found) != 1:
         known = ", ".join(e["example"] for e in listed) or "none"
-        raise ProjectError(f"no example {example!r} in template {folder.name}; known: {known}")
+        raise ProjectError(f"no example {example!r} in the catalog; known: {known}")
     return found[0]
 
 
-def _next(key: str, template: str, example: str, stage: str) -> str:
+def _next(key: str, example: str, stage: str) -> str:
     texts = yaml.safe_load((config.data_root() / TEXT_DIR / NEXT_FILE).read_text()) or {}
-    return str(texts[key]).format(template=template, example=example, stage=stage)
+    return str(texts[key]).format(example=example, stage=stage)
 
 
 def _canvas(raw: Path, stage: Path, box: str | None) -> dict:

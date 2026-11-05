@@ -31,9 +31,10 @@ report-templates/         how interactive reports look and what they may contain
     assets/               the template's images (png, jpg, gif, svg) for its logo and page background, added with
                           `spotultra report-template asset <template> --file <image>` and named by theme.yaml's brand.logo
                           or layout.yaml's canvas.background.image
-    _processing/_images/  the example report images the user shared for this template, kept by `spotultra example <template>
-                          --file <image>`: manifest.json names each by GUID with its sha256 and the time it was shared (the same
-                          image is stored once), _raw/ holds them as shared, _stage/<guid>/ holds what the steps made of each
+_processing/_images/      the example report images the user shared, kept by `spotultra example --file <image>` as raw material
+                          any template may be judged against: manifest.json names each by GUID with its sha256 and the time
+                          it was shared (the same image is stored once), _raw/ holds them as shared, _stage/<guid>/ holds what
+                          the steps made of each, with stage.json saying which targets are captured, absent or pending
 preview/                  what `spotultra report-template preview` deploys to show a template: a semantic model with small
                           invented data written into it (no data source), and a report on it with every visual kind and
                           styled element; not a project, the same in every catalog, never edited

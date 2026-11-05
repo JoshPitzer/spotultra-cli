@@ -301,8 +301,12 @@ def add_asset(folder: Path, source: str | Path, replace: bool = False) -> dict:
     return {**touch_report_template(folder), "asset": path.name, "assets": sorted(read_assets(folder))}
 
 
-def examples(folder: Path) -> list[dict]:
-    path = folder / EXAMPLES_DIR / EXAMPLES_MANIFEST
+def examples_home(root: Path) -> Path:
+    return root / SETTINGS_DIR / EXAMPLES_DIR
+
+
+def examples(root: Path) -> list[dict]:
+    path = examples_home(root) / EXAMPLES_MANIFEST
     if not path.is_file():
         return []
     try:
@@ -312,7 +316,7 @@ def examples(folder: Path) -> list[dict]:
     return list(data.get("images") or []) if isinstance(data, dict) else []
 
 
-def add_example(folder: Path, source: str | Path) -> dict:
+def add_example(root: Path, source: str | Path) -> dict:
     path = Path(source).expanduser()
     if not path.is_file():
         raise ProjectError(f"{path} not found")
@@ -320,25 +324,25 @@ def add_example(folder: Path, source: str | Path) -> dict:
         raise ProjectError(f"{path.name}: an example is an image ({', '.join(EXAMPLE_SUFFIXES)})")
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    listed = examples(folder)
+    listed = examples(root)
     same = next((e for e in listed if e.get("sha256") == digest), None)
     if same:
-        raise ProjectError(f"{folder.name} already holds this image as example {same['example']} (shared {same['shared_utc']})")
-    home = folder / EXAMPLES_DIR
+        raise ProjectError(f"the catalog already holds this image as example {same['example']} (shared {same['shared_utc']})")
+    home = examples_home(root)
     (home / EXAMPLES_RAW_DIR).mkdir(parents=True, exist_ok=True)
     entry = {"example": str(uuid.uuid4()), "extension": path.suffix.lower(), "sha256": digest, "shared_utc": _now()}
-    example_raw(folder, entry).write_bytes(data)
+    example_raw(root, entry).write_bytes(data)
     listed = [*listed, entry]
     (home / EXAMPLES_MANIFEST).write_text(json.dumps({"images": listed}, indent=1) + "\n")
-    return {**template_record(folder), **entry, "examples": listed}
+    return {**entry, "examples": listed}
 
 
-def example_raw(folder: Path, entry: dict) -> Path:
-    return folder / EXAMPLES_DIR / EXAMPLES_RAW_DIR / f"{entry['example']}{entry['extension']}"
+def example_raw(root: Path, entry: dict) -> Path:
+    return examples_home(root) / EXAMPLES_RAW_DIR / f"{entry['example']}{entry['extension']}"
 
 
-def example_stage(folder: Path, example: str) -> Path:
-    return folder / EXAMPLES_DIR / EXAMPLES_STAGE_DIR / example
+def example_stage(root: Path, example: str) -> Path:
+    return examples_home(root) / EXAMPLES_STAGE_DIR / example
 
 
 def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:
