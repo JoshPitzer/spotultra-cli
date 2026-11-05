@@ -4,7 +4,7 @@ SpotUltra builds Power BI semantic models and interactive reports from a busines
 
 ## Who uses it
 
-A user installs SpotUltra with `pip install spotultra` on their own machine and works with the client agent they already have: Claude Code, or any agent that can run a shell command. They sign in with their own Microsoft Entra account; SpotUltra deploys to their workspaces with their permissions, binds models to the shared connections they can already see, and never handles credentials.
+A user installs SpotUltra with `pip install spotultra` on their own machine and works with the client agent they already have: Claude Code, or any agent that can run a shell command. The user never runs a command. They say what they want, hand over documents and answer questions; the agent runs every `spotultra` command and brings back links, questions and results. They sign in with their own Microsoft Entra account; SpotUltra deploys to their workspaces with their permissions, binds models to the shared connections they can already see, and never handles credentials.
 
 The user brings two things: a business requirement, in whatever form it arrives (a document, a ticket export, an email, a PDF, their own words), and the documentation of the source system the requirement draws on. SpotUltra turns those into deployed, refreshed, verified items and hands back a link to review.
 

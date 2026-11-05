@@ -10,6 +10,7 @@ The catalog is product. Its structure, what `catalog init` creates, how SpotUltr
 
 ## Principles that decide design questions
 
+- The user never runs a command. SpotUltra is a pip-installed package that the user's client agent drives; the user talks to their agent, the agent runs every `spotultra` command, and the user receives links, questions and results. Nothing SpotUltra prints, and nothing written about it, tells a user to type a command; it tells the agent what to run and what to bring to the user. The same holds in this repository: a demonstration is something the agent deploys and hands back as a link, never a command for the user to run.
 - There is no building outside a catalog. A project lives in the catalog's `projects/` tree or it is refused. No standalone mode, no fallback to package data at run time.
 - A semantic model and an interactive report are separate projects. A model project refuses `report.yaml`; a report binds to the deployed model from its own project.
 - The first build is always a prototype: confirm the deploy, the refresh and the visuals, then stop for the user's review in the Power BI service. No figures are confirmed or reconciled, no schedule is set, and the hand-back carries no numbers. Hardening comes after the design is agreed.
