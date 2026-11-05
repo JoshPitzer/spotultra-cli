@@ -9,8 +9,10 @@ report-templates/         how interactive reports look and what they may contain
   report-templates.json   which template is the default: `default`, its GUID
   <template-id>/
     report-template.json  the template's record: report_template (its GUID), name, created_utc, modified_utc
-    theme.yaml            colours, fonts, the layout numbers and page budgets the report writer uses, and the arrangement
-                          words: slicers in the header or in a row, page navigation in the header or none, cards as panels or a band
+    theme.yaml            colours and fonts
+    layout.yaml           where things go on a page: the canvas, the regions a page is carved into (header, headline, figures,
+                          filters, body, footer) and their order, what the header and footer hold and on which side, how
+                          filters and figures wrap, the buttons, the page budgets, the tooltip page and the fit estimates
     visuals.yaml          the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options;
                           Power BI's core data visuals are all here
     rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap,
@@ -19,7 +21,8 @@ report-templates/         how interactive reports look and what they may contain
                           the words and formats of prior-year measures, the default formats, the model's and the draft's words,
                           the slow-visual threshold
     power-bi-theme.yaml   the Power BI theme written into every report, as Power BI reads it; values written as {{colors.ink}},
-                          {{fonts.grid}}, {{layout.radius}}, {{data_colors}} or {{name}} are slots filled from theme.yaml at build
+                          {{fonts.grid}}, {{layout.canvas.radius}}, {{data_colors}} or {{name}} are slots filled from theme.yaml and
+                          layout.yaml at build
     styles.yaml           how each visual the report writer makes is formatted (cards, strips, text, banners, slicers, buttons,
                           trends, gradients, reference lines, the page), in Power BI's objects nesting with the same slots,
                           the data bars, the visual subtitle, the page navigator, the band behind a slicers row, and the

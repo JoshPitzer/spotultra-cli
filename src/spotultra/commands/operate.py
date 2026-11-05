@@ -9,7 +9,7 @@ from ..core import catalog, datasource, dax, library, naming, requirement, setti
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
 from ..core.project import MODEL_FILE, PROJECT_FILE, REPORT_FILE, WORKFLOWS, Project
-from ..core.report import pbir
+from ..core.report import pbir, regions
 from ..core.report import theme as theme_mod
 from ..core.report import writer as report_writer
 from ..errors import ProjectError, ServiceError, SpotUltraError
@@ -205,19 +205,21 @@ def _report_override(project: Project | None) -> dict:
 def template_section(project: Project | None = None) -> str:
     override = _report_override(project)
     template = settings.report_template(project.dir if project else None, project.requirement if project else None, override)
-    theme, rules = theme_mod.merged(template["theme"], override), template["rules"]
-    layout, fit, limits = theme["layout"], theme["layout"]["fit"], rules["limits"]
-    content = int(layout["width"]) - 2 * int(layout["margin"])
-    gap = int(layout["gap"])
-    per_line = max(1, (content + gap) // (int(layout["card_min_width"]) + gap))
-    grid = int(layout["grid"])
-    card_fit = pbir.label_chars(round((content - gap * (per_line - 1)) / per_line) // grid * grid, float(theme["fonts"]["card_label"]), fit)
-    strip_fit = pbir.label_chars(content // int(limits["strip_max"]), float(theme["fonts"]["card_label"]), fit)
+    values, rules = theme_mod.values_of(template["theme"], template["layout"], override), template["rules"]
+    page = regions.Layout(values["layout"])
+    canvas, fit, limits, budgets = page.canvas, page.fit, rules["limits"], page.budgets
+    content = int(canvas["width"]) - 2 * int(canvas["margin"])
+    gap, grid = int(canvas["gap"]), int(canvas["grid"])
+    figures, holder = page.region("figures"), page.holder("filters")
+    per_line = regions.per_line(content, int(figures["min_width"]), gap) if figures else 1
+    card_fit = pbir.label_chars(round((content - gap * (per_line - 1)) / per_line) // grid * grid, float(values["fonts"]["card_label"]), fit)
+    strip_fit = pbir.label_chars(content // int(limits["strip_max"]), float(values["fonts"]["card_label"]), fit)
+    slicers = f"{holder[1]['capacity']} {holder[0]} slicers" if holder else "slicers in their own region"
     facts = (
-        f"Canvas {layout['width']} x {layout['height']}. Per page at most {layout['page_budget']} cards and visuals, {layout['visual_budget']} charts and "
-        f"tables, {layout['inline_slicers']} header slicers, {limits['views']} views. A strip holds {limits['strip_min']} to {limits['strip_max']} figures, "
+        f"Canvas {canvas['width']} x {canvas['height']}. Per page at most {budgets['page']} cards and visuals, {budgets['visuals']} charts and "
+        f"tables, {slicers}, {limits['views']} views. A strip holds {limits['strip_min']} to {limits['strip_max']} figures, "
         f"a card up to {limits['reference_labels']} reference labels. A card label fits about {card_fit} characters, a strip label about {strip_fit}, "
-        f"a subtitle {layout['subtitle_chars']}. Slicer modes: {', '.join(rules['slicers']['modes'])} (dates: {rules['slicers']['date']}, "
+        f"a subtitle {budgets['subtitle_chars']}. Slicer modes: {', '.join(rules['slicers']['modes'])} (dates: {rules['slicers']['date']}, "
         f"else {rules['slicers']['default']})."
     )
     lines = ["## The report template", "", facts, ""]

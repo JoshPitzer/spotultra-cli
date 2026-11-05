@@ -195,8 +195,14 @@ class VisualFactory:
             "drillFilterOtherVisuals": bool(self.rule("behaviour")["buttons_filter_other_visuals"]),
         }
 
-    def band(self) -> dict:
-        return {"visualType": "shape", "query": {"queryState": {}}, "objects": self._objects("band"), "visualContainerObjects": self._container("band")}
+    def band(self, colour: str) -> dict:
+        objects = self._objects("band")
+        entry = next((e for e in objects.get("fill", []) if e.get("selector") == {"id": "default"}), None)
+        if entry is None:
+            entry = {"properties": {}, "selector": {"id": "default"}}
+            objects.setdefault("fill", []).append(entry)
+        entry.setdefault("properties", {})["fillColor"] = pbir.solid(colour)
+        return {"visualType": "shape", "query": {"queryState": {}}, "objects": objects, "visualContainerObjects": self._container("band")}
 
     def navigation(self) -> dict:
         return {

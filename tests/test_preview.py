@@ -124,7 +124,8 @@ def test_the_preview_report_shows_every_visual_kind_and_follows_the_template(cat
     settings.set_values(
         catalog.report_template_dir(catalog_root),
         {
-            "theme": {"name": "House", "data_colors": ["#102030", "#405060"], "colors": {"accent": "#102030"}, "layout": {"columns": 4}},
+            "theme": {"name": "House", "data_colors": ["#102030", "#405060"], "colors": {"accent": "#102030"}},
+            "layout": {"canvas": {"columns": 4}},
             "rules": {"labels": {"default": False}},
         },
     )

@@ -88,7 +88,7 @@ def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_cat
     theme, rules = yaml.safe_load(after["theme"]), yaml.safe_load(after["rules"])
     assert theme["colors"]["accent"] == "#112233" and theme["data_colors"] == ["#112233", "#445566"] and theme["fonts"]["text"] == "10pt"
     assert rules["limits"]["views"] == 6 and rules["labels"]["default"] is False
-    assert theme["layout"]["fit"]["inner"] == yaml.safe_load(before["theme"])["layout"]["fit"]["inner"]
+    assert after["layout"] == before["layout"]
     assert after["theme"].startswith("# theme.yaml, maintained by `spotultra report-template set`")
     assert _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
     read = settings.report_template_here()
@@ -113,13 +113,13 @@ def test_set_refuses_a_bad_value_and_writes_nothing(at_catalog):
         report_template.run("set", name, values=["rules.limits.nope=1"])
     with pytest.raises(SpecError, match=r"styles\.yaml: `wording\.open_button` may use only \{name\}"):
         report_template.run("set", name, values=["styles.wording.open_button=Open {page}"])
-    with pytest.raises(SpecError, match="colours: not a template file; a path starts with one of theme, visuals, rules, power-bi-theme, styles"):
+    with pytest.raises(SpecError, match="colours: not a template file; a path starts with one of theme, layout, visuals, rules, power-bi-theme, styles"):
         report_template.run("set", name, values=["colours.accent=#112233"])
     for path in (
-        "theme.layout.fit.inner=.inf",
+        "layout.fit.inner=.inf",
         "theme.fonts.card_value=.inf",
         "rules.recency.gap_days=.nan",
-        "theme.layout.fit.units.currency_min_digits=.nan",
+        "layout.fit.units.currency_min_digits=.nan",
     ):
         with pytest.raises(SpecError, match="must be a number"):
             report_template.run("set", name, values=[path])
@@ -149,17 +149,18 @@ def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
     values.write_text(
         yaml.safe_dump(
             {
-                "theme": {"name": "Halverson", "colors": {"accent": "#112233"}, "layout": {"fit": {"inner": 40}}},
+                "theme": {"name": "Halverson", "colors": {"accent": "#112233"}},
+                "layout": {"fit": {"inner": 40}},
                 "styles": {"wording": {"open_button": "See {name}"}},
             },
             sort_keys=False,
         )
     )
     result = report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
-    assert result["changed"] == ["theme.name", "theme.colors.accent", "theme.layout.fit.inner", "styles.wording.open_button"]
-    assert result["files"] == ["theme.yaml", "styles.yaml"]
+    assert result["changed"] == ["theme.name", "theme.colors.accent", "layout.fit.inner", "styles.wording.open_button"]
+    assert result["files"] == ["theme.yaml", "layout.yaml", "styles.yaml"]
     read = settings.report_template_here()
-    assert read["theme"]["name"] == "Halverson" and read["theme"]["layout"]["fit"]["inner"] == 40 and read["theme"]["layout"]["fit"]["pt_px"] == 1.333
+    assert read["theme"]["name"] == "Halverson" and read["layout"]["fit"]["inner"] == 40 and read["layout"]["fit"]["pt_px"] == 1.333
     assert read["styles"]["wording"]["open_button"] == "See {name}" and read["styles"]["wording"]["back_button"]
     values.write_text("- not a mapping\n")
     with pytest.raises(ProjectError, match="expected a mapping of template files"):
@@ -181,8 +182,9 @@ def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
     }
     values.write_text(yaml.safe_dump(shipped))
     again = report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
-    assert again["changed"] == ["theme.name", "theme.colors.accent", "theme.layout.fit.inner", "styles.wording.open_button"] and again["files"] == [
+    assert again["changed"] == ["theme.name", "theme.colors.accent", "layout.fit.inner", "styles.wording.open_button"] and again["files"] == [
         "theme.yaml",
+        "layout.yaml",
         "styles.yaml",
     ]
     assert report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values)) == {**again, "changed": [], "files": []}

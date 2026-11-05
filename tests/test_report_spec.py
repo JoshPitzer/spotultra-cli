@@ -118,13 +118,16 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
     from spotultra.core.report import theme as theme_mod
 
     template = settings.report_template(project_dir)
-    values = template["theme"]
+    values = theme_mod.values_of(template["theme"], template["layout"])
     result = _build(project_dir, report_dir, tmp_path)
     published = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
     assert published["name"] == "SpotUltra.json" and published["dataColors"] == values["data_colors"]
     assert published["tableAccent"] == values["data_colors"][0] and published["background"] == values["colors"]["panel"]
     common = published["visualStyles"]["*"]["*"]
-    assert common["title"][0]["fontColor"] == {"solid": {"color": values["colors"]["ink"]}} and common["border"][0]["radius"] == values["layout"]["radius"]
+    assert (
+        common["title"][0]["fontColor"] == {"solid": {"color": values["colors"]["ink"]}}
+        and common["border"][0]["radius"] == values["layout"]["canvas"]["radius"]
+    )
     assert common["title"][0]["fontSize"] == values["fonts"]["visual_title"] and isinstance(common["title"][0]["fontSize"], int)
     assert "{{" not in json.dumps(published)
     assert theme_mod.problems(template["power-bi-theme"], values) == []
@@ -154,13 +157,13 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
 
 def test_grid_numbers_come_from_the_template(project_dir, report_dir, tmp_path):
     template = catalog.report_template_dir(catalog.root_of(project_dir))
-    theme = yaml.safe_load((template / "theme.yaml").read_text())
-    theme["layout"]["top"], theme["layout"]["title_inset"], theme["layout"]["grid"] = 16, 2, 7
-    (template / "theme.yaml").write_text(yaml.safe_dump(theme))
+    page = yaml.safe_load((template / "layout.yaml").read_text())
+    page["canvas"]["top"], page["regions"]["header"]["padding"], page["canvas"]["grid"] = 16, 2, 7
+    (template / "layout.yaml").write_text(yaml.safe_dump(page))
     result = _build(project_dir, report_dir, tmp_path)
     visuals = _visuals(result)
     title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
-    assert title["position"]["y"] == 18 and title["position"]["height"] == 76
+    assert title["position"]["y"] == 18 and title["position"]["height"] == 80
     bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
     assert bar["position"]["width"] == 399
 
@@ -208,9 +211,9 @@ def test_limits_wording_and_fit_samples_come_from_the_template(project_dir, repo
     built = _build(project_dir, report_dir, tmp_path / "wording")
     text = json.dumps([json.loads(p.read_text()) for p in built["folder"].rglob("visual.json")])
     assert "'Zeige Mix'" in text and "Show the" not in text
-    theme = yaml.safe_load((template / "theme.yaml").read_text())
-    theme["layout"]["fit"]["samples"]["measure"], theme["layout"]["fit"]["samples"]["currency"] = "9", "$9"
-    (template / "theme.yaml").write_text(yaml.safe_dump(theme))
+    page = yaml.safe_load((template / "layout.yaml").read_text())
+    page["fit"]["samples"]["measure"], page["fit"]["samples"]["currency"] = "9", "$9"
+    (template / "layout.yaml").write_text(yaml.safe_dump(page))
     cards = [v for v in _visuals(_build(project_dir, report_dir, tmp_path / "samples")) if v["visual"]["visualType"] == "cardVisual"]
     units = [
         c["visual"]["objects"]["value"][0]["properties"]["labelDisplayUnits"]["expr"]["Literal"]["Value"]
@@ -226,15 +229,15 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     template = settings.report_template(project_dir)
     assert theme_mod.template_problems(template) == []
     assert theme_mod.template_problems(template, {"layout": {"fit": {"inner": 40}}}) == []
-    merged = theme_mod.merged(template["theme"], {"layout": {"fit": {"inner": 40}, "row_heights": {"cards": 100}}})
+    merged = theme_mod.values_of(template["theme"], template["layout"], {"layout": {"fit": {"inner": 40}, "tooltip": {"row_heights": {"cards": 100}}}})
     assert (
         merged["layout"]["fit"]["inner"] == 40
         and merged["layout"]["fit"]["pt_px"] == 1.333
-        and merged["layout"]["row_heights"] == {"slicers": 64, "cards": 100, "visuals": 240}
+        and merged["layout"]["tooltip"]["row_heights"] == {"slicers": 64, "cards": 100, "visuals": 160}
     )
     broken = yaml.safe_load(yaml.safe_dump(template))
-    del broken["theme"]["layout"]["grid"]
-    broken["theme"]["layout"]["row_heights"] = {"cards": 88}
+    del broken["layout"]["canvas"]["grid"]
+    broken["layout"]["tooltip"]["row_heights"] = {"cards": 88}
     broken["theme"]["fonts"]["card_label"] = "11pt"
     broken["visuals"]["bar"]["style"] = "fancy"
     broken["visuals"]["pie"] = "pieChart"
@@ -247,8 +250,8 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     found = theme_mod.template_problems(broken)
     expected = [
         ("theme", "`fonts.card_label` must be a number above zero (a visual property)"),
-        ("theme", "`layout.grid` must be a whole number"),
-        ("theme", "`layout.row_heights` must give a whole number above zero for slicers, cards, visuals"),
+        ("layout", "`canvas.grid` is missing"),
+        ("layout", "`tooltip.row_heights` must give a whole number above zero for slicers, cards, visuals"),
         ("visuals", "`bar.style` must be one of chart, grid, plain"),
         ("visuals", "`pie` must be a mapping"),
         ("rules", "`labels.series` must be true or false"),
@@ -276,8 +279,8 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     broken["theme"]["colors"]["ink"] = "blue"
     broken["theme"]["data_colors"][0] = "red"
     broken["theme"]["fonts"]["axis"] = "nine"
-    broken["theme"]["layout"]["gap"] = -4
-    broken["theme"]["layout"]["fit"]["units"]["other_scale"] = "1k"
+    broken["layout"]["canvas"]["gap"] = -4
+    broken["layout"]["fit"]["units"]["other_scale"] = "1k"
     broken["rules"]["limits"]["strip_min"] = 7
     broken["rules"]["card_zero"]["suffix"] = " "
     broken["rules"]["grid_cost"]["style"] = "fancy"
@@ -291,8 +294,8 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
         ("theme", "`fonts.axis` must be a number above zero (a visual property)"),
         ("theme", "`colors.ink` must be a colour such as #1B8CF5"),
         ("theme", "`data_colors` must be colours such as #1B8CF5"),
-        ("theme", "`layout.gap` must not be below zero"),
-        ("theme", '`layout.fit.units.other_scale` must be a whole number as text, such as "1000"'),
+        ("layout", "`canvas.gap` must not be below zero"),
+        ("layout", '`fit.units.other_scale` must be a whole number as text, such as "1000"'),
         ("rules", "`limits.strip_min` must not exceed `limits.strip_max`"),
         ("rules", "`card_zero.suffix` must be text"),
         ("rules", "`grid_cost.style` must be one of chart, grid, plain"),
@@ -303,11 +306,11 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
         ("styles", "`wording.view_button`: a placeholder takes no format or conversion"),
     ], found
     assert theme_mod.template_problems(template, {"colours": {"ink": "#000000"}}) == [
-        ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, layout")
+        ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, and layout for layout.yaml")
     ]
     with pytest.raises(SpecError, match=r"size: two whole numbers"):
         writer_mod.override({"size": ["wide", 720]})
-    assert writer_mod.override({"size": [800, 600]}, {"colors": {"ink": "#000000"}})["layout"] == {"width": 800, "height": 600}
+    assert writer_mod.override({"size": [800, 600]}, {"colors": {"ink": "#000000"}})["layout"] == {"canvas": {"width": 800, "height": 600}}
 
 
 def test_visual_titles_gradient_and_date_names_follow_the_template(project_dir, report_dir, tmp_path):
@@ -378,9 +381,9 @@ def test_a_rename_inside_a_comma_string_is_refused_with_the_list_form(project_di
 
 def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_template(project_dir, report_dir, tmp_path):
     template = catalog.report_template_dir(catalog.root_of(project_dir))
-    theme = yaml.safe_load((template / "theme.yaml").read_text())
-    theme["layout"]["columns"] = 4
-    (template / "theme.yaml").write_text(yaml.safe_dump(theme))
+    page = yaml.safe_load((template / "layout.yaml").read_text())
+    page["canvas"]["columns"] = 4
+    (template / "layout.yaml").write_text(yaml.safe_dump(page))
     styles = yaml.safe_load((template / "styles.yaml").read_text())
     styles["text_runs"]["page_subtitle"]["transform"] = "upper"
     (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
@@ -420,11 +423,11 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
     broken["visuals"]["bar"]["roles"]["sort"] = "Y"
     broken["visuals"]["line"]["options"] = ["databars"]
     broken["visuals"]["table"]["options"] = ["sparkles"]
-    broken["theme"]["layout"]["columns"] = 500
+    broken["layout"]["canvas"]["columns"] = 500
     broken["rules"]["slicers"]["modes"]["tiles"]["objects"]["general"] = {"properties": {}}
     broken["rules"]["slicers"]["modes"]["chips"] = {"mode": "Basic", "objects": {"general": [{"properties": {"orientation": "{{layout.nope}}"}}]}}
     assert theme_mod.template_problems(broken) == [
-        ("theme", "`layout.columns` must be at most 52, so a column is at least one grid step wide"),
+        ("layout", "`canvas.columns` must be at most 52, so a column is at least one grid step wide"),
         ("visuals", "`bar.roles.sort` collides with a key every visual takes, an option or a text-box key"),
         ("visuals", "`line.options`: `databars` applies to the grid style only"),
         ("visuals", "`table.options`: `sparkles` is not an option the writer knows (heatmap, databars)"),
@@ -433,11 +436,13 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
         ("styles", "`heatmap.bogus` is not a key of a styles section (objects, low, high, nulls)"),
         ("styles", "`wording.extra` is not a wording the writer uses"),
     ]
-    assert theme_mod.template_problems({**template, "theme": {**template["theme"], "layout": {**template["theme"]["layout"], "corner": 4}}}) == []
+    assert theme_mod.template_problems({**template, "layout": {**template["layout"], "corner": 4}}) == [
+        ("layout", "`corner` is not a layout value the writer reads; the layout holds canvas, order, regions, buttons, budgets, tooltip, fit")
+    ]
     folder = catalog.report_template_dir(catalog.root_of(project_dir))
-    theme = yaml.safe_load((folder / "theme.yaml").read_text())
-    theme["layout"]["columns"] = 4
-    (folder / "theme.yaml").write_text(yaml.safe_dump(theme))
+    page = yaml.safe_load((folder / "layout.yaml").read_text())
+    page["canvas"]["columns"] = 4
+    (folder / "layout.yaml").write_text(yaml.safe_dump(page))
     styles = yaml.safe_load((folder / "styles.yaml").read_text())
     styles["chart"]["container"] = {"border": [{"properties": {"show": True}}]}
     (folder / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
@@ -558,7 +563,7 @@ def test_header_holds_the_title_and_up_to_three_inline_slicers(project_dir, repo
     visuals = _visuals(result)
     title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
     slicers = sorted((v["position"] for v in visuals if v["visual"]["visualType"] == "slicer"), key=lambda p: p["x"])
-    assert title["position"]["y"] == 12 and title["position"]["height"] == 72
+    assert title["position"]["y"] == 8 and title["position"]["height"] == 80
     assert len(slicers) == 2 and slicers[-1]["x"] + slicers[-1]["width"] == 1256 and all(p["height"] == 64 for p in slicers)
     assert title["position"]["x"] + title["position"]["width"] == slicers[0]["x"] - 16
     first_row = min(v["position"]["y"] for v in visuals if v["visual"]["visualType"] == "cardVisual")
@@ -717,7 +722,7 @@ def test_fixed_canvas_rejects_overflow_and_names_the_row(project_dir, report_dir
             "          - bar: Too much\n            category: Customer[Segment]\n            values: Revenue\n",
         )
     )
-    with pytest.raises(SpecError, match=r"page 'Overview': row 3 ends at 764 px and the canvas ends at 640 px"):
+    with pytest.raises(SpecError, match=r"page 'Overview': row 4 ends at 764 px and the canvas ends at 640 px"):
         _build(project_dir, report_dir, tmp_path)
 
 
@@ -846,7 +851,7 @@ def test_strip_row_is_one_multi_value_card(project_dir, report_dir, tmp_path):
 def test_card_values_in_millions_always_abbreviate(project_dir):
     from spotultra.core.report import pbir
 
-    fit = settings.report_template(project_dir)["theme"]["layout"]["fit"]
+    fit = settings.report_template(project_dir)["layout"]["fit"]
     assert pbir.display_units("$16,235,881", 600, 20.0, fit) == ("1000000", 1)
     assert pbir.display_units("$36,241", 296, 20.0, fit) == ("0", None)
     assert pbir.display_units("32.0%", 100, 20.0, fit) == ("0", None)

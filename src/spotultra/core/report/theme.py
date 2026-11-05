@@ -4,12 +4,14 @@ import string
 from dataclasses import dataclass, field
 
 from ...errors import SpecError
+from . import regions
 
 SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
 RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year", "formats", "model", "draft", "verify")
 COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 FONT_POINTS = re.compile(r"^\d+(\.\d+)?pt$")
-THEME_KEYS = ("name", "data_colors", "colors", "fonts", "layout")
+THEME_KEYS = ("name", "data_colors", "colors", "fonts")
+OVERRIDE_KEYS = (*THEME_KEYS, "layout")
 COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference", "subtitle"}
 RESERVED_KINDS = {"text"}
 FONT_RUNS = ("page_title", "subtitle", "heading", "text")
@@ -67,8 +69,8 @@ class Theme:
     styles: dict = field(default_factory=dict)
 
     @classmethod
-    def from_data(cls, base: dict, override: dict | None = None, power_bi: dict | None = None, styles: dict | None = None) -> "Theme":
-        data = merged(base, override)
+    def from_data(cls, theme: dict, layout: dict, override: dict | None = None, power_bi: dict | None = None, styles: dict | None = None) -> "Theme":
+        data = values_of(theme, layout, override)
         return cls(data["name"], data["data_colors"], data["colors"], data["fonts"], data["layout"], power_bi or {}, styles or {})
 
     def style(self, kind: str) -> dict:
@@ -83,27 +85,22 @@ class Theme:
     def font(self, key: str):
         return self.fonts[key]
 
-    def size(self, key: str) -> int:
-        return int(self.layout[key])
-
-    def ratio(self, key: str) -> float:
-        return float(self.layout[key])
-
     @property
     def fit(self) -> dict:
         return self.layout["fit"]
 
-    def row_height(self, kind: str) -> int:
-        return int(self.layout["row_heights"][kind])
-
-    def tooltip_row_height(self, kind: str) -> int:
-        return int(self.layout["tooltip_row_heights"][kind])
+    def resolve(self, text: str) -> str:
+        return str(fill({"value": text}, self.values())["value"])
 
     def values(self) -> dict:
         return {"name": self.name, "data_colors": self.data_colors, "colors": self.colors, "fonts": self.fonts, "layout": self.layout}
 
     def power_bi_theme(self) -> dict:
         return fill(self.power_bi, self.values())
+
+
+def values_of(theme: dict, layout: dict, override: dict | None = None) -> dict:
+    return merged({**theme, "layout": layout}, override)
 
 
 def merged(base: dict, override: dict | None) -> dict:
@@ -184,47 +181,10 @@ def rule_problems(structure: object) -> list[str]:
     return [f"`{section}` section is missing" for section in RULE_SECTIONS if not isinstance(structure.get(section), dict)]
 
 
-LAYOUT_SIZES = (
-    "width",
-    "height",
-    "margin",
-    "gap",
-    "header_height",
-    "slicer_height",
-    "slicer_width",
-    "inline_slicers",
-    "footer_height",
-    "headline_height",
-    "button_width",
-    "view_button_height",
-    "card_min_width",
-    "card_context_height",
-    "radius",
-    "subtitle_chars",
-    "page_budget",
-    "visual_budget",
-    "grid",
-    "top",
-    "title_inset",
-    "tooltip_margin",
-    "tooltip_gap",
-    "tooltip_top",
-    "columns",
-    "band_padding",
-)
-LAYOUT_RATIOS = ("row_fill_min",)
-LAYOUT_KEYS = (*LAYOUT_SIZES, *LAYOUT_RATIOS, "columns", "tooltip_size", "row_heights", "tooltip_row_heights", "fit")
-ARRANGEMENT = {"slicers": ("header", "row"), "navigation": ("none", "header"), "cards": ("panels", "band")}
 VISUAL_ENTRY_KEYS = ("visual", "style", "roles", "options", "labels", "axis")
 KNOWN_OPTIONS = ("heatmap", "databars")
 SECTION_KEYS = {"heatmap": ("objects", "low", "high", "nulls"), "chart": ("objects", "container", "low", "high", "nulls")}
 TRANSFORMS = ("none", "upper", "lower")
-POSITIVE_SIZES = ("width", "height", "grid", "card_min_width", "slicer_width", "header_height", "page_budget", "visual_budget", "subtitle_chars")
-ROW_KINDS = ("slicers", "cards", "visuals")
-FIT_NUMBERS = ("inner", "pt_px", "label_char", "value_char")
-SAMPLE_KINDS = ("percent", "currency", "measure", "column")
-UNIT_KEYS = ("currency_marker", "currency_word", "currency_scale", "other_scale")
-ALL_UNIT_KEYS = (*UNIT_KEYS, "currency_signs", "currency_min_digits", "never_scale", "precision")
 SYNC_KEYS = ("enabled", "field_changes", "filter_changes")
 NULL_STRATEGIES = ("asZero", "asNull")
 RULE_KEYS = {
@@ -286,30 +246,48 @@ VISUAL_STYLES = ("chart", "grid", "plain")
 
 def template_problems(template: dict, override: dict | None = None) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
-    theme = template.get("theme")
+    theme, layout = template.get("theme"), template.get("layout")
     if not isinstance(theme, dict):
         return [("theme", "must be a mapping")]
     found += [("theme", f"`{key}` is not a theme value; the theme holds {', '.join(THEME_KEYS)}") for key in theme if key not in THEME_KEYS]
     if override:
-        found += [("theme", f"the override names no theme value `{key}`; the theme holds {', '.join(THEME_KEYS)}") for key in override if key not in THEME_KEYS]
+        found += [
+            ("theme", f"the override names no theme value `{key}`; the theme holds {', '.join(THEME_KEYS)}, and layout for layout.yaml")
+            for key in override
+            if key not in OVERRIDE_KEYS
+        ]
+    if not isinstance(layout, dict):
+        found.append(("layout", "must be a mapping"))
     if found:
         return found
-    theme = merged(theme, override)
-    found += [("theme", p) for p in _theme_problems(theme)]
+    values = values_of(theme, layout, override)
+    found += [("theme", p) for p in _theme_problems(values)]
+    found += [("layout", p) for p in regions.problems(values["layout"])]
     found += [("visuals", p) for p in _visual_problems(template.get("visuals"))]
-    found += [("rules", p) for p in _rule_key_problems(template.get("rules"), theme)]
+    found += [("rules", p) for p in _rule_key_problems(template.get("rules"), values)]
     found += [("styles", p) for p in _style_key_problems(template.get("styles"))]
-    if not any(kind == "theme" for kind, _ in found):
-        found += [("power-bi-theme", p) for p in problems(template.get("power-bi-theme"), theme)]
-        found += [("styles", p) for p in style_problems(template.get("styles"), theme)]
+    if not any(kind in ("theme", "layout") for kind, _ in found):
+        found += [("layout", p) for p in _background_problems(values)]
+        found += [("power-bi-theme", p) for p in problems(template.get("power-bi-theme"), values)]
+        found += [("styles", p) for p in style_problems(template.get("styles"), values)]
     return found
+
+
+def _background_problems(values: dict) -> list[str]:
+    missing: list[str] = []
+    for name, region in regions.Layout(values["layout"]).bands():
+        if region["background"] != regions.NONE:
+            filled = _fill({"background": region["background"]}, values, f"regions.{name}", missing)
+            if not missing and not _colour(filled["background"]):
+                missing.append(f"regions.{name}.background: `{region['background']}` is not a colour")
+    return missing
 
 
 def _theme_problems(theme: dict) -> list[str]:
     out: list[str] = []
     if not isinstance(theme.get("data_colors"), list) or not theme["data_colors"]:
         out.append("`data_colors` must be a list of colours")
-    for key in ("colors", "fonts", "layout"):
+    for key in ("colors", "fonts"):
         if not isinstance(theme.get(key), dict):
             out.append(f"`{key}` must be a mapping")
     if out:
@@ -335,48 +313,6 @@ def _theme_problems(theme: dict) -> list[str]:
     out += [f"`colors.{key}` must be a colour such as #1B8CF5" for key, value in theme["colors"].items() if not _colour(value)]
     if any(not _colour(value) for value in theme["data_colors"]):
         out.append("`data_colors` must be colours such as #1B8CF5")
-    layout = theme["layout"]
-    out += [f"`layout.{key}` must be a whole number" for key in LAYOUT_SIZES if not _whole(layout.get(key))]
-    if all(_whole(layout.get(k)) for k in ("columns", "width", "margin", "gap", "grid")) and layout["grid"] > 0:
-        most = (layout["width"] - 2 * layout["margin"] + layout["gap"]) // (layout["grid"] + layout["gap"])
-        if layout["columns"] > most:
-            out.append(f"`layout.columns` must be at most {most}, so a column is at least one grid step wide")
-    out += [f"`layout.{key}` must be one of {', '.join(words)}" for key, words in ARRANGEMENT.items() if layout.get(key) not in words]
-    if layout.get("navigation") == "header" and layout.get("slicers") == "header":
-        out.append("`layout.navigation` header needs `layout.slicers` row: the header band holds page buttons or slicers, not both")
-    if _number(layout.get("row_fill_min")) and not 0 <= layout["row_fill_min"] <= 1:
-        out.append("`layout.row_fill_min` must be between 0 and 1")
-    out += [f"`layout.{key}` must be a number" for key in LAYOUT_RATIOS if not _number(layout.get(key))]
-    out += [f"`layout.{key}` must not be below zero" for key in LAYOUT_SIZES if _number(layout.get(key)) and layout[key] < 0]
-    out += [f"`layout.{key}` must be above zero" for key in POSITIVE_SIZES if _number(layout.get(key)) and not _positive(layout.get(key))]
-    if not (isinstance(layout.get("tooltip_size"), list) and len(layout["tooltip_size"]) == 2 and all(_whole(v) and v > 0 for v in layout["tooltip_size"])):
-        out.append("`layout.tooltip_size` must be [width, height], whole numbers above zero")
-    for key in ("row_heights", "tooltip_row_heights"):
-        rows = layout.get(key)
-        if not isinstance(rows, dict) or any(not (_whole(rows.get(kind)) and rows[kind] > 0) for kind in ROW_KINDS):
-            out.append(f"`layout.{key}` must give a whole number above zero for {', '.join(ROW_KINDS)}")
-    fit = layout.get("fit")
-    if not isinstance(fit, dict):
-        return [*out, "`layout.fit` must be a mapping"]
-    out += [f"`layout.fit.{key}` is not a fit value the writer reads" for key in fit if key not in (*FIT_NUMBERS, "samples", "units")]
-    out += [f"`layout.fit.{key}` must be a number above zero" for key in FIT_NUMBERS if not _positive(fit.get(key))]
-    samples, units = fit.get("samples"), fit.get("units")
-    if not isinstance(samples, dict) or any(not samples.get(kind) for kind in SAMPLE_KINDS):
-        out.append(f"`layout.fit.samples` must give a sample for {', '.join(SAMPLE_KINDS)}")
-    if not isinstance(units, dict):
-        out.append("`layout.fit.units` must be a mapping")
-    else:
-        out += [f"`layout.fit.units.{key}` is not a unit value the writer reads" for key in units if key not in ALL_UNIT_KEYS]
-        out += [f"`layout.fit.units.{key}` is missing" for key in UNIT_KEYS if not units.get(key)]
-        if _number(units.get("precision")) and not (_whole(units["precision"]) and units["precision"] >= 0):
-            out.append("`layout.fit.units.precision` must be a whole number, zero or more")
-        out += [
-            f'`layout.fit.units.{key}` must be a whole number as text, such as "1000"'
-            for key in ("currency_scale", "other_scale")
-            if units.get(key) and not str(units[key]).isdigit()
-        ]
-        out += [f"`layout.fit.units.{key}` must be a number" for key in ("currency_min_digits", "precision") if not _number(units.get(key))]
-        out += [f"`layout.fit.units.{key}` must be a list of text" for key in ("never_scale", "currency_signs") if not _texts(units.get(key))]
     return out
 
 
