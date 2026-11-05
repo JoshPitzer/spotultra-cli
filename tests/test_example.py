@@ -202,7 +202,8 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
     draw.rectangle((40, 40, 360, 160), fill=WHITE)
     draw.rectangle((60, 60, 200, 70), fill=INK)
     image, finding = design.background(im)
-    assert finding == {"kind": "colour", "colour": design.hex_colour(CANVAS), "bands": [], "varies_across": False}
+    square = dict.fromkeys(("top_left", "top_right", "bottom_left", "bottom_right"), 0)
+    assert finding == {"kind": "colour", "colour": design.hex_colour(CANVAS), "bands": [], "varies_across": False, "corners": square}
     assert image.getpixel((200, 100)) == CANVAS
     layers, panels, warnings = design.assign(im, image)
     assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == layers["chart-area"] and warnings == []
@@ -246,6 +247,12 @@ def test_a_white_card_in_a_coloured_frame_is_the_canvas(tmp_path):
         draw.rectangle((left + 40, 380, left + 360, 520), fill=(86, 59, 143))
     assert design.canvas_colour(im, (0, 0, 1200, 700)) == WHITE
     assert design.canvas_box(im) == (40, 40, 1160, 660)
+    canvas = im.crop(design.canvas_box(im))
+    radius = design.corners(canvas)
+    assert all(12 <= r <= 20 for r in radius.values()), radius
+    back, finding = design.background(canvas)
+    assert finding["kind"] == "colour" and finding["colour"] == design.hex_colour(WHITE) and finding["bands"] == []
+    assert back.getpixel((3, 3)) == WHITE and back.getpixel((1116, 616)) == WHITE
     surround = Image.new("RGB", (1200, 700), WHITE)
     draw = ImageDraw.Draw(surround)
     draw.rectangle((0, 0, 1199, 39), fill=(40, 40, 48))

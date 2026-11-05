@@ -9,6 +9,8 @@ CANVAS_FILE = "canvas-content.png"
 BACKGROUND_FILE = "canvas-background.png"
 LAYERS = ("header", "navigation", "figures", "slicers", "chart-area", "controls")
 MARGIN = 12
+CORNER_MAX = 64
+DIAGONAL = 1 - 2**-0.5
 FRAME_TOLERANCE = 14
 FRAME_LEVEL = 0.3
 CANVAS_TOLERANCE = 3
@@ -177,13 +179,41 @@ def crop(image: Image.Image, box: Box) -> Image.Image:
     return image.crop(box)
 
 
+def corners(canvas: Image.Image) -> dict[str, int]:
+    w, h = canvas.size
+    px = canvas.load()
+    own = (canvas_colour(canvas, (0, 0, w, h)), tone(canvas, (0, 0, w, h)))
+    starts = {"top_left": (0, 0, 1, 1), "top_right": (w - 1, 0, -1, 1), "bottom_left": (0, h - 1, 1, -1), "bottom_right": (w - 1, h - 1, -1, -1)}
+    out = {}
+    for name, (x0, y0, sx, sy) in starts.items():
+        base = px[x0, y0]
+        reach = min(CORNER_MAX, w, h)
+        depth = next((d for d in range(1, reach) if _far(px[x0 + d * sx, y0 + d * sy], base, BORDER_TOLERANCE)), None)
+        out[name] = round(depth / DIAGONAL) if depth is not None and all(_far(base, c, BORDER_TOLERANCE) for c in own) else 0
+    return out
+
+
+def _inset(radius: int, at: int) -> int:
+    if radius <= 0 or at >= radius:
+        return 0
+    return int(radius - (radius**2 - (radius - at) ** 2) ** 0.5) + 2
+
+
 def background(canvas: Image.Image) -> tuple[Image.Image, dict]:
     w, h = canvas.size
     px = canvas.load()
-    edges = list(range(2, 2 + MARGIN)) + list(range(w - 2 - MARGIN, w - 2))
-    rows = [_median([px[x, y] for x in edges]) for y in range(h)]
+    radius = corners(canvas)
+    rows = []
+    for y in range(h):
+        left = 2 + max(_inset(radius["top_left"], y), _inset(radius["bottom_left"], h - 1 - y))
+        right = w - 2 - max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))
+        rows.append(_median([px[x, y] for x in list(range(left, left + MARGIN)) + list(range(right - MARGIN, right))]))
     smooth = [_median(rows[max(0, y - 3) : y + 4]) for y in range(h)]
-    across = [_median([px[x, y] for y in list(range(2, 8)) + list(range(h - 8, h - 2))]) for x in range(0, w, 4)]
+    across = []
+    for x in range(0, w, 4):
+        top = 2 + max(_inset(radius["top_left"], x), _inset(radius["top_right"], w - 1 - x))
+        bottom = h - 2 - max(_inset(radius["bottom_left"], x), _inset(radius["bottom_right"], w - 1 - x))
+        across.append(_median([px[x, y] for y in list(range(top, top + 6)) + list(range(bottom - 6, bottom))]))
     light = [sum(c) / 3 for c in smooth]
     base = statistics.median(light)
     colour = _median(smooth)
@@ -195,7 +225,7 @@ def background(canvas: Image.Image) -> tuple[Image.Image, dict]:
     for y in range(h):
         out.paste(smooth[y], (0, y, w, y + 1))
     kind = "image" if bands or varies_across else "colour"
-    return out, {"kind": kind, "colour": hex_colour(colour), "bands": bands, "varies_across": varies_across}
+    return out, {"kind": kind, "colour": hex_colour(colour), "bands": bands, "varies_across": varies_across, "corners": radius}
 
 
 def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]], list[Box], list[str]]:
