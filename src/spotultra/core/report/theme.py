@@ -46,6 +46,7 @@ STYLE_KINDS = (
     "reference_labels",
     "button",
     "button_active",
+    "navigation",
     "grid",
     "heatmap",
     "chart",
@@ -211,6 +212,7 @@ LAYOUT_SIZES = (
 )
 LAYOUT_RATIOS = ("row_fill_min",)
 LAYOUT_KEYS = (*LAYOUT_SIZES, *LAYOUT_RATIOS, "columns", "tooltip_size", "row_heights", "tooltip_row_heights", "fit")
+ARRANGEMENT = {"slicers": ("header", "row"), "navigation": ("none", "header"), "cards": ("panels", "band")}
 VISUAL_ENTRY_KEYS = ("visual", "style", "roles", "options", "labels", "axis")
 KNOWN_OPTIONS = ("heatmap", "databars")
 SECTION_KEYS = {"heatmap": ("objects", "low", "high", "nulls"), "chart": ("objects", "container", "low", "high", "nulls")}
@@ -337,6 +339,9 @@ def _theme_problems(theme: dict) -> list[str]:
         most = (layout["width"] - 2 * layout["margin"] + layout["gap"]) // (layout["grid"] + layout["gap"])
         if layout["columns"] > most:
             out.append(f"`layout.columns` must be at most {most}, so a column is at least one grid step wide")
+    out += [f"`layout.{key}` must be one of {', '.join(words)}" for key, words in ARRANGEMENT.items() if layout.get(key) not in words]
+    if layout.get("navigation") == "header" and layout.get("slicers") == "header":
+        out.append("`layout.navigation` header needs `layout.slicers` row: the header band holds page buttons or slicers, not both")
     if _number(layout.get("row_fill_min")) and not 0 <= layout["row_fill_min"] <= 1:
         out.append("`layout.row_fill_min` must be between 0 and 1")
     out += [f"`layout.{key}` must be a number" for key in LAYOUT_RATIOS if not _number(layout.get(key))]

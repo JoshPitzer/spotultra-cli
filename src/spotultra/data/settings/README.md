@@ -9,7 +9,8 @@ report-templates/         how interactive reports look and what they may contain
   report-templates.json   which template is the default: `default`, its GUID
   <template-id>/
     report-template.json  the template's record: report_template (its GUID), name, created_utc, modified_utc
-    theme.yaml            colours, fonts, and the layout numbers and page budgets the report writer uses
+    theme.yaml            colours, fonts, the layout numbers and page budgets the report writer uses, and the arrangement
+                          words: slicers in the header or in a row, page navigation in the header or none, cards as panels or a band
     visuals.yaml          the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options;
                           Power BI's core data visuals are all here
     rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap,

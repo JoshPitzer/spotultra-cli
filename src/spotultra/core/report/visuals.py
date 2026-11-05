@@ -195,6 +195,14 @@ class VisualFactory:
             "drillFilterOtherVisuals": bool(self.rule("behaviour")["buttons_filter_other_visuals"]),
         }
 
+    def navigation(self) -> dict:
+        return {
+            "visualType": "pageNavigator",
+            "query": {"queryState": {}},
+            "objects": self._objects("navigation"),
+            "visualContainerObjects": self._container("navigation"),
+        }
+
     def text(self, text: str, body: str | None = None) -> dict:
         title = text if body is not None else None
         return {

@@ -30,6 +30,7 @@ class Context:
     ids: dict[str, str] = field(default_factory=dict)
     openers: dict[str, str] = field(default_factory=dict)
     bookmarks: list[dict] = field(default_factory=list)
+    shown: set[str] = field(default_factory=set)
 
 
 class PageWriter:
@@ -83,9 +84,22 @@ class PageWriter:
 
     def _header(self, rows: list) -> int:
         inline = []
-        if rows and isinstance(rows[0], dict) and "slicers" in rows[0] and len(field_list(rows[0]["slicers"])) <= self.theme.size("inline_slicers"):
+        arrangement = self.theme.layout
+        if (
+            arrangement["slicers"] == "header"
+            and rows
+            and isinstance(rows[0], dict)
+            and "slicers" in rows[0]
+            and len(field_list(rows[0]["slicers"])) <= self.theme.size("inline_slicers")
+        ):
             inline = field_list(rows.pop(0)["slicers"])
         title_box, slicer_boxes = layout.header(self.theme, self.frame, len(inline))
+        if arrangement["navigation"] == "header":
+            pages = max(len(self.context.shown), 1)
+            width = min(pages * self.theme.size("button_width"), self.frame.content_width // 2)
+            box = layout.right_aligned(self.frame, slicer_boxes[0].y if slicer_boxes else title_box.y, self.theme.size("view_button_height"), [width])[0]
+            title_box = layout.Box(title_box.x, title_box.y, box.x - self.frame.gap - title_box.x, title_box.height)
+            self._place(box, self.factory.navigation())
         subtitle, limit = str(self.spec.get("subtitle") or ""), self.theme.size("subtitle_chars")
         if len(subtitle) > limit:
             self.errors.add(
@@ -150,6 +164,8 @@ class PageWriter:
                 "move detail into a view, a tooltip page or a page reached by `open`",
             )
         located = row[kind] if isinstance(row[kind], list) else None
+        if kind == "cards" and self.theme.layout["cards"] == "band" and self._band_fits(items):
+            kind = "strip"
         if kind == "strip":
             box = layout.split_row(self.frame, y, height, [1.0])[0]
             self._attempt(row, kind, lambda b=box: self._place(b, self.factory.strip(items, b.width), hidden=hidden))
@@ -173,6 +189,11 @@ class PageWriter:
                 self._attempt(*where, lambda b=box, x=item: self._data_visual(b, x, hidden))
         self.bottom = max(self.bottom, y + total)
         return y + total
+
+    def _band_fits(self, items: list) -> bool:
+        limits = self.factory.rule("limits")
+        plain = not any(isinstance(v, dict) and (v.get("with") or v.get("trend")) for v in items)
+        return plain and int(limits["strip_min"]) <= len(items) <= int(limits["strip_max"])
 
     def _data_visual(self, box: layout.Box, spec: dict, hidden: bool) -> None:
         visual, filters, _ = self.factory.data_visual(spec, self._next_name(), self.hover, self.tooltip_page)
@@ -374,6 +395,7 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
         if not isinstance(p, dict) or not p.get("name"):
             errors.add(spec["pages"], i, "each page needs `name`")
     context = Context({p["name"]: _page_id(i, p["name"]) for i, p in pages})
+    context.shown = {context.ids[p["name"]] for _, p in pages if not p.get("hidden")}
     for _, p in pages:
         for target in field_list(p.get("open") or []):
             context.openers.setdefault(str(target), p["name"])

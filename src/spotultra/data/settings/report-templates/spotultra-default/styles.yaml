@@ -159,6 +159,33 @@ button_active:
     border: [{properties: {show: false}}]
     visualHeader: [{properties: {show: false}}]
 
+# The page navigator placed in the header band when theme.yaml's layout.navigation is header: one button per page,
+# the current page `selected`; the same objects as a button, with selectors default, hover and selected.
+navigation:
+  objects:
+    text:
+      - {properties: {show: true}}
+      - {properties: {fontSize: "{{fonts.button}}", horizontalAlignment: center, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: default}}
+      - {properties: {fontSize: "{{fonts.button}}", horizontalAlignment: center, fontColor: {solid: "{{colors.ink}}"}}, selector: {id: hover}}
+      - {properties: {fontSize: "{{fonts.button}}", horizontalAlignment: center, fontColor: {solid: "{{colors.panel}}"}}, selector: {id: selected}}
+    fill:
+      - {properties: {show: true}}
+      - {properties: {fillColor: {solid: "{{colors.panel}}"}, transparency: 0}, selector: {id: default}}
+      - {properties: {fillColor: {solid: "{{colors.button_hover}}"}, transparency: 0}, selector: {id: hover}}
+      - {properties: {fillColor: {solid: "{{colors.accent_dark}}"}, transparency: 0}, selector: {id: selected}}
+    outline:
+      - {properties: {show: true}}
+      - {properties: {lineColor: {solid: "{{colors.border}}"}, weight: 1}, selector: {id: default}}
+      - {properties: {lineColor: {solid: "{{colors.accent}}"}, weight: 1}, selector: {id: hover}}
+      - {properties: {lineColor: {solid: "{{colors.accent_dark}}"}, weight: 1}, selector: {id: selected}}
+    shape:
+      - {properties: {tileShape: rectangleRounded, roundEdge: "{{layout.radius}}"}}
+  container:
+    title: [{properties: {show: false}}]
+    background: [{properties: {show: false}}]
+    border: [{properties: {show: false}}]
+    visualHeader: [{properties: {show: false}}]
+
 grid:
   objects:
     columnHeaders: [{properties: {autoSizeColumnWidth: true, columnAdjustment: growToFit, wordWrap: true}}]

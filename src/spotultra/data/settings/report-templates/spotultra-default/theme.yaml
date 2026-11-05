@@ -76,6 +76,13 @@ layout:
   # at least `row_fill_min` of its height is left; tooltip pages use their own margin, gap and top.
   grid: 8
   columns: 0
+  # The arrangement of a page, as words: `slicers` header (up to `inline_slicers` slicers in the header band) or row (the
+  # slicers row is its own band under the header); `navigation` none or header (page buttons at the right of the header
+  # band, styled by styles.yaml's navigation section; header needs slicers row); `cards` panels (one card per figure) or
+  # band (a cards row without reference labels or trends is one strip with dividers, within the strip limits).
+  slicers: header
+  navigation: none
+  cards: panels
   top: 8
   title_inset: 4
   row_fill_min: 0.5
