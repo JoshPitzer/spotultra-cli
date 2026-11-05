@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import uuid
@@ -315,15 +316,19 @@ def add_example(folder: Path, source: str | Path) -> dict:
         raise ProjectError(f"{path} not found")
     if path.suffix.lower() not in EXAMPLE_SUFFIXES:
         raise ProjectError(f"{path.name}: an example is an image ({', '.join(EXAMPLE_SUFFIXES)})")
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    listed = examples(folder)
+    same = next((e for e in listed if e.get("sha256") == digest), None)
+    if same:
+        raise ProjectError(f"{folder.name} already holds this image as example {same['example']} (shared {same['shared_utc']})")
     home = folder / EXAMPLES_DIR
     home.mkdir(parents=True, exist_ok=True)
-    target = home / path.name
-    if target.exists():
-        raise ProjectError(f"{folder.name} already holds an example called {path.name}; give the file another name")
-    target.write_bytes(path.read_bytes())
-    listed = [*examples(folder), {"file": path.name, "shared_utc": _now()}]
+    entry = {"example": str(uuid.uuid4()), "extension": path.suffix.lower(), "sha256": digest, "shared_utc": _now()}
+    (home / f"{entry['example']}{entry['extension']}").write_bytes(data)
+    listed = [*listed, entry]
     (home / EXAMPLES_MANIFEST).write_text(json.dumps({"images": listed}, indent=1) + "\n")
-    return {**template_record(folder), "example": path.name, "examples": listed}
+    return {**template_record(folder), **entry, "examples": listed}
 
 
 def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:

@@ -1,7 +1,9 @@
 import base64
+import hashlib
 import json
 import shutil
 import subprocess
+import uuid
 from pathlib import Path
 
 import pytest
@@ -164,23 +166,28 @@ def test_cli_parses_asset():
     assert cli.parser().parse_args(["report-template", "asset", "House", "--remove", "logo.png"]).remove == "logo.png"
 
 
-def test_example_images_are_kept_under_processing_with_a_manifest(at_catalog, tmp_path, monkeypatch):
+def test_example_images_are_kept_under_processing_as_guids_once(at_catalog, tmp_path, monkeypatch):
     name = catalog.DEFAULT_TEMPLATE
     folder = catalog.report_template_dir(at_catalog)
     assert report_template.run("example", name)["examples"] == []
     monkeypatch.setattr(catalog, "_now", lambda: "2030-01-02T03:04:05Z")
     added = report_template.run("example", name, file=str(_image(tmp_path, "sales-pipeline.png")))
-    assert added["example"] == "sales-pipeline.png" and added["examples"] == [{"file": "sales-pipeline.png", "shared_utc": "2030-01-02T03:04:05Z"}]
+    entry = added["examples"][0]
+    assert uuid.UUID(entry["example"]) and entry["extension"] == ".png" and entry["shared_utc"] == "2030-01-02T03:04:05Z"
+    assert entry["sha256"] == hashlib.sha256(PNG).hexdigest() and added["example"] == entry["example"] and len(added["examples"]) == 1
     home = folder / catalog.EXAMPLES_DIR
-    assert (home / "sales-pipeline.png").read_bytes() == PNG
-    assert json.loads((home / catalog.EXAMPLES_MANIFEST).read_text()) == {"images": added["examples"]}
-    with pytest.raises(ProjectError, match=r"already holds an example called sales-pipeline\.png"):
-        report_template.run("example", name, file=str(_image(tmp_path, "sales-pipeline.png")))
+    assert sorted(p.name for p in home.iterdir()) == sorted([f"{entry['example']}.png", catalog.EXAMPLES_MANIFEST])
+    assert (home / f"{entry['example']}.png").read_bytes() == PNG
+    assert json.loads((home / catalog.EXAMPLES_MANIFEST).read_text()) == {"images": [entry]}
+    with pytest.raises(ProjectError, match=rf"already holds this image as example {entry['example']} \(shared 2030-01-02T03:04:05Z\)"):
+        report_template.run("example", name, file=str(_image(tmp_path, "renamed.webp")))
     with pytest.raises(ProjectError, match=r"notes\.txt: an example is an image"):
         report_template.run("example", name, file=str(_image(tmp_path, "notes.txt")))
+    other = tmp_path / "other.webp"
+    other.write_bytes(PNG + b"\x00")
     monkeypatch.setattr(catalog, "_now", lambda: "2030-01-03T00:00:00Z")
-    second = report_template.run("example", name, file=str(_image(tmp_path, "detail.webp")))
-    assert [e["file"] for e in second["examples"]] == ["sales-pipeline.png", "detail.webp"]
+    second = report_template.run("example", name, file=str(other))
+    assert len(second["examples"]) == 2 and second["extension"] == ".webp" and second["example"] != entry["example"]
     assert report_template.run("example", name)["examples"] == second["examples"]
     assert catalog.read_assets(folder) == {} and report_template.run("check", name)[0]["ok"]
     assert cli.parser().parse_args(["report-template", "example", "House", "--file", "x.png"]).action == "example"
