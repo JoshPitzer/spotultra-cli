@@ -1,3 +1,4 @@
+import math
 import re
 import string
 from dataclasses import dataclass, field
@@ -619,7 +620,7 @@ def _texts(value: object) -> bool:
 
 
 def _number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _at(data: dict, path: str) -> object:

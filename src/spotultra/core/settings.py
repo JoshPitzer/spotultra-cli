@@ -43,7 +43,20 @@ def set_values(folder: Path, values: dict) -> dict:
     for kind in changed:
         (folder / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
     record = catalog.touch_report_template(folder) if changed else catalog.template_record(folder)
-    return {**record, "changed": paths(values), "files": [f"{kind}.yaml" for kind in changed]}
+    return {**record, "changed": changes(current, merged), "files": [f"{kind}.yaml" for kind in changed]}
+
+
+def changes(before: dict, after: dict, prefix: str = "") -> list[str]:
+    out: list[str] = []
+    for key, value in after.items():
+        here = f"{prefix}.{key}" if prefix else str(key)
+        if key not in before:
+            out += paths(value, here) if isinstance(value, dict) and value else [here]
+        elif isinstance(value, dict) and isinstance(before[key], dict):
+            out += changes(before[key], value, here)
+        elif value != before[key]:
+            out.append(here)
+    return out
 
 
 def dump(kind: str, data: dict) -> str:

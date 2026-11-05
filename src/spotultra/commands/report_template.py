@@ -21,7 +21,11 @@ def run(
     if action is None:
         return catalog.report_templates(root)
     if action == "new":
-        made = catalog.new_report_template(root, name, catalog.locate_report_template(root, source) if source else None, default)
+        copied = catalog.locate_report_template(root, source)
+        problems = settings.problems_in(copied)
+        if problems:
+            raise SpecError("\n".join([f"{catalog.template_record(copied)['name']} ({copied.name}) cannot be copied until it is valid:", *problems]))
+        made = catalog.new_report_template(root, name, copied, default)
         made["next"] = (
             f"set its values with `spotultra report-template set {made['report_template']} --value <file>.<path>=<value>` "
             f"or `-f <values.yaml>`; `spotultra report-template default {made['report_template']}` makes it the default"
@@ -29,6 +33,8 @@ def run(
         return made
     if action == "check":
         return check(root, reference)
+    if not (reference or "").strip():
+        raise ProjectError(f"report-template {action} names the template: its id or name; `spotultra report-template` lists them")
     folder = catalog.locate_report_template(root, reference)
     if action == "default":
         return {**catalog.set_default_report_template(root, folder), "name": catalog.template_record(folder)["name"]}
@@ -60,8 +66,8 @@ def parse(values: list[str], file: str | None) -> dict:
             raise ProjectError(f"{path} not found")
         try:
             data = yaml.safe_load(path.read_text())
-        except yaml.YAMLError as e:
-            raise ProjectError(f"{path}: invalid YAML: {e}") from None
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            raise ProjectError(f"{path}: not readable as YAML: {e}") from None
         if not isinstance(data, dict) or not data:
             raise ProjectError(f"{path}: expected a mapping of template files to the values to set, such as theme: {{colors: {{accent: '#1B8CF5'}}}}")
         return data
@@ -76,15 +82,21 @@ def parse(values: list[str], file: str | None) -> dict:
             node = node.setdefault(part, {})
             if not isinstance(node, dict):
                 raise ProjectError(f"{item!r}: {'.'.join(parts[: depth + 1])} is already set to a value by an earlier --value")
-        node[parts[-1]] = scalar(raw.strip(), item)
+        if parts[-1] in node:
+            raise ProjectError(f"{item!r}: {key.strip()} is already set by an earlier --value; give each path once")
+        node[parts[-1]] = scalar(raw.strip())
     return out
 
 
-def scalar(raw: str, item: str):
+def scalar(raw: str):
     if raw == "":
         return ""
     try:
         value = yaml.safe_load(raw)
-    except yaml.YAMLError as e:
-        raise ProjectError(f"{item!r}: the value is not valid YAML: {e}") from None
-    return raw if value is None and raw not in ("null", "~") else value
+    except yaml.YAMLError:
+        return raw
+    if value is None and raw not in ("null", "~"):
+        return raw
+    if isinstance(value, dict) and ":" not in raw:
+        return raw
+    return value

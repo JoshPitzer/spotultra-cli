@@ -81,7 +81,7 @@ def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_cat
             "rules.labels.default=false",
         ],
     )
-    assert result["changed"] == ["theme.colors.accent", "theme.data_colors", "theme.fonts.text", "rules.limits.views", "rules.labels.default"]
+    assert result["changed"] == ["theme.data_colors", "theme.colors.accent", "theme.fonts.text", "rules.labels.default", "rules.limits.views"]
     assert result["files"] == ["theme.yaml", "rules.yaml"] and result["modified_utc"] == "2030-01-02T03:04:05Z"
     after = _files(folder)
     assert after["visuals"] == before["visuals"] and after["styles"] == before["styles"] and after["power-bi-theme"] == before["power-bi-theme"]
@@ -94,35 +94,54 @@ def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_cat
     read = settings.report_template_here()
     assert read["theme"]["colors"]["accent"] == "#112233" and read["rules"]["limits"]["views"] == 6
     monkeypatch.setattr(catalog, "_now", lambda: "2031-01-01T00:00:00Z")
-    unchanged = report_template.run("set", None, values=["rules.limits.views=6"])
-    assert unchanged["files"] == [] and _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
+    unchanged = report_template.run("set", catalog.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "theme.colors.accent=#112233"])
+    assert unchanged["changed"] == [] and unchanged["files"] == [] and _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
+    partly = report_template.run("set", catalog.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "rules.limits.strip_max=5"])
+    assert partly["changed"] == ["rules.limits.strip_max"] and partly["files"] == ["rules.yaml"]
 
 
 def test_set_refuses_a_bad_value_and_writes_nothing(at_catalog):
     root = at_catalog
     folder = catalog.report_template_dir(root)
     before, record = _files(folder), _record(folder)
+    name = catalog.DEFAULT_TEMPLATE
     with pytest.raises(SpecError, match=r"refused, nothing written:\n.*theme\.yaml: `colors\.accent` must be a colour") as e:
-        report_template.run("set", None, values=["theme.colors.accent=blue", "rules.limits.views=6"])
+        report_template.run("set", name, values=["theme.colors.accent=blue", "rules.limits.views=6"])
     assert str(folder / "theme.yaml") in str(e.value)
     assert _files(folder) == before and _record(folder) == record
     with pytest.raises(SpecError, match=r"rules\.yaml: `limits\.nope` is not a key of `limits`"):
-        report_template.run("set", None, values=["rules.limits.nope=1"])
+        report_template.run("set", name, values=["rules.limits.nope=1"])
     with pytest.raises(SpecError, match=r"styles\.yaml: `wording\.open_button` may use only \{name\}"):
-        report_template.run("set", None, values=["styles.wording.open_button=Open {page}"])
+        report_template.run("set", name, values=["styles.wording.open_button=Open {page}"])
     with pytest.raises(SpecError, match="colours: not a template file; a path starts with one of theme, visuals, rules, power-bi-theme, styles"):
-        report_template.run("set", None, values=["colours.accent=#112233"])
+        report_template.run("set", name, values=["colours.accent=#112233"])
+    for path in (
+        "theme.layout.fit.inner=.inf",
+        "theme.fonts.card_value=.inf",
+        "rules.recency.gap_days=.nan",
+        "theme.layout.fit.units.currency_min_digits=.nan",
+    ):
+        with pytest.raises(SpecError, match="must be a number"):
+            report_template.run("set", name, values=[path])
     with pytest.raises(ProjectError, match=r"a value is written <file>\.<path>=<value>"):
-        report_template.run("set", None, values=["theme.colors.accent"])
+        report_template.run("set", name, values=["theme.colors.accent"])
     with pytest.raises(ProjectError, match=r"a value is written <file>\.<path>=<value>"):
-        report_template.run("set", None, values=["theme=#112233"])
+        report_template.run("set", name, values=["theme=#112233"])
     with pytest.raises(ProjectError, match="not both and not neither"):
-        report_template.run("set", None)
+        report_template.run("set", name)
     with pytest.raises(ProjectError, match="not both and not neither"):
-        report_template.run("set", None, values=["rules.limits.views=6"], file="x.yaml")
+        report_template.run("set", name, values=["rules.limits.views=6"], file="x.yaml")
     with pytest.raises(ProjectError, match=r"theme\.colors is already set to a value by an earlier --value"):
-        report_template.run("set", None, values=["theme.colors=#112233", "theme.colors.accent=#112233"])
-    assert _files(folder) == before
+        report_template.run("set", name, values=["theme.colors=#112233", "theme.colors.accent=#112233"])
+    with pytest.raises(ProjectError, match=r"theme\.colors is already set by an earlier --value; give each path once"):
+        report_template.run("set", name, values=["theme.colors.accent=#112233", 'theme.colors={ink: "#000000"}'])
+    with pytest.raises(ProjectError, match=r"rules\.limits\.views is already set by an earlier --value"):
+        report_template.run("set", name, values=["rules.limits.views=6", "rules.limits.views=7"])
+    with pytest.raises(ProjectError, match="report-template set names the template: its id or name"):
+        report_template.run("set", None, values=["rules.limits.views=6"])
+    with pytest.raises(ProjectError, match="report-template default names the template"):
+        report_template.run("default", "")
+    assert _files(folder) == before and _record(folder) == record
 
 
 def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
@@ -144,27 +163,67 @@ def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
     assert read["styles"]["wording"]["open_button"] == "See {name}" and read["styles"]["wording"]["back_button"]
     values.write_text("- not a mapping\n")
     with pytest.raises(ProjectError, match="expected a mapping of template files"):
-        report_template.run("set", None, file=str(values))
+        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
     values.write_text("theme: 1\n")
     with pytest.raises(SpecError, match=r"theme: a template file holds a mapping; give a path into it, such as theme\.<key>=<value>"):
-        report_template.run("set", None, file=str(values))
+        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+    values.write_bytes(b"\xff\xfe\x00theme")
+    with pytest.raises(ProjectError, match="not readable as YAML"):
+        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+    values.write_text("theme: [\n")
+    with pytest.raises(ProjectError, match="not readable as YAML"):
+        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
     with pytest.raises(ProjectError, match="not found"):
-        report_template.run("set", None, file=str(tmp_path / "missing.yaml"))
+        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(tmp_path / "missing.yaml"))
+    shipped = {
+        kind: yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml").read_text())
+        for kind in catalog.TEMPLATE_FILES
+    }
+    values.write_text(yaml.safe_dump(shipped))
+    again = report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+    assert again["changed"] == ["theme.name", "theme.colors.accent", "theme.layout.fit.inner", "styles.wording.open_button"] and again["files"] == [
+        "theme.yaml",
+        "styles.yaml",
+    ]
+    assert report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values)) == {**again, "changed": [], "files": []}
 
 
-def test_scalar_values_are_read_as_yaml_but_a_colour_stays_text():
-    assert report_template.scalar("#112233", "x") == "#112233"
-    assert report_template.scalar("40", "x") == 40
-    assert report_template.scalar("1.5", "x") == 1.5
-    assert report_template.scalar("true", "x") is True
-    assert report_template.scalar("9pt", "x") == "9pt"
-    assert report_template.scalar('"9"', "x") == "9"
-    assert report_template.scalar("[a, b]", "x") == ["a", "b"]
-    assert report_template.scalar("{mode: Basic}", "x") == {"mode": "Basic"}
-    assert report_template.scalar("null", "x") is None
-    assert report_template.scalar("", "x") == ""
-    with pytest.raises(ProjectError, match="not valid YAML"):
-        report_template.scalar("[a", "x")
+def test_a_value_that_yaml_cannot_read_is_text_so_slots_and_placeholders_need_no_quoting(at_catalog):
+    name = catalog.DEFAULT_TEMPLATE
+    result = report_template.run(
+        "set",
+        name,
+        values=[
+            "power-bi-theme.foreground={{colors.ink}}",
+            "rules.prior_year.name={measure} Prior Year (PY)",
+            "styles.wording.open_button_label={name}",
+            "theme.fonts.family='Segoe UI', wf_segoe-ui_normal, helvetica, arial, sans-serif",
+            'rules.model.key_suffix=" Key"',
+        ],
+    )
+    assert result["changed"] == ["rules.prior_year.name"] and result["files"] == ["rules.yaml"]
+    read = settings.report_template_here()
+    assert read["power-bi-theme"]["foreground"] == "{{colors.ink}}" and read["rules"]["prior_year"]["name"] == "{measure} Prior Year (PY)"
+    assert read["styles"]["wording"]["open_button_label"] == "{name}" and read["rules"]["model"]["key_suffix"] == " Key"
+    with pytest.raises(SpecError, match=r"power-bi-theme\.yaml: foreground: slot \{\{colors\.nope\}\} names no theme value"):
+        report_template.run("set", name, values=["power-bi-theme.foreground={{colors.nope}}"])
+
+
+def test_scalar_values_are_read_as_yaml_and_what_yaml_cannot_read_is_text():
+    assert report_template.scalar("#112233") == "#112233"
+    assert report_template.scalar("40") == 40
+    assert report_template.scalar("1.5") == 1.5
+    assert report_template.scalar("true") is True
+    assert report_template.scalar("9pt") == "9pt"
+    assert report_template.scalar('"9"') == "9"
+    assert report_template.scalar("[a, b]") == ["a", "b"]
+    assert report_template.scalar("{mode: Basic}") == {"mode": "Basic"}
+    assert report_template.scalar("{name}") == "{name}"
+    assert report_template.scalar("{{colors.ink}}") == "{{colors.ink}}"
+    assert report_template.scalar("{measure} Prior Year") == "{measure} Prior Year"
+    assert report_template.scalar("[a") == "[a"
+    assert report_template.scalar("null") is None
+    assert report_template.scalar("") == ""
 
 
 def test_default_switches_the_template_every_read_uses(at_catalog):
@@ -200,6 +259,55 @@ def test_check_validates_one_or_every_template_and_names_the_problems(at_catalog
     (folder / "styles.yaml").unlink()
     with pytest.raises(SpecError, match=r"styles\.yaml is missing: the report template is incomplete"):
         report_template.run("check", "Broken")
+
+
+def test_new_refuses_an_id_as_a_name_and_an_invalid_source_and_leaves_no_orphan(at_catalog):
+    root = at_catalog
+    default = catalog.report_template_dir(root)
+    templates = default.parent
+    with pytest.raises(ProjectError, match=f"'{default.name}' is an id, not a name"):
+        report_template.run("new", None, name=default.name)
+    with pytest.raises(ProjectError, match="is an id, not a name"):
+        report_template.run("new", None, name=str(uuid.uuid4()).upper())
+    made = report_template.run("new", None, name="Broken")
+    folder = templates / made["report_template"]
+    (folder / "styles.yaml").unlink()
+    before = sorted(p.name for p in templates.iterdir())
+    with pytest.raises(ProjectError, match=r"styles\.yaml is missing: the report template is incomplete"):
+        report_template.run("new", None, name="Child", source="Broken")
+    assert sorted(p.name for p in templates.iterdir()) == before
+    (folder / "styles.yaml").write_text((default / "styles.yaml").read_text())
+    rules = yaml.safe_load((folder / "rules.yaml").read_text())
+    rules["limits"]["views"] = 0
+    (folder / "rules.yaml").write_text(yaml.safe_dump(rules))
+    with pytest.raises(
+        SpecError, match=rf"Broken \({folder.name}\) cannot be copied until it is valid:\n.*rules\.yaml: `limits\.views` must be a whole number"
+    ):
+        report_template.run("new", None, name="Child", source="Broken", default=True)
+    assert sorted(p.name for p in templates.iterdir()) == before and catalog.report_template_dir(root) == default
+
+
+def test_a_forced_init_rewrites_the_shipped_template_by_name_and_keeps_the_user_default(at_catalog, tmp_path):
+    root = at_catalog
+    shipped = catalog.report_template_dir(root)
+    made = report_template.run("new", None, name="House", default=True)
+    house = shipped.parent / made["report_template"]
+    report_template.run("set", "House", values=["theme.colors.ink=#000000"])
+    report_template.run("set", catalog.DEFAULT_TEMPLATE, values=["theme.colors.ink=#000001"])
+    created = _record(shipped)["created_utc"]
+    catalog.create(tmp_path, "tenant", force=True)
+    listed = report_template.run(None, None)
+    assert [(t["name"], t["default"], t["report_template"]) for t in listed] == [("House", True, house.name), (catalog.DEFAULT_TEMPLATE, False, shipped.name)]
+    assert settings.report_template_here()["theme"]["colors"]["ink"] == "#000000"
+    assert yaml.safe_load((shipped / "theme.yaml").read_text())["colors"]["ink"] == "#111318"
+    assert _record(shipped)["created_utc"] == created
+    (shipped / catalog.TEMPLATE_RECORD).unlink()
+    catalog.create(tmp_path, "tenant", force=True)
+    listed = report_template.run(None, None)
+    assert [(t["name"], t["default"]) for t in listed] == [("House", True), (catalog.DEFAULT_TEMPLATE, False)] and listed[1]["report_template"] != shipped.name
+    catalog.report_templates_index(root).write_text('{"default": "gone"}\n')
+    catalog.create(tmp_path, "tenant", force=True)
+    assert catalog.report_template_dir(root).name == listed[1]["report_template"]
 
 
 def test_the_record_is_checked_when_read(at_catalog):

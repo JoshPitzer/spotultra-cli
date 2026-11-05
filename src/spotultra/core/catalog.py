@@ -93,7 +93,7 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     index = templates / REPORT_TEMPLATES_FILE
     if index.is_file() and not force:
         return templates
-    template_id = (_default_id(index) if index.is_file() else None) or str(uuid.uuid4())
+    template_id = _shipped_id(templates) or str(uuid.uuid4())
     folder = templates / template_id
     folder.mkdir(parents=True, exist_ok=True)
     shipped = settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE
@@ -108,8 +108,22 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
             created = now
     record = {"report_template": template_id, "name": DEFAULT_TEMPLATE, "created_utc": created, "modified_utc": now}
     (folder / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
-    index.write_text(json.dumps({"default": template_id}, indent=1) + "\n")
+    current = _default_id(index) if index.is_file() else None
+    if not (current and (templates / current / TEMPLATE_RECORD).is_file()):
+        index.write_text(json.dumps({"default": template_id}, indent=1) + "\n")
     return templates
+
+
+def _shipped_id(templates: Path) -> str | None:
+    if not templates.is_dir():
+        return None
+    for home in sorted(p for p in templates.iterdir() if p.is_dir() and (p / TEMPLATE_RECORD).is_file()):
+        try:
+            if json.loads((home / TEMPLATE_RECORD).read_text()).get("name") == DEFAULT_TEMPLATE:
+                return home.name
+        except ValueError:
+            continue
+    return None
 
 
 def _default_id(index: Path) -> str | None:
@@ -176,6 +190,8 @@ def new_report_template(root: Path, name: str | None, source: Path | None = None
     name = (name or "").strip()
     if not name:
         raise ProjectError("name the template: `--name <what the user calls this house style>`")
+    if _is_uuid(name):
+        raise ProjectError(f"{name!r} is an id, not a name: a template's name is what the user calls it")
     index = report_templates_index(root)
     taken = [t for t in report_templates(root) if t["name"].casefold() == name.casefold()]
     if taken:
@@ -192,6 +208,14 @@ def new_report_template(root: Path, name: str | None, source: Path | None = None
     if default:
         set_default_report_template(root, folder)
     return {**record, "default": default, "from": source.name}
+
+
+def _is_uuid(text: str) -> bool:
+    try:
+        uuid.UUID(text)
+    except ValueError:
+        return False
+    return True
 
 
 def set_default_report_template(root: Path, folder: Path) -> dict:

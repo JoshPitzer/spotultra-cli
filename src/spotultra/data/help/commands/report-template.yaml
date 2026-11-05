@@ -6,5 +6,5 @@ arguments:
   --name: "new: what the user calls this house style; ask them"
   --from: "new: the template to copy, by id or name (default: the current default template)"
   --default: "new: make the new template the default as well"
-  --value: "set: one value, as <file>.<path>=<value> over theme, visuals, rules, styles or power-bi-theme, e.g. theme.colors.accent=#1B8CF5 or rules.limits.views=6; the value is read as YAML, so a list or mapping works too; repeatable"
+  --value: "set: one value, as <file>.<path>=<value> over theme, visuals, rules, styles or power-bi-theme, e.g. theme.colors.accent=#1B8CF5 or rules.limits.views=6; the value is read as YAML (numbers, true/false, [lists], {key: mappings}) and what YAML cannot read is text, so slots and placeholder wordings are written as given; quote a value with a leading or trailing space; repeatable, each path once"
   --file: "set: a YAML file of values, its top-level keys the template files, merged into the template"
