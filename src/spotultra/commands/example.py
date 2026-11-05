@@ -238,7 +238,7 @@ def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, k
         else:
             _discard(stage, file)
     _write(stage, record)
-    regions = {t: record["targets"][t].get("regions") for t in by_layer.values()}
+    regions = {t: ABSENT if record["targets"][t]["status"] == ABSENT else record["targets"][t].get("regions") for t in by_layer.values()}
     excludes = {t: record["targets"][t].get("excludes", []) for t in by_layer.values() if record["targets"][t].get("excludes")}
     return {"wrote": wrote, "panels": record.get("panels", []), "regions": regions, "excludes": excludes, "warnings": record.get("warnings", [])}
 

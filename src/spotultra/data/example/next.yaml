@@ -3,7 +3,8 @@ no_canvas: >-
   example {example} is stored and not yet processed. Run `spotultra example {example} canvas`: it finds the report canvas inside the raw image and
   writes {stage}/canvas-content.png. Open that file and confirm it holds the whole report canvas and nothing outside it (no window chrome, frame or
   shadow); if the edge is wrong, `spotultra example {example} measure` reports the raw image's size, the runs of colour inward from each edge and
-  the box the tool would choose, `measure --row <y>` or `--column <x>` lists the runs of colour along a line so an edge is one call, and
+  the box the tool would choose, `measure --row <y>` or `--column <x>` lists the runs of colour along a line so an edge is one call (add `--box l,t,r,b` to
+  list only the part of the line inside the box), and
   `measure --box l,t,r,b --crop` writes a zoomed crop to open; then rerun with `--box left,top,right,bottom` in pixels of the raw
   image (right and bottom exclusive, as the printed boxes are), and run `spotultra example {example}` again. Never measure pixels with a script
   of your own: everything the steps need is in `measure`.
@@ -24,7 +25,8 @@ unfound: >-
   box to a layer and `--exclude` paints the background back over part of one. A section heading over the charts belongs to the chart area
   and a lone icon beside the filters to the slicers. `spotultra example {example} measure --box l,t,r,b` (with `--crop` for a zoomed crop
   to open) tells what a box you have in mind holds, and `--row <y>` or `--column <x>` lists the runs of colour along a line, so a box is
-  measured, never guessed, and never with a script of your own. Running `layers` again without `--layer` discards these choices. Then run
+  measured, never guessed, and never with a script of your own; `--row <y>` or `--column <x>`, with `--box` to bound them, list the runs of
+  colour along a line. Running `layers` again without `--layer` discards these choices. Then run
   `spotultra example {example}` again.
 unconfirmed: >-
   example {example} has run its layers step and these targets are still pending: {pending}. Open each image that was written and confirm it

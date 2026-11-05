@@ -182,7 +182,7 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     with pytest.raises(ProjectError, match="refine one layer"):
         example.run(example_id, "layers", None, "0,0,10,10", "slicers", drop="p1")
     gone = example.run(example_id, "layers", None, "none", "canvas-navigation")
-    assert gone["wrote"] == [] and gone["regions"]["canvas-navigation"] is None and not (stage / "canvas-navigation.png").exists()
+    assert gone["wrote"] == [] and gone["regions"]["canvas-navigation"] == "absent" and not (stage / "canvas-navigation.png").exists()
     assert gone["absent"] == ["canvas-navigation"] and gone["pending"] == [] and gone["next"].startswith(f"example {example_id} has every target")
     whole = example.run(example_id, "layers", None, "0,200,1000,280", "slicers")
     assert (
