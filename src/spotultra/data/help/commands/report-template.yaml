@@ -1,0 +1,10 @@
+help: "list the catalog's report templates (how reports look and what they may contain); `new --name <n>` copies the default (or `--from <id|name>`) into a new template, `set <id|name> --value <file>.<path>=<value>` or `-f <values.yaml>` changes values, validated before anything is written, `default <id|name>` makes one the default every report uses, `check [<id|name>]` validates one or all"
+group: catalog
+arguments:
+  action: "new: create a template from an existing one; set: change values; default: make it the default; check: validate; neither: list them"
+  report-template: "set, default, check: the template's id or name"
+  --name: "new: what the user calls this house style; ask them"
+  --from: "new: the template to copy, by id or name (default: the current default template)"
+  --default: "new: make the new template the default as well"
+  --value: "set: one value, as <file>.<path>=<value> over theme, visuals, rules, styles or power-bi-theme, e.g. theme.colors.accent=#1B8CF5 or rules.limits.views=6; the value is read as YAML, so a list or mapping works too; repeatable"
+  --file: "set: a YAML file of values, its top-level keys the template files, merged into the template"

@@ -32,8 +32,8 @@ Built and exercised end to end:
 
 Being built toward:
 
-- Report templates as catalog settings that a project chooses by name, so a user's house style for colours, fonts, layout and the visual vocabulary is data they own, with several templates side by side. The default template exists today; selection by name does not.
-- Creating and maintaining those templates, and the other settings, with the client agent through the CLI; nothing in the catalog is edited by a person.
+- Report templates as catalog settings that a project chooses by id, so a user's house style for colours, fonts, layout and the visual vocabulary is data they own, with several templates side by side. The client agent creates and changes templates through `spotultra report-template` today, validated on every write; selection per project does not exist yet, so a second template is used by making it the default.
+- The `catalog` step that walks an agent through building a house style from a user's words or a screenshot, and maintaining the other settings the same way; nothing in the catalog is edited by a person.
 - A published package on PyPI, installed with `pip install spotultra`.
 
 Nothing here supports building outside a catalog: a project is refused unless it lies in one.

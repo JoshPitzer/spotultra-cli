@@ -26,4 +26,4 @@ report-templates/         how interactive reports look and what they may contain
 
 `spotultra catalog init` wrote the shipped template, `spotultra-default`, under a GUID minted for this catalog and named it in `report-templates.json`. Every report built from this catalog uses the default template; choosing a template per report project comes later.
 
-Edit a file to change a default. A file that is missing is an error, not a fallback.
+Templates are made and changed with `spotultra report-template`, not by hand: `new --name <name>` copies the default (or `--from <id|name>`) into a new template, `set <id|name> --value <file>.<path>=<value>` or `-f <values.yaml>` changes values, validated as a whole before anything is written, `default <id|name>` names the default, `check` validates. A file the command rewrites carries a header saying so. A file that is missing is an error, not a fallback.

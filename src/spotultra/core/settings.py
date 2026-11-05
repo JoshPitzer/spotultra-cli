@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import yaml
+
 from ..errors import SpecError
 from . import catalog
 from .report import theme
@@ -17,7 +19,49 @@ def template_problems(project_dir: Path | None, requirement: str | None, overrid
     root = _root(project_dir, requirement)
     folder = catalog.report_template_dir(root)
     template = template if template is not None else catalog.report_template(root)
+    return problems_in(folder, template, override)
+
+
+def problems_in(folder: Path, template: dict | None = None, override: dict | None = None) -> list[str]:
+    template = template if template is not None else catalog.read_report_template(folder)
     return [f"{folder / f'{kind}.yaml'}: {message}" for kind, message in theme.template_problems(template, override)]
+
+
+def set_values(folder: Path, values: dict) -> dict:
+    unknown = [str(kind) for kind in values if kind not in catalog.TEMPLATE_FILES]
+    if unknown:
+        raise SpecError(f"{', '.join(unknown)}: not a template file; a path starts with one of {', '.join(catalog.TEMPLATE_FILES)}")
+    bad = [kind for kind, value in values.items() if not isinstance(value, dict)]
+    if bad:
+        raise SpecError(f"{', '.join(bad)}: a template file holds a mapping; give a path into it, such as {bad[0]}.<key>=<value>")
+    current = catalog.read_report_template(folder)
+    merged = {kind: theme.merged(current[kind], values.get(kind)) for kind in catalog.TEMPLATE_FILES}
+    problems = problems_in(folder, merged)
+    if problems:
+        raise SpecError("\n".join(["refused, nothing written:", *problems]))
+    changed = [kind for kind in catalog.TEMPLATE_FILES if merged[kind] != current[kind]]
+    for kind in changed:
+        (folder / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
+    record = catalog.touch_report_template(folder) if changed else catalog.template_record(folder)
+    return {**record, "changed": paths(values), "files": [f"{kind}.yaml" for kind in changed]}
+
+
+def dump(kind: str, data: dict) -> str:
+    body = yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=float("inf"), default_flow_style=False)
+    return f"# {kind}.yaml, maintained by `spotultra report-template set`: change it with that command, do not retype it\n{body}"
+
+
+def paths(values: dict, prefix: str = "") -> list[str]:
+    out: list[str] = []
+    for key, value in values.items():
+        here = f"{prefix}.{key}" if prefix else str(key)
+        out += paths(value, here) if isinstance(value, dict) and value else [here]
+    return out
+
+
+class _Dumper(yaml.SafeDumper):
+    def ignore_aliases(self, data):
+        return True
 
 
 def report_template_file(project_dir: Path | None, requirement: str | None, kind: str) -> Path:

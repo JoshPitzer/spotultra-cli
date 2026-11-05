@@ -5,7 +5,7 @@ The module map, the import rules the tests enforce, what is extended by data, an
 ```
 spotultra/
   cli.py              presentation only; imports commands
-  commands/           one module per CLI command (use-case layer): session (project open, auth, run log), connect, discover, check, edit, publish (build and deploy), ship (stages and remediation.json), verify, evidence, operate (about, guide, workflow, init, sources, query, refresh), catalog (the catalog report, init and status), requirement (new, add, check), datasource (new, add, check), connection (add, probe, discover), manage (inspect, schedule, remove-model), dictionary (dictionary.md for report authoring), remediation (remediation.json from a ship result), state, target (deployed-model resolution and readback), extract (.pbix to PBIP folders), summarize (summary.md per conversion)
+  commands/           one module per CLI command (use-case layer): session (project open, auth, run log), connect, discover, check, edit, publish (build and deploy), ship (stages and remediation.json), verify, evidence, operate (about, guide, workflow, init, sources, query, refresh), catalog (the catalog report, init and status), requirement (new, add, check), datasource (new, add, check), connection (add, probe, discover), report_template (list, new, set, default, check), manage (inspect, schedule, remove-model), dictionary (dictionary.md for report authoring), remediation (remediation.json from a ship result), state, target (deployed-model resolution and readback), extract (.pbix to PBIP folders), summarize (summary.md per conversion)
   service/            Microsoft Entra auth, HTTP, Fabric items and definitions, Power BI datasets and imports; no spec knowledge
   core/
     project.py        spotultra.yaml, source resolution, {{placeholder}} filling
@@ -17,7 +17,7 @@ spotultra/
     connection.py     a tenant connection stored under data-sources/connections as reaching one data source
     naming.py         the naming convention for deployed items: the catalog's _settings/naming-conventions.yaml (written from data/settings/naming-conventions.yaml at catalog init), rendered over the project name
     library.py        reads data/library (source templates, probe)
-    settings.py       a project's report template (theme, power-bi-theme, styles, visuals, rules) from the catalog that governs it, validated on every read
+    settings.py       a project's report template (theme, power-bi-theme, styles, visuals, rules) from the catalog that governs it, validated on every read; set_values merges values into a template, validates the result and writes only what changed
     mcode.py          Power Query (M) generation shared by project, model and discovery
     model/            semantic types, model.yaml parsing and validation, TMDL writer, declare (companions), edit operations on a model.yaml dict, shape (deployed model rows to Model)
     report/           report.yaml: fields, layout, theme (slot filling for the template's power-bi-theme and styles), cost, visual factory (binds fields and places; formatting comes from the template's styles), PBIR writer, visual-to-DAX
@@ -70,8 +70,8 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | To add | Edit |
 |---|---|
 | a data source connector, including how its models bind to connections | `spotultra/data/library/sources/<name>.yaml` (`connection: {type, path}`) |
-| a report visual type | `visuals.yaml` of the default report template in the catalog's `_settings/report-templates/<template-id>/`, named in `report-templates.json` (shipped: `spotultra/data/settings/report-templates/spotultra-default/`) |
-| colors, fonts, layout | `theme.yaml` of the report template, or the `theme:` override in spotultra.yaml or report.yaml |
+| a report visual type | `visuals.yaml` of the default report template in the catalog's `_settings/report-templates/<template-id>/`, named in `report-templates.json` (shipped: `spotultra/data/settings/report-templates/spotultra-default/`); in a catalog, through `spotultra report-template set` |
+| colors, fonts, layout | `theme.yaml` of the report template (`spotultra report-template set <t> --value theme.<path>=<value>`), or the `theme:` override in spotultra.yaml or report.yaml |
 | which Power BI theme property gets which colour, font or size | `power-bi-theme.yaml` of the report template: the Power BI theme as Power BI reads it, with `{{colors.ink}}`-style slots filled from `theme.yaml` at build (`core/report/theme.fill`) |
 | how a card, strip, text box, banner, slicer, button, trend, gradient, reference line or the page is formatted | `styles.yaml` of the report template: one section per kind the writer makes, in Power BI's `objects` nesting with the same slots; the writer wraps plain values into literals (`core/report/pbir.styled`) and adds only what it computes |
 | which measures get a card zero-display companion, the grid cost thresholds `check` warns at, the recency gap `discover` flags, whether charts show data labels by default, the slicer words and their modes, the limits on views, strip figures and reference labels, the report behaviours (slicer sync, button and chart tooltip behaviour, the value gradient switch, report settings), the prior-year measure words, formats and points scale, the default date format, the model's own words, what the draft model.yaml says, and the slow-visual threshold | `rules.yaml` of the report template |

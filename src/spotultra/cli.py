@@ -18,6 +18,7 @@ from .commands import (
     manage,
     operate,
     publish,
+    report_template,
     requirement,
     session,
     ship,
@@ -41,6 +42,7 @@ COMMANDS = {
     "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
     "data-source": lambda a: datasource.run(a.action, a.data_source, a.name, a.kind, a.alias, a.about, a.file, a.text),
     "connection": lambda a: connection.run(a.action, a.id, a.data_source, template=a.template, workspace=a.workspace, params=a.param, replace=a.replace),
+    "report-template": lambda a: report_template.run(a.action, a.report_template, a.name, a.source, a.default, a.value, a.file),
     "init": lambda a: operate.init(
         a.project, a.template, a.param, a.workspace, a.connection, a.name, a.force, a.model, a.model_workspace, a.workflow, a.requirement
     ),
@@ -120,6 +122,14 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "--workspace")
     arg(p, "--param", action="append", default=[], metavar="NAME=VALUE")
     replace(p)
+    p = command("report-template", project=False)
+    arg(p, "action", nargs="?", choices=list(report_template.ACTIONS))
+    arg(p, "report_template", nargs="?", metavar="report-template", key="report-template")
+    arg(p, "--name")
+    arg(p, "--from", dest="source")
+    arg(p, "--default", action="store_true")
+    arg(p, "--value", action="append", default=[], metavar="FILE.PATH=VALUE")
+    arg(p, "-f", "--file")
     p = command("init")
     p.set_defaults(project=None)
     arg(p, "--requirement", metavar="ID")

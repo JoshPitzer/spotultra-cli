@@ -712,7 +712,7 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(loc
     with pytest.raises(Exception, match=r"theme\.yaml: `layout\.view_button_height` must be a whole number"):
         operate.guide(str(folder), "report")
     template_file.unlink()
-    with pytest.raises(ProjectError, match=r"power-bi-theme\.yaml is missing: the default report template is incomplete"):
+    with pytest.raises(ProjectError, match=r"power-bi-theme\.yaml is missing: the report template is incomplete"):
         check.run(project_spec.load(folder), shape)
 
 
@@ -759,7 +759,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
     with pytest.raises(ProjectError, match="is not in a SpotUltra catalog"):
         settings.report_template(solo)
     (template / "rules.yaml").unlink()
-    with pytest.raises(ProjectError, match=r"rules\.yaml is missing: the default report template is incomplete"):
+    with pytest.raises(ProjectError, match=r"rules\.yaml is missing: the report template is incomplete"):
         settings.report_template(folder)
     index = template.parent / catalog.REPORT_TEMPLATES_FILE
     index.write_text('{"default": "11111111-1111-1111-1111-111111111111"}\n')

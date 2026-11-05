@@ -121,10 +121,15 @@ def _default_id(index: Path) -> str | None:
     return str(value) if value else None
 
 
-def report_template_dir(root: Path) -> Path:
+def report_templates_index(root: Path) -> Path:
     index = root / SETTINGS_DIR / REPORT_TEMPLATES_DIR / REPORT_TEMPLATES_FILE
     if not index.is_file():
         raise ProjectError(f"{index} is missing: the catalog names no default report template; `spotultra catalog init` writes it")
+    return index
+
+
+def report_template_dir(root: Path) -> Path:
+    index = report_templates_index(root)
     template_id = _default_id(index)
     if template_id is None:
         raise ProjectError(f"{index}: `default` names no report template")
@@ -132,6 +137,73 @@ def report_template_dir(root: Path) -> Path:
     if not folder.is_dir():
         raise ProjectError(f"{index}: the default report template {template_id} has no folder under {index.parent}")
     return folder
+
+
+def template_record(folder: Path) -> dict:
+    path = folder / TEMPLATE_RECORD
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise ProjectError(f"{path}: unreadable report template record: {e}") from None
+    if not isinstance(data, dict) or not isinstance(data.get("name"), str) or data.get("report_template") != folder.name:
+        raise ProjectError(f"{path}: expected a record with `report_template` {folder.name} and a `name`")
+    return data
+
+
+def report_templates(root: Path) -> list[dict]:
+    index = report_templates_index(root)
+    default = _default_id(index)
+    homes = [p for p in index.parent.iterdir() if p.is_dir() and (p / TEMPLATE_RECORD).is_file()]
+    records = [{**template_record(home), "default": home.name == default} for home in homes]
+    return sorted(records, key=lambda r: (not r["default"], str(r.get("created_utc")), r["name"]))
+
+
+def locate_report_template(root: Path, reference: str | None) -> Path:
+    reference = (reference or "").strip()
+    if not reference:
+        return report_template_dir(root)
+    templates = report_templates(root)
+    by_id = [t for t in templates if t["report_template"] == reference]
+    by_name = [t for t in templates if t["name"].casefold() == reference.casefold()]
+    found = by_id or by_name
+    if found:
+        return report_templates_index(root).parent / found[0]["report_template"]
+    known = ", ".join(f"{t['name']} ({t['report_template'][:8]}…)" for t in templates) or "none"
+    raise ProjectError(f"no report template is called {reference!r}; known: {known}. `spotultra report-template` lists them")
+
+
+def new_report_template(root: Path, name: str | None, source: Path | None = None, default: bool = False) -> dict:
+    name = (name or "").strip()
+    if not name:
+        raise ProjectError("name the template: `--name <what the user calls this house style>`")
+    index = report_templates_index(root)
+    taken = [t for t in report_templates(root) if t["name"].casefold() == name.casefold()]
+    if taken:
+        raise ProjectError(f"a report template is already called {name!r} ({taken[0]['report_template']}); `spotultra report-template set` changes it")
+    source = source or report_template_dir(root)
+    template_id = str(uuid.uuid4())
+    folder = index.parent / template_id
+    folder.mkdir()
+    for kind in TEMPLATE_FILES:
+        (folder / f"{kind}.yaml").write_text((source / f"{kind}.yaml").read_text())
+    now = _now()
+    record = {"report_template": template_id, "name": name, "created_utc": now, "modified_utc": now}
+    (folder / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
+    if default:
+        set_default_report_template(root, folder)
+    return {**record, "default": default, "from": source.name}
+
+
+def set_default_report_template(root: Path, folder: Path) -> dict:
+    index = report_templates_index(root)
+    index.write_text(json.dumps({"default": folder.name}, indent=1) + "\n")
+    return {"default": folder.name}
+
+
+def touch_report_template(folder: Path) -> dict:
+    record = {**template_record(folder), "modified_utc": _now()}
+    (folder / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
+    return record
 
 
 def settings_source() -> Path:
@@ -142,12 +214,15 @@ def settings_source() -> Path:
 
 
 def report_template(root: Path) -> dict:
-    base = report_template_dir(root)
+    return read_report_template(report_template_dir(root))
+
+
+def read_report_template(base: Path) -> dict:
     found = {}
     for kind in TEMPLATE_FILES:
         path = base / f"{kind}.yaml"
         if not path.is_file():
-            raise ProjectError(f"{path} is missing: the default report template is incomplete; `spotultra catalog init` writes every file of it")
+            raise ProjectError(f"{path} is missing: the report template is incomplete; `spotultra catalog init` writes every file of the default")
         try:
             data = yaml.safe_load(path.read_text())
         except yaml.YAMLError as e:
