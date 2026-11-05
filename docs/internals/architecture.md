@@ -82,6 +82,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | the words on view, open and back buttons and the tooltip page name | `wording` in `styles.yaml` of the report template |
 | app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
 | what `spotultra example` tells the agent to do next with an example image, and the steps it prints with no template | `spotultra/data/example/next.yaml` and `steps.md` |
+| a thing to extract from an example image, tracked in every example's stage.json | `spotultra/data/example/targets.yaml`: the image's name, the step that writes it and, for a layer, which layer; the step's heuristic is code |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
 | how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |
 

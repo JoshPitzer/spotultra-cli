@@ -1,0 +1,10 @@
+# Everything SpotUltra can extract from an example report image, each the name of the image written into the example's
+# stage folder by the step named. Every stage.json lists every target here with its status: pending (not tried yet),
+# captured (the file, with the box it came from and whether the box was found or chosen) or absent (the image has no such
+# thing, decided by the step or chosen by the agent). A target added here is pending in every stage until a step runs.
+canvas-content: {step: canvas, about: the report canvas with everything outside it stripped}
+canvas-background: {step: background, about: the canvas's own look with every panel, text and chart removed}
+canvas-header: {step: layers, layer: header, about: the logo, company name and page title on the background}
+canvas-navigation: {step: layers, layer: navigation, about: the page buttons on the background}
+canvas-slicers: {step: layers, layer: slicers, about: the filters on the background}
+canvas-chart-area: {step: layers, layer: chart-area, about: the charts and tables on the background}

@@ -4,6 +4,8 @@ A user shares an image of an interactive report they like. SpotUltra turns it in
 
 `spotultra example <template> --file <image>` stores the image with the template as an example, by GUID. `spotultra example <template>` reports every example's state and the one next step; `spotultra example <template> <example>` reports one. Run the step it names, look at the file it wrote (open the image), then run `spotultra example <template> <example>` again. Stop when `next` says the example is staged. Never describe an image from memory: open the file.
 
+Everything that can be extracted from an image is a target, listed in SpotUltra's data (`targets.yaml`); the example's `stage.json` lists every target with its status: pending until a step runs, captured with its file and the box it came from, or absent when the image has no such thing. An example is staged when no target is pending.
+
 Steps, each writing into the example's stage folder:
 
 1. `canvas`: strips everything outside the report canvas (window chrome, frame, shadow) into `canvas-content.png`. Confirm the result holds the whole canvas and nothing else; otherwise rerun with `--box left,top,right,bottom` in pixels of the raw image.
