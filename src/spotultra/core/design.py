@@ -1,4 +1,5 @@
 import statistics
+from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image, ImageFilter
@@ -73,6 +74,8 @@ SIZE_ALIKE = 1.5
 SIDEBAR_WIDTH_SHARE = 0.25
 SIDEBAR_HEIGHT_SHARE = 0.7
 GROUP_GAP = 60
+LINE_OVERLAP = 0.5
+SPECK = 16
 NAVIGATION_GAP_SHARE = 0.15
 HEADER_PAD = 20
 LAYER_PAD = 15
@@ -200,7 +203,7 @@ def corners(canvas: Image.Image) -> dict[str, int]:
     for name, (x0, y0, sx, sy) in starts.items():
         base = px[x0, y0]
         reach = min(CORNER_MAX, w, h)
-        depth = next((d for d in range(1, reach) if _far(px[x0 + d * sx, y0 + d * sy], base, BORDER_TOLERANCE)), None)
+        depth = next((d for d in range(1, reach) if any(not _far(px[x0 + d * sx, y0 + d * sy], c, BORDER_TOLERANCE) for c in own)), None)
         out[name] = round(depth / DIAGONAL) if depth is not None and all(_far(base, c, BORDER_TOLERANCE) for c in own) else 0
     return out
 
@@ -289,16 +292,27 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
         return layers, described(found), warnings
     rows = [sum(_active(px[x, y], bp[x, y], floor) or by_tint(x, y) for x in span) / len(span) for y in range(h)]
     coarse = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
+    head = coarse.pop(0) if coarse and coarse[0][1] - coarse[0][0] < THIN_SHARE * h else None
     bands = [sub for band in coarse for sub in solid_bands(occupied, (x0, x1), band)]
-    if bands and bands[0][1] - bands[0][0] < THIN_SHARE * h:
-        head = bands.pop(0)
-        cols = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for y in range(head[0], head[1] + 1)) / (head[1] - head[0] + 1) for x in range(x0, x1)]
-        groups = [(a + x0, b + x0) for a, b in _spans([v > ACTIVITY_LEVEL for v in cols], GROUP_GAP)]
-        top, bottom = max(head[0] - HEADER_PAD, 0), min(head[1] + HEADER_PAD, h)
+    if head:
+        lines = lines_of([c for c in components(occupied, (x0, x1), head) if c[2] - c[0] >= SPECK or c[3] - c[1] >= SPECK])
+        title = lines[0] if lines else []
+        rest = lines[1:]
+        for line in rest:
+            widths = sorted(c[2] - c[0] for c in line if c[2] - c[0] >= PANEL_MIN_WIDTH)
+            if any(_alike(a, b) for a, b in pairwise(widths)):
+                layers["slicers"].append(_around(line))
+        kept = [c for line in [title, *[line for line in rest if _around(line) not in layers["slicers"]]] for c in line]
+        ceiling = min((b[1] for b in layers["slicers"] if title and b[1] >= max(c[3] for c in title)), default=h)
+        groups = _merge(sorted((c[0], c[2]) for c in title), GROUP_GAP) if title else []
         if len(groups) > 1 and groups[1][0] - groups[0][1] > NAVIGATION_GAP_SHARE * (x1 - x0) and groups[-1][1] >= x1 - EDGE_SHARE * (x1 - x0):
+            own = [c for c in kept if c[0] < groups[1][0]]
+            top, bottom = _rows_of_boxes(own, head, h, ceiling)
             layers["header"].append((x0, top, min(groups[0][1] + 2 * HEADER_PAD, x1), bottom))
+            top, bottom = _rows_of_boxes([c for c in title if c[0] >= groups[1][0]], head, h, ceiling)
             layers["navigation"].append((max(groups[1][0] - 2 * HEADER_PAD, x0), top, x1, bottom))
         else:
+            top, bottom = _rows_of_boxes(kept, head, h, ceiling)
             layers["header"].append((x0, top, x1, bottom))
     bands_found = [(band, panels_in(canvas.size, solid, band, (x0, x1))) for band in bands]
     lone = sum(len(boxes) for _, boxes in bands_found) == 1
@@ -327,33 +341,7 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
 
 
 def solid_bands(occupied, within: tuple[int, int], band: tuple[int, int]) -> list[tuple[int, int]]:
-    left, right = within
-    top, end = band[0], band[1] + 1
-    bw, bh = (right - left + GRID - 1) // GRID, (end - top + GRID - 1) // GRID
-    grid = [[False] * bw for _ in range(bh)]
-    for by in range(bh):
-        for bx in range(bw):
-            ys = range(top + by * GRID, min(top + by * GRID + GRID, end), 2)
-            xs = range(left + bx * GRID, min(left + bx * GRID + GRID, right), 2)
-            points = [(x, y) for y in ys for x in xs]
-            grid[by][bx] = bool(points) and sum(occupied(x, y) for x, y in points) / len(points) >= BLOCK_LEVEL
-    seen = [[False] * bw for _ in range(bh)]
-    ranges: list[tuple[int, int]] = []
-    for sy in range(bh):
-        for sx in range(bw):
-            if seen[sy][sx] or not grid[sy][sx]:
-                continue
-            first = last = sy
-            stack = [(sx, sy)]
-            seen[sy][sx] = True
-            while stack:
-                cx, cy = stack.pop()
-                first, last = min(first, cy), max(last, cy)
-                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
-                    if 0 <= nx < bw and 0 <= ny < bh and not seen[ny][nx] and grid[ny][nx]:
-                        seen[ny][nx] = True
-                        stack.append((nx, ny))
-            ranges.append((top + first * GRID, min(top + last * GRID + GRID, end) - 1))
+    ranges = [(box[1], box[3] - 1) for box in components(occupied, within, band)]
     bands: list[list[int]] = []
     for a, b in sorted(ranges):
         if bands and a <= bands[-1][1]:
@@ -367,6 +355,70 @@ def solid_bands(occupied, within: tuple[int, int], band: tuple[int, int]) -> lis
         else:
             joined.append(span)
     return [(a, b) for a, b in joined if b - a >= BAND_MIN]
+
+
+def lines_of(boxes: list[Box]) -> list[list[Box]]:
+    lines: list[list[Box]] = []
+    for box in sorted(boxes, key=lambda b: (b[1], b[0])):
+        for line in lines:
+            seed = line[0]
+            overlap = min(seed[3], box[3]) - max(seed[1], box[1])
+            if overlap >= LINE_OVERLAP * min(seed[3] - seed[1], box[3] - box[1]):
+                line.append(box)
+                break
+        else:
+            lines.append([box])
+    joined: list[list[Box]] = []
+    for line in lines:
+        last = joined[-1] if joined else None
+        if last and max(c[3] - c[1] for c in last) < LABEL_MAX and min(c[1] for c in line) - max(c[3] for c in last) <= BAND_GAP:
+            last += line
+        else:
+            joined.append(list(line))
+    return joined
+
+
+def _rows_of_boxes(boxes: list[Box], band: tuple[int, int], h: int, ceiling: int) -> tuple[int, int]:
+    top = max(min((c[1] for c in boxes), default=band[0]) - HEADER_PAD, 0)
+    bottom = min(max((c[3] for c in boxes), default=band[1]) + HEADER_PAD, h, ceiling)
+    return top, bottom
+
+
+def _around(boxes: list[Box]) -> Box:
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def components(occupied, within: tuple[int, int], band: tuple[int, int]) -> list[Box]:
+    left, right = within
+    top, end = band[0], band[1] + 1
+    bw, bh = (right - left + GRID - 1) // GRID, (end - top + GRID - 1) // GRID
+    grid = [[False] * bw for _ in range(bh)]
+    for by in range(bh):
+        for bx in range(bw):
+            ys = range(top + by * GRID, min(top + by * GRID + GRID, end), 2)
+            xs = range(left + bx * GRID, min(left + bx * GRID + GRID, right), 2)
+            points = [(x, y) for y in ys for x in xs]
+            grid[by][bx] = bool(points) and sum(occupied(x, y) for x, y in points) / len(points) >= BLOCK_LEVEL
+    seen = [[False] * bw for _ in range(bh)]
+    out: list[Box] = []
+    for sy in range(bh):
+        for sx in range(bw):
+            if seen[sy][sx] or not grid[sy][sx]:
+                continue
+            first = last = sy
+            x_first = x_last = sx
+            stack = [(sx, sy)]
+            seen[sy][sx] = True
+            while stack:
+                cx, cy = stack.pop()
+                first, last = min(first, cy), max(last, cy)
+                x_first, x_last = min(x_first, cx), max(x_last, cx)
+                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                    if 0 <= nx < bw and 0 <= ny < bh and not seen[ny][nx] and grid[ny][nx]:
+                        seen[ny][nx] = True
+                        stack.append((nx, ny))
+            out.append((left + x_first * GRID, top + first * GRID, min(left + x_last * GRID + GRID, right), min(top + last * GRID + GRID, end)))
+    return out
 
 
 def tinted_blocks(canvas: Image.Image, back: Image.Image) -> dict[tuple[int, int], float]:

@@ -225,13 +225,18 @@ def test_tinted_panels_on_a_white_canvas_are_found():
     im = Image.new("RGB", (1000, 600), WHITE)
     draw = ImageDraw.Draw(im)
     draw.rectangle((30, 20, 300, 50), fill=INK)
+    for left in (700, 790, 880):
+        draw.rectangle((left, 25, left + 70, 45), fill=INK)
+    for left in (400, 560, 720):
+        draw.rectangle((left, 54, left + 40, 58), fill=(110, 110, 120))
+        draw.rectangle((left, 62, left + 120, 82), fill=(235, 235, 240))
     for left in (30, 350, 670):
-        draw.rectangle((left, 90, left + 300, 280), fill=TINTED)
-        draw.rectangle((left + 20, 105, left + 120, 112), fill=(110, 110, 120))
-        draw.rectangle((left + 20, 120, left + 160, 155), fill=INK)
-        draw.rectangle((left + 20, 165, left + 60, 171), fill=INK)
-        draw.rectangle((left + 70, 165, left + 100, 171), fill=INK)
-        draw.polygon([(left + 20, 270), (left + 100, 200), (left + 180, 250), (left + 280, 190), (left + 280, 270)], fill=(211, 222, 255))
+        draw.rectangle((left, 110, left + 300, 300), fill=TINTED)
+        draw.rectangle((left + 20, 125, left + 120, 132), fill=(110, 110, 120))
+        draw.rectangle((left + 20, 140, left + 160, 175), fill=INK)
+        draw.rectangle((left + 20, 185, left + 60, 191), fill=INK)
+        draw.rectangle((left + 70, 185, left + 100, 191), fill=INK)
+        draw.polygon([(left + 20, 290), (left + 100, 220), (left + 180, 270), (left + 280, 210), (left + 280, 290)], fill=(211, 222, 255))
     for left in (30, 520):
         draw.rectangle((left, 320, left + 450, 580), fill=FAINT)
         draw.rectangle((left + 20, 335, left + 200, 347), fill=INK)
@@ -241,12 +246,14 @@ def test_tinted_panels_on_a_white_canvas_are_found():
     back, finding = design.background(im)
     assert finding["kind"] == "colour" and finding["colour"] == design.hex_colour(WHITE)
     layers, panels, warnings = design.assign(im, back)
-    assert warnings == [] and len(panels) == 5
+    assert warnings == [] and len(panels) == 5, panels
     assert [p["found"] for p in panels] == ["colour", "colour", "colour", "tint", "tint"]
-    assert len(layers["header"]) == 1 and layers["header"][0][3] < 90
-    assert [r[1] for r in layers["figures"]] == [90, 90, 90] and all(r[3] == 281 for r in layers["figures"])
+    header, navigation, slicers = layers["header"], layers["navigation"], layers["slicers"]
+    assert len(header) == 1 and header[0][0] == 0 and 300 < header[0][2] < 400 and header[0][3] <= 54
+    assert len(navigation) == 1 and 640 <= navigation[0][0] <= 700 and navigation[0][2] == 1000 and navigation[0][3] <= 54
+    assert len(slicers) == 1 and 396 <= slicers[0][0] <= 400 and 840 <= slicers[0][2] <= 844 and 50 <= slicers[0][1] <= 54 and 82 <= slicers[0][3] <= 84
+    assert [r[1] for r in layers["figures"]] == [110, 110, 110] and all(r[3] == 301 for r in layers["figures"])
     assert [r[:2] for r in layers["chart-area"]] == [(30, 320), (520, 320)] and all(r[3] == 581 for r in layers["chart-area"])
-    assert layers["slicers"] == [] and layers["navigation"] == []
 
 
 def test_a_white_card_in_a_coloured_frame_is_the_canvas(tmp_path):
