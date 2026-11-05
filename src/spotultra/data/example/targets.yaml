@@ -9,3 +9,4 @@ canvas-navigation: {step: layers, layer: navigation, about: the page buttons on 
 canvas-figures: {step: layers, layer: figures, about: the figure cards on the background}
 canvas-slicers: {step: layers, layer: slicers, about: the filters on the background}
 canvas-chart-area: {step: layers, layer: chart-area, about: the charts and tables on the background}
+canvas-controls: {step: layers, layer: controls, about: the buttons that change what a visual shows, such as view switches or a carousel, on the background}

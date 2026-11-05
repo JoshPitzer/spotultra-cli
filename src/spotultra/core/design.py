@@ -1,13 +1,13 @@
 import statistics
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from ..errors import ProjectError
 
 CANVAS_FILE = "canvas-content.png"
 BACKGROUND_FILE = "canvas-background.png"
-LAYERS = ("header", "navigation", "figures", "slicers", "chart-area")
+LAYERS = ("header", "navigation", "figures", "slicers", "chart-area", "controls")
 MARGIN = 12
 FRAME_TOLERANCE = 14
 FRAME_LEVEL = 0.3
@@ -35,6 +35,15 @@ INK = 110
 INK_LEVEL = 0.02
 BIG_TEXT_SHARE = 0.013
 SIDEBAR_LEVEL = 0.6
+SHRINK = 4
+EDGE = 40
+CONTROL_WIDTH = (0.015, 0.15)
+CONTROL_HEIGHT = (0.015, 0.07)
+CLOSED = 0.5
+HOLLOW = 0.35
+ROW_ALIGN = 0.5
+ROW_SPACING = 2.0
+SIZE_ALIKE = 1.5
 SIDEBAR_WIDTH_SHARE = 0.25
 SIDEBAR_HEIGHT_SHARE = 0.7
 GROUP_GAP = 60
@@ -155,7 +164,77 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
                 layers["figures"].append(box)
             else:
                 layers["slicers"].append(box)
+    taken = [b for name in ("header", "navigation", "slicers", "figures") for b in layers[name]]
+    layers["controls"] = controls(canvas, taken)
     return layers, panels
+
+
+def controls(canvas: Image.Image, taken: list[Box]) -> list[Box]:
+    w, h = canvas.size
+    small = canvas.resize((max(w // SHRINK, 1), max(h // SHRINK, 1)))
+    edges = small.convert("L").filter(ImageFilter.FIND_EDGES).load()
+    sw, sh = small.size
+    seen = [[False] * sw for _ in range(sh)]
+    shapes: list[Box] = []
+    for sy in range(sh):
+        for sx in range(sw):
+            if seen[sy][sx] or edges[sx, sy] <= EDGE:
+                continue
+            x0 = x1 = sx
+            y0 = y1 = sy
+            stack = [(sx, sy)]
+            seen[sy][sx] = True
+            while stack:
+                cx, cy = stack.pop()
+                x0, x1, y0, y1 = min(x0, cx), max(x1, cx), min(y0, cy), max(y1, cy)
+                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                    if 0 <= nx < sw and 0 <= ny < sh and not seen[ny][nx] and edges[nx, ny] > EDGE:
+                        seen[ny][nx] = True
+                        stack.append((nx, ny))
+            box = (x0 * SHRINK, y0 * SHRINK, (x1 + 1) * SHRINK, (y1 + 1) * SHRINK)
+            if _control_sized(box, w, h) and _closed(edges, x0, y0, x1, y1) and _hollow(edges, x0, y0, x1, y1) and not any(_inside(box, t) for t in taken):
+                shapes.append(box)
+    return _rows_of(sorted(shapes, key=lambda b: (b[1], b[0])))
+
+
+def _control_sized(box: Box, w: int, h: int) -> bool:
+    bw, bh = box[2] - box[0], box[3] - box[1]
+    return CONTROL_WIDTH[0] * w <= bw <= CONTROL_WIDTH[1] * w and CONTROL_HEIGHT[0] * h <= bh <= CONTROL_HEIGHT[1] * h
+
+
+def _closed(edges, x0: int, y0: int, x1: int, y1: int) -> bool:
+    border = [(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)] + [(x, y) for y in range(y0, y1 + 1) for x in (x0, x1)]
+    return sum(edges[x, y] > EDGE for x, y in border) / len(border) >= CLOSED
+
+
+def _hollow(edges, x0: int, y0: int, x1: int, y1: int) -> bool:
+    inner = [(x, y) for y in range(y0 + 1, y1) for x in range(x0 + 1, x1)]
+    return not inner or sum(edges[x, y] > EDGE for x, y in inner) / len(inner) <= HOLLOW
+
+
+def _inside(box: Box, other: Box) -> bool:
+    return other[0] <= box[0] and other[1] <= box[1] and box[2] <= other[2] and box[3] <= other[3]
+
+
+def _alike(a: int, b: int) -> bool:
+    return max(a, b) / max(min(a, b), 1) <= SIZE_ALIKE
+
+
+def _rows_of(shapes: list[Box]) -> list[Box]:
+    rows: list[list[Box]] = []
+    for box in shapes:
+        height, width = box[3] - box[1], box[2] - box[0]
+        for row in rows:
+            last = row[-1]
+            alike = _alike(height, last[3] - last[1]) and _alike(width, last[2] - last[0])
+            aligned = abs((box[1] + box[3]) / 2 - (last[1] + last[3]) / 2) <= ROW_ALIGN * height
+            near = 0 <= box[0] - last[2] <= ROW_SPACING * max(box[2] - box[0], last[2] - last[0])
+            if alike and aligned and near:
+                row.append(box)
+                break
+        else:
+            rows.append([box])
+    return [(min(b[0] for b in row), min(b[1] for b in row), max(b[2] for b in row), max(b[3] for b in row)) for row in rows if len(row) >= 2]
 
 
 def sidebars(canvas: Image.Image, back: Image.Image, floor: int) -> list[Box]:

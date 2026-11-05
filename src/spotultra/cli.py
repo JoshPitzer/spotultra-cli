@@ -142,7 +142,7 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "action", nargs="?", choices=list(example.ACTIONS))
     arg(p, "--file")
     arg(p, "--box", metavar="L,T,R,B")
-    arg(p, "--layer", choices=["header", "navigation", "figures", "slicers", "chart-area"])
+    arg(p, "--layer", choices=["header", "navigation", "figures", "slicers", "chart-area", "controls"])
     arg(p, "--drop", metavar="PANEL")
     arg(p, "--keep", metavar="PANEL")
     arg(p, "--exclude", metavar="L,T,R,B")

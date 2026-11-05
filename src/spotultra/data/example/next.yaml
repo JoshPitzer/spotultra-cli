@@ -9,12 +9,12 @@ no_background: >-
   `spotultra example {example}` again.
 no_layers: >-
   example {example} has its canvas and background. Run `spotultra example {example} layers`: it finds the panels on the canvas (listed as
-  `panels`, p1, p2, ... with their boxes) and cuts canvas-header.png, canvas-navigation.png, canvas-figures.png, canvas-slicers.png and
-  canvas-chart-area.png in {stage}, each the full canvas with only that layer's panels on the background; `regions` says which boxes each
+  `panels`, p1, p2, ... with their boxes) and cuts canvas-header.png, canvas-navigation.png, canvas-figures.png, canvas-slicers.png,
+  canvas-chart-area.png and canvas-controls.png (buttons that change what a visual shows: view switches, a carousel) in {stage}, each the full canvas with only that layer's panels on the background; `regions` says which boxes each
   layer holds. Open each and confirm it holds only its layer. Refine one layer at a time with `--layer <name>` and one of: `--drop <panel>`
   to take a panel out, `--keep <panel>` to move a panel in, `--exclude left,top,right,bottom` (pixels of canvas-content.png) to paint the
   background back over any region, `--box left,top,right,bottom` to set the layer's region outright, or `--box none` for a layer the image
-  does not have (no page buttons, no filters, no figures). Then run `spotultra example {example}` again.
+  does not have (no page buttons, no filters, no figures, no controls). Then run `spotultra example {example}` again.
 staged: >-
   example {example} is staged in {stage}: every target in stage.json is captured or absent, none pending. Stop here; nothing reads the staged
   images yet.

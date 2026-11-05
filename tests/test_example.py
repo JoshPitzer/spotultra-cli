@@ -45,6 +45,8 @@ def _example_image(path: Path) -> Path:
             draw.rectangle((left, top, left + 470, top + 140), fill=WHITE)
             draw.rectangle((left + 20, top + 15, left + 200, top + 27), fill=INK)
             draw.rectangle((left + 40, top + 60, left + 400, top + 120), fill=(60, 140, 240))
+    for left in (760, 820, 880):
+        draw.rectangle((left, 310, left + 50, 332), outline=INK, width=2)
     im.save(path, "PNG")
     return path
 
@@ -60,6 +62,7 @@ def test_the_steps_text_and_storage_come_from_data(at_catalog, tmp_path, monkeyp
         "canvas-figures",
         "canvas-slicers",
         "canvas-chart-area",
+        "canvas-controls",
     ]
     assert example.run(None, None, None, None, None)["next"].startswith("no example images yet")
     monkeypatch.setattr(catalog, "_now", lambda: "2030-01-02T03:04:05Z")
@@ -113,7 +116,13 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     assert len(figures) == 1 and 70 <= figures[0][1] <= 80 and 148 <= figures[0][3] <= 156 and figures[0][0] <= 22 and figures[0][2] >= 978
     assert len(slicers) == 3 and all(212 <= r[1] <= 220 and 255 <= r[3] <= 262 for r in slicers) and [r[0] for r in slicers] == sorted(r[0] for r in slicers)
     assert len(charts) == 4 and all(r[1] <= 292 or r[1] >= 440 for r in charts) and charts[0][2] < charts[1][0] and max(r[3] for r in charts) >= 585
+    controls = regions["canvas-controls"]
+    assert (
+        len(controls) == 1 and 740 <= controls[0][0] <= 760 and 296 <= controls[0][1] <= 308 and 900 <= controls[0][2] <= 940 and 318 <= controls[0][3] <= 336
+    )
     assert {tuple(r) for name in ("canvas-figures", "canvas-slicers", "canvas-chart-area") for r in regions[name]} == {tuple(p["box"]) for p in panels}
+    control_image = design.load(stage / "canvas-controls.png")
+    assert control_image.getpixel((799, 311)) == INK and control_image.getpixel((60, 330)) == CANVAS
     header_image = design.load(stage / "canvas-header.png")
     assert header_image.size == image.size and header_image.getpixel((500, 400)) == CANVAS and header_image.getpixel((35, 30)) == (31, 111, 235)
     chart_image = design.load(stage / "canvas-chart-area.png")
@@ -153,7 +162,7 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
         example.run(example_id, "layers", None, None, "slicers", drop="p99")
     with pytest.raises(ProjectError, match=r"panel p1 is not in canvas-navigation|is not in canvas-navigation"):
         example.run(example_id, "layers", None, None, "navigation", drop="p1")
-    with pytest.raises(ProjectError, match=r"refine one layer: `--layer <header\|navigation\|figures\|slicers\|chart-area>` with one of"):
+    with pytest.raises(ProjectError, match=r"refine one layer: `--layer <header\|navigation\|figures\|slicers\|chart-area\|controls>` with one of"):
         example.run(example_id, "layers", None, "0,0,10,10", None)
     with pytest.raises(ProjectError, match="refine one layer"):
         example.run(example_id, "layers", None, "0,0,10,10", "slicers", drop="p1")
@@ -191,6 +200,7 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
     layers, panels = design.assign(im, image)
     assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == layers["chart-area"]
     assert all(not layers[name] for name in design.LAYERS if name != "chart-area")
+    assert design.controls(im, []) == []
 
 
 def test_cli_parses_example():
