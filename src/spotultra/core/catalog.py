@@ -38,6 +38,7 @@ REPORT_TEMPLATES_FILE = "report-templates.json"
 TEMPLATE_RECORD = "report-template.json"
 DEFAULT_TEMPLATE = "spotultra-default"
 TEMPLATE_FILES = ("theme", "visuals", "rules", "power-bi-theme", "styles")
+PREVIEW_DIR = "preview"
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
 POINTER_FILE = "catalog.json"
 KNOWN_KEY = "known"
@@ -239,6 +240,14 @@ def settings_source() -> Path:
 
 def report_template(root: Path) -> dict:
     return read_report_template(report_template_dir(root))
+
+
+def shipped_report_template() -> dict:
+    return read_report_template(settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE)
+
+
+def preview_dir(root: Path) -> Path:
+    return root / SETTINGS_DIR / PREVIEW_DIR
 
 
 def read_report_template(base: Path) -> dict:

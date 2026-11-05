@@ -22,6 +22,14 @@ def template_problems(project_dir: Path | None, requirement: str | None, overrid
     return problems_in(folder, template, override)
 
 
+def report_template_in(folder: Path) -> dict:
+    template = catalog.read_report_template(folder)
+    problems = problems_in(folder, template)
+    if problems:
+        raise SpecError("\n".join(problems))
+    return template
+
+
 def problems_in(folder: Path, template: dict | None = None, override: dict | None = None) -> list[str]:
     template = template if template is not None else catalog.read_report_template(folder)
     return [f"{folder / f'{kind}.yaml'}: {message}" for kind, message in theme.template_problems(template, override)]
