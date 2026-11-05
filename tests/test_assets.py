@@ -162,3 +162,25 @@ def test_cli_parses_asset():
     args = cli.parser().parse_args(["report-template", "asset", "House", "--file", "logo.png", "--replace"])
     assert (args.action, args.report_template, args.file, args.replace, args.remove) == ("asset", "House", "logo.png", True, None)
     assert cli.parser().parse_args(["report-template", "asset", "House", "--remove", "logo.png"]).remove == "logo.png"
+
+
+def test_example_images_are_kept_under_processing_with_a_manifest(at_catalog, tmp_path, monkeypatch):
+    name = catalog.DEFAULT_TEMPLATE
+    folder = catalog.report_template_dir(at_catalog)
+    assert report_template.run("example", name)["examples"] == []
+    monkeypatch.setattr(catalog, "_now", lambda: "2030-01-02T03:04:05Z")
+    added = report_template.run("example", name, file=str(_image(tmp_path, "sales-pipeline.png")))
+    assert added["example"] == "sales-pipeline.png" and added["examples"] == [{"file": "sales-pipeline.png", "shared_utc": "2030-01-02T03:04:05Z"}]
+    home = folder / catalog.EXAMPLES_DIR
+    assert (home / "sales-pipeline.png").read_bytes() == PNG
+    assert json.loads((home / catalog.EXAMPLES_MANIFEST).read_text()) == {"images": added["examples"]}
+    with pytest.raises(ProjectError, match=r"already holds an example called sales-pipeline\.png"):
+        report_template.run("example", name, file=str(_image(tmp_path, "sales-pipeline.png")))
+    with pytest.raises(ProjectError, match=r"notes\.txt: an example is an image"):
+        report_template.run("example", name, file=str(_image(tmp_path, "notes.txt")))
+    monkeypatch.setattr(catalog, "_now", lambda: "2030-01-03T00:00:00Z")
+    second = report_template.run("example", name, file=str(_image(tmp_path, "detail.webp")))
+    assert [e["file"] for e in second["examples"]] == ["sales-pipeline.png", "detail.webp"]
+    assert report_template.run("example", name)["examples"] == second["examples"]
+    assert catalog.read_assets(folder) == {} and report_template.run("check", name)[0]["ok"]
+    assert cli.parser().parse_args(["report-template", "example", "House", "--file", "x.png"]).action == "example"

@@ -40,6 +40,9 @@ DEFAULT_TEMPLATE = "spotultra-default"
 TEMPLATE_FILES = ("theme", "layout", "visuals", "rules", "power-bi-theme", "styles")
 ASSETS_DIR = "assets"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg")
+EXAMPLES_DIR = "_processing/_images"
+EXAMPLES_MANIFEST = "manifest.json"
+EXAMPLE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 PREVIEW_DIR = "preview"
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
 POINTER_FILE = "catalog.json"
@@ -293,6 +296,34 @@ def add_asset(folder: Path, source: str | Path, replace: bool = False) -> dict:
         raise ProjectError(f"{folder.name} already holds an asset called {path.name}; pass --replace to overwrite it")
     target.write_bytes(path.read_bytes())
     return {**touch_report_template(folder), "asset": path.name, "assets": sorted(read_assets(folder))}
+
+
+def examples(folder: Path) -> list[dict]:
+    path = folder / EXAMPLES_DIR / EXAMPLES_MANIFEST
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text())
+    except ValueError as e:
+        raise ProjectError(f"{path}: invalid JSON: {e}") from None
+    return list(data.get("images") or []) if isinstance(data, dict) else []
+
+
+def add_example(folder: Path, source: str | Path) -> dict:
+    path = Path(source).expanduser()
+    if not path.is_file():
+        raise ProjectError(f"{path} not found")
+    if path.suffix.lower() not in EXAMPLE_SUFFIXES:
+        raise ProjectError(f"{path.name}: an example is an image ({', '.join(EXAMPLE_SUFFIXES)})")
+    home = folder / EXAMPLES_DIR
+    home.mkdir(parents=True, exist_ok=True)
+    target = home / path.name
+    if target.exists():
+        raise ProjectError(f"{folder.name} already holds an example called {path.name}; give the file another name")
+    target.write_bytes(path.read_bytes())
+    listed = [*examples(folder), {"file": path.name, "shared_utc": _now()}]
+    (home / EXAMPLES_MANIFEST).write_text(json.dumps({"images": listed}, indent=1) + "\n")
+    return {**template_record(folder), "example": path.name, "examples": listed}
 
 
 def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:

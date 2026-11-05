@@ -31,6 +31,9 @@ report-templates/         how interactive reports look and what they may contain
     assets/               the template's images (png, jpg, gif, svg) for its logo and page background, added with
                           `spotultra report-template asset <template> --file <image>` and named by theme.yaml's brand.logo
                           or layout.yaml's canvas.background.image
+    _processing/_images/  the example report images the user shared for this template, kept with
+                          `spotultra report-template example <template> --file <image>`, and manifest.json naming each
+                          with the time it was shared
 preview/                  what `spotultra report-template preview` deploys to show a template: a semantic model with small
                           invented data written into it (no data source), and a report on it with every visual kind and
                           styled element; not a project, the same in every catalog, never edited
