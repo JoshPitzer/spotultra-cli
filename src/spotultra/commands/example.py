@@ -210,6 +210,7 @@ def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, k
     record.pop(REVIEWED, None)
     by_layer = {t["layer"]: name for name, t in targets().items() if t["step"] == "layers"}
     edits = [name for name, value in (("box", box), ("add", add), ("drop", drop), ("keep", keep), ("exclude", exclude)) if value]
+    layer = layer.removeprefix("canvas-") if layer else layer
     if layer or edits:
         if layer not in by_layer or len(edits) != 1:
             raise ProjectError(
