@@ -6,5 +6,6 @@ canvas-content: {step: canvas, about: the report canvas with everything outside 
 canvas-background: {step: background, about: the canvas's own look with every panel, text and chart removed}
 canvas-header: {step: layers, layer: header, about: the logo, company name and page title on the background}
 canvas-navigation: {step: layers, layer: navigation, about: the page buttons on the background}
+canvas-figures: {step: layers, layer: figures, about: the figure cards on the background}
 canvas-slicers: {step: layers, layer: slicers, about: the filters on the background}
 canvas-chart-area: {step: layers, layer: chart-area, about: the charts and tables on the background}

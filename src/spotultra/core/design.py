@@ -7,7 +7,7 @@ from ..errors import ProjectError
 
 CANVAS_FILE = "canvas-content.png"
 BACKGROUND_FILE = "canvas-background.png"
-LAYERS = ("header", "navigation", "slicers", "chart-area")
+LAYERS = ("header", "navigation", "figures", "slicers", "chart-area")
 MARGIN = 12
 FRAME_TOLERANCE = 14
 FRAME_LEVEL = 0.3
@@ -26,11 +26,14 @@ BAND_TOLERANCE = 8
 WHITE = 250
 LIGHTER = 4
 GREY_SPREAD = 12
-WHITE_LEVEL = 0.15
-WHITE_GAP = 6
-PANEL_MIN_HEIGHT = 60
-THIN_SHARE = 0.12
-THIN_GAP = 20
+THIN_SHARE = 0.15
+PANEL_GAP = 8
+PANEL_MIN_WIDTH = 40
+PANEL_LEVEL = 0.3
+DARKER = 40
+INK = 110
+INK_LEVEL = 0.02
+BIG_TEXT_SHARE = 0.013
 GROUP_GAP = 60
 NAVIGATION_GAP_SHARE = 0.15
 HEADER_PAD = 20
@@ -113,46 +116,79 @@ def background(canvas: Image.Image) -> tuple[Image.Image, dict]:
     return out, {"kind": kind, "colour": hex_colour(colour), "bands": bands, "varies_across": varies_across}
 
 
-def layer_boxes(canvas: Image.Image, back: Image.Image) -> dict[str, Box | None]:
+def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]], list[Box]]:
     w, h = canvas.size
     px, bp = canvas.load(), back.load()
-    rows = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
+    floor = min(canvas_colour(back, (0, 0, w, h))) + LIGHTER
+    rows = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) or _panel(px[x, y], floor) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
     bands = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
-    boxes: dict[str, Box | None] = dict.fromkeys(LAYERS)
+    layers: dict[str, list[Box]] = {name: [] for name in LAYERS}
     if not bands:
-        return boxes
+        return layers, []
     head = bands[0]
     cols = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for y in range(head[0], head[1] + 1)) / (head[1] - head[0] + 1) for x in range(w)]
     groups = _spans([v > ACTIVITY_LEVEL for v in cols], GROUP_GAP)
     top, bottom = max(head[0] - HEADER_PAD, 0), min(head[1] + HEADER_PAD, h)
     if len(groups) > 1 and groups[1][0] - groups[0][1] > NAVIGATION_GAP_SHARE * w and groups[-1][1] >= (1 - EDGE_SHARE) * w:
-        boxes["header"] = (0, top, min(groups[0][1] + 2 * HEADER_PAD, w), bottom)
-        boxes["navigation"] = (max(groups[1][0] - 2 * HEADER_PAD, 0), top, w, bottom)
+        layers["header"].append((0, top, min(groups[0][1] + 2 * HEADER_PAD, w), bottom))
+        layers["navigation"].append((max(groups[1][0] - 2 * HEADER_PAD, 0), top, w, bottom))
     else:
-        boxes["header"] = (0, top, w, bottom)
-    floor = min(canvas_colour(back, (0, 0, w, h))) + LIGHTER
-    white = [sum(_panel(px[x, y], floor) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
-    panels = [(a, b) for a, b in _spans([v > WHITE_LEVEL for v in white], WHITE_GAP) if b - a >= PANEL_MIN_HEIGHT]
-    thin = [(a, b) for a, b in bands[1:] if b - a < THIN_SHARE * h and not any(pa <= a and b <= pb for pa, pb in panels)]
-    thin = _merge(thin, THIN_GAP)
-    slicers = next(((a, b) for a, b in reversed(thin) if any(pa > b for pa, _ in panels)), None)
-    after = slicers[1] if slicers else head[1]
-    charts = [(a, b) for a, b in panels if a > after]
-    if slicers:
-        boxes["slicers"] = (0, max(slicers[0] - LAYER_PAD, 0), w, min(slicers[1] + LAYER_PAD, h))
-    if charts:
-        boxes["chart-area"] = (0, max(charts[0][0] - PANEL_PAD, 0), w, min(charts[-1][1] + PANEL_PAD, h))
-    return boxes
+        layers["header"].append((0, top, w, bottom))
+    panels: list[Box] = []
+    for band in bands[1:]:
+        found = panels_in(canvas, back, band, floor)
+        panels += found
+        thin = band[1] - band[0] < THIN_SHARE * h
+        for box in found:
+            if not thin:
+                layers["chart-area"].append(box)
+            elif text_height(canvas, box) >= BIG_TEXT_SHARE * h:
+                layers["figures"].append(box)
+            else:
+                layers["slicers"].append(box)
+    return layers, panels
 
 
-def cut(canvas: Image.Image, back: Image.Image, box: Box) -> Image.Image:
+def panels_in(canvas: Image.Image, back: Image.Image, band: tuple[int, int], floor: int) -> list[Box]:
+    w, _ = canvas.size
+    px, bp = canvas.load(), back.load()
+    a, b = band
+    rows = range(a, b + 1, 2)
+    cols = [sum(_solid(px[x, y], bp[x, y], floor) for y in rows) / len(rows) for x in range(w)]
+    out: list[Box] = []
+    for x0, x1 in _spans([v > PANEL_LEVEL for v in cols], PANEL_GAP):
+        if x1 - x0 < PANEL_MIN_WIDTH:
+            continue
+        lines = [sum(_solid(px[x, y], bp[x, y], floor) for x in range(x0, x1 + 1, 2)) / ((x1 - x0) // 2 + 1) for y in range(a, b + 1)]
+        inside = [a + i for i, v in enumerate(lines) if v > PANEL_LEVEL]
+        if inside:
+            out.append((x0, inside[0], x1 + 1, inside[-1] + 1))
+    return out
+
+
+def text_height(canvas: Image.Image, box: Box) -> int:
+    px = canvas.load()
+    x0, y0, x1, y1 = box
+    xs = range(x0, x1, 2)
+    rows = [sum(sum(px[x, y]) / 3 < INK for x in xs) / len(xs) for y in range(y0, y1)]
+    return max((r1 - r0 + 1 for r0, r1 in _spans([v > INK_LEVEL for v in rows], 1)), default=0)
+
+
+def render(canvas: Image.Image, back: Image.Image, regions: list[Box], excludes: list[Box]) -> Image.Image:
     out = back.copy()
-    out.paste(canvas.crop(box), box[:2])
+    for box in regions:
+        out.paste(canvas.crop(box), box[:2])
+    for box in excludes:
+        out.paste(back.crop(box), box[:2])
     return out
 
 
 def _panel(p: tuple, floor: int) -> bool:
     return min(p) > floor and max(p) - min(p) <= GREY_SPREAD
+
+
+def _solid(p: tuple, under: tuple, floor: int) -> bool:
+    return _panel(p, floor) or sum(p) / 3 < sum(under) / 3 - DARKER
 
 
 def _far(a: tuple, b: tuple, tolerance: int) -> bool:

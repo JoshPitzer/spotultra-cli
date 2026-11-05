@@ -43,7 +43,7 @@ COMMANDS = {
     "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
     "data-source": lambda a: datasource.run(a.action, a.data_source, a.name, a.kind, a.alias, a.about, a.file, a.text),
     "connection": lambda a: connection.run(a.action, a.id, a.data_source, template=a.template, workspace=a.workspace, params=a.param, replace=a.replace),
-    "example": lambda a: example.run(a.example, a.action, a.file, a.box, a.layer, a.steps),
+    "example": lambda a: example.run(a.example, a.action, a.file, a.box, a.layer, a.steps, a.drop, a.keep, a.exclude),
     "report-template": lambda a: report_template.run(
         a.action, a.report_template, a.name, a.source, a.default, a.value, a.file, a.workspace, a.replace, a.remove
     ),
@@ -142,7 +142,10 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "action", nargs="?", choices=list(example.ACTIONS))
     arg(p, "--file")
     arg(p, "--box", metavar="L,T,R,B")
-    arg(p, "--layer", choices=["header", "navigation", "slicers", "chart-area"])
+    arg(p, "--layer", choices=["header", "navigation", "figures", "slicers", "chart-area"])
+    arg(p, "--drop", metavar="PANEL")
+    arg(p, "--keep", metavar="PANEL")
+    arg(p, "--exclude", metavar="L,T,R,B")
     arg(p, "--steps", action="store_true")
     p = command("init")
     p.set_defaults(project=None)

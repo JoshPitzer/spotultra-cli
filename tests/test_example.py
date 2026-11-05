@@ -34,11 +34,12 @@ def _example_image(path: Path) -> Path:
     for x in (700, 790, 880):
         draw.rectangle((x, 30, x + 70, 50), fill=INK)
     draw.rectangle((30, 85, 989, 160), fill=WHITE)
-    draw.rectangle((50, 100, 200, 112), fill=(31, 111, 235))
+    draw.rectangle((50, 95, 120, 101), fill=INK)
+    draw.rectangle((50, 110, 200, 140), fill=INK)
     for x in (30, 350, 670):
-        draw.rectangle((x, 225, x + 120, 234), fill=INK)
+        draw.rectangle((x, 226, x + 120, 231), fill=INK)
         draw.rectangle((x, 242, x + 300, 268), fill=WHITE)
-        draw.rectangle((x + 10, 250, x + 40, 260), fill=INK)
+        draw.rectangle((x + 10, 252, x + 40, 257), fill=INK)
     for top in (300, 460):
         for left in (30, 520):
             draw.rectangle((left, top, left + 470, top + 140), fill=WHITE)
@@ -51,7 +52,15 @@ def _example_image(path: Path) -> Path:
 def test_the_steps_text_and_storage_come_from_data(at_catalog, tmp_path, monkeypatch):
     steps = example.run(None, None, None, None, None, steps=True)
     assert "canvas" in steps and "background" in steps and "layers" in steps and "spotultra example --file <image>" in steps
-    assert list(example.targets()) == ["canvas-content", "canvas-background", "canvas-header", "canvas-navigation", "canvas-slicers", "canvas-chart-area"]
+    assert list(example.targets()) == [
+        "canvas-content",
+        "canvas-background",
+        "canvas-header",
+        "canvas-navigation",
+        "canvas-figures",
+        "canvas-slicers",
+        "canvas-chart-area",
+    ]
     assert example.run(None, None, None, None, None)["next"].startswith("no example images yet")
     monkeypatch.setattr(catalog, "_now", lambda: "2030-01-02T03:04:05Z")
     image = _example_image(tmp_path / "shared.png")
@@ -95,37 +104,67 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     image = design.load(stage / design.BACKGROUND_FILE)
     assert image.size == (box[2] - box[0], box[3] - box[1]) and image.getpixel((500, 400)) == CANVAS and image.getpixel((500, 120)) == BAND
     layers = example.run(example_id, "layers", None, None, None)
-    boxes = layers["boxes"]
-    assert set(layers["wrote"]) == {f"canvas-{n}.png" for n in design.LAYERS} and set(boxes) == {f"canvas-{n}" for n in design.LAYERS}
-    assert boxes["canvas-header"][0] == 0 and boxes["canvas-header"][2] < 400 and boxes["canvas-header"][3] < 80
-    assert boxes["canvas-navigation"][0] > 600 and boxes["canvas-navigation"][2] == image.size[0] and boxes["canvas-navigation"][1] == boxes["canvas-header"][1]
-    assert 200 <= boxes["canvas-slicers"][1] <= 215 and 255 <= boxes["canvas-slicers"][3] <= 275
-    assert 280 <= boxes["canvas-chart-area"][1] <= 292 and 590 <= boxes["canvas-chart-area"][3] <= image.size[1]
-    header = design.load(stage / "canvas-header.png")
-    assert header.size == image.size and header.getpixel((500, 400)) == CANVAS and header.getpixel((35, 30)) == (31, 111, 235)
-    charts = design.load(stage / "canvas-chart-area.png")
-    assert charts.getpixel((35, 30)) == CANVAS and charts.getpixel((60, 330)) == WHITE and charts.getpixel((60, 250)) == CANVAS
+    regions, panels = layers["regions"], layers["panels"]
+    assert set(layers["wrote"]) == {f"canvas-{n}.png" for n in design.LAYERS} and [p["id"] for p in panels] == [f"p{i + 1}" for i in range(len(panels))]
+    header, navigation = regions["canvas-header"][0], regions["canvas-navigation"][0]
+    assert header[0] == 0 and header[2] < 400 and header[3] < 80 and len(regions["canvas-header"]) == 1
+    assert navigation[0] > 600 and navigation[2] == image.size[0] and navigation[1] == header[1]
+    figures, slicers, charts = regions["canvas-figures"], regions["canvas-slicers"], regions["canvas-chart-area"]
+    assert len(figures) == 1 and 70 <= figures[0][1] <= 80 and 148 <= figures[0][3] <= 156 and figures[0][0] <= 22 and figures[0][2] >= 978
+    assert len(slicers) == 3 and all(212 <= r[1] <= 220 and 255 <= r[3] <= 262 for r in slicers) and [r[0] for r in slicers] == sorted(r[0] for r in slicers)
+    assert len(charts) == 4 and all(r[1] <= 292 or r[1] >= 440 for r in charts) and charts[0][2] < charts[1][0] and max(r[3] for r in charts) >= 585
+    assert {tuple(r) for name in ("canvas-figures", "canvas-slicers", "canvas-chart-area") for r in regions[name]} == {tuple(p["box"]) for p in panels}
+    header_image = design.load(stage / "canvas-header.png")
+    assert header_image.size == image.size and header_image.getpixel((500, 400)) == CANVAS and header_image.getpixel((35, 30)) == (31, 111, 235)
+    chart_image = design.load(stage / "canvas-chart-area.png")
+    assert chart_image.getpixel((35, 30)) == CANVAS and chart_image.getpixel((60, 330)) == WHITE and chart_image.getpixel((60, 250)) == CANVAS
+    figure_image = design.load(stage / "canvas-figures.png")
+    assert figure_image.getpixel((500, 120)) == WHITE and figure_image.getpixel((60, 330)) == CANVAS
     assert layers["captured"] == list(example.targets()) and layers["pending"] == [] and layers["next"].startswith(f"example {example_id} is staged")
-    record = json.loads((stage / example.STAGE_FILE).read_text())["targets"]
-    assert set(record) == set(example.targets()) and all(t["status"] == "captured" and t["at"].endswith("Z") for t in record.values())
-    assert record["canvas-content"]["box"] == box and record["canvas-content"]["raw_size"] == [1020, 620] and record["canvas-content"]["chosen"] is False
-    assert record["canvas-background"]["kind"] == "image" and record["canvas-background"]["file"] == "canvas-background.png"
-    assert record["canvas-header"]["box"] == boxes["canvas-header"] and record["canvas-header"]["file"] == "canvas-header.png"
-    one = example.run(example_id, "layers", None, "0,200,600,280", "slicers")
-    assert one["wrote"] == ["canvas-slicers.png"] and one["boxes"] == {"canvas-slicers": [0, 200, 600, 280]}
-    record = json.loads((stage / example.STAGE_FILE).read_text())["targets"]
-    assert record["canvas-slicers"]["chosen"] is True and record["canvas-header"]["box"] == boxes["canvas-header"]
-    assert design.load(stage / "canvas-slicers.png").getpixel((700, 250)) == CANVAS
-    with pytest.raises(ProjectError, match=r"rerun one layer with `--layer <header\|navigation\|slicers\|chart-area> --box"):
+    record = json.loads((stage / example.STAGE_FILE).read_text())
+    assert [p["id"] for p in record["panels"]] == [p["id"] for p in panels]
+    target = record["targets"]
+    assert set(target) == set(example.targets()) and all(t["status"] == "captured" and t["at"].endswith("Z") for t in target.values())
+    assert target["canvas-content"]["box"] == box and target["canvas-content"]["raw_size"] == [1020, 620] and target["canvas-content"]["chosen"] is False
+    assert target["canvas-background"]["kind"] == "image" and target["canvas-background"]["file"] == "canvas-background.png"
+    assert target["canvas-slicers"]["regions"] == [list(r) for r in slicers] and target["canvas-slicers"]["file"] == "canvas-slicers.png"
+    first = next(p["id"] for p in panels if tuple(p["box"]) == tuple(slicers[0]))
+    dropped = example.run(example_id, "layers", None, None, "slicers", drop=first)
+    assert (
+        dropped["wrote"] == ["canvas-slicers.png"]
+        and len(dropped["regions"]["canvas-slicers"]) == 2
+        and design.load(stage / "canvas-slicers.png").getpixel((40, 255)) == CANVAS
+    )
+    kept = example.run(example_id, "layers", None, None, "figures", keep=first)
+    assert set(kept["wrote"]) == {"canvas-figures.png"} and tuple(slicers[0]) in {tuple(r) for r in kept["regions"]["canvas-figures"]}
+    assert design.load(stage / "canvas-figures.png").getpixel((40, 255)) == WHITE
+    moved = example.run(example_id, "layers", None, None, "slicers", keep=first)
+    assert (
+        set(moved["wrote"]) == {"canvas-slicers.png", "canvas-figures.png"}
+        and len(moved["regions"]["canvas-slicers"]) == 3
+        and len(moved["regions"]["canvas-figures"]) == 1
+    )
+    excluded = example.run(example_id, "layers", None, None, "slicers", exclude="0,200,600,280")
+    assert excluded["wrote"] == ["canvas-slicers.png"] and design.load(stage / "canvas-slicers.png").getpixel((40, 255)) == CANVAS
+    assert design.load(stage / "canvas-slicers.png").getpixel((700, 255)) == WHITE
+    record = json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-slicers"]
+    assert record["excludes"] == [[0, 200, 600, 280]] and record["chosen"] is True and len(record["regions"]) == 3
+    with pytest.raises(ProjectError, match=r"no panel 'p99' in this example's stage; the panels are p1"):
+        example.run(example_id, "layers", None, None, "slicers", drop="p99")
+    with pytest.raises(ProjectError, match=r"panel p1 is not in canvas-navigation|is not in canvas-navigation"):
+        example.run(example_id, "layers", None, None, "navigation", drop="p1")
+    with pytest.raises(ProjectError, match=r"refine one layer: `--layer <header\|navigation\|figures\|slicers\|chart-area>` with one of"):
         example.run(example_id, "layers", None, "0,0,10,10", None)
+    with pytest.raises(ProjectError, match="refine one layer"):
+        example.run(example_id, "layers", None, "0,0,10,10", "slicers", drop="p1")
     gone = example.run(example_id, "layers", None, "none", "navigation")
-    assert gone["wrote"] == [] and gone["boxes"] == {"canvas-navigation": None} and not (stage / "canvas-navigation.png").exists()
+    assert gone["wrote"] == [] and gone["regions"]["canvas-navigation"] is None and not (stage / "canvas-navigation.png").exists()
     assert gone["absent"] == ["canvas-navigation"] and gone["pending"] == [] and gone["next"].startswith(f"example {example_id} is staged")
-    assert json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-navigation"] == {
-        "status": "absent",
-        "chosen": True,
-        "at": gone["targets"] and json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-navigation"]["at"],
-    }
+    whole = example.run(example_id, "layers", None, "0,200,1000,280", "slicers")
+    assert (
+        whole["regions"]["canvas-slicers"] == [[0, 200, 1000, 280]]
+        and json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-slicers"]["excludes"] == []
+    )
     with pytest.raises(ProjectError, match=r"--box '1,2,3': four whole numbers"):
         example.run(example_id, "canvas", None, "1,2,3", None)
     with pytest.raises(ProjectError, match="must lie within the image"):
@@ -149,12 +188,14 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
     image, finding = design.background(im)
     assert finding == {"kind": "colour", "colour": design.hex_colour(CANVAS), "bands": [], "varies_across": False}
     assert image.getpixel((200, 100)) == CANVAS
-    boxes = design.layer_boxes(im, image)
-    assert boxes["header"] == (0, 40, 400, 90) and boxes["navigation"] is None and boxes["slicers"] is None and boxes["chart-area"] is None
+    layers, panels = design.assign(im, image)
+    assert layers["header"] == [(0, 20, 400, 180)] and panels == [] and all(not layers[name] for name in design.LAYERS if name != "header")
 
 
 def test_cli_parses_example():
     args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "slicers", "--box", "0,1,2,3"])
     assert (args.example, args.action, args.layer, args.box, args.file, args.steps) == ("abc", "layers", "slicers", "0,1,2,3", None, False)
+    args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "figures", "--keep", "p2", "--drop", "p3", "--exclude", "1,2,3,4"])
+    assert (args.layer, args.keep, args.drop, args.exclude) == ("figures", "p2", "p3", "1,2,3,4")
     assert cli.parser().parse_args(["example", "--steps"]).steps is True and cli.parser().parse_args(["example"]).example is None
     assert cli.parser().parse_args(["example", "--file", "x.png"]).file == "x.png"

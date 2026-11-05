@@ -18,7 +18,17 @@ NONE = "none"
 PENDING, CAPTURED, ABSENT = "pending", "captured", "absent"
 
 
-def run(example: str | None, action: str | None, file: str | None, box: str | None, layer: str | None, steps: bool = False):
+def run(
+    example: str | None,
+    action: str | None,
+    file: str | None,
+    box: str | None,
+    layer: str | None,
+    steps: bool = False,
+    drop: str | None = None,
+    keep: str | None = None,
+    exclude: str | None = None,
+):
     if steps:
         return (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
     root = catalog.resolve(None, Path.cwd())
@@ -41,7 +51,7 @@ def run(example: str | None, action: str | None, file: str | None, box: str | No
     elif action == "background":
         result = _background(stage)
     else:
-        result = _layers(stage, layer, box)
+        result = _layers(stage, layer, box, drop, keep, exclude)
     return {**result, **state(root, entry["example"])}
 
 
@@ -126,7 +136,7 @@ def _background(stage: Path) -> dict:
     return {"wrote": design.BACKGROUND_FILE, **finding}
 
 
-def _layers(stage: Path, layer: str | None, box: str | None) -> dict:
+def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, keep: str | None, exclude: str | None) -> dict:
     canvas = _canvas_image(stage)
     path = stage / design.BACKGROUND_FILE
     if not path.is_file():
@@ -134,33 +144,77 @@ def _layers(stage: Path, layer: str | None, box: str | None) -> dict:
     back = design.load(path)
     record = manifest(stage)
     by_layer = {t["layer"]: name for name, t in targets().items() if t["step"] == "layers"}
-    if layer or box:
-        if layer not in by_layer or not box:
+    edits = [name for name, value in (("box", box), ("drop", drop), ("keep", keep), ("exclude", exclude)) if value]
+    if layer or edits:
+        if layer not in by_layer or len(edits) != 1:
             raise ProjectError(
-                f"rerun one layer with `--layer <{'|'.join(by_layer)}> --box left,top,right,bottom`, or `--box none` for a layer the image does not have"
+                f"refine one layer: `--layer <{'|'.join(by_layer)}>` with one of `--box left,top,right,bottom` (or `--box none`), "
+                "`--drop <panel>`, `--keep <panel>` or `--exclude left,top,right,bottom`"
             )
-        boxes = {layer: None if box.strip().lower() == NONE else design.parse_box(box, canvas.size)}
-        chosen = True
+        touched = _refine(record, by_layer[layer], edits[0], box or drop or keep or exclude, canvas.size)
     else:
-        boxes = design.layer_boxes(canvas, back)
-        chosen = False
+        layers, panels = design.assign(canvas, back)
+        record["panels"] = [{"id": f"p{i + 1}", "box": list(b)} for i, b in enumerate(panels)]
+        for name, regions in layers.items():
+            record["targets"][by_layer[name]] = _layer_entry(regions, [], False)
+        touched = list(by_layer.values())
     wrote = []
-    for name, found in boxes.items():
-        target = by_layer[name]
-        file = f"canvas-{name}.png"
-        if found:
-            design.cut(canvas, back, found).save(stage / file, "PNG")
-            record["targets"][target] = _captured(file, {"box": list(found), "chosen": chosen})
+    for target in touched:
+        entry = record["targets"][target]
+        file = f"{target}.png"
+        if entry["status"] == CAPTURED:
+            regions = [tuple(r) for r in entry["regions"]]
+            excludes = [tuple(r) for r in entry.get("excludes", [])]
+            design.render(canvas, back, regions, excludes).save(stage / file, "PNG")
+            entry["file"] = file
             wrote.append(file)
         else:
             _discard(stage, file)
-            record["targets"][target] = {"status": ABSENT, "chosen": chosen, "at": _now()}
     _write(stage, record)
-    return {"wrote": wrote, "boxes": {by_layer[name]: list(b) if b else None for name, b in boxes.items()}}
+    regions = {t: record["targets"][t].get("regions") for t in by_layer.values()}
+    return {"wrote": wrote, "panels": record.get("panels", []), "regions": regions}
 
 
-def _captured(file: str, detail: dict) -> dict:
-    return {"status": CAPTURED, "file": file, **detail, "at": _now()}
+def _layer_entry(regions: list, excludes: list, chosen: bool) -> dict:
+    if not regions:
+        return {"status": ABSENT, "chosen": chosen, "at": _now()}
+    return _captured(None, {"regions": [list(r) for r in regions], "excludes": [list(r) for r in excludes], "chosen": chosen})
+
+
+def _refine(record: dict, target: str, edit: str, value: str, size: tuple[int, int]) -> list[str]:
+    entry = record["targets"][target]
+    regions = [tuple(r) for r in entry.get("regions", [])]
+    excludes = [tuple(r) for r in entry.get("excludes", [])]
+    touched = [target]
+    if edit == "box":
+        regions, excludes = ([] if value.strip().lower() == NONE else [design.parse_box(value, size)]), []
+    elif edit == "exclude":
+        excludes.append(design.parse_box(value, size))
+    else:
+        panel = next((p for p in record.get("panels", []) if p["id"] == value.strip()), None)
+        if panel is None:
+            known = ", ".join(p["id"] for p in record.get("panels", [])) or "none; run `layers` first"
+            raise ProjectError(f"no panel {value!r} in this example's stage; the panels are {known}")
+        box = tuple(panel["box"])
+        if edit == "drop":
+            if box not in regions:
+                raise ProjectError(f"panel {value} is not in {target}; its regions are {entry.get('regions') or 'none'}")
+            regions.remove(box)
+        else:
+            for other, other_entry in record["targets"].items():
+                others = [tuple(r) for r in other_entry.get("regions", [])]
+                if other != target and box in others:
+                    others.remove(box)
+                    record["targets"][other] = _layer_entry(others, [tuple(r) for r in other_entry.get("excludes", [])], True)
+                    touched.append(other)
+            if box not in regions:
+                regions.append(box)
+    record["targets"][target] = _layer_entry(regions, excludes, True)
+    return touched
+
+
+def _captured(file: str | None, detail: dict) -> dict:
+    return {"status": CAPTURED, **({"file": file} if file else {}), **detail, "at": _now()}
 
 
 def _reset(stage: Path, record: dict, steps: tuple[str, ...]) -> None:
