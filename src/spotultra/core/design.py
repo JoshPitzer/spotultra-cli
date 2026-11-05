@@ -88,9 +88,18 @@ def parse_box(text: str, size: tuple[int, int]) -> Box:
 
 
 def canvas_box(image: Image.Image) -> Box:
+    return canvas_choice(image)[0]
+
+
+def canvas_choice(image: Image.Image) -> tuple[Box, tuple[int, int, int]]:
     w, h = image.size
     px = image.load()
     colour = canvas_colour(image, (0, 0, w, h))
+    if _white(colour):
+        framed = framed_box(image)
+        if framed:
+            return framed, colour
+        colour = tone(image, (0, 0, w, h))
     box = (int(w * CENTRE), int(h * CENTRE), int(w * (1 - CENTRE)), int(h * (1 - CENTRE)))
     for _ in range(2):
         rows = [sum(not _far(px[x, y], colour, CANVAS_TOLERANCE) for x in range(box[0], box[2], 2)) / ((box[2] - box[0]) / 2) for y in range(h)]
@@ -99,8 +108,8 @@ def canvas_box(image: Image.Image) -> Box:
         left, right = _outer(cols, CANVAS_LEVEL, int(w * CANVAS_GAP_SHARE))
         box = (left, top, right + 1, bottom + 1)
     if (box[2] - box[0]) * (box[3] - box[1]) < CANVAS_MIN_SHARE * w * h:
-        return content_box(image)
-    return box
+        return content_box(image), colour
+    return box, colour
 
 
 def content_box(image: Image.Image) -> Box:
@@ -115,18 +124,53 @@ def content_box(image: Image.Image) -> Box:
     return left, top, right + 1, bottom + 1
 
 
+def framed_box(image: Image.Image) -> Box | None:
+    w, h = image.size
+    edges, rings = [], []
+    for line, limit in _edge_lines(image):
+        outer = next((d for d in range(limit) if not _white(line(d))), None)
+        inner = next((d for d in range(outer, limit) if _white(line(d))), None) if outer is not None else None
+        if inner is None:
+            return None
+        edges.append(inner)
+        rings.append(line((outer + inner) // 2))
+    left, right, top, bottom = edges
+    box = (left, top, w - right, h - bottom)
+    if not _white(canvas_colour(image, box)) or any(_share(image, box, ring, BORDER_TOLERANCE) > CANVAS_LEVEL for ring in rings):
+        return None
+    return box
+
+
 def canvas_colour(image: Image.Image, box: Box) -> tuple[int, int, int]:
+    return _dominant(image, box, True)
+
+
+def tone(image: Image.Image, box: Box) -> tuple[int, int, int]:
+    return _dominant(image, box, False)
+
+
+def _dominant(image: Image.Image, box: Box, white: bool) -> tuple[int, int, int]:
     px = image.load()
     buckets: dict[tuple, list] = {}
     for y in range(box[1], box[3], 6):
         for x in range(box[0], box[2], 6):
             p = px[x, y]
-            if min(p) > WHITE:
+            if not white and _white(p):
                 continue
             buckets.setdefault(tuple(c // QUANTUM for c in p), []).append(p)
     if not buckets:
         return _median([px[x, y] for y in range(box[1], box[3], 6) for x in range(box[0], box[2], 6)])
     return _median(max(buckets.values(), key=len))
+
+
+def _share(image: Image.Image, box: Box, colour: tuple, tolerance: int) -> float:
+    px = image.load()
+    points = [(x, y) for y in range(box[1], box[3], 6) for x in range(box[0], box[2], 6)]
+    return sum(not _far(px[x, y], colour, tolerance) for x, y in points) / max(len(points), 1)
+
+
+def _white(p: tuple) -> bool:
+    return min(p) > WHITE
 
 
 def crop(image: Image.Image, box: Box) -> Image.Image:
@@ -157,7 +201,7 @@ def background(canvas: Image.Image) -> tuple[Image.Image, dict]:
 def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]], list[Box], list[str]]:
     w, h = canvas.size
     px, bp = canvas.load(), back.load()
-    floor = min(canvas_colour(back, (0, 0, w, h))) + LIGHTER
+    floor = min(tone(back, (0, 0, w, h))) + LIGHTER
     layers: dict[str, list[Box]] = {name: [] for name in LAYERS}
     warnings: list[str] = []
     giants: list[Box] = []
@@ -383,18 +427,20 @@ def _outer(profile: list[float], level: float, gap: int) -> tuple[int, int]:
     return max(spans, key=lambda span: span[1] - span[0])
 
 
-def frame(image: Image.Image) -> dict:
+def _edge_lines(image: Image.Image) -> list[tuple]:
     w, h = image.size
     px = image.load()
-    lines = {
-        "left": lambda i: _median([px[i, y] for y in range(0, h, 2)]),
-        "right": lambda i: _median([px[w - 1 - i, y] for y in range(0, h, 2)]),
-        "top": lambda i: _median([px[x, i] for x in range(0, w, 2)]),
-        "bottom": lambda i: _median([px[x, h - 1 - i] for x in range(0, w, 2)]),
-    }
+    return [
+        (lambda i: _median([px[i, y] for y in range(0, h, 2)]), w // 4),
+        (lambda i: _median([px[w - 1 - i, y] for y in range(0, h, 2)]), w // 4),
+        (lambda i: _median([px[x, i] for x in range(0, w, 2)]), h // 4),
+        (lambda i: _median([px[x, h - 1 - i] for x in range(0, w, 2)]), h // 4),
+    ]
+
+
+def frame(image: Image.Image) -> dict:
     out = {}
-    for side, line in lines.items():
-        limit = (w if side in ("left", "right") else h) // 4
+    for side, (line, limit) in zip(("left", "right", "top", "bottom"), _edge_lines(image), strict=True):
         outer = line(0)
         depth = 1
         while depth < limit and not _far(line(depth), outer, BORDER_TOLERANCE):

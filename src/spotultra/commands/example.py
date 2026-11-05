@@ -142,11 +142,12 @@ def _measure(raw: Path, stage: Path, box: str | None, crop: bool, raw_image: boo
         return out
     if on_raw:
         out["frame"] = design.frame(image)
-        out["canvas_box"] = list(design.canvas_box(image))
-        out["canvas_colour"] = design.hex_colour(design.canvas_colour(image, (0, 0, *image.size)))
+        chosen_box, colour = design.canvas_choice(image)
+        out["canvas_box"] = list(chosen_box)
+        out["canvas_colour"] = design.hex_colour(colour)
         return out
-    w, h = image.size
-    out["canvas_colour"] = design.hex_colour(design.canvas_colour(back if back is not None else image, (0, 0, w, h)))
+    finding = manifest(stage)["targets"]["canvas-background"]
+    out["canvas_colour"] = finding.get("colour") or design.hex_colour(design.canvas_colour(image, (0, 0, *image.size)))
     if back is not None:
         layers, panels, warnings = design.assign(image, back)
         out["panels"] = [{"id": f"p{i + 1}", **design.region(image, back, b)} for i, b in enumerate(panels)]

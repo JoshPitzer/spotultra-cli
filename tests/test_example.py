@@ -232,6 +232,32 @@ def test_tinted_panels_on_a_white_canvas_are_found():
     assert layers["slicers"] == [] and layers["navigation"] == []
 
 
+def test_a_white_card_in_a_coloured_frame_is_the_canvas(tmp_path):
+    im = Image.new("RGB", (1200, 700), WHITE)
+    draw = ImageDraw.Draw(im)
+    draw.rounded_rectangle((20, 20, 1179, 679), radius=24, fill=(181, 180, 226))
+    draw.rounded_rectangle((40, 40, 1159, 659), radius=16, fill=WHITE)
+    draw.rectangle((60, 55, 320, 85), fill=INK)
+    for left in (60, 340, 620, 900):
+        draw.rectangle((left, 120, left + 200, 240), fill=TINTED)
+        draw.rectangle((left + 20, 140, left + 180, 175), fill=INK)
+    for left in (60, 620):
+        draw.rectangle((left, 330, left + 400, 560), fill=TINTED)
+        draw.rectangle((left + 40, 380, left + 360, 520), fill=(86, 59, 143))
+    assert design.canvas_colour(im, (0, 0, 1200, 700)) == WHITE
+    assert design.canvas_box(im) == (40, 40, 1160, 660)
+    surround = Image.new("RGB", (1200, 700), WHITE)
+    draw = ImageDraw.Draw(surround)
+    draw.rectangle((0, 0, 1199, 39), fill=(40, 40, 48))
+    draw.rectangle((30, 60, 1169, 679), fill=CANVAS)
+    for left in (60, 340, 620, 900):
+        draw.rectangle((left, 80, left + 240, 300), fill=WHITE)
+    for left in (60, 620):
+        draw.rectangle((left, 330, left + 520, 660), fill=WHITE)
+    assert design.canvas_colour(surround, (0, 0, 1200, 700)) == WHITE and design.tone(surround, (0, 0, 1200, 700)) == CANVAS
+    assert design.canvas_box(surround) == (30, 60, 1170, 680)
+
+
 def test_a_white_page_leaves_its_layers_pending_with_a_warning(at_catalog, tmp_path):
     im = Image.new("RGB", (1000, 600), (255, 255, 255))
     draw = ImageDraw.Draw(im)
