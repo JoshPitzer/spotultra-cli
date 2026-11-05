@@ -15,7 +15,7 @@ def test_new_visual_type_is_data_only(project_dir, report_dir, tmp_path):
         "ribbon": {"visual": "ribbonChart", "style": "chart", "roles": {"category": "Category", "values": "Y", "series": "Series"}},
     }
     report = yaml.safe_load((report_dir / "report.yaml").read_text())
-    report["pages"][0]["rows"].append({"height": 160, "visuals": [{"ribbon": "Ranked", "category": "Customer[Segment]", "values": "Revenue"}]})
+    report["pages"][0]["visuals"].append({"ribbon": "Ranked", "category": "Customer[Segment]", "values": "Revenue"})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     result = writer.write(report, model, tmp_path / "out", {**settings.report_template(project_dir), "visuals": visuals}, "powerbi://example/ws")
     types = [json.loads(p.read_text())["visual"]["visualType"] for p in result["folder"].rglob("visual.json")]
@@ -82,7 +82,7 @@ def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml", rules={**template_rules(), **rules})
     assert [m.name for m in model.table("_Measures").measures] == ["Revenue", "Orders", "Revenue zero"]
     report = yaml.safe_load((report_dir / "report.yaml").read_text())
-    report["pages"][0]["rows"].append({"height": 160, "visuals": [{"table": "Two columns", "values": "Order[Id], Order[Amount]"}]})
+    report["pages"][0]["visuals"].append({"table": "Two columns", "values": "Order[Id], Order[Amount]"})
     result = writer.write(
         report,
         model,

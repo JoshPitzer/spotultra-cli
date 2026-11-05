@@ -72,7 +72,7 @@ def _build_with_rules(project_dir, report_dir, tmp_path, rules):
 
 def test_cards_bind_the_zero_companion_and_keep_the_measure_name(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
-    path.write_text(path.read_text().replace("cards: [Revenue, {Orders: Order count}]", "cards: [Revenue, Orders, {Orders: Order count}]"))
+    path.write_text(path.read_text().replace("figures: [Revenue, {Orders: Order count}]", "figures: [Revenue, Orders, {Orders: Order count}]"))
     result = _build_with_rules(project_dir, report_dir, tmp_path, settings.report_template(project_dir)["rules"])
     visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
     projections = [v["visual"]["query"]["queryState"]["Data"]["projections"][0] for v in visuals if v["visual"]["visualType"] == "cardVisual"]
@@ -193,21 +193,26 @@ def test_label_and_slicer_defaults_come_from_the_template_rules(project_dir, rep
         _build(project_dir, report_dir, tmp_path / "missing")
 
 
+def _into_view(text: str, name: str) -> str:
+    head, _, rest = text.partition("    visuals:\n")
+    block, _, tail = rest.partition("  - name: Detail\n")
+    indented = "".join("    " + line + "\n" for line in block.splitlines())
+    return f"{head}    views:\n      - name: {name}\n        visuals:\n{indented}  - name: Detail\n{tail}"
+
+
 def test_limits_wording_and_fit_samples_come_from_the_template(project_dir, report_dir, tmp_path):
     template = catalog.report_template_dir(catalog.root_of(project_dir))
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     rules["limits"]["strip_max"] = 2
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
     path = report_dir / "report.yaml"
-    path.write_text(path.read_text().replace("cards: [Revenue, {Orders: Order count}]", "strip: [Revenue, Orders, Orders]"))
+    path.write_text(path.read_text().replace("figures: [Revenue, {Orders: Order count}]", "strip: [Revenue, Orders, Orders]"))
     with pytest.raises(SpecError, match="3 values; a strip holds 2 to 2"):
         _build(project_dir, report_dir, tmp_path)
     styles = yaml.safe_load((template / "styles.yaml").read_text())
     styles["wording"]["view_button"] = "Zeige {label}"
     (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
-    path.write_text(
-        path.read_text().replace("strip: [Revenue, Orders, Orders]", "cards: [Revenue]") + "    views:\n      - name: Mix\n        rows: [{cards: [Orders]}]\n"
-    )
+    path.write_text(_into_view(path.read_text().replace("strip: [Revenue, Orders, Orders]", "figures: [Revenue]"), "Mix"))
     built = _build(project_dir, report_dir, tmp_path / "wording")
     text = json.dumps([json.loads(p.read_text()) for p in built["folder"].rglob("visual.json")])
     assert "'Zeige Mix'" in text and "Show the" not in text
@@ -233,7 +238,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     assert (
         merged["layout"]["fit"]["inner"] == 40
         and merged["layout"]["fit"]["pt_px"] == 1.333
-        and merged["layout"]["tooltip"]["row_heights"] == {"slicers": 64, "cards": 100, "visuals": 160}
+        and merged["layout"]["tooltip"]["row_heights"] == {"figures": 64, "cards": 100, "visuals": 160}
     )
     broken = yaml.safe_load(yaml.safe_dump(template))
     del broken["layout"]["canvas"]["grid"]
@@ -251,7 +256,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     expected = [
         ("theme", "`fonts.card_label` must be a number above zero (a visual property)"),
         ("layout", "`canvas.grid` is missing"),
-        ("layout", "`tooltip.row_heights` must give a whole number above zero for slicers, cards, visuals"),
+        ("layout", "`tooltip.row_heights` must give a whole number above zero for figures, visuals"),
         ("visuals", "`bar.style` must be one of chart, grid, plain"),
         ("visuals", "`pie` must be a mapping"),
         ("rules", "`labels.series` must be true or false"),
@@ -271,7 +276,6 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
 
 def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     from spotultra.core.report import theme as theme_mod
-    from spotultra.core.report import writer as writer_mod
 
     template = settings.report_template(project_dir)
     broken = yaml.safe_load(yaml.safe_dump(template))
@@ -308,9 +312,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     assert theme_mod.template_problems(template, {"colours": {"ink": "#000000"}}) == [
         ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, brand, and layout for layout.yaml")
     ]
-    with pytest.raises(SpecError, match=r"size: two whole numbers"):
-        writer_mod.override({"size": ["wide", 720]})
-    assert writer_mod.override({"size": [800, 600]}, {"colors": {"ink": "#000000"}})["layout"] == {"canvas": {"width": 800, "height": 600}}
+    assert theme_mod.values_of(template["theme"], template["layout"], {"layout": {"canvas": {"width": 800}}})["layout"]["canvas"]["width"] == 800
 
 
 def test_visual_titles_gradient_and_date_names_follow_the_template(project_dir, report_dir, tmp_path):
@@ -365,7 +367,7 @@ def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_templa
     assert "labels" in bar["visual"]["objects"]
     path = report_dir / "report.yaml"
     path.write_text(
-        path.read_text().replace("cards: [Revenue, {Orders: Order count}]", "cards: [{Revenue: A label far too long to fit on one card line at all}]")
+        path.read_text().replace("figures: [Revenue, {Orders: Order count}]", "figures: [{Revenue: A label far too long to fit on one card line at all}]")
     )
     assert _build(project_dir, report_dir, tmp_path / "long")["visuals"] > 0
 
@@ -389,11 +391,9 @@ def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_templat
     (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
     path = report_dir / "report.yaml"
     text = path.read_text().replace("  - name: Overview\n", "  - name: Overview\n    subtitle: active only\n", 1)
-    text = text.replace(
-        "- slicers: ['Order[Shipped]', 'Customer[Segment] \"Segment\"']", "- slicers: ['Order[Shipped]', 'Customer[Segment] tiles \"Segment\"']"
-    )
-    text = text.replace("          - bar: Revenue by segment\n", "          - bar: Revenue by segment\n            subtitle: by customer segment\n", 1)
-    text = text.replace("          - table: Orders\n", "          - table: Orders\n            databars: true\n", 1)
+    text = text.replace("slicers: ['Order[Shipped]', 'Customer[Segment] \"Segment\"']", "slicers: ['Order[Shipped]', 'Customer[Segment] tiles \"Segment\"']")
+    text = text.replace("      - bar: Revenue by segment\n", "      - bar: Revenue by segment\n        subtitle: by customer segment\n", 1)
+    text = text.replace("      - table: Orders\n", "      - table: Orders\n        databars: true\n", 1)
     path.write_text(text)
     visuals = _visuals(_build(project_dir, report_dir, tmp_path))
     bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
@@ -453,20 +453,23 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
     assert len({c["position"]["width"] for c in cards}) == 1
     bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
     assert bar["visual"]["visualContainerObjects"]["subTitle"][0]["properties"]["fontSize"]["expr"]["Literal"]["Value"] == "9D"
-    path.write_text(original.replace("            width: 2", "            width: 4"))
-    with pytest.raises(SpecError, match="the row spans 5 columns and the template's grid has 4"):
-        _build(project_dir, report_dir, tmp_path / "wide")
-    path.write_text(original.replace("            width: 2", "            width: 1.5"))
+    path.write_text(original.replace("        width: 2", "        width: 4"))
+    wide = [v for v in _visuals(_build(project_dir, report_dir, tmp_path / "wide")) if v["visual"]["visualType"] in ("clusteredBarChart", "tableEx")]
+    assert len({v["position"]["y"] for v in wide}) == 2 and max(v["position"]["width"] for v in wide) == 1232
+    path.write_text(original.replace("        width: 2", "        width: 5"))
+    with pytest.raises(SpecError, match=r"`width` is a whole number of columns from 1 to 4, not 5"):
+        _build(project_dir, report_dir, tmp_path / "too-wide")
+    path.write_text(original.replace("        width: 2", "        width: 1.5"))
     with pytest.raises(SpecError, match=r"`width` is a whole number of columns from 1 to 4, not 1\.5"):
         _build(project_dir, report_dir, tmp_path / "frac")
-    path.write_text(original.replace("            width: 2", "            width: abc"))
+    path.write_text(original.replace("        width: 2", "        width: abc"))
     with pytest.raises(SpecError, match="`width` must be a number above zero, not 'abc'"):
         _build(project_dir, report_dir, tmp_path / "abc")
-    path.write_text(original.replace("            sort: Revenue desc", "            sort: Revenue desc\n            tooltips: Orders"))
+    path.write_text(original.replace("        sort: Revenue desc", "        sort: Revenue desc\n        tooltips: Orders"))
     bar = next(v for v in _visuals(_build(project_dir, report_dir, tmp_path / "tips")) if v["visual"]["visualType"] == "clusteredBarChart")
     tips = [p["queryRef"] for p in bar["visual"]["query"]["queryState"]["Tooltips"]["projections"]]
     assert tips[0] == "_Measures.Orders" and len(tips) == len(set(tips))
-    path.write_text(original.replace("            heatmap: true", "            heatmap: true\n            databars: true"))
+    path.write_text(original.replace("        heatmap: true", "        heatmap: true\n        databars: true"))
     matrix = next(v for v in _visuals(_build(project_dir, report_dir, tmp_path / "bars"), "p02_detail") if v["visual"]["visualType"] == "pivotTable")
     assert [b["selector"]["metadata"] for b in matrix["visual"]["objects"]["columnFormatting"]] == ["_Measures.Orders (card)"] or matrix["visual"]["objects"][
         "columnFormatting"
@@ -495,29 +498,27 @@ def test_labels_replace_the_axis_only_for_one_series_over_categories(project_dir
     path = report_dir / "report.yaml"
     page = """
   - name: Labels
-    rows:
-      - visuals:
-          - bar: Revenue by segment
-            category: Customer[Segment]
-            values: [Revenue]
-          - line: Revenue by ship date
-            category: Order[Shipped]
-            values: Revenue
-          - column: Revenue by ship date
-            category: Order[Shipped]
-            values: Revenue
-      - visuals:
-          - column: Revenue by segment and id
-            category: Customer[Segment]
-            series: Order[Id]
-            values: Revenue
-          - line: Labelled line
-            category: Order[Shipped]
-            values: Revenue
-            labels: true
-          - bar: Two measures
-            category: Customer[Segment]
-            values: Revenue, Orders
+    visuals:
+      - bar: Revenue by segment
+        category: Customer[Segment]
+        values: [Revenue]
+      - line: Revenue by ship date
+        category: Order[Shipped]
+        values: Revenue
+      - column: Revenue by ship date
+        category: Order[Shipped]
+        values: Revenue
+      - column: Revenue by segment and id
+        category: Customer[Segment]
+        series: Order[Id]
+        values: Revenue
+      - line: Labelled line
+        category: Order[Shipped]
+        values: Revenue
+        labels: true
+      - bar: Two measures
+        category: Customer[Segment]
+        values: Revenue, Orders
 """
     path.write_text(path.read_text().replace("  - name: Detail\n", page + "  - name: Detail\n"))
     by_type = {}
@@ -536,7 +537,7 @@ def test_labels_replace_the_axis_only_for_one_series_over_categories(project_dir
 
 def test_top_n_ranks_the_first_column_by_a_measure(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
-    path.write_text(path.read_text().replace("            width: 2\n", "            width: 2\n            top: 5 by Revenue\n"))
+    path.write_text(path.read_text().replace("        width: 2\n", "        width: 2\n        top: 5 by Revenue\n"))
     result = _build(project_dir, report_dir, tmp_path)
     table = next(v for v in _visuals(result) if v["visual"]["visualType"] == "tableEx")
     top = next(f for f in table["filterConfig"]["filters"] if f["type"] == "TopN")
@@ -590,9 +591,11 @@ def test_project_theme_overrides_the_library_theme(project_dir, report_dir, tmp_
         spec,
         model,
         tmp_path / "out",
-        {**settings.report_template(project_dir), "theme": data},
+        settings.report_template(project_dir),
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
+        None,
+        project.theme,
     )
     published = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
     assert published["dataColors"] == ["#FF6600", "#0066FF"] and published["foreground"] == "#101010"
@@ -605,31 +608,26 @@ VIEWS_PAGE = """
   - name: Views
     open: [Detail]
     tooltip:
-      - cards: [Orders]
-      - visuals:
-          - column: Revenue by ship date
-            category: Order[Shipped]
-            values: Revenue
-    rows:
-      - slicers: ['Customer[Segment] "Segment"']
-      - cards: [Revenue, Orders]
+      figures: [Orders]
+      visuals:
+        - column: Revenue by ship date
+          category: Order[Shipped]
+          values: Revenue
+    slicers: ['Customer[Segment] "Segment"']
+    figures: [Revenue, Orders]
     views:
       - name: Trend
-        rows:
-          - height: 300
-            visuals:
-              - line: Revenue by ship date
-                category: Order[Shipped]
-                values: Revenue
+        visuals:
+          - line: Revenue by ship date
+            category: Order[Shipped]
+            values: Revenue
       - name: Segment
-        rows:
-          - height: 300
-            visuals:
-              - bar: Revenue by segment
-                category: Customer[Segment]
-                values: Revenue
-              - table: Segments
-                values: ["Customer[Segment]", {Revenue: Rev}, {Orders: Count}]
+        visuals:
+          - bar: Revenue by segment
+            category: Customer[Segment]
+            values: Revenue
+          - table: Segments
+            values: ["Customer[Segment]", {Revenue: Rev}, {Orders: Count}]
 """
 
 
@@ -713,17 +711,46 @@ def test_charts_carry_the_page_cards_as_hover_fields_and_slicers_sync(project_di
     assert len(groups) == 2 and len(set(groups)) == 1
 
 
-def test_fixed_canvas_rejects_overflow_and_names_the_row(project_dir, report_dir, tmp_path):
+CHART = "      - bar: More {n}\n        category: Customer[Segment]\n        values: Revenue\n"
+
+
+def _layout(project_dir, values: dict) -> None:
+    settings.set_values(catalog.report_template_dir(catalog.root_of(project_dir)), {"layout": values})
+
+
+def test_body_overflow_follows_the_template_policy(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
-    path.write_text(
-        path.read_text().replace(
-            "            width: 2\n",
-            "            width: 2\n      - height: 300\n        visuals:\n"
-            "          - bar: Too much\n            category: Customer[Segment]\n            values: Revenue\n",
-        )
-    )
-    with pytest.raises(SpecError, match=r"page 'Overview': row 4 ends at 764 px and the canvas ends at 640 px"):
-        _build(project_dir, report_dir, tmp_path)
+    base = path.read_text()
+    path.write_text(base.replace("        width: 2\n", "        width: 2\n" + "".join(CHART.format(n=n) for n in range(1, 5))))
+    _layout(project_dir, {"regions": {"body": {"per_row": 2, "min_row_height": 200}}})
+    with pytest.raises(SpecError, match=r"page 'Overview': 6 charts and tables, and the template fits 4 on this page; group the rest into `views`"):
+        _build(project_dir, report_dir, tmp_path / "builder")
+    _layout(project_dir, {"regions": {"body": {"overflow": "views"}}})
+    result = _build(project_dir, report_dir, tmp_path / "views")
+    page = _visuals(result)
+    buttons = [v for v in page if v["visual"]["visualType"] == "actionButton"]
+    labels = {b["visual"]["objects"]["text"][1]["properties"]["text"]["expr"]["Literal"]["Value"] for b in buttons}
+    assert labels == {"'Part 1'", "'Part 2'", "'Part 3'"} and result["bookmarks"] == 3 and result["pages"] == 2
+    charts = [v for v in page if v["visual"]["visualType"] in ("clusteredBarChart", "tableEx")]
+    assert sum(1 for c in charts if not c.get("isHidden")) == 2 and sum(1 for c in charts if c.get("isHidden")) == 4
+    _layout(project_dir, {"regions": {"body": {"overflow": "pages"}}})
+    result = _build(project_dir, report_dir, tmp_path / "pages")
+    order = json.loads((result["folder"] / "definition" / "pages" / "pages.json").read_text())["pageOrder"]
+    assert order == ["p01_overview", "p01_overview_2", "p02_detail"] and result["pages"] == 3
+    more = json.loads((result["folder"] / "definition" / "pages" / "p01_overview_2" / "page.json").read_text())
+    assert more["displayName"] == "Overview (2)" and more["filterConfig"]["filters"]
+    kinds = [v["visual"]["visualType"] for v in _visuals(result, "p01_overview_2")]
+    assert kinds.count("clusteredBarChart") == 2 and kinds.count("slicer") == 2 and kinds.count("cardVisual") == 3 and kinds.count("textbox") == 1
+    rows = sorted({v["position"]["y"] for v in _visuals(result) if v["visual"]["visualType"] in ("clusteredBarChart", "tableEx")})
+    assert len(rows) == 2 and rows[1] - rows[0] >= 200 + 16
+    path.write_text(base.replace("        width: 2\n", "        width: 2\n" + "".join(CHART.format(n=n) for n in range(1, 8))))
+    _layout(project_dir, {"regions": {"body": {"per_row": 3, "overflow": "builder"}}})
+    with pytest.raises(SpecError, match=r"page 'Overview': 9 charts and tables, and the template fits 6 on this page"):
+        _build(project_dir, report_dir, tmp_path / "budget")
+    _with_views(project_dir, report_dir)
+    _layout(project_dir, {"regions": {"body": {"per_row": 1, "row_height": 300, "min_row_height": 300}}})
+    with pytest.raises(SpecError, match=r"page 'Views', view 'Segment': 2 charts and tables, and the template fits 1 on this page; fewer charts"):
+        _build(project_dir, report_dir, tmp_path / "with-views")
 
 
 def test_generated_report_passes_the_microsoft_validator(project_dir, report_dir, tmp_path):
@@ -745,13 +772,12 @@ def test_generated_report_passes_the_microsoft_validator(project_dir, report_dir
 def test_dense_pages_must_use_views(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
     base = path.read_text()
-    cards = "cards: [" + ", ".join(["Revenue", "Orders"] * 6) + "]"
-    path.write_text(base.replace("cards: [Revenue, {Orders: Order count}]", cards))
-    with pytest.raises(SpecError, match=r"page 'Overview': 14 cards and visuals on one canvas, the limit is 12; keep the headline cards in `rows`"):
+    figures = "figures: [" + ", ".join(["Revenue", "Orders"] * 6) + "]"
+    path.write_text(base.replace("figures: [Revenue, {Orders: Order count}]", figures))
+    with pytest.raises(SpecError, match=r"page 'Overview': 14 figures and visuals on one canvas, the template's limit is 12; fewer figures"):
         _build(project_dir, report_dir, tmp_path)
-    chart = "          - bar: Revenue by segment\n            category: Customer[Segment]\n            values: [Revenue]\n"
-    path.write_text(base.replace("            width: 2\n", "            width: 2\n" + chart * 5))
-    with pytest.raises(SpecError, match=r"page 'Overview': 7 charts and tables on one canvas, the limit is 6"):
+    path.write_text(base.replace("        width: 2\n", "        width: 2\n" + "".join(CHART.format(n=n) for n in range(1, 6))))
+    with pytest.raises(SpecError, match=r"page 'Overview': 7 charts and tables, and the template fits 6 on this page"):
         _build(project_dir, report_dir, tmp_path / "charts")
     path.write_text(base)
     _with_views(project_dir, report_dir)
@@ -761,13 +787,12 @@ def test_dense_pages_must_use_views(project_dir, report_dir, tmp_path):
 CARDS_TOOLTIP_PAGE = """
   - name: Cards
     tooltip:
-      - cards: [Revenue, Orders, {Revenue: Net}, {Orders: Lines}]
-    rows:
-      - cards: [Revenue, Orders, {Revenue: A}, {Orders: B}, {Revenue: C}, {Orders: D}, {Revenue: E}]
-      - visuals:
-          - bar: Revenue by segment
-            category: Customer[Segment]
-            values: Revenue
+      figures: [Revenue, Orders, {Revenue: Net}, {Orders: Lines}]
+    figures: [Revenue, Orders, {Revenue: A}, {Orders: B}, {Revenue: C}, {Orders: D}, {Revenue: E}]
+    visuals:
+      - bar: Revenue by segment
+        category: Customer[Segment]
+        values: Revenue
 """
 
 
@@ -786,8 +811,8 @@ def test_cards_wrap_at_a_minimum_width_and_tooltip_pages_fit_their_content(proje
 def test_card_labels_stay_on_one_line_and_overlong_labels_are_rejected(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
     long = "Orders with at least one shipped line in the selected period and segment"
-    row = "cards: [Revenue, {Orders: Order count}]"
-    path.write_text(path.read_text().replace(row, f"cards: [Revenue, Orders, {{Revenue: A}}, {{Orders: B}}, {{Revenue: C}}, {{Orders: {long}}}]"))
+    row = "figures: [Revenue, {Orders: Order count}]"
+    path.write_text(path.read_text().replace(row, f"figures: [Revenue, Orders, {{Revenue: A}}, {{Orders: B}}, {{Revenue: C}}, {{Orders: {long}}}]"))
     with pytest.raises(SpecError, match=f"card '{long}': the label is {len(long)} characters and the card fits about"):
         _build(project_dir, report_dir, tmp_path)
     path.write_text(path.read_text().replace(f"{{Orders: {long}}}", "{Orders: Shipped orders}"))
@@ -798,8 +823,8 @@ def test_card_labels_stay_on_one_line_and_overlong_labels_are_rejected(project_d
 
 def test_cards_take_reference_labels(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
-    row = "cards: [Revenue, {Orders: Order count}]"
-    path.write_text(path.read_text().replace(row, "cards: [{Revenue: Revenue, with: [Orders, {Revenue: Net, detail: Orders}]}]"))
+    row = "figures: [Revenue, {Orders: Order count}]"
+    path.write_text(path.read_text().replace(row, "figures: [{Revenue: Revenue, with: [Orders, {Revenue: Net, detail: Orders}]}]"))
     result = _build(project_dir, report_dir, tmp_path)
     cards = [v for v in _visuals(result, "p01_overview") if v["visual"]["visualType"] == "cardVisual" and v["position"]["height"] == 88 + 32]
     assert len(cards) == 1
@@ -817,8 +842,8 @@ def test_cards_take_reference_labels(project_dir, report_dir, tmp_path):
 
 def test_cards_take_a_trend_axis(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
-    row = "cards: [Revenue, {Orders: Order count}]"
-    path.write_text(path.read_text().replace(row, 'cards: [{Revenue: Revenue, trend: "Order[Shipped]"}]'))
+    row = "figures: [Revenue, {Orders: Order count}]"
+    path.write_text(path.read_text().replace(row, 'figures: [{Revenue: Revenue, trend: "Order[Shipped]"}]'))
     result = _build(project_dir, report_dir, tmp_path)
     cards = [v for v in _visuals(result, "p01_overview") if v["visual"]["visualType"] == "cardVisual" and v["position"]["height"] == 88 + 32]
     assert len(cards) == 1
@@ -835,7 +860,7 @@ def test_cards_take_a_trend_axis(project_dir, report_dir, tmp_path):
 
 def test_strip_row_is_one_multi_value_card(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
-    row = "cards: [Revenue, {Orders: Order count}]"
+    row = "figures: [Revenue, {Orders: Order count}]"
     path.write_text(path.read_text().replace(row, "strip: [Revenue, {Orders: Order count}, {Revenue: Net}]"))
     result = _build(project_dir, report_dir, tmp_path)
     strips = [v for v in _visuals(result, "p01_overview") if v["visual"]["visualType"] == "cardVisual" and v["position"]["height"] == 88]
@@ -864,7 +889,7 @@ def test_headline_slicer_default_and_reference_line(project_dir, report_dir, tmp
     path = report_dir / "report.yaml"
     text = path.read_text().replace("  - name: Overview\n", "  - name: Overview\n    headline: Revenue\n", 1)
     text = text.replace("'Customer[Segment] \"Segment\"']", "'Customer[Segment] \"Segment\" = A']")
-    text = text.replace("            sort: Revenue desc\n", "            sort: Revenue desc\n            reference: Revenue\n", 1)
+    text = text.replace("        sort: Revenue desc\n", "        sort: Revenue desc\n        reference: Revenue\n", 1)
     path.write_text(text)
     result = _build(project_dir, report_dir, tmp_path)
     visuals = _visuals(result, "p01_overview")
@@ -879,15 +904,20 @@ def test_headline_slicer_default_and_reference_line(project_dir, report_dir, tmp
     assert line["properties"]["value"]["expr"]["Measure"]["Property"] == "Revenue" and line["selector"] == {"id": "0"}
 
 
-def test_a_page_key_inside_a_row_is_named_with_its_line(project_dir, report_dir, tmp_path):
+def test_the_old_row_vocabulary_is_refused_with_its_line_and_the_new_word(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
-    misplaced = "      - views:\n          - name: Mix\n            rows: [{cards: [Revenue]}]\n"
-    text = path.read_text().replace("      - cards: [Revenue, {Orders: Order count}]\n", misplaced)
+    text = path.read_text().replace("    figures: [Revenue, {Orders: Order count}]\n", "    rows:\n      - cards: [Revenue]\n")
     path.write_text(text)
-    line = next(i for i, row in enumerate(text.splitlines(), 1) if row.strip() == "- views:")
-    hint = "`views` is a page key: move it up a level, beside `rows`"
-    with pytest.raises(SpecError, match=rf"{line}:\d+: page 'Overview': each row needs one of slicers, cards, strip, visuals; {hint}"):
+    line = next(i for i, row in enumerate(text.splitlines(), 1) if row.strip() == "rows:")
+    with pytest.raises(
+        SpecError, match=rf"{line}:\d+: page 'Overview': unknown key rows; page keys are .*; list `slicers`, `figures`, `strip` and `visuals` on the page"
+    ):
         _build(project_dir, report_dir, tmp_path)
-    path.write_text(text.replace(misplaced, "      - height: 100\n"))
-    with pytest.raises(SpecError, match=r"page 'Overview': each row needs one of slicers, cards, strip, visuals$"):
+    path.write_text(
+        text.replace("    rows:\n      - cards: [Revenue]\n", "    cards: [Revenue]\n    views:\n      - name: Mix\n        rows: [{cards: [Orders]}]\n")
+    )
+    with pytest.raises(SpecError, match=r"unknown key cards; .*the page key is `figures`"):
         _build(project_dir, report_dir, tmp_path)
+    path.write_text("size: [800, 600]\ntheme: {colors: {ink: '#000000'}}\n" + text.replace("    rows:\n      - cards: [Revenue]\n", ""))
+    with pytest.raises(SpecError, match=r"unknown report key size; .*the template's canvas sets the page size\n.*unknown report key theme; .*spotultra\.yaml"):
+        writer.load(path)

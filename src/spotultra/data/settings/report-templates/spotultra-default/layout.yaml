@@ -18,19 +18,20 @@ canvas:
   # A page background image: `image` names a file in the template's assets/ folder (none keeps the canvas colour),
   # `scaling` is how it fills the page (Fit, Fill or Normal) and `transparency` runs from 0 to 100.
   background: {image: none, scaling: Fit, transparency: 0}
-order: [header, headline, figures, filters, footer]
+order: [header, headline, figures, slicers, footer]
 regions:
   # The header and the footer hold the page chrome: `left` and `right` list what each side holds, left to right, from
-  # title (the page name and subtitle), navigation (one button per visible page), filters (slicers, up to `capacity`),
-  # banner (the report's banner measure), open (a button per page the page opens) and back (the return button of an
-  # opened page). Title and banner take the width the other items leave; each word is placed once across both.
+  # title (the page name and subtitle), logo and company (from theme.yaml's brand), navigation (one button per visible
+  # page), slicers (the page's slicers, up to `capacity`), banner (the report's banner measure), open (a button per page
+  # the page opens) and back (the return button of an opened page). Title and banner take the width the other items
+  # leave; each word is placed once across both.
   header:
     side: top
     height: 80
     padding: 0
     background: none
     left: [title]
-    right: [filters]
+    right: [slicers]
     capacity: 3
   # The headline region holds the page's headline measure, a sentence across the page.
   headline:
@@ -38,9 +39,9 @@ regions:
     height: 40
     padding: 0
     background: none
-  # The figures region holds the page's cards and strips, each row on its own line: `style` panels draws a card per
-  # figure, strip draws a plain cards row as one strip with dividers (within the strip limits of rules.yaml). A card
-  # with reference labels or a trend adds `context_height`; cards wrap when narrower than `min_width`.
+  # The figures region holds the page's figures and its strip, each on its own line: `style` panels draws a card per
+  # figure, strip draws plain figures as one strip with dividers (within the strip limits of rules.yaml). A card with
+  # reference labels or a trend adds `context_height`; cards wrap when narrower than `min_width`.
   figures:
     side: top
     height: 88
@@ -49,9 +50,9 @@ regions:
     context_height: 32
     min_width: 176
     style: panels
-  # The filters region holds the page's slicers when the header does not: each `width` wide, `fill` stretching a line's
+  # The slicers region holds the page's slicers when the header does not: each `width` wide, `fill` stretching a line's
   # slicers across the region; past a line, `overflow` wrap starts another line and refuse stops the build.
-  filters:
+  slicers:
     side: top
     height: 64
     padding: 0
@@ -59,11 +60,17 @@ regions:
     width: 200
     fill: true
     overflow: wrap
-  # The body holds the charts and tables and the views: visuals rows `row_height` high, the last row growing to the
-  # body's bottom when at least `row_fill_min` of its height is left.
+  # The body holds the charts and tables and the views: `per_row` visuals to a row (with canvas columns above zero a row
+  # holds that many column spans instead), rows `row_height` high, shrunk evenly down to `min_row_height` when the body
+  # is short, the last row growing to the body's bottom when at least `row_fill_min` of its height is left. Past what
+  # fits, `overflow` says what happens: builder refuses and names what fits, views cuts the visuals into views switched
+  # by buttons, pages continues them on further pages, each named by styles.yaml's wording.
   body:
+    per_row: 3
     row_height: 240
+    min_row_height: 160
     row_fill_min: 0.5
+    overflow: builder
   footer:
     side: bottom
     height: 40
@@ -80,14 +87,16 @@ budgets:
   page: 12
   visuals: 6
   subtitle_chars: 120
-# Tooltip pages have no regions: their rows stack from `top` with their own margin, gap and row heights.
+# Tooltip pages have no regions: their figures, then their visuals `per_row` to a row, stack from `top` with their own
+# margin, gap and row heights.
 tooltip:
   width: 400
   height: 264
   margin: 8
   gap: 8
   top: 8
-  row_heights: {slicers: 64, cards: 64, visuals: 160}
+  per_row: 1
+  row_heights: {figures: 64, visuals: 160}
 # The fit estimates behind card labels and display units: `inner` pixels of a card go to padding; a point is `pt_px`
 # pixels; a label or value character is that fraction of its font's pixel size wide.
 # `samples` are the values assumed when sizing a card: a percent measure, a currency measure, any other measure, a column.

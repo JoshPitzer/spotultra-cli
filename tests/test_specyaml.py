@@ -64,9 +64,7 @@ def test_model_collects_errors_across_tables_measures_and_relationships(project_
 
 def test_report_errors_are_located_and_collected(project_dir, report_dir):
     path = report_dir / "report.yaml"
-    path.write_text(
-        path.read_text().replace("sort: Revenue desc", "sort: Revenue desc\n            colour: red").replace("values: [Orders]", "values: [Profit]")
-    )
+    path.write_text(path.read_text().replace("sort: Revenue desc", "sort: Revenue desc\n        colour: red").replace("values: [Orders]", "values: [Profit]"))
     with pytest.raises(SpecError) as e:
         publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
     message = str(e.value)

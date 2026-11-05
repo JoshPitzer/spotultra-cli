@@ -242,6 +242,8 @@ WORDING = {
     "back_button": {"name"},
     "back_button_tooltip": {"name"},
     "tooltip_page": {"name"},
+    "overflow_view": {"n"},
+    "overflow_page": {"name", "n"},
 }
 TEXT_RUNS = ("page_title", "page_subtitle", "company", "heading", "lead", "body")
 VISUAL_STYLES = ("chart", "grid", "plain")

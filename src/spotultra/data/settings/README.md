@@ -11,8 +11,9 @@ report-templates/         how interactive reports look and what they may contain
     report-template.json  the template's record: report_template (its GUID), name, created_utc, modified_utc
     theme.yaml            colours, fonts and the brand: the company name and the logo the header or footer shows
     layout.yaml           where things go on a page: the canvas, the regions a page is carved into (header, headline, figures,
-                          filters, body, footer) and their order, what the header and footer hold and on which side, how
-                          filters and figures wrap, the buttons, the page budgets, the tooltip page and the fit estimates
+                          slicers, body, footer) and their order, what the header and footer hold and on which side, how
+                          slicers and figures wrap, how many visuals share a row and what happens past what fits, the
+                          buttons, the page budgets, the tooltip page and the fit estimates
     visuals.yaml          the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options;
                           Power BI's core data visuals are all here
     rules.yaml            authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap,
@@ -25,7 +26,7 @@ report-templates/         how interactive reports look and what they may contain
                           layout.yaml at build
     styles.yaml           how each visual the report writer makes is formatted (cards, strips, text, banners, slicers, buttons,
                           trends, gradients, reference lines, the page), in Power BI's objects nesting with the same slots,
-                          the data bars, the visual subtitle, the page navigator, the band behind a slicers row, and the
+                          the data bars, the visual subtitle, the page navigator, the band behind a region, and the
                           wording on view, open and back buttons and tooltip pages
     assets/               the template's images (png, jpg, gif, svg) for its logo and page background, added with
                           `spotultra report-template asset <template> --file <image>` and named by theme.yaml's brand.logo

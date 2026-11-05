@@ -9,36 +9,37 @@ CANVAS_NUMBERS = tuple(key for key in CANVAS_KEYS if key != "background")
 BACKGROUND_KEYS = ("image", "scaling", "transparency")
 SCALINGS = ("Fit", "Fill", "Normal")
 CANVAS_POSITIVE = ("width", "height", "grid")
-REGION_NAMES = ("header", "headline", "figures", "filters", "body", "footer")
+REGION_NAMES = ("header", "headline", "figures", "slicers", "body", "footer")
 BANDS = tuple(name for name in REGION_NAMES if name != "body")
 CHROME = ("header", "footer")
 SIDES = ("top", "bottom")
-ITEMS = ("title", "logo", "company", "navigation", "filters", "banner", "open", "back")
+ITEMS = ("title", "logo", "company", "navigation", "slicers", "banner", "open", "back")
 FLEXIBLE = ("title", "banner")
 FIGURE_STYLES = ("panels", "strip")
 OVERFLOW = ("wrap", "refuse")
+BODY_OVERFLOW = ("builder", "views", "pages")
 BAND_KEYS = ("side", "height", "padding", "background")
 REGION_KEYS = {
     "header": (*BAND_KEYS, "left", "right", "capacity"),
     "footer": (*BAND_KEYS, "left", "right", "capacity"),
     "headline": BAND_KEYS,
     "figures": (*BAND_KEYS, "context_height", "min_width", "style"),
-    "filters": (*BAND_KEYS, "width", "fill", "overflow"),
-    "body": ("row_height", "row_fill_min"),
+    "slicers": (*BAND_KEYS, "width", "fill", "overflow"),
+    "body": ("per_row", "row_height", "min_row_height", "row_fill_min", "overflow"),
 }
 REGION_POSITIVE = {
     "header": ("height",),
     "footer": ("height",),
     "headline": ("height",),
     "figures": ("height", "min_width"),
-    "filters": ("height", "width"),
-    "body": ("row_height",),
+    "slicers": ("height", "width"),
+    "body": ("per_row", "row_height", "min_row_height"),
 }
 BUTTON_KEYS = ("width", "height")
 BUDGET_KEYS = ("page", "visuals", "subtitle_chars")
-TOOLTIP_KEYS = ("width", "height", "margin", "gap", "top", "row_heights")
-TOOLTIP_POSITIVE = ("width", "height")
-ROW_KINDS = ("slicers", "cards", "visuals")
+TOOLTIP_KEYS = ("width", "height", "margin", "gap", "top", "per_row", "row_heights")
+TOOLTIP_POSITIVE = ("width", "height", "per_row")
+ROW_KINDS = ("figures", "visuals")
 FIT_NUMBERS = ("inner", "pt_px", "label_char", "value_char")
 SAMPLE_KINDS = ("percent", "currency", "measure", "column")
 UNIT_KEYS = ("currency_marker", "currency_word", "currency_scale", "other_scale")
@@ -92,12 +93,12 @@ class Layout:
         t = self.tooltip
         return Frame(int(t["width"]), int(t["height"]), int(t["margin"]), int(t["gap"]), int(t["top"]), int(self.canvas["grid"]), chrome=False)
 
-    def row_height(self, kind: str, chrome: bool) -> int | None:
-        if not chrome:
-            return int(self.tooltip["row_heights"][kind])
-        source = {"slicers": ("filters", "height"), "cards": ("figures", "height"), "visuals": ("body", "row_height")}[kind]
-        region = self.region(source[0])
-        return int(region[source[1]]) if region else None
+    def rows_fit(self, available: int, gap: int, chrome: bool) -> int:
+        least = int(self.body["min_row_height"]) if chrome else int(self.tooltip["row_heights"]["visuals"])
+        return max((available + gap) // (least + gap), 0)
+
+    def per_row(self, chrome: bool) -> int:
+        return int(self.body["per_row"]) if chrome else int(self.tooltip["per_row"])
 
 
 def band_height(region: dict, lines: int, gap: int) -> int:
@@ -138,9 +139,9 @@ def problems(layout: object) -> list[str]:
     out += _canvas_problems(layout["canvas"])
     out += _region_problems(layout["regions"])
     if not out:
-        holder = Layout(layout).holder("filters")
-        if holder and not Layout(layout).region("filters"):
-            out.append(f"`regions.{holder[0]}` lists filters, which take their width and height from the filters region, and it is none")
+        holder = Layout(layout).holder("slicers")
+        if holder and not Layout(layout).region("slicers"):
+            out.append(f"`regions.{holder[0]}` lists slicers, which take their width and height from the slicers region, and it is none")
     out += _numbers("buttons", layout["buttons"], BUTTON_KEYS, BUTTON_KEYS)
     out += _numbers("budgets", layout["budgets"], BUDGET_KEYS, BUDGET_KEYS)
     out += _tooltip_problems(layout["tooltip"])
@@ -197,13 +198,18 @@ def _region_problems(regions: dict) -> list[str]:
             out += _item_problems(name, region, placed)
         if name == "figures" and region.get("style") not in FIGURE_STYLES:
             out.append(f"`regions.figures.style` must be one of {', '.join(FIGURE_STYLES)}")
-        if name == "filters":
+        if name == "slicers":
             if region.get("overflow") not in OVERFLOW:
-                out.append(f"`regions.filters.overflow` must be one of {', '.join(OVERFLOW)}")
+                out.append(f"`regions.slicers.overflow` must be one of {', '.join(OVERFLOW)}")
             if not isinstance(region.get("fill"), bool):
-                out.append("`regions.filters.fill` must be true or false")
-        if name == "body" and _number(region.get("row_fill_min")) and not 0 <= region["row_fill_min"] <= 1:
-            out.append("`regions.body.row_fill_min` must be between 0 and 1")
+                out.append("`regions.slicers.fill` must be true or false")
+        if name == "body":
+            if _number(region.get("row_fill_min")) and not 0 <= region["row_fill_min"] <= 1:
+                out.append("`regions.body.row_fill_min` must be between 0 and 1")
+            if region.get("overflow") not in BODY_OVERFLOW:
+                out.append(f"`regions.body.overflow` must be one of {', '.join(BODY_OVERFLOW)}")
+            if _whole(region.get("row_height")) and _whole(region.get("min_row_height")) and region["min_row_height"] > region["row_height"]:
+                out.append("`regions.body.min_row_height` must not exceed `regions.body.row_height`")
     return out
 
 
@@ -213,8 +219,8 @@ def _numeric_keys(name: str) -> tuple[str, ...]:
         "footer": ("height", "padding"),
         "headline": ("height", "padding"),
         "figures": ("height", "padding", "context_height", "min_width"),
-        "filters": ("height", "padding", "width"),
-        "body": ("row_height",),
+        "slicers": ("height", "padding", "width"),
+        "body": ("per_row", "row_height", "min_row_height"),
     }[name]
 
 
@@ -235,7 +241,7 @@ def _item_problems(name: str, region: dict, placed: dict[str, str]) -> list[str]
     words = [*(region.get("left") or []), *(region.get("right") or [])] if not out else []
     if sum(w in FLEXIBLE for w in words) > 1:
         out.append(f"`regions.{name}` holds two of {', '.join(FLEXIBLE)}, which both take the width the other items leave; keep one")
-    if "filters" in words and not (_whole(region.get("capacity")) and region["capacity"] > 0):
+    if "slicers" in words and not (_whole(region.get("capacity")) and region["capacity"] > 0):
         out.append(f"`regions.{name}.capacity` must be a whole number above zero: how many slicers the {name} holds")
     return out
 

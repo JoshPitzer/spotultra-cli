@@ -90,28 +90,27 @@ pages:
   - name: Overview
     subtitle: Active customers only
     filters: ["Customer[Status] = Active"]
-    rows:
-      - slicers: ['Date[Date]', 'Customer[Segment] list "Segment"']
-      - cards: [Revenue, {Margin %: Margin}]  # measure or {measure: label}
-      - visuals:
-          - bar: Revenue by segment
-            category: Customer[Segment]
-            values: Revenue
-            sort: Revenue desc
-          - table: Top customers
-            values: Customer[Customer], Revenue, Orders
-            width: 2  # relative width
+    slicers: ['Date[Date]', 'Customer[Segment] list "Segment"']
+    figures: [Revenue, {Margin %: Margin}]  # measure or {measure: label}
+    visuals:
+      - bar: Revenue by segment
+        category: Customer[Segment]
+        values: Revenue
+        sort: Revenue desc
+      - table: Top customers
+        values: Customer[Customer], Revenue, Orders
+        width: 2  # relative emphasis within its row
 ```
 
-Report keys: name, banner (measure, or {measure, color: color measure}), theme, size, pages. Page keys: name, subtitle, headline (a text measure), filters, rows, views, open, tooltip, drillthrough (Table[Column]), hidden. Row keys: one of slicers, cards, strip (related figures in one card), visuals.
+A page says what it holds, in order; the template places and sizes it. Report keys: name, banner (measure, or {measure, color: color measure}), pages. Page keys: name, subtitle, headline (a text measure), filters, slicers, figures, strip (related figures in one card), visuals, views, open, tooltip, drillthrough (Table[Column]), hidden.
 - Slicer: `'Table[Column] [mode] ["Label"] [= default]'`; modes in the template section.
 - Filter (page or visual): `Table[Column] = v`, `in a, b`, `not in a, b`; values typed as the column.
 - Field lists: comma-separated, or a YAML list (quote `Table[Column]`); a rename `{Measure: Label}` needs the list form.
 - `with: [Measure, {Measure: Title, detail: Measure}]` on a card adds reference labels: few headline cards, comparisons as charts.
 - `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
 
-- `views:` a list of `{name, rows}`, row sets switched by buttons; rows above stay. `open: [Page]` adds a footer button there and a return button. `tooltip:` rows make the charts' hover page.
-- A page is one canvas; `check` rejects more than the template's budgets showing at once: keep headline cards in `rows`, group the rest into `views`; `check` names the limit.
+- `views:` a list of `{name, visuals}`, chart sets switched by buttons. `open: [Page]` adds a button there and a return button. `tooltip: {figures, visuals}` is the charts' hover page.
+- A page is one canvas; when it holds more than the template fits, `check` says so: fewer figures, charts grouped into `views`, or detail on a page reached by `open`.
 
 ## Prototype review
 

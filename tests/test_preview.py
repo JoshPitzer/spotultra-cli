@@ -64,16 +64,15 @@ def _preview(root: Path) -> Path:
 def _kinds_used(spec: dict, visuals: dict) -> set[str]:
     used: set[str] = set()
 
-    def walk(rows):
-        for row in rows or []:
-            for visual in row.get("visuals") or []:
-                used.update(k for k in visual if k in visuals)
+    def walk(holder):
+        for visual in (holder or {}).get("visuals") or []:
+            used.update(k for k in visual if k in visuals)
 
     for page in spec["pages"]:
-        walk(page.get("rows"))
+        walk(page)
         walk(page.get("tooltip"))
         for view in page.get("views") or []:
-            walk(view.get("rows"))
+            walk(view)
     return used
 
 
@@ -110,12 +109,12 @@ def test_the_preview_report_shows_every_visual_kind_and_follows_the_template(cat
         and any(page.get("open") for page in spec["pages"])
         and any(page.get("drillthrough") for page in spec["pages"])
     )
-    rows = [row for page in spec["pages"] for row in page["rows"]]
-    assert any("strip" in row for row in rows) and any("slicers" in row for row in rows)
-    visuals = [v for row in rows for v in row.get("visuals") or []]
+    pages = spec["pages"]
+    assert any("strip" in page for page in pages) and any("slicers" in page for page in pages) and any("figures" in page for page in pages)
+    visuals = [v for page in pages for v in page.get("visuals") or []]
     assert any(v.get("databars") for v in visuals) and any(v.get("heatmap") for v in visuals) and any("text" in v for v in visuals)
     assert any(v.get("reference") for v in visuals) and any(v.get("subtitle") for v in visuals) and any(v.get("top") for v in visuals)
-    modes = {word for row in rows for s in row.get("slicers") or [] for word in s.split() if word in template["rules"]["slicers"]["modes"]}
+    modes = {word for page in pages for s in page.get("slicers") or [] for word in s.split() if word in template["rules"]["slicers"]["modes"]}
     assert modes == set(template["rules"]["slicers"]["modes"])
     built = writer.write(spec, model, tmp_path / "default", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
     assert built["warnings"] == [] and built["pages"] == len(spec["pages"]) + 1 and built["visuals"] > 60

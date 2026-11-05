@@ -36,27 +36,25 @@ banner: Revenue
 pages:
   - name: Overview
     filters: ["Customer[Segment] in A, B"]
-    rows:
-      - slicers: ['Order[Shipped]', 'Customer[Segment] "Segment"']
-      - cards: [Revenue, {Orders: Order count}]
-      - visuals:
-          - bar: Revenue by segment
-            category: Customer[Segment]
-            values: [Revenue]
-            sort: Revenue desc
-          - table: Orders
-            values: Order[Id], Revenue
-            filters: ["Order[Id] not in 0"]
-            width: 2
+    slicers: ['Order[Shipped]', 'Customer[Segment] "Segment"']
+    figures: [Revenue, {Orders: Order count}]
+    visuals:
+      - bar: Revenue by segment
+        category: Customer[Segment]
+        values: [Revenue]
+        sort: Revenue desc
+      - table: Orders
+        values: Order[Id], Revenue
+        filters: ["Order[Id] not in 0"]
+        width: 2
   - name: Detail
     drillthrough: Customer[Segment]
     hidden: true
-    rows:
-      - visuals:
-          - matrix: Heat
-            rows: Customer[Segment]
-            values: [Orders]
-            heatmap: true
+    visuals:
+      - matrix: Heat
+        rows: Customer[Segment]
+        values: [Orders]
+        heatmap: true
 """
 
 

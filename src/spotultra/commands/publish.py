@@ -7,7 +7,6 @@ from ..core.model import spec as model_spec
 from ..core.model import tmdl
 from ..core.model.semantic import Model
 from ..core.project import BUILD_DIR, MODEL_FILE, REPORT_FILE, WORK_DIR, Project, fill, resolve_source
-from ..core.report import theme
 from ..core.report import writer as report_writer
 from ..errors import ProjectError, ServiceError
 from ..service import fabric, powerbi
@@ -89,9 +88,8 @@ def build_report(project: Project, model_id: str | None = None, workspace_name: 
     if project.report_only:
         spec.setdefault("name", naming.item("report", project.dir, project.name, project.requirement))
     data_source = f"{config.get('cloud', 'powerbi_xmla')}/{workspace_name}"
-    template = settings.report_template(project.dir, project.requirement, report_writer.override(spec, project.theme), project.report_template)
-    shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
-    result = report_writer.write(spec, model, project.path(BUILD_DIR), shipped, data_source, model_id, project.path(REPORT_FILE))
+    template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
+    result = report_writer.write(spec, model, project.path(BUILD_DIR), template, data_source, model_id, project.path(REPORT_FILE), project.theme)
     return {**result, "folder": str(result["folder"])}
 
 

@@ -663,11 +663,11 @@ def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(locatio
     folder = root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "44444444-4444-4444-4444-444444444444"
     folder.mkdir()
     (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nmodel: Sales Semantic Model\n")
-    (folder / "report.yaml").write_text("name: Sales\npages:\n  - name: Overview\n    rows:\n      - visuals:\n          - text: Hello\n            body: Hi\n")
+    (folder / "report.yaml").write_text("name: Sales\npages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     shape = Model("Sales Semantic Model", [], {})
     with pytest.raises(Exception, match=r"report\.yaml: name 'Sales' does not follow the catalog's naming convention .*expected 'Sales Report'"):
         check.run(project_spec.load(folder), shape)
-    (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    rows:\n      - visuals:\n          - text: Hello\n            body: Hi\n")
+    (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     assert check.run(project_spec.load(folder), shape)["model"] == "Sales Semantic Model"
     assert operate._deployable(project_spec.load(folder)) == [("Report", "Sales Report")]
 
@@ -683,7 +683,7 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(loc
     folder = root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "44444444-4444-4444-4444-444444444444"
     folder.mkdir()
     (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nmodel: Sales Semantic Model\n")
-    (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    rows:\n      - visuals:\n          - text: Hello\n            body: Hi\n")
+    (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     shape = Model("Sales Semantic Model", [], {})
     assert check.run(project_spec.load(folder), shape)["report"]["pages"] == 1
     template_file = catalog.report_template_dir(root) / "power-bi-theme.yaml"

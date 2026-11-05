@@ -6,7 +6,6 @@ from ..core import checks as checks_spec
 from ..core import dax, naming, settings, specyaml
 from ..core.model.semantic import Model
 from ..core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, Project
-from ..core.report import theme
 from ..core.report import writer as report_writer
 from ..errors import SpecError
 from . import target
@@ -42,14 +41,13 @@ def run(project: Project, shape: Model | None = None) -> dict:
             if project.report_only and (spec.get("name") or expected) != expected:
                 errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get("name")), expected))
             template = settings.report_template(project.dir, project.requirement, chosen=project.report_template)
-            shipped = {**template, "theme": theme.merged(template["theme"], project.theme)}
-            problems = settings.template_problems(
-                project.dir, project.requirement, report_writer.override(spec, project.theme), template, project.report_template
-            )
+            problems = settings.template_problems(project.dir, project.requirement, project.theme, template, project.report_template)
             errors += problems
             if not problems:
                 with tempfile.TemporaryDirectory() as out:
-                    built = report_writer.write(spec, model, Path(out), shipped, config.get("cloud", "powerbi_xmla"), None, project.path(REPORT_FILE))
+                    built = report_writer.write(
+                        spec, model, Path(out), template, config.get("cloud", "powerbi_xmla"), None, project.path(REPORT_FILE), project.theme
+                    )
                 result["report"] = {"pages": built["pages"], "visuals": built["visuals"]}
                 warnings += built["warnings"]
         except SpecError as e:

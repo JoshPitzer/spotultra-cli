@@ -42,12 +42,12 @@ def test_the_layout_is_validated_by_name():
     assert theme.template_problems(shipped) == []
     assert _problems({"regions": {"header": {"side": "sideways"}}}) == ["`regions.header.side` must be one of top, bottom"]
     assert _problems({"regions": {"figures": {"style": "tiles"}}}) == ["`regions.figures.style` must be one of panels, strip"]
-    assert _problems({"regions": {"filters": {"overflow": "scroll", "fill": "yes"}}}) == [
-        "`regions.filters.overflow` must be one of wrap, refuse",
-        "`regions.filters.fill` must be true or false",
+    assert _problems({"regions": {"slicers": {"overflow": "scroll", "fill": "yes"}}}) == [
+        "`regions.slicers.overflow` must be one of wrap, refuse",
+        "`regions.slicers.fill` must be true or false",
     ]
-    assert _problems({"regions": {"header": {"right": ["filters", "clock"]}}}) == [
-        "`regions.header.right`: `clock` is not a word the writer places (title, logo, company, navigation, filters, banner, open, back)"
+    assert _problems({"regions": {"header": {"right": ["slicers", "clock"]}}}) == [
+        "`regions.header.right`: `clock` is not a word the writer places (title, logo, company, navigation, slicers, banner, open, back)"
     ]
     assert _problems({"regions": {"footer": {"left": ["banner", "title"]}}}) == [
         "`regions.footer.left`: `title` is already placed in header",
@@ -59,12 +59,12 @@ def test_the_layout_is_validated_by_name():
         "`regions.header.capacity` must be a whole number above zero: how many slicers the header holds"
     ]
     assert _problems({"order": ["header", "figures"]}) == [
-        "`order` must list each of header, headline, figures, filters, footer once: the order the regions are carved from the canvas"
+        "`order` must list each of header, headline, figures, slicers, footer once: the order the regions are carved from the canvas"
     ]
-    assert _problems({"regions": {"filters": "none"}}) == [
-        "`regions.header` lists filters, which take their width and height from the filters region, and it is none"
+    assert _problems({"regions": {"slicers": "none"}}) == [
+        "`regions.header` lists slicers, which take their width and height from the slicers region, and it is none"
     ]
-    assert _problems({"regions": {"header": {"right": []}, "filters": "none", "footer": "none", "headline": "none", "figures": "none"}}) == []
+    assert _problems({"regions": {"header": {"right": []}, "slicers": "none", "footer": "none", "headline": "none", "figures": "none"}}) == []
     assert _problems({"regions": {"body": "none"}}) == ["`regions.body` must be a mapping"]
     assert _problems({"regions": {"header": {"background": "grey"}}}) == [
         "`regions.header.background` must be none, a colour such as #E9EDF3 or a slot such as {{colors.band}}"
@@ -89,16 +89,16 @@ def test_slicers_sit_in_the_header_within_its_capacity_and_in_their_region_beyon
     cards = [v for v in page if v["type"] == "cardVisual" and v["y"] < 600]
     assert len(slicers) == 2 and all(v["y"] >= title["y"] + 80 for v in slicers) and all(c["y"] < v["y"] for v in slicers for c in cards)
     assert slicers[0]["x"] == 24 and slicers[1]["x"] + slicers[1]["width"] == 1256 and slicers[0]["width"] + slicers[1]["width"] + 16 == 1232
-    fixed = _build(project_dir, report_dir, tmp_path / "fixed", {"regions": {"header": {"right": []}, "filters": {"fill": False}}})
+    fixed = _build(project_dir, report_dir, tmp_path / "fixed", {"regions": {"header": {"right": []}, "slicers": {"fill": False}}})
     slicers = [v for v in _visuals(fixed, "p01_overview") if v["type"] == "slicer"]
     assert [(v["x"], v["width"]) for v in slicers] == [(24, 200), (240, 200)]
-    with pytest.raises(SpecError, match=r"2 slicers and the template's filters region holds 1 on one line and does not wrap"):
-        _build(project_dir, report_dir, tmp_path / "refused", {"regions": {"filters": {"width": 1000, "overflow": "refuse"}}})
-    wrapped = _build(project_dir, report_dir, tmp_path / "wrapped", {"regions": {"filters": {"width": 1000, "overflow": "wrap", "fill": True}}})
+    with pytest.raises(SpecError, match=r"2 slicers and the template's slicers region holds 1 on one line and does not wrap"):
+        _build(project_dir, report_dir, tmp_path / "refused", {"regions": {"slicers": {"width": 1000, "overflow": "refuse"}}})
+    wrapped = _build(project_dir, report_dir, tmp_path / "wrapped", {"regions": {"slicers": {"width": 1000, "overflow": "wrap", "fill": True}}})
     slicers = [v for v in _visuals(wrapped, "p01_overview") if v["type"] == "slicer"]
     assert slicers[0]["y"] + 64 + 16 == slicers[1]["y"] and all(v["width"] == 1232 for v in slicers)
-    with pytest.raises(SpecError, match=r"2 slicers, and the template's layout places none in the header or the footer and has no filters region"):
-        _build(project_dir, report_dir, tmp_path / "nowhere", {"regions": {"header": {"right": []}, "filters": "none"}})
+    with pytest.raises(SpecError, match=r"2 slicers, and the template's layout places none in the header or the footer and has no slicers region"):
+        _build(project_dir, report_dir, tmp_path / "nowhere", {"regions": {"header": {"right": []}, "slicers": "none"}})
 
 
 def test_navigation_sits_where_the_header_lists_it_and_narrows_the_title(project_dir, report_dir, tmp_path):
@@ -111,7 +111,7 @@ def test_navigation_sits_where_the_header_lists_it_and_narrows_the_title(project
     objects = _visual(result, "p01_overview", navigator["name"])["visual"]["objects"]
     assert {"text", "fill", "outline", "shape"} <= set(objects) and any(e.get("selector") == {"id": "selected"} for e in objects["fill"])
     assert len([v for v in page if v["type"] == "pageNavigator"]) == 1
-    left = _build(project_dir, report_dir, tmp_path / "left", {"regions": {"header": {"left": ["navigation", "title"], "right": ["filters"]}}})
+    left = _build(project_dir, report_dir, tmp_path / "left", {"regions": {"header": {"left": ["navigation", "title"], "right": ["slicers"]}}})
     page = _visuals(left, "p01_overview")
     navigator = next(v for v in page if v["type"] == "pageNavigator")
     title = next(v for v in page if v["type"] == "textbox")
@@ -126,10 +126,12 @@ def test_figures_as_a_strip_render_a_plain_cards_row_as_one_card(project_dir, re
     cards = [v for v in _visuals(strip, "p01_overview") if v["type"] == "cardVisual" and v["y"] < 600]
     assert len(cards) == 1 and cards[0]["width"] == 1280 - 2 * 24
     assert len(_visual(strip, "p01_overview", cards[0]["name"])["visual"]["query"]["queryState"]["Data"]["projections"]) == 2
-    text = (report_dir / "report.yaml").read_text().replace("cards: [Revenue, {Orders: Order count}]", "cards: [{Revenue: Revenue, with: [Orders]}, Orders]")
+    text = (
+        (report_dir / "report.yaml").read_text().replace("figures: [Revenue, {Orders: Order count}]", "figures: [{Revenue: Revenue, with: [Orders]}, Orders]")
+    )
     labelled = _build(project_dir, report_dir, tmp_path / "labelled", {"regions": {"figures": {"style": "strip"}}}, text)
     assert len([v for v in _visuals(labelled, "p01_overview") if v["type"] == "cardVisual" and v["y"] < 600]) == 2
-    text = text.replace("cards: [{Revenue: Revenue, with: [Orders]}, Orders]", "cards: [Revenue]")
+    text = text.replace("figures: [{Revenue: Revenue, with: [Orders]}, Orders]", "figures: [Revenue]")
     single = _build(project_dir, report_dir, tmp_path / "single", {"regions": {"figures": {"style": "strip"}}}, text)
     cards = [v for v in _visuals(single, "p01_overview") if v["type"] == "cardVisual" and v["y"] < 600]
     assert len(cards) == 1 and len(_visual(single, "p01_overview", cards[0]["name"])["visual"]["query"]["queryState"]["Data"]["projections"]) == 1
@@ -142,7 +144,7 @@ def test_a_region_background_draws_a_band_behind_its_contents(project_dir, repor
         project_dir,
         report_dir,
         tmp_path / "banded",
-        {"regions": {"header": {"capacity": 1}, "filters": {"background": "{{colors.slicer_band}}", "padding": 12}}},
+        {"regions": {"header": {"capacity": 1}, "slicers": {"background": "{{colors.slicer_band}}", "padding": 12}}},
     )
     page = _visuals(banded, "p01_overview")
     band = next(v for v in page if v["type"] == "shape")
@@ -175,7 +177,7 @@ def test_regions_are_carved_in_their_order_and_only_when_they_have_content(proje
     without = _build(project_dir, report_dir, tmp_path / "without", {"regions": {"header": {"capacity": 1}}}, original)
     page = _visuals(without, "p01_overview")
     assert next(v for v in page if v["type"] == "cardVisual" and v["height"] == 88)["y"] == 104
-    reordered = _build(project_dir, report_dir, tmp_path / "reordered", {"order": ["header", "filters", "figures", "headline", "footer"]}, text)
+    reordered = _build(project_dir, report_dir, tmp_path / "reordered", {"order": ["header", "slicers", "figures", "headline", "footer"]}, text)
     page = _visuals(reordered, "p01_overview")
     slicers = [v for v in page if v["type"] == "slicer"]
     cards = [v for v in page if v["type"] == "cardVisual" and v["height"] == 88]
@@ -185,12 +187,12 @@ def test_regions_are_carved_in_their_order_and_only_when_they_have_content(proje
         project_dir,
         report_dir,
         tmp_path / "bottom",
-        {"order": ["header", "headline", "figures", "filters", "footer"], "regions": {"header": {"capacity": 1}, "filters": {"side": "bottom"}}},
+        {"order": ["header", "headline", "figures", "slicers", "footer"], "regions": {"header": {"capacity": 1}, "slicers": {"side": "bottom"}}},
     )
     page = _visuals(bottom, "p01_overview")
     slicers = [v for v in page if v["type"] == "slicer"]
     banner = max((v for v in page if v["type"] == "cardVisual"), key=lambda v: v["y"])
     assert slicers[0]["y"] + 64 == 720 - 24 and banner["y"] + 40 + 16 == slicers[0]["y"]
-    no_footer = _build(project_dir, report_dir, tmp_path / "nofooter", {"regions": {"footer": "none", "filters": {"side": "top"}}})
+    no_footer = _build(project_dir, report_dir, tmp_path / "nofooter", {"regions": {"footer": "none", "slicers": {"side": "top"}}})
     page = _visuals(no_footer, "p01_overview")
     assert not [v for v in page if v["y"] > 600] and max(v["y"] + v["height"] for v in page) == 720 - 24

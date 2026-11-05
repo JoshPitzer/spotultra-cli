@@ -8,23 +8,44 @@ from ...errors import SpecError
 from .. import specyaml
 from ..model.semantic import Model
 from . import layout, pbir, regions
-from . import theme as theme_mod
 from .fields import Fields, Ref, field_list
 from .regions import Layout
 from .theme import Theme
 from .visuals import VisualFactory
 
 NULL_MODEL_ID = "00000000-0000-0000-0000-000000000000"
-_ROW_KINDS = ("slicers", "cards", "strip", "visuals")
-_FIGURE_KINDS = ("cards", "strip")
-_PAGE_KEYS = {"name", "subtitle", "filters", "rows", "views", "drillthrough", "hidden", "open", "tooltip", "headline"}
+_REPORT_KEYS = {"name", "banner", "pages"}
+_PAGE_KEYS = {"name", "subtitle", "headline", "filters", "slicers", "figures", "strip", "visuals", "views", "open", "tooltip", "drillthrough", "hidden"}
+_FIGURE_KEYS = ("figures", "strip")
+_TOOLTIP_KEYS = {"figures", "visuals"}
+_VIEW_KEYS = {"name", "visuals"}
+_GONE = {
+    "rows": "list `slicers`, `figures`, `strip` and `visuals` on the page; the template arranges them",
+    "cards": "the page key is `figures`",
+    "height": "the template sizes rows",
+    "theme": "the template owns the look; a project's `theme:` override lives in spotultra.yaml",
+    "size": "the template's canvas sets the page size",
+}
+_CARRIED = ("subtitle", "headline", "filters", "slicers", "figures", "strip", "hidden")
 
 
 def load(path: Path) -> dict:
     spec = specyaml.load(Path(path)) or {}
     if not isinstance(spec, dict) or not spec.get("pages"):
         raise SpecError(f"{path}: needs `pages`")
+    errors = specyaml.Errors(path)
+    for key in _unknown(spec, _REPORT_KEYS):
+        errors.add(spec, key, f"unknown report key {key}; report keys are {', '.join(sorted(_REPORT_KEYS))}" + _gone(key))
+    errors.check()
     return spec
+
+
+def _gone(key: str) -> str:
+    return f"; {_GONE[key]}" if key in _GONE else ""
+
+
+def _unknown(container: dict, allowed: set[str]) -> list[str]:
+    return [str(key) for key in container if key not in allowed]
 
 
 @dataclass
@@ -46,6 +67,7 @@ class PageWriter:
         report: dict,
         context: Context,
         frame: layout.Frame,
+        tooltip_page: str | None = None,
     ):
         self.id, self.spec, self.factory, self.banner, self.errors, self.report, self.context, self.frame = (
             page_id,
@@ -61,60 +83,70 @@ class PageWriter:
         self.layout = Layout(self.theme.layout)
         self.containers: list[dict] = []
         self.hover: list[Ref] = []
-        self.tooltip_page = f"{page_id}_tip" if spec.get("tooltip") else None
+        self.tooltip_page = tooltip_page
         self.body = layout.Box(frame.margin, frame.top, frame.content_width, frame.height - frame.margin - frame.top)
         self.bottom = frame.top
 
-    def build(self) -> tuple[dict, list[dict]]:
-        unknown = specyaml.unknown_keys(self.spec, _PAGE_KEYS)
-        if unknown:
-            self.errors.add(self.spec, unknown[0], f"page '{self.spec['name']}': unknown key {unknown[0]}; page keys are {', '.join(sorted(_PAGE_KEYS))}")
-        rows = list(field_list(self.spec.get("rows") or []))
-        views = self.spec.get("views") or []
-        self.hover = self._card_refs(rows, views)
-        indexed = [(i, row, kind) for i, row in enumerate(rows) if (kind := self._row_kind(row, rows, i))]
+    def build(self) -> tuple[dict, list[dict], list]:
+        name = self.spec["name"]
+        for key in _unknown(self.spec, _PAGE_KEYS):
+            self.errors.add(self.spec, key, f"page '{name}': unknown key {key}; page keys are {', '.join(sorted(_PAGE_KEYS))}" + _gone(key))
+        figures = [(key, field_list(self.spec[key])) for key in self.spec if key in _FIGURE_KEYS and self.spec[key]]
+        visuals = list(field_list(self.spec.get("visuals") or []))
+        views = list(self.spec.get("views") or [])
+        self.hover = self._card_refs(figures)
         if self.frame.chrome:
-            self.body, indexed = self._chrome(indexed)
+            self.body = self._chrome(figures)
         y = self.body.y
-        for n, (i, row, kind) in enumerate(indexed):
-            y = self._row(row, kind, y, rows, i, self.body, limited=True, fill=not views and n == len(indexed) - 1) + self.frame.gap
+        if not self.frame.chrome:
+            y = self._stack(figures, y, self.body, int(self.layout.tooltip["row_heights"]["figures"]))
+        leftover: list = []
+        chunks = self._chunks(visuals, self.body.width)
+        if chunks is None:
+            return self._page(), self.containers, leftover
+        shown = len(visuals)
+        count = sum(len(items) for _, items in figures)
+        if self.frame.chrome:
+            buttons = int(self.layout.buttons["height"]) + self.frame.gap
+            room = self.body.bottom - y - (buttons if views else 0)
+            fit = self._capacity(room, count)
+            groups = self._groups(chunks, self._rows_fit(room), fit)
+            if len(groups) > 1:
+                policy = str(self.layout.body["overflow"]) if not views else "builder"
+                if policy == "views":
+                    groups = self._groups(chunks, self._rows_fit(room - buttons), self._capacity(room - buttons, count))
+                    wording = str(self.theme.style("wording")["overflow_view"])
+                    views = [{"name": wording.format(n=i + 1), "visuals": [v for chunk in group for v in chunk]} for i, group in enumerate(groups)]
+                    chunks, shown = [], 0
+                elif policy == "pages":
+                    chunks = groups[0]
+                    shown = sum(len(chunk) for chunk in chunks)
+                    leftover = [v for group in groups[1:] for chunk in group for v in chunk]
+                else:
+                    self._overflow(name, "", len(visuals), fit, bool(views))
+                    return self._page(), self.containers, leftover
+        y = self._rows(chunks, y, self.body, fill=not views)
         if views:
             y = self._views(views, y)
-        self._budget(rows, views)
-        return self._page(), self.containers
+        self._budget(name, "", count, shown)
+        return self._page(), self.containers, leftover
 
-    def _row_kind(self, row, rows: list, index: int) -> str | None:
-        kind = next((k for k in _ROW_KINDS if k in row), None) if isinstance(row, dict) else None
-        if kind:
-            return kind
-        message = f"page '{self.spec['name']}': each row needs one of {', '.join(_ROW_KINDS)}"
-        stray = next((k for k in row if k in _PAGE_KEYS), None) if isinstance(row, dict) else None
-        if stray:
-            message += f"; `{stray}` is a page key: move it up a level, beside `rows`"
-        if isinstance(row, specyaml.Mapping):
-            self.errors.add(row, None, message)
-        else:
-            self.errors.add(rows, index, message)
-        return None
-
-    def _chrome(self, indexed: list[tuple[int, dict, str]]) -> tuple[layout.Box, list[tuple[int, dict, str]]]:
+    def _chrome(self, figures: list[tuple[str, list]]) -> layout.Box:
         gap = self.frame.gap
-        slicers = [(row, i, text) for i, row, kind in indexed if kind == "slicers" for text in field_list(row["slicers"])]
-        figures = [(i, row, kind) for i, row, kind in indexed if kind in _FIGURE_KINDS]
-        body_rows = [(i, row, kind) for i, row, kind in indexed if kind == "visuals"]
-        holder = self.layout.holder("filters")
+        slicers = field_list(self.spec.get("slicers") or [])
+        holder = self.layout.holder("slicers")
         inline = slicers if slicers and holder and len(slicers) <= int(holder[1]["capacity"]) else []
         region_slicers = [] if inline else slicers
-        if region_slicers and not self.layout.region("filters"):
+        if region_slicers and not self.layout.region("slicers"):
             self.errors.add(
                 self.spec,
-                "rows",
+                "slicers",
                 f"page '{self.spec['name']}': {len(slicers)} slicers, and the template's layout places none in the header or the footer and has no "
-                "filters region: fewer slicers on this page, or a template that gives them a region",
+                "slicers region: fewer slicers on this page, or a template that gives them a region",
             )
             region_slicers = []
         if figures and not self.layout.region("figures"):
-            self.errors.add(self.spec, "rows", f"page '{self.spec['name']}': the template's layout has no figures region for its cards and strips")
+            self.errors.add(self.spec, figures[0][0], f"page '{self.spec['name']}': the template's layout has no figures region for its figures and strip")
             figures = []
         headline = str(self.spec["headline"]) if self.spec.get("headline") else ""
         if headline and not self.layout.region("headline"):
@@ -127,12 +159,13 @@ class PageWriter:
                     heights[name] = regions.band_height(region, 1, gap)
             elif name == "headline" and headline:
                 heights[name] = regions.band_height(region, 1, gap)
-            elif name == "filters" and region_slicers:
-                lines = self._filter_lines(region, len(region_slicers))
+            elif name == "slicers" and region_slicers:
+                lines = self._slicer_lines(region, len(region_slicers))
                 if lines:
                     heights[name] = regions.band_height(region, lines, gap)
             elif name == "figures" and figures:
-                stack = [self._figure_height(region, row, kind) for _, row, kind in figures]
+                width = self.frame.content_width - 2 * int(region["padding"])
+                stack = [self._figure_height(region, key, items, width) for key, items in figures]
                 heights[name] = sum(stack) + gap * (len(stack) - 1) + 2 * int(region["padding"])
         boxes, body = regions.carve(self.frame, [(name, str(region["side"]), heights[name]) for name, region in self.layout.bands() if name in heights])
         for name, box in boxes.items():
@@ -146,11 +179,11 @@ class PageWriter:
                 self._chrome_items(region, inside, inline)
             elif name == "headline":
                 self._attempt(self.spec, "headline", lambda b=inside: self._place(b, self.factory.headline(headline)))
-            elif name == "filters":
-                self._filters(region, inside, region_slicers)
+            elif name == "slicers":
+                self._slicers(region, inside, region_slicers)
             else:
-                self._figures(region, inside, figures)
-        return body, body_rows
+                self._stack(figures, inside.y, inside, int(region["height"]))
+        return body
 
     def _content(self, item: str, inline: list) -> bool:
         brand = self.theme.brand
@@ -159,7 +192,7 @@ class PageWriter:
             "logo": brand["logo"] != regions.NONE,
             "company": bool(brand["company"]),
             "navigation": True,
-            "filters": bool(inline),
+            "slicers": bool(inline),
             "banner": bool(self.banner),
             "open": bool(field_list(self.spec.get("open") or [])),
             "back": self.spec["name"] in self.context.openers,
@@ -174,8 +207,8 @@ class PageWriter:
         if item == "company":
             fit = self.theme.fit
             return int(len(str(self.theme.brand["company"])) * pbir.points(str(self.theme.font("company"))) * fit["pt_px"] * fit["label_char"] + fit["inner"])
-        if item == "filters":
-            return len(inline) * int(self.layout.region("filters")["width"]) + gap * (len(inline) - 1)
+        if item == "slicers":
+            return len(inline) * int(self.layout.region("slicers")["width"]) + gap * (len(inline) - 1)
         if item == "open":
             count = len(field_list(self.spec.get("open") or []))
             return count * int(buttons["width"]) + gap * (count - 1)
@@ -210,12 +243,12 @@ class PageWriter:
             self._place(box, self.factory.company(str(self.theme.brand["company"])))
         elif item == "navigation":
             self._place(layout.Box(box.x, layout.centred(box, height), box.width, height), self.factory.navigation())
-        elif item == "filters":
-            filters = self.layout.region("filters")
-            slicer_height = int(filters["height"])
-            boxes = layout.left_aligned(self.frame, box.x, layout.centred(box, slicer_height), slicer_height, [int(filters["width"])] * len(inline))
-            for (row, index, text), slot in zip(inline, boxes, strict=True):
-                self._slicer(row, index, text, slot)
+        elif item == "slicers":
+            region = self.layout.region("slicers")
+            slicer_height = int(region["height"])
+            boxes = layout.left_aligned(self.frame, box.x, layout.centred(box, slicer_height), slicer_height, [int(region["width"])] * len(inline))
+            for index, (text, slot) in enumerate(zip(inline, boxes, strict=True)):
+                self._slicer(index, text, slot)
         elif item == "banner":
             self._attempt(self.report, "banner", lambda: self._place(box, self.factory.banner(self.banner)))
         elif item == "open":
@@ -247,24 +280,24 @@ class PageWriter:
             )
         self._place(box, self.factory.title_block(self.spec["name"], self.spec.get("subtitle")))
 
-    def _slicer(self, row: dict, index: int, text, box: layout.Box, hidden: bool = False) -> None:
-        located = row["slicers"] if isinstance(row["slicers"], list) else None
-        where = (located, index) if located is not None else (row, "slicers")
-        self._attempt(*where, lambda b=box, x=text: self._place(b, *self.factory.slicer(x, f"{self.id}_s{self._next_name()}"), hidden=hidden))
+    def _slicer(self, index: int, text, box: layout.Box) -> None:
+        located = self.spec["slicers"] if isinstance(self.spec.get("slicers"), list) else None
+        where = (located, index) if located is not None else (self.spec, "slicers")
+        self._attempt(*where, lambda b=box, x=text: self._place(b, *self.factory.slicer(x, f"{self.id}_s{self._next_name()}")))
 
-    def _filter_lines(self, region: dict, count: int) -> int:
+    def _slicer_lines(self, region: dict, count: int) -> int:
         width = self.frame.content_width - 2 * int(region["padding"])
         capacity = regions.per_line(width, int(region["width"]), self.frame.gap)
         if count > capacity and region["overflow"] == "refuse":
             self.errors.add(
                 self.spec,
-                "rows",
-                f"page '{self.spec['name']}': {count} slicers and the template's filters region holds {capacity} on one line and does not wrap",
+                "slicers",
+                f"page '{self.spec['name']}': {count} slicers and the template's slicers region holds {capacity} on one line and does not wrap",
             )
             return 0
         return layout.lines_for(count, capacity)
 
-    def _filters(self, region: dict, box: layout.Box, slicers: list) -> None:
+    def _slicers(self, region: dict, box: layout.Box, slicers: list) -> None:
         width, height, gap = int(region["width"]), int(region["height"]), self.frame.gap
         capacity = regions.per_line(box.width, width, gap)
         y = box.y
@@ -275,24 +308,53 @@ class PageWriter:
                 if region["fill"]
                 else layout.left_aligned(self.frame, box.x, y, height, [width] * len(chunk))
             )
-            for (row, index, text), slot in zip(chunk, boxes, strict=True):
-                self._slicer(row, index, text, slot)
+            for offset, (text, slot) in enumerate(zip(chunk, boxes, strict=True)):
+                self._slicer(start + offset, text, slot)
             y += height + gap
 
-    def _figure_height(self, region: dict, row: dict, kind: str) -> int:
-        items = field_list(row[kind])
+    def _figure_height(self, region: dict, key: str, items: list, width: int) -> int:
         height = int(region["height"])
-        if kind == "cards" and self._with_context(items):
+        if key == "figures" and self._with_context(items):
             height += int(region["context_height"])
-        height = int(row.get("height", height))
-        lines = self._card_lines(region, self.frame.content_width - 2 * int(region["padding"]), len(items)) if kind == "cards" else 1
+        lines = self._card_lines(region, width, len(items)) if key == "figures" and not self._as_strip(items) else 1
         return height * lines + self.frame.gap * (lines - 1)
 
-    def _figures(self, region: dict, box: layout.Box, figures: list[tuple[int, dict, str]]) -> None:
-        y = box.y
-        rows = list(field_list(self.spec.get("rows") or []))
-        for index, row, kind in figures:
-            y = self._row(row, kind, y, rows, index, box) + self.frame.gap
+    def _stack(self, figures: list[tuple[str, list]], y: int, area: layout.Box, height: int) -> int:
+        region = self.layout.region("figures")
+        if figures and not region:
+            self.errors.add(self.spec, figures[0][0], f"page '{self.spec['name']}': the template's layout has no figures region for its figures and strip")
+            return y
+        for key, items in figures:
+            y = self._figure_row(region, key, items, y, area, height) + self.frame.gap
+        return y
+
+    def _figure_row(self, region: dict, key: str, items: list, y: int, area: layout.Box, height: int) -> int:
+        located = self.spec[key] if isinstance(self.spec.get(key), list) else None
+        if key == "strip" or self._as_strip(items):
+            box = layout.Box(area.x, y, area.width, height)
+            self._attempt(self.spec, key, lambda b=box: self._place(b, self.factory.strip(items, b.width)))
+            self.bottom = max(self.bottom, box.bottom)
+            return box.bottom
+        if self._with_context(items):
+            height += int(region["context_height"])
+        lines = self._card_lines(region, area.width, len(items))
+        per_line = -(-len(items) // lines)
+        for i, item in enumerate(items):
+            line, column = divmod(i, per_line)
+            chunk = items[line * per_line : (line + 1) * per_line]
+            box = layout.split_row(self.frame, y + line * (height + self.frame.gap), height, [1.0] * len(chunk), x0=area.x, width=area.width)[column]
+            where = (located, i) if located is not None else (self.spec, key)
+            self._attempt(*where, lambda b=box, x=item: self._place(b, self.factory.card(x, b.width)))
+        bottom = y + height * lines + self.frame.gap * (lines - 1)
+        self.bottom = max(self.bottom, bottom)
+        return bottom
+
+    def _as_strip(self, items: list) -> bool:
+        region = self.layout.region("figures")
+        limits = self.factory.rule("limits")
+        return (
+            bool(region) and region["style"] == "strip" and not self._with_context(items) and int(limits["strip_min"]) <= len(items) <= int(limits["strip_max"])
+        )
 
     def _card_lines(self, region: dict, width: int, count: int) -> int:
         return layout.lines_for(count, regions.per_line(width, int(region["min_width"]), self.frame.gap))
@@ -301,74 +363,99 @@ class PageWriter:
     def _with_context(items: list) -> bool:
         return any(isinstance(v, dict) and (v.get("with") or v.get("trend")) for v in items)
 
-    def _card_refs(self, rows: list, views: list) -> list[Ref]:
+    def _card_refs(self, figures: list[tuple[str, list]]) -> list[Ref]:
         refs: list[Ref] = []
-        for row in [*rows, *(r for v in views if isinstance(v, dict) for r in field_list(v.get("rows") or []))]:
-            if isinstance(row, dict) and ("cards" in row or "strip" in row):
-                for item in field_list(row.get("cards") or row["strip"]):
-                    text = next(k for k in item if k not in ("with", "trend")) if isinstance(item, dict) else item
-                    try:
-                        refs.append(self.factory.fields.ref(text))
-                    except SpecError:
-                        continue
+        for _, items in figures:
+            for item in items:
+                text = next(k for k in item if k not in ("with", "trend")) if isinstance(item, dict) else item
+                try:
+                    refs.append(self.factory.fields.ref(text))
+                except SpecError:
+                    continue
         return refs
 
-    def _row(
-        self, row: dict, kind: str, y: int, rows: list, index: int, area: layout.Box, limited: bool = False, hidden: bool = False, fill: bool = False
-    ) -> int:
-        items = field_list(row[kind])
-        figures = self.layout.region("figures")
-        default = self.layout.row_height("cards" if kind == "strip" else kind, self.frame.chrome)
-        if default is None:
-            region = "filters" if kind == "slicers" else "figures"
-            self.errors.add(rows, index, f"page '{self.spec['name']}': a {kind} row needs the template's {region} region, and its layout has none")
-            return y
-        limit = self.body.bottom
-        if fill and kind == "visuals" and "height" not in row and limit - y >= int(default * float(self.layout.body["row_fill_min"])):
-            default = limit - y
-        if kind == "cards" and self._with_context(items):
-            default += int(figures["context_height"])
-        height = int(row.get("height", default))
-        lines = self._card_lines(figures, area.width, len(items)) if kind == "cards" else 1
-        total = height * lines + self.frame.gap * (lines - 1)
-        if limited and y + total > limit:
-            self.errors.add(
-                rows,
-                index,
-                f"page '{self.spec['name']}': row {index + 1} ends at {y + total} px and the canvas ends at {limit} px "
-                f"({max(limit - y, 0)} px were left for it); rather than shrinking rows, "
-                "move detail into a view, a tooltip page or a page reached by `open`",
-            )
-        located = row[kind] if isinstance(row[kind], list) else None
-        if kind == "cards" and figures["style"] == "strip" and self._band_fits(items):
-            kind = "strip"
-        if kind == "strip":
-            box = layout.Box(area.x, y, area.width, height)
-            self._attempt(row, kind, lambda b=box: self._place(b, self.factory.strip(items, b.width), hidden=hidden))
-            self.bottom = max(self.bottom, y + height)
-            return y + height
-        per_line = -(-len(items) // lines)
-        grid = kind == "visuals" and self.frame.columns > 0
-        for i, item in enumerate(items):
-            line, column = divmod(i, per_line)
-            chunk = items[line * per_line : (line + 1) * per_line]
-            weights = self._widths(chunk, grid, rows, index) if kind == "visuals" else [1.0] * len(chunk)
-            if weights is None:
-                return y
-            box = layout.split_row(self.frame, y + line * (height + self.frame.gap), height, weights, x0=area.x, width=area.width, grid=grid)[column]
-            where = (located, i) if located is not None else (row, kind)
-            if kind == "slicers":
-                self._slicer(row, i, item, box, hidden)
-            elif kind == "cards":
-                self._attempt(*where, lambda b=box, x=item: self._place(b, self.factory.card(x, b.width), hidden=hidden))
-            else:
-                self._attempt(*where, lambda b=box, x=item: self._data_visual(b, x, hidden))
-        self.bottom = max(self.bottom, y + total)
-        return y + total
+    def _chunks(self, visuals: list, width: int) -> list[list] | None:
+        grid = self.frame.chrome and self.frame.columns > 0
+        per_row = self.frame.columns if grid else self.layout.per_row(self.frame.chrome)
+        chunks: list[list] = []
+        used = per_row
+        for i, visual in enumerate(visuals):
+            span = self._span(visual, grid, i)
+            if span is None:
+                return None
+            if used + span > per_row:
+                chunks.append([])
+                used = 0
+            chunks[-1].append(visual)
+            used += span
+        return chunks
 
-    def _band_fits(self, items: list) -> bool:
-        limits = self.factory.rule("limits")
-        return not self._with_context(items) and int(limits["strip_min"]) <= len(items) <= int(limits["strip_max"])
+    def _span(self, visual, grid: bool, index: int) -> int | None:
+        width = visual.get("width", 1) if isinstance(visual, dict) else 1
+        located = self.spec["visuals"] if isinstance(self.spec.get("visuals"), list) else self.spec
+        key = index if located is not self.spec else "visuals"
+        if isinstance(width, bool) or not isinstance(width, (int, float)) or width <= 0:
+            self.errors.add(located, key, f"page '{self.spec['name']}': `width` must be a number above zero, not {width!r}")
+            return None
+        if grid and (not isinstance(width, int) or width > self.frame.columns):
+            self.errors.add(located, key, f"page '{self.spec['name']}': `width` is a whole number of columns from 1 to {self.frame.columns}, not {width!r}")
+            return None
+        return int(width) if grid else 1
+
+    def _rows_fit(self, room: int) -> int:
+        return self.layout.rows_fit(room, self.frame.gap, self.frame.chrome)
+
+    def _capacity(self, room: int, figures: int) -> int:
+        budgets = self.layout.budgets
+        rows = self._rows_fit(room)
+        return max(min(rows * (self.frame.columns or self.layout.per_row(True)), int(budgets["visuals"]), int(budgets["page"]) - figures), 0)
+
+    def _groups(self, chunks: list[list], rows_fit: int, capacity: int) -> list[list[list]]:
+        rows_fit = max(rows_fit, 1)
+        groups: list[list[list]] = [[]]
+        count = 0
+        for chunk in chunks:
+            if groups[-1] and (len(groups[-1]) >= rows_fit or count + len(chunk) > capacity):
+                groups.append([])
+                count = 0
+            groups[-1].append(chunk)
+            count += len(chunk)
+        return groups if chunks else []
+
+    def _overflow(self, name: str, label: str, count: int, fit: int, views: bool) -> None:
+        remedy = "fewer charts and tables in this view, or another view" if views else "group the rest into `views`, or move them to a page reached by `open`"
+        self.errors.add(
+            self.spec,
+            "visuals",
+            f"page '{name}'{label}: {count} charts and tables, and the template fits {fit} on this page; {remedy}",
+        )
+
+    def _rows(self, chunks: list[list], y: int, area: layout.Box, fill: bool, hidden: bool = False) -> int:
+        if not chunks:
+            return y
+        gap = self.frame.gap
+        chrome = self.frame.chrome
+        row_h = int(self.layout.body["row_height"]) if chrome else int(self.layout.tooltip["row_heights"]["visuals"])
+        room = area.bottom - y
+        if chrome and row_h * len(chunks) + gap * (len(chunks) - 1) > room:
+            row_h = max(int(self.layout.body["min_row_height"]), layout.snap(self.frame, (room - gap * (len(chunks) - 1)) // len(chunks)))
+        heights = [row_h] * len(chunks)
+        left = room - (row_h * len(chunks) + gap * (len(chunks) - 1))
+        if fill and heights[-1] + left >= int(row_h * float(self.layout.body["row_fill_min"])):
+            heights[-1] += left
+        grid = chrome and self.frame.columns > 0
+        located = self.spec["visuals"] if isinstance(self.spec.get("visuals"), list) else None
+        index = 0
+        for chunk, height in zip(chunks, heights, strict=True):
+            weights = [float(v.get("width", 1)) if isinstance(v, dict) else 1.0 for v in chunk]
+            boxes = layout.split_row(self.frame, y, height, weights, x0=area.x, width=area.width, grid=grid)
+            for visual, box in zip(chunk, boxes, strict=True):
+                where = (located, index) if located is not None else (self.spec, "visuals")
+                self._attempt(*where, lambda b=box, x=visual: self._data_visual(b, x, hidden))
+                index += 1
+            y += height + gap
+            self.bottom = max(self.bottom, y - gap)
+        return y - gap
 
     def _data_visual(self, box: layout.Box, spec: dict, hidden: bool) -> None:
         visual, filters, _ = self.factory.data_visual(spec, self._next_name(), self.hover, self.tooltip_page)
@@ -377,9 +464,13 @@ class PageWriter:
     def _views(self, views: list, y: int) -> int:
         labels = []
         for i, view in enumerate(views):
-            if not isinstance(view, dict) or not view.get("name") or not view.get("rows"):
-                self.errors.add(views, i, f"page '{self.spec['name']}': each view needs `name` and `rows`")
+            if not isinstance(view, dict) or not view.get("name") or not view.get("visuals"):
+                self.errors.add(views, i, f"page '{self.spec['name']}': each view needs `name` and `visuals`")
                 return y
+            for key in _unknown(view, _VIEW_KEYS):
+                self.errors.add(
+                    view, key, f"page '{self.spec['name']}', view '{view['name']}': unknown key {key}; a view holds `name` and `visuals`" + _gone(key)
+                )
             labels.append(str(view["name"]))
         most = int(self.factory.rule("limits")["views"])
         if len(views) > most:
@@ -396,42 +487,37 @@ class PageWriter:
         top = y + height + self.frame.gap
         members: list[list[str]] = []
         bottom = top
-        for i, view in enumerate(views):
-            rows = field_list(view["rows"])
+        figures = sum(len(field_list(self.spec[key])) for key in _FIGURE_KEYS if self.spec.get(key))
+        for i, (view, label) in enumerate(zip(views, labels, strict=True)):
+            visuals = list(field_list(view["visuals"]))
             before = len(self.containers)
-            yy = top
-            indexed = [(j, row, kind) for j, row in enumerate(rows) if (kind := self._row_kind(row, rows, j))]
-            for n, (j, row, kind) in enumerate(indexed):
-                yy = self._row(row, kind, yy, rows, j, self.body, limited=True, hidden=i > 0, fill=n == len(indexed) - 1) + self.frame.gap
+            chunks = self._chunks(visuals, self.body.width)
+            if chunks is None:
+                return y
+            fit = self._capacity(self.body.bottom - top, figures)
+            if len(self._groups(chunks, self._rows_fit(self.body.bottom - top), fit)) > 1:
+                self._overflow(self.spec["name"], f", view '{label}'", len(visuals), fit, True)
+            else:
+                bottom = max(bottom, self._rows(chunks, top, self.body, fill=True, hidden=i > 0))
+            self._budget(self.spec["name"], f", view '{label}'", figures, len(visuals))
             members.append([c["name"] for c in self.containers[before:]])
-            bottom = max(bottom, yy)
         for i, label in enumerate(labels):
             shown = [*members[i], buttons[i][1], *(buttons[j][0] for j in range(len(labels)) if j != i)]
             hidden = [*(n for j, names in enumerate(members) if j != i for n in names), buttons[i][0], *(buttons[j][1] for j in range(len(labels)) if j != i)]
             self.context.bookmarks.append(pbir.bookmark(f"{self.id}_view{i + 1}", label, self.id, shown, hidden))
         return bottom
 
-    def _budget(self, rows: list, views: list) -> None:
-        def shown(items: list, kinds: tuple[str, ...]) -> int:
-            return sum(len(field_list(r[k])) for r in items if isinstance(r, dict) for k in kinds if k in r)
-
+    def _budget(self, name: str, label: str, figures: int, visuals: int) -> None:
         total, charts = int(self.layout.budgets["page"]), int(self.layout.budgets["visuals"])
-        for where, key, label, extra in (
-            [(self.spec, "rows", "", [])]
-            if not views
-            else [(views, i, f", view '{v.get('name')}'", field_list(v.get("rows") or [])) for i, v in enumerate(views) if isinstance(v, dict)]
-        ):
-            items = [*rows, *extra]
-            tiles, visuals = shown(items, ("cards", "visuals")) + sum("strip" in r for r in items if isinstance(r, dict)), shown(items, ("visuals",))
-            if tiles > total or visuals > charts:
-                count = f"{tiles} cards and visuals" if tiles > total else f"{visuals} charts and tables"
-                limit = total if tiles > total else charts
-                self.errors.add(
-                    where,
-                    key,
-                    f"page '{self.spec['name']}'{label}: {count} on one canvas, the limit is {limit}; "
-                    "keep the headline cards in `rows` and group the rest into `views`, or move detail to a page reached by `open`",
-                )
+        if figures + visuals > total or visuals > charts:
+            count = f"{figures + visuals} figures and visuals" if figures + visuals > total else f"{visuals} charts and tables"
+            limit = total if figures + visuals > total else charts
+            self.errors.add(
+                self.spec,
+                "visuals" if visuals else "figures",
+                f"page '{name}'{label}: {count} on one canvas, the template's limit is {limit}; "
+                "fewer figures, or group the charts into `views`, or move detail to a page reached by `open`",
+            )
 
     def _attempt(self, container, key, action) -> None:
         try:
@@ -461,24 +547,6 @@ class PageWriter:
             self.errors.messages.append(f"page '{self.spec['name']}': visual {container['name']} runs outside the margins ({box.x} to {box.right} px)")
         self.containers.append(container)
         return container["name"]
-
-    def _widths(self, chunk: list, grid: bool, rows: list, index: int) -> list[float] | None:
-        weights: list[float] = []
-        for v in chunk:
-            width = v.get("width", 1) if isinstance(v, dict) else 1
-            if isinstance(width, bool) or not isinstance(width, (int, float)) or width <= 0:
-                self.errors.add(rows, index, f"page '{self.spec['name']}': `width` must be a number above zero, not {width!r}")
-                return None
-            if grid and (not isinstance(width, int) or width > self.frame.columns):
-                self.errors.add(rows, index, f"page '{self.spec['name']}': `width` is a whole number of columns from 1 to {self.frame.columns}, not {width!r}")
-                return None
-            weights.append(float(width))
-        if grid and sum(weights) > self.frame.columns:
-            self.errors.add(
-                rows, index, f"page '{self.spec['name']}': the row spans {int(sum(weights))} columns and the template's grid has {self.frame.columns}"
-            )
-            return None
-        return weights
 
     def _page(self) -> dict:
         page = {
@@ -519,18 +587,17 @@ class PageWriter:
         return page
 
 
-def override(spec: dict, project_theme: dict | None = None) -> dict:
-    out = theme_mod.merged(dict(project_theme or {}), spec.get("theme") if isinstance(spec.get("theme"), dict) else None)
-    if "size" in spec:
-        size = spec["size"]
-        if not (isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in size)):
-            raise SpecError("size: two whole numbers, width and height in pixels, e.g. [1280, 720]")
-        out["layout"] = theme_mod.merged(out.get("layout", {}), {"canvas": {"width": size[0], "height": size[1]}})
-    return out
-
-
-def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: str, model_id: str | None = None, spec_path: Path | None = None) -> dict:
-    theme = Theme.from_data(library["theme"], library["layout"], override(spec), library["power-bi-theme"], library["styles"])
+def write(
+    spec: dict,
+    model: Model,
+    out_dir: Path,
+    library: dict,
+    data_source: str,
+    model_id: str | None = None,
+    spec_path: Path | None = None,
+    override: dict | None = None,
+) -> dict:
+    theme = Theme.from_data(library["theme"], library["layout"], override, library["power-bi-theme"], library["styles"])
     frames = Layout(theme.layout)
     factory = VisualFactory(theme, Fields(model), library["visuals"], library.get("rules"))
     banner = {"measure": spec["banner"]} if isinstance(spec.get("banner"), str) else spec.get("banner")
@@ -549,15 +616,27 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
     for _, p in pages:
         for target in field_list(p.get("open") or []):
             context.openers.setdefault(str(target), p["name"])
+    wording = theme.style("wording")
     order, count = [], 0
     for i, page_spec in pages:
         page_id = _page_id(i, page_spec["name"])
-        page, containers = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame()).build()
+        tip_id = f"{page_id}_tip" if page_spec.get("tooltip") else None
+        page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
         count += _emit(pages_dir, page_id, page, containers, order)
-        if page_spec.get("tooltip"):
-            tip_spec = {"name": str(theme.style("wording")["tooltip_page"]).format(name=page_spec["name"]), "rows": page_spec["tooltip"]}
-            tip, tip_containers = PageWriter(f"{page_id}_tip", tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
-            count += _emit(pages_dir, f"{page_id}_tip", tip, tip_containers, order)
+        if tip_id:
+            tip_spec = _tooltip_spec(page_spec, str(wording["tooltip_page"]), errors)
+            tip, tip_containers, _ = PageWriter(tip_id, tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
+            count += _emit(pages_dir, tip_id, tip, tip_containers, order)
+        n = 2
+        while leftover:
+            more = {
+                **{k: page_spec[k] for k in _CARRIED if k in page_spec},
+                "name": str(wording["overflow_page"]).format(name=page_spec["name"], n=n),
+                "visuals": leftover,
+            }
+            page, containers, leftover = PageWriter(f"{page_id}_{n}", more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
+            count += _emit(pages_dir, f"{page_id}_{n}", page, containers, order)
+            n += 1
     errors.check()
     _json(pages_dir / "pages.json", {"$schema": f"{pbir.SCHEMA}/pagesMetadata/1.0.0/schema.json", "pageOrder": order, "activePageName": order[0]})
     for bookmark in context.bookmarks:
@@ -566,6 +645,16 @@ def write(spec: dict, model: Model, out_dir: Path, library: dict, data_source: s
         items = [{"name": b["name"]} for b in context.bookmarks]
         _json(root / "definition" / "bookmarks" / "bookmarks.json", {"$schema": f"{pbir.SCHEMA}/bookmarksMetadata/1.0.0/schema.json", "items": items})
     return {"folder": root, "pages": len(order), "visuals": count, "bookmarks": len(context.bookmarks), "warnings": list(factory.notes)}
+
+
+def _tooltip_spec(page_spec: dict, wording: str, errors: specyaml.Errors) -> dict:
+    tooltip = page_spec["tooltip"]
+    if not isinstance(tooltip, dict):
+        errors.add(page_spec, "tooltip", f"page '{page_spec['name']}': `tooltip` holds `figures` and `visuals`, the hover page's content")
+        return {"name": wording.format(name=page_spec["name"])}
+    for key in _unknown(tooltip, _TOOLTIP_KEYS):
+        errors.add(tooltip, key, f"page '{page_spec['name']}': `tooltip` holds `figures` and `visuals`, not {key}" + _gone(key))
+    return {"name": wording.format(name=page_spec["name"]), **{k: v for k, v in tooltip.items() if k in _TOOLTIP_KEYS}}
 
 
 def _page_id(index: int, name: str) -> str:

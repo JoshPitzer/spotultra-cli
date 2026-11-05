@@ -76,7 +76,7 @@ def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_d
     with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
         settings.report_template(report_dir, chosen="Loft")
     (report_dir / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\nreport_template: House\n")
-    assert "Per page at most 12 cards and visuals, 6 charts and tables, 3 header slicers, 3 views" in operate.guide(str(report_dir), "report")
+    assert "Per page at most 12 figures and visuals, 6 charts and tables, 3 header slicers, 3 views" in operate.guide(str(report_dir), "report")
 
 
 def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_catalog, monkeypatch):
