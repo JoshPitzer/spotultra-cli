@@ -322,14 +322,18 @@ def test_a_white_page_leaves_its_layers_pending_with_a_warning(at_catalog, tmp_p
     im.save(path, "PNG")
     stored = example.run(None, None, str(path), None, None)
     example_id = stored["example"]
+    stage = catalog.example_stage(at_catalog, example_id)
     canvas = example.run(example_id, "canvas", None, None, None)
     assert canvas["box"][2] - canvas["box"][0] >= 800 and canvas["box"][3] - canvas["box"][1] >= 480
     example.run(example_id, "background", None, None, None)
     layers = example.run(example_id, "layers", None, None, None)
-    assert layers["warnings"] and "white on white" in layers["warnings"][0]
+    assert layers["warnings"] == [] and "canvas-header" in layers["captured"] and layers["regions"]["canvas-header"][0][1] < 60
     assert "canvas-chart-area" in layers["pending"] and "canvas-figures" in layers["pending"] and layers["absent"] == []
-    assert layers["next"].startswith(f"example {example_id} has run its layers step and found no panel it could tell from the canvas")
-    assert "nothing to drop or keep" in layers["next"] and "--box none" in layers["next"]
+    assert layers["next"].startswith(f"example {example_id} has run its layers step and these targets are still pending")
+    (stage / example.STAGE_FILE).write_text(json.dumps({**json.loads((stage / example.STAGE_FILE).read_text()), "panels": []}))
+    unfound = example.run(example_id, None, None, None, None)["next"]
+    assert unfound.startswith(f"example {example_id} has run its layers step and found no panel it could tell from the canvas")
+    assert "nothing to drop or keep" in unfound and "--box none" in unfound
     with pytest.raises(ProjectError, match="review comes last"):
         example.run(example_id, "review", None, None, None)
 

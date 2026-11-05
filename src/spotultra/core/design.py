@@ -37,12 +37,15 @@ BAND_GAP = 12
 BAND_MIN = 8
 EDGE_SHARE = 0.1
 BAND_TOLERANCE = 8
+ACROSS_SHARE = 0.1
 WHITE = 250
 LIGHTER = 4
 TINT = 4
 BLOCK = 8
 BLOCK_TINT = 1.5
 BLOCK_LEVEL = 0.5
+STRIP_ASPECT = 5
+STRIP_HEIGHT = 0.5
 GRID = 4
 LABEL_MAX = 24
 GREY_SPREAD = 12
@@ -240,18 +243,19 @@ def background(canvas: Image.Image) -> tuple[Image.Image, dict]:
         right = w - 2 - max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))
         rows.append(_median([px[x, y] for x in list(range(left, left + MARGIN)) + list(range(right - MARGIN, right))]))
     smooth = [_median(rows[max(0, y - 3) : y + 4]) for y in range(h)]
-    across = []
-    for x in range(0, w, 4):
-        top = 2 + max(_inset(radius["top_left"], x), _inset(radius["top_right"], w - 1 - x))
-        bottom = h - 2 - max(_inset(radius["bottom_left"], x), _inset(radius["bottom_right"], w - 1 - x))
-        across.append(_median([px[x, y] for y in list(range(top, top + 6)) + list(range(bottom - 6, bottom))]))
+    sides = []
+    for y in range(0, h, 4):
+        left = 2 + max(_inset(radius["top_left"], y), _inset(radius["bottom_left"], h - 1 - y))
+        right = w - 2 - max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))
+        first, last = _median([px[x, y] for x in range(left, left + MARGIN)]), _median([px[x, y] for x in range(right - MARGIN, right)])
+        sides.append(abs(sum(first) - sum(last)) / 3 > BAND_TOLERANCE)
     light = [sum(c) / 3 for c in smooth]
     base = statistics.median(light)
     colour = _median(smooth)
     bands = []
     for start, end in _spans([abs(v - base) > BAND_TOLERANCE for v in light], 1):
         bands.append({"from": round(start / h, 3), "to": round((end + 1) / h, 3), "colour": hex_colour(_median(smooth[start : end + 1]))})
-    varies_across = max(sum(c) / 3 for c in across) - min(sum(c) / 3 for c in across) > BAND_TOLERANCE
+    varies_across = sum(sides) / max(len(sides), 1) > ACROSS_SHARE
     out = Image.new("RGB", (w, h))
     for y in range(h):
         out.paste(smooth[y], (0, y, w, y + 1))
@@ -259,16 +263,28 @@ def background(canvas: Image.Image) -> tuple[Image.Image, dict]:
     return out, {"kind": kind, "colour": hex_colour(colour), "bands": bands, "varies_across": varies_across, "corners": radius}
 
 
-def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]], list[dict], list[str]]:
+def assign(canvas: Image.Image, back: Image.Image, finding: dict | None = None) -> tuple[dict[str, list[Box]], list[dict], list[str]]:
     w, h = canvas.size
     px, bp = canvas.load(), back.load()
-    floor = min(tone(back, (0, 0, w, h))) + LIGHTER
-    tinted = tinted_blocks(canvas, back)
+    floor = min(base_tone(back)) + LIGHTER
+    unsure = [False] * h
+    if finding:
+        for band in finding.get("bands", []):
+            for y in range(int(band["from"] * h), min(int(band["to"] * h) + 1, h)):
+                unsure[y] = True
+        if finding.get("varies_across"):
+            unsure = [True] * h
+    tinted = tinted_blocks(canvas, back) if not all(unsure) else {}
+
+    def flat(y: int) -> bool:
+        return not unsure[y]
 
     def by_colour(x: int, y: int) -> bool:
-        return _solid(px[x, y], bp[x, y], floor)
+        return _solid(px[x, y], bp[x, y], floor) if flat(y) else _plain(px[x, y], bp[x, y], floor)
 
     def by_tint(x: int, y: int) -> bool:
+        if not flat(y):
+            return False
         bx, by = x // BLOCK, y // BLOCK
         own, under = sum(px[x, y]) / 3, sum(bp[x, y]) / 3
         means = (tinted.get(near) for near in ((bx, by), (bx - 1, by), (bx + 1, by), (bx, by - 1), (bx, by + 1)))
@@ -293,14 +309,14 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
     radius = corners(canvas)
 
     def occupied(x: int, y: int) -> bool:
-        return not _in_corner(radius, w, h, x, y) and (_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) or solid(x, y))
+        return not _in_corner(radius, w, h, x, y) and ((flat(y) and _far(px[x, y], bp[x, y], CONTENT_TOLERANCE)) or solid(x, y))
 
     def described(boxes: list[Box]) -> list[dict]:
         return [{"box": box, "found": "colour" if _share_of(box, surface) > PANEL_LEVEL else "tint"} for box in boxes]
 
     if not span:
         return layers, described(found), warnings
-    rows = [sum(_active(px[x, y], bp[x, y], floor) or by_tint(x, y) for x in span) / len(span) for y in range(h)]
+    rows = [sum((_active(px[x, y], bp[x, y], floor) if flat(y) else by_colour(x, y)) or by_tint(x, y) for x in span) / len(span) for y in range(h)]
     coarse = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
     head = coarse.pop(0) if coarse and coarse[0][1] - coarse[0][0] < THIN_SHARE * h else None
     bands = [sub for band in coarse for sub in solid_bands(occupied, (x0, x1), band)]
@@ -327,13 +343,20 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
     bands_found = [(band, panels_in(canvas.size, solid, band, (x0, x1))) for band in bands]
     lone = sum(len(boxes) for _, boxes in bands_found) == 1
     for band, boxes in bands_found:
-        if lone and boxes[0][2] - boxes[0][0] >= GIANT_WIDTH * (x1 - x0) and boxes[0][3] - boxes[0][1] >= GIANT_HEIGHT * h:
+        if lone and boxes and boxes[0][2] - boxes[0][0] >= GIANT_WIDTH * (x1 - x0) and boxes[0][3] - boxes[0][1] >= GIANT_HEIGHT * h:
             warnings.append(
                 f"one panel covers rows {boxes[0][1]} to {boxes[0][3]}: its panels cannot be told from the canvas (white on white), "
                 "so nothing in it was assigned; set each layer there with --box, judging by eye"
             )
             giants.append(boxes[0])
             continue
+        strips = [b for b in boxes if b[3] - b[1] >= STRIP_HEIGHT * h and b[3] - b[1] > STRIP_ASPECT * (b[2] - b[0])]
+        if strips:
+            warnings.append(
+                f"left out {len(strips)} thin strip{'s' if len(strips) > 1 else ''} taller than half the canvas ({', '.join(str(list(b)) for b in strips)}): "
+                "content stacked in a column, not a panel; set the layers there with --box"
+            )
+        boxes = [b for b in boxes if b not in strips]
         found += boxes
         thin = band[1] - band[0] < THIN_SHARE * h
         for box in boxes:
@@ -434,7 +457,7 @@ def components(occupied, within: tuple[int, int], band: tuple[int, int]) -> list
 def tinted_blocks(canvas: Image.Image, back: Image.Image) -> dict[tuple[int, int], float]:
     w, h = canvas.size
     px, bp = canvas.load(), back.load()
-    out = {}
+    out: dict[tuple[int, int], float] = {}
     for by in range((h + BLOCK - 1) // BLOCK):
         for bx in range((w + BLOCK - 1) // BLOCK):
             points = [(x, y) for y in range(by * BLOCK, min(by * BLOCK + BLOCK, h), 2) for x in range(bx * BLOCK, min(bx * BLOCK + BLOCK, w), 2)]
@@ -443,6 +466,18 @@ def tinted_blocks(canvas: Image.Image, back: Image.Image) -> dict[tuple[int, int
             if max(means) - min(means) <= GREY_SPREAD and abs(sum(means) - sum(unders)) / 3 >= BLOCK_TINT:
                 out[bx, by] = sum(means) / 3
     return out
+
+
+def base_tone(back: Image.Image) -> tuple[int, int, int]:
+    w, h = back.size
+    px = back.load()
+    rows = [px[w // 2, y] for y in range(h)]
+    base = statistics.median(sum(c) / 3 for c in rows)
+    kept = [c for c in rows if abs(sum(c) / 3 - base) <= BAND_TOLERANCE]
+    buckets: dict[tuple, list] = {}
+    for c in kept:
+        buckets.setdefault(tuple(v // QUANTUM for v in c), []).append(c)
+    return _median(max(buckets.values(), key=len))
 
 
 def _share_of(box: Box, test) -> float:
@@ -615,7 +650,11 @@ def _active(p: tuple, under: tuple, floor: int) -> bool:
 
 
 def _solid(p: tuple, under: tuple, floor: int) -> bool:
-    return _panel(p, floor) or _tint(p, under) or sum(p) / 3 < sum(under) / 3 - DARKER
+    return _panel(p, floor) or _tint(p, under) or abs(sum(p) - sum(under)) / 3 > DARKER
+
+
+def _plain(p: tuple, under: tuple, floor: int) -> bool:
+    return _panel(p, floor) or abs(sum(p) - sum(under)) / 3 > DARKER
 
 
 def _far(a: tuple, b: tuple, tolerance: int) -> bool:
