@@ -109,3 +109,29 @@ def test_cards_band_renders_a_plain_cards_row_as_one_strip(project_dir, report_d
         ).read_text()
     )
     assert len(visual["visual"]["query"]["queryState"]["Data"]["projections"]) == 1
+
+
+def test_slicers_row_draws_a_band_behind_the_slicers(project_dir, report_dir, tmp_path):
+    header = _build(project_dir, report_dir, tmp_path / "header", {"slicers": "header"})
+    assert not [v for v in _visuals(header, "p01_overview") if v["type"] == "shape"]
+    row = _build(project_dir, report_dir, tmp_path / "row", {"slicers": "row", "band_padding": 12})
+    page = _visuals(row, "p01_overview")
+    band = next(v for v in page if v["type"] == "shape")
+    slicers = [v for v in page if v["type"] == "slicer"]
+    assert band["x"] == 24 and band["width"] == 1280 - 2 * 24 and band["y"] == slicers[0]["y"] - 12
+    assert page.index(band) < page.index(slicers[0])
+    visual = json.loads((Path(row["folder"]) / "definition" / "pages" / "p01_overview" / "visuals" / band["name"] / "visual.json").read_text())
+    assert (
+        visual["position"]["z"]
+        < json.loads((Path(row["folder"]) / "definition" / "pages" / "p01_overview" / "visuals" / slicers[0]["name"] / "visual.json").read_text())["position"][
+            "z"
+        ]
+    )
+    assert visual["position"]["height"] == 64 + 2 * 12
+    fill = visual["visual"]["objects"]["fill"][0]["properties"]["fillColor"]
+    assert "#E9EDF3" in json.dumps(fill)
+    assert (
+        not [v for v in _visuals(row, "p01_overview_tip") if v["type"] == "shape"]
+        if (Path(row["folder"]) / "definition" / "pages" / "p01_overview_tip").exists()
+        else True
+    )

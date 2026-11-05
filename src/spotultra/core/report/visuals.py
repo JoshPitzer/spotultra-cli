@@ -195,6 +195,9 @@ class VisualFactory:
             "drillFilterOtherVisuals": bool(self.rule("behaviour")["buttons_filter_other_visuals"]),
         }
 
+    def band(self) -> dict:
+        return {"visualType": "shape", "query": {"queryState": {}}, "objects": self._objects("band"), "visualContainerObjects": self._container("band")}
+
     def navigation(self) -> dict:
         return {
             "visualType": "pageNavigator",

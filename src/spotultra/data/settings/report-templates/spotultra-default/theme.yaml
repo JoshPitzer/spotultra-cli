@@ -15,6 +15,7 @@ colors:
   header_text: "#FFFFFF"
   gridline: "#D9DFE8"
   band: "#F6F8FC"
+  slicer_band: "#E9EDF3"
   row_header: "#F2F5FA"
   heatmap_low: "#EAF3FE"
   heatmap_high: "#1B8CF5"
@@ -83,6 +84,9 @@ layout:
   slicers: header
   navigation: none
   cards: panels
+  # With slicers row, a band (styles.yaml's band section) is drawn behind each slicers row, reaching `band_padding`
+  # pixels beyond the slicers above and below.
+  band_padding: 8
   top: 8
   title_inset: 4
   row_fill_min: 0.5

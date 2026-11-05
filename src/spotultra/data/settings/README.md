@@ -22,7 +22,8 @@ report-templates/         how interactive reports look and what they may contain
                           {{fonts.grid}}, {{layout.radius}}, {{data_colors}} or {{name}} are slots filled from theme.yaml at build
     styles.yaml           how each visual the report writer makes is formatted (cards, strips, text, banners, slicers, buttons,
                           trends, gradients, reference lines, the page), in Power BI's objects nesting with the same slots,
-                          the data bars, the visual subtitle, and the wording on view, open and back buttons and tooltip pages
+                          the data bars, the visual subtitle, the page navigator, the band behind a slicers row, and the
+                          wording on view, open and back buttons and tooltip pages
 preview/                  what `spotultra report-template preview` deploys to show a template: a semantic model with small
                           invented data written into it (no data source), and a report on it with every visual kind and
                           styled element; not a project, the same in every catalog, never edited

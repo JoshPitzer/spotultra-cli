@@ -47,6 +47,7 @@ STYLE_KINDS = (
     "button",
     "button_active",
     "navigation",
+    "band",
     "grid",
     "heatmap",
     "chart",
@@ -209,6 +210,7 @@ LAYOUT_SIZES = (
     "tooltip_gap",
     "tooltip_top",
     "columns",
+    "band_padding",
 )
 LAYOUT_RATIOS = ("row_fill_min",)
 LAYOUT_KEYS = (*LAYOUT_SIZES, *LAYOUT_RATIOS, "columns", "tooltip_size", "row_heights", "tooltip_row_heights", "fit")

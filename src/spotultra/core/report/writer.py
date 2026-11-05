@@ -173,6 +173,9 @@ class PageWriter:
             return y + height
         per_line = -(-len(items) // lines)
         grid = kind == "visuals" and self.frame.columns > 0
+        if kind == "slicers" and self.frame.chrome and self.theme.layout["slicers"] == "row":
+            pad = self.theme.size("band_padding")
+            self._place(layout.Box(self.frame.margin, y - pad, self.frame.content_width, total + 2 * pad), self.factory.band(), hidden=hidden)
         for i, item in enumerate(items):
             line, column = divmod(i, per_line)
             chunk = items[line * per_line : (line + 1) * per_line]
