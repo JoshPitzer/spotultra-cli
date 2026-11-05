@@ -226,21 +226,26 @@ def test_tinted_panels_on_a_white_canvas_are_found():
     draw = ImageDraw.Draw(im)
     draw.rectangle((30, 20, 300, 50), fill=INK)
     for left in (30, 350, 670):
-        draw.rectangle((left, 90, left + 300, 170), fill=TINTED)
+        draw.rectangle((left, 90, left + 300, 280), fill=TINTED)
         draw.rectangle((left + 20, 105, left + 120, 112), fill=(110, 110, 120))
         draw.rectangle((left + 20, 120, left + 160, 155), fill=INK)
+        draw.rectangle((left + 20, 165, left + 60, 171), fill=INK)
+        draw.rectangle((left + 70, 165, left + 100, 171), fill=INK)
+        draw.polygon([(left + 20, 270), (left + 100, 200), (left + 180, 250), (left + 280, 190), (left + 280, 270)], fill=(211, 222, 255))
     for left in (30, 520):
-        draw.rectangle((left, 240, left + 450, 570), fill=FAINT)
-        draw.rectangle((left + 20, 255, left + 200, 267), fill=INK)
-        draw.rectangle((left + 40, 300, left + 400, 520), fill=(86, 59, 143))
+        draw.rectangle((left, 320, left + 450, 580), fill=FAINT)
+        draw.rectangle((left + 20, 335, left + 200, 347), fill=INK)
+        for bar in range(4):
+            draw.rectangle((left + 40 + bar * 100, 380 + bar * 25, left + 100 + bar * 100, 530), fill=(86, 59, 143))
+            draw.rectangle((left + 45 + bar * 100, 545, left + 95 + bar * 100, 552), fill=INK)
     back, finding = design.background(im)
     assert finding["kind"] == "colour" and finding["colour"] == design.hex_colour(WHITE)
     layers, panels, warnings = design.assign(im, back)
     assert warnings == [] and len(panels) == 5
     assert [p["found"] for p in panels] == ["colour", "colour", "colour", "tint", "tint"]
     assert len(layers["header"]) == 1 and layers["header"][0][3] < 90
-    assert [r[1] for r in layers["figures"]] == [90, 90, 90] and all(r[3] == 171 for r in layers["figures"])
-    assert [r[:2] for r in layers["chart-area"]] == [(30, 240), (520, 240)] and all(r[3] == 571 for r in layers["chart-area"])
+    assert [r[1] for r in layers["figures"]] == [90, 90, 90] and all(r[3] == 281 for r in layers["figures"])
+    assert [r[:2] for r in layers["chart-area"]] == [(30, 320), (520, 320)] and all(r[3] == 581 for r in layers["chart-area"])
     assert layers["slicers"] == [] and layers["navigation"] == []
 
 

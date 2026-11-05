@@ -54,6 +54,12 @@ CONTRAST = 100
 TEXT_SPREAD = 60
 INK_LEVEL = 0.02
 BIG_TEXT_SHARE = 0.017
+FIGURE_TEXT_SHARE = 0.025
+FIGURE_RATIO = 1.5
+FIGURE_PIECES = 3
+FIGURE_WIDTH = 0.8
+FIGURE_FILL = 0.05
+SMALL_TEXT = 5
 SIDEBAR_LEVEL = 0.6
 SHRINK = 4
 EDGE = 40
@@ -307,7 +313,9 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
         found += boxes
         thin = band[1] - band[0] < THIN_SHARE * h
         for box in boxes:
-            if not thin:
+            if figure_like(canvas, box, h):
+                layers["figures"].append(box)
+            elif not thin:
                 layers["chart-area"].append(box)
             elif text_height(canvas, box) >= BIG_TEXT_SHARE * h:
                 layers["figures"].append(box)
@@ -481,13 +489,42 @@ def panels_in(size: tuple[int, int], solid, band: tuple[int, int], within: tuple
     return out
 
 
-def text_height(canvas: Image.Image, box: Box) -> int:
+def text_lines(canvas: Image.Image, box: Box) -> list[dict]:
     px = canvas.load()
     x0, y0, x1, y1 = box
     xs = range(x0, x1, 2)
     base = sum(canvas_colour(canvas, box)) / 3
     rows = [sum(_text(px[x, y], base) for x in xs) / len(xs) for y in range(y0, y1)]
-    return max((r1 - r0 + 1 for r0, r1 in _spans([v > INK_LEVEL for v in rows], 1)), default=0)
+    out = []
+    for r0, r1 in _spans([v > INK_LEVEL for v in rows], 1):
+        height = r1 - r0 + 1
+        cols = [any(_text(px[x, y], base) for y in range(y0 + r0, y0 + r1 + 1, 2)) for x in range(x0, x1)]
+        pieces = _spans(cols, height)
+        width = (pieces[-1][1] - pieces[0][0] + 1) if pieces else 0
+        out.append({"height": height, "pieces": len(pieces), "width": width})
+    return out
+
+
+def text_height(canvas: Image.Image, box: Box) -> int:
+    return max((line["height"] for line in text_lines(canvas, box)), default=0)
+
+
+def figure_like(canvas: Image.Image, box: Box, height: int) -> bool:
+    lines = [line for line in text_lines(canvas, box) if line["height"] >= SMALL_TEXT]
+    if not lines:
+        return False
+    big = max(lines, key=lambda line: line["height"])
+    rest = [line["height"] for line in lines if line is not big]
+    if not rest or big["height"] < FIGURE_TEXT_SHARE * height or big["height"] < FIGURE_RATIO * min(rest):
+        return False
+    return big["pieces"] <= FIGURE_PIECES and big["width"] <= FIGURE_WIDTH * (box[2] - box[0]) and fill_share(canvas, box) <= FIGURE_FILL
+
+
+def fill_share(canvas: Image.Image, box: Box) -> float:
+    px = canvas.load()
+    base = sum(canvas_colour(canvas, box)) / 3
+    points = [(x, y) for y in range(box[1], box[3], 2) for x in range(box[0], box[2], 2)]
+    return sum(max(px[x, y]) - min(px[x, y]) > GREY_SPREAD and sum(px[x, y]) / 3 < base - DARKER for x, y in points) / max(len(points), 1)
 
 
 def _text(p: tuple, base: float) -> bool:
