@@ -2,8 +2,9 @@ no_examples: "no example images yet; when the user shares one, run `spotultra ex
 no_canvas: >-
   example {example} is stored and not yet processed. Run `spotultra example {example} canvas`: it finds the report canvas inside the raw image and
   writes {stage}/canvas-content.png. Open that file and confirm it holds the whole report canvas and nothing outside it (no window chrome, frame or
-  shadow); if the edge is wrong, `spotultra example {example} measure` reports the raw image's size, its frame lines and the box the tool would
-  choose, and `measure --box l,t,r,b --crop` writes a zoomed crop to open; then rerun with `--box left,top,right,bottom` in pixels of the raw
+  shadow); if the edge is wrong, `spotultra example {example} measure` reports the raw image's size, the runs of colour inward from each edge and
+  the box the tool would choose, `measure --row <y>` or `--column <x>` lists the runs of colour along a line so an edge is one call, and
+  `measure --box l,t,r,b --crop` writes a zoomed crop to open; then rerun with `--box left,top,right,bottom` in pixels of the raw
   image (right and bottom exclusive, as the printed boxes are), and run `spotultra example {example}` again. Never measure pixels with a script
   of your own: everything the steps need is in `measure`.
 no_background: >-

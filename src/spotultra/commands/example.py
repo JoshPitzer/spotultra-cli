@@ -32,6 +32,8 @@ def run(
     exclude: str | None = None,
     crop: bool = False,
     raw_image: bool = False,
+    row: int | None = None,
+    column: int | None = None,
 ):
     if steps:
         return (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
@@ -51,7 +53,7 @@ def run(
     stage.mkdir(parents=True, exist_ok=True)
     raw = catalog.example_raw(root, entry)
     if action == "measure":
-        return _measure(raw, stage, box, crop, raw_image)
+        return _measure(raw, stage, box, crop, raw_image, row, column)
     if action == "review":
         result = _review(stage)
     elif action == "canvas":
@@ -123,13 +125,18 @@ def _next(key: str, example: str, stage: str, pending: list[str] | None = None) 
     return str(texts[key]).format(example=example, stage=stage, pending=", ".join(pending or []))
 
 
-def _measure(raw: Path, stage: Path, box: str | None, crop: bool, raw_image: bool) -> dict:
+def _measure(raw: Path, stage: Path, box: str | None, crop: bool, raw_image: bool, row: int | None, column: int | None) -> dict:
     canvas_path = stage / design.CANVAS_FILE
     on_raw = raw_image or not canvas_path.is_file()
     image = design.load(raw if on_raw else canvas_path)
     back_path = stage / design.BACKGROUND_FILE
     back = design.load(back_path) if not on_raw and back_path.is_file() else None
     out: dict = {"image": "raw" if on_raw else design.CANVAS_FILE, "size": list(image.size)}
+    if row is not None and column is not None:
+        raise ProjectError("measure: --row or --column, not both")
+    if row is not None or column is not None:
+        bounds = design.parse_box(box, image.size) if box else (0, 0, *image.size)
+        return {**out, "line": design.line(image, row, column, bounds)}
     if box:
         chosen = design.parse_box(box, image.size)
         out["region"] = design.region(image, back, chosen)
@@ -141,8 +148,8 @@ def _measure(raw: Path, stage: Path, box: str | None, crop: bool, raw_image: boo
             out["look"] = str(path)
         return out
     if on_raw:
-        out["frame"] = design.frame(image)
         chosen_box, colour = design.canvas_choice(image)
+        out["frame"] = design.frame(image, chosen_box)
         out["canvas_box"] = list(chosen_box)
         out["canvas_colour"] = design.hex_colour(colour)
         return out

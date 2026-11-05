@@ -295,8 +295,23 @@ def test_measure_reports_the_frame_the_canvas_the_panels_and_a_region(at_catalog
     stage = catalog.example_stage(at_catalog, example_id)
     raw = example.run(example_id, "measure", None, None, None)
     assert raw["image"] == "raw" and raw["size"] == [1020, 620] and raw["canvas_colour"] == design.hex_colour(CANVAS)
-    assert raw["frame"]["left"]["border"] == {"colour": design.hex_colour(FRAME), "thickness": 10} and raw["frame"]["top"]["border"]["thickness"] == 10
-    assert "line" not in raw["frame"]["left"] and 4 <= raw["canvas_box"][0] <= 14
+    assert raw["frame"]["left"] == {"runs": [{"from": 0, "to": 10, "colour": design.hex_colour(FRAME)}], "canvas_at": 10}
+    assert raw["frame"]["top"]["canvas_at"] == 10 and raw["frame"]["bottom"]["canvas_at"] == 10 and 4 <= raw["canvas_box"][0] <= 14
+    along = example.run(example_id, "measure", None, None, None, row=300, raw_image=True)["line"]
+    assert along["row"] == 300 and along["from"] == 0 and along["to"] == 1020
+    frame, canvas, white = (design.hex_colour(c) for c in (FRAME, CANVAS, WHITE))
+    assert along["runs"][:2] == [{"from": 0, "to": 10, "colour": frame}, {"from": 10, "to": 30, "colour": canvas}]
+    assert {"from": 30, "to": 501, "colour": white} in along["runs"] and along["runs"][-1] == {"from": 1010, "to": 1020, "colour": frame}
+    down = example.run(example_id, "measure", None, "0,0,100,100", None, column=15, raw_image=True)["line"]
+    band = design.hex_colour(BAND)
+    expected = [{"from": 0, "to": 10, "colour": frame}, {"from": 10, "to": 70, "colour": canvas}, {"from": 70, "to": 100, "colour": band}]
+    assert down == {"column": 15, "from": 0, "to": 100, "runs": expected}
+    with pytest.raises(ProjectError, match="--row 700: outside the image's rows 0 to 619"):
+        example.run(example_id, "measure", None, None, None, row=700, raw_image=True)
+    with pytest.raises(ProjectError, match="--column 5: outside the image's columns 0 to 1019 within --box"):
+        example.run(example_id, "measure", None, "10,10,100,100", None, column=5, raw_image=True)
+    with pytest.raises(ProjectError, match="--row or --column, not both"):
+        example.run(example_id, "measure", None, None, None, row=1, column=1)
     region = example.run(example_id, "measure", None, "30,85,990,161", None)
     assert region["region"]["width"] == 960 and region["region"]["colours"][0]["colour"] == design.hex_colour(WHITE) and region["region"]["text_height"] >= 30
     assert "content_share" not in region["region"]
@@ -321,6 +336,8 @@ def test_cli_parses_example():
     args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "figures", "--keep", "p2", "--drop", "p3", "--exclude", "1,2,3,4"])
     assert (args.layer, args.keep, args.drop, args.exclude) == ("figures", "p2", "p3", "1,2,3,4")
     args = cli.parser().parse_args(["example", "abc", "measure", "--box", "1,2,3,4", "--crop", "--raw"])
-    assert (args.action, args.crop, args.raw) == ("measure", True, True)
+    assert (args.action, args.crop, args.raw, args.row, args.column) == ("measure", True, True, None, None)
+    args = cli.parser().parse_args(["example", "abc", "measure", "--row", "36", "--column", "7"])
+    assert (args.row, args.column) == (36, 7)
     assert cli.parser().parse_args(["example", "--steps"]).steps is True and cli.parser().parse_args(["example"]).example is None
     assert cli.parser().parse_args(["example", "--file", "x.png"]).file == "x.png"

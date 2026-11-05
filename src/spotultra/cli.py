@@ -43,7 +43,7 @@ COMMANDS = {
     "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
     "data-source": lambda a: datasource.run(a.action, a.data_source, a.name, a.kind, a.alias, a.about, a.file, a.text),
     "connection": lambda a: connection.run(a.action, a.id, a.data_source, template=a.template, workspace=a.workspace, params=a.param, replace=a.replace),
-    "example": lambda a: example.run(a.example, a.action, a.file, a.box, a.layer, a.steps, a.drop, a.keep, a.exclude, a.crop, a.raw),
+    "example": lambda a: example.run(a.example, a.action, a.file, a.box, a.layer, a.steps, a.drop, a.keep, a.exclude, a.crop, a.raw, a.row, a.column),
     "report-template": lambda a: report_template.run(
         a.action, a.report_template, a.name, a.source, a.default, a.value, a.file, a.workspace, a.replace, a.remove
     ),
@@ -148,6 +148,8 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "--exclude", metavar="L,T,R,B")
     arg(p, "--crop", action="store_true")
     arg(p, "--raw", action="store_true")
+    arg(p, "--row", type=int, metavar="Y")
+    arg(p, "--column", type=int, metavar="X")
     arg(p, "--steps", action="store_true")
     p = command("init")
     p.set_defaults(project=None)

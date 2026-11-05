@@ -21,7 +21,8 @@ CANVAS_MIN_SHARE = 0.6
 LINE_MAX = 4
 BORDER_TOLERANCE = 6
 LOOK_SCALE = 2
-LOOK_MIN = 600
+LOOK_MIN = 2000
+RUN_MIN = 3
 CONTENT_LEVEL = 0.05
 CONTENT_GAP_SHARE = 0.4
 GIANT_WIDTH = 0.9
@@ -468,23 +469,54 @@ def _edge_lines(image: Image.Image) -> list[tuple]:
     ]
 
 
-def frame(image: Image.Image) -> dict:
+def frame(image: Image.Image, canvas: Box) -> dict:
+    w, h = image.size
+    depths = (canvas[0], w - canvas[2], canvas[1], h - canvas[3])
     out = {}
-    for side, (line, limit) in zip(("left", "right", "top", "bottom"), _edge_lines(image), strict=True):
-        outer = line(0)
-        depth = 1
-        while depth < limit and not _far(line(depth), outer, BORDER_TOLERANCE):
-            depth += 1
-        entry = {"border": {"colour": hex_colour(outer), "thickness": depth}}
-        if depth < limit:
-            colour = line(depth)
-            run = 1
-            while depth + run < limit and not _far(line(depth + run), colour, BORDER_TOLERANCE):
-                run += 1
-            if run <= LINE_MAX:
-                entry["line"] = {"at": depth, "thickness": run, "colour": hex_colour(colour)}
-        out[side] = entry
+    for side, (line, _), depth in zip(("left", "right", "top", "bottom"), _edge_lines(image), depths, strict=True):
+        out[side] = {"runs": runs([line(d) for d in range(depth)]), "canvas_at": depth}
     return out
+
+
+def line(image: Image.Image, row: int | None, column: int | None, box: Box) -> dict:
+    px = image.load()
+    if row is not None:
+        if not box[1] <= row < box[3]:
+            within = " within --box" if box[3] - box[1] < image.size[1] else ""
+            raise ProjectError(f"--row {row}: outside the image's rows 0 to {image.size[1] - 1}{within}")
+        start, colours = box[0], [px[x, row] for x in range(box[0], box[2])]
+        along = {"row": row, "from": box[0], "to": box[2]}
+    else:
+        if not box[0] <= column < box[2]:
+            within = " within --box" if box[2] - box[0] < image.size[0] else ""
+            raise ProjectError(f"--column {column}: outside the image's columns 0 to {image.size[0] - 1}{within}")
+        start, colours = box[1], [px[column, y] for y in range(box[1], box[3])]
+        along = {"column": column, "from": box[1], "to": box[3]}
+    return {**along, "runs": [{**run, "from": run["from"] + start, "to": run["to"] + start} for run in runs(colours)]}
+
+
+def runs(colours: list[tuple]) -> list[dict]:
+    found: list[dict] = []
+    for i, colour in enumerate(colours):
+        if found and not _far(colour, found[-1]["first"], BORDER_TOLERANCE):
+            found[-1]["to"] = i + 1
+            found[-1]["points"].append(colour)
+        else:
+            found.append({"from": i, "to": i + 1, "first": colour, "points": [colour]})
+    out: list[dict] = []
+    for run in found:
+        short = run["to"] - run["from"] < RUN_MIN
+        last = out[-1] if out else None
+        if last and short and last.get("mixed"):
+            last["to"] = run["to"]
+        elif last and not short and "points" in last and not _far(_median(run["points"]), _median(last["points"]), BORDER_TOLERANCE):
+            last["to"] = run["to"]
+            last["points"] += run["points"]
+        elif short:
+            out.append({"from": run["from"], "to": run["to"], "mixed": True})
+        else:
+            out.append({"from": run["from"], "to": run["to"], "points": run["points"]})
+    return [{"from": r["from"], "to": r["to"], **({"mixed": True} if r.get("mixed") else {"colour": hex_colour(_median(r["points"]))})} for r in out]
 
 
 def region(image: Image.Image, back: Image.Image | None, box: Box) -> dict:
