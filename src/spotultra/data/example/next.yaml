@@ -1,0 +1,16 @@
+no_examples: "no example images yet; when the user shares one, run `spotultra example {template} --file <image>`"
+no_canvas: >-
+  example {example} is stored and not yet processed. Run `spotultra example {template} {example} canvas`: it finds the report canvas inside the
+  raw image and writes {stage}/canvas-content.png. Open that file and confirm it holds the whole report canvas and nothing outside it (no window
+  chrome, frame or shadow); if the edge is wrong, rerun with `--box left,top,right,bottom` in pixels of the raw image, then run
+  `spotultra example {template} {example}` again.
+no_background: >-
+  example {example} has its canvas. Run `spotultra example {template} {example} background`: it removes every panel, text and chart and writes
+  {stage}/canvas-background.png, recording whether the canvas is one colour or varies. Open the file and confirm no content remains, then run
+  `spotultra example {template} {example}` again.
+no_layers: >-
+  example {example} has its canvas and background. Run `spotultra example {template} {example} layers`: it cuts the canvas into
+  canvas-header.png, canvas-navigation.png, canvas-slicers.png and canvas-chart-area.png in {stage}, each the full canvas with only that layer on
+  the background. Open each and confirm it holds only its layer; a wrong one is rerun alone with `--layer <name> --box left,top,right,bottom` in
+  pixels of canvas-content.png, and a layer the image does not have is left out. Then run `spotultra example {template} {example}` again.
+staged: "example {example} is staged in {stage}: canvas, background and layers. Stop here; nothing reads the staged images yet."

@@ -14,6 +14,7 @@ from .commands import (
     discover,
     edit,
     evidence,
+    example,
     extract,
     manage,
     operate,
@@ -42,6 +43,7 @@ COMMANDS = {
     "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
     "data-source": lambda a: datasource.run(a.action, a.data_source, a.name, a.kind, a.alias, a.about, a.file, a.text),
     "connection": lambda a: connection.run(a.action, a.id, a.data_source, template=a.template, workspace=a.workspace, params=a.param, replace=a.replace),
+    "example": lambda a: example.run(a.template, a.example, a.action, a.file, a.box, a.layer),
     "report-template": lambda a: report_template.run(
         a.action, a.report_template, a.name, a.source, a.default, a.value, a.file, a.workspace, a.replace, a.remove
     ),
@@ -135,6 +137,13 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "--remove", metavar="NAME")
     arg(p, "--workspace")
     replace(p)
+    p = command("example", project=False)
+    arg(p, "template", nargs="?")
+    arg(p, "example", nargs="?")
+    arg(p, "action", nargs="?", choices=list(example.ACTIONS))
+    arg(p, "--file")
+    arg(p, "--box", metavar="L,T,R,B")
+    arg(p, "--layer", choices=["header", "navigation", "slicers", "chart-area"])
     p = command("init")
     p.set_defaults(project=None)
     arg(p, "--requirement", metavar="ID")

@@ -15,6 +15,7 @@ spotultra/
     requirement.py    a requirement in the catalog: raw items, extracted/<kind> yaml checked into json
     datasource.py     a data source the requirements name: data-source.json record, raw items, mapping.json entry
     connection.py     a tenant connection stored under data-sources/connections as reaching one data source
+    design.py         an example report image, in layers: the report canvas found inside a screenshot, the canvas's own look with every panel, text and chart removed (one colour, or bands and gradients that mean an image), and the header, navigation, slicers and chart area cut onto that background; heuristics the agent checks by eye and overrides with a box
     naming.py         the naming convention for deployed items: the catalog's _settings/naming-conventions.yaml (written from data/settings/naming-conventions.yaml at catalog init), rendered over the project name
     library.py        reads data/library (source templates, probe)
     settings.py       a project's report template (theme, layout, power-bi-theme, styles, visuals, rules, assets) from the catalog that governs it, the one spotultra.yaml names or the default, validated on every read; set_values merges values into a template, validates the result and writes only what changed
@@ -50,6 +51,7 @@ spotultra/
 | `core.datasource` | errors, core.catalog, core.raw, core.extracted |
 | `core.connection` | errors, core.catalog, core.raw |
 | `core.naming` | errors, core.catalog |
+| `core.design` | errors |
 | `core.settings` | errors, core.catalog, core.report |
 | `core.requirement` | errors, core.catalog, core.specyaml, core.raw, core.datasource, core.extracted |
 | `core.project` | errors, core.library, core.mcode |
@@ -79,6 +81,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | which measures get a card zero-display companion, the grid cost thresholds `check` warns at, the recency gap `discover` flags, whether charts show data labels by default, the slicer words and their modes, the limits on views, strip figures and reference labels, the report behaviours (slicer sync, button and chart tooltip behaviour, the value gradient switch, report settings), the prior-year measure words, formats and points scale, the default date format, the model's own words, what the draft model.yaml says, and the slow-visual threshold | `rules.yaml` of the report template |
 | the words on view, open and back buttons and the tooltip page name | `wording` in `styles.yaml` of the report template |
 | app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
+| what `spotultra example` tells the agent to do next with an example image, and the steps it prints with no template | `spotultra/data/example/next.yaml` and `steps.md` |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
 | how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |
 

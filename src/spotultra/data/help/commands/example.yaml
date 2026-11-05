@@ -1,0 +1,9 @@
+help: "process an example report image the user shared into layered reference material for a template: `--file <image>` stores it by GUID, no action reports each example's state and the next step, `canvas`, `background` and `layers` are the steps, each writing images into the example's stage folder for the agent to look at; with no template, prints the steps"
+group: catalog
+arguments:
+  template: "the template the example belongs to, by id or name (`spotultra report-template` lists them)"
+  example: "the example's id (`spotultra example <template>` lists them)"
+  action: "canvas: strip everything outside the report canvas; background: remove all content and keep the canvas's own look; layers: cut the header, navigation, slicers and chart area into one image each"
+  --file: "the example image the user shared (png, jpg, gif or webp), stored as a GUID; the same image is refused twice"
+  --box: "left,top,right,bottom in pixels: the canvas box for `canvas` (of the raw image), or a layer's box for `layers` with --layer (of canvas-content.png), when the found box is wrong"
+  --layer: "layers: rerun one layer (header, navigation, slicers, chart-area) with --box"

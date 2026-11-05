@@ -42,6 +42,8 @@ TEMPLATE_FILES = ("theme", "layout", "visuals", "rules", "power-bi-theme", "styl
 ASSETS_DIR = "assets"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg")
 EXAMPLES_DIR = "_processing/_images"
+EXAMPLES_RAW_DIR = "_raw"
+EXAMPLES_STAGE_DIR = "_stage"
 EXAMPLES_MANIFEST = "manifest.json"
 EXAMPLE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 PREVIEW_DIR = "preview"
@@ -323,12 +325,20 @@ def add_example(folder: Path, source: str | Path) -> dict:
     if same:
         raise ProjectError(f"{folder.name} already holds this image as example {same['example']} (shared {same['shared_utc']})")
     home = folder / EXAMPLES_DIR
-    home.mkdir(parents=True, exist_ok=True)
+    (home / EXAMPLES_RAW_DIR).mkdir(parents=True, exist_ok=True)
     entry = {"example": str(uuid.uuid4()), "extension": path.suffix.lower(), "sha256": digest, "shared_utc": _now()}
-    (home / f"{entry['example']}{entry['extension']}").write_bytes(data)
+    example_raw(folder, entry).write_bytes(data)
     listed = [*listed, entry]
     (home / EXAMPLES_MANIFEST).write_text(json.dumps({"images": listed}, indent=1) + "\n")
     return {**template_record(folder), **entry, "examples": listed}
+
+
+def example_raw(folder: Path, entry: dict) -> Path:
+    return folder / EXAMPLES_DIR / EXAMPLES_RAW_DIR / f"{entry['example']}{entry['extension']}"
+
+
+def example_stage(folder: Path, example: str) -> Path:
+    return folder / EXAMPLES_DIR / EXAMPLES_STAGE_DIR / example
 
 
 def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:

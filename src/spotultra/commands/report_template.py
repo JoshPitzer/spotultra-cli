@@ -12,7 +12,7 @@ from ..errors import ProjectError, ServiceError, SpecError
 from ..service import fabric, powerbi
 from . import state
 
-ACTIONS = ("new", "set", "default", "check", "preview", "asset", "example")
+ACTIONS = ("new", "set", "default", "check", "preview", "asset")
 PREVIEW_FILES = ("model.yaml", "report.yaml")
 MODEL_SECTIONS = ("card_zero", "prior_year", "formats", "model", "draft")
 WORK_DIR = ".spotultra"
@@ -58,12 +58,6 @@ def run(
         return {**catalog.set_default_report_template(root, folder), "name": catalog.template_record(folder)["name"]}
     if action == "asset":
         return asset(folder, file, remove, replace)
-    if action == "example":
-        if not file:
-            return {**catalog.template_record(folder), "examples": catalog.examples(folder)}
-        added = catalog.add_example(folder, file)
-        added["next"] = f"the image is kept under {catalog.EXAMPLES_DIR}/ of the template with the time it was shared; nothing reads it yet"
-        return added
     return settings.set_values(folder, parse(values or [], file))
 
 

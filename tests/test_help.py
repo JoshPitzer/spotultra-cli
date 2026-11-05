@@ -35,7 +35,7 @@ def test_shared_options_and_groups_come_from_data():
     root = cli.parser()
     assert root.description == help.root()["description"]
     assert next(a for a in root._actions if a.dest == "json").help == help.option("json")
-    assert {"about", "catalog", "requirement", "data-source", "connection", "report-template"} == cli.CATALOG_COMMANDS
+    assert {"about", "catalog", "requirement", "data-source", "connection", "report-template", "example"} == cli.CATALOG_COMMANDS
     assert {"extract", "summarize"} == cli.TOOL_COMMANDS
     with pytest.raises(ConfigError, match="no help for argument --nope"):
         help.argument("ship", "--nope")
