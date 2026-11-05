@@ -80,6 +80,7 @@ SIDEBAR_HEIGHT_SHARE = 0.7
 GROUP_GAP = 60
 LINE_OVERLAP = 0.5
 SPECK = 16
+BOX_HEIGHT = 20
 NAVIGATION_GAP_SHARE = 0.15
 HEADER_PAD = 20
 LAYER_PAD = 15
@@ -325,12 +326,23 @@ def assign(canvas: Image.Image, back: Image.Image, finding: dict | None = None) 
         title = lines[0] if lines else []
         rest = lines[1:]
         for line in rest:
-            widths = sorted(c[2] - c[0] for c in line if c[2] - c[0] >= PANEL_MIN_WIDTH)
-            if any(_alike(a, b) for a, b in pairwise(widths)):
+            if _boxes_alike(line):
                 layers["slicers"].append(_around(line))
         kept = [c for line in [title, *[line for line in rest if _around(line) not in layers["slicers"]]] for c in line]
         ceiling = min((b[1] for b in layers["slicers"] if title and b[1] >= max(c[3] for c in title)), default=h)
         groups = _merge(sorted((c[0], c[2]) for c in title), GROUP_GAP) if title else []
+        pieces = {g: [c for c in title if g[0] <= c[0] and c[2] <= g[1]] for g in groups}
+        boxed = [g for g in groups[1:] if _boxes_alike(pieces[g], labelled=True)]
+        for g in list(boxed):
+            after = next((n for n in groups if n[0] > g[1] and n not in boxed and n[0] - g[1] <= GROUP_GAP * 2 and n[1] - n[0] < PANEL_MIN_WIDTH * 2), None)
+            if after:
+                boxed.append(after)
+        if boxed:
+            top, bottom = _rows_of_boxes([c for g in boxed for c in pieces[g]], head, h, ceiling)
+            layers["slicers"].append((max(min(g[0] for g in boxed) - HEADER_PAD, x0), top, min(max(g[1] for g in boxed) + HEADER_PAD, x1), bottom))
+            kept = [c for c in kept if not any(c in pieces[g] for g in boxed)]
+        groups = [g for g in groups if g not in boxed]
+        edge = min((g[0] for g in boxed), default=x1)
         if len(groups) > 1 and groups[1][0] - groups[0][1] > NAVIGATION_GAP_SHARE * (x1 - x0) and groups[-1][1] >= x1 - EDGE_SHARE * (x1 - x0):
             own = [c for c in kept if c[0] < groups[1][0]]
             top, bottom = _rows_of_boxes(own, head, h, ceiling)
@@ -339,7 +351,7 @@ def assign(canvas: Image.Image, back: Image.Image, finding: dict | None = None) 
             layers["navigation"].append((max(groups[1][0] - 2 * HEADER_PAD, x0), top, x1, bottom))
         else:
             top, bottom = _rows_of_boxes(kept, head, h, ceiling)
-            layers["header"].append((x0, top, x1, bottom))
+            layers["header"].append((x0, top, min(x1, max(edge - HEADER_PAD, x0 + 1)), bottom))
     bands_found = [(band, panels_in(canvas.size, solid, band, (x0, x1))) for band in bands]
     lone = sum(len(boxes) for _, boxes in bands_found) == 1
     for band, boxes in bands_found:
@@ -415,6 +427,15 @@ def _rows_of_boxes(boxes: list[Box], band: tuple[int, int], h: int, ceiling: int
     top = max(min((c[1] for c in boxes), default=band[0]) - HEADER_PAD, 0)
     bottom = min(max((c[3] for c in boxes), default=band[1]) + HEADER_PAD, h, ceiling)
     return top, bottom
+
+
+def _boxes_alike(pieces: list[Box], labelled: bool = False) -> bool:
+    boxes = [b for b in pieces if b[2] - b[0] >= PANEL_MIN_WIDTH and b[3] - b[1] >= BOX_HEIGHT]
+    labels = [b for b in pieces if b[3] - b[1] < BOX_HEIGHT]
+    widths = sorted(b[2] - b[0] for b in boxes)
+    alike = any(_alike(a, b) for a, b in pairwise(widths))
+    above = any(label[3] <= box[1] + GRID and label[0] < box[2] and label[2] > box[0] for label in labels for box in boxes)
+    return alike and (not labelled or above)
 
 
 def _around(boxes: list[Box]) -> Box:
@@ -680,7 +701,7 @@ def _merge(spans: list[tuple[int, int]], gap: int) -> list[tuple[int, int]]:
     out: list[list[int]] = []
     for a, b in spans:
         if out and a - out[-1][1] <= gap:
-            out[-1][1] = b
+            out[-1][1] = max(out[-1][1], b)
         else:
             out.append([a, b])
     return [(a, b) for a, b in out]

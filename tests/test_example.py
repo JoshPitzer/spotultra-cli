@@ -181,7 +181,7 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
         example.run(example_id, "layers", None, None, "slicers", add="700,300,900,340", exclude="1,2,3,4")
     with pytest.raises(ProjectError, match="refine one layer"):
         example.run(example_id, "layers", None, "0,0,10,10", "slicers", drop="p1")
-    gone = example.run(example_id, "layers", None, "none", "navigation")
+    gone = example.run(example_id, "layers", None, "none", "canvas-navigation")
     assert gone["wrote"] == [] and gone["regions"]["canvas-navigation"] is None and not (stage / "canvas-navigation.png").exists()
     assert gone["absent"] == ["canvas-navigation"] and gone["pending"] == [] and gone["next"].startswith(f"example {example_id} has every target")
     whole = example.run(example_id, "layers", None, "0,200,1000,280", "slicers")
@@ -298,7 +298,15 @@ def test_a_white_card_in_a_coloured_frame_is_the_canvas(tmp_path):
     for left in (40, 620):
         draw.rectangle((left, 280, left + 500, 640), fill=WHITE)
         draw.rectangle((left + 40, 460, left + 460, 600), fill=(100, 120, 140))
+    for left in (900, 1040):
+        draw.rectangle((left, 44, left + 110, 70), fill=(107, 123, 140))
+        draw.rectangle((left, 32, left + 40, 38), fill=(110, 110, 120))
     assert design.canvas_choice(cream) == ((20, 24, 1180, 676), (255, 249, 238))
+    canvas = cream.crop(design.canvas_box(cream))
+    back, finding = design.background(canvas)
+    layers, _, _ = design.assign(canvas, back, finding)
+    assert len(layers["header"]) == 1 and layers["header"][0][2] <= 880 and layers["navigation"] == []
+    assert len(layers["slicers"]) == 1 and 860 <= layers["slicers"][0][0] <= 880 and layers["slicers"][0][2] >= 1130 and layers["slicers"][0][3] <= 76
     banded = Image.new("RGB", (1200, 700), WHITE)
     draw = ImageDraw.Draw(banded)
     draw.rectangle((0, 0, 1199, 139), fill=(18, 22, 61))
@@ -382,6 +390,7 @@ def test_measure_reports_the_frame_the_canvas_the_panels_and_a_region(at_catalog
 def test_cli_parses_example():
     args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "slicers", "--box", "0,1,2,3"])
     assert (args.example, args.action, args.layer, args.box, args.file, args.steps) == ("abc", "layers", "slicers", "0,1,2,3", None, False)
+    assert cli.parser().parse_args(["example", "abc", "layers", "--layer", "canvas-chart-area", "--box", "none"]).layer == "canvas-chart-area"
     words = ["example", "abc", "layers", "--layer", "figures", "--keep", "p2", "--drop", "p3", "--exclude", "1,2,3,4", "--add", "5,6,7,8"]
     args = cli.parser().parse_args(words)
     assert (args.layer, args.keep, args.drop, args.exclude, args.add) == ("figures", "p2", "p3", "1,2,3,4", "5,6,7,8")
