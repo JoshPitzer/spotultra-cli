@@ -2,19 +2,28 @@ no_examples: "no example images yet; when the user shares one, run `spotultra ex
 no_canvas: >-
   example {example} is stored and not yet processed. Run `spotultra example {example} canvas`: it finds the report canvas inside the raw image and
   writes {stage}/canvas-content.png. Open that file and confirm it holds the whole report canvas and nothing outside it (no window chrome, frame or
-  shadow); if the edge is wrong, rerun with `--box left,top,right,bottom` in pixels of the raw image, then run `spotultra example {example}` again.
+  shadow); if the edge is wrong, rerun with `--box left,top,right,bottom` in pixels of the raw image (right and bottom exclusive, as the printed
+  boxes are), then run `spotultra example {example}` again.
 no_background: >-
   example {example} has its canvas. Run `spotultra example {example} background`: it removes every panel, text and chart and writes
-  {stage}/canvas-background.png, recording whether the canvas is one colour or varies. Open the file and confirm no content remains, then run
+  {stage}/canvas-background.png, recording whether the canvas is one colour or varies. It rebuilds the background from the canvas margins row by
+  row, so a texture or diagonal shape comes back as bands; that is expected. Open the file and confirm no content remains, then run
   `spotultra example {example}` again.
 no_layers: >-
   example {example} has its canvas and background. Run `spotultra example {example} layers`: it finds the panels on the canvas (listed as
-  `panels`, p1, p2, ... with their boxes) and cuts canvas-header.png, canvas-navigation.png, canvas-figures.png, canvas-slicers.png,
-  canvas-chart-area.png and canvas-controls.png (buttons that change what a visual shows: view switches, a carousel) in {stage}, each the full canvas with only that layer's panels on the background; `regions` says which boxes each
-  layer holds. Open each and confirm it holds only its layer. Refine one layer at a time with `--layer <name>` and one of: `--drop <panel>`
-  to take a panel out, `--keep <panel>` to move a panel in, `--exclude left,top,right,bottom` (pixels of canvas-content.png) to paint the
-  background back over any region, `--box left,top,right,bottom` to set the layer's region outright, or `--box none` for a layer the image
-  does not have (no page buttons, no filters, no figures, no controls). Then run `spotultra example {example}` again.
+  `panels`, p1, p2, ... with their boxes), assigns them to the layers it can tell apart, and cuts one image per layer in {stage}, each the full
+  canvas with only that layer's regions on the background; `regions` says which boxes each layer holds. A layer it found nothing for stays
+  pending, never absent: only you decide that. Then run `spotultra example {example}` again.
+unconfirmed: >-
+  example {example} has run its layers step and these targets are still pending: {pending}. Open each image that was written and confirm it
+  holds only its layer, then settle every pending target by eye: `spotultra example {example} layers --layer <name> --box left,top,right,bottom`
+  (pixels of canvas-content.png, right and bottom exclusive) when the image has that layer, or `--box none` when it does not. Refine a captured
+  layer the same way, one edit per command, edits accumulating: `--drop <panel>` takes a panel out, `--keep <panel>` moves one in from the layer
+  that held it, `--exclude left,top,right,bottom` paints the background back over a region (a layer may be a box with regions painted out),
+  `--box` sets the region outright. Heed `warnings`: panels the tool could not tell from the canvas are yours to set. Then run
+  `spotultra example {example}` again.
+review: >-
+  example {example} has every target captured or absent. Open every image in {stage} once more and confirm each holds only its layer; refine
+  any that does not. When all are right, run `spotultra example {example} review` to record that you looked; a later step or edit clears it.
 staged: >-
-  example {example} is staged in {stage}: every target in stage.json is captured or absent, none pending. Stop here; nothing reads the staged
-  images yet.
+  example {example} is staged in {stage}: every target captured or absent, and reviewed. Stop here; nothing reads the staged images yet.

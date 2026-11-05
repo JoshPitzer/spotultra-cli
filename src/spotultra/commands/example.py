@@ -13,7 +13,8 @@ STEPS_FILE = "steps.md"
 NEXT_FILE = "next.yaml"
 TARGETS_FILE = "targets.yaml"
 STAGE_FILE = "stage.json"
-ACTIONS = ("canvas", "background", "layers")
+ACTIONS = ("canvas", "background", "layers", "review")
+REVIEWED = "reviewed_utc"
 NONE = "none"
 PENDING, CAPTURED, ABSENT = "pending", "captured", "absent"
 
@@ -46,7 +47,9 @@ def run(
     stage = catalog.example_stage(root, entry["example"])
     stage.mkdir(parents=True, exist_ok=True)
     raw = catalog.example_raw(root, entry)
-    if action == "canvas":
+    if action == "review":
+        result = _review(stage)
+    elif action == "canvas":
         result = _canvas(raw, stage, box)
     elif action == "background":
         result = _background(stage)
@@ -70,10 +73,10 @@ def state(root: Path, example: str) -> dict:
     status = {name: target["status"] for name, target in record["targets"].items()}
     by_step = {step: [n for n, t in targets().items() if t["step"] == step] for step in ACTIONS}
     pending = [n for n, s in status.items() if s == PENDING]
-    key = "staged"
+    key = "staged" if record.get(REVIEWED) else "review"
     for step, names in by_step.items():
         if any(n in pending for n in names):
-            key = f"no_{step}"
+            key = "unconfirmed" if step == "layers" and record.get("panels") is not None else f"no_{step}"
             break
     return {
         **entry,
@@ -82,7 +85,8 @@ def state(root: Path, example: str) -> dict:
         "captured": [n for n, s in status.items() if s == CAPTURED],
         "absent": [n for n, s in status.items() if s == ABSENT],
         "pending": pending,
-        "next": _next(key, example, str(stage)),
+        "reviewed": record.get(REVIEWED),
+        "next": _next(key, example, str(stage), pending),
     }
 
 
@@ -109,9 +113,19 @@ def _entry(root: Path, example: str) -> dict:
     return found[0]
 
 
-def _next(key: str, example: str, stage: str) -> str:
+def _next(key: str, example: str, stage: str, pending: list[str] | None = None) -> str:
     texts = yaml.safe_load((config.data_root() / TEXT_DIR / NEXT_FILE).read_text()) or {}
-    return str(texts[key]).format(example=example, stage=stage)
+    return str(texts[key]).format(example=example, stage=stage, pending=", ".join(pending or []))
+
+
+def _review(stage: Path) -> dict:
+    record = manifest(stage)
+    pending = [name for name, target in record["targets"].items() if target["status"] == PENDING]
+    if pending:
+        raise ProjectError(f"review comes last: {', '.join(pending)} still pending; set each with --box or mark it absent with --box none")
+    record[REVIEWED] = _now()
+    _write(stage, record)
+    return {"reviewed": record[REVIEWED]}
 
 
 def _canvas(raw: Path, stage: Path, box: str | None) -> dict:
@@ -119,6 +133,7 @@ def _canvas(raw: Path, stage: Path, box: str | None) -> dict:
     chosen = design.parse_box(box, image.size) if box else design.canvas_box(image)
     design.crop(image, chosen).save(stage / design.CANVAS_FILE, "PNG")
     record = manifest(stage)
+    record.pop(REVIEWED, None)
     _reset(stage, record, ("background", "layers"))
     record["targets"]["canvas-content"] = _captured(design.CANVAS_FILE, {"box": list(chosen), "raw_size": list(image.size), "chosen": bool(box)})
     _write(stage, record)
@@ -130,6 +145,7 @@ def _background(stage: Path) -> dict:
     image, finding = design.background(canvas)
     image.save(stage / design.BACKGROUND_FILE, "PNG")
     record = manifest(stage)
+    record.pop(REVIEWED, None)
     _reset(stage, record, ("layers",))
     record["targets"]["canvas-background"] = _captured(design.BACKGROUND_FILE, finding)
     _write(stage, record)
@@ -143,6 +159,7 @@ def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, k
         raise ProjectError(f"{path} is missing: run the `background` step first")
     back = design.load(path)
     record = manifest(stage)
+    record.pop(REVIEWED, None)
     by_layer = {t["layer"]: name for name, t in targets().items() if t["step"] == "layers"}
     edits = [name for name, value in (("box", box), ("drop", drop), ("keep", keep), ("exclude", exclude)) if value]
     if layer or edits:
@@ -153,10 +170,11 @@ def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, k
             )
         touched = _refine(record, by_layer[layer], edits[0], box or drop or keep or exclude, canvas.size)
     else:
-        layers, panels = design.assign(canvas, back)
+        layers, panels, warnings = design.assign(canvas, back)
         record["panels"] = [{"id": f"p{i + 1}", "box": list(b)} for i, b in enumerate(panels)]
+        record["warnings"] = warnings
         for name, regions in layers.items():
-            record["targets"][by_layer[name]] = _layer_entry(regions, [], False)
+            record["targets"][by_layer[name]] = _layer_entry(regions, [], False) if regions else {"status": PENDING, "found": "none"}
         touched = list(by_layer.values())
     wrote = []
     for target in touched:
@@ -172,7 +190,8 @@ def _layers(stage: Path, layer: str | None, box: str | None, drop: str | None, k
             _discard(stage, file)
     _write(stage, record)
     regions = {t: record["targets"][t].get("regions") for t in by_layer.values()}
-    return {"wrote": wrote, "panels": record.get("panels", []), "regions": regions}
+    excludes = {t: record["targets"][t].get("excludes", []) for t in by_layer.values() if record["targets"][t].get("excludes")}
+    return {"wrote": wrote, "panels": record.get("panels", []), "regions": regions, "excludes": excludes, "warnings": record.get("warnings", [])}
 
 
 def _layer_entry(regions: list, excludes: list, chosen: bool) -> dict:

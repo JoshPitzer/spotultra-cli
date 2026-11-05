@@ -1,10 +1,10 @@
-help: "process the example report images the user shares into layered reference material the catalog keeps: `--file <image>` stores one by GUID, no example reports each example's state and the next step, `<example> canvas|background|layers` are the steps, each writing images into the example's stage folder for the agent to look at; `--steps` prints how the work goes"
+help: "process the example report images the user shares into layered reference material the catalog keeps: `--file <image>` stores one by GUID, no example reports each example's state and the next step, `<example> canvas|background|layers` are the steps, each writing images into the example's stage folder for the agent to look at, and `review` records that every image was looked at; `--steps` prints how the work goes"
 group: catalog
 arguments:
   example: "the example's id (`spotultra example` lists them)"
-  action: "canvas: strip everything outside the report canvas; background: remove all content and keep the canvas's own look; layers: find the panels and cut the header, navigation, figures, slicers, chart area and controls into one image each"
+  action: "canvas: strip everything outside the report canvas; background: remove all content and keep the canvas's own look; layers: find the panels and cut the header, navigation, figures, slicers, chart area and controls into one image each; review: record that every image was opened and confirmed"
   --file: "the example image the user shared (png, jpg, gif or webp), stored as a GUID; the same image is refused twice"
-  --box: "left,top,right,bottom in pixels: the canvas box for `canvas` (of the raw image), or a layer's whole region for `layers` with --layer (of canvas-content.png); `none` with --layer takes a layer out"
+  --box: "left,top,right,bottom in pixels, right and bottom exclusive: the canvas box for `canvas` (of the raw image), or a layer's whole region for `layers` with --layer (of canvas-content.png); `none` with --layer takes a layer out"
   --layer: "layers: refine one layer (header, navigation, figures, slicers, chart-area, controls) with --box, --drop, --keep or --exclude"
   --drop: "layers, with --layer: take a panel (its id from the step's `panels`) out of the layer"
   --keep: "layers, with --layer: put a panel into the layer, taking it from the layer that held it"

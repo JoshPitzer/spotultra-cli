@@ -15,6 +15,11 @@ CANVAS_TOLERANCE = 3
 QUANTUM = 4
 CANVAS_LEVEL = 0.02
 CENTRE = 0.25
+CANVAS_MIN_SHARE = 0.6
+CONTENT_LEVEL = 0.05
+CONTENT_GAP_SHARE = 0.4
+GIANT_WIDTH = 0.9
+GIANT_HEIGHT = 0.3
 MIN_SPAN_SHARE = 0.02
 CANVAS_GAP_SHARE = 0.3
 CONTENT_TOLERANCE = 18
@@ -86,7 +91,21 @@ def canvas_box(image: Image.Image) -> Box:
         top, bottom = _outer(rows, CANVAS_LEVEL, int(h * CANVAS_GAP_SHARE))
         left, right = _outer(cols, CANVAS_LEVEL, int(w * CANVAS_GAP_SHARE))
         box = (left, top, right + 1, bottom + 1)
+    if (box[2] - box[0]) * (box[3] - box[1]) < CANVAS_MIN_SHARE * w * h:
+        return content_box(image)
     return box
+
+
+def content_box(image: Image.Image) -> Box:
+    w, h = image.size
+    px = image.load()
+    border = [px[x, 0] for x in range(w)] + [px[x, h - 1] for x in range(w)] + [px[0, y] for y in range(h)] + [px[w - 1, y] for y in range(h)]
+    frame = _median(border)
+    rows = [sum(_far(px[x, y], frame, FRAME_TOLERANCE) for x in range(0, w, 2)) / (w / 2) for y in range(h)]
+    cols = [sum(_far(px[x, y], frame, FRAME_TOLERANCE) for y in range(0, h, 2)) / (h / 2) for x in range(w)]
+    top, bottom = _outer(rows, CONTENT_LEVEL, int(h * CONTENT_GAP_SHARE))
+    left, right = _outer(cols, CONTENT_LEVEL, int(w * CONTENT_GAP_SHARE))
+    return left, top, right + 1, bottom + 1
 
 
 def canvas_colour(image: Image.Image, box: Box) -> tuple[int, int, int]:
@@ -128,11 +147,13 @@ def background(canvas: Image.Image) -> tuple[Image.Image, dict]:
     return out, {"kind": kind, "colour": hex_colour(colour), "bands": bands, "varies_across": varies_across}
 
 
-def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]], list[Box]]:
+def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]], list[Box], list[str]]:
     w, h = canvas.size
     px, bp = canvas.load(), back.load()
     floor = min(canvas_colour(back, (0, 0, w, h))) + LIGHTER
     layers: dict[str, list[Box]] = {name: [] for name in LAYERS}
+    warnings: list[str] = []
+    giants: list[Box] = []
     sides = sidebars(canvas, back, floor)
     layers["navigation"] += sides
     panels: list[Box] = list(sides)
@@ -140,7 +161,7 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
     x1 = min((b[0] for b in sides if b[0] >= w // 2), default=w)
     span = range(x0, x1, 2)
     if not span:
-        return layers, panels
+        return layers, panels, warnings
     rows = [sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) or _panel(px[x, y], floor) for x in span) / len(span) for y in range(h)]
     bands = [(a, b) for a, b in _spans([v > ACTIVITY_LEVEL for v in rows], BAND_GAP) if b - a >= BAND_MIN]
     if bands and bands[0][1] - bands[0][0] < THIN_SHARE * h:
@@ -155,6 +176,13 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
             layers["header"].append((x0, top, x1, bottom))
     for band in bands:
         found = panels_in(canvas, back, band, floor, (x0, x1))
+        if len(found) == 1 and found[0][2] - found[0][0] >= GIANT_WIDTH * (x1 - x0) and found[0][3] - found[0][1] >= GIANT_HEIGHT * h:
+            warnings.append(
+                f"one panel covers rows {found[0][1]} to {found[0][3]}: its panels cannot be told from the canvas (white on white), "
+                "so nothing in it was assigned; set each layer there with --box, judging by eye"
+            )
+            giants.append(found[0])
+            continue
         panels += found
         thin = band[1] - band[0] < THIN_SHARE * h
         for box in found:
@@ -164,9 +192,9 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
                 layers["figures"].append(box)
             else:
                 layers["slicers"].append(box)
-    taken = [b for name in ("header", "navigation", "slicers", "figures") for b in layers[name]]
+    taken = [b for name in ("header", "navigation", "slicers", "figures") for b in layers[name]] + giants
     layers["controls"] = controls(canvas, taken)
-    return layers, panels
+    return layers, panels, warnings
 
 
 def controls(canvas: Image.Image, taken: list[Box]) -> list[Box]:

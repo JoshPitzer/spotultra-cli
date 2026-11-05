@@ -129,7 +129,10 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     assert chart_image.getpixel((35, 30)) == CANVAS and chart_image.getpixel((60, 330)) == WHITE and chart_image.getpixel((60, 250)) == CANVAS
     figure_image = design.load(stage / "canvas-figures.png")
     assert figure_image.getpixel((500, 120)) == WHITE and figure_image.getpixel((60, 330)) == CANVAS
-    assert layers["captured"] == list(example.targets()) and layers["pending"] == [] and layers["next"].startswith(f"example {example_id} is staged")
+    assert layers["captured"] == list(example.targets()) and layers["pending"] == [] and layers["warnings"] == [] and layers["excludes"] == {}
+    assert layers["reviewed"] is None and layers["next"].startswith(f"example {example_id} has every target captured or absent")
+    reviewed = example.run(example_id, "review", None, None, None)
+    assert reviewed["reviewed"].endswith("Z") and reviewed["next"].startswith(f"example {example_id} is staged")
     record = json.loads((stage / example.STAGE_FILE).read_text())
     assert [p["id"] for p in record["panels"]] == [p["id"] for p in panels]
     target = record["targets"]
@@ -155,6 +158,7 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     )
     excluded = example.run(example_id, "layers", None, None, "slicers", exclude="0,200,600,280")
     assert excluded["wrote"] == ["canvas-slicers.png"] and design.load(stage / "canvas-slicers.png").getpixel((40, 255)) == CANVAS
+    assert excluded["excludes"] == {"canvas-slicers": [[0, 200, 600, 280]]} and excluded["reviewed"] is None
     assert design.load(stage / "canvas-slicers.png").getpixel((700, 255)) == WHITE
     record = json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-slicers"]
     assert record["excludes"] == [[0, 200, 600, 280]] and record["chosen"] is True and len(record["regions"]) == 3
@@ -168,7 +172,7 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
         example.run(example_id, "layers", None, "0,0,10,10", "slicers", drop="p1")
     gone = example.run(example_id, "layers", None, "none", "navigation")
     assert gone["wrote"] == [] and gone["regions"]["canvas-navigation"] is None and not (stage / "canvas-navigation.png").exists()
-    assert gone["absent"] == ["canvas-navigation"] and gone["pending"] == [] and gone["next"].startswith(f"example {example_id} is staged")
+    assert gone["absent"] == ["canvas-navigation"] and gone["pending"] == [] and gone["next"].startswith(f"example {example_id} has every target")
     whole = example.run(example_id, "layers", None, "0,200,1000,280", "slicers")
     assert (
         whole["regions"]["canvas-slicers"] == [[0, 200, 1000, 280]]
@@ -179,6 +183,8 @@ def test_the_steps_stage_the_canvas_the_background_and_the_layers(at_catalog, tm
     with pytest.raises(ProjectError, match="must lie within the image"):
         example.run(example_id, "canvas", None, "0,0,5000,10", None)
     again = example.run(example_id, "canvas", None, "10,10,1010,610", None)
+    with pytest.raises(ProjectError, match="review comes last: canvas-background"):
+        example.run(example_id, "review", None, None, None)
     assert again["box"] == [10, 10, 1010, 610] and again["captured"] == ["canvas-content"] and len(again["pending"]) == len(example.targets()) - 1
     assert not (stage / "canvas-background.png").exists() and not (stage / "canvas-header.png").exists()
     record = json.loads((stage / example.STAGE_FILE).read_text())["targets"]
@@ -197,10 +203,34 @@ def test_a_flat_canvas_is_one_colour(tmp_path):
     image, finding = design.background(im)
     assert finding == {"kind": "colour", "colour": design.hex_colour(CANVAS), "bands": [], "varies_across": False}
     assert image.getpixel((200, 100)) == CANVAS
-    layers, panels = design.assign(im, image)
-    assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == layers["chart-area"]
+    layers, panels, warnings = design.assign(im, image)
+    assert layers["chart-area"] == [(40, 40, 361, 161)] and panels == layers["chart-area"] and warnings == []
     assert all(not layers[name] for name in design.LAYERS if name != "chart-area")
     assert design.controls(im, []) == []
+
+
+def test_a_white_page_leaves_its_layers_pending_with_a_warning(at_catalog, tmp_path):
+    im = Image.new("RGB", (1000, 600), (255, 255, 255))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((0, 0, 999, 120), fill=(18, 22, 61))
+    draw.rectangle((30, 30, 300, 60), fill=WHITE)
+    for top in (160, 400):
+        for left in (30, 520):
+            draw.rectangle((left + 20, top + 15, left + 200, top + 27), fill=INK)
+            draw.rectangle((left + 40, top + 60, left + 400, top + 120), fill=(60, 140, 240))
+    path = tmp_path / "white.png"
+    im.save(path, "PNG")
+    stored = example.run(None, None, str(path), None, None)
+    example_id = stored["example"]
+    canvas = example.run(example_id, "canvas", None, None, None)
+    assert canvas["box"][2] - canvas["box"][0] >= 800 and canvas["box"][3] - canvas["box"][1] >= 480
+    example.run(example_id, "background", None, None, None)
+    layers = example.run(example_id, "layers", None, None, None)
+    assert layers["warnings"] and "white on white" in layers["warnings"][0]
+    assert "canvas-chart-area" in layers["pending"] and "canvas-figures" in layers["pending"] and layers["absent"] == []
+    assert layers["next"].startswith(f"example {example_id} has run its layers step and these targets are still pending")
+    with pytest.raises(ProjectError, match="review comes last"):
+        example.run(example_id, "review", None, None, None)
 
 
 def test_cli_parses_example():
