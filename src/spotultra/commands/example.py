@@ -13,7 +13,8 @@ STEPS_FILE = "steps.md"
 NEXT_FILE = "next.yaml"
 TARGETS_FILE = "targets.yaml"
 STAGE_FILE = "stage.json"
-ACTIONS = ("canvas", "background", "layers", "review")
+ACTIONS = ("canvas", "background", "layers", "review", "measure")
+LOOK_DIR = "_look"
 REVIEWED = "reviewed_utc"
 NONE = "none"
 PENDING, CAPTURED, ABSENT = "pending", "captured", "absent"
@@ -29,6 +30,8 @@ def run(
     drop: str | None = None,
     keep: str | None = None,
     exclude: str | None = None,
+    crop: bool = False,
+    raw_image: bool = False,
 ):
     if steps:
         return (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
@@ -47,6 +50,8 @@ def run(
     stage = catalog.example_stage(root, entry["example"])
     stage.mkdir(parents=True, exist_ok=True)
     raw = catalog.example_raw(root, entry)
+    if action == "measure":
+        return _measure(raw, stage, box, crop, raw_image)
     if action == "review":
         result = _review(stage)
     elif action == "canvas":
@@ -116,6 +121,40 @@ def _entry(root: Path, example: str) -> dict:
 def _next(key: str, example: str, stage: str, pending: list[str] | None = None) -> str:
     texts = yaml.safe_load((config.data_root() / TEXT_DIR / NEXT_FILE).read_text()) or {}
     return str(texts[key]).format(example=example, stage=stage, pending=", ".join(pending or []))
+
+
+def _measure(raw: Path, stage: Path, box: str | None, crop: bool, raw_image: bool) -> dict:
+    canvas_path = stage / design.CANVAS_FILE
+    on_raw = raw_image or not canvas_path.is_file()
+    image = design.load(raw if on_raw else canvas_path)
+    back_path = stage / design.BACKGROUND_FILE
+    back = design.load(back_path) if not on_raw and back_path.is_file() else None
+    out: dict = {"image": "raw" if on_raw else design.CANVAS_FILE, "size": list(image.size)}
+    if box:
+        chosen = design.parse_box(box, image.size)
+        out["region"] = design.region(image, back, chosen)
+        if crop:
+            home = stage / LOOK_DIR
+            home.mkdir(parents=True, exist_ok=True)
+            path = home / f"{'raw' if on_raw else 'canvas'}-{'-'.join(str(v) for v in chosen)}.png"
+            design.look(image, chosen).save(path, "PNG")
+            out["look"] = str(path)
+        return out
+    if on_raw:
+        out["frame"] = design.frame(image)
+        out["canvas_box"] = list(design.canvas_box(image))
+        out["canvas_colour"] = design.hex_colour(design.canvas_colour(image, (0, 0, *image.size)))
+        return out
+    w, h = image.size
+    out["canvas_colour"] = design.hex_colour(design.canvas_colour(back if back is not None else image, (0, 0, w, h)))
+    if back is not None:
+        layers, panels, warnings = design.assign(image, back)
+        out["panels"] = [{"id": f"p{i + 1}", **design.region(image, back, b)} for i, b in enumerate(panels)]
+        out["proposed"] = {f"canvas-{name}": [list(b) for b in boxes] for name, boxes in layers.items()}
+        out["warnings"] = warnings
+    else:
+        out["note"] = "run the background step for panels and content shares"
+    return out
 
 
 def _review(stage: Path) -> dict:

@@ -233,10 +233,38 @@ def test_a_white_page_leaves_its_layers_pending_with_a_warning(at_catalog, tmp_p
         example.run(example_id, "review", None, None, None)
 
 
+def test_measure_reports_the_frame_the_canvas_the_panels_and_a_region(at_catalog, tmp_path):
+    stored = example.run(None, None, str(_example_image(tmp_path / "shared.png")), None, None)
+    example_id = stored["example"]
+    stage = catalog.example_stage(at_catalog, example_id)
+    raw = example.run(example_id, "measure", None, None, None)
+    assert raw["image"] == "raw" and raw["size"] == [1020, 620] and raw["canvas_colour"] == design.hex_colour(CANVAS)
+    assert raw["frame"]["left"]["border"] == {"colour": design.hex_colour(FRAME), "thickness": 10} and raw["frame"]["top"]["border"]["thickness"] == 10
+    assert "line" not in raw["frame"]["left"] and 4 <= raw["canvas_box"][0] <= 14
+    region = example.run(example_id, "measure", None, "30,85,990,161", None)
+    assert region["region"]["width"] == 960 and region["region"]["colours"][0]["colour"] == design.hex_colour(WHITE) and region["region"]["text_height"] >= 30
+    assert "content_share" not in region["region"]
+    example.run(example_id, "canvas", None, None, None)
+    example.run(example_id, "background", None, None, None)
+    measured = example.run(example_id, "measure", None, None, None)
+    assert measured["image"] == "canvas-content.png" and [p["id"] for p in measured["panels"]] == [f"p{i + 1}" for i in range(len(measured["panels"]))]
+    assert all("content_share" in p and "text_height" in p for p in measured["panels"]) and measured["warnings"] == []
+    assert len(measured["proposed"]["canvas-figures"]) == 1 and len(measured["proposed"]["canvas-slicers"]) == 3
+    figures = measured["proposed"]["canvas-figures"][0]
+    looked = example.run(example_id, "measure", None, ",".join(str(v) for v in figures), None, crop=True)
+    assert looked["region"]["content_share"] > 0.5 and Path(looked["look"]).is_file() and Path(looked["look"]).parent == stage / example.LOOK_DIR
+    assert design.load(Path(looked["look"])).size[0] == (figures[2] - figures[0]) * (design.LOOK_SCALE if figures[2] - figures[0] < design.LOOK_MIN else 1)
+    again = example.run(example_id, "measure", None, None, None, raw_image=True)
+    assert again["image"] == "raw" and again["size"] == [1020, 620]
+    assert example.run(example_id, None, None, None, None)["pending"] and not (stage / example.STAGE_FILE).read_text().count("measure")
+
+
 def test_cli_parses_example():
     args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "slicers", "--box", "0,1,2,3"])
     assert (args.example, args.action, args.layer, args.box, args.file, args.steps) == ("abc", "layers", "slicers", "0,1,2,3", None, False)
     args = cli.parser().parse_args(["example", "abc", "layers", "--layer", "figures", "--keep", "p2", "--drop", "p3", "--exclude", "1,2,3,4"])
     assert (args.layer, args.keep, args.drop, args.exclude) == ("figures", "p2", "p3", "1,2,3,4")
+    args = cli.parser().parse_args(["example", "abc", "measure", "--box", "1,2,3,4", "--crop", "--raw"])
+    assert (args.action, args.crop, args.raw) == ("measure", True, True)
     assert cli.parser().parse_args(["example", "--steps"]).steps is True and cli.parser().parse_args(["example"]).example is None
     assert cli.parser().parse_args(["example", "--file", "x.png"]).file == "x.png"

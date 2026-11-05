@@ -16,6 +16,10 @@ QUANTUM = 4
 CANVAS_LEVEL = 0.02
 CENTRE = 0.25
 CANVAS_MIN_SHARE = 0.6
+LINE_MAX = 4
+BORDER_TOLERANCE = 6
+LOOK_SCALE = 2
+LOOK_MIN = 600
 CONTENT_LEVEL = 0.05
 CONTENT_GAP_SHARE = 0.4
 GIANT_WIDTH = 0.9
@@ -37,8 +41,10 @@ PANEL_MIN_WIDTH = 40
 PANEL_LEVEL = 0.3
 DARKER = 40
 INK = 110
+CONTRAST = 100
+TEXT_SPREAD = 60
 INK_LEVEL = 0.02
-BIG_TEXT_SHARE = 0.013
+BIG_TEXT_SHARE = 0.017
 SIDEBAR_LEVEL = 0.6
 SHRINK = 4
 EDGE = 40
@@ -174,9 +180,10 @@ def assign(canvas: Image.Image, back: Image.Image) -> tuple[dict[str, list[Box]]
             layers["navigation"].append((max(groups[1][0] - 2 * HEADER_PAD, x0), top, x1, bottom))
         else:
             layers["header"].append((x0, top, x1, bottom))
-    for band in bands:
-        found = panels_in(canvas, back, band, floor, (x0, x1))
-        if len(found) == 1 and found[0][2] - found[0][0] >= GIANT_WIDTH * (x1 - x0) and found[0][3] - found[0][1] >= GIANT_HEIGHT * h:
+    bands_found = [(band, panels_in(canvas, back, band, floor, (x0, x1))) for band in bands]
+    lone = sum(len(found) for _, found in bands_found) == 1
+    for band, found in bands_found:
+        if lone and found[0][2] - found[0][0] >= GIANT_WIDTH * (x1 - x0) and found[0][3] - found[0][1] >= GIANT_HEIGHT * h:
             warnings.append(
                 f"one panel covers rows {found[0][1]} to {found[0][3]}: its panels cannot be told from the canvas (white on white), "
                 "so nothing in it was assigned; set each layer there with --box, judging by eye"
@@ -304,8 +311,13 @@ def text_height(canvas: Image.Image, box: Box) -> int:
     px = canvas.load()
     x0, y0, x1, y1 = box
     xs = range(x0, x1, 2)
-    rows = [sum(sum(px[x, y]) / 3 < INK for x in xs) / len(xs) for y in range(y0, y1)]
+    base = sum(canvas_colour(canvas, box)) / 3
+    rows = [sum(_text(px[x, y], base) for x in xs) / len(xs) for y in range(y0, y1)]
     return max((r1 - r0 + 1 for r0, r1 in _spans([v > INK_LEVEL for v in rows], 1)), default=0)
+
+
+def _text(p: tuple, base: float) -> bool:
+    return abs(sum(p) / 3 - base) > CONTRAST and max(p) - min(p) <= TEXT_SPREAD
 
 
 def render(canvas: Image.Image, back: Image.Image, regions: list[Box], excludes: list[Box]) -> Image.Image:
@@ -360,3 +372,55 @@ def _outer(profile: list[float], level: float, gap: int) -> tuple[int, int]:
     if not spans:
         return 0, len(profile) - 1
     return max(spans, key=lambda span: span[1] - span[0])
+
+
+def frame(image: Image.Image) -> dict:
+    w, h = image.size
+    px = image.load()
+    lines = {
+        "left": lambda i: _median([px[i, y] for y in range(0, h, 2)]),
+        "right": lambda i: _median([px[w - 1 - i, y] for y in range(0, h, 2)]),
+        "top": lambda i: _median([px[x, i] for x in range(0, w, 2)]),
+        "bottom": lambda i: _median([px[x, h - 1 - i] for x in range(0, w, 2)]),
+    }
+    out = {}
+    for side, line in lines.items():
+        limit = (w if side in ("left", "right") else h) // 4
+        outer = line(0)
+        depth = 1
+        while depth < limit and not _far(line(depth), outer, BORDER_TOLERANCE):
+            depth += 1
+        entry = {"border": {"colour": hex_colour(outer), "thickness": depth}}
+        if depth < limit:
+            colour = line(depth)
+            run = 1
+            while depth + run < limit and not _far(line(depth + run), colour, BORDER_TOLERANCE):
+                run += 1
+            if run <= LINE_MAX:
+                entry["line"] = {"at": depth, "thickness": run, "colour": hex_colour(colour)}
+        out[side] = entry
+    return out
+
+
+def region(image: Image.Image, back: Image.Image | None, box: Box) -> dict:
+    px = image.load()
+    bp = back.load() if back is not None else None
+    x0, y0, x1, y1 = box
+    points = [(x, y) for y in range(y0, y1, 2) for x in range(x0, x1, 2)]
+    buckets: dict[tuple, list] = {}
+    for x, y in points:
+        buckets.setdefault(tuple(c // QUANTUM for c in px[x, y]), []).append(px[x, y])
+    top = sorted(buckets.values(), key=len, reverse=True)[:3]
+    colours = [{"colour": hex_colour(_median(group)), "share": round(len(group) / len(points), 3)} for group in top]
+    base = sum(_median(top[0])) / 3 if top else 0
+    ink = sum(_text(px[x, y], base) for x, y in points) / len(points)
+    out = {"box": list(box), "width": x1 - x0, "height": y1 - y0, "colours": colours, "ink_share": round(ink, 3), "text_height": text_height(image, box)}
+    if bp is not None:
+        out["content_share"] = round(sum(_far(px[x, y], bp[x, y], CONTENT_TOLERANCE) for x, y in points) / len(points), 3)
+    return out
+
+
+def look(image: Image.Image, box: Box) -> Image.Image:
+    crop = image.crop(box)
+    scale = LOOK_SCALE if max(crop.size) < LOOK_MIN else 1
+    return crop.resize((crop.size[0] * scale, crop.size[1] * scale)) if scale > 1 else crop

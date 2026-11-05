@@ -43,6 +43,8 @@ The end-to-end evaluation is the product used the way it is meant to be used. A 
 
 The builder's brief must stay minimal. Instructing the builder around a defect hides the defect.
 
+The same evaluation applies to any subagent SpotUltra hands work to, such as processing an example image: give it the minimal prompt and watch what it does. When it writes a script of its own to measure, read or compute something the CLI should have given it, that is a defect in SpotUltra, not initiative to admire: add the capability to the command the agent was using, so the next agent gets it from the product.
+
 ## Code rules the tests enforce
 
 - No comments or docstrings in code; no ids or service URLs in code (`tests/test_architecture.py`).

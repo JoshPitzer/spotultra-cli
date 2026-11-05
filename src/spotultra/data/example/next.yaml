@@ -2,8 +2,10 @@ no_examples: "no example images yet; when the user shares one, run `spotultra ex
 no_canvas: >-
   example {example} is stored and not yet processed. Run `spotultra example {example} canvas`: it finds the report canvas inside the raw image and
   writes {stage}/canvas-content.png. Open that file and confirm it holds the whole report canvas and nothing outside it (no window chrome, frame or
-  shadow); if the edge is wrong, rerun with `--box left,top,right,bottom` in pixels of the raw image (right and bottom exclusive, as the printed
-  boxes are), then run `spotultra example {example}` again.
+  shadow); if the edge is wrong, `spotultra example {example} measure` reports the raw image's size, its frame lines and the box the tool would
+  choose, and `measure --box l,t,r,b --crop` writes a zoomed crop to open; then rerun with `--box left,top,right,bottom` in pixels of the raw
+  image (right and bottom exclusive, as the printed boxes are), and run `spotultra example {example}` again. Never measure pixels with a script
+  of your own: everything the steps need is in `measure`.
 no_background: >-
   example {example} has its canvas. Run `spotultra example {example} background`: it removes every panel, text and chart and writes
   {stage}/canvas-background.png, recording whether the canvas is one colour or varies. It rebuilds the background from the canvas margins row by
@@ -20,7 +22,9 @@ unconfirmed: >-
   (pixels of canvas-content.png, right and bottom exclusive) when the image has that layer, or `--box none` when it does not. Refine a captured
   layer the same way, one edit per command, edits accumulating: `--drop <panel>` takes a panel out, `--keep <panel>` moves one in from the layer
   that held it, `--exclude left,top,right,bottom` paints the background back over a region (a layer may be a box with regions painted out),
-  `--box` sets the region outright. Heed `warnings`: panels the tool could not tell from the canvas are yours to set. Then run
+  `--box` sets the region outright. Heed `warnings`: panels the tool could not tell from the canvas are yours to set. `spotultra example {example} measure` lists the
+  panels with their colours, text height and content share, and `measure --box l,t,r,b` (with `--crop` for a zoomed crop to open) tells what a
+  box you have in mind holds, so a box is measured, never guessed, and never with a script of your own. Then run
   `spotultra example {example}` again.
 review: >-
   example {example} has every target captured or absent. Open every image in {stage} once more and confirm each holds only its layer; refine
