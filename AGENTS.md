@@ -17,19 +17,15 @@ The catalog is product. Its structure, what `catalog init` creates, how SpotUltr
 - Defaults the user may change are data in the catalog's `_settings/`, written from `src/spotultra/data/settings/` at `catalog init`. Adding a default is adding a file there. Nothing is hardcoded that a user should be able to change.
 - Raw material is never read mechanically. Requirements and source documentation arrive in any form; the extraction into fixed kinds is the one structure SpotUltra works from. Never key behaviour on how a document happens to be formatted.
 - Guidance to agents is data: the authoring guide, the catalog's next-step texts, the build briefs and the help text live under `src/spotultra/data/`. When an agent needs to be told something, say it there, once, where the agent reads it.
-- SpotUltra has never been released. There is no versioning, no migration of older catalogs, no compatibility code. When the design changes, the test catalog is recreated.
+- SpotUltra has never been released. Change the app in place and use Git for history; do not create parallel source copies or baseline archives. There is no versioning, migration of older catalogs or compatibility code. When the design changes, the test catalog is recreated.
 - Do not overfit a remedy to the synthetic test case. Fix a defect when it would apply to any requirement and any data source; otherwise leave it.
+- Image processing exists to make report templates. A screenshot of a report the user likes becomes reviewed layers (canvas, background, header, navigation, figures, slicers, chart area, controls) that later define a template's layout and theme. The client LLM decides what each region is by looking at the image; SpotUltra measures, records the regions it chooses, renders them and says what is next. SpotUltra does not read the image for it.
+- Example images exercise the capability; they are not the specification of the layouts to recognize. Nothing in the code is written for one image.
 - One step at a time. Propose, agree, then change. Do not bundle several concerns into one change.
 
 ## How we test
 
-Unit tests and lint, every time, with real exit codes checked before any commit:
-
-```bash
-.venv/bin/python -m pytest -q
-ruff check src tests
-ruff format src tests
-```
+Scope verification to the changed behaviour and its consumers: the relevant existing tests, the architecture checks when imports change, and Ruff check and format on the affected files, with real exit codes checked. The full suite runs before a commit.
 
 The tests create a throwaway catalog with the real `catalog init` in a temporary directory and put every project inside it. They must never touch a real catalog and must never write into the repository.
 
@@ -43,11 +39,12 @@ The end-to-end evaluation is the product used the way it is meant to be used. A 
 
 The builder's brief must stay minimal. Instructing the builder around a defect hides the defect.
 
-The same evaluation applies to any subagent SpotUltra hands work to, such as processing an example image: give it the minimal prompt and watch what it does. When it writes a script of its own to measure, read or compute something the CLI should have given it, that is a defect in SpotUltra, not initiative to admire: add the capability to the command the agent was using, so the next agent gets it from the product.
+The same minimal-brief evaluation principle applies to any subagent SpotUltra hands work to, such as processing an example image: give it the minimal prompt and watch what it does. When it writes a script of its own to measure, read or compute something the CLI should have given it, that is a defect in SpotUltra, not initiative to admire: add the capability to the command the agent was using, so the next agent gets it from the product.
 
 ## Code rules the tests enforce
 
 - No comments or docstrings in code; no ids or service URLs in code (`tests/test_architecture.py`).
 - Module imports follow the table in [docs/internals/architecture.md](docs/internals/architecture.md); a new module is added to that table and to the test.
+- Image processing is a package of small modules with an acyclic, declared dependency graph (`tests/test_design_architecture.py`); shared primitives never import their consumers.
 - Ruff with the repository's configuration is the house style; the formatter is run, not argued with.
 - The authoring guide has a size budget (`tests/test_init_guide.py`); when guidance grows, something else gets shorter or the budget is raised deliberately.

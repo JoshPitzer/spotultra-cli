@@ -224,19 +224,15 @@ def test_front_door_texts_are_separate_from_the_guide():
         cli.parser().parse_args(["setup"])
 
 
-def test_bare_spotultra_runs_the_catalog_report(capsys, location, tmp_path, pointer, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": None})
-    cli.main([])
+@pytest.mark.parametrize("arguments", [[], ["--json"]])
+def test_bare_spotultra_offers_workflow_entrypoints_without_running_catalog(capsys, monkeypatch, arguments):
+    monkeypatch.setattr(catalog_cmd, "report", lambda *a: pytest.fail("workflow discovery must not start the catalog report"))
+    monkeypatch.setattr("spotultra.service.auth.status", lambda: pytest.fail("workflow discovery must not inspect sign-in"))
+    cli.main(arguments)
     out = capsys.readouterr().out
-    assert out == catalog_cmd.report() and out.startswith("# First run") and "catalog: null" in out
-    assert "spotultra catalog init --chosen-by-user <location>" in out and "Never choose the location yourself" in out and catalog.CATALOG_DIR in out
-    assert "spotultra ship" not in out and "usage:" not in out
-    cli.main(["--json"])
-    assert json.loads(capsys.readouterr().out)["next"] == catalog_cmd.next_texts()["no_catalog"]
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
-    cli.main([])
-    assert "spotultra catalog init" not in capsys.readouterr().out and root.is_dir()
+    text = " ".join((json.loads(out)["help"] if arguments else out).split())
+    assert "usage: spotultra" in text
+    assert "spotultra example --steps" in text and "spotultra catalog" in text
 
 
 def test_catalog_readme_describes_the_scaffold_it_creates(location, pointer):

@@ -15,8 +15,11 @@ labels:
   series: false
   several_measures: false
 # Slicer modes: the words report.yaml may write after the column, each mapped to Power BI's mode, or to a mapping with
-# the mode and the slicer objects that word adds (written like styles.yaml objects, slots included; orientation 1 is
-# horizontal, 0 vertical); the default when no word is written, and the default for a date or time column.
+# the mode and the slicer objects that word adds (written like styles.yaml objects, slots included), or to a mapping
+# with `visual`, a Power BI slicer visual of its own, its `objects` and its `container`; the default when no word is
+# written, and the default for a date or time column. `tiles` is Power BI's button slicer: one tile for each value,
+# filled, outlined and lettered from the theme's colours, the selected tile in the accent colour. A template made from
+# an example image also carries a `layout` entry: the tiles in one row as wide and as far apart as the example's.
 slicers:
   default: dropdown
   date: between
@@ -24,7 +27,21 @@ slicers:
     between: Between
     dropdown: Dropdown
     list: Basic
-    tiles: {mode: Basic, objects: {general: [{properties: {orientation: 1}}]}}
+    tiles:
+      visual: advancedSlicerVisual
+      objects:
+        fillCustom:
+          - {properties: {show: true, fillColor: {solid: "{{colors.panel}}"}, transparency: 0}, selector: {id: default}}
+          - {properties: {show: true, fillColor: {solid: "{{colors.accent}}"}, transparency: 0}, selector: {id: selected}}
+        outline:
+          - {properties: {show: true, lineColor: {solid: "{{colors.border}}"}, weight: 1}, selector: {id: default}}
+          - {properties: {show: true, lineColor: {solid: "{{colors.accent}}"}, weight: 1}, selector: {id: selected}}
+        value:
+          - {properties: {fontColor: {solid: "{{colors.ink}}"}, fontSize: "{{fonts.slicer_item}}", horizontalAlignment: center}, selector: {id: default}}
+          - {properties: {fontColor: {solid: "{{colors.panel}}"}, fontSize: "{{fonts.slicer_item}}", horizontalAlignment: center}, selector: {id: selected}}
+      container:
+        title: [{properties: {fontColor: {solid: "{{colors.ink}}"}, bold: true}}]
+        padding: [{properties: {top: 8, bottom: 8, left: 8, right: 8}}]
 # Authoring limits `check` enforces: views on one page, figures in a strip, reference labels on a card, and whether a
 # card or strip label must fit its callout on one line (`label_fit`).
 limits:

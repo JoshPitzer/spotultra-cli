@@ -9,6 +9,7 @@ import yaml
 
 from .. import config
 from ..errors import ProjectError
+from . import storage
 
 CATALOG_DIR = "spotultra-catalog"
 SCAFFOLD_FILE = "scaffold.json"
@@ -45,6 +46,7 @@ EXAMPLES_DIR = "_processing/_images"
 EXAMPLES_RAW_DIR = "_raw"
 EXAMPLES_STAGE_DIR = "_stage"
 EXAMPLES_MANIFEST = "manifest.json"
+EXAMPLES_LOCKS_DIR = "_locks"
 EXAMPLE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 PREVIEW_DIR = "preview"
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
@@ -324,16 +326,30 @@ def add_example(root: Path, source: str | Path) -> dict:
         raise ProjectError(f"{path.name}: an example is an image ({', '.join(EXAMPLE_SUFFIXES)})")
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    listed = examples(root)
-    same = next((e for e in listed if e.get("sha256") == digest), None)
-    if same:
-        raise ProjectError(f"the catalog already holds this image as example {same['example']} (shared {same['shared_utc']})")
     home = examples_home(root)
-    (home / EXAMPLES_RAW_DIR).mkdir(parents=True, exist_ok=True)
-    entry = {"example": str(uuid.uuid4()), "extension": path.suffix.lower(), "sha256": digest, "shared_utc": _now()}
-    example_raw(root, entry).write_bytes(data)
-    listed = [*listed, entry]
-    (home / EXAMPLES_MANIFEST).write_text(json.dumps({"images": listed}, indent=1) + "\n")
+    with storage.lock(home / EXAMPLES_LOCKS_DIR / "manifest.lock"):
+        listed = examples(root)
+        same = next((e for e in listed if e.get("sha256") == digest), None)
+        if same:
+            raw = example_raw(root, same)
+            restored = not raw.is_file()
+            if restored:
+                storage.atomic_write(raw, data)
+            return {**same, "already_stored": True, "raw_restored": restored, "examples": listed}
+        entry = {"example": str(uuid.uuid4()), "extension": path.suffix.lower(), "sha256": digest, "shared_utc": _now()}
+        raw = example_raw(root, entry)
+        try:
+            storage.atomic_write(raw, data)
+            listed = [*listed, entry]
+            storage.atomic_json(home / EXAMPLES_MANIFEST, {"images": listed})
+        except BaseException:
+            try:
+                committed = any(e.get("example") == entry["example"] for e in examples(root))
+            except (OSError, ProjectError):
+                committed = True
+            if not committed:
+                raw.unlink(missing_ok=True)
+            raise
     return {**entry, "examples": listed}
 
 
@@ -559,14 +575,16 @@ def status(root: Path) -> dict:
 
 def remember(root: Path) -> Path:
     pointer = _pointer_path()
-    pointer.parent.mkdir(parents=True, exist_ok=True)
-    data = _pointer_data()
-    legacy = (
-        [{"catalog": data["catalog"], "remembered_utc": data.get("remembered_utc")}] if isinstance(data.get("catalog"), str) and not data.get(KNOWN_KEY) else []
-    )
-    entries = [e for e in [*(data.get(KNOWN_KEY) or []), *legacy] if isinstance(e, dict) and e.get("catalog") != str(root)]
-    entries.insert(0, {"catalog": str(root), "remembered_utc": _now()})
-    pointer.write_text(json.dumps({"catalog": str(root), KNOWN_KEY: entries}, indent=1) + "\n")
+    with storage.lock(pointer.with_name(f".{pointer.name}.lock")):
+        data = _pointer_data()
+        legacy = (
+            [{"catalog": data["catalog"], "remembered_utc": data.get("remembered_utc")}]
+            if isinstance(data.get("catalog"), str) and not data.get(KNOWN_KEY)
+            else []
+        )
+        entries = [e for e in [*(data.get(KNOWN_KEY) or []), *legacy] if isinstance(e, dict) and e.get("catalog") != str(root)]
+        entries.insert(0, {"catalog": str(root), "remembered_utc": _now()})
+        storage.atomic_json(pointer, {"catalog": str(root), KNOWN_KEY: entries})
     return pointer
 
 

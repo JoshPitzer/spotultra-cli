@@ -2,11 +2,16 @@
 # stage folder by the step named. Every stage.json lists every target here with its status: pending (not tried yet),
 # captured (the file, with the box it came from and whether the box was found or chosen) or absent (the image has no such
 # thing, decided by the step or chosen by the agent). A target added here is pending in every stage until a step runs.
-canvas-content: {step: canvas, about: the report canvas with everything outside it stripped}
-canvas-background: {step: background, about: the canvas's own look with every panel, text and chart removed}
-canvas-header: {step: layers, layer: header, about: the logo, company name and page title on the background}
-canvas-navigation: {step: layers, layer: navigation, about: the page buttons on the background}
-canvas-figures: {step: layers, layer: figures, about: the figure cards on the background}
-canvas-slicers: {step: layers, layer: slicers, about: the filters on the background, with a lone icon or button beside them}
-canvas-chart-area: {step: layers, layer: chart-area, about: the charts and tables on the background, with a section heading over them}
-canvas-controls: {step: layers, layer: controls, about: the buttons that change what a visual shows or act on the page without leaving it, such as view switches, a carousel, or a lone refresh, reset or info button, on the background}
+# `slot` is the role a layer's elements take in a report template made from the example (`report-template new --example`).
+# `parts: true` has the blocks inside each of a layer's elements measured too (the tiles of a slicer, the value and label of a card);
+# a chart's marks are not parts a template draws, so the chart area leaves it out.
+# `marks: true` has the solid colours inside each element measured (a chart's bars, areas and shapes, not its lettering or lines),
+# largest first with their shares; a template made from the example takes them as its data colours.
+canvas-content: {step: canvas, about: "the report canvas with everything outside it stripped"}
+canvas-background: {step: background, about: "the canvas's own look with every panel, text and chart removed"}
+canvas-header: {step: layers, layer: header, parts: true, slot: header, cutouts: [canvas-navigation, canvas-controls], about: "the logo, company name, page title and report metadata on a transparent canvas"}
+canvas-navigation: {step: layers, layer: navigation, parts: true, slot: navigation, cutouts: [canvas-controls], about: "the page buttons on a transparent canvas"}
+canvas-figures: {step: layers, layer: figures, parts: true, slot: figure, about: "the figure cards on a transparent canvas"}
+canvas-slicers: {step: layers, layer: slicers, parts: true, slot: slicer, cutouts: [canvas-controls], about: "the filters and their own icons on a transparent canvas"}
+canvas-chart-area: {step: layers, layer: chart-area, marks: true, slot: visual, cutouts: [canvas-controls, canvas-slicers, canvas-figures], about: "the charts and tables on a transparent canvas, with a section heading over them"}
+canvas-controls: {step: layers, layer: controls, parts: true, slot: control, about: "the buttons that change what a visual shows or act on the page without leaving it, such as view switches, a carousel, or a lone refresh, reset or info button, on a transparent canvas"}

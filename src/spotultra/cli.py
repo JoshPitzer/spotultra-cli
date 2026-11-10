@@ -43,9 +43,28 @@ COMMANDS = {
     "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
     "data-source": lambda a: datasource.run(a.action, a.data_source, a.name, a.kind, a.alias, a.about, a.file, a.text),
     "connection": lambda a: connection.run(a.action, a.id, a.data_source, template=a.template, workspace=a.workspace, params=a.param, replace=a.replace),
-    "example": lambda a: example.run(a.example, a.action, a.file, a.box, a.layer, a.steps, a.drop, a.keep, a.exclude, a.crop, a.raw, a.row, a.column, a.add),
+    "example": lambda a: example.run(
+        a.example,
+        a.action,
+        a.file,
+        a.box,
+        a.layer,
+        a.steps,
+        a.exclude,
+        a.crop,
+        a.raw,
+        a.row,
+        a.column,
+        a.add,
+        a.colour,
+        a.surface,
+        a.radius,
+        a.regions,
+        a.profile,
+        a.elements,
+    ),
     "report-template": lambda a: report_template.run(
-        a.action, a.report_template, a.name, a.source, a.default, a.value, a.file, a.workspace, a.replace, a.remove
+        a.action, a.report_template, a.name, a.source, a.default, a.value, a.file, a.workspace, a.replace, a.remove, a.example
     ),
     "init": lambda a: operate.init(
         a.project, a.template, a.param, a.workspace, a.connection, a.name, a.force, a.model, a.model_workspace, a.workflow, a.requirement, a.report_template
@@ -131,6 +150,7 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "report_template", nargs="?", metavar="report-template", key="report-template")
     arg(p, "--name")
     arg(p, "--from", dest="source")
+    arg(p, "--example", metavar="ID")
     arg(p, "--default", action="store_true")
     arg(p, "--value", action="append", default=[], metavar="FILE.PATH=VALUE")
     arg(p, "-f", "--file")
@@ -142,16 +162,20 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "action", nargs="?", choices=list(example.ACTIONS))
     arg(p, "--file")
     arg(p, "--box", metavar="L,T,R,B")
+    arg(p, "--regions", metavar="JSON")
+    arg(p, "--elements", metavar="JSON")
     layers = ("header", "navigation", "figures", "slicers", "chart-area", "controls")
     arg(p, "--layer", choices=[n for name in layers for n in (name, f"canvas-{name}")], metavar="NAME")
     arg(p, "--add", metavar="L,T,R,B")
-    arg(p, "--drop", metavar="PANEL")
-    arg(p, "--keep", metavar="PANEL")
     arg(p, "--exclude", metavar="L,T,R,B")
     arg(p, "--crop", action="store_true")
     arg(p, "--raw", action="store_true")
+    arg(p, "--colour", metavar="#RRGGBB")
+    arg(p, "--surface", action="append", metavar="JSON")
+    arg(p, "--radius", type=int, metavar="PIXELS")
     arg(p, "--row", type=int, metavar="Y")
     arg(p, "--column", type=int, metavar="X")
+    arg(p, "--profile", choices=("rows", "columns"))
     arg(p, "--steps", action="store_true")
     p = command("init")
     p.set_defaults(project=None)
@@ -310,7 +334,10 @@ def main(argv: list[str] | None = None) -> None:
     root = parser()
     args = root.parse_args(argv)
     if not args.command:
-        print(render(catalog.report(args.json), args), end="")
+        if args.json:
+            print(render({"help": root.format_help()}, args))
+        else:
+            root.print_help()
         return
     started, clock = datetime.now(timezone.utc), time.monotonic()
     argv_used = list(sys.argv[1:] if argv is None else argv)

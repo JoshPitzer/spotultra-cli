@@ -61,8 +61,10 @@ def test_new_can_copy_another_template_and_become_the_default(at_catalog):
     assert _files(second_dir) == _files(first_dir) and "views: 5" in (second_dir / "rules.yaml").read_text()
     assert catalog.report_template_dir(root) == second_dir
     assert settings.report_template_here()["rules"]["limits"]["views"] == 5
-    with pytest.raises(ProjectError, match=r"no report template is called 'Third'; known: Second \(\w{8}…\), First \(\w{8}…\), spotultra-default"):
+    with pytest.raises(ProjectError, match=r"no report template is called 'Third'; known: Second \(\w{8}…\)") as missing:
         catalog.locate_report_template(root, "Third")
+    assert f"First ({first['report_template'][:8]}…)" in str(missing.value)
+    assert f"{catalog.DEFAULT_TEMPLATE} (" in str(missing.value)
 
 
 def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_dir):

@@ -10,12 +10,13 @@ spotultra/
   core/
     project.py        spotultra.yaml, source resolution, {{placeholder}} filling
     catalog.py        the SpotUltra catalog: scaffold.json marker, directory layout, catalog resolution
+    storage.py        cross-process transaction locks and atomic publication of bytes, text and JSON
     extracted.py      extracted kinds shared by requirements and data sources: <kind>.yaml items checked, with positioned errors, into <kind>.json
     raw.py            raw items as received: stored by sha256, never modified, listed in a manifest; duplicates refused across the catalog
     requirement.py    a requirement in the catalog: raw items, extracted/<kind> yaml checked into json
     datasource.py     a data source the requirements name: data-source.json record, raw items, mapping.json entry
     connection.py     a tenant connection stored under data-sources/connections as reaching one data source
-    design.py         an example report image, in layers: the report canvas found inside its frame in a screenshot, the canvas's own look with every panel, text and chart removed (one colour, or bands and gradients that mean an image), the panels on the canvas and their assignment to the header, navigation, figures, slicers, chart area and controls, each cut onto that background, and the ruler `measure` reads (sizes, frame runs, colours, text height, the runs of colour along a line); proposals the agent checks by eye and refines with a box, never the last word
+    design/           raster tooling for example report images: canvas framing, background estimation, the ruler and layer rendering; its internal hierarchy is detailed below
     naming.py         the naming convention for deployed items: the catalog's _settings/naming-conventions.yaml (written from data/settings/naming-conventions.yaml at catalog init), rendered over the project name
     library.py        reads data/library (source templates, probe)
     settings.py       a project's report template (theme, layout, power-bi-theme, styles, visuals, rules, assets) from the catalog that governs it, the one spotultra.yaml names or the default, validated on every read; set_values merges values into a template, validates the result and writes only what changed
@@ -45,7 +46,8 @@ spotultra/
 | `core.checks` | errors, core.specyaml, core.dax |
 | `core.connections` | nothing |
 | `core.library` | config, errors |
-| `core.catalog` | config, errors |
+| `core.catalog` | config, errors, core.storage |
+| `core.storage` | errors |
 | `core.raw` | errors |
 | `core.extracted` | errors, core.raw, core.specyaml |
 | `core.datasource` | errors, core.catalog, core.raw, core.extracted |
@@ -67,6 +69,23 @@ spotultra/
 
 Also enforced: no comments or docstrings in code, no IDs or service URLs in code.
 
+
+## Image-processing hierarchy
+
+`core.design` is the tooling behind `spotultra example`. The client LLM decides what the report's header, navigation, figures, slicers, chart area and controls are by looking at the image; the package measures, crops, estimates the backing, records the regions the LLM chooses and renders each layer. Nothing here reads text or classifies content.
+
+| Responsibility | Modules |
+|---|---|
+| Basic values and geometry | `constants` names the raster workflow values, the layer names and the file names; `geometry` supplies pure span and connected-component operations |
+| Colour | `shades` supplies colour parsing, dominant colours, distances and measured noise |
+| Canvas | `framing` loads an image with its orientation and alpha normalised, finds the report canvas inside a frame or shadow, and cleans or mattes rounded corners |
+| Backing | `margins` reconstructs the empty canvas from its margins and paints chosen flat colours and measured surfaces over it |
+| Ruler | `measure` reports the frame, the runs of colour along a line, what a box holds (colours, content bounds, content share against the backing) and a zoomed crop |
+| Elements | `elements` finds the separate elements inside a layer's region, their position and size, measured against the canvas background or the panel colour just outside the region; how each looks (fill, outline, ink); and the parts inside an element, measured against its fill without its frame |
+| Layers | `rendering` cuts regions onto a transparent full-size canvas and checks a saved layer against its recorded geometry |
+
+`tests/test_design_architecture.py` declares each module's permitted imports and checks that the actual and declared graphs are acyclic, that imports are static and that initialisers are empty. The command layer (`commands/example.py`) owns the workflow: targets, stage records, next-step texts, edits and warnings.
+
 ## Extension by data
 
 | To add | Edit |
@@ -82,7 +101,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | the words on view, open and back buttons and the tooltip page name | `wording` in `styles.yaml` of the report template |
 | app registration, cloud, token audiences | `spotultra/data/config/settings.yaml` or overrides |
 | what `spotultra example` tells the agent to do next with an example image, and the steps it prints with `--steps` | `spotultra/data/example/next.yaml` and `steps.md` |
-| a thing to extract from an example image, tracked in every example's stage.json | `spotultra/data/example/targets.yaml`: the image's name, the step that writes it and, for a layer, which layer; the step's heuristic is code |
+| a thing to extract from an example image, tracked in every example's stage.json | `spotultra/data/example/targets.yaml`: the image name, producing step and layer name. A parent layer lists the child layers cut out of its image under `cutouts` |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
 | how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |
 
@@ -90,7 +109,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 
 ## Built-in corrections
 
-Two failures that cost earlier runs a ship cycle are now decided before deployment, from the specs alone. `core/model/declare.companions` adds a hidden companion measure (`VAR _v = [Base] RETURN IF(ISBLANK(_v), 0, _v)`, named by `rules.yaml` `card_zero.suffix`) for every visible measure whose outer function is a count (`card_zero.functions`), or whose outer value is another count measure, resolved transitively; `core/report/fields.Fields.card` binds a card to the companion, labeled with the base measure's name, and every other visual keeps the base measure's blank, so no measure is ever written with `COALESCE` or `+ 0`. `core/model/shape` recognizes the companion shape in a deployed model, so report projects on a SpotUltra-built model get the same binding. `core/report/cost.grid_warning` flags a `grid` visual with no measure whose columns reach `grid_cost.min_columns` from `grid_cost.min_tables` tables; `check` and `ship` return it as a warning, since `verify` saw such a visual take over 100 s.
+Two defects are decided before deployment, from the specs alone. `core/model/declare.companions` adds a hidden companion measure (`VAR _v = [Base] RETURN IF(ISBLANK(_v), 0, _v)`, named by `rules.yaml` `card_zero.suffix`) for every visible measure whose outer function is a count (`card_zero.functions`), or whose outer value is another count measure, resolved transitively; `core/report/fields.Fields.card` binds a card to the companion, labeled with the base measure's name, and every other visual keeps the base measure's blank, so no measure is ever written with `COALESCE` or `+ 0`. `core/model/shape` recognizes the companion shape in a deployed model, so report projects on a SpotUltra-built model get the same binding. `core/report/cost.grid_warning` flags a `grid` visual with no measure whose columns reach `grid_cost.min_columns` from `grid_cost.min_tables` tables; `check` and `ship` return it as a warning.
 
 `check`, `model build` and `deploy` report `measures` (authored) and `card_companions` apart.
 

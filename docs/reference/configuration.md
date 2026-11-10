@@ -11,6 +11,7 @@ Settings ship in `src/spotultra/data/config/settings.yaml`. Three layers overrid
 | `registration.client_id` | the shipped registration | Entra public client application |
 | `registration.tenant_id` | registration tenant | authority tenant |
 | `cloud.authority_host` | `https://login.microsoftonline.com` | sovereign clouds |
+| `cloud.authority_aliases` | public authority host with its `login.windows.net` alias | authority host groups accepted when reading cached sign-in identity offline |
 | `cloud.fabric_api` | `https://api.fabric.microsoft.com/v1` | Fabric REST base |
 | `cloud.powerbi_api` | `https://api.powerbi.com/v1.0/myorg` | Power BI REST base |
 | `cloud.powerbi_portal` | `https://app.powerbi.com` | links in command output |
@@ -25,6 +26,8 @@ Settings ship in `src/spotultra/data/config/settings.yaml`. Three layers overrid
 | `connections.ignore` | `,1433` | fragments dropped before matching a path |
 
 The report theme, visual vocabulary, authoring rules and naming convention are not package settings: they live in the catalog's `_settings/`, written from the package at `catalog init` and read from the catalog alone.
+
+`auth status` and the catalog report read existing local sign-in state without network discovery or token acquisition. Cached accounts must belong to the configured authority host or its configured alias group. When using another cloud, set its authority host and any aliases in `cloud.authority_aliases`; groups for other clouds are ignored. A cached identity does not confirm that tokens are currently usable or that service permissions are present.
 
 Two environment variables are not settings keys: `SPOTULTRA_WORKSPACE` overrides `workspace` in `spotultra.yaml`, and `SPOTULTRA_CATALOG` names the SpotUltra catalog (the `spotultra-catalog` directory holding `scaffold.json`) ahead of the walk up from the current directory (a `scaffold.json` in each directory or in a `spotultra-catalog` beside it) and the catalogs `catalog init` remembered under `auth.home/catalog.json`, newest first.
 

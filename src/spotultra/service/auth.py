@@ -1,8 +1,12 @@
+import hashlib
 import json
+import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import msal
 
@@ -65,13 +69,72 @@ def login(device_code: bool = False) -> dict:
 def status() -> dict:
     if _provider() == "azcli":
         return {"provider": "azcli"}
-    account = _account(_app())
+    account = _cached_account()
     return {
         "provider": "msal",
         "client_id": config.get("registration", "client_id"),
         "tenant_id": config.get("registration", "tenant_id"),
         "user": account["username"] if account else None,
     }
+
+
+def _cached_account() -> dict | None:
+    from msal_extensions.persistence import PersistenceNotFound
+
+    marker = _home() / "account.json"
+    path = _home() / "token_cache.bin"
+    if not marker.is_file() or not path.is_file():
+        return None
+    try:
+        user = json.loads(marker.read_text())["username"].lower()
+        for attempt in range(3):
+            try:
+                cache = msal.SerializableTokenCache()
+                cache.deserialize(_cached_tokens(path))
+                break
+            except PersistenceNotFound:
+                return None
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(0.5)
+        types = [msal.TokenCache.AuthorityType.ADFS, msal.TokenCache.AuthorityType.MSSTS]
+        if os.environ.get("AZUREPS_HOST_ENVIRONMENT", "").startswith("cloud-shell"):
+            types.append("CLOUDSHELL")
+        for environment in _cached_environments():
+            accounts = {
+                account.get("home_account_id"): account
+                for account in cache.search(msal.TokenCache.CredentialType.ACCOUNT, query={"environment": environment})
+                if account.get("authority_type") in types
+            }
+            if accounts:
+                return next((account for account in accounts.values() if account.get("username", "").lower() == user), None)
+        return None
+    except PersistenceNotFound:
+        return None
+    except Exception as e:
+        raise AuthError(f"could not read cached sign-in: {e}") from None
+
+
+def _cached_environments() -> list[str]:
+    host = urlparse(config.get("cloud", "authority_host")).hostname
+    if not host:
+        raise AuthError("cloud.authority_host has no hostname")
+    for canonical, aliases in (config.section("cloud").get("authority_aliases") or {}).items():
+        group = [canonical.lower(), *(alias.lower() for alias in aliases)]
+        if host in group:
+            return [host, *(alias for alias in group if alias != host)]
+    return [host]
+
+
+def _cached_tokens(path: Path) -> str | None:
+    if sys.platform.startswith("linux"):
+        from msal_extensions.libsecret import LibSecretAgent
+
+        return LibSecretAgent(hashlib.sha256(str(path).encode("utf-8")).hexdigest(), {}).load()
+    from msal_extensions import build_encrypted_persistence
+
+    return build_encrypted_persistence(str(path)).load()
 
 
 def logout() -> dict:

@@ -4,7 +4,7 @@ Content the SpotUltra CLI reads at run time, from this folder in the installed p
 
 - `GUIDE.md`: the authoring guide (`spotultra guide`)
 - `config/settings.yaml`: app registration, cloud endpoints, token audiences
-- `catalog/steps.md`: the first-run instructions printed by `spotultra catalog` (and by a bare `spotultra`), followed by the state it reports
+- `catalog/steps.md`: the model/report first-run instructions printed by `spotultra catalog`, followed by the state it reports; a bare `spotultra` prints the task-routing help instead
 - `catalog/next.yaml`: the next-step line `spotultra catalog` chooses from that state (`no_catalog`, `not_signed_in`, `no_requirement`, `no_raw`, `no_overview`, `no_data_source`, `no_connection`, `no_profile`, `no_source_documentation`, `no_project`, `build`, `no_report_project`, `built`)
 - `catalog/brief.md`: the build subagent's whole instruction for a semantic model project, printed by `spotultra catalog` while the project has no shipped evidence; placeholders `{requirement_path}`, `{source_paths}`, `{profile_paths}`, `{project_folder}`, `{spotultra}`
 - `catalog/brief-report.md`: the same for an interactive report project; adds `{model}` and `{workspace}`, the deployed model the report binds to

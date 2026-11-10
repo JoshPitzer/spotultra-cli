@@ -7,7 +7,7 @@ from pathlib import Path
 from ...errors import SpecError
 from .. import specyaml
 from ..model.semantic import Model
-from . import layout, pbir, regions
+from . import layout, pbir, regions, slots
 from .fields import Fields, Ref, field_list
 from .regions import Layout
 from .theme import Theme
@@ -54,6 +54,7 @@ class Context:
     openers: dict[str, str] = field(default_factory=dict)
     bookmarks: list[dict] = field(default_factory=list)
     shown: set[str] = field(default_factory=set)
+    outline: bool = False
 
 
 class PageWriter:
@@ -95,6 +96,8 @@ class PageWriter:
         visuals = list(field_list(self.spec.get("visuals") or []))
         views = list(self.spec.get("views") or [])
         self.hover = self._card_refs(figures)
+        if self.frame.chrome and self.layout.slots:
+            return self._slotted(visuals)
         if self.frame.chrome:
             self.body = self._chrome(figures)
         y = self.body.y
@@ -130,6 +133,57 @@ class PageWriter:
             y = self._views(views, y)
         self._budget(name, "", count, shown)
         return self._page(), self.containers, leftover
+
+    def _slotted(self, visuals: list) -> tuple[dict, list[dict], list]:
+        name, found = self.spec["name"], self.layout.slots
+        for key in slots.UNPLACED:
+            if self.spec.get(key):
+                self.errors.add(self.spec, key, f"page '{name}': the template places a page by its slots and holds none for `{key}`")
+        slicers, figures = (field_list(self.spec.get(key) or []) for key in ("slicers", "figures"))
+        pages = [str(page["name"]) for page in self.report.get("pages") or [] if not page.get("hidden") and str(page["name"]) in self.context.ids]
+        fillers = {
+            "header": [self._title],
+            "navigation": [lambda box, page=page: self._place(box, self._page_button(page)) for page in pages]
+            if len(slots.of(found, "navigation")) > 1
+            else [lambda box: self._place(box, self.factory.navigation())],
+            "slicer": [lambda box, i=i, x=x: self._slicer(i, x, box) for i, x in enumerate(slicers)],
+            "figure": [
+                lambda box, i=i, x=x: self._attempt(*self._where("figures", i), lambda: self._place(box, self.factory.card(x, box.width)))
+                for i, x in enumerate(figures)
+            ],
+            "visual": [
+                lambda box, i=i, x=x: self._attempt(*self._where("visuals", i), lambda: self._data_visual(box, x, False)) for i, x in enumerate(visuals)
+            ],
+        }
+        filled = []
+        for role, items in fillers.items():
+            held = slots.of(found, role)
+            if role in slots.PAGE_KEYS and len(items) > len(held):
+                key = slots.PAGE_KEYS[role]
+                self.errors.add(
+                    self.spec, key, f"page '{name}': {len(items)} {key} and the template holds {len(held)} {role} slots; move the rest to another page"
+                )
+            for slot, item in zip(held, items, strict=False):
+                placed = len(self.containers)
+                item(slot.box)
+                filled.append(slot)
+                held_back = slots.reserved(slot, slots.nested(slot, found)) if role in slots.PANELS else {}
+                for container in self.containers[placed:]:
+                    for side, depth in held_back.items():
+                        pbir.properties(container["visual"]["visualContainerObjects"], "padding")[side] = pbir.literal(depth)
+        if self.context.outline:
+            for slot in found:
+                if slot not in filled:
+                    self._place(slot.box, self.factory.page_button(slot.role) if slot.role == "navigation" else self.factory.face(slot.role))
+        return self._page(), self.containers, []
+
+    def _page_button(self, page: str) -> dict:
+        link = {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[page])}
+        return self.factory.page_button(page, link, page, page == self.spec["name"])
+
+    def _where(self, key: str, index: int) -> tuple:
+        located = self.spec[key] if isinstance(self.spec.get(key), list) else None
+        return (located, index) if located is not None else (self.spec, key)
 
     def _chrome(self, figures: list[tuple[str, list]]) -> layout.Box:
         gap = self.frame.gap
@@ -596,6 +650,7 @@ def write(
     model_id: str | None = None,
     spec_path: Path | None = None,
     override: dict | None = None,
+    outline: bool = False,
 ) -> dict:
     theme = Theme.from_data(library["theme"], library["layout"], override, library["power-bi-theme"], library["styles"])
     frames = Layout(theme.layout)
@@ -611,7 +666,7 @@ def write(
     for i, p in enumerate(spec["pages"]):
         if not isinstance(p, dict) or not p.get("name"):
             errors.add(spec["pages"], i, "each page needs `name`")
-    context = Context({p["name"]: _page_id(i, p["name"]) for i, p in pages})
+    context = Context({p["name"]: _page_id(i, p["name"]) for i, p in pages}, outline=outline)
     context.shown = {context.ids[p["name"]] for _, p in pages if not p.get("hidden")}
     for _, p in pages:
         for target in field_list(p.get("open") or []):

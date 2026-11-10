@@ -6,7 +6,7 @@ from . import dax, specyaml
 
 _KEYS = {"name", "dax", "expect", "tolerance", "relative", "by", "column", "in", "between", "blank", "source", "where"}
 SOURCES = ("documentation", "structural", "requirement")
-BUDGET = 60  # every ship and verify runs all of them; the control totals, one row count per table and the requirement's decisions fit in about 50
+BUDGET = 60
 SOURCE_HELP = (
     "documentation = a control total the source documents state, structural = a fact about the data shape, "
     "requirement = a value the business requirement decides"

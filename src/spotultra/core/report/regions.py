@@ -1,9 +1,11 @@
 import math
 from dataclasses import dataclass
 
+from . import slots
 from .layout import Box, Frame
 
-LAYOUT_KEYS = ("canvas", "order", "regions", "buttons", "budgets", "tooltip", "fit")
+LAYOUT_KEYS = ("canvas", "order", "regions", "buttons", "budgets", "tooltip", "fit", "slots")
+LAYOUT_SECTIONS = ("canvas", "regions", "buttons", "budgets", "tooltip", "fit")
 CANVAS_KEYS = ("width", "height", "margin", "top", "gap", "grid", "columns", "radius", "background")
 CANVAS_NUMBERS = tuple(key for key in CANVAS_KEYS if key != "background")
 BACKGROUND_KEYS = ("image", "scaling", "transparency")
@@ -75,6 +77,10 @@ class Layout:
     def fit(self) -> dict:
         return self.data["fit"]
 
+    @property
+    def slots(self) -> list[slots.Slot]:
+        return slots.read(self.data.get("slots"))
+
     def region(self, name: str) -> dict | None:
         value = self.data["regions"].get(name)
         return value if isinstance(value, dict) else None
@@ -131,12 +137,14 @@ def problems(layout: object) -> list[str]:
     if not isinstance(layout, dict):
         return ["must be a mapping"]
     out = [f"`{key}` is not a layout value the writer reads; the layout holds {', '.join(LAYOUT_KEYS)}" for key in layout if key not in LAYOUT_KEYS]
-    out += [f"`{key}` must be a mapping" for key in LAYOUT_KEYS if key != "order" and not isinstance(layout.get(key), dict)]
+    out += [f"`{key}` must be a mapping" for key in LAYOUT_SECTIONS if not isinstance(layout.get(key), dict)]
     if not (isinstance(layout.get("order"), list) and sorted(layout["order"]) == sorted(BANDS)):
         out.append(f"`order` must list each of {', '.join(BANDS)} once: the order the regions are carved from the canvas")
     if out:
         return out
     out += _canvas_problems(layout["canvas"])
+    if not out:
+        out += slots.problems(layout.get("slots"), layout["canvas"])
     out += _region_problems(layout["regions"])
     if not out:
         holder = Layout(layout).holder("slicers")

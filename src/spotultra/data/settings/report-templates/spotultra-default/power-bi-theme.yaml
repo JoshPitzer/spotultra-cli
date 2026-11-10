@@ -260,7 +260,7 @@ visualStyles:
             color: '{{colors.header_text}}'
         backColor:
           solid:
-            color: '{{colors.ink}}'
+            color: '{{colors.accent_dark}}'
       values:
       - &id004
         fontFamily: '{{fonts.family}}'

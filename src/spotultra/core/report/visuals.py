@@ -90,14 +90,19 @@ class VisualFactory:
         ref = self.fields.ref(match.group(1))
         mode = (match.group(2) or (rule["date"] if ref.type == "dateTime" else rule["default"])).lower()
         chosen = rule["modes"][mode]
-        pbi_mode = chosen["mode"] if isinstance(chosen, dict) else chosen
-        objects = {"data": [{"properties": {"mode": pbir.literal(pbi_mode)}}], **self._objects("slicer")}
-        if isinstance(chosen, dict):
-            for key, entries in pbir.styled(fill(chosen.get("objects") or {}, self.theme.values())).items():
-                pbir.merge_entries(objects, key, entries)
-        pbir.properties(objects, "header")["text"] = pbir.literal(match.group(3) or ref.prop)
+        styled = chosen if isinstance(chosen, dict) else {"mode": chosen}
+        label = match.group(3) or ref.prop
+        if "visual" in styled:
+            objects, container = {}, pbir.styled(fill(styled.get("container") or {}, self.theme.values()))
+            pbir.properties(container, "title").update(show=pbir.literal(True), text=pbir.literal(label))
+        else:
+            objects, container = {"data": [{"properties": {"mode": pbir.literal(styled["mode"])}}], **self._objects("slicer")}, self._container("slicer")
+        for key, entries in pbir.styled(fill(styled.get("objects") or {}, self.theme.values())).items():
+            pbir.merge_entries(objects, key, entries)
+        if "visual" not in styled:
+            pbir.properties(objects, "header")["text"] = pbir.literal(label)
         filters = [self.fields.filter(f"{match.group(1)} = {match.group(4)}", filter_name or "default")] if match.group(4) else []
-        visual = {"visualType": "slicer"}
+        visual = {"visualType": styled.get("visual", "slicer")}
         sync = self.rule("behaviour")["slicers_sync"]
         if sync["enabled"]:
             group = re.sub(r"[^A-Za-z0-9]+", "_", f"sync_{ref.entity}_{ref.prop}")
@@ -105,7 +110,7 @@ class VisualFactory:
         visual |= {
             "query": {"queryState": {"Values": {"projections": [ref.projection()]}}},
             "objects": objects,
-            "visualContainerObjects": self._container("slicer"),
+            "visualContainerObjects": container,
         }
         return visual, filters
 
@@ -200,17 +205,20 @@ class VisualFactory:
         return objects
 
     def button(self, text: str, link: dict, tooltip: str, active: bool = False) -> dict:
+        visual = self.face(text, active)
+        visual["visualContainerObjects"]["visualLink"] = [{"properties": {"show": pbir.literal(True), "tooltip": pbir.literal(tooltip)} | link}]
+        return visual
+
+    def face(self, text: str, active: bool = False) -> dict:
         objects = self._objects("button_active" if active else "button")
         for entry in objects.get("text", []):
             if "selector" in entry:
                 entry["properties"]["text"] = pbir.literal(text)
-        container = self._container("button_active" if active else "button")
-        container["visualLink"] = [{"properties": {"show": pbir.literal(True), "tooltip": pbir.literal(tooltip)} | link}]
         return {
             "visualType": "actionButton",
             "query": {"queryState": {}},
             "objects": objects,
-            "visualContainerObjects": container,
+            "visualContainerObjects": self._container("button_active" if active else "button"),
             "drillFilterOtherVisuals": bool(self.rule("behaviour")["buttons_filter_other_visuals"]),
         }
 
@@ -222,6 +230,33 @@ class VisualFactory:
             objects.setdefault("fill", []).append(entry)
         entry.setdefault("properties", {})["fillColor"] = pbir.solid(colour)
         return {"visualType": "shape", "query": {"queryState": {}}, "objects": objects, "visualContainerObjects": self._container("band")}
+
+    def page_button(self, text: str, link: dict | None = None, tooltip: str = "", active: bool = False) -> dict:
+        shown = "selected" if active else "default"
+        raw = {"icon": (self._style_of("button").get("objects") or {}).get("icon", [])}
+        for key, entries in (self._style_of("navigation").get("objects") or {}).items():
+            kept = []
+            for entry in entries:
+                state = (entry.get("selector") or {}).get("id")
+                if state is None or (state == "hover" and not active):
+                    kept.append(entry)
+                elif state == shown:
+                    kept += [{**entry, "selector": {"id": name}} for name in (("default", "hover") if active else ("default",))]
+            raw[key] = kept
+        objects = pbir.styled(raw)
+        for entry in objects.get("text", []):
+            if "selector" in entry:
+                entry["properties"]["text"] = pbir.literal(text)
+        container = self._container("button")
+        if link:
+            container["visualLink"] = [{"properties": {"show": pbir.literal(True), "tooltip": pbir.literal(tooltip)} | link}]
+        return {
+            "visualType": "actionButton",
+            "query": {"queryState": {}},
+            "objects": objects,
+            "visualContainerObjects": container,
+            "drillFilterOtherVisuals": bool(self.rule("behaviour")["buttons_filter_other_visuals"]),
+        }
 
     def navigation(self) -> dict:
         return {

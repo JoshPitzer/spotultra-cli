@@ -463,15 +463,19 @@ def _rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
         or not _texts(list(slicers["modes"]))
         or any(not _mode(v) for v in slicers["modes"].values())
     ):
-        out.append("`slicers.modes` must map slicer words to Power BI modes: text, or {mode: text, objects: mapping}")
+        out.append(
+            "`slicers.modes` must map slicer words to Power BI modes: text, {mode: text, objects: mapping}, "
+            "or {visual: text, objects: mapping, container: mapping} for a slicer visual of its own"
+        )
     else:
         out += [f"`slicers.modes` keys must be lower case: `{w}`" for w in slicers["modes"] if w != w.lower()]
         for word, chosen in slicers["modes"].items():
-            if isinstance(chosen, dict) and chosen.get("objects"):
-                out += _object_problems(f"slicers.modes.{word}.objects", chosen["objects"])
-                missing: list[str] = []
-                _fill(chosen["objects"], values or {}, f"slicers.modes.{word}.objects", missing)
-                out += missing
+            for part in ("objects", "container"):
+                if isinstance(chosen, dict) and chosen.get(part):
+                    out += _object_problems(f"slicers.modes.{word}.{part}", chosen[part])
+                    missing: list[str] = []
+                    _fill(chosen[part], values or {}, f"slicers.modes.{word}.{part}", missing)
+                    out += missing
         out += [
             f"`slicers.{key}` must be one of the modes: {', '.join(slicers['modes'])}"
             for key in ("default", "date")
@@ -570,12 +574,14 @@ def _colour(value: object) -> bool:
 def _mode(value: object) -> bool:
     if isinstance(value, str) and value:
         return True
+    if not isinstance(value, dict) or ("mode" in value) == ("visual" in value):
+        return False
+    named = value.get("mode", value.get("visual"))
     return (
-        isinstance(value, dict)
-        and isinstance(value.get("mode"), str)
-        and bool(value["mode"])
-        and isinstance(value.get("objects", {}), dict)
-        and set(value) <= {"mode", "objects"}
+        isinstance(named, str)
+        and bool(named)
+        and all(isinstance(value.get(part, {}), dict) for part in ("objects", "container"))
+        and set(value) <= ({"mode", "objects"} if "mode" in value else {"visual", "objects", "container"})
     )
 
 

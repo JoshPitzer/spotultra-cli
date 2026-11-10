@@ -403,14 +403,14 @@ def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_templat
     assert bar["visual"]["visualContainerObjects"]["subTitle"][0]["properties"]["show"]["expr"]["Literal"]["Value"] == "true"
     bars = table["visual"]["objects"]["columnFormatting"]
     assert [b["selector"]["metadata"] for b in bars] == ["_Measures.Revenue"]
-    assert bars[0]["properties"]["dataBars"]["positiveColor"]["solid"]["color"]["expr"]["Literal"]["Value"] == "'#1B8CF5'"
+    assert bars[0]["properties"]["dataBars"]["positiveColor"]["solid"]["color"]["expr"]["Literal"]["Value"] == "'#A4D1FB'"
     assert bars[0]["properties"]["dataBars"]["reverseDirection"]["expr"]["Literal"]["Value"] == "false"
     title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
     assert title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["value"] == "ACTIVE ONLY"
     assert "transform" not in title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["textStyle"]
-    tiles = next(v for v in visuals if v["visual"]["visualType"] == "slicer" and "general" in v["visual"]["objects"])
-    assert tiles["visual"]["objects"]["general"][0]["properties"]["orientation"]["expr"]["Literal"]["Value"] == "1D"
-    assert tiles["visual"]["objects"]["data"][0]["properties"]["mode"]["expr"]["Literal"]["Value"] == "'Basic'"
+    tiles = next(v for v in visuals if v["visual"]["visualType"] == "advancedSlicerVisual")
+    assert [entry["selector"]["id"] for entry in tiles["visual"]["objects"]["fillCustom"]] == ["default", "selected"]
+    assert "data" not in tiles["visual"]["objects"]
 
 
 def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path):

@@ -30,7 +30,7 @@ _settings/
   _processing/_images/        the example report images the user shared, raw material any template may be judged against:
                               manifest.json (example, extension, sha256, shared_utc), _raw/<guid>.<ext> as shared, and
                               _stage/<guid>/ with what `spotultra example` made of it: the target images and stage.json,
-                              every target's status (pending, captured, absent)
+                              every target's status (pending, captured, absent); semantic layers are full-size transparent PNGs retaining canvas X/Y positions
   preview/
     model.yaml                the template preview's semantic model: small invented data written into the model, no source
     report.yaml               the template preview's report: every visual kind and styled element, on that model

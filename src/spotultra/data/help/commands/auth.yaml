@@ -1,4 +1,4 @@
 help: sign in, show status, sign out
 arguments:
-  action: "login: sign in; status: show who is signed in; logout: sign out"
+  action: "login: sign in; status: show the locally cached sign-in identity without network or token acquisition; logout: sign out"
   --device-code: sign in with a device code instead of a browser

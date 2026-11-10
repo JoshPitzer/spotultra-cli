@@ -106,3 +106,15 @@ def report_dir(catalog_root: Path) -> Path:
     (folder / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\n")
     (folder / "report.yaml").write_text(textwrap.dedent(REPORT))
     return folder
+
+
+@pytest.fixture
+def client_capture():
+    from spotultra.core.design import rendering
+
+    def captured(canvas, regions, excludes=()):
+        image = rendering.render(canvas, regions, list(excludes))
+        assert rendering.inspect_layer(canvas, image, regions, list(excludes))["matches"]
+        return image
+
+    return captured

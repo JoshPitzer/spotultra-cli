@@ -1,4 +1,4 @@
-help: "run first; read-only: where things stand (catalog, sign-in, requirements, data sources, connections, projects) and the next step; `catalog init --chosen-by-user <location>` creates the catalog where the user said; `catalog status` reports the catalog alone"
+help: "start a model or report build; read-only and offline: catalog, cached sign-in, requirements, data sources, connections, projects and the next build step; `catalog init --chosen-by-user <location>` creates the catalog where the user said; `catalog status` reports the catalog alone"
 group: catalog
 arguments:
   action: "init: create the catalog; status: report the catalog alone; neither: where things stand and the next step"

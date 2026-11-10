@@ -1,5 +1,7 @@
 import ast
 import re
+import tokenize
+from io import StringIO
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
@@ -14,7 +16,8 @@ DEPENDS_ON = {
     "core.checks": {"errors", "core.specyaml", "core.dax"},
     "core.connections": set(),
     "core.library": {"config", "errors"},
-    "core.catalog": {"config", "errors"},
+    "core.catalog": {"config", "errors", "core.storage"},
+    "core.storage": {"errors"},
     "core.design": {"errors"},
     "core.raw": {"errors"},
     "core.extracted": {"errors", "core.raw", "core.specyaml"},
@@ -35,6 +38,7 @@ DEPENDS_ON = {
         "service",
         "core.library",
         "core.catalog",
+        "core.storage",
         "core.design",
         "core.raw",
         "core.extracted",
@@ -76,8 +80,15 @@ def _imported_units(path: Path, parts: list[str]) -> set[str]:
     package = parts[:-1]
     found = set()
     for node in ast.walk(ast.parse(path.read_text())):
-        if isinstance(node, ast.ImportFrom) and node.level:
-            base = package[: len(package) - (node.level - 1)] + (node.module.split(".") if node.module else [])
+        if isinstance(node, ast.Import):
+            found |= {_unit(alias.name.split(".")[1:]) for alias in node.names if alias.name.startswith("spotultra.")}
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package[: len(package) - (node.level - 1)] + (node.module.split(".") if node.module else [])
+            elif node.module and (node.module == "spotultra" or node.module.startswith("spotultra.")):
+                base = node.module.split(".")[1:]
+            else:
+                continue
             targets = [[*base, a.name] for a in node.names] if PACKAGE.joinpath(*base).is_dir() else [base]
             found |= {_unit(t) for t in targets if t}
     return found
@@ -101,9 +112,13 @@ def test_no_comments_or_docstrings():
     offenders = []
     for path in PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and ast.get_docstring(node):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and ast.get_docstring(node):
                 offenders.append(f"{path.name}: docstring")
-        offenders += [f"{path.name}: {line.strip()[:40]}" for line in path.read_text().splitlines() if line.lstrip().startswith("#")]
+        offenders += [
+            f"{path.name}:{token.start[0]}: {token.string[:40]}"
+            for token in tokenize.generate_tokens(StringIO(path.read_text()).readline)
+            if token.type == tokenize.COMMENT
+        ]
     assert not offenders, offenders
 
 

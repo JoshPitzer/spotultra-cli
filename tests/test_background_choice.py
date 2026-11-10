@@ -1,0 +1,84 @@
+import json
+
+import pytest
+from PIL import Image, ImageDraw
+
+from spotultra import cli
+from spotultra.commands import example
+from spotultra.core import catalog
+from spotultra.core.design import constants
+from spotultra.errors import ProjectError
+
+
+def _prepared(catalog_root, tmp_path, monkeypatch):
+    monkeypatch.chdir(catalog_root)
+    image = Image.new("RGB", (96, 64), (245, 247, 251))
+    ImageDraw.Draw(image).rectangle((10, 10, 50, 20), fill=(30, 60, 140))
+    shared = tmp_path / "reference.png"
+    image.save(shared)
+    identity = example.run(None, None, str(shared), None, None)["example"]
+    example.run(identity, "canvas", None, "0,0,96,64", None)
+    example.run(identity, "background", None, None, None)
+    for role in constants.LAYERS:
+        example.run(identity, "layers", None, "0,0,60,30" if role == "header" else "none", role)
+    example.run(identity, "review", None, None, None)
+    return identity, catalog.example_stage(catalog_root, identity)
+
+
+def test_cli_chosen_background_records_colour_and_resets_layers(catalog_root, tmp_path, monkeypatch, capsys):
+    identity, stage = _prepared(catalog_root, tmp_path, monkeypatch)
+    canvas = (stage / constants.CANVAS_FILE).read_bytes()
+    cli.main(["example", identity, "background", "--colour", "#e1e3e7", "--json"])
+    result = json.loads(capsys.readouterr().out)
+    assert result["chosen"] and result["colour"] == "#E1E3E7" and result["kind"] == "colour"
+    assert result["reviewed"] is None and set(result["pending"]) == {f"canvas-{role}" for role in constants.LAYERS}
+    with Image.open(stage / constants.BACKGROUND_FILE) as image:
+        assert image.mode == "RGB" and image.size == (96, 64)
+        assert image.getextrema() == ((225, 225), (227, 227), (231, 231))
+    record = example.manifest(stage)
+    assert record["targets"]["canvas-background"]["chosen"]
+    assert not (stage / "canvas-header.png").exists()
+    assert (stage / constants.CANVAS_FILE).read_bytes() == canvas
+    automatic = example.run(identity, "background", None, None, None)
+    assert not automatic["chosen"] and automatic["colour"] == "#F5F7FB"
+
+
+def test_failed_chosen_background_retains_atomic_output_and_explicit_retry(catalog_root, tmp_path, monkeypatch):
+    identity, stage = _prepared(catalog_root, tmp_path, monkeypatch)
+    background = (stage / constants.BACKGROUND_FILE).read_bytes()
+    original = Image.Image.save
+
+    def fail(*args, **kwargs):
+        raise OSError("encoder unavailable")
+
+    monkeypatch.setattr(Image.Image, "save", fail)
+    with pytest.raises(ProjectError, match="could not write background image"):
+        example.run(identity, "background", None, None, None, colour="#abcdef")
+    state = example.state(catalog_root, identity)
+    assert state["reviewed"] is None
+    assert state["generation_incomplete"]["colour"] == "#ABCDEF"
+    assert "background --colour '#ABCDEF'" in state["next"]
+    assert (stage / constants.BACKGROUND_FILE).read_bytes() == background
+    with pytest.raises(ProjectError, match="image generation is incomplete"):
+        example.run(identity, "review", None, None, None)
+    monkeypatch.setattr(Image.Image, "save", original)
+    example.run(identity, "background", None, None, None, colour="#ABCDEF")
+    assert not (stage / example.GENERATION_FILE).exists()
+
+
+@pytest.mark.parametrize("colour", ["red", "#123", "#12345Z", "#FFFFFF;bad", ""])
+def test_invalid_background_colour_preserves_reviewed_state(catalog_root, tmp_path, monkeypatch, colour):
+    identity, stage = _prepared(catalog_root, tmp_path, monkeypatch)
+    before = {name: (stage / name).read_bytes() for name in (example.STAGE_FILE, constants.BACKGROUND_FILE)}
+    with pytest.raises(ProjectError, match="colour"):
+        example.run(identity, "background", None, None, None, colour=colour)
+    assert {name: (stage / name).read_bytes() for name in before} == before
+    assert not (stage / example.GENERATION_FILE).exists()
+
+
+def test_colour_option_requires_an_identified_background_action(monkeypatch):
+    monkeypatch.setattr(catalog, "resolve", lambda *args: pytest.fail("invalid option must be refused before catalog resolution"))
+    with pytest.raises(ProjectError, match="--colour requires"):
+        example.run(None, None, None, None, None, colour="#FFFFFF")
+    with pytest.raises(ProjectError, match="--colour requires"):
+        example.run("known", "layers", None, None, "header", colour="#FFFFFF")
