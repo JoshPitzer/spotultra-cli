@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 import yaml
@@ -5,6 +6,26 @@ import yaml
 from ..errors import SpecError
 from . import catalog
 from .report import theme
+
+
+def template_digest(template: dict) -> str:
+    content = {kind: template[kind] for kind in catalog.TEMPLATE_FILES}
+    content["assets"] = {name: hashlib.sha256(data).hexdigest() for name, data in template["assets"].items()}
+    return hashlib.sha256(yaml.safe_dump(content, sort_keys=True).encode()).hexdigest()
+
+
+def palette_baseline(root: Path) -> dict:
+    path = root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / catalog.PALETTE_BASELINE_FILE
+    try:
+        data = yaml.safe_load(path.read_text())
+    except (OSError, yaml.YAMLError) as error:
+        raise SpecError(f"{path}: cannot read the catalog's palette baseline: {error}") from None
+    if not isinstance(data, dict) or not isinstance(data.get("colors"), dict) or not data["colors"]:
+        raise SpecError(f"{path}: the palette baseline needs a primary color and a nonempty colors mapping")
+    for name, value in [("primary", data.get("primary")), *data["colors"].items()]:
+        if not isinstance(name, str) or not isinstance(value, str) or not theme.COLOUR.fullmatch(value):
+            raise SpecError(f"{path}: {name!r} must name a six-digit hex color")
+    return data
 
 
 def report_template(project_dir: Path | None, requirement: str | None = None, override: dict | None = None, chosen: str | None = None) -> dict:
@@ -43,23 +64,26 @@ def problems_in(folder: Path, template: dict | None = None, override: dict | Non
 
 
 def set_values(folder: Path, values: dict) -> dict:
+    result = write_values(folder, values, catalog.read_report_template(folder), folder)
+    record = catalog.touch_report_template(folder) if result["files"] else catalog.template_record(folder)
+    return {**record, **result}
+
+
+def write_values(folder: Path, values: dict, current: dict, destination: Path) -> dict:
     unknown = [str(kind) for kind in values if kind not in catalog.TEMPLATE_FILES]
     if unknown:
         raise SpecError(f"{', '.join(unknown)}: not a template file; a path starts with one of {', '.join(catalog.TEMPLATE_FILES)}")
     bad = [kind for kind, value in values.items() if not isinstance(value, dict)]
     if bad:
         raise SpecError(f"{', '.join(bad)}: a template file holds a mapping; give a path into it, such as {bad[0]}.<key>=<value>")
-    current = catalog.read_report_template(folder)
-    merged = {kind: theme.merged(current[kind], values.get(kind)) for kind in catalog.TEMPLATE_FILES}
-    merged["assets"] = current["assets"]
+    merged = {**current, **{kind: theme.merged(current[kind], values.get(kind)) for kind in catalog.TEMPLATE_FILES}}
     problems = problems_in(folder, merged)
     if problems:
         raise SpecError("\n".join(["refused, nothing written:", *problems]))
     changed = [kind for kind in catalog.TEMPLATE_FILES if merged[kind] != current[kind]]
     for kind in changed:
-        (folder / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
-    record = catalog.touch_report_template(folder) if changed else catalog.template_record(folder)
-    return {**record, "changed": changes(current, merged), "files": [f"{kind}.yaml" for kind in changed]}
+        (destination / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
+    return {"changed": changes(current, merged), "files": [f"{kind}.yaml" for kind in changed]}
 
 
 def changes(before: dict, after: dict, prefix: str = "") -> list[str]:

@@ -1,0 +1,224 @@
+native: shapeMap
+label: Shape map
+palette:
+  mode: members
+  object: dataPoint
+  property: fill
+  defaults:
+  - defaultColor
+  - fill
+  groups:
+  - Series
+  - Category
+  measures: []
+  series_roles:
+  - Series
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+    native_properties:
+    - formatString
+  legend:
+    label: Legend
+    target: objects.legend
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      position:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: Top
+            - value: TopCenter
+            - value: TopRight
+            - value: Left
+            - value: Right
+            - value: LeftCenter
+            - value: RightCenter
+            - value: Bottom
+            - value: BottomCenter
+            - value: BottomRight
+        description: Select the location for the legend
+      showTitle:
+        label: Title
+        type:
+          bool: true
+        description: Display a title for legend symbols
+      titleText:
+        label: Legend Name
+        type:
+          text: true
+        description: Title text
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      labelColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - show
+    - position
+    - showTitle
+    - titleText
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - labelColor
+  dataPoint:
+    label: Data colors
+    target: objects.dataPoint
+    properties:
+      defaultColor:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+      showAllDataPoints:
+        label: Show all
+        type:
+          bool: true
+      fill:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+      fillRule:
+        label: Values
+        type:
+          fillRule: {}
+        description: The numeric amounts to plot
+    native_properties:
+    - defaultColor
+    - showAllDataPoints
+    - fill
+    - fillRule
+  shape:
+    label: Shape
+    target: objects.shape
+    properties:
+      datasourceType:
+        label: Type
+        type:
+          enumeration:
+            allMembers:
+            - value: url
+            - value: file_upload
+        description: Specifies the type of the reference layer data source
+      mapUrl:
+        label: Enter a URL
+        type:
+          misc:
+            webUrl: true
+        role: asset
+      map:
+        label: Map
+        type:
+          geoJson:
+            contentType: topojson
+        role: asset
+      projectionEnum:
+        label: Projection
+        type:
+          enumeration:
+            allMembers:
+            - value: albersUsa
+            - value: equirectangular
+            - value: mercator
+            - value: orthographic
+        description: Projection
+    native_properties:
+    - datasourceType
+    - mapUrl
+    - map
+    - projectionEnum
+  defaultColors:
+    label: Default Color
+    target: objects.defaultColors
+    properties:
+      defaultShow:
+        label: Show
+        type:
+          bool: true
+        description: Show shapes with no data
+      defaultColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of shapes with no data
+      borderColor:
+        label: Border color
+        type:
+          fill:
+            solid:
+              color: true
+      borderThickness:
+        label: Border thickness
+        type:
+          numeric: true
+    native_properties:
+    - defaultShow
+    - defaultColor
+    - borderColor
+    - borderThickness
+  zoom:
+    label: Zoom
+    target: objects.zoom
+    properties:
+      autoZoom:
+        label: Auto zoom
+        type:
+          bool: true
+        description: Zoom in on shapes with available data
+      selectionZoom:
+        label: Zoom on selection
+        type:
+          bool: true
+        description: Zoom in on selected shapes
+      manualZoom:
+        label: Manual zoom
+        type:
+          bool: true
+        description: Allow user to zoom and pan
+    native_properties:
+    - autoZoom
+    - selectionZoom
+    - manualZoom

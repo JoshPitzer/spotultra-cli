@@ -1,13 +1,65 @@
-help: "process the example report images the user shares into layered reference material the catalog keeps: `--file <image>` stores one by GUID, no example reports each example's state and the next step, `<example> canvas|background|layers` are the steps, each writing images into the example's stage folder for the agent to look at, `render` regenerates captured layers from saved geometry, and `review` records that every image was looked at; `measure` is the ruler: sizes, the frame as the runs of colour inward from each edge, colours, the canvas box the tool would choose, what a given box holds (`--crop` a zoomed crop to open) and the runs of colour along a row or column; `--steps` prints how the work goes"
+help: "process the example report images the user shares into layered reference material the catalog keeps: `--file <image>` stores one by GUID, no example reports each example's state and the next step, `<example> canvas|background|layers` are the steps, each writing images into the example's stage folder for the agent to look at, `render` regenerates captured layers and their staged text layout from saved geometry, and `review` records that every image was looked at; `measure` is the ruler: sizes, the frame as the runs of colour inward from each edge, colours, the canvas box the tool would choose, what a given box holds (`--crop` a zoomed crop to open) and the runs of colour along a row or column; `--steps` prints how the work goes"
 group: catalog
 arguments:
   example: "the example's id (`spotultra example` lists them)"
-  action: "canvas: strip everything outside the report canvas; background: estimate the empty canvas from margins and measured surface choices; layers: open the header, navigation, figures, slicers, chart area and controls layers for the agent to set, cut each into one image and measure the elements inside each region; render: regenerate captured layers from their saved regions as full-size RGBA PNGs, keeping positions and clearing review; review: record that every image was opened and confirmed; measure: report the image's size and frame, the canvas box and colour the tool sees, the background findings, with --box what that region holds, or with --row or --column the runs of colour along that line"
+  action: "canvas: strip everything outside the report canvas; background: estimate the empty canvas from margins and measured surface choices; layers: open the header, navigation, figures, slicers, chart area and controls layers for the agent to set, cut each into one image and measure the elements inside each region; render: regenerate captured layers from their saved regions as full-size RGBA PNGs, keeping positions, resolving text rooms and clearing review; review: record that every image was opened and confirmed; measure: report the image's size and frame, the canvas box and colour the tool sees, the background findings, with --box what that region holds, or with --row or --column the runs of colour along that line"
   --file: "the example image the user shared (png, jpg, gif or webp), stored as a GUID; an image already stored returns its existing example"
   --box: "left,top,right,bottom in pixels, right and bottom exclusive: the canvas box for `canvas` (of the raw image), or a layer's region for `layers` with --layer (of canvas-content.png); `none` with --layer marks a layer absent; `measure` inspects this region (colours, content_box, content share against the background) and bounds a line measurement or crop"
-  --layer: "layers: set or refine one named layer with --box, --regions, --add, --exclude or --elements; measure: check that saved layer image against its regions and the canvas pixels without writing, and list its elements; names are header, navigation, figures, slicers, chart-area, controls, with or without canvas-"
+  --layer: "layers: set or refine one named layer with one edit option per invocation: --box, --regions, --add, --exclude, --elements, --names, --typography, --design or --palette; use separate calls for sequential refinements. measure: check that saved layer image against its regions and the canvas pixels without writing, and list its elements, saved text layout and any chosen palette; names are header, navigation, figures, slicers, chart-area, controls, with or without canvas-"
   --regions: "layers with --layer: replace its complete region list in one publication using a JSON array '[[left,top,right,bottom],...]'; validates every box before writing, clears exclusions and review, updates dependent cutouts once; [] marks the layer absent"
   --elements: "layers with --layer: replace the layer's complete element list with a JSON array '[[left,top,right,bottom],...]' in pixels of canvas-content.png, each box one element inside one of the layer's regions; corrects the elements SpotUltra measured when the layer was written, and stays with a region until that region's box changes"
+  --names: >-
+    layers with --layer header: say which of the layer's elements is the page title and which the subtitle, a JSON object
+    '{"title": [left,top,right,bottom], "subtitle": null}' stating every name, each one of the layer's element boxes or null when the image has none;
+    staging resolves and saves the clear room around each named element as text_layout and writes canvas-text-layout.png (cyan rooms, orange glyph boxes) for inspection before review. Correct source regions/elements/names if needed; template creation uses the saved boxes directly. Review waits until every name is stated and the saved layout is current
+  --typography: >-
+    layers with --layer header: record typography for every present named title or subtitle as a JSON object keyed by role, each with fontFamily
+    (the complete closest catalog font_stacks value, or another supported stack ending in a generic family; never a bare named font, though a generic family alone is allowed), fontSize in points, fontWeight, transform (upper, lower or none), and character_spacing
+    (empty for normal spacing, or a thin, hair or ordinary space for added separation); fontStyle is optional. Choose visually from the opened
+    image and compare relative size, weight, case and spacing; glyph bounds are measurements, not exact font identification or a point-size formula.
+    These choices style the new report's own text, never copy the example's wording. Review and template generation wait for complete typography;
+    --steps gives the schema
+  --design: >-
+    layers with --layer header, navigation, slicers, figures, chart-area or controls: record the visual decisions needed before review or template generation. The returned
+    design_choices includes measured candidates, a proposed value, uncertainties and the recorded choice; confirm or correct the proposal.
+    Header groups cover every remaining element after named title/subtitle with surface and text/image children. Staging extracts
+    source artwork and saves ready header_visuals/assets; dynamic metadata keeps intent, optional measure binding and explicit sample
+    preview content separate. Review refuses unrepresented components; a real report resolves unknown bindings via page headers.
+    Navigation takes '{"normal":[l,t,r,b],"selected":[l,t,r,b]}', each an existing element/part box or a ruler-measured inner box within a current navigation element;
+    SpotUltra measures new samples and keeps the navigator's outer layout box. Use null when that state is unobserved and should retain inherited template styling; state both keys.
+    Slicers cover every element with box, mode, field_type, surface, header, items and slider. Measure header/value glyphs separately
+    from input and outer surfaces; record radius/shadow, typography and observed date/number/text field type. Range modes require
+    date or number, and preview selects compatible data. Advanced tile modes also state layout rows, columns and gap.
+    Chart-area covers every panel with box, kind (chart/grid/plain), surface, title, subtitle, chart and grid. Record title/subtitle absence,
+    typography, mark transparency/border/gradient, legend and label placement, or grid header/body/total/alternate/rules and heatmap/column-scoped data-bar effects. Header/body/total outline rules are explicit and separate from gridlines.
+    An optional appearance mapping records additional native controls: inspect `visual-catalog list --id <visual>`, then
+    `--slot <slot-id>`, and map slot ids to control values, such as {labels: {fontFamily: Arial, fontSize: 14, color: '#123456'}}.
+    YAML-defined slots validate these literal values and compile them into the existing saved objects/container; explicit
+    named values override broader chart/grid choices, including interior fonts and colours of plain visuals. Model-binding
+    expressions are refused. Position and size are edited through measured --elements before recording design. Changes to a
+    used YAML slot definition require render and renewed visual review.
+    Panel shadow is false when absent or uncertain; a visible shadow requires source evidence and complete explicit appearance
+    (colour, position, angle, blur, distance, spread and transparency). Bare true is refused; --steps gives the schema.
+    Staging saves ready slicer_styles and visual_styles with fingerprints; promotion copies them. --steps gives their complete schemas. For figures, open canvas-figures.png and record a list
+    covering every card once: box, radius (0 means square), shadow, padding, spacing, vertical_alignment (top/middle/bottom), label_position
+    (aboveValue/belowValue), value and label. Each text role has an inner measured box, left/center/right alignment and complete typography;
+    label may be null when absent. Use font_stacks, normal/bold weight and supported decorations; dynamic values keep normal case/spacing.
+    SpotUltra measures panel/text colours, saves design and compiled figure_styles in the existing stage.json, and generation consumes them.
+    For controls, open canvas-controls.png and record every outer element as {box, items}, with a separate button or text child for each
+    visible part. Each child records id, kind, box, radius, shadow, observed state, label, icon and action. Label and icon boxes let the tool
+    measure their colours separately; functional captions and native icon identities are retained. An action records intent separately from
+    its binding; unknown targets stay null. A reset-filters intent is not automatically a clear_slicers binding. Staging saves control_visuals
+    and their fingerprint in the same stage.json, and generation copies those ready children into control slots. Preview shows unbound visual
+    references without fake actions; a real report resolves missing bindings in its page controls mapping. Complete proposal nulls visually;
+    no separate per-example YAML is needed. --steps gives the full slicer/figure/chart-area/control schema and workflow; use built-in measurement and
+    correction commands rather than creating scripts. Edits clear review; changed referenced boxes invalidate choices, while render preserves
+    still-valid choices
+  --palette: >-
+    layers with --layer chart-area: optionally replace the measured data palette with an ordered JSON list of reusable colours,
+    '["#RRGGBB",...]', chosen visually using the ruler. Check that colours belong to data marks rather than map land, backing, lettering or
+    axis highlights; automatic mark filtering can miss thin series. [] explicitly preserves the source template's palette. State palette
+    reports value and source (measured or chosen); measure --layer chart-area also reports the explicit choice. Rerender retains the choice;
+    editing chart geometry or elements clears it so the client rechecks the palette. This correction adds no review gate and needs no script
   --add: "layers, with --layer: add left,top,right,bottom (pixels of canvas-content.png) to the layer's regions, keeping the ones it has"
   --exclude: "layers, with --layer: make left,top,right,bottom of the layer's image transparent, in pixels of canvas-content.png"
   --crop: "measure: write a zoomed crop of --box, or the whole image when --box is omitted, under the stage's _look folder; combines with --row or --column using the same box, and returns its path and look_box"
@@ -16,9 +68,10 @@ arguments:
   --surface: >-
     background: repeat a JSON surface in back-to-front order over automatic reconstruction or --colour.
     Each uses a box or polygon points and a solid colour or linear gradient; rectangles allow per-corner radii.
-    See --steps for the schema and quoted examples. Supply the full surface set each time; rerunning clears layers and review.
+    See --steps for the schema and quoted examples. Supply the full surface set each time; a rerun keeps the captured layers, renders them again against the new background and clears review.
   --radius: "canvas with --box: matte the pixels outside a measured rounded boundary white, using this integer radius in cropped-canvas pixels; omit for an exact rectangular crop"
   --row: "measure: list the runs of colour along row Y, from left to right, within --box when given; --crop also writes that box to open; a run holds the pixels within the reported tolerance of its first pixel, and runs shorter than three pixels are reported as mixed with their median colour"
   --column: "measure: list the runs of colour along column X, from top to bottom, within --box when given; --crop also writes that box to open"
   --profile: "measure with --box: rows or columns; lists where content starts and ends on every row or column of the box, joining consecutive lines with the same extent, so a curved or slanted edge is traced in one call"
   --steps: "print how an example image is processed, step by step"
+  --full: "with a step that changes the stage: print its whole result. Without it the step prints a summary (what it wrote, each status list, warnings and the next step) and, when --layer is given, that layer's regions, measured elements and design proposal; `spotultra example <example>` always prints the whole state"

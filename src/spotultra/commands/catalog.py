@@ -1,4 +1,5 @@
 import sys
+import uuid
 from pathlib import Path
 
 import yaml
@@ -24,7 +25,7 @@ NEVER = (
 )
 
 
-def init(location: str | None, chosen_by_user: bool = False, force: bool = False, ask=None) -> dict:
+def init(location: str | None, chosen_by_user: bool = False, force: bool = False, ask=None, tenant_id: str | None = None) -> dict:
     if location and not chosen_by_user:
         raise ProjectError(
             "a location on catalog init must be the user's choice: ask them where the SpotUltra catalog should go, "
@@ -32,7 +33,14 @@ def init(location: str | None, chosen_by_user: bool = False, force: bool = False
         )
     if not location:
         location = _ask_user(ask)
-    result = catalog.create(location, config.get("registration", "tenant_id"), force)
+    if tenant_id is not None:
+        try:
+            selected = str(uuid.UUID(tenant_id))
+        except (ValueError, AttributeError, TypeError):
+            raise ProjectError("catalog init --tenant requires an Entra tenant ID in GUID form") from None
+    else:
+        selected = config.section("tenant").get("id") or auth.default_tenant()
+    result = catalog.create(location, selected, force)
     result["next"] = f"the catalog is at {result['catalog']}; `spotultra catalog status` reports it"
     return result
 
@@ -57,9 +65,11 @@ def status(directory: str | None) -> dict:
     return {**catalog.status(root), **({"other_catalogs": others} if others else {}), **({"missing_catalogs": [str(p) for p in gone]} if gone else {})}
 
 
-def run(action: str | None, location: str | None, chosen_by_user: str | None, force: bool, as_json: bool = False):
+def run(action: str | None, location: str | None, chosen_by_user: str | None, force: bool, as_json: bool = False, tenant_id: str | None = None):
+    if tenant_id is not None and action != "init":
+        raise ProjectError("--tenant selects the tenant for catalog init; `spotultra auth tenant <tenant-id>` changes an existing catalog")
     if action == "init":
-        return init(chosen_by_user or location, chosen_by_user is not None, force)
+        return init(chosen_by_user or location, chosen_by_user is not None, force, tenant_id=tenant_id)
     if action == "status":
         return status(location)
     return report(as_json)
@@ -88,8 +98,12 @@ def state() -> dict:
             found["missing_catalogs"] = [str(p) for p in gone]
         found["requirements"] = [_requirement_state(root, r) for r in requirement.listing(root)]
         found["data_sources"] = datasource.listing(root)
+        mapping = catalog.mapping(root)
+        usable = {cid for ds in mapping for cid in catalog.usable_connections(root, ds, mapping)}
         found["connections"] = [
-            {k: c.get(k) for k in ("connection", "name", "type", "path", "templates", "probe", "profile", "data_source")} for c in connection.listing(root)
+            {k: c.get(k) for k in ("connection", "name", "type", "path", "templates", "probe", "profile", "data_source")}
+            for c in connection.listing(root)
+            if c["connection"] in usable
         ]
         found["projects"] = {name: _count(root / catalog.PROJECTS_DIR / name) for name in (catalog.SEMANTIC_MODELS_DIR, catalog.INTERACTIVE_REPORTS_DIR)}
         registered = {p["folder"] for r in found["requirements"] for kind in r["projects"].values() for p in kind}
@@ -99,7 +113,9 @@ def state() -> dict:
         found["deployed"] = catalog.inventory(root)["deployed"]
         found["naming"] = {"file": str(catalog.naming_path(root)), **catalog.naming(root)}
     try:
-        found["signed_in"] = auth.status().get("user")
+        signed = auth.status()
+        selected = catalog.read(root).get("tenant_id") if root is not None else signed.get("tenant_id")
+        found["signed_in"] = signed.get("user") if selected and signed.get("signed_in") and signed.get("tenant_id") == selected else None
     except SpotUltraError as e:
         found["signed_in"] = None
         found["sign_in_problem"] = str(e)
@@ -114,7 +130,7 @@ def _requirement_state(root: Path, listed: dict) -> dict:
         ds_home = root / catalog.DATA_SOURCES_DIR / ds
         record = datasource.record(ds_home) if (ds_home / "data-source.json").is_file() else {}
         documents = len(raw.manifest(ds_home)["documents"]) if (ds_home / raw.RAW_DIR / raw.MANIFEST_FILE).is_file() else 0
-        connections = [{"connection": cid, "profile": connection.profiled(root, cid)} for cid in (mapping.get(ds) or {}).get("connections") or []]
+        connections = [{"connection": cid, "profile": connection.profiled(root, cid)} for cid in catalog.usable_connections(root, ds, mapping)]
         sources.append({"data_source": ds, "name": record.get("name") or ds, "connections": connections, "documents": documents})
     projects = {
         kind: [
@@ -205,7 +221,7 @@ def _text(key: str, context: dict) -> str:
 
 def _tenant() -> str:
     try:
-        return config.get("registration", "tenant_id")
+        return config.get("tenant", "id")
     except SpotUltraError:
         return "<tenant>"
 
@@ -223,7 +239,7 @@ def brief(found: dict, context: dict) -> str | None:
     profiles = [
         core_connection.home(root, cid) / project.PROFILE_FILE
         for ds in ids
-        for cid in (mapping.get(ds) or {}).get("connections") or []
+        for cid in catalog.usable_connections(root, ds, mapping)
         if connection.profiled(root, cid)
     ]
     report_project = Path(folder).parent.name == catalog.INTERACTIVE_REPORTS_DIR or bool(settings.get("model"))

@@ -1,0 +1,202 @@
+# What SpotUltra can do, disclosed a level at a time by `spotultra capabilities`: with no argument the capabilities, one
+# line each; with a capability its choices, one line each; with a capability and a choice what to ask the user, what to
+# run first and where the full detail is. Keep every `does` to one line: the point is that an agent is never handed more
+# than the level it asked for. To add a capability or a choice, add it here; the command reads nothing else.
+# `not_supported` is printed with the capabilities, so "can it do X?" has an answer when the answer is no. A choice's
+# `ask` is everything to bring to the user before its commands run, and `related` names the choices that usually
+# follow, so an agent does not have to open every choice to plan one request.
+intro: >-
+  SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's
+  documentation, deploys them with the user's own sign-in, and hands back a link to review.
+next:
+  capabilities: "`spotultra capabilities <name>` lists what that capability offers; relay the list above when the user asks what SpotUltra can do"
+  capability: "`spotultra capabilities {name} <choice>` says what to ask the user and what to run"
+not_supported:
+  - paginated reports, or any report type other than an interactive Power BI report
+  - exporting a report to PDF, PowerPoint or Excel; that is done in the Power BI service
+  - creating connections or handling credentials; models bind to connections that already exist in the tenant
+  - a source no source template covers without writing its Power Query by hand; `spotultra sources` lists the templates and which were tested live
+  - building outside a catalog
+capabilities:
+  build:
+    does: build a semantic model and an interactive report from a business requirement
+    about: >-
+      The user brings a business requirement and the source system's documentation. SpotUltra keeps both in the catalog,
+      profiles the data through an existing connection, and a build agent delivers a deployed, refreshed model and a
+      report bound to it as a prototype for the user to review.
+    choices:
+      requirement:
+        does: take in a business requirement the user hands over
+        ask: [the requirement document or the user's own words]
+        run: ["spotultra requirement new", "spotultra requirement add <id> --file <document>", "spotultra requirement check <id>"]
+        more: "`spotultra requirement -h`; `spotultra about` gives the extracted item format"
+      source:
+        does: take in the source system's documentation and reach its data through an existing connection
+        ask: [the name and kind of the data source, the source documentation, which tenant connection reaches it, which workspace the temporary profiling models may go to]
+        run: ["spotultra data-source new --name <name> --kind <kind>", "spotultra data-source add <id|name> --file <document>", "spotultra connection add <connection-id> --data-source <id|name>", "spotultra connection discover <connection-id>"]
+        more: "`spotultra connections` lists the tenant's connections; `spotultra data-source -h`, `spotultra connection -h`"
+      prototype:
+        does: build and deploy the first model and report for the user's review
+        ask: [which workspace to deploy into, which connection the model reads from]
+        run: ["spotultra catalog"]
+        more: "`spotultra catalog` prints the next step and the brief for the build agent; `spotultra guide` is the authoring guide"
+      another-report:
+        does: add another interactive report on a semantic model that is already deployed
+        ask: [what the new report is for and which pages it needs, what to call it, which workspace it goes to, which report template it uses]
+        run: ['spotultra init --requirement <id> --model "<deployed model name>" --workspace <workspace> --name <name>']
+        more: "`--name` keeps it from taking the first report's name; add `--report-template <id|name>` for a template other than the default; then `spotultra guide report-project`"
+        related: [templates copy, templates use]
+      revise:
+        does: change a delivered model or report after the user's review
+        ask: [what the user wants changed]
+        run: ["spotultra ship"]
+        more: "edit the project's files and ship again from its folder; `spotultra guide review`"
+  templates:
+    does: give reports a house style with a report template
+    about: >-
+      A report template decides how every report looks: the colours, fonts and logo, and where the title, slicers,
+      figures and visuals sit on a page. It never decides which visuals a report holds. The catalog starts with one
+      default template; more are made by copying one, changing its values, or deriving one from an image of a report
+      the user likes.
+    choices:
+      list:
+        does: see the catalog's templates and which is the default
+        run: ["spotultra report-template"]
+      copy:
+        does: make a new template as a copy of an existing one
+        ask: [what the user calls this house style, which template to copy, whether it becomes the default for every new report]
+        run: ["spotultra report-template new --name <name> --from <id|name>"]
+        more: "copying leaves the source template and every report built with it as they are; add `--default` only when the user wants it for every new report"
+        related: [templates change, templates logo, templates preview, templates use]
+      change:
+        does: change a template's colours, fonts, company name, page layout, wording or rules
+        ask: [which template, what to change]
+        run: ["spotultra report-template set <id|name> --value <file>.<path>=<value>"]
+        more: "`spotultra report-template -h` names the files and paths; `-f <values.yaml>` sets many values at once; a change reaches every report built with that template the next time it is shipped, so copy the template first when only one report should change"
+        related: [templates copy, templates preview]
+      from-image:
+        does: derive a template from an image of a report the user likes
+        ask:
+          - the example image, whole page and full resolution
+          - what the user calls this house style
+          - whether it becomes the default for every new report
+          - their own logo image if the page shows one, since a logo in the example is never copied
+          - which workspace the preview report may go to
+        run: ["spotultra example --file <image>", "spotultra report-template new --name <name> --example <example-id>"]
+        more: "tell the user this is many steps of measuring and looking, not one command; `spotultra example` prints the next step each time; `spotultra example --steps` is the whole walkthrough, read it only once an image is in hand"
+        related: [templates logo, templates preview, templates default]
+      logo:
+        does: put the user's logo on a template
+        ask: [the logo image file, which template, whether it becomes the logo every new template takes]
+        run: ["spotultra report-template logo --file <image>", "spotultra report-template new --name <name> --example <example-id> --logo <logo-name>"]
+        more: "for a template made from an image: the logo joins the catalog's logos and `--logo` on `new` or `set` with `--example` gives it to that template; `logo <name> --default` makes it the one new templates take. For any other template use `asset <id|name> --file <image>`, which prints the `set` command that names it as the template's logo; it shows only where that template's page has a place for a logo"
+      background:
+        does: put an image behind every page of a template
+        ask: [the image file, which template]
+        run: ["spotultra report-template asset <id|name> --file <image>"]
+        more: "the command prints the `set` command that names the image as the page background"
+      preview:
+        does: show a template on a sample report in the user's workspace before it serves a real one
+        ask: [which template, which workspace it may go to]
+        run: ["spotultra report-template preview <id|name> --workspace <workspace>"]
+        more: "`spotultra report-template compare` checks a deployed preview against the example image it came from"
+      default:
+        does: choose which template every new report uses
+        ask: [which template]
+        run: ["spotultra report-template default <id|name>"]
+        more: "preview it first; the default is what a report takes when its project names no template"
+        related: [templates preview]
+      use:
+        does: build one report with a template other than the default
+        ask: [which template]
+        run: ["spotultra init --requirement <id> --model \"<deployed model name>\" --report-template <id|name>"]
+  visuals:
+    does: see the ready-made Power BI visuals reports and templates draw on
+    about: >-
+      The catalog holds a library of ready-made visuals, cards and slicers bound to one shared sample model, with the
+      appearance settings each one supports. Templates and their previews are composed from it.
+    choices:
+      list:
+        does: list the ready-made visuals, cards and slicers
+        run: ["spotultra visual-catalog"]
+      inspect:
+        does: see one visual's fields and the appearance settings it supports
+        run: ["spotultra visual-catalog list --id <id>", "spotultra visual-catalog list --id <id> --slot <slot>"]
+      gallery:
+        does: deploy a gallery of the ready-made visuals for the user to look at
+        ask: [which workspace]
+        run: ["spotultra visual-catalog preview"]
+      repair:
+        does: validate the library or restore the shipped one
+        run: ["spotultra visual-catalog check", "spotultra visual-catalog install"]
+  operate:
+    does: look after a deployed semantic model
+    about: >-
+      Once a model is deployed SpotUltra can refresh it, show how it is bound and when it last refreshed, run a query
+      against it to diagnose a problem, set its refresh schedule, or remove it. Each runs from the model's project folder.
+    choices:
+      refresh:
+        does: refresh the model now and wait for the result
+        run: ["spotultra refresh"]
+      inspect:
+        does: show the model's binding, data sources, refresh history and schedule
+        run: ["spotultra inspect"]
+      query:
+        does: run a DAX query against the model to diagnose a failure
+        run: ['spotultra query "<DAX>"']
+      schedule:
+        does: set the model's refresh schedule
+        ask:
+          - the time of day, the time zone and the days
+          - on a prototype, that the user wants a schedule now; a prototype has none until it is hardened for production
+        run: ["spotultra inspect", "spotultra schedule --time <HH:00|HH:30> --timezone \"<Windows time-zone id>\" --days <days>"]
+        more: "state `--time` always, since it does not default to the hour; the zone is a Power BI Windows time-zone id such as `Central Standard Time`; `inspect` shows the schedule before and after, and one shown with `enabled: False` is not in force"
+        related: [harden start]
+      remove:
+        does: delete a deployed semantic model
+        ask: [the user's explicit confirmation of which model to delete]
+        run: ["spotultra remove-model --model <name>"]
+  harden:
+    does: harden a prototype the user has agreed for production
+    about: >-
+      A prototype confirms only that the model and report deploy, refresh and show their visuals. Once the user agrees
+      the design, the production workflow adds checks against the documentation, reconciliation and a refresh schedule.
+    choices:
+      start:
+        does: switch an agreed prototype to the production workflow
+        ask: [that the user has reviewed the prototype and agrees the design]
+        run: ["spotultra workflow production"]
+        more: "`spotultra guide hardening`"
+  convert:
+    does: read existing Power BI files into text SpotUltra and the agent can work from
+    about: >-
+      SpotUltra can publish .pbix files, save each report and semantic model as text definitions, remove what it
+      published, and write a summary of every one.
+    choices:
+      extract:
+        does: save the reports and models inside .pbix files as text definitions
+        ask: [the .pbix file or folder, which workspace to publish into, where to write the output]
+        run: ["spotultra extract <source> --workspace <workspace> --out <folder>"]
+      summarize:
+        does: write a readable summary of every extracted file
+        run: ["spotultra summarize <folder>"]
+  catalog:
+    does: set up and keep the catalog everything lives in
+    about: >-
+      Everything SpotUltra is given and everything it builds lives in a catalog on the user's machine: requirements,
+      source documentation, connections, projects, templates and settings. The user chooses where it goes.
+    choices:
+      create:
+        does: create the catalog at a location the user chooses
+        ask: [where the catalog should go, which tenant it works in]
+        run: ["spotultra catalog init --chosen-by-user <location>"]
+      state:
+        does: see what the catalog holds and the next step
+        run: ["spotultra catalog"]
+      sign-in:
+        does: sign in, check the sign-in or switch tenant
+        run: ["spotultra auth status", "spotultra auth login", "spotultra auth tenant <tenant-id>"]
+      naming:
+        does: change how deployed models and reports are named
+        ask: [the naming pattern the user wants]
+        more: "the catalog's `_settings/naming-conventions.yaml`; `spotultra about` shows the catalog layout"

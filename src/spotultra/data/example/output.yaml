@@ -1,0 +1,39 @@
+# What an example step prints after it changes the stage. A step prints everything it returns except the `detail` below:
+# the fixed vocabularies and the per-layer records of every layer, which `spotultra example <example>` prints in full.
+# A step given --layer still prints, for that layer alone, the `layer` records it needs next (its regions, measured
+# elements and design proposal). What was left out is named in `omitted`; --full prints the step's whole result.
+detail:
+  - visual_kinds
+  - slicer_modes
+  - control_icons
+  - control_bindings
+  - font_stacks
+  - targets
+  - extension
+  - sha256
+  - shared_utc
+  - canvas_size
+  - mode
+  - design_choices
+  - warning_details
+  - resolved_warnings
+  - text_layout
+  - regions
+  - excludes
+  - control_excludes
+  - slicer_excludes
+  - figure_excludes
+  - navigation_excludes
+  - elements
+  - names
+  - typography
+  - design
+layer:
+  - regions
+  - excludes
+  - elements
+  - names
+  - typography
+  - design
+  - design_choices
+note: "Left out of this step's output: {omitted}. `spotultra example {example}` prints the whole state; --full prints this step's whole result."

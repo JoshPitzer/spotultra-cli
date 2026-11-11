@@ -33,12 +33,13 @@ def workspace_id(workspace: str) -> str:
 
 
 def personal_workspace_id(listed: list[dict] | None = None) -> str:
-    if "id" not in _personal:
+    tenant = config.get("tenant", "id")
+    if tenant not in _personal:
         personal = next((w for w in (listed if listed is not None else workspaces()) if w.get("type") == "Personal"), None)
         if personal is None:
             raise ServiceError("no personal workspace (My Workspace) is visible to this sign-in")
-        _personal["id"] = personal["id"]
-    return _personal["id"]
+        _personal[tenant] = personal["id"]
+    return _personal[tenant]
 
 
 def is_personal(workspace_id: str) -> bool:

@@ -1,10 +1,5 @@
-registration:
-  client_id: 99eab36a-66ef-4fca-8d73-2a810aec1adc
-  tenant_id: ccfac547-6109-4c03-9bea-9a1c7eafcfb9
 cloud:
-  authority_host: https://login.microsoftonline.com
-  authority_aliases:
-    login.microsoftonline.com: [login.windows.net]
+  azure_name: AzureCloud
   fabric_api: https://api.fabric.microsoft.com/v1
   powerbi_api: https://api.powerbi.com/v1.0/myorg
   powerbi_portal: https://app.powerbi.com
@@ -20,8 +15,17 @@ connections:
   ignore: [",1433"]
 auth:
   home: ~/.spotultra
-  provider: msal
+  azure_home: ~/.azure
+  azure_profile: azureProfile.json
+  azure_cli: az
+  device_code: true
 http:
   max_retries: 4
   backoff_seconds: 2
   retry_status: [429, 500, 502, 503, 504]
+capture:
+  settle_seconds: 3
+  timeout_seconds: 90
+navigator:
+  horizontal: 0
+  vertical: 1

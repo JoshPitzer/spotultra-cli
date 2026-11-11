@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#fff}#report{width:{{width}}px;height:{{height}}px}iframe{border:0}</style>
+<script>{{library}}</script>
+</head>
+<body>
+<div id="report"></div>
+<script>
+const tell = m => (window.webkit ? window.webkit.messageHandlers.spotultra : window.chrome.webview).postMessage(String(m));
+window.onerror = m => tell('error ' + m);
+window.capture = (token, target) => {
+  try {
+    const models = window['powerbi-client'].models;
+    const report = powerbi.embed(document.getElementById('report'), {
+      type: 'report', tokenType: models.TokenType.Aad, accessToken: token, embedUrl: target.embedUrl, id: target.report, pageName: target.page,
+      settings: {panes: {filters: {visible: false}, pageNavigation: {visible: false}}, layoutType: models.LayoutType.Custom, customLayout: {displayOption: models.DisplayOption.FitToPage}}
+    });
+    report.on('loaded', () => { report.config.accessToken = ''; tell('loaded'); });
+    report.on('rendered', () => tell('rendered'));
+    report.on('error', e => tell('error ' + JSON.stringify(e.detail)));
+  } catch (e) { tell('error ' + e); }
+};
+tell('ready');
+</script>
+</body>
+</html>

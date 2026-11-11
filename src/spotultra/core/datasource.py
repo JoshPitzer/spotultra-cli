@@ -39,7 +39,7 @@ def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, a
     record = {"data_source": data_source_id, "name": name, "aliases": aliases, "kind": kind, "about": about or "", "created_utc": raw.now()}
     raw.write_json(home / RECORD_FILE, record)
     mapping = catalog.mapping(root)
-    mapping[data_source_id] = {"name": name, "connections": []}
+    mapping[data_source_id] = {"name": name, "connections": {}}
     catalog.write_mapping(root, mapping)
     return {**record, "path": str(home)}
 
@@ -82,7 +82,7 @@ def listing(root: Path) -> list[dict]:
                 "aliases": ", ".join(rec.get("aliases") or []),
                 "documents": len(raw.manifest(home)["documents"]),
                 "items": extracted.count(home, EXTRACTED_KINDS),
-                "connections": len((mapping.get(home.name) or {}).get("connections") or []),
+                "connections": len(catalog.usable_connections(root, home.name, mapping)),
             }
         )
     return out

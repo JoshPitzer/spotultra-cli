@@ -9,7 +9,6 @@ from ..core import catalog, datasource, dax, library, naming, requirement, setti
 from ..core import project as project_spec
 from ..core.discovery import models as discovery_models
 from ..core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
-from ..core.report import pbir, regions
 from ..core.report import theme as theme_mod
 from ..errors import ProjectError, ServiceError, SpotUltraError
 from ..service import fabric, powerbi
@@ -200,28 +199,14 @@ def template_section(project: Project | None = None) -> str:
     template = settings.report_template(
         project.dir if project else None, project.requirement if project else None, override, project.report_template if project else None
     )
-    values, rules = theme_mod.values_of(template["theme"], template["layout"], override), template["rules"]
-    page = regions.Layout(values["layout"])
-    canvas, fit, limits, budgets = page.canvas, page.fit, rules["limits"], page.budgets
-    content = int(canvas["width"]) - 2 * int(canvas["margin"])
-    gap, grid = int(canvas["gap"]), int(canvas["grid"])
-    figures, holder = page.region("figures"), page.holder("slicers")
-    per_line = regions.per_line(content, int(figures["min_width"]), gap) if figures else 1
-    card_fit = pbir.label_chars(round((content - gap * (per_line - 1)) / per_line) // grid * grid, float(values["fonts"]["card_label"]), fit)
-    strip_fit = pbir.label_chars(content // int(limits["strip_max"]), float(values["fonts"]["card_label"]), fit)
-    slicers = f"{holder[1]['capacity']} {holder[0]} slicers" if holder else "slicers in their own region"
-    facts = (
-        f"Canvas {canvas['width']} x {canvas['height']}. Per page at most {budgets['page']} figures and visuals, {budgets['visuals']} charts and "
-        f"tables, {slicers}, {limits['views']} views. A strip holds {limits['strip_min']} to {limits['strip_max']} figures, "
-        f"a card up to {limits['reference_labels']} reference labels. A card label fits about {card_fit} characters, a strip label about {strip_fit}, "
-        f"a subtitle {budgets['subtitle_chars']}. Slicer modes: {', '.join(rules['slicers']['modes'])} (dates: {rules['slicers']['date']}, "
-        f"else {rules['slicers']['default']})."
-    )
+    rules = template["rules"]
+    facts = f"Slicer modes: {', '.join(rules['slicers']['modes'])} (dates: {rules['slicers']['date']}, else {rules['slicers']['default']})."
     lines = ["## The report template", "", facts, ""]
     grouped: dict[str, list[str]] = {}
     without = []
     for name, entry in template["visuals"].items():
-        options = f"; also {', '.join(f'`{o}: true`' for o in entry['options'])} as a key of the visual" if entry.get("options") else ""
+        supported = [option for option in theme_mod.KNOWN_OPTIONS if option in theme_mod.visual_options(entry)]
+        options = f"; also {', '.join(f'`{o}: true`' for o in supported)} as a key of the visual" if supported else ""
         roles = [k for k, role in entry["roles"].items() if role != "Tooltips"]
         if len(roles) == len(entry["roles"]):
             without.append(f"`{name}`")

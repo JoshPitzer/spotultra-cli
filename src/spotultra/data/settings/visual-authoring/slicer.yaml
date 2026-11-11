@@ -1,0 +1,904 @@
+native: slicer
+label: Slicer
+palette:
+  mode: scoped
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      responsive:
+        label: Responsive
+        type:
+          bool: true
+        description: The visual will adapt to size changes
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+      outlineColor:
+        label: Outline color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of the outline
+      outlineWeight:
+        label: Outline weight
+        type:
+          numeric: true
+        description: Thickness of the outline in pixels
+      orientation:
+        label: Orientation
+        type:
+          enumeration:
+            allMembers:
+            - value: 0
+            - value: 1
+      count:
+        label: Count
+        type:
+          integer: true
+    native_properties:
+    - responsive
+    - filter
+    - selfFilter
+    - defaultValue
+    - formatString
+    - outlineColor
+    - outlineWeight
+    - orientation
+    - count
+    - selfFilterEnabled
+  dropdown:
+    label: Dropdown
+    target: objects.dropdown
+    properties:
+      borderColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      borderRadius:
+        label: Rounded corners
+        type:
+          integer: true
+      borderIndividualCorners:
+        label: Individual corners
+        type:
+          bool: true
+      borderTopLeftCorner:
+        label: Top left corner
+        type:
+          integer: true
+      borderTopRightCorner:
+        label: Top right corner
+        type:
+          integer: true
+      borderBottomLeftCorner:
+        label: Bottom left corner
+        type:
+          integer: true
+      borderBottomRightCorner:
+        label: Bottom right corner
+        type:
+          integer: true
+      iconTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      iconColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      accentBarShow:
+        label: Show
+        type:
+          bool: true
+      accentBarColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      accentBarWidth:
+        label: Width
+        type:
+          numeric: true
+      accentBarTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      accentBarPosition:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: Left
+            - value: Right
+            - value: Bottom
+            - value: Top
+    native_properties:
+    - borderColor
+    - borderRadius
+    - borderIndividualCorners
+    - borderTopLeftCorner
+    - borderTopRightCorner
+    - borderBottomLeftCorner
+    - borderBottomRightCorner
+    - iconTransparency
+    - iconColor
+    - accentBarShow
+    - accentBarColor
+    - accentBarWidth
+    - accentBarTransparency
+    - accentBarPosition
+  data:
+    label: Data
+    target: objects.data
+    properties:
+      startDate:
+        label: Start date
+        type:
+          dateTime: true
+      endDate:
+        label: End date
+        type:
+          dateTime: true
+      numericStart:
+        label: Numeric start
+        type:
+          numeric: true
+      numericEnd:
+        label: Numeric end
+        type:
+          numeric: true
+      relativeRange:
+        label: Relative range
+        type:
+          enumeration:
+            allMembers:
+            - value: Last
+            - value: Next
+            - value: This
+      relativePeriod:
+        label: Relative period
+        type:
+          enumeration:
+            allMembers:
+            - value: None
+            - value: Days
+            - value: Weeks
+            - value: Calendar Weeks
+            - value: Months
+            - value: Calendar Months
+            - value: Years
+            - value: Calendar Years
+      relativeTimePeriod:
+        label: Relative time period
+        type:
+          enumeration:
+            allMembers:
+            - value: None
+            - value: Minutes
+            - value: Hours
+      relativeDuration:
+        label: Relative duration
+        type:
+          numeric: true
+      mode:
+        label: Style
+        type:
+          enumeration:
+            allMembers:
+            - value: VerticalList
+            - value: HorizontalList
+            - value: Between
+            - value: Before
+            - value: After
+            - value: Basic
+            - value: Dropdown
+            - value: Relative
+            - value: Single
+            - value: RelativeTime
+            - value: RelativeDatePicker
+        role: interaction
+      isInvertedSelectionMode:
+        label: Is inverted selection mode
+        type:
+          bool: true
+    native_properties:
+    - startDate
+    - endDate
+    - numericStart
+    - numericEnd
+    - relativeRange
+    - relativePeriod
+    - relativeTimePeriod
+    - relativeDuration
+    - mode
+    - isInvertedSelectionMode
+  selection:
+    label: Selection controls
+    target: objects.selection
+    properties:
+      selectAllCheckboxEnabled:
+        label: Show "Select all" option
+        type:
+          bool: true
+        description: Show "Select all" as an option in the slicer. This selects all
+          the values in the slicer so you can unselect them one by one to create an
+          "is not" type filter.
+        role: interaction
+      singleSelect:
+        label: Multi-select with CTRL
+        type:
+          bool: true
+        description: Allow multiple selections in check boxes only when CTRL or Command
+          + click is used
+        role: interaction
+      strictSingleSelect:
+        label: Single select
+        type:
+          bool: true
+        description: Force Selection ensures only one item can be chosen at a time.
+          If no item is selected, the first available will be automatically chosen.
+        role: interaction
+      singleDate:
+        label: Single date
+        type:
+          bool: true
+        description: Limit the selection to a single date. Range selection is disabled
+          and relative options are restricted to whole days.
+        role: interaction
+    native_properties:
+    - selectAllCheckboxEnabled
+    - singleSelect
+    - strictSingleSelect
+    - singleDate
+  selectionIcon:
+    label: Selection icon
+    target: objects.selectionIcon
+    properties:
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - color
+  header:
+    label: Slicer header
+    target: objects.header
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      text:
+        label: Title text
+        type:
+          text: true
+        description: The name of the visual
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      textSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+      outlineStyle:
+        label: Outline
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 4
+            - value: 8
+            - value: 2
+      showRestatement:
+        label: Show summary
+        type:
+          bool: true
+    native_properties:
+    - show
+    - text
+    - fontFamily
+    - textSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - background
+    - outlineStyle
+    - showRestatement
+  pendingChangesIcon:
+    label: Pending icon
+    target: objects.pendingChangesIcon
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+      position:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: custom
+            - value: left
+            - value: right
+            - value: above
+            - value: below
+      size:
+        label: Size
+        type:
+          numeric: true
+      showTooltip:
+        label: Show tooltip
+        type:
+          bool: true
+      tooltipText:
+        label: Tooltip text
+        type:
+          text: true
+      tooltipLabel:
+        label: Label text
+        type:
+          text: true
+    native_properties:
+    - show
+    - color
+    - transparency
+    - position
+    - size
+    - showTooltip
+    - tooltipText
+    - tooltipLabel
+  searchBox:
+    label: Search box
+    target: objects.searchBox
+    properties:
+      outlineStyle:
+        label: Outline
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 4
+            - value: 8
+            - value: 2
+      borderColor:
+        label: Outline color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of the outline
+      background:
+        label: Background
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - outlineStyle
+    - borderColor
+    - background
+  items:
+    label: Items
+    target: objects.items
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      textSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+      outlineStyle:
+        label: Outline
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 4
+            - value: 8
+            - value: 2
+      expandCollapseToggleType:
+        label: Expand/collapse icon
+        type:
+          enumeration:
+            allMembers:
+            - value: 0
+            - value: 1
+            - value: 2
+      expandCollapseIconColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      steppedLayoutIndentation:
+        label: Stepped layout indentation
+        type:
+          numeric: true
+      padding:
+        label: Padding
+        type:
+          numeric: true
+      accessibilityContrastProperties:
+        label: Accessibility contrast properties
+        type:
+          bool: true
+    native_properties:
+    - fontFamily
+    - textSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - background
+    - outlineStyle
+    - expandCollapseToggleType
+    - expandCollapseIconColor
+    - steppedLayoutIndentation
+    - padding
+    - accessibilityContrastProperties
+  date:
+    label: Date inputs
+    target: objects.date
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+        role: interaction
+      textSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        role: interaction
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+        role: interaction
+      italic:
+        label: Italic
+        type:
+          bool: true
+        role: interaction
+      underline:
+        label: Underline
+        type:
+          bool: true
+        role: interaction
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+        role: interaction
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        role: interaction
+      hideDatePickerButton:
+        label: Hide date picker button
+        type:
+          bool: true
+        role: interaction
+    native_properties:
+    - fontFamily
+    - textSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - background
+    - hideDatePickerButton
+  numericInputStyle:
+    label: Numeric inputs
+    target: objects.numericInputStyle
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      textSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - fontFamily
+    - textSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - background
+  slider:
+    label: Slider
+    target: objects.slider
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      handleFillColor:
+        label: Fill color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Fill color for slider handles
+      handleBorderColor:
+        label: Border
+        type:
+          fill:
+            solid:
+              color: true
+        description: Border color for slider handles
+      handleSize:
+        label: Size
+        type:
+          numeric: true
+        description: Size of slider handles
+      handleWidth:
+        label: Width
+        type:
+          numeric: true
+        description: Width of slider handles
+      handleHeight:
+        label: Height
+        type:
+          numeric: true
+        description: Height of slider handles
+      secondaryLineColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color for the full track, non-selected bar behind the selected
+          range
+    native_properties:
+    - show
+    - color
+    - handleFillColor
+    - handleBorderColor
+    - handleSize
+    - handleWidth
+    - handleHeight
+    - secondaryLineColor
+  dateRange:
+    label: Date Range
+    target: objects.dateRange
+    properties:
+      includeToday:
+        label: Include today
+        type:
+          bool: true
+      anchorDate:
+        label: Anchor date
+        type:
+          dateTime: true
+        description: Select a date to reference when filtering visuals by a relative
+          range of time. If an anchor date isn't specified, we'll use the current
+          date.
+    native_properties:
+    - includeToday
+    - anchorDate
+  calendarButton:
+    label: Button
+    target: objects.calendarButton
+    properties:
+      iconColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      iconTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      iconSize:
+        label: Icon size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      cornerRadius:
+        label: Rounded corners
+        type:
+          integer: true
+      individualCorners:
+        label: Individual corners
+        type:
+          bool: true
+      cornerTopLeft:
+        label: Top left corner
+        type:
+          integer: true
+      cornerTopRight:
+        label: Top right corner
+        type:
+          integer: true
+      cornerBottomLeft:
+        label: Bottom left corner
+        type:
+          integer: true
+      cornerBottomRight:
+        label: Bottom right corner
+        type:
+          integer: true
+      backgroundShow:
+        label: Show
+        type:
+          bool: true
+      backgroundColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color
+      backgroundTransparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+      strokeShow:
+        label: Show
+        type:
+          bool: true
+      strokeColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      strokeTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      strokeWidth:
+        label: Outline weight
+        type:
+          numeric: true
+        description: Thickness of the outline in pixels
+      strokePattern:
+        label: Line style
+        type:
+          enumeration:
+            allMembers:
+            - value: solid
+            - value: dashed
+            - value: dotted
+    native_properties:
+    - iconColor
+    - iconTransparency
+    - iconSize
+    - cornerRadius
+    - individualCorners
+    - cornerTopLeft
+    - cornerTopRight
+    - cornerBottomLeft
+    - cornerBottomRight
+    - backgroundShow
+    - backgroundColor
+    - backgroundTransparency
+    - strokeShow
+    - strokeColor
+    - strokeTransparency
+    - strokeWidth
+    - strokePattern
+  dateRangeText:
+    label: Date Range
+    target: objects.dateRangeText
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+    native_properties:
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+    - transparency
+  relativeText:
+    label: Summary
+    target: objects.relativeText
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+    native_properties:
+    - show
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+    - transparency

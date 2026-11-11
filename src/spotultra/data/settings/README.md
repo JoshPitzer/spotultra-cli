@@ -5,8 +5,13 @@ Everything in this directory is a default the user may change. `spotultra catalo
 ```
 naming-conventions.yaml   how deployed items are named from the project name: one pattern per kind over {name}
                           (semantic_model, report, discovery, probe); {requirement} is also available
+report-templates/_logos/  the catalog's logos, one image per logo named by the logo, and default-logo.json naming the default;
+                          it ships with spotultra-logo as the default. A template made from an example whose header had a logo
+                          stores its own copy in assets/, the default at creation unless `--logo <name>` names another;
+                          `spotultra report-template logo` lists them, adds one and changes the default
 report-templates/         how interactive reports look and what they may contain, one directory per template, named by GUID
   report-templates.json   which template is the default: `default`, its GUID
+  palette-baseline.yaml   initial primary and named colours used to identify which template colours follow a reviewed image palette
   <template-id>/
     report-template.json  the template's record: report_template (its GUID), name, created_utc, modified_utc
     theme.yaml            colours, fonts and the brand: the company name and the logo the header or footer shows

@@ -1,4 +1,5 @@
-help: sign in, show status, sign out
+help: "use the selected catalog's tenant, sign in, show cached status, or sign out; `tenant [TENANT_ID]` inspects or switches scaffold.json's tenant_id, retaining other tenant sign-ins and preview destinations"
 arguments:
-  action: "login: sign in; status: show the locally cached sign-in identity without network or token acquisition; logout: sign out"
+  action: "tenant [TENANT_ID]: inspect or change the selected catalog's tenant_id; login: sign in to that tenant; status: show locally cached identity for that tenant without network or token acquisition; logout: sign out"
+  tenant_id: "tenant: the Entra tenant GUID to save in the selected catalog's scaffold.json; omit to inspect the current tenant"
   --device-code: sign in with a device code instead of a browser

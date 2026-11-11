@@ -143,3 +143,134 @@ def test_windows_locking_uses_the_same_first_byte_and_only_retries_conflicts(mon
     monkeypatch.setattr(sys.modules["msvcrt"], "locking", broken)
     with pytest.raises(OSError, match="broken"):
         storage._acquire(stream)
+
+
+@pytest.mark.parametrize("name", ["../lost", "dir/build", r"C:\build", r"..\lost", "/outside", "", "..", ".", "bad\x00name"])
+def test_child_path_rejects_names_that_are_not_single_file_components(tmp_path, name):
+    with pytest.raises(ProjectError, match="single file name"):
+        storage.child_path(tmp_path, name, ".Report")
+
+
+@pytest.mark.parametrize("target_kind", ["directory_symlink", "dangling_symlink", "file"])
+def test_directory_publication_rejects_unsafe_existing_targets(tmp_path, target_kind):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    sentinel = outside / "retained"
+    sentinel.write_text("retained")
+    target = tmp_path / "build" / "Preview.Report"
+    target.parent.mkdir()
+    if target_kind == "file":
+        target.write_text("original")
+    else:
+        target.symlink_to(outside if target_kind == "directory_symlink" else outside / "missing", target_is_directory=True)
+    with pytest.raises(ProjectError, match="directory"), storage.staged_directory(target):
+        pytest.fail("unsafe destination accepted")
+    assert sentinel.read_text() == "retained"
+    assert target.is_symlink() if target_kind != "file" else target.read_text() == "original"
+
+
+def test_directory_commit_error_restores_previous_complete_build(tmp_path, monkeypatch):
+    target = tmp_path / "preview.Report"
+    target.mkdir()
+    (target / "previous").touch()
+    original = Path.replace
+
+    with pytest.raises(OSError, match="cannot publish"), storage.staged_directory(target) as candidate:
+        (candidate / "replacement").touch()
+
+        def fail_publish(source, destination):
+            if source == candidate and destination == target:
+                raise OSError("cannot publish")
+            return original(source, destination)
+
+        monkeypatch.setattr(Path, "replace", fail_publish)
+    assert [item.name for item in target.iterdir()] == ["previous"]
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_directory_build_recovers_interrupted_commit_on_retry(tmp_path):
+    target = tmp_path / "Preview.Report"
+    backup = target.with_name(f".{target.name}.previous")
+    backup.mkdir()
+    (backup / "ready").touch()
+    target.with_name(f".{target.name}.pending").write_bytes(os.fsencode(target.name))
+    assert list(storage.pending_directories(tmp_path)) == [target]
+    storage.recover_directory(target)
+    assert (target / "ready").is_file()
+    assert not backup.exists()
+    assert list(storage.pending_directories(tmp_path)) == []
+    with storage.staged_directory(target) as stage:
+        (stage / "rebuilt").touch()
+    assert [p.name for p in target.iterdir()] == ["rebuilt"]
+
+
+def test_directory_builds_on_the_same_output_are_serialized(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    target = tmp_path / "Preview.Report"
+    target.mkdir()
+    (target / "before").touch()
+    second_started = Event()
+
+    def second_build():
+        second_started.set()
+        with storage.staged_directory(target) as stage:
+            assert [p.name for p in target.iterdir()] == ["first"]
+            (stage / "second").touch()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with storage.staged_directory(target) as stage:
+            (stage / "first").touch()
+            future = pool.submit(second_build)
+            assert second_started.wait(timeout=5)
+            assert [p.name for p in target.iterdir()] == ["before"]
+        future.result(timeout=5)
+    assert [p.name for p in target.iterdir()] == ["second"]
+
+
+def test_committed_directory_survives_interrupted_backup_cleanup(tmp_path, monkeypatch):
+    target = tmp_path / "Preview.Report"
+    target.mkdir()
+    (target / "old").touch()
+    backup = target.with_name(f".{target.name}.previous")
+    remove = storage.shutil.rmtree
+
+    def delayed_cleanup(path, *args, **kwargs):
+        if path == backup:
+            raise PermissionError("try removing the previous build again")
+        return remove(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.shutil, "rmtree", delayed_cleanup)
+        with storage.staged_directory(target) as stage:
+            (stage / "new").touch()
+    assert (target / "new").exists()
+    assert (backup / "old").exists()
+    with storage.staged_directory(target) as stage:
+        assert (target / "new").exists()
+        assert not backup.exists()
+        (stage / "rebuilt").touch()
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_lock_refuses_to_follow_symlinks(tmp_path):
+    target = tmp_path / "existing"
+    target.touch()
+    path = tmp_path / "transaction.lock"
+    path.symlink_to(target)
+    with pytest.raises(ProjectError, match="symbolic link"), storage.lock(path):
+        pytest.fail("symbolic link accepted")
+    assert target.read_bytes() == b""
+    assert path.is_symlink()
+
+
+def test_directory_build_leaves_unrecognized_sibling_backup_intact(tmp_path):
+    target = tmp_path / "Preview.Report"
+    target.mkdir()
+    backup = target.with_name(f".{target.name}.previous")
+    backup.mkdir()
+    (backup / "user-file").touch()
+    with pytest.raises(ProjectError, match="occupies the backup path"), storage.staged_directory(target):
+        pytest.fail("unowned backup accepted")
+    assert (backup / "user-file").is_file()

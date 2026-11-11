@@ -1,7 +1,7 @@
 import json
 import math
 import statistics
-from itertools import pairwise
+from itertools import islice, pairwise
 
 from PIL import Image, ImageChops, ImageDraw
 
@@ -11,8 +11,6 @@ from .constants import (
     BAND_TOLERANCE,
     BORDER_TOLERANCE,
     CANVAS_MIN_SHARE,
-    CENTRE,
-    CORNER_MAX,
     GRID,
     MARGIN,
     QUANTUM,
@@ -21,7 +19,7 @@ from .constants import (
 )
 from .framing import _inset, corners, parse_box, validate_radius
 from .geometry import _spans
-from .shades import _far, _median, _share, canvas_colour, hex_colour, parse_colour
+from .shades import _far, _median, canvas_colour, hex_colour, parse_colour
 
 
 def parse_surface(text: str, size: tuple[int, int] | None = None) -> dict:
@@ -169,10 +167,8 @@ def background(
         left = min(end - 1, max(start, 2 + max(_inset(radius["top_left"], y), _inset(radius["bottom_left"], h - 1 - y))))
         right = max(left + 1, min(end, w - 2 - max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))))
         if excludes:
-            reach = min(end, max(left + MARGIN, CORNER_MAX + 2 * MARGIN))
-            back = max(start - 1, min(right - MARGIN, w - CORNER_MAX - 2 * MARGIN) - 1)
-            first = [px[x, y] for x in range(left, reach) if not excluded(x, y)][:MARGIN]
-            last = [px[x, y] for x in range(right - 1, back, -1) if not excluded(x, y)][:MARGIN]
+            first = list(islice((px[x, y] for x in range(left, end) if not excluded(x, y)), MARGIN))
+            last = list(islice((px[x, y] for x in range(right - 1, start - 1, -1) if not excluded(x, y)), MARGIN))
             return first, last
         return [px[x, y] for x in range(left, min(left + MARGIN, end))], [px[x, y] for x in range(max(start, right - MARGIN), right)]
 
@@ -397,7 +393,7 @@ def _rounded_side_surfaces(canvas: Image.Image, image: Image.Image, surfaces: li
         colour = parse_colour(surface["colour"])
         on_left = left == 0
         inner, step = (right - 1, -1) if on_left else (left, 1)
-        limit = min(CORNER_MAX, right - left, bottom - top)
+        limit = max(1, min(right - left, bottom - top) // 2)
         upper = _arc(px, (inner, top), (step, 1), colour, limit) if top > 0 else 0
         lower = _arc(px, (inner, bottom - 1), (step, -1), colour, limit) if bottom < canvas.height else 0
         radius = [0, upper, lower, 0] if on_left else [upper, 0, 0, lower]
@@ -454,22 +450,21 @@ def _background_sides(canvas: Image.Image, samples: list[tuple], excluded) -> li
     if not _far(*colours, BORDER_TOLERANCE):
         return []
     found = []
-    shares = [_share(canvas, (0, 0, w, h), colour, BORDER_TOLERANCE) for colour in colours]
     for side, colour in enumerate(colours):
-        if shares[side] > CENTRE or shares[side] >= shares[1 - side]:
-            continue
         rows = [y for y in range(0, h, GRID) if samples[y][side] and not _far(_median(samples[y][side]), colour, BORDER_TOLERANCE)]
         if len(rows) < CANVAS_MIN_SHARE * len(range(0, h, GRID)):
             continue
         support = []
-        for depth in range(int(CENTRE * w) + MARGIN):
+        for depth in range(w):
             x = depth if side == 0 else w - depth - 1
             if not 0 <= x < w:
                 break
             values = [px[x, y] for y in rows if not excluded(x, y)]
             support.append(sum(not _far(value, colour, BORDER_TOLERANCE) for value in values) / max(len(values), 1))
         edge = next((depth for depth in range(MARGIN, len(support) - RUN_MIN + 1) if max(support[depth : depth + RUN_MIN]) < CANVAS_MIN_SHARE), None)
-        if edge is None or not MARGIN < edge <= CENTRE * w:
+        if edge is None or not MARGIN < edge < w - MARGIN:
+            continue
+        if any(value >= CANVAS_MIN_SHARE for value in support[edge + RUN_MIN :]):
             continue
         beyond = min(w - 1, edge + MARGIN) if side == 0 else max(0, w - edge - MARGIN - 1)
         outside = [px[beyond, y] for y in rows if not excluded(beyond, y)]
@@ -482,4 +477,6 @@ def _background_sides(canvas: Image.Image, samples: list[tuple], excluded) -> li
             continue
         box = [0, 0, edge, h] if side == 0 else [w - edge, 0, w, h]
         found.append({"box": box, "colour": hex_colour(colour)})
+    if len(found) == 2 and found[0]["box"][2] >= found[1]["box"][0]:
+        return [min(found, key=lambda surface: surface["box"][2] - surface["box"][0])]
     return found

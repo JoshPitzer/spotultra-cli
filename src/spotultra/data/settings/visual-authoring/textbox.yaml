@@ -1,0 +1,52 @@
+native: textbox
+label: Textbox
+palette:
+  mode: scoped
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      paragraphs:
+        label: Paragraphs
+        type:
+          paragraphs: {}
+    native_properties:
+    - paragraphs
+  text:
+    label: Text
+    target: objects.text
+    properties:
+      fontSize:
+        label: Default font size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      fontFamily:
+        label: Default font family
+        type:
+          formatting:
+            fontFamily: true
+      color:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - fontSize
+    - fontFamily
+    - color
+  values:
+    label: Values
+    target: objects.values
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+    native_properties:
+    - expr
+    - formatString

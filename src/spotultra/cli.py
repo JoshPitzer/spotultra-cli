@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from . import help
 from .commands import (
+    capabilities,
     catalog,
     check,
     connection,
@@ -18,12 +19,14 @@ from .commands import (
     extract,
     manage,
     operate,
+    preview_compare,
     publish,
     report_template,
     requirement,
     session,
     ship,
     verify,
+    visual_catalog,
 )
 from .errors import SpotUltraError
 
@@ -36,42 +39,84 @@ def _progress(line: str) -> None:
     print(line, file=sys.stderr)
 
 
+def _auth(args):
+    if args.action == "tenant":
+        return session.tenant(args.tenant_id)
+    if args.tenant_id is not None:
+        raise SpotUltraError("a tenant ID is accepted with `auth tenant`; choose the tenant before signing in")
+    return {"login": lambda: session.login(args.device_code), "status": session.status, "logout": session.logout}[args.action]()
+
+
+def _example(args):
+    result = example.run(
+        args.example,
+        args.action,
+        args.file,
+        args.box,
+        args.layer,
+        args.steps,
+        args.exclude,
+        args.crop,
+        args.raw,
+        args.row,
+        args.column,
+        args.add,
+        args.colour,
+        args.surface,
+        args.radius,
+        args.regions,
+        args.profile,
+        args.elements,
+        args.names,
+        args.typography,
+        args.design,
+        args.palette,
+    )
+    return result if args.full else example.brief(result, args.action, args.layer)
+
+
+def _report_template(args):
+    if args.action == "compare":
+        if any((args.name, args.source, args.default, args.value, args.file, args.workspace, args.replace, args.remove)):
+            raise SpotUltraError("report-template compare accepts a template and optional --screenshot, --example, --canvas-box, --page or --slot")
+        return preview_compare.run(args.report_template, args.screenshot, args.example, args.canvas_box, args.page, args.slot)
+    if any((args.screenshot, args.canvas_box, args.page, args.slot)):
+        raise SpotUltraError("--screenshot, --canvas-box, --page and --slot require report-template compare")
+    return report_template.run(
+        args.action,
+        args.report_template,
+        args.name,
+        args.source,
+        args.default,
+        args.value,
+        args.file,
+        args.workspace,
+        args.replace,
+        args.remove,
+        args.example,
+        args.logo,
+    )
+
+
 COMMANDS = {
     "about": lambda a: operate.about(),
+    "capabilities": lambda a: capabilities.run(a.name, a.choice),
     "guide": lambda a: operate.guide(a.project, a.section, reference()),
-    "catalog": lambda a: catalog.run(a.action, a.path, a.chosen_by_user, a.force, a.json),
+    "catalog": lambda a: catalog.run(a.action, a.path, a.chosen_by_user, a.force, a.json, tenant_id=a.tenant_id),
     "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
     "data-source": lambda a: datasource.run(a.action, a.data_source, a.name, a.kind, a.alias, a.about, a.file, a.text),
     "connection": lambda a: connection.run(a.action, a.id, a.data_source, template=a.template, workspace=a.workspace, params=a.param, replace=a.replace),
-    "example": lambda a: example.run(
-        a.example,
-        a.action,
-        a.file,
-        a.box,
-        a.layer,
-        a.steps,
-        a.exclude,
-        a.crop,
-        a.raw,
-        a.row,
-        a.column,
-        a.add,
-        a.colour,
-        a.surface,
-        a.radius,
-        a.regions,
-        a.profile,
-        a.elements,
+    "example": _example,
+    "visual-catalog": lambda a: (
+        report_template.catalog_preview(a.id, a.workspace) if a.action == "preview" and a.slot is None else visual_catalog.run(a.action, a.id, a.slot)
     ),
-    "report-template": lambda a: report_template.run(
-        a.action, a.report_template, a.name, a.source, a.default, a.value, a.file, a.workspace, a.replace, a.remove, a.example
-    ),
+    "report-template": _report_template,
     "init": lambda a: operate.init(
         a.project, a.template, a.param, a.workspace, a.connection, a.name, a.force, a.model, a.model_workspace, a.workflow, a.requirement, a.report_template
     ),
     "workflow": lambda a: operate.workflow(a.project, a.name),
     "sources": lambda a: operate.source(a.name) if a.name else operate.sources(),
-    "auth": lambda a: {"login": lambda: session.login(a.device_code), "status": session.status, "logout": session.logout}[a.action](),
+    "auth": _auth,
     "discover": lambda a: discover.run(_project(a), _progress, a.replace),
     "model": lambda a: publish.build_model(_project(a)) if a.action == "build" else publish.deploy_model(_project(a), not a.no_refresh, a.replace),
     "report": lambda a: publish.build_report(_project(a)) if a.action == "build" else publish.deploy_report(_project(a), a.replace),
@@ -100,6 +145,7 @@ def parser() -> argparse.ArgumentParser:
 
     def command(name: str, project: bool = True, model: bool = False) -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=help.command(name).get("help"))
+        p.set_defaults(catalog_project_scope=project)
         p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=help.option("json"))
         p.add_argument("-p", "--project", default=".", help=help.option("project") if project else argparse.SUPPRESS)
         if model:
@@ -114,6 +160,9 @@ def parser() -> argparse.ArgumentParser:
         p.add_argument("--replace", action="store_true", help=help.option("replace"))
 
     command("about", project=False)
+    p = command("capabilities", project=False)
+    arg(p, "name", nargs="?")
+    arg(p, "choice", nargs="?")
     p = command("guide")
     arg(p, "section", nargs="?", choices=list(operate.LEAVES))
     p = command("workflow")
@@ -123,6 +172,7 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "path", nargs="?")
     arg(p, "--chosen-by-user", metavar="LOCATION")
     arg(p, "--force", action="store_true")
+    arg(p, "--tenant", dest="tenant_id", metavar="TENANT_ID")
     p = command("requirement", project=False)
     arg(p, "action", nargs="?", choices=["new", "add", "check"])
     arg(p, "id", nargs="?")
@@ -145,16 +195,26 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "--workspace")
     arg(p, "--param", action="append", default=[], metavar="NAME=VALUE")
     replace(p)
+    p = command("visual-catalog", project=False)
+    arg(p, "action", nargs="?", choices=[*visual_catalog.ACTIONS, "preview"])
+    arg(p, "--id")
+    arg(p, "--slot")
+    arg(p, "--workspace")
     p = command("report-template", project=False)
-    arg(p, "action", nargs="?", choices=list(report_template.ACTIONS))
+    arg(p, "action", nargs="?", choices=[*report_template.ACTIONS, "compare"])
     arg(p, "report_template", nargs="?", metavar="report-template", key="report-template")
     arg(p, "--name")
     arg(p, "--from", dest="source")
     arg(p, "--example", metavar="ID")
+    arg(p, "--screenshot", metavar="IMAGE")
+    arg(p, "--canvas-box", metavar="L,T,R,B")
+    arg(p, "--page", metavar="PAGE")
+    arg(p, "--slot", metavar="ROLE[:N]")
     arg(p, "--default", action="store_true")
     arg(p, "--value", action="append", default=[], metavar="FILE.PATH=VALUE")
     arg(p, "-f", "--file")
     arg(p, "--remove", metavar="NAME")
+    arg(p, "--logo", metavar="NAME")
     arg(p, "--workspace")
     replace(p)
     p = command("example", project=False)
@@ -164,6 +224,10 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "--box", metavar="L,T,R,B")
     arg(p, "--regions", metavar="JSON")
     arg(p, "--elements", metavar="JSON")
+    arg(p, "--names", metavar="JSON")
+    arg(p, "--typography", metavar="JSON")
+    arg(p, "--design", metavar="JSON")
+    arg(p, "--palette", metavar="JSON")
     layers = ("header", "navigation", "figures", "slicers", "chart-area", "controls")
     arg(p, "--layer", choices=[n for name in layers for n in (name, f"canvas-{name}")], metavar="NAME")
     arg(p, "--add", metavar="L,T,R,B")
@@ -177,6 +241,7 @@ def parser() -> argparse.ArgumentParser:
     arg(p, "--column", type=int, metavar="X")
     arg(p, "--profile", choices=("rows", "columns"))
     arg(p, "--steps", action="store_true")
+    arg(p, "--full", action="store_true")
     p = command("init")
     p.set_defaults(project=None)
     arg(p, "--requirement", metavar="ID")
@@ -193,7 +258,8 @@ def parser() -> argparse.ArgumentParser:
     p = command("sources", project=False)
     arg(p, "name", nargs="?")
     p = command("auth", project=False)
-    arg(p, "action", choices=["login", "status", "logout"])
+    arg(p, "action", choices=["login", "status", "logout", "tenant"])
+    arg(p, "tenant_id", nargs="?", metavar="TENANT_ID")
     arg(p, "--device-code", action="store_true")
     p = command("discover")
     replace(p)
@@ -341,12 +407,17 @@ def main(argv: list[str] | None = None) -> None:
         return
     started, clock = datetime.now(timezone.utc), time.monotonic()
     argv_used = list(sys.argv[1:] if argv is None else argv)
-    logged = getattr(args, "project", None) and args.command != "guide"
+    logged = args.catalog_project_scope and getattr(args, "project", None) and args.command != "guide"
     if logged:
         session.begin_run(args.project, args.command, argv_used, _iso(started))
     result, outcome = None, "failed"
     try:
-        result = COMMANDS[args.command](args)
+        if (args.command == "auth" and args.action == "tenant" and args.tenant_id is not None) or (args.command == "example" and args.steps):
+            result = COMMANDS[args.command](args)
+        else:
+            selected_project = args.project if args.catalog_project_scope or args.project != "." else None
+            with session.catalog_context(selected_project):
+                result = COMMANDS[args.command](args)
         stopped = result.get("stopped") if isinstance(result, dict) else None
         outcome = f"stopped: {stopped}" if stopped else "ok"
         print(render(result, args))

@@ -5,7 +5,7 @@ The SpotUltra catalog is the one place on the user's machine that SpotUltra main
 ## Layout
 
 ```
-scaffold.json            marks the directory as a catalog: scaffold_version, created_utc, tenant_id
+scaffold.json            marks the directory as a catalog: scaffold_version, created_utc, tenant_id, os (the operating system `catalog init` ran on: macos, windows or linux; capabilities that differ by operating system read it)
 inventory.json           everything deployed from this catalog: workspace, model and report ids, by project
 _settings/               every default the user may change; see settings.md
 data-sources/            what the requirements draw on, and the connections that reach it; see data-sources.md

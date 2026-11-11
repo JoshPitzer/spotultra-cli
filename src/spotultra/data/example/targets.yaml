@@ -7,11 +7,13 @@
 # a chart's marks are not parts a template draws, so the chart area leaves it out.
 # `marks: true` has the solid colours inside each element measured (a chart's bars, areas and shapes, not its lettering or lines),
 # largest first with their shares; a template made from the example takes them as its data colours.
+# `names` are the things the client LLM says which of a captured layer's elements are, each an element box or none; a named
+# element takes the slot role of its name in a template made from the example, and review waits until every name is stated.
 canvas-content: {step: canvas, about: "the report canvas with everything outside it stripped"}
 canvas-background: {step: background, about: "the canvas's own look with every panel, text and chart removed"}
-canvas-header: {step: layers, layer: header, parts: true, slot: header, cutouts: [canvas-navigation, canvas-controls], about: "the logo, company name, page title and report metadata on a transparent canvas"}
-canvas-navigation: {step: layers, layer: navigation, parts: true, slot: navigation, cutouts: [canvas-controls], about: "the page buttons on a transparent canvas"}
-canvas-figures: {step: layers, layer: figures, parts: true, slot: figure, about: "the figure cards on a transparent canvas"}
-canvas-slicers: {step: layers, layer: slicers, parts: true, slot: slicer, cutouts: [canvas-controls], about: "the filters and their own icons on a transparent canvas"}
-canvas-chart-area: {step: layers, layer: chart-area, marks: true, slot: visual, cutouts: [canvas-controls, canvas-slicers, canvas-figures], about: "the charts and tables on a transparent canvas, with a section heading over them"}
-canvas-controls: {step: layers, layer: controls, parts: true, slot: control, about: "the buttons that change what a visual shows or act on the page without leaving it, such as view switches, a carousel, or a lone refresh, reset or info button, on a transparent canvas"}
+canvas-header: {step: layers, layer: header, parts: true, slot: header, design: header, names: [title, subtitle], text_runs: {title: page_title, subtitle: page_subtitle}, cutouts: [canvas-navigation, canvas-controls], about: "the logo, company name, page title and report metadata on a transparent canvas"}
+canvas-navigation: {step: layers, layer: navigation, parts: true, slot: navigation, design: navigation, cutouts: [canvas-controls], about: "the page buttons on a transparent canvas"}
+canvas-figures: {step: layers, layer: figures, parts: true, slot: figure, design: figure, about: "the figure cards on a transparent canvas"}
+canvas-slicers: {step: layers, layer: slicers, parts: true, slot: slicer, design: slicer, cutouts: [canvas-controls], about: "the filters and their own icons on a transparent canvas"}
+canvas-chart-area: {step: layers, layer: chart-area, marks: true, slot: visual, design: visual, cutouts: [canvas-controls, canvas-slicers, canvas-figures], about: "the charts and tables on a transparent canvas, with a section heading over them"}
+canvas-controls: {step: layers, layer: controls, parts: true, slot: control, design: control, about: "the buttons that change what a visual shows or act on the page without leaving it, such as view switches, a carousel, or a lone refresh, reset or info button, on a transparent canvas"}

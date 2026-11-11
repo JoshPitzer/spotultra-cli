@@ -1,0 +1,99 @@
+navigation_states: >-
+  For separate links use the items proposal: measure full clickable rows/tabs apart from the visible label and optional icon.
+  Compare the neutral rail and the selected highlight; claim the highlight in surface if it is already painted in canvas-background.png.
+  Use measure --row/--column, crops and font_stacks to confirm hit bounds, ink, border, alignment and font.
+  Appearance groups suggest states but do not establish which page is selected. Confirm normal and selected visually;
+  use an existing element or part box, or measure an inner box within a navigation element. SpotUltra measures that
+  sample without changing the outer navigator's geometry.
+unobserved_states: >-
+  For the two-sample navigator, a null state is unobserved and retains the source template's styling. A two-button pair cannot establish
+  selection by majority; record the choice from the image or explicitly leave an unobserved state null.
+slicer_modes: >-
+  Choose each slicer's mode visually from slicer_modes. A null mode deliberately leaves its representation to the report.
+tile_grid: >-
+  Repeated measured parts suggest a tile grid, not its semantics. Confirm every proposed row count, column count and gap
+  with the built-in ruler; each slicer keeps its own layout.
+figure_design: >-
+  Open canvas-figures.png and interpret every card's visible design. Confirm square or rounded corners, surface and shadow,
+  value and label boxes, their order, alignment, fonts, padding and spacing using the ruler and font_stacks. Complete every
+  proposed field; a null proposal is not a reviewed choice. SpotUltra measures colours from the selected panel and text
+  boxes, saves the interpretation and ready card styles in stage.json, and template creation consumes those saved styles.
+  For every card, compare the detected child boxes in coverage with the image. The numbered parts have stable ids.
+  Keep primary value and caption in their own roles. Group other meaningful parts into components with their ids,
+  role and full box. Review any unassigned evidence. Supported roles and the complete grammar appear in example --steps.
+control_design: >-
+  Open canvas-controls.png and interpret each button and group, including child boxes, icons, functional captions,
+  colours, shape, typography and observed state. Record every outer element and each child with the ruler and native
+  icon choices. Keep observed intent separate from a report action binding; an unknown target stays explicitly null.
+  A reset-filters caption does not establish a ClearAllSlicers action, and a selected appearance does not establish
+  toggle behaviour. SpotUltra saves the interpretation and current control_visuals in stage.json for generation.
+
+slicer_design: >-
+  Open canvas-slicers.png. Identify header glyphs, input bounds and value glyphs separately; a compound region's dominant
+  colour cannot establish text colour or its outer backing. Record surface, corners, shadow, typography, mode and observed
+  field_type; range controls require date or number. Slider null records absence. Staging saves separate compiled styles.
+visual_design: >-
+  Open canvas-chart-area.png and record each panel's exact visual from visual_kinds, family and ordered source palette samples. Record panel surface, title/subtitle presence and
+  typography, chart mark transparency/border/gradient and axis/legend/label styles and positions, or grid header/body/total/alternate/line
+  styles, scoped column effects and header/body/total outline choices. Null means visibly absent, not inherit an unrelated default. Use built-in measurement for every sample.
+  Set panel shadow false when absent or uncertain. Compression halos, antialiasing and a panel boundary do not establish
+  a shadow. A visible shadow requires a measured evidence crop and explicit colour, position, angle, blur, distance,
+  spread and transparency; bare true is refused so Power BI cannot substitute its effect defaults.
+  For additional native appearance, inspect the selected visual with `visual-catalog list --id <visual>` and inspect a
+  named slot with `--slot <slot>`. Add an optional appearance object to that panel's design, mapping slot ids to control
+  values, for example {labels: {fontFamily: Arial, fontSize: 14, color: '#123456'}}. These literal values are validated
+  against the catalog's YAML definitions and compiled into the same saved objects/container; model bindings cannot be
+  supplied there. Named values override broader chart/grid styling. This also records interior fonts and colours for
+  plain visuals. Position and size remain measured element bounds, edited through `--elements` before design.
+  Use the selected visual’s authoring.observations to check visible features against a panel crop. Record omitted details in unrepresented with a feature description and evidence box. Complete proposal nulls, save reviewed visual_styles, and let generation consume them without later image interpretation.
+
+chart_evidence:
+  - observe: Inspect the line and its legend symbol. Measure stroke width, dash pattern, marker size and shape. Sample line and column colours separately in plotting order.
+    controls:
+      lineStyles: [strokeShow, strokeWidth, strokeColor, lineStyle, showMarker, markerSize, markerShape, markerColor]
+  - observe: For a ring, measure its inner and outer radii. Read the actual slice label contents and their position.
+    requires_slot: slices
+    controls:
+      slices: [innerRadiusRatio, startAngle]
+      labels: [labelStyle, percentageLabelPrecision, position]
+  - observe: Inspect the legend swatches and repeated marks. Is each swatch a series, a named measure or a slice category? Record that choice as chart.legend.binding (series, measures or category) along with its measured text box.
+    controls:
+      legend: [show, position, showTitle, legendMarkerRendering]
+  - observe: "Look at each axis on its own. Is the value axis drawn with its numbers, and the category axis with its names? Do gridlines cross the plot? chart.axis styles axis text that is present; it does not hide the other axis. Record an axis or gridlines the image does not show through appearance, for example {valueAxis: {show: false, gridlineShow: false}}."
+    controls:
+      valueAxis: [show, gridlineShow]
+      categoryAxis: [show, gridlineShow]
+  - observe: Compare the thickness of the marks with the gap between them. Record visibly thin or thick bars or columns through appearance with the layout gap controls.
+    controls:
+      layout: [clusteredGapSize, clusteredGapOverlaps]
+  - observe: Sample across one mark and compare it to other marks and the legend. An ordered categorical palette follows series or members. marks.gradient describes a measure-driven colour scale. If the native slots cannot express shading within a single mark, record the feature and its evidence box in unrepresented.
+    controls:
+      dataPoint: [fill, fillTransparency, borderShow, borderSize]
+
+header_design: >-
+  Open canvas-header.png and interpret every element remaining after the named title/subtitle. Record each component's
+  surface and individual text/image children, preserving icon artwork and metadata appearance. Static wording is
+  literal content; dynamic metadata records intent separately from a measure binding, with explicit sample preview text.
+  Unknown bindings remain null; never copy an observed timestamp as a fixed current value. Each image child states logo: true for a
+  company or product logo, which a template replaces with the catalog's default logo, or false for other artwork, which staging extracts;
+  staging
+  saves header_visuals and assets with fingerprints, and refuses uncovered content instead of drawing anonymous placeholders.
+
+text_size:
+  glyph_min: 0.45
+  glyph_max: 1.05
+  message: >-
+    {where}: the glyph box is {height} px tall but {size} is a {em} px font, and one line of glyphs spans {low_share} to {high_share}
+    of its font height. If the box holds one line, record between {low}pt and {high}pt.
+
+frame_candidate:
+  uncorroborated_exterior:
+    depth: inner_depth
+    message: >-
+      a frame was found on every side of the raw image, enclosing {box}, but what lies outside it was not confirmed as exterior,
+      so the canvas was not cropped; if the frame and what is outside it are not the report, rerun canvas --box with that box in raw pixels.
+  inconsistent_perimeter:
+    depth: outer_depth
+    message: >-
+      one margin runs inward from every edge of the raw image to {box}, but the band inside it is uneven from side to side,
+      so the canvas was not cropped; open the raw image and, if that margin is not part of the report, rerun canvas --box with that box in raw pixels.

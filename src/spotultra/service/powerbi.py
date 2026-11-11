@@ -22,7 +22,7 @@ def _portal_group(workspace: str) -> str:
 
 
 def _tenant() -> str:
-    return f"?ctid={config.get('registration', 'tenant_id')}"
+    return f"?ctid={config.get('tenant', 'id')}"
 
 
 def report_url(workspace: str, report: str) -> str:

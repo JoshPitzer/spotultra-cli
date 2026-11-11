@@ -1,0 +1,376 @@
+native: decompositionTreeVisual
+label: Decomposition tree
+palette:
+  mode: properties
+  targets:
+  - object: dataBars
+    property: positiveBarColor
+  - object: dataBars
+    property: negativeBarColor
+  - object: dataBars
+    property: dataBarColor
+  - object: tree
+    property: accentColor
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+    native_properties:
+    - formatString
+  analysis:
+    label: Analysis
+    target: objects.analysis
+    properties:
+      aiEnabled:
+        label: Enable AI splits
+        type:
+          bool: true
+        description: Show AI options when choosing a column to drill down into
+      aiMode:
+        label: Analysis type
+        type:
+          enumeration:
+            allMembers:
+            - value: absolute
+            - value: relative
+        description: Choose whether AI splits find absolute high/low values or the
+          ones that stand out the most
+    native_properties:
+    - aiEnabled
+    - aiMode
+  tree:
+    label: Tree
+    target: objects.tree
+    properties:
+      density:
+        label: Density
+        type:
+          enumeration:
+            allMembers:
+            - value: dense
+            - value: default
+            - value: sparse
+        description: Choose how tightly to cluster the data bars
+      accentColor:
+        label: Selected line
+        type:
+          fill:
+            solid:
+              color: true
+        description: Primary accent color of the analysis visual
+      connectorDefaultColor:
+        label: Unselected line
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color for the deselected lines
+      connectorType:
+        label: Style
+        type:
+          enumeration:
+            allMembers:
+            - value: curve
+            - value: round
+        description: Shape of the lines connecting the data bars
+      responsiveLayout:
+        label: Responsive
+        type:
+          bool: true
+        description: The visual will adapt to size changes
+      effectiveBarsPerLevel:
+        label: Effective bars per level
+        type:
+          integer: true
+      barsPerLevel:
+        label: Max bars shown
+        type:
+          integer: true
+        description: Maximum number of data bars shown per level before scrolling
+      defaultClickAction:
+        label: Default action
+        type:
+          enumeration:
+            allMembers:
+            - value: select
+            - value: toggle
+        description: Choose whether clicking on an intermediate node in the selected
+          path results in filtering or collapsing the tree
+    native_properties:
+    - density
+    - accentColor
+    - connectorDefaultColor
+    - connectorType
+    - responsiveLayout
+    - effectiveBarsPerLevel
+    - barsPerLevel
+    - defaultClickAction
+  dataBars:
+    label: Bars
+    target: objects.dataBars
+    properties:
+      positiveBarColor:
+        label: Positive bar
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of data bars with positive values
+      negativeBarColor:
+        label: Negative bar
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of data bars with negative values
+      dataBarBackgroundColor:
+        label: Bar background
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of the unoccupied area of the bar
+      dataBarColor:
+        label: Data bar color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Format data bars with color based on a value.
+      dataBarWidthPercent:
+        label: Size
+        type:
+          integer: true
+        description: Size
+      dataBarScalingType:
+        label: Scale to
+        type:
+          enumeration:
+            allMembers:
+            - value: topNode
+            - value: parentNode
+            - value: levelMaximum
+        description: Choose how to scale the contents of the data bar
+      axisStart:
+        label: Minimum
+        type:
+          variant:
+          - numeric: true
+          - dateTime: true
+        description: Enter a starting value (optional)
+        placeholder: Auto
+      axisEnd:
+        label: Maximum
+        type:
+          variant:
+          - numeric: true
+          - dateTime: true
+        description: Enter an ending value (optional)
+        placeholder: Auto
+    native_properties:
+    - positiveBarColor
+    - negativeBarColor
+    - dataBarBackgroundColor
+    - dataBarColor
+    - dataBarWidthPercent
+    - dataBarScalingType
+    - axisStart
+    - axisEnd
+  categoryLabels:
+    label: Category labels
+    target: objects.categoryLabels
+    properties:
+      categoryLabelFontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      categoryLabelFontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      categoryLabelBold:
+        label: Bold
+        type:
+          bool: true
+      categoryLabelItalic:
+        label: Italic
+        type:
+          bool: true
+      categoryLabelUnderline:
+        label: Underline
+        type:
+          bool: true
+      categoryLabelFontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - categoryLabelFontFamily
+    - categoryLabelFontSize
+    - categoryLabelBold
+    - categoryLabelItalic
+    - categoryLabelUnderline
+    - categoryLabelFontColor
+  dataLabels:
+    label: Values
+    target: objects.dataLabels
+    properties:
+      dataLabelFontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      dataLabelFontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      dataLabelBold:
+        label: Bold
+        type:
+          bool: true
+      dataLabelItalic:
+        label: Italic
+        type:
+          bool: true
+      dataLabelUnderline:
+        label: Underline
+        type:
+          bool: true
+      dataLabelFontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+      dataLabelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      dataLabelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+    native_properties:
+    - dataLabelFontFamily
+    - dataLabelFontSize
+    - dataLabelBold
+    - dataLabelItalic
+    - dataLabelUnderline
+    - dataLabelFontColor
+    - dataLabelDisplayUnits
+    - dataLabelPrecision
+  levelHeader:
+    label: Headers
+    target: objects.levelHeader
+    properties:
+      levelHeaderBackgroundColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: The background color for the group
+      levelTitleFontFamily:
+        label: Title font family
+        type:
+          formatting:
+            fontFamily: true
+      levelTitleFontSize:
+        label: Title font size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      levelTitleBold:
+        label: Bold
+        type:
+          bool: true
+      levelTitleItalic:
+        label: Italic
+        type:
+          bool: true
+      levelTitleUnderline:
+        label: Underline
+        type:
+          bool: true
+      levelTitleFontColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      showSubtitles:
+        label: Show subtitles
+        type:
+          bool: true
+      levelSubtitleFontFamily:
+        label: Subtitle font family
+        type:
+          formatting:
+            fontFamily: true
+      levelSubtitleFontSize:
+        label: Subtitle font size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      levelSubtitleBold:
+        label: Bold
+        type:
+          bool: true
+      levelSubtitleItalic:
+        label: Italic
+        type:
+          bool: true
+      levelSubtitleUnderline:
+        label: Underline
+        type:
+          bool: true
+      levelSubtitleFontColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - levelHeaderBackgroundColor
+    - levelTitleFontFamily
+    - levelTitleFontSize
+    - levelTitleBold
+    - levelTitleItalic
+    - levelTitleUnderline
+    - levelTitleFontColor
+    - showSubtitles
+    - levelSubtitleFontFamily
+    - levelSubtitleFontSize
+    - levelSubtitleBold
+    - levelSubtitleItalic
+    - levelSubtitleUnderline
+    - levelSubtitleFontColor
+  insights:
+    label: Insights
+    target: objects.insights
+    properties:
+      isAINode:
+        label: Is ainode
+        type:
+          bool: true
+    native_properties:
+    - isAINode

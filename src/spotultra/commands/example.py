@@ -1,7 +1,6 @@
 import hashlib
 import json
 import shlex
-import statistics
 from datetime import datetime, timezone
 from io import BytesIO
 from itertools import combinations, pairwise
@@ -11,15 +10,20 @@ import yaml
 from PIL import Image
 
 from .. import config
-from ..core import catalog, storage
+from ..core import catalog, storage, visual_vocabulary
 from ..core.design import constants, elements, framing, margins, measure, rendering, shades
+from ..core.report import controls as report_controls
 from ..core.report import slots
+from ..core.report import theme as report_theme
 from ..errors import ProjectError
+from . import example_choices, example_controls, example_figures, example_headers, example_layout, example_navigation, example_slicers, example_visuals
 
 TEXT_DIR = "example"
 STEPS_FILE = "steps.md"
 NEXT_FILE = "next.yaml"
 TARGETS_FILE = "targets.yaml"
+OUTPUT_FILE = "output.yaml"
+DESIGN_FILE = "design.yaml"
 STAGE_FILE = "stage.json"
 GENERATION_FILE = "generation.json"
 ACTIONS = ("canvas", "background", "layers", "render", "review", "measure")
@@ -30,6 +34,27 @@ PENDING, CAPTURED, ABSENT = "pending", "captured", "absent"
 ROLE_OVERLAP_SHARE = 0.25
 ROLE_OVERLAP_INSET = 0.03
 CHILD_EXCLUDES = {"controls": "control_excludes", "slicers": "slicer_excludes", "figures": "figure_excludes", "navigation": "navigation_excludes"}
+
+
+def _guidance() -> dict:
+    return yaml.safe_load((config.data_root() / TEXT_DIR / DESIGN_FILE).read_text())
+
+
+def brief(result: object, action: str | None, layer: str | None = None) -> object:
+    if not isinstance(result, dict) or action in (None, "measure"):
+        return result
+    guide = yaml.safe_load((config.data_root() / TEXT_DIR / OUTPUT_FILE).read_text())
+    kept = {name: value for name, value in result.items() if name not in guide["detail"]}
+    short = layer.removeprefix("canvas-") if layer else None
+    for name in guide["layer"] if short else ():
+        held = result.get(name)
+        own = next((held[key] for key in (short, f"canvas-{short}") if isinstance(held, dict) and key in held), None)
+        if own is not None:
+            kept[name] = {short: own}
+    omitted = [name for name in result if name not in kept]
+    if not omitted:
+        return result
+    return {**kept, "omitted": guide["note"].format(omitted=", ".join(omitted), example=result.get("example", "<example>"))}
 
 
 def run(
@@ -51,6 +76,10 @@ def run(
     regions: str | None = None,
     profile: str | None = None,
     chosen_elements: str | None = None,
+    names: str | None = None,
+    typography: str | None = None,
+    design: str | None = None,
+    palette: str | None = None,
 ):
     if colour is not None and (action != "background" or not example or file or steps):
         raise ProjectError("--colour requires `example <example> background`")
@@ -62,6 +91,14 @@ def run(
         raise ProjectError("--regions requires `example <example> layers --layer <name>`")
     if chosen_elements is not None and (action != "layers" or not example or not layer or file or steps):
         raise ProjectError("--elements requires `example <example> layers --layer <name>`")
+    if names is not None and (action != "layers" or not example or not layer or file or steps):
+        raise ProjectError("--names requires `example <example> layers --layer <name>`")
+    if typography is not None and (action != "layers" or not example or not layer or file or steps):
+        raise ProjectError("--typography requires `example <example> layers --layer <name>`")
+    if design is not None and (action != "layers" or not example or not layer or file or steps):
+        raise ProjectError("--design requires `example <example> layers --layer header|navigation|slicers|figures|chart-area|controls`")
+    if palette is not None and (action != "layers" or not example or layer not in ("chart-area", "canvas-chart-area") or file or steps):
+        raise ProjectError("--palette requires `example <example> layers --layer chart-area`")
     if action == "measure" and layer and any(value is not None for value in (exclude, add)):
         raise ProjectError("measure --layer cannot combine with layer edits")
     if steps:
@@ -74,44 +111,95 @@ def run(
         listed = catalog.examples(root)
         if not listed:
             return {"examples": [], "next": _next("no_examples", "", "")}
-        states = [state(root, e["example"]) for e in listed]
+        context = visual_vocabulary.read(root)
+        states = [_locked_state(root, entry, context) for entry in listed]
         summaries = [
-            {key: value for key, value in item.items() if key in ("example", "extension", "shared_utc", "stage", "pending", "absent", "reviewed")}
+            {
+                key: value
+                for key, value in item.items()
+                if key in ("example", "extension", "shared_utc", "stage", "pending", "unmeasured", "unnamed", "untyped", "undecided", "absent", "reviewed")
+            }
             for item in states
         ]
-        unfinished = next((item for item in states if item["pending"] or not item["reviewed"]), None)
+        unfinished = next(
+            (
+                item
+                for item in states
+                if item["pending"] or item["unmeasured"] or item["unnamed"] or item["untyped"] or item["undecided"] or not item["reviewed"]
+            ),
+            None,
+        )
         return {"examples": summaries, "next": unfinished["next"] if unfinished else _next("all_staged", "", "")}
     entry = _entry(root, example)
     with _example_lock(root, entry["example"]):
         if action is None:
-            return _state(root, entry)
+            return _state(root, entry, visual_vocabulary.read(root))
         stage = catalog.example_stage(root, entry["example"])
         stage.mkdir(parents=True, exist_ok=True)
         raw = catalog.example_raw(root, entry)
         if action == "measure":
             return _measure(raw, stage, box, crop, raw_image, row, column, layer, profile)
+        context = visual_vocabulary.read(root)
         if action == "review":
-            result = _review(stage)
+            result = _review(stage, context)
         elif action == "render":
-            result = _render(stage)
+            result = _render(stage, context)
         elif action == "canvas":
             result = _canvas(raw, stage, box, radius)
         elif action == "background":
-            result = _background(stage, colour, surfaces)
+            result = _background(stage, context, colour, surfaces)
         else:
-            result = _layers(stage, layer, box, exclude, add, regions, chosen_elements)
-        current = _state(root, entry)
-        if action == "layers" and (any((layer, box, exclude, add)) or regions is not None or chosen_elements is not None):
+            result = _layers(stage, context, layer, box, exclude, add, regions, chosen_elements, names, typography, design, palette)
+        current = _state(root, entry, context)
+        if action == "layers" and (
+            any((layer, box, exclude, add)) or any(value is not None for value in (regions, chosen_elements, names, typography, design, palette))
+        ):
             return {
                 "example": entry["example"],
                 "stage": current["stage"],
                 **result,
-                **{name: current[name] for name in ("pending", "absent", "reviewed", "warnings", "resolved_warnings")},
+                **{
+                    name: current[name]
+                    for name in (
+                        "pending",
+                        "unmeasured",
+                        "unnamed",
+                        "untyped",
+                        "undecided",
+                        "design_choices",
+                        "text_layout",
+                        "text_layout_problems",
+                        "palette",
+                        "slicer_modes",
+                        "visual_kinds",
+                        "absent",
+                        "reviewed",
+                        "warnings",
+                        "resolved_warnings",
+                    )
+                },
+                **({"font_stacks": current["font_stacks"]} if current.get("font_stacks") else {}),
+                **({"control_icons": current["control_icons"], "control_bindings": current["control_bindings"]} if current.get("control_icons") else {}),
                 "next": _next(
-                    "refined_pending" if current["pending"] else "refined_warnings" if current["warnings"] else "refined_review",
+                    "refined_pending"
+                    if current["pending"]
+                    else "unmeasured"
+                    if current["unmeasured"]
+                    else "unnamed"
+                    if current["unnamed"]
+                    else "untyped"
+                    if current["untyped"]
+                    else "undecided"
+                    if current["undecided"]
+                    else "refined_warnings"
+                    if current["warnings"]
+                    else "refined_review",
                     entry["example"],
                     current["stage"],
                     current["pending"],
+                    unnamed=current["unnamed"],
+                    untyped=current["untyped"],
+                    undecided=current["undecided"],
                 ),
             }
         return {**result, **current}
@@ -126,6 +214,18 @@ def targets() -> dict:
             raise ProjectError(f"{TARGETS_FILE}: target {name} names a step or layer the writer does not have")
         if "slot" in target and target["slot"] not in slots.ROLES:
             raise ProjectError(f"{TARGETS_FILE}: target {name} names a slot role no template holds; the roles are {', '.join(slots.ROLES)}")
+        labels = target.get("names", [])
+        if not isinstance(labels, list) or any(label not in slots.ROLES for label in labels) or (labels and "slot" not in target):
+            raise ProjectError(f"{TARGETS_FILE}: target {name} names its elements by the slot roles a template holds: {', '.join(slots.ROLES)}")
+        text_runs = target.get("text_runs", {})
+        if not isinstance(text_runs, dict) or any(label not in labels or run not in report_theme.TEXT_RUNS for label, run in text_runs.items()):
+            raise ProjectError(f"{TARGETS_FILE}: target {name} maps named elements to text runs the report writer uses")
+        if "design" in target and (
+            target["step"] != "layers"
+            or target["design"] not in ("header", "navigation", "slicer", "figure", "visual", "control")
+            or target.get("slot") != target["design"]
+        ):
+            raise ProjectError(f"{TARGETS_FILE}: target {name} design must match its header, navigation, slicer, figure, visual or control slot")
         for measured in ("parts", "marks"):
             if not isinstance(target.get(measured, False), bool):
                 raise ProjectError(
@@ -154,53 +254,223 @@ def targets() -> dict:
 
 
 def state(root: Path, example: str) -> dict:
-    entry = _entry(root, example)
+    return _locked_state(root, _entry(root, example), visual_vocabulary.read(root))
+
+
+def _locked_state(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -> dict:
     with _example_lock(root, entry["example"]):
-        return _state(root, entry)
+        return _state(root, entry, context)
 
 
 def arrangement(root: Path, example: str) -> dict:
     entry = _entry(root, example)
     stage = catalog.example_stage(root, entry["example"])
     with _example_lock(root, entry["example"]):
-        record = manifest(stage)
-        incomplete = _generation(stage)
-    if incomplete or not record.get(REVIEWED):
+        return _arrangement(root, entry, stage)
+
+
+def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
+    record = manifest(stage)
+    if _generation(stage) or not record.get(REVIEWED):
         raise ProjectError(f"example {entry['example']} is not staged and reviewed; `spotultra example {entry['example']}` gives its next step")
     left, top, right, bottom = record["targets"]["canvas-content"]["box"]
-    regions: dict[str, list] = {}
-    placed = {name: record["targets"][name] for name, spec in targets().items() if spec.get("slot") and record["targets"][name]["status"] == CAPTURED}
-    unmeasured = [name for name, target in placed.items() if "elements" not in target]
+    specs = targets()
+    placed = {name: record["targets"][name] for name, spec in specs.items() if spec.get("slot") and record["targets"][name]["status"] == CAPTURED}
+    unmeasured = [name for name, target in placed.items() if not target.get("elements")]
     if unmeasured:
         raise ProjectError(
             f"example {entry['example']} records no elements for {', '.join(unmeasured)}; run `spotultra example {entry['example']} render`, "
             "check each layer's elements against its image and review again"
         )
+    unnamed = _unnamed(record, specs)
+    if unnamed:
+        raise ProjectError(
+            f"example {entry['example']} has not named the elements of {'; '.join(unnamed)}; `spotultra example {entry['example']}` gives its next step"
+        )
+    untyped = _untyped(record, specs)
+    if untyped:
+        raise ProjectError(
+            f"example {entry['example']} has no reviewed typography for {'; '.join(untyped)}; record it with `layers --layer <layer> --typography '<JSON>'`"
+        )
+    context = visual_vocabulary.read(root)
+    undecided = _undecided(record, specs, context, stage)
+    if undecided:
+        raise ProjectError(
+            f"example {entry['example']} has no reviewed design choices for {', '.join(undecided)}; record them with `layers --layer <layer> --design '<JSON>'`"
+        )
+    layout_problems = _text_layout_problems(stage, record, specs)
+    if layout_problems:
+        raise ProjectError(
+            f"example {entry['example']} has no current staged text layout: {'; '.join(layout_problems)}; "
+            f"run `spotultra example {entry['example']} render`, inspect its text layout and review again"
+        )
+    held = {name: [element for item in target["elements"] for element in item["items"]] for name, target in placed.items()}
+    roles = {name: {tuple(box): label for label, box in target.get("names", {}).items() if box} for name, target in placed.items()}
+    regions: dict[str, list] = {}
     for name, target in placed.items():
-        regions.setdefault(targets()[name]["slot"], []).extend(tuple(element["box"]) for item in target["elements"] for element in item["items"])
-    slicers = [element for name, target in placed.items() if targets()[name]["slot"] == "slicer" for item in target["elements"] for element in item["items"]]
-    plain = [element["fill"] for element in slicers if _tile_row([element]) is None]
-    pages = [element for name, target in placed.items() if targets()[name]["slot"] == "navigation" for item in target["elements"] for element in item["items"]]
+        for item in target["elements"]:
+            for element in item["items"]:
+                box = tuple(element["box"])
+                role = roles[name].get(box)
+                placed_box = example_layout.placed(record["text_layout"]["rooms"][name][role], example_layout.alignment(target, role)) if role else box
+                held_regions = regions.setdefault(role or specs[name]["slot"], [])
+                if placed_box not in held_regions:
+                    held_regions.append(placed_box)
+    text_runs = {
+        run: {**placed[name]["typography"][label], **({"color": element["ink"]} if element.get("ink") else {})}
+        for name, found in held.items()
+        for element in found
+        for label, run in specs[name].get("text_runs", {}).items()
+        if roles[name].get(tuple(element["box"])) == label
+    }
+    nav_entry = next((target for key, target in placed.items() if specs[key].get("design") == "navigation"), {})
+    nav_design = nav_entry.get("design")
+    if example_navigation.detailed(nav_design):
+        regions["navigation"] = [tuple(item["box"]) for item in nav_design["items"]]
+    background = constants.BACKGROUND_FILE if record["targets"]["canvas-background"].get("kind") == "image" else None
+    asset_names = [name for key, target in placed.items() if specs[key].get("design") == "header" for name in target.get("header_assets", {})]
+    if example_navigation.detailed(nav_design) and nav_design["surface"]:
+        background = example_navigation.NEUTRAL
+        asset_names.append(example_navigation.MARKER)
+    if background:
+        asset_names.append(background)
+    try:
+        assets = {name: _staged_asset(stage, name).read_bytes() for name in asset_names}
+    except OSError as error:
+        raise ProjectError(f"could not read reviewed example assets: {error}") from None
     return {
         "example": entry["example"],
+        "example_source": {
+            "example": entry["example"],
+            "raw_sha256": entry["sha256"],
+            "stage_sha256": hashlib.sha256((stage / STAGE_FILE).read_bytes()).hexdigest(),
+        },
         "size": (right - left, bottom - top),
         "colour": record["targets"]["canvas-background"].get("colour"),
-        "background": str(stage / constants.BACKGROUND_FILE) if record["targets"]["canvas-background"].get("kind") == "image" else None,
+        "background": background,
+        "assets": assets,
+        "logo_assets": [name for key, target in placed.items() if specs[key].get("design") == "header" for name in example_headers.logo_assets(target)],
         "regions": regions,
-        "tiles": _tile_row(slicers),
-        "slicer_fill": statistics.mode(plain) if plain else None,
-        "navigation": _states(pages),
-        "title_ink": next((element["ink"] for element in _titles(placed) if element.get("ink")), None),
-        "palette": _palette(
-            [element for name, target in placed.items() if targets()[name]["slot"] == "visual" for item in target["elements"] for element in item["items"]]
-        ),
+        "slicers": [style for name, target in placed.items() if specs[name].get("design") == "slicer" for style in target["slicer_styles"]],
+        "visuals": [style for name, target in placed.items() if specs[name].get("design") == "visual" for style in target["visual_styles"]],
+        "figures": [style for name, target in placed.items() if specs[name].get("design") == "figure" for style in target["figure_styles"]],
+        "headers": [item for name, target in placed.items() if specs[name].get("design") == "header" for item in target.get("header_visuals", [])],
+        "controls": [item for name, target in placed.items() if specs[name].get("design") == "control" for item in target["control_visuals"]],
+        "navigation": next((example_choices.navigation(placed[name]) for name in placed if specs[name].get("design") == "navigation"), None),
+        "navigation_samples": next((example_choices.navigation_samples(placed[name]) for name in placed if specs[name].get("design") == "navigation"), []),
+        "text_runs": text_runs,
+        "palette": _example_palette(record, specs)["value"],
     }
 
 
-def _titles(placed: dict) -> list[dict]:
-    held = [element for name, target in placed.items() if targets()[name]["slot"] == "header" for item in target["elements"] for element in item["items"]]
-    order = slots.reading_order([tuple(element["box"]) for element in held])
-    return sorted(held, key=lambda element: order.index(tuple(element["box"])))
+def _unnamed(record: dict, specs: dict) -> list[str]:
+    out = []
+    for name, spec in specs.items():
+        entry = record["targets"][name]
+        missing = [label for label in spec.get("names", []) if label not in entry.get("names", {})]
+        if entry["status"] == CAPTURED and missing:
+            out.append(f"{spec['layer']} ({', '.join(missing)})")
+    return out
+
+
+def _named(entry: dict, spec: dict, value: str) -> dict:
+    labels = spec.get("names", [])
+    if not labels:
+        raise ProjectError(f"--names: the {spec['layer']} layer takes no names")
+    if entry["status"] != CAPTURED:
+        raise ProjectError(f"--names: the {spec['layer']} layer is {entry['status']}; set its regions before naming its elements")
+    try:
+        given = json.loads(value)
+    except (TypeError, ValueError, RecursionError) as error:
+        raise ProjectError(f"--names must be a JSON object: {error}") from None
+    if not isinstance(given, dict) or set(given) != set(labels):
+        raise ProjectError(f"--names states every name the {spec['layer']} layer takes, {', '.join(labels)}, each an element box or null")
+    boxes = [element["box"] for item in entry.get("elements", []) for element in item["items"]]
+    for label in labels:
+        if given[label] is not None and given[label] not in boxes:
+            raise ProjectError(
+                f"--names: {label} {given[label]} is not one of the {spec['layer']} layer's elements {boxes}; correct them with --elements first"
+            )
+    chosen = [tuple(given[label]) for label in labels if given[label] is not None]
+    if len(chosen) != len(set(chosen)):
+        raise ProjectError("--names: one element takes one name")
+    return {label: given[label] for label in labels}
+
+
+def _untyped(record: dict, specs: dict) -> list[str]:
+    out = []
+    for name, spec in specs.items():
+        entry = record["targets"][name]
+        missing = [
+            label
+            for label in spec.get("text_runs", {})
+            if entry.get("names", {}).get(label) is not None and report_theme.text_run_problems(entry.get("typography", {}).get(label), require_typography=True)
+        ]
+        if entry["status"] == CAPTURED and missing:
+            out.append(f"{spec['layer']} ({', '.join(missing)})")
+    return out
+
+
+def _typography(entry: dict, spec: dict, value: str) -> dict:
+    labels = [label for label in spec.get("text_runs", {}) if entry.get("names", {}).get(label) is not None]
+    if entry["status"] != CAPTURED or not labels:
+        raise ProjectError("--typography requires captured, named text elements; set --names first")
+    try:
+        given = json.loads(value)
+    except (TypeError, ValueError, RecursionError) as error:
+        raise ProjectError(f"--typography must be a JSON object: {error}") from None
+    if not isinstance(given, dict) or set(given) != set(labels):
+        raise ProjectError(f"--typography states every present named text element: {', '.join(labels)}")
+    problems = [f"`{label}{problem}" for label in labels for problem in report_theme.text_run_problems(given[label], require_typography=True)]
+    if problems:
+        raise ProjectError("--typography: " + "; ".join(problems))
+    return {label: {"fontStyle": "normal", "textDecoration": "none", **style} for label, style in given.items()}
+
+
+def _undecided(record: dict, specs: dict, context: visual_vocabulary.DesignCatalog, stage: Path) -> list[str]:
+    modes, registry, authoring = context.modes, context.registry, context.authoring
+    missing = []
+    for name, spec in specs.items():
+        entry = record["targets"][name]
+        if entry["status"] != CAPTURED or not spec.get("design"):
+            continue
+        try:
+            example_choices.validate(entry, spec["design"], entry.get("design"), modes, registry, authoring)
+            if spec["design"] == "navigation" and example_navigation.review_problems(stage, entry):
+                missing.append(spec["layer"])
+            if spec["design"] == "header" and (example_headers.problems(entry) or _header_asset_problems(stage, entry)):
+                missing.append(spec["layer"])
+            if spec["design"] == "figure" and example_figures.problems(entry):
+                missing.append(spec["layer"])
+            if spec["design"] == "control" and example_controls.problems(entry):
+                missing.append(spec["layer"])
+            if spec["design"] == "slicer" and example_slicers.problems(entry, modes):
+                missing.append(spec["layer"])
+            if spec["design"] == "visual" and example_visuals.problems(entry, registry, authoring):
+                missing.append(spec["layer"])
+        except ProjectError:
+            missing.append(spec["layer"])
+    return missing
+
+
+def _staged_asset(stage: Path, name: str) -> Path:
+    path = storage.child_path(stage, name)
+    if path.is_symlink():
+        raise ProjectError(f"{path}: a reviewed image asset cannot be a symbolic link")
+    return path
+
+
+def _header_asset_problems(stage: Path, entry: dict) -> list[str]:
+    expected = set(example_headers.asset_names(entry))
+    held = entry.get("header_assets", {})
+    if not isinstance(held, dict) or set(held) != expected:
+        return ["header image assets are missing or stale"]
+    problems = []
+    for name, digest in held.items():
+        path = _staged_asset(stage, name)
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            problems.append(f"header image asset {name} is missing or stale")
+    return problems
 
 
 def _palette(found: list[dict]) -> list[str]:
@@ -222,74 +492,75 @@ def _palette(found: list[dict]) -> list[str]:
     return [colour for _, colour in sorted(kept, key=lambda entry: entry[0], reverse=True)]
 
 
-def _states(found: list[dict]) -> dict | None:
-    if not found:
-        return None
-    groups = _grouped(found, "fill")
-    if len(groups) == 1:
-        groups = _grouped(found, "ink")
-    odd = groups[1][0] if len(groups) == 2 and len(groups[1]) == 1 < len(groups[0]) else None
-    return {"normal": _shown(groups[0][0]), "selected": _shown(odd) if odd else None}
-
-
-def _grouped(found: list[dict], key: str) -> list[list[dict]]:
-    groups: list[list[dict]] = []
-    for element in found:
-        seen = element.get(key)
-        home = next(
-            (group for group in groups if (seen is None and group[0].get(key) is None) or (seen and group[0].get(key) and _close(seen, group[0][key]))), None
-        )
-        if home is None:
-            groups.append([element])
-        else:
-            home.append(element)
-    return sorted(groups, key=len, reverse=True)
-
-
-def _shown(element: dict) -> dict:
-    return {
-        "fill": element["fill"],
-        "plain": _close(element["fill"], element["around"]),
-        "ink": element.get("ink"),
-        "outline": element.get("outline"),
-    }
+def _example_palette(record: dict, specs: dict) -> dict:
+    charts = [record["targets"][name] for name, spec in specs.items() if spec.get("marks") and record["targets"][name]["status"] == CAPTURED]
+    chosen = next((entry["palette"] for entry in charts if "palette" in entry), None)
+    found = _palette([element for entry in charts for element in example_choices.elements(entry)])
+    return {"value": chosen if chosen is not None else found, "source": "chosen" if chosen is not None else "measured"}
 
 
 def _close(first: str, second: str) -> bool:
     return shades.colour_distance(shades.parse_colour(first), shades.parse_colour(second)) <= constants.CONTENT_TOLERANCE
 
 
-def _tile_row(found: list[dict]) -> dict | None:
-    rows = []
-    for element in found:
-        shaped = sorted(part["box"] for part in element.get("parts", []) if "outline" in part or part["fill"] != element["fill"])
-        level = [box for box in shaped if 2 * box[1] < shaped[0][1] + shaped[0][3] < 2 * box[3]] if shaped else []
-        if len(level) > 1:
-            gap = statistics.median(after[0] - before[2] for before, after in pairwise(level))
-            width = statistics.median(box[2] - box[0] for box in level)
-            room = element["box"][2] - element["box"][0] - 2 * (level[0][0] - element["box"][0]) + gap
-            rows.append({"tiles": len(level), "gap": round(gap), "columns": max(len(level), round(room / (width + gap)))})
-    return max(rows, key=lambda row: row["tiles"]) if rows else None
-
-
 def _example_lock(root: Path, example: str):
     return storage.lock(catalog.examples_home(root) / catalog.EXAMPLES_LOCKS_DIR / f"{example}.lock")
 
 
-def _state(root: Path, entry: dict) -> dict:
+def _state(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -> dict:
     example = entry["example"]
     stage = catalog.example_stage(root, example)
     record = manifest(stage)
+    specs = targets()
     status = {name: target["status"] for name, target in record["targets"].items()}
-    by_step = {step: [n for n, t in targets().items() if t["step"] == step] for step in ACTIONS}
+    by_step = {step: [n for n, t in specs.items() if t["step"] == step] for step in ACTIONS}
     pending = [n for n, s in status.items() if s == PENDING]
+    unmeasured = [name for name, spec in specs.items() if spec.get("slot") and status[name] == CAPTURED and not record["targets"][name].get("elements")]
+    unnamed = _unnamed(record, specs)
+    untyped = _untyped(record, specs)
+    undecided = _undecided(record, specs, context, stage)
+    layout_problems = _text_layout_problems(stage, record, specs)
+    guidance = yaml.safe_load((config.data_root() / TEXT_DIR / DESIGN_FILE).read_text())
+    designs = {
+        spec["layer"]: {
+            "recorded": record["targets"][name].get("design"),
+            **_design_suggestion(record["targets"][name], spec["design"], context.modes, guidance, context.registry, context.authoring),
+        }
+        for name, spec in specs.items()
+        if spec.get("design") and record["targets"][name]["status"] == CAPTURED
+    }
     warning_state = _warning_projection(record)
-    key = "staged" if record.get(REVIEWED) else "review_warnings" if warning_state["warnings"] else "review"
+    key = (
+        "unmeasured"
+        if unmeasured
+        else "unnamed"
+        if unnamed
+        else "untyped"
+        if untyped
+        else "undecided"
+        if undecided
+        else "text_layout"
+        if layout_problems
+        else "staged"
+        if record.get(REVIEWED)
+        else "review_warnings"
+        if warning_state["warnings"]
+        else "review"
+    )
     for step, names in by_step.items():
         if any(n in pending for n in names):
             key = "unconfirmed" if step == "layers" and record.get("layers_run") else f"no_{step}"
             break
     generation = _generation(stage)
+    font_stacks = (
+        context.fonts
+        if untyped
+        or any(
+            spec.get("design") in ("header", "figure", "slicer", "visual", "control", "navigation") and spec.get("layer") in undecided
+            for spec in specs.values()
+        )
+        else {}
+    )
     return {
         **entry,
         "stage": str(stage),
@@ -297,11 +568,61 @@ def _state(root: Path, entry: dict) -> dict:
         "captured": [n for n, s in status.items() if s == CAPTURED],
         "absent": [n for n, s in status.items() if s == ABSENT],
         "pending": pending,
-        "reviewed": None if generation else record.get(REVIEWED),
+        "unmeasured": unmeasured,
+        "unnamed": unnamed,
+        "untyped": untyped,
+        "undecided": undecided,
+        "design_choices": designs,
+        "control_icons": list(report_controls.ICON_SHAPES),
+        "control_bindings": list(report_controls.BINDING_TYPES),
+        "text_layout": record.get("text_layout"),
+        "text_layout_problems": layout_problems,
+        "slicer_modes": list(context.modes),
+        "visual_kinds": {
+            name: {"kind": visual["style"], "visual": visual["visual"], "options": sorted(report_theme.visual_options(visual))}
+            for name, visual in context.vocabulary.items()
+        },
+        "palette": _example_palette(record, specs),
+        **({"font_stacks": font_stacks} if font_stacks else {}),
+        "reviewed": None if generation or unmeasured or unnamed or untyped or undecided or layout_problems else record.get(REVIEWED),
         **({"generation_incomplete": generation} if generation else {}),
         **warning_state,
-        "next": _next("incomplete_generation" if generation else key, example, str(stage), pending, _generation_retry(generation) if generation else ""),
+        "next": _next(
+            "incomplete_generation" if generation else key,
+            example,
+            str(stage),
+            pending,
+            _generation_retry(generation) if generation else "",
+            unnamed,
+            untyped,
+            undecided,
+        ),
     }
+
+
+def _text_layout_problems(stage: Path, record: dict, specs: dict) -> list[str]:
+    problems = example_layout.problems(record, specs)
+    layout = record.get("text_layout")
+    if isinstance(layout, dict) and layout.get("file") == example_layout.OVERLAY_FILE and not (stage / example_layout.OVERLAY_FILE).is_file():
+        problems.append("the staged text layout image is missing")
+    return problems
+
+
+def _design_suggestion(entry: dict, kind: str, modes: dict, guidance: dict, registry: dict, authoring: dict) -> dict:
+    suggested = example_choices.suggest(entry, kind, modes, registry)
+    if kind == "visual":
+        chosen = {
+            panel["visual"]
+            for panel in entry.get("design") or []
+            if isinstance(panel, dict) and isinstance(panel.get("visual"), str) and panel["visual"] in registry
+        }
+        suggested["observations"] = {
+            name: example_visuals.observations(authoring.get(registry[name]["visual"], {}), guidance["chart_evidence"]) for name in sorted(chosen)
+        }
+    if kind == "navigation" and suggested["item_design"]["items"]:
+        suggested["state_samples"] = suggested["value"]
+        suggested["value"] = suggested.pop("item_design")
+    return {**suggested, "uncertainties": [guidance[key] for key in suggested["uncertainties"]]}
 
 
 def manifest(stage: Path) -> dict:
@@ -327,18 +648,40 @@ def _entry(root: Path, example: str) -> dict:
     return found[0]
 
 
-def _next(key: str, example: str, stage: str, pending: list[str] | None = None, retry: str = "") -> str:
+def _next(
+    key: str,
+    example: str,
+    stage: str,
+    pending: list[str] | None = None,
+    retry: str = "",
+    unnamed: list[str] | None = None,
+    untyped: list[str] | None = None,
+    undecided: list[str] | None = None,
+) -> str:
+    return next_step(
+        key,
+        example=example,
+        stage=stage,
+        pending=", ".join(pending or []),
+        retry=retry,
+        unnamed="; ".join(unnamed or []),
+        untyped="; ".join(untyped or []),
+        undecided=", ".join(undecided or []),
+    )
+
+
+def next_step(key: str, **values: str) -> str:
     texts = yaml.safe_load((config.data_root() / TEXT_DIR / NEXT_FILE).read_text()) or {}
-    return str(texts[key]).format(example=example, stage=stage, pending=", ".join(pending or []), retry=retry)
+    return texts[key].format(**values)
 
 
 def _measure(
     raw: Path, stage: Path, box: str | None, crop: bool, raw_image: bool, row: int | None, column: int | None, layer: str | None, profile: str | None
 ) -> dict:
     if layer:
-        if box is not None or crop or raw_image or row is not None or column is not None or profile:
+        if box is not None or (crop and layer.removeprefix("canvas-") != "figures") or raw_image or row is not None or column is not None or profile:
             raise ProjectError("measure --layer inspects a complete saved layer; omit --box, --crop, --raw, --row, --column and --profile")
-        return _measure_layer(stage, layer)
+        return _measure_layer(stage, layer, crop)
     if profile and (not box or row is not None or column is not None):
         raise ProjectError("measure --profile lists the content extent of every row or column of --box; give --box and omit --row and --column")
     canvas_path = stage / constants.CANVAS_FILE
@@ -391,7 +734,7 @@ def _measure(
     return out
 
 
-def _measure_layer(stage: Path, layer: str) -> dict:
+def _measure_layer(stage: Path, layer: str, crop: bool = False) -> dict:
     specs = targets()
     by_layer = {spec["layer"]: name for name, spec in specs.items() if spec["step"] == "layers"}
     name = layer.removeprefix("canvas-")
@@ -415,14 +758,38 @@ def _measure_layer(stage: Path, layer: str) -> dict:
             inspection = rendering.inspect_layer(canvas, image, regions, excludes)
     except (OSError, ValueError) as error:
         raise ProjectError(f"{path}: could not inspect saved layer: {error}") from None
+    figure_parts = {}
+    if name == "figures":
+        coverage = example_figures.coverage(entry)
+        figure_parts["coverage"] = coverage
+        if crop:
+            overlay = stage / LOOK_DIR / "figure-parts.png"
+            _publish_png(rendering.figure_parts(canvas, coverage), overlay, "figure parts overlay")
+            figure_parts["parts_overlay"] = str(overlay)
     generation = _generation(stage)
     return {
+        **figure_parts,
         "target": target,
         "file": str(path),
         "sha256": hashlib.sha256(data).hexdigest(),
         "regions": [list(box) for box in regions],
         "excludes": [list(box) for box in excludes],
         "elements": entry.get("elements", []),
+        "names": entry.get("names", {}),
+        "typography": entry.get("typography", {}),
+        "design": entry.get("design"),
+        "design_samples": entry.get("design_samples", []),
+        **({"navigation_files": entry["navigation_files"]} if entry.get("navigation_files") else {}),
+        **({"navigation_bounds": entry["navigation_bounds"]} if entry.get("navigation_bounds") else {}),
+        "figure_styles": entry.get("figure_styles", []),
+        "slicer_styles": entry.get("slicer_styles", []),
+        "visual_styles": entry.get("visual_styles", []),
+        "control_visuals": entry.get("control_visuals", []),
+        "header_visuals": entry.get("header_visuals", []),
+        "header_assets": entry.get("header_assets", {}),
+        "palette": entry.get("palette"),
+        "text_layout": record.get("text_layout"),
+        "text_layout_problems": _text_layout_problems(stage, record, specs),
         "inspection": inspection,
         **({"generation_incomplete": generation} if generation else {}),
     }
@@ -443,7 +810,7 @@ def _warning_projection(record: dict) -> dict:
         corner = uncertainty["corner"]
         box = canvas["box"]
         width, height = box[2] - box[0], box[3] - box[1]
-        reach = min(width, height, max(cleanup.get("corners", {}).get(corner, 0), constants.CORNER_MAX))
+        reach = min(width, height, max(cleanup.get("corners", {}).get(corner, 0), min(width, height) // 2))
         left = width - reach if corner.endswith("right") else 0
         top = height - reach if corner.startswith("bottom") else 0
         message = f"canvas frame corner {corner} remains unchanged because its boundary could not be separated from content."
@@ -459,10 +826,7 @@ def _warning_projection(record: dict) -> dict:
         )
     frame = canvas.get("frame_candidate")
     if frame and not canvas.get("chosen"):
-        message = (
-            f"a frame was found on every side of the raw image, enclosing {frame['box']}, but what lies outside it was not confirmed as exterior, "
-            "so the canvas was not cropped; if the frame and what is outside it are not the report, rerun canvas --box with that box in raw pixels."
-        )
+        message = _guidance()["frame_candidate"][frame["rejection"]]["message"].format(box=frame["box"])
         active.append(message)
         details.append({"id": "frame-candidate", "code": "ambiguous-frame", "status": "active", "message": message, "regions": [frame["box"]]})
     size = record.get("canvas_size") or canvas.get("size")
@@ -504,6 +868,34 @@ def _warning_projection(record: dict) -> dict:
             }
         )
     captures = {spec["layer"]: record["targets"][name] for name, spec in targets().items() if spec["step"] == "layers" and name in record["targets"]}
+    for panel_index, panel in enumerate(captures.get("chart-area", {}).get("design") or [], 1):
+        if not isinstance(panel, dict) or not panel.get("visual") or slots.appearance_gaps(panel.get("unrepresented", []), "chart"):
+            continue
+        for gap_index, gap in enumerate(panel.get("unrepresented", []), 1):
+            message = f"{panel['visual']}: unrepresented source feature {gap['feature']!r} at {gap['box']}"
+            active.append(message)
+            details.append(
+                {
+                    "id": f"visual-{panel_index}-gap-{gap_index}",
+                    "code": "unrepresented-chart-feature",
+                    "status": "active",
+                    "message": message,
+                    "regions": [gap["box"]],
+                }
+            )
+    figures = captures.get("figures", {})
+    if figures.get("design"):
+        for index, card in enumerate(example_figures.coverage(figures), 1):
+            if card["unassigned"]:
+                message = f"Figure {index} has {len(card['unassigned'])} detected parts without a role. Inspect them with measure --layer figures --crop."
+                active.append(message)
+                details.append(
+                    {"code": "unassigned-figure-parts", "status": "active", "message": message, "regions": [card["box"]], "parts": card["unassigned"]}
+                )
+            for child in card["unsupported_components"]:
+                message = f"Figure {index} includes an unsupported component: {child['reason']}"
+                active.append(message)
+                details.append({"code": "unsupported-figure-component", "status": "active", "message": message, "regions": [child["box"]]})
     for overlap in _role_overlaps(captures, (0, 0, *size) if size else None):
         first, second = overlap["roles"]
         message = f"Current captured {first} and {second} regions share {overlap['overlap_pixels']} source pixels in a substantial cross-role overlap."
@@ -518,6 +910,10 @@ def _warning_projection(record: dict) -> dict:
                 **overlap,
             }
         )
+    sizes = _guidance()["text_size"]
+    for warning in (*example_layout.fit_warnings(record), *example_layout.size_warnings(record, sizes)):
+        active.append(warning["message"])
+        details.append(warning)
     return {"warnings": active, "resolved_warnings": [], "warning_details": details}
 
 
@@ -651,12 +1047,37 @@ def _covered(box: list[int], areas: list[tuple[list, list]]) -> bool:
     )
 
 
-def _review(stage: Path) -> dict:
+def _review(stage: Path, context: visual_vocabulary.DesignCatalog) -> dict:
     _require_generation(stage)
     record = manifest(stage)
+    specs = targets()
     pending = [name for name, target in record["targets"].items() if target["status"] == PENDING]
     if pending:
         raise ProjectError(f"review comes last: {', '.join(pending)} still pending; set each with --box or mark it absent with --box none")
+    unmeasured = [
+        name
+        for name, spec in specs.items()
+        if spec.get("slot") and record["targets"][name]["status"] == CAPTURED and not record["targets"][name].get("elements")
+    ]
+    if unmeasured:
+        raise ProjectError(f"review requires measured elements for {', '.join(unmeasured)}; run `example <example> render`, inspect and correct its elements")
+    unnamed = _unnamed(record, specs)
+    if unnamed:
+        raise ProjectError(
+            f"review comes after naming: {'; '.join(unnamed)} not yet stated; "
+            "`layers --layer <layer> --names '{\"<name>\": [l,t,r,b], ...}'` states every name, each one of that layer's element boxes or null"
+        )
+    untyped = _untyped(record, specs)
+    if untyped:
+        raise ProjectError(f"review comes after typography: {'; '.join(untyped)} not yet stated; use `layers --layer <layer> --typography '<JSON>'`")
+    undecided = _undecided(record, specs, context, stage)
+    if undecided:
+        raise ProjectError(f"review comes after design choices: {', '.join(undecided)} not yet stated; use `layers --layer <layer> --design '<JSON>'`")
+    layout_problems = _text_layout_problems(stage, record, specs)
+    if layout_problems:
+        raise ProjectError(
+            f"review requires current staged text layout: {'; '.join(layout_problems)}; run `example <example> render`, inspect and review again"
+        )
     missing = [name for name, target in record["targets"].items() if target["status"] == CAPTURED and not (stage / target.get("file", "")).is_file()]
     if missing:
         record.pop(REVIEWED, None)
@@ -681,8 +1102,9 @@ def _canvas(raw: Path, stage: Path, box: str | None, radius: int | None = None) 
     _publish_png(canvas, stage / constants.CANVAS_FILE, "canvas image")
     _reset(stage, record, ("background", "layers"))
     detail = {"box": list(chosen), "raw_size": list(image.size), "chosen": bool(box)}
-    if not box and candidate.get("rejection") == framing.UNCORROBORATED_EXTERIOR and all(side["outer_depth"] for side in candidate["sides"].values()):
-        depths = {side: finding["inner_depth"] for side, finding in candidate["sides"].items()}
+    undecided = _guidance()["frame_candidate"].get(candidate.get("rejection"))
+    if not box and undecided and all(side["outer_depth"] for side in candidate["sides"].values()):
+        depths = {side: finding[undecided["depth"]] for side, finding in candidate["sides"].items()}
         inner = [depths["left"], depths["top"], image.size[0] - depths["right"], image.size[1] - depths["bottom"]]
         detail["frame_candidate"] = {"box": inner, "rejection": candidate["rejection"]}
     normalization = image.info.get("input_normalization")
@@ -700,7 +1122,7 @@ def _canvas(raw: Path, stage: Path, box: str | None, radius: int | None = None) 
     return {"wrote": constants.CANVAS_FILE, **detail}
 
 
-def _background(stage: Path, colour: str | None = None, surfaces: list[str] | None = None) -> dict:
+def _background(stage: Path, context: visual_vocabulary.DesignCatalog, colour: str | None = None, surfaces: list[str] | None = None) -> dict:
     canvas = _canvas_image(stage)
     choices = [margins.parse_surface(value, canvas.size) for value in surfaces or []]
     base_colour = shades.hex_colour(shades.parse_colour(colour)) if colour is not None else None
@@ -711,15 +1133,29 @@ def _background(stage: Path, colour: str | None = None, surfaces: list[str] | No
     finding["chosen"] = colour is not None or bool(choices)
     _begin_generation(stage, record, "background", colour=base_colour, surfaces=[_surface_argument(choice) for choice in choices])
     _publish_png(image, stage / constants.BACKGROUND_FILE, "background image")
-    _reset(stage, record, ("layers",))
+    kept = sorted(name for name, spec in targets().items() if spec["step"] == "layers" and record["targets"][name]["status"] == CAPTURED)
+    if not kept:
+        _reset(stage, record, ("layers",))
     record["targets"]["canvas-background"] = _captured(constants.BACKGROUND_FILE, finding)
     _write(stage, record)
     _finish_generation(stage)
-    return {"wrote": constants.BACKGROUND_FILE, **finding}
+    rendered = _render(stage, context) if kept else {}
+    return {"wrote": constants.BACKGROUND_FILE, **finding, **({"layers_kept": kept, "layers_wrote": rendered.get("wrote", [])} if kept else {})}
 
 
 def _layers(
-    stage: Path, layer: str | None, box: str | None, exclude: str | None, add: str | None, regions: str | None = None, chosen_elements: str | None = None
+    stage: Path,
+    context: visual_vocabulary.DesignCatalog,
+    layer: str | None,
+    box: str | None,
+    exclude: str | None,
+    add: str | None,
+    regions: str | None = None,
+    chosen_elements: str | None = None,
+    names: str | None = None,
+    typography: str | None = None,
+    design: str | None = None,
+    palette: str | None = None,
 ) -> dict:
     _require_generation(stage)
     canvas = _canvas_image(stage)
@@ -728,35 +1164,64 @@ def _layers(
     record.pop(REVIEWED, None)
     specs = targets()
     by_layer = {t["layer"]: name for name, t in specs.items() if t["step"] == "layers"}
-    choices = {"box": box, "add": add, "exclude": exclude, "regions": regions, "elements": chosen_elements}
+    choices = {
+        "box": box,
+        "add": add,
+        "exclude": exclude,
+        "regions": regions,
+        "elements": chosen_elements,
+        "names": names,
+        "typography": typography,
+        "design": design,
+        "palette": palette,
+    }
     edits = [name for name, value in choices.items() if value is not None]
     layer = layer.removeprefix("canvas-") if layer else layer
     if layer or edits:
         if layer not in by_layer or len(edits) != 1:
             raise ProjectError(
                 f"refine one layer: `--layer <{'|'.join(by_layer)}>` with one of `--box left,top,right,bottom` (or `--box none`), "
-                "`--regions '[[left,top,right,bottom],...]'`, `--add left,top,right,bottom`, `--exclude left,top,right,bottom` "
-                "or `--elements '[[left,top,right,bottom],...]'`"
+                "`--regions '[[left,top,right,bottom],...]'`, `--add left,top,right,bottom`, `--exclude left,top,right,bottom`, "
+                "`--elements '[[left,top,right,bottom],...]'`, `--names '{\"<name>\": [left,top,right,bottom], ...}'`, "
+                "`--typography '<JSON>'`, `--design '<JSON>'` or `--palette '<JSON>'`"
             )
         record.setdefault("layers_run", _now())
-        touched = _refine(record, by_layer[layer], edits[0], choices[edits[0]], canvas.size)
+        target = by_layer[layer]
+        touched = _refine(
+            record,
+            target,
+            specs[target],
+            edits[0],
+            choices[edits[0]],
+            canvas,
+            context.modes,
+            context.registry,
+            context.authoring,
+        )
     else:
         record["layers_run"] = _now()
         for target in by_layer.values():
+            for name in record["targets"][target].get("header_assets", {}):
+                _discard(stage, name)
             record["targets"][target] = {"status": PENDING}
         touched = list(by_layer.values())
+    if design and layer == "navigation":
+        reviewed = record["targets"][by_layer[layer]].get("design")
+        if example_navigation.detailed(reviewed):
+            example_navigation.assets(reviewed, back)
     for target in _derived_excludes(record, specs):
         if target not in touched:
             touched.append(target)
     _begin_generation(stage, record, "layers")
-    wrote = _render_layer_files(stage, canvas, back, record, touched, specs)
+    wrote = _render_layer_files(stage, canvas, back, record, touched, specs, context)
+    wrote += _stage_text_layout(stage, canvas, record, specs)
     record.update(_warning_projection(record))
     _write(stage, record)
     _finish_generation(stage)
     return _layer_result(record, by_layer, wrote, canvas.size)
 
 
-def _render(stage: Path) -> dict:
+def _render(stage: Path, context: visual_vocabulary.DesignCatalog) -> dict:
     recovering = _generation(stage) is not None
     _require_generation(stage, semantic=True)
     canvas = _canvas_image(stage)
@@ -768,14 +1233,28 @@ def _render(stage: Path) -> dict:
         raise ProjectError("no captured layers to render: run `layers` first")
     _derived_excludes(record, specs)
     _begin_generation(stage, record, "render")
-    wrote = _render_layer_files(stage, canvas, back, record, list(by_layer.values()), specs)
+    wrote = _render_layer_files(stage, canvas, back, record, list(by_layer.values()), specs, context)
+    wrote += _stage_text_layout(stage, canvas, record, specs)
     record.update(_warning_projection(record))
     _write(stage, record)
     _finish_generation(stage)
     return {"geometry_source": "stored_regions", **_layer_result(record, by_layer, wrote, canvas.size)}
 
 
-def _render_layer_files(stage: Path, canvas, back, record: dict, touched: list[str], specs: dict) -> list[str]:
+def _stage_text_layout(stage: Path, canvas, record: dict, specs: dict) -> list[str]:
+    layout = example_layout.resolve(record, specs)
+    wrote = []
+    if layout["file"]:
+        rooms = {f"{specs[target]['layer']}.{role}": room for target, named in layout["rooms"].items() for role, room in named.items()}
+        _publish_png(rendering.text_layout(canvas, rooms), stage / example_layout.OVERLAY_FILE, "text layout image")
+        wrote.append(example_layout.OVERLAY_FILE)
+    else:
+        _discard(stage, example_layout.OVERLAY_FILE)
+    record["text_layout"] = layout
+    return wrote
+
+
+def _render_layer_files(stage: Path, canvas, back, record: dict, touched: list[str], specs: dict, context: visual_vocabulary.DesignCatalog) -> list[str]:
     wrote = []
     record["canvas_size"] = list(canvas.size)
     for target in touched:
@@ -787,14 +1266,97 @@ def _render_layer_files(stage: Path, canvas, back, record: dict, touched: list[s
             layer = rendering.render(canvas, regions, excludes)
             _publish_png(layer, stage / file, "layer image")
             entry["elements"] = _layer_elements(canvas, back, layer, regions, entry.get("elements", []), specs[target])
+            if "names" in entry:
+                boxes = [element["box"] for item in entry["elements"] for element in item["items"]]
+                entry["names"] = {label: box for label, box in entry["names"].items() if box is None or box in boxes}
+            if "typography" in entry:
+                entry["typography"] = {label: style for label, style in entry["typography"].items() if entry.get("names", {}).get(label) is not None}
+            if "design_samples" in entry:
+                entry["design_samples"] = [
+                    {"box": sample["box"], "parent": sample["parent"], **elements.look(canvas, tuple(sample["box"]))}
+                    for sample in example_choices.candidates(entry)
+                    if "parent" in sample
+                ]
+            if "design" in entry:
+                modes, registry, authoring = context.modes, context.registry, context.authoring
+                kind = specs[target].get("design")
+                images = {}
+                try:
+                    entry["design"] = example_choices.validate(entry, kind, entry["design"], modes, registry, authoring)
+                    if kind == "header":
+                        with Image.open(catalog.default_logo(catalog.find(stage))) as default:
+                            images = example_headers.assets(entry, layer, default.convert("RGBA"))
+                        entry["header_visuals"] = example_headers.materialize(entry, layer)
+                        entry["header_visuals_source"] = example_headers.fingerprint(entry)
+                    elif kind == "figure":
+                        entry["figure_styles"] = example_figures.materialize(entry, layer)
+                        entry["figure_styles_source"] = example_figures.fingerprint(entry)
+                    elif kind == "control":
+                        entry["control_visuals"] = example_controls.materialize(entry, layer)
+                        entry["control_visuals_source"] = example_controls.fingerprint(entry)
+                    elif kind == "slicer":
+                        entry["slicer_styles"] = example_slicers.materialize(entry, layer, modes)
+                        entry["slicer_styles_source"] = example_slicers.fingerprint(entry)
+                    elif kind == "visual":
+                        entry["visual_styles"] = example_visuals.materialize(entry, layer, registry, authoring)
+                        entry["visual_styles_source"] = example_visuals.fingerprint(entry, registry, authoring)
+                except ProjectError:
+                    entry.pop("design")
+                    for name in entry.pop("header_assets", {}):
+                        _discard(stage, name)
+                    entry.pop("header_visuals", None)
+                    entry.pop("header_visuals_source", None)
+                    entry.pop("figure_styles", None)
+                    entry.pop("figure_styles_source", None)
+                    entry.pop("control_visuals", None)
+                    entry.pop("control_visuals_source", None)
+                    entry.pop("slicer_styles", None)
+                    entry.pop("slicer_styles_source", None)
+                    entry.pop("visual_styles", None)
+                    entry.pop("visual_styles_source", None)
+                else:
+                    if kind == "header":
+                        for name, image in images.items():
+                            _publish_png(image, stage / name, "header image asset")
+                        for name in set(entry.get("header_assets", {})) - set(images):
+                            _discard(stage, name)
+                        entry["header_assets"] = {name: hashlib.sha256((stage / name).read_bytes()).hexdigest() for name in images}
+            if specs[target].get("design") == "navigation":
+                _navigation_views(stage, entry, canvas, back, wrote)
             entry["file"] = file
             entry["mode"] = "RGBA"
             entry["size"] = list(canvas.size)
             entry["rendered_utc"] = _now()
             wrote.append(file)
         else:
+            for name in entry.pop("header_assets", {}):
+                _discard(stage, name)
+            if specs[target].get("design") == "navigation":
+                _navigation_views(stage, entry, canvas, back, wrote)
             _discard(stage, file)
     return wrote
+
+
+def _navigation_views(stage: Path, entry: dict, canvas, background, wrote: list[str]) -> None:
+    if entry.get("status") == CAPTURED:
+        entry["navigation_bounds"] = example_navigation.measured_bounds(entry, background)
+    design = entry.get("design")
+    files = example_navigation.preview_images(design, canvas, background) if example_navigation.detailed(design) else {}
+    hashes = {}
+    for name in example_navigation.FILES:
+        if name in files:
+            path = stage / name
+            _publish_png(files[name], path, "navigation review")
+            hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+            wrote.append(name)
+        else:
+            _discard(stage, name)
+    if hashes:
+        entry["navigation_files"] = hashes
+        entry["navigation_source"] = example_navigation.digest(design)
+    else:
+        entry.pop("navigation_files", None)
+        entry.pop("navigation_source", None)
 
 
 def _layer_result(record: dict, by_layer: dict, wrote: list[str], size: tuple[int, int]) -> dict:
@@ -802,6 +1364,9 @@ def _layer_result(record: dict, by_layer: dict, wrote: list[str], size: tuple[in
     regions = {t: ABSENT if record["targets"][t]["status"] == ABSENT else record["targets"][t].get("regions") for t in selected}
     excludes = {t: record["targets"][t].get("excludes", []) for t in selected if record["targets"][t].get("excludes")}
     found = {t: record["targets"][t]["elements"] for t in selected if record["targets"][t].get("elements")}
+    named = {t: record["targets"][t]["names"] for t in selected if "names" in record["targets"][t]}
+    typography = {t: record["targets"][t]["typography"] for t in selected if "typography" in record["targets"][t]}
+    design = {t: record["targets"][t]["design"] for t in selected if "design" in record["targets"][t]}
     cutouts = {key: {t: record["targets"][t][key] for t in selected if record["targets"][t].get(key)} for key in CHILD_EXCLUDES.values()}
     return {
         "wrote": wrote,
@@ -811,16 +1376,21 @@ def _layer_result(record: dict, by_layer: dict, wrote: list[str], size: tuple[in
         "regions": regions,
         "excludes": excludes,
         "elements": found,
+        "names": named,
+        "typography": typography,
+        "design": design,
+        "text_layout": record.get("text_layout"),
         **cutouts,
         "warnings": record.get("warnings", []),
         "warning_details": record.get("warning_details", []),
     }
 
 
-def _layer_entry(regions: list, excludes: list, chosen: bool, held: list) -> dict:
+def _layer_entry(regions: list, excludes: list, chosen: bool, held: list, names: dict | None) -> dict:
     if not regions:
         return {"status": ABSENT, "chosen": chosen, "at": _now()}
-    return _captured(None, {"regions": [list(r) for r in regions], "excludes": [list(r) for r in excludes], "chosen": chosen, "elements": held})
+    detail = {"regions": [list(r) for r in regions], "excludes": [list(r) for r in excludes], "chosen": chosen, "elements": held}
+    return _captured(None, {**detail, **({"names": names} if names is not None else {})})
 
 
 def _layer_elements(canvas, back, layer, regions: list, held: list, spec: dict) -> list[dict]:
@@ -859,8 +1429,41 @@ def _chosen_elements(regions: list, boxes: list) -> list[dict]:
     return [{"region": list(region), "chosen": True, "items": [{"box": list(box)} for box in slots.reading_order(found)]} for region, found in held.items()]
 
 
-def _refine(record: dict, target: str, edit: str, value: str, size: tuple[int, int]) -> list[str]:
+def _refine(
+    record: dict, target: str, spec: dict, edit: str, value: str, canvas, modes: dict, registry: dict | None = None, authoring: dict | None = None
+) -> list[str]:
+    size = canvas.size
     entry = record["targets"][target]
+    if edit == "palette":
+        if not spec.get("marks") or entry["status"] != CAPTURED:
+            raise ProjectError("--palette requires a captured chart-area layer")
+        try:
+            given = json.loads(value)
+        except (TypeError, ValueError, RecursionError) as error:
+            raise ProjectError(f"--palette must be a JSON list of colours: {error}") from None
+        if not isinstance(given, list) or any(not isinstance(colour, str) for colour in given):
+            raise ProjectError("--palette must be a JSON list of #RRGGBB colours, in data-series order")
+        entry["palette"] = list(dict.fromkeys(shades.hex_colour(shades.parse_colour(colour)) for colour in given))
+        return [target]
+    if edit == "design":
+        if entry["status"] != CAPTURED:
+            raise ProjectError("--design requires a captured layer; set its regions and elements first")
+        try:
+            given = json.loads(value)
+        except (TypeError, ValueError, RecursionError) as error:
+            raise ProjectError(f"--design must be JSON: {error}") from None
+        if spec.get("design") == "navigation" and isinstance(given, dict) and set(given) == {"normal", "selected"}:
+            entry["design_samples"] = _navigation_samples(entry, given, canvas)
+        entry["design"] = example_choices.validate(entry, spec.get("design"), given, modes, registry, authoring)
+        return [target]
+    if edit == "names":
+        named = _named(entry, spec, value)
+        entry["typography"] = {label: style for label, style in entry.get("typography", {}).items() if named.get(label) == entry.get("names", {}).get(label)}
+        entry["names"] = named
+        return [target]
+    if edit == "typography":
+        entry["typography"] = _typography(entry, spec, value)
+        return [target]
     regions = [tuple(r) for r in entry.get("regions", [])]
     excludes = [tuple(r) for r in entry.get("excludes", [])]
     held = entry.get("elements", [])
@@ -878,8 +1481,30 @@ def _refine(record: dict, target: str, edit: str, value: str, size: tuple[int, i
         held = _chosen_elements(regions, framing.parse_regions(value, size, "--elements"))
     else:
         excludes.append(framing.parse_box(value, size))
-    record["targets"][target] = _layer_entry(regions, excludes, True, held)
+    record["targets"][target] = _layer_entry(regions, excludes, True, held, entry.get("names"))
+    if "typography" in entry and record["targets"][target]["status"] == CAPTURED:
+        record["targets"][target]["typography"] = entry["typography"]
+    if "header_assets" in entry:
+        record["targets"][target]["header_assets"] = entry["header_assets"]
+    if "design" in entry and record["targets"][target]["status"] == CAPTURED:
+        record["targets"][target]["design"] = entry["design"]
+        if "design_samples" in entry:
+            record["targets"][target]["design_samples"] = entry["design_samples"]
     return [target]
+
+
+def _navigation_samples(entry: dict, given: dict, canvas) -> list[dict]:
+    boxes = framing.parse_regions(json.dumps([box for box in given.values() if box is not None]), canvas.size, "--design")
+    measured = {tuple(item["box"]) for item in example_choices.candidates({**entry, "design_samples": []})}
+    samples = []
+    for box in boxes:
+        if box in measured:
+            continue
+        parent = next((item["box"] for item in example_choices.elements(entry) if _within(box, item["box"])), None)
+        if parent is None:
+            raise ProjectError(f"--design: navigation sample {list(box)} must lie within a current navigation element; use measure to check its bounds")
+        samples.append({"box": list(box), "parent": parent, **elements.look(canvas, box)})
+    return samples
 
 
 def _captured(file: str | None, detail: dict) -> dict:
@@ -888,12 +1513,16 @@ def _captured(file: str | None, detail: dict) -> dict:
 
 def _reset(stage: Path, record: dict, steps: tuple[str, ...]) -> None:
     if "layers" in steps:
+        record.pop("text_layout", None)
+        _discard(stage, example_layout.OVERLAY_FILE, *example_navigation.FILES)
         record.pop("layers_run", None)
         record.pop("warnings", None)
         record.pop("resolved_warnings", None)
         record.pop("warning_details", None)
     for name, target in targets().items():
         if target["step"] in steps:
+            for asset in record["targets"][name].get("header_assets", {}):
+                _discard(stage, asset)
             file = record["targets"][name].get("file")
             if file:
                 _discard(stage, file)
@@ -1014,6 +1643,7 @@ def _begin_generation(
     except OSError as e:
         raise ProjectError(f"{path}: could not record incomplete generation: {e}") from None
     record.pop(REVIEWED, None)
+    record.pop("text_layout", None)
     _write(stage, record)
 
 

@@ -6,7 +6,7 @@ from conftest import template_rules
 from spotultra.core import dax, settings
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
-from spotultra.errors import SpecError
+from spotultra.errors import ProjectError, SpecError
 
 
 def test_loads_model(project_dir):
@@ -216,3 +216,26 @@ def test_row_level_warning_skips_columns_that_build_on_dax_columns(tmp_path):
     columns = '      Band: {type: string, expr: \'IF(Order[Amount] > 10, "High", "Low")\'}\n'
     _, warnings = model_spec.load(_model(tmp_path, columns), rules=template_rules())
     assert any("Order[Band]" in w and "use only their own row" in w for w in warnings)
+
+
+def test_model_build_rejects_escaping_name_and_preserves_previous_on_error(project_dir, tmp_path, monkeypatch):
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
+    out = tmp_path / "build"
+    folder = tmdl.write(model, out)
+    before = {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+    def fail(table):
+        raise OSError("failed table write")
+
+    monkeypatch.setattr(tmdl, "_table", fail)
+    with pytest.raises(OSError, match="failed table write"):
+        tmdl.write(model, out)
+    assert {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
+
+    model.name = str(tmp_path / "unrelated")
+    outside = tmp_path / "unrelated.SemanticModel"
+    outside.mkdir()
+    (outside / "keep").touch()
+    with pytest.raises(ProjectError, match="single file name"):
+        tmdl.write(model, out)
+    assert (outside / "keep").is_file()

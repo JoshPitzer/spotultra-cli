@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from conftest import staged_visual
 from PIL import Image, ImageDraw
 
 from spotultra.commands import example
@@ -42,6 +43,29 @@ def _controls(catalog_root, identity: str) -> list[dict]:
 
 def _boxes(recorded: list[dict]) -> list[list[int]]:
     return [element["box"] for item in recorded for element in item["items"]]
+
+
+def _interpret_controls(root, identity):
+    chosen = [
+        {
+            "box": box,
+            "items": [
+                {
+                    "id": f"button_{index}",
+                    "kind": "button",
+                    "box": box,
+                    "radius": 0,
+                    "shadow": False,
+                    "state": "normal",
+                    "label": None,
+                    "icon": {"name": "blank", "box": box, "size": 1, "placement": "custom", "weight": 0},
+                    "action": {"intent": "reference", "binding": None},
+                }
+            ],
+        }
+        for index, box in enumerate(_boxes(_controls(root, identity)))
+    ]
+    example.run(identity, "layers", None, None, "controls", design=json.dumps(chosen))
 
 
 def test_elements_on_a_panel_are_measured_against_the_panel_around_the_region():
@@ -139,6 +163,9 @@ def test_a_reviewed_example_arranges_one_slot_for_each_element(catalog_root, tmp
     example.run(identity, "layers", None, "10,30,630,370", "chart-area")
     for absent in ("header", "navigation", "figures", "slicers"):
         example.run(identity, "layers", None, "none", absent)
+    _interpret_controls(catalog_root, identity)
+    panels = example.run(identity, "measure", None, None, "chart-area")["elements"]
+    example.run(identity, "layers", None, None, "chart-area", design=json.dumps([staged_visual(item["box"]) for region in panels for item in region["items"]]))
     example.run(identity, "review", None, None, None)
     found = example.arrangement(catalog_root, identity)
 
@@ -150,6 +177,7 @@ def test_an_example_reviewed_without_elements_is_refused_for_a_template(catalog_
     example.run(identity, "layers", None, "30,50,400,110", "controls")
     for absent in ("header", "navigation", "figures", "slicers", "chart-area"):
         example.run(identity, "layers", None, "none", absent)
+    _interpret_controls(catalog_root, identity)
     example.run(identity, "review", None, None, None)
     path = catalog.example_stage(catalog_root, identity) / example.STAGE_FILE
     record = json.loads(path.read_text())
@@ -191,3 +219,55 @@ def test_the_marks_of_a_chart_are_its_solid_colours_not_its_lettering_or_lines()
 
     assert [mark["colour"] for mark in found] == ["#4074A3", "#30577B"]
     assert found[0]["share"] > found[1]["share"] and round(sum(mark["share"] for mark in found), 2) == 1.0
+
+
+def test_the_header_names_its_title_and_subtitle_from_its_elements_before_review(catalog_root, tmp_path, monkeypatch):
+    identity = _staged(catalog_root, tmp_path, monkeypatch)
+    example.run(identity, "layers", None, "30,50,400,110", "header")
+    for absent in ("navigation", "figures", "slicers", "chart-area", "controls"):
+        example.run(identity, "layers", None, "none", absent)
+
+    assert example.state(catalog_root, identity)["unnamed"] == ["header (title, subtitle)"]
+    with pytest.raises(ProjectError, match="review comes after naming"):
+        example.run(identity, "review", None, None, None)
+    refused = (
+        ('{"title": null}', "states every name"),
+        ('{"title": [0, 0, 10, 10], "subtitle": null}', "is not one of"),
+        (json.dumps({"title": BUTTONS[0], "subtitle": BUTTONS[0]}), "one element takes one name"),
+    )
+    for wrong, refusal in refused:
+        with pytest.raises(ProjectError, match=refusal):
+            example.run(identity, "layers", None, None, "header", names=wrong)
+    example.run(identity, "layers", None, None, "header", names=json.dumps({"title": BUTTONS[0], "subtitle": None}))
+    typography = {"fontFamily": "Arial, sans-serif", "fontSize": "18pt", "fontWeight": "normal", "transform": "none", "character_spacing": ""}
+    example.run(identity, "layers", None, None, "header", typography=json.dumps({"title": typography}))
+    with pytest.raises(ProjectError, match="design choices: header"):
+        example.run(identity, "review", None, None, None)
+    artwork = [
+        {
+            "box": box,
+            "surface": {"background": None, "border": None, "radius": 0},
+            "items": [{"id": f"artwork_{index}", "kind": "image", "box": box, "logo": False}],
+        }
+        for index, box in enumerate(BUTTONS[1:])
+    ]
+    example.run(identity, "layers", None, None, "header", design=json.dumps(artwork))
+    example.run(identity, "review", None, None, None)
+    found = example.arrangement(catalog_root, identity)
+    stage = json.loads((catalog.example_stage(catalog_root, identity) / example.STAGE_FILE).read_text())
+    titled = next(element for element in stage["targets"]["canvas-header"]["elements"][0]["items"] if element["box"] == BUTTONS[0])
+
+    assert found["regions"] == {"title": [(40, 60, 160, 110)], "header": [tuple(box) for box in BUTTONS[1:]]}
+    assert len(found["headers"]) == 2 and len([name for name in found["assets"] if name.startswith("header-")]) == 2
+    assert found["text_runs"]["page_title"] == {"fontStyle": "normal", "textDecoration": "none", **typography} | (
+        {"color": titled["ink"]} if titled.get("ink") else {}
+    )
+
+
+def test_a_name_whose_element_changes_is_stated_again(catalog_root, tmp_path, monkeypatch):
+    identity = _staged(catalog_root, tmp_path, monkeypatch)
+    example.run(identity, "layers", None, "30,50,400,110", "header")
+    example.run(identity, "layers", None, None, "header", names=json.dumps({"title": BUTTONS[0], "subtitle": None}))
+    example.run(identity, "layers", None, None, "header", chosen_elements=json.dumps(BUTTONS[1:]))
+
+    assert example.state(catalog_root, identity)["unnamed"] == ["header (title)"]

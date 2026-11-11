@@ -1,0 +1,629 @@
+native: textSlicer
+label: Input slicer
+palette:
+  mode: scoped
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+    native_properties:
+    - formatString
+    - filter
+    - selectedValues
+  slicerSettings:
+    label: Slicer settings
+    target: objects.slicerSettings
+    properties:
+      multiselect:
+        label: Accept multiple values
+        type:
+          bool: true
+      numericInputOnly:
+        label: Numeric input only
+        type:
+          bool: true
+    native_properties:
+    - multiselect
+    - numericInputOnly
+  dropdown:
+    label: Dropdown
+    target: objects.dropdown
+    properties:
+      filterMode:
+        label: Filter mode
+        type:
+          enumeration:
+            allMembers:
+            - value: Filter_Contains_All
+            - value: Filter_Contains_Any
+            - value: Filter_Does_Not_Contain_Any
+            - value: Filter_Starts_With_Any
+            - value: Filter_Does_Not_Start_With_Any
+            - value: Filter_Is_Any
+            - value: Filter_Is_Not_Any
+    native_properties:
+    - filterMode
+  filterOperator:
+    label: Filter operator
+    target: objects.filterOperator
+    properties:
+      showText:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      fontTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      iconColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      iconTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      iconSize:
+        label: Icon size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      backShow:
+        label: Show
+        type:
+          bool: true
+      backColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      backTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderShow:
+        label: Show
+        type:
+          bool: true
+      borderColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      borderTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderWidth:
+        label: Width
+        type:
+          numeric: true
+      cornerRadius:
+        label: Rounded corners
+        type:
+          integer: true
+      individualCorners:
+        label: Individual corners
+        type:
+          bool: true
+      cornerTopLeft:
+        label: Top left corner
+        type:
+          integer: true
+      cornerTopRight:
+        label: Top right corner
+        type:
+          integer: true
+      cornerBottomLeft:
+        label: Bottom left corner
+        type:
+          integer: true
+      cornerBottomRight:
+        label: Bottom right corner
+        type:
+          integer: true
+    native_properties:
+    - showText
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - fontTransparency
+    - iconColor
+    - iconTransparency
+    - iconSize
+    - backShow
+    - backColor
+    - backTransparency
+    - borderShow
+    - borderColor
+    - borderTransparency
+    - borderWidth
+    - cornerRadius
+    - individualCorners
+    - cornerTopLeft
+    - cornerTopRight
+    - cornerBottomLeft
+    - cornerBottomRight
+  inputText:
+    label: Input text
+    target: objects.inputText
+    properties:
+      placeholder:
+        label: Placeholder
+        type:
+          text: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      fontTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      dismissColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      dismissTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      dismissSize:
+        label: Icon size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      dismissSpacing:
+        label: Spacing
+        type:
+          integer: true
+      pillHorizontalPosition:
+        label: Horizontal position
+        type:
+          enumeration:
+            allMembers:
+            - value: left
+            - value: right
+        description: Set the horizontal position for the reference line data label
+      dismissPosition:
+        label: Horizontal position
+        type:
+          enumeration:
+            allMembers:
+            - value: left
+            - value: right
+        description: Set the horizontal position for the reference line data label
+      paddingTop:
+        label: Top margin
+        type:
+          integer: true
+      paddingRight:
+        label: Right margin
+        type:
+          integer: true
+      paddingBottom:
+        label: Bottom margin
+        type:
+          integer: true
+      paddingLeft:
+        label: Left margin
+        type:
+          integer: true
+      backShow:
+        label: Show
+        type:
+          bool: true
+      backColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      backTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderShow:
+        label: Show
+        type:
+          bool: true
+      borderColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      borderTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderWidth:
+        label: Width
+        type:
+          numeric: true
+      pillCornerRadius:
+        label: Rounded corners
+        type:
+          integer: true
+      pillIndividualCorners:
+        label: Individual corners
+        type:
+          bool: true
+      pillCornerTopLeft:
+        label: Top left corner
+        type:
+          integer: true
+      pillCornerTopRight:
+        label: Top right corner
+        type:
+          integer: true
+      pillCornerBottomLeft:
+        label: Bottom left corner
+        type:
+          integer: true
+      pillCornerBottomRight:
+        label: Bottom right corner
+        type:
+          integer: true
+    native_properties:
+    - placeholder
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - fontTransparency
+    - dismissColor
+    - dismissTransparency
+    - dismissSize
+    - dismissSpacing
+    - pillHorizontalPosition
+    - dismissPosition
+    - paddingTop
+    - paddingRight
+    - paddingBottom
+    - paddingLeft
+    - backShow
+    - backColor
+    - backTransparency
+    - borderShow
+    - borderColor
+    - borderTransparency
+    - borderWidth
+    - pillCornerRadius
+    - pillIndividualCorners
+    - pillCornerTopLeft
+    - pillCornerTopRight
+    - pillCornerBottomLeft
+    - pillCornerBottomRight
+  applyButton:
+    label: Apply button
+    target: objects.applyButton
+    properties:
+      iconColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      iconTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      iconSize:
+        label: Icon size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      paddingTop:
+        label: Top margin
+        type:
+          integer: true
+      paddingRight:
+        label: Right margin
+        type:
+          integer: true
+      paddingBottom:
+        label: Bottom margin
+        type:
+          integer: true
+      paddingLeft:
+        label: Left margin
+        type:
+          integer: true
+      backShow:
+        label: Show
+        type:
+          bool: true
+      backColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      backTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderShow:
+        label: Show
+        type:
+          bool: true
+      borderColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      borderTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderWidth:
+        label: Width
+        type:
+          numeric: true
+      spacing:
+        label: Spacing
+        type:
+          integer: true
+    native_properties:
+    - iconColor
+    - iconTransparency
+    - iconSize
+    - paddingTop
+    - paddingRight
+    - paddingBottom
+    - paddingLeft
+    - backShow
+    - backColor
+    - backTransparency
+    - borderShow
+    - borderColor
+    - borderTransparency
+    - borderWidth
+    - spacing
+  inputTextBox:
+    label: Input text box
+    target: objects.inputTextBox
+    properties:
+      paddingTop:
+        label: Top margin
+        type:
+          integer: true
+      paddingRight:
+        label: Right margin
+        type:
+          integer: true
+      paddingBottom:
+        label: Bottom margin
+        type:
+          integer: true
+      paddingLeft:
+        label: Left margin
+        type:
+          integer: true
+      backShow:
+        label: Show
+        type:
+          bool: true
+      backColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      backTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderShow:
+        label: Show
+        type:
+          bool: true
+      borderColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      borderTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderWidth:
+        label: Width
+        type:
+          numeric: true
+      accentBarShow:
+        label: Show
+        type:
+          bool: true
+      accentBarPosition:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: --accent-bar-top
+            - value: --accent-bar-right
+            - value: --accent-bar-bottom
+            - value: --accent-bar-left
+      accentBarColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      accentBarTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      accentBarWidth:
+        label: Width
+        type:
+          numeric: true
+      containerCornerRadius:
+        label: Rounded corners
+        type:
+          integer: true
+      containerIndividualCorners:
+        label: Individual corners
+        type:
+          bool: true
+      containerCornerTopLeft:
+        label: Top left corner
+        type:
+          integer: true
+      containerCornerTopRight:
+        label: Top right corner
+        type:
+          integer: true
+      containerCornerBottomLeft:
+        label: Bottom left corner
+        type:
+          integer: true
+      containerCornerBottomRight:
+        label: Bottom right corner
+        type:
+          integer: true
+      placeholder:
+        label: Placeholder
+        type:
+          text: true
+      placeholderFontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      placeholderFontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      placeholderBold:
+        label: Bold
+        type:
+          bool: true
+      placeholderItalic:
+        label: Italic
+        type:
+          bool: true
+      placeholderUnderline:
+        label: Underline
+        type:
+          bool: true
+      placeholderFontColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      placeholderFontTransparency:
+        label: Transparency
+        type:
+          numeric: true
+    native_properties:
+    - paddingTop
+    - paddingRight
+    - paddingBottom
+    - paddingLeft
+    - backShow
+    - backColor
+    - backTransparency
+    - borderShow
+    - borderColor
+    - borderTransparency
+    - borderWidth
+    - accentBarShow
+    - accentBarPosition
+    - accentBarColor
+    - accentBarTransparency
+    - accentBarWidth
+    - containerCornerRadius
+    - containerIndividualCorners
+    - containerCornerTopLeft
+    - containerCornerTopRight
+    - containerCornerBottomLeft
+    - containerCornerBottomRight
+    - placeholder
+    - placeholderFontFamily
+    - placeholderFontSize
+    - placeholderBold
+    - placeholderItalic
+    - placeholderUnderline
+    - placeholderFontColor
+    - placeholderFontTransparency

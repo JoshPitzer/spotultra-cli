@@ -1,10 +1,16 @@
 import re
+import unicodedata
 import uuid
+from datetime import datetime, timezone
+
+from ...errors import SpecError
 
 SCHEMA = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition"
 
 
 def literal(value) -> dict:
+    if value is None:
+        return {"expr": {"Literal": {"Value": "null"}}}
     if isinstance(value, bool):
         return {"expr": {"Literal": {"Value": "true" if value else "false"}}}
     if isinstance(value, (int, float)):
@@ -14,6 +20,19 @@ def literal(value) -> dict:
 
 def solid(hex_color: str) -> dict:
     return {"solid": {"color": literal(hex_color)}}
+
+
+def datetime_literal(value) -> dict:
+    try:
+        if not isinstance(value, (str, datetime)):
+            raise ValueError
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        encoded = parsed.isoformat(timespec="microseconds")
+    except ValueError:
+        raise SpecError("dateTime appearance values must be valid ISO date/time literals") from None
+    return {"expr": {"Literal": {"Value": f"datetime'{encoded}'"}}}
 
 
 def resource(name: str) -> dict:
@@ -77,8 +96,12 @@ def topn_filter(name: str, entity: str, prop: str, n: int, measure_entity: str, 
 
 def styled(node, where: str = ""):
     if isinstance(node, dict):
+        if set(node) == {"resource"}:
+            return resource(node["resource"])
         if set(node) == {"solid"}:
             return solid(node["solid"])
+        if set(node) == {"dateTime"}:
+            return datetime_literal(node["dateTime"])
         return {k: (v if k == "selector" else styled(v, f"{where}.{k}")) for k, v in node.items()}
     if isinstance(node, list):
         return [styled(v, where) for v in node]
@@ -88,11 +111,24 @@ def styled(node, where: str = ""):
 def merge_entries(objects: dict, key: str, entries: list) -> None:
     existing = objects.setdefault(key, [])
     for entry in entries:
-        plain = next((e for e in existing if "selector" not in e), None) if "selector" not in entry else None
-        if plain is not None:
-            plain.setdefault("properties", {}).update(entry.get("properties", {}))
+        matched = next((e for e in existing if e.get("selector") == entry.get("selector")), None)
+        if matched is not None:
+            matched.setdefault("properties", {}).update(entry.get("properties", {}))
         else:
             existing.append(entry)
+
+
+def panel_container(style: dict) -> dict:
+    native = styled(style)
+    for source, entry in zip(style.get("border", []), native.get("border", []), strict=True):
+        properties = source["properties"]
+        if properties.get("show") is False and isinstance(properties.get("radius"), (int, float)) and properties["radius"] > 0:
+            border = entry["properties"]
+            border.update(show=literal(True), width=literal(0))
+            fill = next((background["properties"].get("color") for background in native.get("background", []) if not background.get("selector")), None)
+            if fill:
+                border["color"] = fill
+    return native
 
 
 def properties(objects: dict, key: str, index: int = 0) -> dict:
@@ -105,7 +141,23 @@ def properties(objects: dict, key: str, index: int = 0) -> dict:
 def run(text: str, style: dict) -> dict:
     transform = style.get("transform", "none")
     value = text.upper() if transform == "upper" else text.lower() if transform == "lower" else text
-    return {"value": value, "textStyle": {k: v for k, v in style.items() if k != "transform"}}
+    spacing = style.get("character_spacing", "")
+    if spacing:
+        value = re.sub(r"\S+", lambda match: spacing.join(_characters(match.group())), value)
+    return {"value": value, "textStyle": {k: v for k, v in style.items() if k not in ("transform", "character_spacing", "alignment")}}
+
+
+def _characters(word: str) -> list[str]:
+    out: list[str] = []
+    for char in word:
+        code = ord(char)
+        attached = unicodedata.category(char).startswith("M") or char == "\u200d" or 0x1F3FB <= code <= 0x1F3FF or 0xE0020 <= code <= 0xE007F
+        regional_pair = out and len(out[-1]) == 1 and 0x1F1E6 <= ord(out[-1]) <= 0x1F1FF and 0x1F1E6 <= code <= 0x1F1FF
+        if out and (attached or regional_pair or out[-1].endswith("\u200d")):
+            out[-1] += char
+        else:
+            out.append(char)
+    return out
 
 
 def paragraphs(runs: dict, text: str) -> list[dict]:
@@ -136,7 +188,8 @@ def stable_id(prefix: str, *parts: str) -> str:
 
 
 def points(size: str) -> float:
-    return float(str(size).removesuffix("pt"))
+    value = str(size)
+    return float(value[:-2]) * 0.75 if value.endswith("px") else float(value.removesuffix("pt"))
 
 
 def label_chars(width: int, label_pt: float, fit: dict) -> int:

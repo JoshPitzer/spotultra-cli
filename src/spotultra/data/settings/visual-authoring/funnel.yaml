@@ -1,0 +1,257 @@
+native: funnel
+label: Funnel
+palette:
+  mode: members
+  object: dataPoint
+  property: fill
+  defaults:
+  - defaultColor
+  - fill
+  groups:
+  - Category
+  measures:
+  - Y
+  series_roles: []
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+    native_properties:
+    - formatString
+  categoryAxis:
+    label: Category labels
+    target: objects.categoryAxis
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for category labels
+    native_properties:
+    - show
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+  dataPoint:
+    label: Data colors
+    target: objects.dataPoint
+    properties:
+      defaultColor:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+      showAllDataPoints:
+        label: Show all
+        type:
+          bool: true
+      fill:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+      fillRule:
+        label: Color saturation
+        type:
+          fillRule: {}
+    native_properties:
+    - defaultColor
+    - showAllDataPoints
+    - fill
+    - fillRule
+  labels:
+    label: Data labels
+    target: objects.labels
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      labelPosition:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: Auto
+            - value: InsideEnd
+            - value: OutsideEnd
+            - value: InsideCenter
+            - value: InsideBase
+            - value: Above
+            - value: Under
+      labelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      labelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+      percentageLabelPrecision:
+        label: '% decimal places'
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the percentages
+        placeholder: Auto
+      funnelLabelStyle:
+        label: Label style
+        type:
+          enumeration:
+            allMembers:
+            - value: Data
+            - value: Percent of first
+            - value: Percent of previous
+            - value: Data, percent of first
+            - value: Data, percent of previous
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for data labels
+      enableBackground:
+        label: Show background
+        type:
+          bool: true
+      backgroundColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color
+      backgroundTransparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+    native_properties:
+    - show
+    - labelPosition
+    - labelDisplayUnits
+    - labelPrecision
+    - percentageLabelPrecision
+    - funnelLabelStyle
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+    - enableBackground
+    - backgroundColor
+    - backgroundTransparency
+  percentBarLabel:
+    label: Conversion rate labels
+    target: objects.percentBarLabel
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for data labels
+    native_properties:
+    - show
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color

@@ -25,7 +25,7 @@ def test_every_argument_takes_its_help_from_data():
         for action in command._actions:
             if action.dest in SHARED or (action.dest in ("model", "replace") and action.help == help.option(action.dest)):
                 continue
-            key = max(action.option_strings, key=len) if action.option_strings else (action.metavar or action.dest)
+            key = max(action.option_strings, key=len) if action.option_strings else (action.dest if action.dest in declared else action.metavar)
             assert action.help == help.argument(name, key), (name, key)
             declared.discard(key)
         assert not declared, (name, declared)
@@ -35,7 +35,7 @@ def test_shared_options_and_groups_come_from_data():
     root = cli.parser()
     assert root.description == help.root()["description"]
     assert next(a for a in root._actions if a.dest == "json").help == help.option("json")
-    assert {"about", "catalog", "requirement", "data-source", "connection", "report-template", "example"} == cli.CATALOG_COMMANDS
+    assert {"about", "capabilities", "catalog", "requirement", "data-source", "connection", "report-template", "example", "visual-catalog"} == cli.CATALOG_COMMANDS
     assert {"extract", "summarize"} == cli.TOOL_COMMANDS
     with pytest.raises(ConfigError, match="no help for argument --nope"):
         help.argument("ship", "--nope")

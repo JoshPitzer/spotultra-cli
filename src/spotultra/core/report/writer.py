@@ -1,21 +1,36 @@
 import json
 import re
-import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...errors import SpecError
-from .. import specyaml
+from .. import specyaml, storage
 from ..model.semantic import Model
-from . import layout, pbir, regions, slots
+from . import controls, figure_render, headers, layout, navigation, pbir, regions, slots, text_metrics
 from .fields import Fields, Ref, field_list
 from .regions import Layout
-from .theme import Theme
+from .theme import Theme, fill
 from .visuals import VisualFactory
 
 NULL_MODEL_ID = "00000000-0000-0000-0000-000000000000"
 _REPORT_KEYS = {"name", "banner", "pages"}
-_PAGE_KEYS = {"name", "subtitle", "headline", "filters", "slicers", "figures", "strip", "visuals", "views", "open", "tooltip", "drillthrough", "hidden"}
+_PAGE_KEYS = {
+    "name",
+    "subtitle",
+    "headline",
+    "filters",
+    "slicers",
+    "figures",
+    "strip",
+    "visuals",
+    "views",
+    "open",
+    "tooltip",
+    "drillthrough",
+    "hidden",
+    "controls",
+    "headers",
+}
 _FIGURE_KEYS = ("figures", "strip")
 _TOOLTIP_KEYS = {"figures", "visuals"}
 _VIEW_KEYS = {"name", "visuals"}
@@ -26,7 +41,7 @@ _GONE = {
     "theme": "the template owns the look; a project's `theme:` override lives in spotultra.yaml",
     "size": "the template's canvas sets the page size",
 }
-_CARRIED = ("subtitle", "headline", "filters", "slicers", "figures", "strip", "hidden")
+_CARRIED = ("subtitle", "headline", "filters", "slicers", "figures", "strip", "hidden", "controls", "headers")
 
 
 def load(path: Path) -> dict:
@@ -55,6 +70,8 @@ class Context:
     bookmarks: list[dict] = field(default_factory=list)
     shown: set[str] = field(default_factory=set)
     outline: bool = False
+    control_bookmarks: list[tuple[str, str]] = field(default_factory=list)
+    slot_visuals: dict[str, dict[str, list[str]]] = field(default_factory=dict)
 
 
 class PageWriter:
@@ -92,6 +109,10 @@ class PageWriter:
         name = self.spec["name"]
         for key in _unknown(self.spec, _PAGE_KEYS):
             self.errors.add(self.spec, key, f"page '{name}': unknown key {key}; page keys are {', '.join(sorted(_PAGE_KEYS))}" + _gone(key))
+        if self.spec.get("controls") and not (self.frame.chrome and self.layout.slots):
+            self.errors.add(self.spec, "controls", f"page '{name}': control bindings require a template with interpreted control slots")
+        if self.spec.get("headers") and not (self.frame.chrome and self.layout.slots):
+            self.errors.add(self.spec, "headers", f"page '{name}': header bindings require a template with interpreted header slots")
         figures = [(key, field_list(self.spec[key])) for key in self.spec if key in _FIGURE_KEYS and self.spec[key]]
         visuals = list(field_list(self.spec.get("visuals") or []))
         views = list(self.spec.get("views") or [])
@@ -140,22 +161,32 @@ class PageWriter:
             if self.spec.get(key):
                 self.errors.add(self.spec, key, f"page '{name}': the template places a page by its slots and holds none for `{key}`")
         slicers, figures = (field_list(self.spec.get(key) or []) for key in ("slicers", "figures"))
+        slicer_slots = slots.of(found, "slicer")
+        figure_slots = slots.of(found, "figure")
+        visual_slots = slots.of(found, "visual")
+        nav_slots = slots.of(found, "navigation")
         pages = [str(page["name"]) for page in self.report.get("pages") or [] if not page.get("hidden") and str(page["name"]) in self.context.ids]
         fillers = {
-            "header": [self._title],
-            "navigation": [lambda box, page=page: self._place(box, self._page_button(page)) for page in pages]
-            if len(slots.of(found, "navigation")) > 1
-            else [lambda box: self._place(box, self.factory.navigation())],
-            "slicer": [lambda box, i=i, x=x: self._slicer(i, x, box) for i, x in enumerate(slicers)],
+            "title": [lambda box: self._slotted_text(box, name, "title")],
+            "subtitle": [lambda box: self._slotted_text(box, self._subtitle(), "subtitle")] if self.spec.get("subtitle") else [],
+            "navigation": [lambda box, slot=slot, page=page: self._navigation_item(slot, page) for slot, page in zip(nav_slots, pages, strict=False)]
+            if len(nav_slots) > 1 or any(slot.navigation for slot in nav_slots)
+            else [lambda box: self._place(self.factory.navigation_room(box, len(pages)), self.factory.navigation(box))],
+            "slicer": [
+                lambda box, i=i, x=x: self._slicer(i, x, box, slicer_slots[i].slicer, [slot.box for slot in found if slot is not slicer_slots[i]])
+                for i, x in enumerate(slicers)
+            ],
             "figure": [
-                lambda box, i=i, x=x: self._attempt(*self._where("figures", i), lambda: self._place(box, self.factory.card(x, box.width)))
+                lambda box, i=i, x=x: self._attempt(*self._where("figures", i), lambda: self._slotted_figure(box, x, figure_slots[i].figure))
                 for i, x in enumerate(figures)
             ],
             "visual": [
-                lambda box, i=i, x=x: self._attempt(*self._where("visuals", i), lambda: self._data_visual(box, x, False)) for i, x in enumerate(visuals)
+                lambda box, i=i, x=x: self._attempt(*self._where("visuals", i), lambda: self._data_visual(box, x, False, visual_slots[i].visual))
+                for i, x in enumerate(visuals)
             ],
         }
         filled = []
+        panels = []
         for role, items in fillers.items():
             held = slots.of(found, role)
             if role in slots.PAGE_KEYS and len(items) > len(held):
@@ -163,19 +194,205 @@ class PageWriter:
                 self.errors.add(
                     self.spec, key, f"page '{name}': {len(items)} {key} and the template holds {len(held)} {role} slots; move the rest to another page"
                 )
-            for slot, item in zip(held, items, strict=False):
+            spreads = role in slots.PAGE_KEYS and not self.context.outline
+            rooms = slots.spread(held, len(items), found, role in slots.PANELS) if spreads else [slot.box for slot in held]
+            for ordinal, (slot, item, room) in enumerate(zip(held, items, rooms, strict=False), 1):
                 placed = len(self.containers)
-                item(slot.box)
+                item(room)
+                self._slot_visuals(slot.role, ordinal, placed)
                 filled.append(slot)
+                if role in slots.PANELS:
+                    panels.extend(range(placed, len(self.containers)))
                 held_back = slots.reserved(slot, slots.nested(slot, found)) if role in slots.PANELS else {}
                 for container in self.containers[placed:]:
                     for side, depth in held_back.items():
                         pbir.properties(container["visual"]["visualContainerObjects"], "padding")[side] = pbir.literal(depth)
+        filled.extend(self._controls(found))
+        filled.extend(self._headers(found))
         if self.context.outline:
             for slot in found:
                 if slot not in filled:
+                    if slot.role in ("control", "header"):
+                        continue
+                    if slot.role in slots.PANELS:
+                        panels.append(len(self.containers))
+                    placed = len(self.containers)
                     self._place(slot.box, self.factory.page_button(slot.role) if slot.role == "navigation" else self.factory.face(slot.role))
+                    self._slot_visuals(slot.role, slots.of(found, slot.role).index(slot) + 1, placed)
+        positions = [container["position"] for container in self.containers]
+        boxes = [layout.Box(p["x"], p["y"], p["width"], p["height"]) for p in positions]
+        levels = [p["z"] for p in positions]
+        for position, rank in zip(positions, slots.paint_order(boxes, panels), strict=True):
+            position["z"] = levels[rank]
         return self._page(), self.containers, []
+
+    def _slot_visuals(self, role: str, ordinal: int, start: int) -> None:
+        if self.context.outline:
+            self.context.slot_visuals.setdefault(self.id, {})[f"{role}:{ordinal}"] = [item["name"] for item in self.containers[start:]]
+
+    def _slotted_text(self, box: layout.Box, text: str, role: str) -> None:
+        visual = self.factory.text_line(text, f"page_{role}")
+        self._place(box, visual)
+        run = visual["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0]
+        style = run["textStyle"]
+        size = style.get("fontSize")
+        if size is None:
+            return
+        lines = text_metrics.wrapped_lines(run["value"], style, box.width, self.theme.fit)
+        needed = lines * text_metrics.line_height(size)
+        if needed > box.height:
+            self.factory.notes.append(
+                f"page '{self.spec['name']}' {role}: the replacement text at {size} is estimated to need {lines} {'line' if lines == 1 else 'lines'}, "
+                f"{needed}px high in a {box.width}px-wide slot with {box.height}px of height. "
+                f"Shorten the replacement text or review a larger {role} room with `spotultra example <id> layers --layer header --regions <boxes>`."
+            )
+
+    def _slotted_figure(self, box: layout.Box, item, style: dict) -> None:
+        if style.get("components"):
+            for region, native in figure_render.visuals(box, fill(style, self.theme.values()), item, self.factory.fields, self.factory.notes):
+                self._place(region, native)
+        else:
+            self._place(box, self.factory.card(item, box.width, style))
+
+    def _headers(self, found: list[slots.Slot]) -> list[slots.Slot]:
+        held = slots.of(found, "header")
+        bindings = self.spec.get("headers", {})
+        if not isinstance(bindings, dict):
+            self.errors.add(self.spec, "headers", "headers must map interpreted dynamic text ids to measure names")
+            return held
+        known = {item["id"] for slot in held for item in slot.header.get("items", []) if item.get("kind") == "text" and "intent" in item.get("content", {})}
+        for identity, binding in bindings.items():
+            if identity not in known:
+                self.errors.add(self.spec, "headers", f"header binding {identity!r} does not name dynamic text in the template")
+            for problem in headers.binding_problems(binding):
+                self.errors.add(bindings, identity, f"header {identity!r}: {problem}")
+        for ordinal, slot in enumerate(held, 1):
+            placed = len(self.containers)
+            problems = headers.definition_problems(slot.header)
+            if problems:
+                for problem in problems:
+                    self.errors.add(self.spec, "headers", problem)
+                continue
+            try:
+                appearance = {
+                    "surface": fill(slot.header["surface"], self.theme.values()),
+                    "items": [{**item, "style": fill(item["style"], self.theme.values())} if item["kind"] == "text" else item for item in slot.header["items"]],
+                }
+            except SpecError as error:
+                self.errors.add(self.spec, "headers", str(error))
+                continue
+            problems = headers.definition_problems(appearance)
+            if problems:
+                for problem in problems:
+                    self.errors.add(self.spec, "headers", problem)
+                continue
+            self._place(slot.box, headers.surface(appearance["surface"]))
+            for item in appearance["items"]:
+                self._attempt(self.spec, "headers", lambda item=item: self._header_item(item, bindings))
+            self._slot_visuals(slot.role, ordinal, placed)
+        return held
+
+    def _header_item(self, item: dict, bindings: dict) -> None:
+        text, ref = None, None
+        if item["kind"] == "text":
+            content = item["content"]
+            if "text" in content:
+                text = content["text"]
+            else:
+                binding = bindings.get(item["id"], content["binding"])
+                problems = headers.binding_problems(binding)
+                if problems:
+                    raise SpecError(f"header {item['id']!r}: {'; '.join(problems)}")
+                if binding is None:
+                    if not self.context.outline:
+                        raise SpecError(f"header {item['id']!r} requires a report measure binding for {content['intent']!r}")
+                    text = content["preview"]
+                    note = f"header {item['id']!r} uses explicit sample content until its report measure is bound"
+                    if note not in self.factory.notes:
+                        self.factory.notes.append(note)
+                else:
+                    ref = self.factory.fields.ref(binding)
+                    if ref.kind != "Measure":
+                        raise SpecError(f"header {item['id']!r} must bind a measure, not a column")
+        left, top, right, bottom = item["box"]
+        if item["kind"] == "text":
+            lines = 1 if text is None else text.count("\n") + 1
+            top, bottom = text_metrics.line_room(top, bottom, item["style"]["fontSize"], lines, self.frame.height)
+        self._place(layout.Box(left, top, right - left, bottom - top), headers.child(item, text, ref))
+
+    def _controls(self, found: list[slots.Slot]) -> list[slots.Slot]:
+        held = slots.of(found, "control")
+        bindings = self.spec.get("controls", {})
+        if not isinstance(bindings, dict):
+            self.errors.add(self.spec, "controls", "controls must map interpreted control ids to action bindings")
+            return held
+        known = {item["id"] for slot in held for item in slot.control.get("items", []) if item.get("kind") == "button"}
+        for identity, binding in bindings.items():
+            if identity not in known:
+                self.errors.add(self.spec, "controls", f"control binding {identity!r} does not name a button in the template")
+            for problem in controls.binding_problems(binding):
+                self.errors.add(bindings, identity, f"control {identity!r}: {problem}")
+        for ordinal, slot in enumerate(held, 1):
+            placed = len(self.containers)
+            if not slot.control:
+                self.errors.add(
+                    self.spec, "controls", "a control slot requires its interpreted staged definition; refine the controls stage and regenerate the template"
+                )
+                continue
+            for item in slot.control["items"]:
+                binding = bindings.get(item["id"], item["binding"])
+                if item["kind"] == "text":
+                    link = None
+                elif controls.binding_problems(binding):
+                    continue
+                else:
+                    link = self._control_link(item["id"], binding)
+                left, top, right, bottom = item["box"]
+                self._place(layout.Box(left, top, right - left, bottom - top), self.factory.control(item, link))
+            self._slot_visuals(slot.role, ordinal, placed)
+        return held
+
+    def _control_link(self, identity: str, binding: dict | None) -> dict | None:
+        if binding is None:
+            if self.context.outline:
+                self.factory.notes.append(f"control {identity!r} is shown as a visual reference until its report action is bound")
+            else:
+                self.errors.add(self.spec, "controls", f"control {identity!r} requires a report action binding")
+            return None
+        kind = binding["type"]
+        native = {"clear_slicers": "ClearAllSlicers", "apply_slicers": "ApplyAllSlicers", "back": "Back"}
+        if kind in native:
+            return {"type": pbir.literal(native[kind])}
+        target = binding["target"]
+        if kind == "page":
+            if target not in self.context.ids:
+                if self.context.outline:
+                    self.factory.notes.append(f"control {identity!r} references page {target!r}, which is absent from the preview")
+                else:
+                    self.errors.add(self.spec, "controls", f"control {identity!r} targets unknown page {target!r}")
+                return None
+            return {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[target])}
+        if kind == "url":
+            return {"type": pbir.literal("WebUrl"), "webUrl": pbir.literal(target)}
+        if self.context.outline and target not in {bookmark["name"] for bookmark in self.context.bookmarks}:
+            self.factory.notes.append(f"control {identity!r} references bookmark {target!r}, which is absent from the preview")
+            return None
+        self.context.control_bookmarks.append((identity, target))
+        return {"type": pbir.literal("Bookmark"), "bookmark": pbir.literal(target)}
+
+    def _navigation_item(self, slot: slots.Slot, page: str) -> None:
+        if not slot.navigation:
+            self._place(slot.box, self._page_button(page))
+            return
+        active = page == self.spec["name"]
+        asset = slot.navigation.get("selected_asset")
+        if active and asset:
+            self._place(slot.box, headers.stretched_image(asset))
+        link = {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[page]), "tooltip": pbir.literal(page)}
+        item, note = navigation.button(slot.navigation, slot.box, page, active, self.theme.fit)
+        if note and note not in self.factory.notes:
+            self.factory.notes.append(note)
+        self._place(slot.box, self.factory.control(item, link))
 
     def _page_button(self, page: str) -> dict:
         link = {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[page])}
@@ -296,7 +513,8 @@ class PageWriter:
         elif item == "company":
             self._place(box, self.factory.company(str(self.theme.brand["company"])))
         elif item == "navigation":
-            self._place(layout.Box(box.x, layout.centred(box, height), box.width, height), self.factory.navigation())
+            placed = layout.Box(box.x, layout.centred(box, height), box.width, height)
+            self._place(placed, self.factory.navigation(placed))
         elif item == "slicers":
             region = self.layout.region("slicers")
             slicer_height = int(region["height"])
@@ -324,6 +542,14 @@ class PageWriter:
             )
 
     def _title(self, box: layout.Box) -> None:
+        subtitle = self._subtitle()
+        sizes = [self.factory.text_points(run) for run in ("page_title", "page_subtitle")]
+        height = round(box.height * sizes[0] / sum(sizes)) if subtitle else box.height
+        self._place(layout.Box(box.x, box.y, box.width, height), self.factory.text_line(self.spec["name"], "page_title"))
+        if subtitle:
+            self._place(layout.Box(box.x, box.y + height, box.width, box.height - height), self.factory.text_line(subtitle, "page_subtitle"))
+
+    def _subtitle(self) -> str:
         subtitle, limit = str(self.spec.get("subtitle") or ""), int(self.layout.budgets["subtitle_chars"])
         if len(subtitle) > limit:
             self.errors.add(
@@ -332,12 +558,44 @@ class PageWriter:
                 f"page '{self.spec['name']}': subtitle is {len(subtitle)} characters, the header fits {limit}: one line naming the scope; "
                 "the date basis belongs in measure descriptions and visual titles",
             )
-        self._place(box, self.factory.title_block(self.spec["name"], self.spec.get("subtitle")))
+        return subtitle
 
-    def _slicer(self, index: int, text, box: layout.Box) -> None:
+    def _slicer(self, index: int, text, box: layout.Box, override: dict | None = None, others: list[layout.Box] | None = None) -> None:
         located = self.spec["slicers"] if isinstance(self.spec.get("slicers"), list) else None
         where = (located, index) if located is not None else (self.spec, "slicers")
-        self._attempt(*where, lambda b=box, x=text: self._place(b, *self.factory.slicer(x, f"{self.id}_s{self._next_name()}")))
+        self._attempt(*where, lambda b=box, x=text: self._labelled_slicer(b, x, override, others or []))
+
+    def _slicer_room(self, box: layout.Box, visual: dict, others: list[layout.Box], caption: str) -> layout.Box:
+        needed = self.factory.slicer_height(visual)
+        if needed is None or needed <= box.height:
+            return box
+        beside = [other for other in others if other.x < box.right and box.x < other.right]
+        floor = min([self.frame.height, *(other.y for other in beside if other.y >= box.bottom)])
+        ceiling = max([0, *(other.bottom for other in beside if other.bottom <= box.y)])
+        down = min(needed - box.height, floor - box.bottom)
+        up = min(needed - box.height - down, box.y - ceiling)
+        grown = layout.Box(box.x, box.y - up, box.width, box.height + down + up)
+        if grown.height < needed:
+            note = (
+                f"page '{self.spec['name']}' slicer '{caption}': its header and dropdown at the recorded font sizes need about {needed}px of height "
+                f"and the slot has {grown.height}px with its clear space, so the input may be cut off. Review a taller slicer element or smaller sizes."
+            )
+            if note not in self.factory.notes:
+                self.factory.notes.append(note)
+        return grown
+
+    def _labelled_slicer(self, box: layout.Box, text, override: dict | None, others: list[layout.Box]) -> None:
+        visual, filters = self.factory.slicer(text, f"{self.id}_s{self._next_name()}", override)
+        label = (override or {}).get("label")
+        if not label or visual["visualType"] != "slicer":
+            self._place(self._slicer_room(box, visual, others, self.factory.slicer_caption(text)), visual, filters)
+            return
+        left, top, right, bottom = label["input"]
+        self._place(layout.Box(left, top, right - left, bottom - top), visual, filters)
+        left, top, right, bottom = label["box"]
+        style = fill(label["style"], self.theme.values())
+        top, bottom = text_metrics.line_room(top, bottom, style["fontSize"], 1, self.frame.height)
+        self._place(layout.Box(left, top, right - left, bottom - top), headers.child({"kind": "text", "style": style}, self.factory.slicer_caption(text)))
 
     def _slicer_lines(self, region: dict, count: int) -> int:
         width = self.frame.content_width - 2 * int(region["padding"])
@@ -421,7 +679,7 @@ class PageWriter:
         refs: list[Ref] = []
         for _, items in figures:
             for item in items:
-                text = next(k for k in item if k not in ("with", "trend")) if isinstance(item, dict) else item
+                text = next(k for k in item if k not in ("with", "trend", "components")) if isinstance(item, dict) else item
                 try:
                     refs.append(self.factory.fields.ref(text))
                 except SpecError:
@@ -511,8 +769,8 @@ class PageWriter:
             self.bottom = max(self.bottom, y - gap)
         return y - gap
 
-    def _data_visual(self, box: layout.Box, spec: dict, hidden: bool) -> None:
-        visual, filters, _ = self.factory.data_visual(spec, self._next_name(), self.hover, self.tooltip_page)
+    def _data_visual(self, box: layout.Box, spec: dict, hidden: bool, override: dict | None = None) -> None:
+        visual, filters, _ = self.factory.data_visual(spec, self._next_name(), self.hover, self.tooltip_page, override)
         self._place(box, visual, filters, hidden)
 
     def _views(self, views: list, y: int) -> int:
@@ -651,55 +909,89 @@ def write(
     spec_path: Path | None = None,
     override: dict | None = None,
     outline: bool = False,
+    palette_members: dict | None = None,
 ) -> dict:
     theme = Theme.from_data(library["theme"], library["layout"], override, library["power-bi-theme"], library["styles"])
     frames = Layout(theme.layout)
-    factory = VisualFactory(theme, Fields(model), library["visuals"], library.get("rules"))
+    factory = VisualFactory(
+        theme,
+        Fields(model),
+        library["visuals"],
+        library.get("rules"),
+        palette_members=palette_members,
+        catalog_defaults=library.get("catalog_defaults"),
+        catalog_components=library.get("catalog_components"),
+        visual_authoring=library.get("visual_authoring"),
+    )
     banner = {"measure": spec["banner"]} if isinstance(spec.get("banner"), str) else spec.get("banner")
-    root = Path(out_dir) / f"{spec.get('name', model.name)}.Report"
-    if root.exists():
-        shutil.rmtree(root)
-    _write_static(root, theme, model, data_source, model_id or NULL_MODEL_ID, factory.rule("behaviour")["report"], library.get("assets") or {})
-    pages_dir = root / "definition" / "pages"
-    errors = specyaml.Errors(spec_path)
-    pages = [(i, p) for i, p in enumerate(spec["pages"]) if isinstance(p, dict) and p.get("name")]
-    for i, p in enumerate(spec["pages"]):
-        if not isinstance(p, dict) or not p.get("name"):
-            errors.add(spec["pages"], i, "each page needs `name`")
-    context = Context({p["name"]: _page_id(i, p["name"]) for i, p in pages}, outline=outline)
-    context.shown = {context.ids[p["name"]] for _, p in pages if not p.get("hidden")}
-    for _, p in pages:
-        for target in field_list(p.get("open") or []):
-            context.openers.setdefault(str(target), p["name"])
-    wording = theme.style("wording")
-    order, count = [], 0
-    for i, page_spec in pages:
-        page_id = _page_id(i, page_spec["name"])
-        tip_id = f"{page_id}_tip" if page_spec.get("tooltip") else None
-        page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-        count += _emit(pages_dir, page_id, page, containers, order)
-        if tip_id:
-            tip_spec = _tooltip_spec(page_spec, str(wording["tooltip_page"]), errors)
-            tip, tip_containers, _ = PageWriter(tip_id, tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
-            count += _emit(pages_dir, tip_id, tip, tip_containers, order)
-        n = 2
-        while leftover:
-            more = {
-                **{k: page_spec[k] for k in _CARRIED if k in page_spec},
-                "name": str(wording["overflow_page"]).format(name=page_spec["name"], n=n),
-                "visuals": leftover,
-            }
-            page, containers, leftover = PageWriter(f"{page_id}_{n}", more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-            count += _emit(pages_dir, f"{page_id}_{n}", page, containers, order)
-            n += 1
-    errors.check()
-    _json(pages_dir / "pages.json", {"$schema": f"{pbir.SCHEMA}/pagesMetadata/1.0.0/schema.json", "pageOrder": order, "activePageName": order[0]})
-    for bookmark in context.bookmarks:
-        _json(root / "definition" / "bookmarks" / f"{bookmark['name']}.bookmark.json", bookmark)
-    if context.bookmarks:
-        items = [{"name": b["name"]} for b in context.bookmarks]
-        _json(root / "definition" / "bookmarks" / "bookmarks.json", {"$schema": f"{pbir.SCHEMA}/bookmarksMetadata/1.0.0/schema.json", "items": items})
-    return {"folder": root, "pages": len(order), "visuals": count, "bookmarks": len(context.bookmarks), "warnings": list(factory.notes)}
+    destination = storage.child_path(out_dir, spec.get("name", model.name), ".Report")
+    with storage.staged_directory(destination) as root:
+        _write_static(
+            root,
+            theme,
+            model,
+            data_source,
+            model_id or NULL_MODEL_ID,
+            factory.rule("behaviour")["report"],
+            library.get("assets") or {},
+            library.get("asset_types") or {},
+        )
+        pages_dir = root / "definition" / "pages"
+        errors = specyaml.Errors(spec_path)
+        pages = [(i, p) for i, p in enumerate(spec["pages"]) if isinstance(p, dict) and p.get("name")]
+        for i, p in enumerate(spec["pages"]):
+            if not isinstance(p, dict) or not p.get("name"):
+                errors.add(spec["pages"], i, "each page needs `name`")
+        context = Context({p["name"]: _page_id(i, p["name"]) for i, p in pages}, outline=outline)
+        context.shown = {context.ids[p["name"]] for _, p in pages if not p.get("hidden")}
+        for _, p in pages:
+            for target in field_list(p.get("open") or []):
+                context.openers.setdefault(str(target), p["name"])
+        wording = theme.style("wording")
+        order, count = [], 0
+        for i, page_spec in pages:
+            page_id = _page_id(i, page_spec["name"])
+            tip_id = f"{page_id}_tip" if page_spec.get("tooltip") else None
+            page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
+            count += _emit(pages_dir, page_id, page, containers, order)
+            if tip_id:
+                tip_spec = _tooltip_spec(page_spec, str(wording["tooltip_page"]), errors)
+                tip, tip_containers, _ = PageWriter(tip_id, tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
+                count += _emit(pages_dir, tip_id, tip, tip_containers, order)
+            n = 2
+            while leftover:
+                more = {
+                    **{k: page_spec[k] for k in _CARRIED if k in page_spec},
+                    "name": str(wording["overflow_page"]).format(name=page_spec["name"], n=n),
+                    "visuals": leftover,
+                }
+                page, containers, leftover = PageWriter(f"{page_id}_{n}", more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
+                count += _emit(pages_dir, f"{page_id}_{n}", page, containers, order)
+                n += 1
+        for item in library.get("catalog_bookmarks") or []:
+            target = order[item["page"] % len(order)]
+            bookmark = pbir.bookmark(item["name"], item["displayName"], target, [], [])
+            bookmark["options"]["suppressActiveSection"] = False
+            context.bookmarks.append(bookmark)
+        known_bookmarks = {bookmark["name"] for bookmark in context.bookmarks}
+        for identity, target in context.control_bookmarks:
+            if target not in known_bookmarks:
+                errors.messages.append(f"control {identity!r} targets unknown bookmark {target!r}")
+        errors.check()
+        _json(pages_dir / "pages.json", {"$schema": f"{pbir.SCHEMA}/pagesMetadata/1.0.0/schema.json", "pageOrder": order, "activePageName": order[0]})
+        for bookmark in context.bookmarks:
+            _json(storage.child_path(root / "definition" / "bookmarks", bookmark["name"], ".bookmark.json"), bookmark)
+        if context.bookmarks:
+            items = [{"name": b["name"]} for b in context.bookmarks]
+            _json(root / "definition" / "bookmarks" / "bookmarks.json", {"$schema": f"{pbir.SCHEMA}/bookmarksMetadata/1.0.0/schema.json", "items": items})
+    return {
+        "folder": destination,
+        "pages": len(order),
+        "visuals": count,
+        "bookmarks": len(context.bookmarks),
+        "warnings": list(dict.fromkeys(factory.notes)),
+        "slot_visuals": context.slot_visuals,
+    }
 
 
 def _tooltip_spec(page_spec: dict, wording: str, errors: specyaml.Errors) -> dict:
@@ -724,15 +1016,25 @@ def _emit(pages_dir: Path, page_id: str, page: dict, containers: list[dict], ord
     return len(containers)
 
 
-def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str, report: dict, assets: dict) -> None:
-    theme_file = f"{theme.name}.json"
+def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str, report: dict, assets: dict, asset_types: dict | None = None) -> None:
     resources = root / "StaticResources" / "RegisteredResources"
-    _json(resources / theme_file, theme.power_bi_theme() | {"name": theme_file})
+    theme_path = storage.child_path(resources, theme.name, ".json")
+    theme_file = theme_path.name
+    _json(theme_path, theme.power_bi_theme() | {"name": theme_file})
     used = [name for name in (theme.brand["logo"], Layout(theme.layout).canvas["background"]["image"]) if name != regions.NONE]
+    used.extend(slot.navigation["selected_asset"] for slot in Layout(theme.layout).slots if slot.navigation.get("selected_asset"))
+    used.extend(item["asset"] for slot in Layout(theme.layout).slots for item in slot.header.get("items", []) if item.get("kind") == "image")
+    asset_types = asset_types or {}
+    used.extend(asset_types)
     items = [{"name": theme_file, "path": theme_file, "type": "CustomTheme"}]
     for name in dict.fromkeys(used):
-        (resources / name).write_bytes(assets[name])
-        items.append({"name": name, "path": name, "type": "Image"})
+        if name not in assets:
+            raise SpecError(f"the template references missing image asset {name!r}")
+        storage.child_path(resources, name).write_bytes(assets[name])
+        resource_type = asset_types.get(name, "Image")
+        if resource_type not in ("Image", "ShapeMap"):
+            raise SpecError(f"catalog resource {name!r} has unsupported type {resource_type!r}")
+        items.append({"name": name, "path": name, "type": resource_type})
     connection = f"Data Source={data_source};Initial Catalog={model.name};semanticmodelid={model_id}"
     reference = {"connectionString": connection}
     _json(

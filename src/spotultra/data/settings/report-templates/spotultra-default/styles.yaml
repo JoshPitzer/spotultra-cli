@@ -4,7 +4,10 @@
 # and the writer wraps it into Power BI's literal form; a colour is written as {solid: "{{colors.ink}}"}; a `selector` is
 # written as Power BI expects it. `objects` and `container` (visualContainerObjects) are wrapped that way; `low` and `high`
 # are gradient stops the writer binds to a field; `text_runs` are text-box run styles written as they are, plus an optional
-# `transform` (upper, lower or none) the writer applies to the text. The writer adds
+# `transform` (upper, lower or none) and `character_spacing` the writer applies to the report's own text. Character spacing
+# is empty for normal lettering, or ordinary, thin (\u2009) or hair (\u200a) spaces inserted between characters within words;
+# word boundaries and joined characters stay together. These transforms are consumed before the Power BI text style is written.
+# The writer adds
 # only what it computes: titles, display units, the field a gradient or reference line is bound to, link targets.
 # Code places and binds; this file styles. `spotultra check` refuses a slot that names no theme value or a missing section.
 # A container's `title` entry is what a visual gets when the writer has no title for it; a visual the report names shows
@@ -222,11 +225,11 @@ grid:
   objects:
     columnHeaders: [{properties: {autoSizeColumnWidth: true, columnAdjustment: growToFit, wordWrap: true}}]
 
+# Grid typography belongs to the shared grid style; a heatmap adds the field-bound background colour.
 # Gradients: `low` and `high` are the stops the writer binds to a field; `nulls` is Power BI's strategy for a blank
 # (asZero or asNull). A chart with no stops gets no gradient.
 heatmap:
-  objects:
-    values: [{properties: {fontSize: "{{fonts.data_label}}"}}]
+  objects: {}
   low: "{{colors.heatmap_low}}"
   high: "{{colors.heatmap_high}}"
   nulls: asZero

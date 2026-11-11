@@ -11,7 +11,8 @@ DEPENDS_ON = {
     "shades": {"constants"},
     "framing": {"constants", "geometry", "shades"},
     "margins": {"constants", "framing", "geometry", "shades"},
-    "measure": {"constants", "framing", "geometry", "margins", "shades"},
+    "backing": {"constants", "shades"},
+    "measure": {"backing", "constants", "framing", "geometry", "margins", "shades"},
     "rendering": {"constants"},
     "elements": {"constants", "geometry", "measure", "shades"},
 }

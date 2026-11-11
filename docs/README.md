@@ -16,6 +16,6 @@ Read in this order; each page goes one level deeper than the one before.
    - [Extraction](internals/extraction.md): turning `.pbix` files into PBIP folders and summaries.
 4. Reference:
    - [Commands](reference/commands.md): every command, what it does and what it refuses.
-   - [Configuration](reference/configuration.md): package settings, environment variables, the Entra registration.
+   - [Configuration](reference/configuration.md): package settings, environment variables, catalog tenants and Azure CLI sign-in.
 
 The authoring guide the build agent reads is data, not documentation: `src/spotultra/data/GUIDE.md`, printed by `spotultra guide`. The catalog's own README is written from `src/spotultra/data/scaffold/catalog.md` at `catalog init`.

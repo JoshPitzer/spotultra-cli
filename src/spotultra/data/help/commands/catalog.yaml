@@ -1,7 +1,8 @@
-help: "start a model or report build; read-only and offline: catalog, cached sign-in, requirements, data sources, connections, projects and the next build step; `catalog init --chosen-by-user <location>` creates the catalog where the user said; `catalog status` reports the catalog alone"
+help: "start a model or report build; read-only and offline: catalog, cached sign-in, requirements, data sources, connections, projects and the next build step; `catalog init --chosen-by-user <location> [--tenant <TENANT_ID>]` creates the catalog where the user said; a tenant can be selected later for local image work; `catalog status` reports the catalog alone"
 group: catalog
 arguments:
   action: "init: create the catalog; status: report the catalog alone; neither: where things stand and the next step"
   path: "status: a catalog to inspect (default: found from the current directory); init takes no bare path, see --chosen-by-user"
   --chosen-by-user: "init: the location the user gave you; a `spotultra-catalog` directory is created inside it. Required: ask the user, never pass a location you chose yourself"
   --force: "init: rewrite the scaffold of an existing catalog, or use a non-empty spotultra-catalog directory"
+  --tenant: "init: optional Entra tenant GUID saved in scaffold.json; otherwise use the scoped or cached Azure CLI default, or leave it unselected for local image processing"

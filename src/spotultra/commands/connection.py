@@ -43,7 +43,7 @@ def run(
     if not found:
         known = ", ".join(f"{c.get('displayName') or '?'} ({str(c.get('id'))[:8]}…)" for c in available) or "none"
         raise ProjectError(f"no connection {connection_id} is visible to this sign-in; visible: {known}")
-    stored = connection.store(root, found[0], home.name, config.get("registration", "tenant_id"))
+    stored = connection.store(root, found[0], home.name, config.get("tenant", "id"))
     stored["next"] = f"`spotultra connection` lists stored connections; {datasource.record(home)['name']} now has this connection in {catalog.MAPPING_FILE}"
     return stored
 

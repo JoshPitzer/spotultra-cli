@@ -46,9 +46,9 @@ def test_add_stores_the_tenant_record_verbatim_and_maps_it_to_the_data_source(ro
     on_disk = json.loads((home / connection.RECORD_FILE).read_text())
     assert on_disk["connection"] == TENANT[0] and on_disk["data_source"] == crm and on_disk["tenant_id"] and on_disk["observed_utc"].endswith("Z")
     assert stored["connection_id"] == TENANT[0]["id"] and "Halverson CRM now has this connection" in stored["next"]
-    assert catalog.mapping(root)[crm]["connections"] == [TENANT[0]["id"]]
+    assert catalog.mapping(root)[crm]["connections"] == {on_disk["tenant_id"]: [TENANT[0]["id"]]}
     connection_cmd.run("add", TENANT[1]["id"], crm, fetch=lambda: TENANT)
-    assert catalog.mapping(root)[crm]["connections"] == [TENANT[0]["id"], TENANT[1]["id"]]
+    assert catalog.mapping(root)[crm]["connections"] == {on_disk["tenant_id"]: [TENANT[0]["id"], TENANT[1]["id"]]}
     listed = connection_cmd.run(None, None, None)
     assert [c["connection"] for c in listed] == sorted(c["id"] for c in TENANT)
     assert listed[0] == {
@@ -64,7 +64,9 @@ def test_add_stores_the_tenant_record_verbatim_and_maps_it_to_the_data_source(ro
     }
     assert datasource_cmd.run(None, None, None, None, None, None, None, None)[0]["connections"] == 2
     again = connection_cmd.run("add", TENANT[0]["id"], "Halverson CRM", fetch=lambda: TENANT)
-    assert again["observed_utc"] >= on_disk["observed_utc"] and catalog.mapping(root)[crm]["connections"] == [TENANT[0]["id"], TENANT[1]["id"]]
+    assert again["observed_utc"] >= on_disk["observed_utc"] and catalog.mapping(root)[crm]["connections"] == {
+        on_disk["tenant_id"]: [TENANT[0]["id"], TENANT[1]["id"]]
+    }
     assert catalog_cmd.status(str(root))["counts"][f"{catalog.DATA_SOURCES_DIR}/{catalog.CONNECTIONS_DIR}"] == 2
 
 
@@ -84,7 +86,7 @@ def test_add_refuses_unknown_connections_missing_arguments_and_a_second_data_sou
     connection_cmd.run("add", TENANT[0]["id"], "Halverson CRM", fetch=lambda: TENANT)
     with pytest.raises(ProjectError, match="already reaches data source Halverson CRM"):
         connection_cmd.run("add", TENANT[0]["id"], erp, fetch=lambda: TENANT)
-    assert catalog.mapping(root)[erp]["connections"] == []
+    assert catalog.mapping(root)[erp]["connections"] == {}
 
 
 def test_cli_parses_connection_commands_and_keeps_them_out_of_the_guide():

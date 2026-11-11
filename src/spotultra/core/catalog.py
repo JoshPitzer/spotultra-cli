@@ -1,8 +1,14 @@
 import hashlib
 import json
 import os
+import platform
+import shutil
 import uuid
+from collections.abc import Callable
+from contextlib import contextmanager
+from copy import deepcopy
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -13,9 +19,13 @@ from . import storage
 
 CATALOG_DIR = "spotultra-catalog"
 SCAFFOLD_FILE = "scaffold.json"
+LOGOS_DIR = "_logos"
+DEFAULT_LOGO_FILE = "default-logo.json"
+HOST_SYSTEMS = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}
 SCAFFOLD_VERSION = 1
 README_FILE = "README.md"
 TEMPLATE_FILE = "catalog.md"
+VISUAL_AUTHORING_FILE = "visual-authoring/index.yaml"
 INVENTORY_FILE = "inventory.json"
 DATA_SOURCES_DIR = "data-sources"
 CONNECTIONS_DIR = "connections"
@@ -37,9 +47,12 @@ SETTINGS_README = "README.md"
 NAMING_FILE = "naming-conventions.yaml"
 REPORT_TEMPLATES_DIR = "report-templates"
 REPORT_TEMPLATES_FILE = "report-templates.json"
+PALETTE_BASELINE_FILE = "palette-baseline.yaml"
 TEMPLATE_RECORD = "report-template.json"
 DEFAULT_TEMPLATE = "spotultra-default"
 TEMPLATE_FILES = ("theme", "layout", "visuals", "rules", "power-bi-theme", "styles")
+VISUALS_KIND = "visuals"
+VISUAL_CATALOG_FILE = "visual-catalog.yaml"
 ASSETS_DIR = "assets"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg")
 EXAMPLES_DIR = "_processing/_images"
@@ -59,7 +72,7 @@ ASK = (
 )
 
 
-def create(location: str | Path, tenant_id: str, force: bool = False) -> dict:
+def create(location: str | Path, tenant_id: str | None, force: bool = False) -> dict:
     parent = Path(location).expanduser().resolve()
     if not parent.is_dir():
         raise ProjectError(f"{parent} is not an existing directory; the catalog is created inside the location the user chose")
@@ -76,6 +89,7 @@ def create(location: str | Path, tenant_id: str, force: bool = False) -> dict:
         "scaffold_version": SCAFFOLD_VERSION,
         "created_utc": _now(),
         "tenant_id": tenant_id,
+        "os": host_os(),
     }
     marker.write_text(json.dumps(scaffold, indent=1) + "\n")
     for path, empty in ((root / INVENTORY_FILE, {"deployed": []}), (root / DATA_SOURCES_DIR / MAPPING_FILE, {})):
@@ -94,7 +108,7 @@ def write_settings(root: Path, force: bool = False) -> Path:
         target = settings / shipped.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists() or force:
-            target.write_text(shipped.read_text())
+            target.write_bytes(shipped.read_bytes())
     write_report_templates(root, force)
     return settings
 
@@ -102,6 +116,8 @@ def write_settings(root: Path, force: bool = False) -> Path:
 def write_report_templates(root: Path, force: bool = False) -> Path:
     templates = root / SETTINGS_DIR / REPORT_TEMPLATES_DIR
     index = templates / REPORT_TEMPLATES_FILE
+    write_palette_baseline(root, force)
+    write_logos(root, force)
     if index.is_file() and not force:
         return templates
     template_id = _shipped_id(templates) or str(uuid.uuid4())
@@ -109,7 +125,10 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     shipped = settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE
     for kind in TEMPLATE_FILES:
-        (folder / f"{kind}.yaml").write_text((shipped / f"{kind}.yaml").read_text())
+        if kind == VISUALS_KIND:
+            (folder / f"{kind}.yaml").write_text(yaml.safe_dump(catalog_vocabulary(), sort_keys=False, default_flow_style=None, width=float("inf")))
+        else:
+            (folder / f"{kind}.yaml").write_text((shipped / f"{kind}.yaml").read_text())
     (folder / ASSETS_DIR).mkdir(exist_ok=True)
     now = _now()
     created = now
@@ -126,10 +145,19 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     return templates
 
 
+def write_palette_baseline(root: Path, force: bool = False) -> None:
+    path = root / SETTINGS_DIR / REPORT_TEMPLATES_DIR / PALETTE_BASELINE_FILE
+    if path.is_file() and not force:
+        return
+    theme = yaml.safe_load((settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE / "theme.yaml").read_text())
+    baseline = {"primary": theme["data_colors"][0], "colors": theme["colors"]}
+    storage.atomic_text(path, yaml.safe_dump(baseline, sort_keys=False))
+
+
 def _shipped_id(templates: Path) -> str | None:
     if not templates.is_dir():
         return None
-    for home in sorted(p for p in templates.iterdir() if p.is_dir() and (p / TEMPLATE_RECORD).is_file()):
+    for home in sorted(p for p in templates.iterdir() if not p.name.startswith(".") and p.is_dir() and (p / TEMPLATE_RECORD).is_file()):
         try:
             if json.loads((home / TEMPLATE_RECORD).read_text()).get("name") == DEFAULT_TEMPLATE:
                 return home.name
@@ -138,12 +166,16 @@ def _shipped_id(templates: Path) -> str | None:
     return None
 
 
-def _default_id(index: Path) -> str | None:
+def _template_index_data(index: Path) -> dict:
     try:
         data = json.loads(index.read_text())
     except ValueError as e:
         raise ProjectError(f"{index}: invalid JSON: {e}") from None
-    value = data.get("default") if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def _default_id(index: Path) -> str | None:
+    value = _template_index_data(index).get("default")
     return str(value) if value else None
 
 
@@ -159,14 +191,14 @@ def report_template_dir(root: Path) -> Path:
     template_id = _default_id(index)
     if template_id is None:
         raise ProjectError(f"{index}: `default` names no report template")
-    folder = index.parent / template_id
-    if not folder.is_dir():
+    folder = storage.child_path(index.parent, template_id)
+    if folder.is_symlink() or not folder.is_dir():
         raise ProjectError(f"{index}: the default report template {template_id} has no folder under {index.parent}")
     return folder
 
 
 def template_record(folder: Path) -> dict:
-    path = folder / TEMPLATE_RECORD
+    path = _template_path(_template_path(folder) / TEMPLATE_RECORD)
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError) as e:
@@ -179,7 +211,7 @@ def template_record(folder: Path) -> dict:
 def report_templates(root: Path) -> list[dict]:
     index = report_templates_index(root)
     default = _default_id(index)
-    homes = [p for p in index.parent.iterdir() if p.is_dir() and (p / TEMPLATE_RECORD).is_file()]
+    homes = [p for p in index.parent.iterdir() if not p.name.startswith(".") and p.is_dir() and (p / TEMPLATE_RECORD).is_file()]
     records = [{**template_record(home), "default": home.name == default} for home in homes]
     return sorted(records, key=lambda r: (not r["default"], str(r.get("created_utc")), r["name"]))
 
@@ -194,11 +226,56 @@ def locate_report_template(root: Path, reference: str | None) -> Path:
     found = by_id or by_name
     if found:
         return report_templates_index(root).parent / found[0]["report_template"]
+    by_prefix = [t for t in templates if t["report_template"].startswith(reference)]
+    if len(by_prefix) == 1:
+        return report_templates_index(root).parent / by_prefix[0]["report_template"]
+    if by_prefix:
+        several = ", ".join(f"{t['name']} ({t['report_template']})" for t in by_prefix)
+        raise ProjectError(f"{reference!r} begins several report template ids: {several}. Give more of the id, or the name")
     known = ", ".join(f"{t['name']} ({t['report_template'][:8]}…)" for t in templates) or "none"
     raise ProjectError(f"no report template is called {reference!r}; known: {known}. `spotultra report-template` lists them")
 
 
-def new_report_template(root: Path, name: str | None, source: Path | None = None, default: bool = False) -> dict:
+@contextmanager
+def template_lock(root: Path):
+    index = report_templates_index(root)
+    with storage.lock(index.with_suffix(".lock")):
+        for target in storage.pending_directories(index.parent):
+            if _is_uuid(target.name):
+                storage.recover_directory(target)
+        data = _template_index_data(index)
+        if "pending_default" in data:
+            pending = data.pop("pending_default")
+            if not isinstance(pending, str) or not _is_uuid(pending):
+                raise ProjectError(f"{index}: invalid pending default template id")
+            target = index.parent / pending
+            if target.is_dir():
+                data["default"] = template_record(target)["report_template"]
+            storage.atomic_json(index, data)
+        yield
+
+
+def publish_report_template(source: Path, folder: Path, record: dict, prepare: Callable[[Path], dict] | None = None) -> dict:
+    with storage.staged_directory(folder) as staged:
+        if source == folder:
+            shutil.copytree(source, staged, dirs_exist_ok=True, symlinks=True)
+        else:
+            for kind in TEMPLATE_FILES:
+                path = _template_path(source / f"{kind}.yaml")
+                shutil.copy2(path, staged / path.name)
+            (staged / ASSETS_DIR).mkdir()
+            for name, data in read_assets(source).items():
+                (staged / ASSETS_DIR / name).write_bytes(data)
+        changes = prepare(staged) if prepare else {}
+        if "example_source" in changes:
+            record = {**record, "example_source": changes["example_source"]}
+        elif source != folder and (origin := template_record(source).get("example_source")):
+            record = {**record, "example_source": origin}
+        (staged / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
+    return {**record, **changes}
+
+
+def new_report_template(root: Path, name: str | None, source: Path | None = None, default: bool = False, prepare: Callable[[Path], dict] | None = None) -> dict:
     name = (name or "").strip()
     if not name:
         raise ProjectError("name the template: `--name <what the user calls this house style>`")
@@ -211,18 +288,27 @@ def new_report_template(root: Path, name: str | None, source: Path | None = None
     source = source or report_template_dir(root)
     template_id = str(uuid.uuid4())
     folder = index.parent / template_id
-    folder.mkdir()
-    for kind in TEMPLATE_FILES:
-        (folder / f"{kind}.yaml").write_text((source / f"{kind}.yaml").read_text())
-    (folder / ASSETS_DIR).mkdir()
-    for name_, data in read_assets(source).items():
-        (folder / ASSETS_DIR / name_).write_bytes(data)
     now = _now()
     record = {"report_template": template_id, "name": name, "created_utc": now, "modified_utc": now}
-    (folder / TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
     if default:
-        set_default_report_template(root, folder)
-    return {**record, "default": default, "from": source.name}
+        previous = _template_index_data(index)
+        storage.atomic_json(index, {**previous, "pending_default": template_id})
+    try:
+        made = publish_report_template(source, folder, record, prepare)
+        if default:
+            set_default_report_template(root, folder)
+    except BaseException:
+        if default:
+            if folder.is_dir():
+                shutil.rmtree(folder)
+            storage.atomic_json(index, previous)
+        raise
+    return {**made, "default": default, "from": source.name}
+
+
+def update_report_template(folder: Path, prepare: Callable[[Path], dict]) -> dict:
+    record = {**template_record(folder), "modified_utc": _now()}
+    return publish_report_template(folder, folder, record, prepare)
 
 
 def _is_uuid(text: str) -> bool:
@@ -235,7 +321,7 @@ def _is_uuid(text: str) -> bool:
 
 def set_default_report_template(root: Path, folder: Path) -> dict:
     index = report_templates_index(root)
-    index.write_text(json.dumps({"default": folder.name}, indent=1) + "\n")
+    storage.atomic_json(index, {"default": folder.name})
     return {"default": folder.name}
 
 
@@ -256,18 +342,123 @@ def report_template(root: Path) -> dict:
     return read_report_template(report_template_dir(root))
 
 
+def catalog_vocabulary() -> dict:
+    path = settings_source() / PREVIEW_DIR / VISUAL_CATALOG_FILE
+    try:
+        data = yaml.safe_load(path.read_text())
+    except (OSError, yaml.YAMLError) as e:
+        raise ProjectError(f"{path}: cannot read the shipped visual catalog: {e}") from None
+    vocabulary = data.get("vocabulary") if isinstance(data, dict) else None
+    if not isinstance(vocabulary, dict) or not vocabulary:
+        raise ProjectError(f"{path}: the visual catalog declares no vocabulary for the default report template")
+    return vocabulary
+
+
 def shipped_report_template() -> dict:
-    return read_report_template(settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE)
+    return read_report_template(settings_source() / REPORT_TEMPLATES_DIR / DEFAULT_TEMPLATE, visuals=catalog_vocabulary())
+
+
+def logos_dir(root: Path) -> Path:
+    return root / SETTINGS_DIR / REPORT_TEMPLATES_DIR / LOGOS_DIR
+
+
+def write_logos(root: Path, force: bool = False) -> Path:
+    source, home = settings_source() / REPORT_TEMPLATES_DIR / LOGOS_DIR, logos_dir(root)
+    home.mkdir(parents=True, exist_ok=True)
+    for shipped in sorted(p for p in source.iterdir() if p.is_file() and not p.name.startswith(".")):
+        target = home / shipped.name
+        if not target.exists() or force:
+            target.write_bytes(shipped.read_bytes())
+    return home
+
+
+def _default_logo_name(root: Path) -> str | None:
+    index = logos_dir(root) / DEFAULT_LOGO_FILE
+    if not index.is_file():
+        return None
+    try:
+        data = json.loads(index.read_text())
+    except ValueError as e:
+        raise ProjectError(f"{index}: invalid JSON: {e}") from None
+    value = data.get("default") if isinstance(data, dict) else None
+    return str(value) if value else None
+
+
+def logos(root: Path) -> list[dict]:
+    home, default = logos_dir(root), _default_logo_name(root)
+    files = sorted(p for p in home.iterdir() if p.is_file() and not p.is_symlink() and p.suffix.lower() in IMAGE_SUFFIXES) if home.is_dir() else []
+    return [{"logo": p.stem, "file": p.name, "default": p.stem == default} for p in files]
+
+
+def default_logo(root: Path) -> Path:
+    index = logos_dir(root) / DEFAULT_LOGO_FILE
+    name = _default_logo_name(root)
+    if name is None:
+        raise ProjectError(
+            f"{index} names no default logo; `catalog init` writes it and `spotultra report-template logo <name> --default` names one of the catalog's logos"
+        )
+    found = [entry for entry in logos(root) if entry["logo"] == name]
+    if not found:
+        raise ProjectError(f"{index}: the default logo {name!r} is not in {index.parent}; `spotultra report-template logo` lists the catalog's logos")
+    return index.parent / found[0]["file"]
+
+
+def add_logo(root: Path, source: str | Path, name: str | None = None, replace: bool = False) -> dict:
+    path = Path(source).expanduser()
+    if not path.is_file():
+        raise ProjectError(f"{path} not found")
+    if path.suffix.lower() not in IMAGE_SUFFIXES:
+        raise ProjectError(f"{path.name}: a logo is an image ({', '.join(IMAGE_SUFFIXES)})")
+    name = (name or path.stem).strip()
+    home = logos_dir(root)
+    home.mkdir(parents=True, exist_ok=True)
+    target = storage.child_path(home, name, path.suffix.lower())
+    held = [home / entry["file"] for entry in logos(root) if entry["logo"] == name]
+    if held and not replace:
+        raise ProjectError(f"the catalog already holds a logo called {name}; pass --replace to overwrite it")
+    data = path.read_bytes()
+    for old in held:
+        old.unlink()
+    target.write_bytes(data)
+    if _default_logo_name(root) is None:
+        storage.atomic_json(home / DEFAULT_LOGO_FILE, {"default": name})
+    return {"logo": name, "file": target.name, "logos": logos(root)}
+
+
+def logo(root: Path, name: str | None = None) -> Path:
+    if not (name or "").strip():
+        return default_logo(root)
+    found = [entry for entry in logos(root) if entry["logo"] == name.strip()]
+    if not found:
+        known = ", ".join(entry["logo"] for entry in logos(root)) or "none"
+        raise ProjectError(f"no logo is called {name!r}; known: {known}. `spotultra report-template logo --file <image>` adds one")
+    return logos_dir(root) / found[0]["file"]
+
+
+def set_default_logo(root: Path, name: str) -> dict:
+    chosen = logo(root, name)
+    storage.atomic_json(logos_dir(root) / DEFAULT_LOGO_FILE, {"default": chosen.stem})
+    return {"default": chosen.stem}
 
 
 def preview_dir(root: Path) -> Path:
     return root / SETTINGS_DIR / PREVIEW_DIR
 
 
-def read_report_template(base: Path) -> dict:
+def _template_path(path: Path) -> Path:
+    if path.is_symlink():
+        raise ProjectError(f"{path}: report template files and assets cannot be symbolic links")
+    return path
+
+
+def read_report_template(base: Path, authoring: bool = True, visuals: dict | None = None) -> dict:
+    _template_path(base)
     found = {}
     for kind in TEMPLATE_FILES:
-        path = base / f"{kind}.yaml"
+        if kind == VISUALS_KIND and visuals is not None:
+            found[kind] = deepcopy(visuals)
+            continue
+        path = _template_path(base / f"{kind}.yaml")
         if not path.is_file():
             raise ProjectError(f"{path} is missing: the report template is incomplete; `spotultra catalog init` writes every file of the default")
         try:
@@ -278,14 +469,66 @@ def read_report_template(base: Path) -> dict:
             raise ProjectError(f"{path}: expected a mapping")
         found[kind] = data or {}
     found["assets"] = read_assets(base)
+    if authoring:
+        found["visual_authoring"] = read_visual_authoring(base.parent.parent)
     return found
 
 
+def read_visual_authoring(folder: Path) -> dict:
+    path = folder / VISUAL_AUTHORING_FILE
+    if not path.is_file():
+        raise ProjectError(f"{path} is missing; `spotultra visual-catalog install` installs the visual authoring definitions")
+    data = _authoring_mapping(path)
+    if not isinstance(data.get("shared_slots"), dict) or not isinstance(data.get("visuals"), dict):
+        raise ProjectError(f"{path}: visual authoring definitions need shared_slots and visuals mappings")
+    result = {}
+    for native, filename in data["visuals"].items():
+        if not isinstance(native, str) or not isinstance(filename, str):
+            raise ProjectError(f"{path}: each native visual must name its authoring YAML file")
+        source = (path.parent / filename).resolve()
+        if not source.is_relative_to(path.parent.resolve()) or not source.is_file():
+            raise ProjectError(
+                f"{path}: authoring file {filename!r} must exist inside the visual-authoring directory; "
+                "`spotultra visual-catalog install` restores the installed definitions"
+            )
+        entry = _authoring_mapping(source)
+        if entry.get("native") != native or not isinstance(entry.get("slots"), dict) or not isinstance(entry.get("palette"), dict):
+            raise ProjectError(f"{source}: each visual needs its native identity, named authoring slots and a palette capability")
+        slots = {**data["shared_slots"], **entry["slots"]}
+        if any(
+            not isinstance(name, str)
+            or not isinstance(slot, dict)
+            or not isinstance(slot.get("label"), str)
+            or not isinstance(slot.get("target"), str)
+            or not isinstance(slot.get("properties"), dict)
+            for name, slot in slots.items()
+        ):
+            raise ProjectError(f"{source}: each authoring slot needs a label, target and properties mapping")
+        result[native] = {**entry, "slots": slots}
+    return deepcopy(result)
+
+
+def _authoring_mapping(path: Path) -> dict:
+    stat = path.stat()
+    return _visual_authoring(str(path), stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=256)
+def _visual_authoring(path: str, modified: int, size: int) -> dict:
+    try:
+        data = yaml.load(Path(path).read_text(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    except (OSError, yaml.YAMLError) as error:
+        raise ProjectError(f"{path}: cannot read visual authoring definitions: {error}") from None
+    if not isinstance(data, dict):
+        raise ProjectError(f"{path}: visual authoring YAML must contain a mapping")
+    return data
+
+
 def read_assets(base: Path) -> dict[str, bytes]:
-    home = base / ASSETS_DIR
+    home = _template_path(base / ASSETS_DIR)
     if not home.is_dir():
         return {}
-    return {p.name: p.read_bytes() for p in sorted(home.iterdir()) if p.is_file() and not p.name.startswith(".")}
+    return {p.name: p.read_bytes() for p in sorted(home.iterdir()) if not p.name.startswith(".") and _template_path(p).is_file()}
 
 
 def add_asset(folder: Path, source: str | Path, replace: bool = False) -> dict:
@@ -294,9 +537,9 @@ def add_asset(folder: Path, source: str | Path, replace: bool = False) -> dict:
         raise ProjectError(f"{path} not found")
     if path.suffix.lower() not in IMAGE_SUFFIXES:
         raise ProjectError(f"{path.name}: an asset is an image ({', '.join(IMAGE_SUFFIXES)})")
-    home = folder / ASSETS_DIR
+    home = _template_path(folder / ASSETS_DIR)
     home.mkdir(exist_ok=True)
-    target = home / path.name
+    target = _template_path(storage.child_path(home, path.name))
     if target.exists() and not replace:
         raise ProjectError(f"{folder.name} already holds an asset called {path.name}; pass --replace to overwrite it")
     target.write_bytes(path.read_bytes())
@@ -362,7 +605,8 @@ def example_stage(root: Path, example: str) -> Path:
 
 
 def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:
-    target = folder / ASSETS_DIR / name
+    home = _template_path(folder / ASSETS_DIR)
+    target = _template_path(storage.child_path(home, name))
     if not target.is_file():
         raise ProjectError(f"{folder.name} holds no asset called {name}; it holds {', '.join(sorted(read_assets(folder))) or 'none'}")
     if used_by:
@@ -373,6 +617,10 @@ def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:
 
 def naming_path(root: Path) -> Path:
     return root / SETTINGS_DIR / NAMING_FILE
+
+
+def host_os() -> str:
+    return HOST_SYSTEMS.get(platform.system(), platform.system().lower())
 
 
 def read(root: str | Path) -> dict:
@@ -386,6 +634,14 @@ def read(root: str | Path) -> dict:
     return data
 
 
+def set_tenant(root: Path, tenant_id: str) -> dict:
+    with storage.lock(root / ".scaffold.lock"):
+        data = read(root)
+        data["tenant_id"] = tenant_id
+        storage.atomic_json(root / SCAFFOLD_FILE, data)
+    return data
+
+
 def find(start: str | Path) -> Path | None:
     here = Path(start).expanduser().resolve()
     for candidate in (here, *here.parents):
@@ -396,19 +652,21 @@ def find(start: str | Path) -> Path | None:
     return None
 
 
-def resolve(explicit: str | Path | None = None, start: str | Path | None = None) -> Path:
+def resolve(explicit: str | Path | None = None, start: str | Path | None = None, required: bool = True, remember: bool = True) -> Path | None:
     for candidate in (explicit, os.environ.get(CATALOG_ENV)):
         if candidate:
             root = Path(candidate).expanduser().resolve()
             if not (root / SCAFFOLD_FILE).is_file():
                 raise ProjectError(f"{root} is not a SpotUltra catalog ({SCAFFOLD_FILE} missing): {ASK}")
-            return _seen(root)
+            return _seen(root) if remember else root
     found = find(start or Path.cwd())
     if found:
-        return _seen(found)
+        return _seen(found) if remember else found
     present, gone = known()
     if present:
         return present[0]
+    if not required:
+        return None
     missing = f" (remembered but no longer present: {', '.join(str(p) for p in gone)})" if gone else ""
     raise ProjectError(f"no SpotUltra catalog found{missing}: {ASK}")
 
@@ -432,6 +690,12 @@ def mapping(root: Path) -> dict:
 
 def write_mapping(root: Path, data: dict) -> None:
     (root / DATA_SOURCES_DIR / MAPPING_FILE).write_text(json.dumps(data, indent=1) + "\n")
+
+
+def usable_connections(root: Path, data_source_id: str, entries: dict | None = None) -> list[str]:
+    tenant = read(root).get("tenant_id")
+    held = ((mapping(root) if entries is None else entries).get(data_source_id) or {}).get("connections") or {}
+    return list(held.get(tenant) or []) if tenant else []
 
 
 def root_for(project_dir: Path, requirement: str | None = None) -> Path | None:

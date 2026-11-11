@@ -1,0 +1,1682 @@
+{
+  "source": {
+    "package": "@microsoft/powerbi-core-visual-schema",
+    "version": "0.1.3",
+    "url": "https://registry.npmjs.org/@microsoft/powerbi-core-visual-schema/-/powerbi-core-visual-schema-0.1.3.tgz"
+  },
+  "visuals": {
+    "areaChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "y2Axis": [
+          "secLabelColor",
+          "secTitleColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "leaderLineColor",
+          "titleColor"
+        ],
+        "seriesLabels": [
+          "backgroundColor",
+          "leaderLineColor",
+          "seriesColor"
+        ],
+        "lineStyles": [
+          "areaColor",
+          "markerColor",
+          "strokeColor"
+        ],
+        "markers": [
+          "borderColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "referenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "azureMap": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "dataPoint": [
+          "fill"
+        ],
+        "labels": [
+          "color"
+        ],
+        "filledMap": [
+          "defaultColor",
+          "strokeColor"
+        ],
+        "bubbleLayer": [
+          "clusteredBubbleFillColor",
+          "clusteredBubbleFontColor",
+          "clusteredBubbleStrokeColor",
+          "fillColor",
+          "strokeColor"
+        ],
+        "categoryLabels": [
+          "backgroundColor",
+          "color"
+        ],
+        "heatMapLayer": [
+          "heatMapColorCenter",
+          "heatMapColorHigh",
+          "heatMapColorLow"
+        ],
+        "barChart": [
+          "defaultColor"
+        ],
+        "referenceLayer": [
+          "bubbleFillColor",
+          "bubbleStrokeColor",
+          "lineStrokeColor",
+          "polygonFillColor",
+          "polygonStrokeColor",
+          "unmappedObjectFillColor",
+          "unmappedObjectStrokeColor"
+        ],
+        "pathLayer": [
+          "color"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "barChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor"
+        ],
+        "ribbonBands": [
+          "borderColor",
+          "fillColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "card": {
+      "colour_objects": {
+        "labels": [
+          "color"
+        ],
+        "categoryLabels": [
+          "color"
+        ]
+      },
+      "font": {
+        "object": "labels",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "clusteredBarChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "referenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "clusteredColumnChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "referenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "columnChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor"
+        ],
+        "ribbonBands": [
+          "borderColor",
+          "fillColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "decompositionTreeVisual": {
+      "colour_objects": {
+        "tree": [
+          "accentColor",
+          "connectorDefaultColor"
+        ],
+        "dataBars": [
+          "dataBarBackgroundColor",
+          "dataBarColor",
+          "negativeBarColor",
+          "positiveBarColor"
+        ],
+        "categoryLabels": [
+          "categoryLabelFontColor"
+        ],
+        "dataLabels": [
+          "dataLabelFontColor"
+        ],
+        "levelHeader": [
+          "levelHeaderBackgroundColor",
+          "levelSubtitleFontColor",
+          "levelTitleFontColor"
+        ]
+      },
+      "font": {
+        "object": "categoryLabels",
+        "family": "categoryLabelFontFamily",
+        "size": "categoryLabelFontSize"
+      }
+    },
+    "donutChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "color"
+        ],
+        "value": [
+          "fontColor"
+        ],
+        "label": [
+          "fontColor"
+        ],
+        "centerBackground": [
+          "fillColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "filledMap": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "color"
+        ],
+        "stroke": [
+          "strokeColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "funnel": {
+      "colour_objects": {
+        "categoryAxis": [
+          "color"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color"
+        ],
+        "percentBarLabel": [
+          "color"
+        ]
+      },
+      "font": {
+        "object": "categoryAxis",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "ganttChart": {
+      "colour_objects": {
+        "axis": [
+          "gridlineColor",
+          "shadingColor"
+        ],
+        "axisTick": [
+          "color"
+        ],
+        "columnHeaders": [
+          "backgroundColor",
+          "color"
+        ],
+        "columnValue": [
+          "color"
+        ],
+        "row": [
+          "backgroundColor",
+          "color",
+          "dividerColor",
+          "expandCollapseIconColor"
+        ],
+        "bar": [
+          "borderColor",
+          "color",
+          "customizeColor"
+        ],
+        "progress": [
+          "borderColor",
+          "color",
+          "customizeColor"
+        ],
+        "milestone": [
+          "borderColor",
+          "color",
+          "customizeColor"
+        ]
+      },
+      "font": {
+        "object": "axisTick",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "gauge": {
+      "colour_objects": {
+        "dataPoint": [
+          "fill",
+          "target"
+        ],
+        "labels": [
+          "color"
+        ],
+        "target": [
+          "color"
+        ],
+        "calloutValue": [
+          "color"
+        ]
+      },
+      "font": {
+        "object": "labels",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "hundredPercentStackedAreaChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "y2Axis": [
+          "secLabelColor",
+          "secTitleColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ],
+        "seriesLabels": [
+          "backgroundColor",
+          "leaderLineColor",
+          "seriesColor"
+        ],
+        "lineStyles": [
+          "areaColor",
+          "markerColor",
+          "strokeColor"
+        ],
+        "markers": [
+          "borderColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "hundredPercentStackedBarChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor"
+        ],
+        "ribbonBands": [
+          "borderColor",
+          "fillColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "hundredPercentStackedColumnChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor"
+        ],
+        "ribbonBands": [
+          "borderColor",
+          "fillColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "keyDriversVisual": {
+      "colour_objects": {
+        "keyInfluencersVisual": [
+          "canvasColor",
+          "fontColor",
+          "primaryColor",
+          "primaryFontColor",
+          "secondaryColor",
+          "secondaryFontColor"
+        ],
+        "keyDriversDrillVisual": [
+          "defaultColor",
+          "referenceLineColor"
+        ]
+      },
+      "font": null
+    },
+    "kpi": {
+      "colour_objects": {
+        "indicator": [
+          "fontColor"
+        ],
+        "goals": [
+          "distanceFontColor",
+          "goalFontColor"
+        ],
+        "status": [
+          "badColor",
+          "goodColor",
+          "neutralColor"
+        ],
+        "lastDate": [
+          "lastDateFontColor"
+        ]
+      },
+      "font": {
+        "object": "indicator",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "lineChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "y2Axis": [
+          "secLabelColor",
+          "secTitleColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "leaderLineColor",
+          "titleColor"
+        ],
+        "seriesLabels": [
+          "backgroundColor",
+          "leaderLineColor",
+          "seriesColor"
+        ],
+        "lineStyles": [
+          "areaColor",
+          "markerColor",
+          "strokeColor"
+        ],
+        "markers": [
+          "borderColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "referenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor",
+          "shadeColor"
+        ],
+        "forecast": [
+          "bandAreaColor",
+          "bandLineColor",
+          "lineColor"
+        ],
+        "anomalyDetection": [
+          "confidenceBandColor",
+          "markerBorderColor",
+          "markerColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "lineClusteredColumnComboChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "secLabelColor",
+          "secTitleColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "lineStyles": [
+          "areaColor",
+          "markerColor"
+        ],
+        "markers": [
+          "borderColor"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "seriesLabels": [
+          "backgroundColor",
+          "leaderLineColor",
+          "seriesColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor",
+          "shadeColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "referenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "lineStackedColumnComboChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "secLabelColor",
+          "secTitleColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "lineStyles": [
+          "areaColor",
+          "markerColor"
+        ],
+        "markers": [
+          "borderColor"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "seriesLabels": [
+          "backgroundColor",
+          "leaderLineColor",
+          "seriesColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor",
+          "shadeColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "listSlicer": {
+      "colour_objects": {
+        "fillCustom": [
+          "fillColor"
+        ],
+        "outline": [
+          "lineColor"
+        ],
+        "value": [
+          "fontColor"
+        ],
+        "label": [
+          "fontColor"
+        ],
+        "layout": [
+          "backgroundFillColor",
+          "borderColor",
+          "gridlineColor",
+          "lineColor"
+        ],
+        "shadowCustom": [
+          "color"
+        ],
+        "glowCustom": [
+          "color"
+        ],
+        "accentBar": [
+          "color"
+        ],
+        "background": [
+          "color"
+        ],
+        "selectionIcon": [
+          "color"
+        ],
+        "search": [
+          "accentBarColor",
+          "backgroundColor",
+          "borderColor",
+          "fontColor",
+          "iconColor"
+        ],
+        "selectedOnly": [
+          "backgroundColor",
+          "borderColor",
+          "buttonColor",
+          "fontColor"
+        ],
+        "selectionBox": [
+          "accentBarColor",
+          "backgroundColor",
+          "borderColor",
+          "fontColor"
+        ],
+        "dropdownButton": [
+          "backgroundColor",
+          "iconColor"
+        ],
+        "dropdownMenu": [
+          "backgroundColor",
+          "borderColor",
+          "glowColor",
+          "shadowColor"
+        ],
+        "pills": [
+          "backgroundColor",
+          "borderColor",
+          "dismissColor",
+          "fontColor"
+        ],
+        "expansionIcon": [
+          "color"
+        ]
+      },
+      "font": {
+        "object": "value",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "map": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "categoryLabels": [
+          "backgroundColor",
+          "color"
+        ],
+        "heatMap": [
+          "color0",
+          "color100",
+          "color50"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "multiRowCard": {
+      "colour_objects": {
+        "dataLabels": [
+          "color"
+        ],
+        "categoryLabels": [
+          "color"
+        ],
+        "cardTitle": [
+          "color"
+        ],
+        "card": [
+          "barColor",
+          "cardBackground",
+          "outlineColor"
+        ]
+      },
+      "font": {
+        "object": "dataLabels",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "pieChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "color"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "pivotTable": {
+      "colour_objects": {
+        "grid": [
+          "gridHorizontalColor",
+          "gridVerticalColor",
+          "outlineColor"
+        ],
+        "columnHeaders": [
+          "backColor",
+          "expandCollapseButtonsColor",
+          "fontColor",
+          "outlineColor"
+        ],
+        "rowHeaders": [
+          "backColor",
+          "expandCollapseButtonsColor",
+          "fontColor",
+          "outlineColor"
+        ],
+        "values": [
+          "backColor",
+          "backColorPrimary",
+          "backColorSecondary",
+          "fontColor",
+          "fontColorPrimary",
+          "fontColorSecondary",
+          "outlineColor"
+        ],
+        "subTotals": [
+          "backColor",
+          "fontColor"
+        ],
+        "total": [
+          "backColor",
+          "fontColor"
+        ],
+        "rowTotal": [
+          "backColor",
+          "fontColor"
+        ],
+        "columnTotal": [
+          "backColor",
+          "fontColor"
+        ],
+        "columnFormatting": [
+          "backColor",
+          "fontColor"
+        ],
+        "sparklines": [
+          "dataColor",
+          "markerColor"
+        ],
+        "blankRows": [
+          "blankRowColor",
+          "borderColor"
+        ]
+      },
+      "font": {
+        "object": "columnHeaders",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "ribbonChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "borderColor",
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "error": [
+          "barBorderColor",
+          "barColor",
+          "labelBackgroundColor",
+          "labelColor"
+        ],
+        "ribbonBands": [
+          "borderColor",
+          "fillColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "scatterChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "markers": [
+          "borderColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "categoryLabels": [
+          "backgroundColor",
+          "color"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "referenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "plotAreaShading": [
+          "lowerShadingColor",
+          "upperShadingColor"
+        ],
+        "ratioLine": [
+          "lineColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "shapeMap": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "defaultColors": [
+          "borderColor",
+          "defaultColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "stackedAreaChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "subheader": [
+          "fontColor"
+        ],
+        "smallMultiplesLayout": [
+          "backgroundColor",
+          "gridLineColor"
+        ],
+        "categoryAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "y2Axis": [
+          "secLabelColor",
+          "secTitleColor"
+        ],
+        "dataPoint": [
+          "defaultColor",
+          "fill"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color",
+          "detailColor",
+          "titleColor"
+        ],
+        "totals": [
+          "backgroundColor",
+          "color"
+        ],
+        "seriesLabels": [
+          "backgroundColor",
+          "leaderLineColor",
+          "seriesColor"
+        ],
+        "lineStyles": [
+          "areaColor",
+          "markerColor",
+          "strokeColor"
+        ],
+        "markers": [
+          "borderColor"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "trend": [
+          "lineColor"
+        ],
+        "xAxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "tableEx": {
+      "colour_objects": {
+        "grid": [
+          "gridHorizontalColor",
+          "gridVerticalColor",
+          "outlineColor"
+        ],
+        "columnHeaders": [
+          "backColor",
+          "fontColor",
+          "outlineColor"
+        ],
+        "values": [
+          "backColor",
+          "backColorPrimary",
+          "backColorSecondary",
+          "fontColor",
+          "fontColorPrimary",
+          "fontColorSecondary",
+          "outlineColor"
+        ],
+        "total": [
+          "backColor",
+          "fontColor",
+          "outlineColor"
+        ],
+        "columnFormatting": [
+          "backColor",
+          "fontColor"
+        ],
+        "sparklines": [
+          "dataColor",
+          "markerColor"
+        ]
+      },
+      "font": {
+        "object": "columnHeaders",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "textSlicer": {
+      "colour_objects": {
+        "filterOperator": [
+          "backColor",
+          "borderColor",
+          "fontColor",
+          "iconColor"
+        ],
+        "inputText": [
+          "backColor",
+          "borderColor",
+          "dismissColor",
+          "fontColor"
+        ],
+        "applyButton": [
+          "backColor",
+          "borderColor",
+          "iconColor"
+        ],
+        "inputTextBox": [
+          "accentBarColor",
+          "backColor",
+          "borderColor",
+          "placeholderFontColor"
+        ]
+      },
+      "font": {
+        "object": "filterOperator",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "treemap": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "dataPoint": [
+          "fill"
+        ],
+        "labels": [
+          "color"
+        ],
+        "categoryLabels": [
+          "color"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    },
+    "waterfallChart": {
+      "colour_objects": {
+        "legend": [
+          "labelColor"
+        ],
+        "categoryAxis": [
+          "labelColor",
+          "titleColor"
+        ],
+        "valueAxis": [
+          "gridlineColor",
+          "labelColor",
+          "titleColor"
+        ],
+        "labels": [
+          "backgroundColor",
+          "color"
+        ],
+        "plotArea": [
+          "color"
+        ],
+        "sentimentColors": [
+          "decreaseFill",
+          "increaseFill",
+          "otherFill",
+          "totalFill"
+        ],
+        "y1AxisReferenceLine": [
+          "dataLabelColor",
+          "lineColor",
+          "shadeColor"
+        ]
+      },
+      "font": {
+        "object": "legend",
+        "family": "fontFamily",
+        "size": "fontSize"
+      }
+    }
+  }
+}

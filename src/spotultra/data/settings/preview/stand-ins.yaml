@@ -1,67 +1,7 @@
-# What the template preview fills a template's slots with, on the preview semantic model. A template whose layout holds
-# `slots` is shown on pages composed from this file instead of report.yaml: each page here takes as many slicers, figures
-# and visuals as the template has slots of that role, in the order listed, the figures and visuals moving on from page
-# to page and starting again when the list runs out. Slots no page content fills are drawn as labelled faces, a navigation slot in the navigation's own look, so every
-# slot of the template is on screen. `spotultra report-template preview` reads it; nothing else does, and nothing changes it.
+# Presentation metadata only. Visuals, cards and slicers are selected from the prebuilt visual-catalog.yaml library;
+# every definition is already bound to the one shared model, independently of the example image.
 name: SpotUltra Template Preview Report
 pages:
-  - {name: Overview, subtitle: "Stand-in content in every slot of the template."}
-  - {name: Mix, subtitle: "The same slots, holding the next stand-ins."}
-  - {name: Detail, subtitle: "The same slots again."}
-slicers:
-  - 'Date[Year] dropdown "Year"'
-  - 'Region[Region] dropdown "Region"'
-  - 'Product[Category] tiles "Category"'
-  - 'Customer[Segment] dropdown "Segment"'
-  - 'Customer[Status] dropdown "Status"'
-  - 'Product[Product] dropdown "Product"'
-figures:
-  - {Revenue: Revenue, with: [Revenue Prior Year, {Revenue vs Prior Year: vs prior year}]}
-  - {Units: Units, with: [Units Prior Year, {Units vs Prior Year: vs prior year}]}
-  - Margin %
-  - Orders
-  - Customers
-  - Margin
-  - Cost
-  - Target
-  - Attainment %
-visuals:
-  - column: Revenue by month
-    subtitle: This year against the year before
-    category: Date[Month]
-    values: Revenue, Revenue Prior Year
-  - bar: Revenue by region
-    subtitle: Each region against its target
-    category: Region[Region]
-    values: Revenue
-    sort: Revenue desc
-    reference: Target
-  - donut: Revenue by category
-    subtitle: The share each category brings
-    category: Product[Category]
-    values: Revenue
-  - line: Revenue and target by month
-    subtitle: Revenue against the plan
-    category: Date[Month]
-    values: Revenue, Target
-    labels: false
-  - stacked_column: Revenue by quarter and category
-    subtitle: The mix as it moves
-    category: Date[Quarter]
-    values: Revenue
-    series: Product[Category]
-  - table: Products by revenue
-    subtitle: Data bars on every measure
-    values: Product[Product], Product[Category], Revenue, Units, Margin %
-    sort: Revenue desc
-    databars: true
-  - matrix: Revenue by region and category
-    subtitle: A heatmap on the values
-    rows: Region[Region]
-    columns: Product[Category]
-    values: Revenue
-    heatmap: true
-  - area: Units by month
-    subtitle: Volume over two years
-    category: Date[Month]
-    values: Units
+  - {name: Overview, subtitle: "Synthetic content from the shared preview model."}
+  - {name: Mix, subtitle: "The same template with different synthetic measures."}
+  - {name: Detail, subtitle: "The same template with more synthetic measures."}

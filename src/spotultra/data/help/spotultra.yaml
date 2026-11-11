@@ -1,10 +1,11 @@
 description: >-
   Build a Power BI semantic model and interactive report from the user's business requirement and source documentation,
   deploy them to the user's workspace with the user's sign-in, refresh and verify them, and hand the user a link to review.
-  For example report images, start with `spotultra example --steps` and follow its image-processing workflow. Images are processed locally in a catalog,
+  For an image of a report the user likes, start with `spotultra capabilities templates from-image`; images are processed locally in a catalog,
   without Microsoft sign-in. For a model or report build, run `spotultra catalog` first: a read-only, offline report of the catalog, cached sign-in,
   requirements, data sources, connections, projects and the next build step. If a catalog is needed, `spotultra catalog init --chosen-by-user <location>`
-  creates one at a location the user chooses, never one you chose. `spotultra about` is the
+  creates one at a location the user chooses, never one you chose. `spotultra capabilities` lists what SpotUltra can do, a level at a time: start there
+  when the user asks what is possible or wants something other than a build. `spotultra about` is the
   explanation to relay when the user asks what SpotUltra is; `spotultra guide` is the authoring guide and command reference, read before building.
 options:
   json: machine-readable output

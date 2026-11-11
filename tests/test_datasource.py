@@ -40,7 +40,7 @@ def test_new_registers_a_data_source_once(root):
         "created_utc": record["created_utc"],
     }
     assert json.loads((home / raw.RAW_DIR / raw.MANIFEST_FILE).read_text()) == {"documents": []}
-    assert catalog.mapping(root) == {result["data_source"]: {"name": "Halverson CRM", "connections": []}}
+    assert catalog.mapping(root) == {result["data_source"]: {"name": "Halverson CRM", "connections": {}}}
     assert "data-source add" in result["next"]
     assert datasource_cmd.run(None, None, None, None, None, None, None, None) == [
         {

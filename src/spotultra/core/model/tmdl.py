@@ -1,10 +1,10 @@
 import hashlib
 import json
 import re
-import shutil
 import textwrap
 from pathlib import Path
 
+from .. import storage
 from .semantic import Column, Measure, Model, Table
 
 
@@ -13,21 +13,20 @@ def name(n: str) -> str:
 
 
 def write(model: Model, out_dir: Path) -> Path:
-    root = Path(out_dir) / f"{model.name}.SemanticModel"
-    if root.exists():
-        shutil.rmtree(root)
-    tables_dir = root / "definition" / "tables"
-    tables_dir.mkdir(parents=True)
-    (root / "definition.pbism").write_text(json.dumps({"version": "4.0", "settings": {}}) + "\n")
-    (root / "definition" / "database.tmdl").write_text("database\n\tcompatibilityLevel: 1567\n")
-    (root / "definition" / "model.tmdl").write_text(_model(model))
-    if model.expressions:
-        (root / "definition" / "expressions.tmdl").write_text(_expressions(model.expressions))
-    if model.relationships:
-        (root / "definition" / "relationships.tmdl").write_text(_relationships(model))
-    for t, file_name in zip(model.tables, file_names([t.name for t in model.tables]), strict=True):
-        (tables_dir / f"{file_name}.tmdl").write_text(_table(t))
-    return root
+    target = storage.child_path(out_dir, model.name, ".SemanticModel")
+    with storage.staged_directory(target) as root:
+        tables_dir = root / "definition" / "tables"
+        tables_dir.mkdir(parents=True)
+        (root / "definition.pbism").write_text(json.dumps({"version": "4.0", "settings": {}}) + "\n")
+        (root / "definition" / "database.tmdl").write_text("database\n\tcompatibilityLevel: 1567\n")
+        (root / "definition" / "model.tmdl").write_text(_model(model))
+        if model.expressions:
+            (root / "definition" / "expressions.tmdl").write_text(_expressions(model.expressions))
+        if model.relationships:
+            (root / "definition" / "relationships.tmdl").write_text(_relationships(model))
+        for t, file_name in zip(model.tables, file_names([t.name for t in model.tables]), strict=True):
+            (tables_dir / f"{file_name}.tmdl").write_text(_table(t))
+    return target
 
 
 def file_names(names: list[str]) -> list[str]:

@@ -1,0 +1,1268 @@
+# Additional standard built-in visual definitions. Every field binding is declared against the same shared preview model.
+model: model.yaml
+provenance:
+  capabilities: https://registry.npmjs.org/@microsoft/powerbi-core-visual-schema/-/powerbi-core-visual-schema-0.1.3.tgz
+  shape_encoding: https://download.microsoft.com/download/1/2/8/128943FB-9231-42BD-8A5D-5E2362C9D589/DistrictAttorneyFiscalReport.pbix
+vocabulary:
+  legacy_card:
+    visual: card
+    style: plain
+    roles:
+      values: Values
+  multi_row_card:
+    visual: multiRowCard
+    style: plain
+    roles:
+      values: Values
+  legacy_map:
+    visual: map
+    style: plain
+    roles:
+      location: Category
+      latitude: Y
+      longitude: X
+      size: Size
+      tooltips: Tooltips
+  legacy_filled_map:
+    visual: filledMap
+    style: plain
+    roles:
+      location: Category
+      tooltips: Tooltips
+  shape_map:
+    visual: shapeMap
+    style: plain
+    roles:
+      location: Category
+      value: Value
+      tooltips: Tooltips
+  list_slicer:
+    visual: listSlicer
+    style: plain
+    roles:
+      values: Values
+      tooltips: Tooltips
+  input_slicer:
+    visual: textSlicer
+    style: plain
+    roles:
+      values: Values
+  gantt:
+    visual: ganttChart
+    style: plain
+    roles:
+      task: Task
+      category: Category
+      start: StartDate
+      finish: EndDate
+      progress: Progress
+      tooltips: Tooltips
+visuals:
+- id: legacy_card_revenue
+  native: card
+  default: true
+  definition:
+    legacy_card: Revenue
+    values: Revenue
+- id: multi_row_card_sales
+  native: multiRowCard
+  default: true
+  definition:
+    multi_row_card: Sales measures
+    values:
+    - Revenue
+    - Units
+    - Margin %
+- id: legacy_map_locations
+  native: map
+  default: true
+  definition:
+    legacy_map: Revenue by country
+    location: Region[Country]
+    latitude: Average Latitude
+    longitude: Average Longitude
+    size: Revenue
+    tooltips: Units
+- id: legacy_filled_map_locations
+  native: filledMap
+  default: true
+  definition:
+    legacy_filled_map: Revenue by country
+    location: Region[Country]
+    tooltips: Revenue
+- id: shape_map_regions
+  native: shapeMap
+  default: true
+  definition:
+    shape_map: Revenue by synthetic sales region
+    location: Region[Region]
+    value: Revenue
+    tooltips: Units
+  objects:
+    shape:
+    - properties:
+        datasourceType: file_upload
+        map:
+          geoJson:
+            type: packaged
+            name: catalog-regions.topojson
+            content:
+              resource: catalog-regions.topojson
+        projectionEnum: equirectangular
+- id: list_slicer_segments
+  native: listSlicer
+  default: true
+  definition:
+    list_slicer: Customer segment
+    values: Customer[Segment]
+    tooltips: Revenue
+- id: input_slicer_products
+  native: textSlicer
+  default: true
+  definition:
+    input_slicer: Find a product
+    values: Product[Product]
+- id: gantt_project
+  native: ganttChart
+  default: true
+  definition:
+    gantt: Synthetic project schedule
+    task: Project[Task]
+    category: Project[Phase]
+    start: Task Start
+    finish: Task Finish
+    progress: Task Completion
+    tooltips: Task Completion
+    sort: Task Start asc
+modes:
+  modern_list:
+    visual: listSlicer
+    objects: {}
+    container: {}
+  input:
+    visual: textSlicer
+    objects: {}
+    container: {}
+  single: Single
+  before: Before
+  after: After
+  relative: Relative
+  relative_time: RelativeTime
+  relative_date: RelativeDatePicker
+  single_select_list:
+    mode: Basic
+    objects:
+      selection:
+      - properties:
+          strictSingleSelect: true
+          selectAllCheckboxEnabled: false
+  vertical_list: VerticalList
+  horizontal_list: HorizontalList
+slicers:
+- id: slicer_modern_list
+  mode: modern_list
+  field_type: text
+  native: listSlicer
+  native_mode: null
+  definition: Customer[Segment] modern_list "Segment"
+- id: slicer_input
+  mode: input
+  field_type: text
+  native: textSlicer
+  native_mode: null
+  definition: Product[Product] input "Product"
+- id: slicer_single_number
+  native: slicer
+  mode: single
+  field_type: number
+  native_mode: Single
+  definition: Product[List Price] single
+- id: slicer_relative_time
+  native: slicer
+  mode: relative_time
+  field_type: date
+  native_mode: RelativeTime
+  definition: Date[Date] relative_time
+- id: slicer_relative_date_picker
+  native: slicer
+  mode: relative_date
+  field_type: date
+  native_mode: RelativeDatePicker
+  definition: Date[Date] relative_date
+- id: slicer_single_select_list
+  native: slicer
+  mode: single_select_list
+  field_type: text
+  native_mode: Basic
+  definition: Customer[Status] single_select_list
+- id: slicer_vertical_list
+  native: slicer
+  mode: vertical_list
+  field_type: text
+  native_mode: VerticalList
+  definition: Customer[Segment] vertical_list
+- id: slicer_horizontal_list
+  native: slicer
+  mode: horizontal_list
+  field_type: text
+  native_mode: HorizontalList
+  definition: Region[Region] horizontal_list
+components:
+- id: card_default
+  native: cardVisual
+  bindings:
+    Data: Revenue
+  definition:
+    visualType: cardVisual
+    query:
+      queryState:
+        Data:
+          projections:
+          - field:
+              Measure:
+                Expression:
+                  SourceRef:
+                    Entity: _Measures
+                Property: Revenue
+            queryRef: _Measures.Revenue
+            nativeQueryRef: Revenue
+    objects:
+      value:
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 20D
+          bold:
+            expr:
+              Literal:
+                Value: 'true'
+          labelDisplayUnits:
+            expr:
+              Literal:
+                Value: '''1000000'''
+          labelPrecision:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: default
+      label:
+      - selector:
+          id: default
+        properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          fontSize:
+            expr:
+              Literal:
+                Value: 11D
+          textWrap:
+            expr:
+              Literal:
+                Value: 'false'
+      outline:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+        selector:
+          id: default
+      padding:
+      - properties:
+          paddingUniform:
+            expr:
+              Literal:
+                Value: 8D
+        selector:
+          id: default
+    visualContainerObjects:
+      title:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      padding:
+      - properties:
+          top:
+            expr:
+              Literal:
+                Value: 8D
+          bottom:
+            expr:
+              Literal:
+                Value: 8D
+          left:
+            expr:
+              Literal:
+                Value: 8D
+          right:
+            expr:
+              Literal:
+                Value: 8D
+        selector:
+          id: default
+- id: slicer_default
+  native: slicer
+  bindings:
+    Values: Region[Region]
+  definition:
+    visualType: slicer
+    syncGroup:
+      groupName: sync_Region_Region
+      fieldChanges: true
+      filterChanges: true
+    query:
+      queryState:
+        Values:
+          projections:
+          - field:
+              Column:
+                Expression:
+                  SourceRef:
+                    Entity: Region
+                Property: Region
+            queryRef: Region.Region
+            nativeQueryRef: Region
+    objects:
+      data:
+      - properties:
+          mode:
+            expr:
+              Literal:
+                Value: '''Dropdown'''
+      header:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          text:
+            expr:
+              Literal:
+                Value: '''Region'''
+    visualContainerObjects:
+      title:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      padding:
+      - properties:
+          top:
+            expr:
+              Literal:
+                Value: 4D
+          bottom:
+            expr:
+              Literal:
+                Value: 4D
+          left:
+            expr:
+              Literal:
+                Value: 8D
+          right:
+            expr:
+              Literal:
+                Value: 8D
+- id: button_slicer_default
+  native: advancedSlicerVisual
+  bindings:
+    Values: Product[Category]
+  definition:
+    visualType: advancedSlicerVisual
+    syncGroup:
+      groupName: sync_Product_Category
+      fieldChanges: true
+      filterChanges: true
+    query:
+      queryState:
+        Values:
+          projections:
+          - field:
+              Column:
+                Expression:
+                  SourceRef:
+                    Entity: Product
+                Property: Category
+            queryRef: Product.Category
+            nativeQueryRef: Category
+    objects:
+      fillCustom:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#FFFFFF'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: default
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#1B8CF5'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: selected
+      outline:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#E1E6EF'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: default
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#1B8CF5'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: selected
+      value:
+      - properties:
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+          fontSize:
+            expr:
+              Literal:
+                Value: 9D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+        selector:
+          id: default
+      - properties:
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#FFFFFF'''
+          fontSize:
+            expr:
+              Literal:
+                Value: 9D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+        selector:
+          id: selected
+    visualContainerObjects:
+      title:
+      - properties:
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+          bold:
+            expr:
+              Literal:
+                Value: 'true'
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          text:
+            expr:
+              Literal:
+                Value: '''Category'''
+      padding:
+      - properties:
+          top:
+            expr:
+              Literal:
+                Value: 8D
+          bottom:
+            expr:
+              Literal:
+                Value: 8D
+          left:
+            expr:
+              Literal:
+                Value: 8D
+          right:
+            expr:
+              Literal:
+                Value: 8D
+- id: text_default
+  native: textbox
+  bindings: {}
+  definition:
+    visualType: textbox
+    objects:
+      general:
+      - properties:
+          paragraphs:
+          - textRuns:
+            - value: Shared synthetic model preview
+              textStyle:
+                fontSize: 9pt
+                color: '#2E3440'
+                fontFamily: '''Segoe UI'', wf_segoe-ui_normal, helvetica, arial, sans-serif'
+    visualContainerObjects:
+      title:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+- id: image_default
+  native: image
+  bindings: {}
+  definition:
+    visualType: image
+    objects:
+      general:
+      - properties:
+          imageUrl:
+            expr:
+              ResourcePackageItem:
+                PackageName: RegisteredResources
+                PackageType: 1
+                ItemName: catalog-mark.svg
+      imageScaling:
+      - properties:
+          imageScalingType:
+            expr:
+              Literal:
+                Value: '''Fit'''
+    visualContainerObjects:
+      title:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      background:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      border:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+- id: shape_default
+  native: shape
+  bindings: {}
+  definition:
+    visualType: shape
+    query:
+      queryState: {}
+    objects:
+      shape:
+      - properties:
+          tileShape:
+            expr:
+              Literal:
+                Value: '''rectangleRounded'''
+          roundEdge:
+            expr:
+              Literal:
+                Value: 8D
+      - properties:
+          tileShape:
+            expr:
+              Literal:
+                Value: '''rectangleRounded'''
+        selector:
+          id: default
+      fill:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#2F5597'''
+        selector:
+          id: default
+      outline:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+        selector:
+          id: default
+    visualContainerObjects:
+      title:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      background:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      border:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      visualHeader:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+- id: action_default
+  native: actionButton
+  bindings: {}
+  definition:
+    visualType: actionButton
+    query:
+      queryState: {}
+    objects:
+      text:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+          text:
+            expr:
+              Literal:
+                Value: '''Clear preview filters'''
+        selector:
+          id: default
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+          text:
+            expr:
+              Literal:
+                Value: '''Clear preview filters'''
+        selector:
+          id: hover
+      icon:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      - properties:
+          shapeType:
+            expr:
+              Literal:
+                Value: '''blank'''
+          placement:
+            expr:
+              Literal:
+                Value: '''left'''
+        selector:
+          id: default
+      fill:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#FFFFFF'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: default
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#DDEEFE'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: hover
+      outline:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#E1E6EF'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: default
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#1B8CF5'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: hover
+      shape:
+      - properties:
+          tileShape:
+            expr:
+              Literal:
+                Value: '''rectangleRounded'''
+          roundEdge:
+            expr:
+              Literal:
+                Value: 8D
+      - properties:
+          tileShape:
+            expr:
+              Literal:
+                Value: '''rectangleRounded'''
+        selector:
+          id: default
+    visualContainerObjects:
+      background:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      border:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      visualHeader:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      visualLink:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+          tooltip:
+            expr:
+              Literal:
+                Value: '''Clear the shared preview slicers'''
+          type:
+            expr:
+              Literal:
+                Value: '''ClearAllSlicers'''
+    drillFilterOtherVisuals: true
+- id: page_navigator_default
+  native: pageNavigator
+  bindings: {}
+  definition:
+    visualType: pageNavigator
+    query:
+      queryState: {}
+    objects:
+      text:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+        selector:
+          id: default
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+        selector:
+          id: hover
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#FFFFFF'''
+        selector:
+          id: selected
+      fill:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#FFFFFF'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: default
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#DDEEFE'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: hover
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#105493'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: selected
+      outline:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#E1E6EF'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: default
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#1B8CF5'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: hover
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#105493'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: selected
+      shape:
+      - properties:
+          tileShape:
+            expr:
+              Literal:
+                Value: '''rectangleRounded'''
+          roundEdge:
+            expr:
+              Literal:
+                Value: 8D
+    visualContainerObjects:
+      title:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      background:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      border:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      visualHeader:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+- id: bookmark_navigator_default
+  native: bookmarkNavigator
+  bindings: {}
+  definition:
+    visualType: bookmarkNavigator
+    query:
+      queryState: {}
+    objects:
+      text:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+        selector:
+          id: default
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#111318'''
+        selector:
+          id: hover
+      - properties:
+          fontSize:
+            expr:
+              Literal:
+                Value: 10D
+          horizontalAlignment:
+            expr:
+              Literal:
+                Value: '''center'''
+          fontColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#FFFFFF'''
+        selector:
+          id: selected
+      fill:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#FFFFFF'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: default
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#DDEEFE'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: hover
+      - properties:
+          fillColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#105493'''
+          transparency:
+            expr:
+              Literal:
+                Value: 0D
+        selector:
+          id: selected
+      outline:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'true'
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#E1E6EF'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: default
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#1B8CF5'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: hover
+      - properties:
+          lineColor:
+            solid:
+              color:
+                expr:
+                  Literal:
+                    Value: '''#105493'''
+          weight:
+            expr:
+              Literal:
+                Value: 1D
+        selector:
+          id: selected
+      shape:
+      - properties:
+          tileShape:
+            expr:
+              Literal:
+                Value: '''rectangleRounded'''
+          roundEdge:
+            expr:
+              Literal:
+                Value: 8D
+    visualContainerObjects:
+      title:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      background:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      border:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+      visualHeader:
+      - properties:
+          show:
+            expr:
+              Literal:
+                Value: 'false'
+assets:
+  catalog-regions.topojson:
+    file: assets/catalog-regions.topojson
+    type: ShapeMap
+  catalog-mark.svg:
+    file: assets/catalog-mark.svg
+    type: Image
+report_defaults:
+  bookmarks:
+  - name: catalog_overview
+    displayName: Overview
+    page: 0
+  - name: catalog_mix
+    displayName: Mix
+    page: 1
+  - name: catalog_detail
+    displayName: Detail
+    page: 2

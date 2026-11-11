@@ -4,6 +4,7 @@ import shutil
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from pathlib import Path
 
 from ..core import pbip
@@ -34,7 +35,7 @@ def run(source: str, workspace: str, out: str, keep: bool = False, force: bool =
         write_mapping(root, mapping)
     todo = [(pbix, digest) for pbix, digest, outcome in planned if not outcome]
     with ThreadPoolExecutor(parallel) as pool:
-        futures = {pool.submit(convert, pbix, digest, root, workspace_id, keep): pbix for pbix, digest in todo}
+        futures = {pool.submit(copy_context().run, convert, pbix, digest, root, workspace_id, keep): pbix for pbix, digest in todo}
         for done, future in enumerate(as_completed(futures), 1):
             pbix, outcome = futures[future], future.result()
             outcomes[pbix] = outcome
@@ -126,7 +127,7 @@ def _save(workspace_id: str, items: dict[str, list[str]], root: Path, name: str)
     if not items["Report"]:
         raise ServiceError(f"importing '{name}' produced no report")
     with ThreadPoolExecutor(2) as pool:
-        pending = {kind: pool.submit(fabric.definition, workspace_id, kind, ids[0], FORMATS[kind]) for kind, ids in items.items() if ids}
+        pending = {kind: pool.submit(copy_context().run, fabric.definition, workspace_id, kind, ids[0], FORMATS[kind]) for kind, ids in items.items() if ids}
         definitions = {kind: future.result() for kind, future in pending.items()}
     parts = {kind: definition["parts"] for kind, definition in definitions.items()}
     staging = root / f".{name}.staging"

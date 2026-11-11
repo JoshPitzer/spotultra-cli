@@ -26,6 +26,10 @@ def _prepared(catalog_root, tmp_path, monkeypatch):
     example.run(identity, "background", None, None, None)
     for role in constants.LAYERS:
         example.run(identity, "layers", None, "20,15,70,50" if role == "header" else "none", role)
+    example.run(identity, "layers", None, None, "header", names='{"title": null, "subtitle": null}')
+    mark = [28, 22, 66, 44]
+    header = {"box": mark, "surface": {"background": None, "border": None, "radius": 0}, "items": [{"id": "mark", "kind": "image", "box": mark, "logo": False}]}
+    example.run(identity, "layers", None, None, "header", design=json.dumps([header]))
     example.run(identity, "review", None, None, None)
     return identity, stage, source, raw
 
@@ -65,10 +69,14 @@ def test_cli_surface_choices_overlay_in_order_and_reset_downstream(catalog_root,
         {"box": [40, 20, 90, 60], "colour": "#2468AC", "radius": [8, 0, 8, 0]},
     ]
     assert result["chosen"] and result["chosen_surfaces"] == expected
-    assert result["reviewed"] is None and set(result["pending"]) == {f"canvas-{role}" for role in constants.LAYERS}
+    assert (
+        result["reviewed"] is None
+        and result["pending"] == []
+        and result["layers_kept"] == sorted(set(result["captured"]) & {f"canvas-{role}" for role in constants.LAYERS})
+    )
     record = json.loads((stage / example.STAGE_FILE).read_text())
     assert record["targets"]["canvas-background"]["chosen_surfaces"] == expected
-    assert not (stage / "canvas-header.png").exists()
+    assert (stage / "canvas-header.png").exists() and "canvas-header.png" in result["layers_wrote"]
     assert {path: path.read_bytes() for path in originals} == originals
     with Image.open(stage / constants.BACKGROUND_FILE) as output:
         assert output.mode == "RGB" and output.size == (96, 64)
@@ -253,7 +261,7 @@ def test_polygon_and_gradient_retry_preserves_shapes_order_and_effective_metadat
     assert result["kind"] == "image" and result["varies_across"] and result["varies_down"]
     assert result["colour"] != result["chosen_colour"] and result["reviewed"] is None
     assert "generation_incomplete" not in result and not (stage / example.GENERATION_FILE).exists()
-    assert set(result["pending"]) == {f"canvas-{role}" for role in constants.LAYERS}
+    assert result["pending"] == [] and result["layers_kept"] == sorted(set(result["captured"]) & {f"canvas-{role}" for role in constants.LAYERS})
     stored = json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-background"]
     assert all(stored[key] == result[key] for key in ("chosen_colour", "chosen_surfaces", "kind", "varies_across", "varies_down", "colour"))
     with Image.open(stage / constants.BACKGROUND_FILE) as output:

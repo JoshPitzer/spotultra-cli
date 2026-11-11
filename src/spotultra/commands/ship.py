@@ -186,14 +186,14 @@ def _report(project: Project, workspace: str, model: Model, force: bool, replace
     built = publish.build_report(project, model_id, fabric.workspace_name(found.workspace_id), model)
     folder = Path(built["folder"])
     _, name = pbip.identify(folder)
-    digest = pbip.digest(pbip.parts(folder))
+    digest = pbip.digest(pbip.bind_for_service(pbip.parts(folder), model_id))
     known = state.item(project, "Report", name)
     existing = fabric.find(workspace, "Report", name)
     summary = {"pages": built["pages"], "visuals": built["visuals"], **({"warnings": built["warnings"]} if built.get("warnings") else {})}
     unchanged = existing and known.get("workspace_id") == workspace and known.get("item_id") == existing and known.get("definition_sha256") == digest
     if not force and unchanged and powerbi.report(workspace, existing).get("datasetId") == model_id:
         return {"report": name, "id": existing, "skipped": "definition unchanged and bound to the model", **summary}
-    item = publish.deploy_folder(workspace, folder, project, replace)
+    item = publish.deploy_folder(workspace, folder, project, replace, model_id)
     state.record(project, "Report", name, model_id=model_id)
     return {"report": name, "id": item["id"], "created": item["created"], **summary, "url": powerbi.report_url(workspace, item["id"])}
 

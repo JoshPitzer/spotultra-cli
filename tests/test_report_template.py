@@ -1,5 +1,6 @@
 import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -65,6 +66,22 @@ def test_new_can_copy_another_template_and_become_the_default(at_catalog):
         catalog.locate_report_template(root, "Third")
     assert f"First ({first['report_template'][:8]}…)" in str(missing.value)
     assert f"{catalog.DEFAULT_TEMPLATE} (" in str(missing.value)
+
+
+def test_a_unique_id_prefix_names_a_template_and_a_shared_prefix_is_refused(at_catalog, monkeypatch):
+    root = at_catalog
+    house = report_template.run("new", None, name="House")
+    home = catalog.locate_report_template(root, house["report_template"])
+    assert catalog.locate_report_template(root, house["report_template"][:8]) == home
+    assert [t["report_template"] for t in report_template.run("check", house["report_template"][:8])] == [house["report_template"]]
+    with pytest.raises(ProjectError, match="no report template is called 'zzzzzzzz'"):
+        catalog.locate_report_template(root, "zzzzzzzz")
+    shared = [{"report_template": "abcd1111", "name": "One"}, {"report_template": "abcd2222", "name": "Two"}]
+    monkeypatch.setattr(catalog, "report_templates", lambda _root: shared)
+    with pytest.raises(ProjectError, match=r"'abcd' begins several report template ids: One \(abcd1111\), Two \(abcd2222\)"):
+        catalog.locate_report_template(root, "abcd")
+    assert catalog.locate_report_template(root, "abcd1").name == "abcd1111"
+    assert catalog.locate_report_template(root, "two").name == "abcd2222"
 
 
 def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_dir):
@@ -353,3 +370,96 @@ def test_cli_parses_report_template_commands():
     assert parser.parse_args(["report-template", "check"]).report_template is None
     with pytest.raises(SystemExit):
         parser.parse_args(["report-template", "remove", "House"])
+
+
+@pytest.mark.parametrize("action", ["new", "set"])
+def test_failed_promotion_keeps_published_template_and_can_be_retried(at_catalog, monkeypatch, action):
+    original = catalog.report_template_dir(at_catalog)
+    source = {
+        "size": (512, 320),
+        "regions": {"title": [(5, 5, 90, 30)]},
+        "example": "reviewed",
+        "palette": [],
+        "text_runs": {},
+        "navigation": None,
+        "colour": "#224466",
+        "background": "reviewed.png",
+        "assets": {"reviewed.png": b"reviewed bytes"},
+    }
+    monkeypatch.setattr(report_template.example, "arrangement", lambda root, reference: source)
+    args = (action, None) if action == "new" else (action, original.name)
+    opts = {"name": "Review", "default": True} if action == "new" else {}
+    before = {path.relative_to(original): path.read_bytes() for path in original.rglob("*") if path.is_file()}
+    write = settings.write_values
+
+    def fail_after_validating(*args, **kwargs):
+        write(*args, **kwargs)
+        assert catalog.report_templates(at_catalog) == initial
+        raise OSError("injected write failure")
+
+    initial = catalog.report_templates(at_catalog)
+    with monkeypatch.context() as failure:
+        failure.setattr(settings, "write_values", fail_after_validating)
+        with pytest.raises(OSError, match="injected write failure"):
+            report_template.run(*args, staged="reviewed", **opts)
+    assert catalog.report_templates(at_catalog) == initial
+    assert catalog.report_template_dir(at_catalog) == original
+    assert {path.relative_to(original): path.read_bytes() for path in original.rglob("*") if path.is_file()} == before
+    made = report_template.run(*args, staged="reviewed", **opts)
+    published = catalog.locate_report_template(at_catalog, made["report_template"])
+    assert (published / catalog.ASSETS_DIR / "reviewed.png").read_bytes() == b"reviewed bytes"
+    assert catalog.report_template_dir(at_catalog) == published
+
+
+def test_default_index_failure_rolls_back_new_template(at_catalog, monkeypatch):
+    def fail(*args):
+        raise OSError("injected default selection failure")
+
+    previous = catalog.report_templates(at_catalog)
+    with monkeypatch.context() as failure:
+        failure.setattr(catalog, "set_default_report_template", fail)
+        with pytest.raises(OSError, match="injected default selection failure"):
+            report_template.run("new", None, name="Review", default=True)
+    assert catalog.report_templates(at_catalog) == previous
+    assert report_template.run("new", None, name="Review", default=True)["default"]
+
+
+def test_two_concurrent_creations_reserve_the_name_once(at_catalog):
+    def create():
+        try:
+            return report_template.run("new", None, name="Same name")["report_template"]
+        except ProjectError as error:
+            assert "already called" in str(error)
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(create) for _ in range(2)]
+        created = [attempt.result() for attempt in attempts]
+    assert sum(value is not None for value in created) == 1
+    assert [item["report_template"] for item in catalog.report_templates(at_catalog) if item["name"] == "Same name"] == [value for value in created if value]
+
+
+def test_template_lookup_recovers_interrupted_publication_and_default_selection(at_catalog):
+    previous = catalog.report_template_dir(at_catalog)
+    made = report_template.run("new", None, name="Reviewed")
+    folder = catalog.locate_report_template(at_catalog, made["report_template"])
+    index = catalog.report_templates_index(at_catalog)
+    index.write_text(json.dumps({"default": previous.name, "pending_default": folder.name}))
+    backup = folder.parent / f".{folder.name}.previous"
+    journal = folder.parent / f".{folder.name}.pending"
+    journal.write_bytes(folder.name.encode())
+    folder.rename(backup)
+    listed = report_template.run(None, None)
+    assert listed[0]["report_template"] == folder.name and listed[0]["default"]
+    assert json.loads(index.read_text()) == {"default": folder.name}
+    assert folder.is_dir() and not backup.exists() and not journal.exists()
+
+
+def test_new_template_copies_only_managed_contents(at_catalog):
+    source = catalog.report_template_dir(at_catalog)
+    (source / "notes.txt").write_text("private working notes")
+    (source / ".ignored").symlink_to(source / "notes.txt")
+    made = report_template.run("new", None, name="Reviewed")
+    folder = catalog.locate_report_template(at_catalog, made["report_template"])
+    assert not (folder / "notes.txt").exists()
+    assert not (folder / ".ignored").is_symlink()

@@ -1,13 +1,99 @@
 import errno
 import json
 import os
+import shutil
 import stat
 import tempfile
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from ..errors import ProjectError
+
+
+def child_path(parent: Path, name: str, suffix: str = "") -> Path:
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or name in (".", "..")
+        or "\x00" in name
+        or PureWindowsPath(name).name != name
+        or Path(name).name != name
+        or (os.name == "nt" and (":" in name or PureWindowsPath(name + suffix).is_reserved()))
+    ):
+        raise ProjectError(f"{name!r}: expected a single file name inside {parent}")
+    return Path(parent) / (name + suffix)
+
+
+def _directory_or_missing(path: Path) -> bool:
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        raise ProjectError(f"{path}: expected a directory and cannot replace a file or symbolic link")
+    return path.is_dir()
+
+
+def pending_directories(parent: Path) -> Iterator[Path]:
+    for path in parent.glob(".*.pending"):
+        yield parent / path.name[1:].removesuffix(".pending")
+
+
+def _recover_directory(target: Path, backup: Path, journal: Path) -> None:
+    exists = _directory_or_missing(target)
+    pending = journal.exists()
+    if journal.is_symlink() or (pending and (not journal.is_file() or journal.read_bytes() != os.fsencode(target.name))):
+        raise ProjectError(f"{journal}: unrecognized directory publication record")
+    if _directory_or_missing(backup):
+        if not pending:
+            raise ProjectError(f"{backup}: an existing directory occupies the backup path")
+        if exists:
+            shutil.rmtree(backup)
+        else:
+            backup.replace(target)
+    if pending:
+        journal.unlink()
+
+
+@contextmanager
+def _directory_transaction(target: Path):
+    parent = target.parent
+    _directory_or_missing(parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    backup = parent / f".{target.name}.previous"
+    journal = parent / f".{target.name}.pending"
+    with lock(parent / f".{target.name}.lock"):
+        _recover_directory(target, backup, journal)
+        yield backup, journal
+
+
+def recover_directory(target: Path) -> None:
+    with _directory_transaction(target):
+        pass
+
+
+@contextmanager
+def staged_directory(target: Path):
+    target = Path(target)
+    with _directory_transaction(target) as (backup, journal), tempfile.TemporaryDirectory(prefix=".staging-", dir=target.parent) as directory:
+        stage = Path(directory)
+        yield stage
+        if not _directory_or_missing(target):
+            stage.replace(target)
+            return
+        shutil.copymode(target, stage)
+        atomic_write(journal, os.fsencode(target.name))
+        try:
+            target.replace(backup)
+            try:
+                stage.replace(target)
+            except BaseException:
+                backup.replace(target)
+                raise
+            with suppress(OSError):
+                shutil.rmtree(backup)
+        finally:
+            if not backup.exists():
+                with suppress(OSError):
+                    journal.unlink()
 
 
 @contextmanager
@@ -27,7 +113,10 @@ def lock(path: Path, timeout: float = 120.0):
 
 def _held(path: Path, deadline: float):
     while True:
-        stream = path.open("a+b")
+        if path.is_symlink():
+            raise ProjectError(f"{path}: cannot lock a symbolic link")
+        flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        stream = os.fdopen(os.open(path, flags, 0o666), "a+b")
         try:
             stream.seek(0, os.SEEK_END)
             if stream.tell() == 0:

@@ -1,0 +1,153 @@
+native: keyDriversVisual
+label: Key influencers
+palette:
+  mode: properties
+  targets:
+  - object: keyInfluencersVisual
+    property: primaryColor
+  - object: keyInfluencersVisual
+    property: secondaryColor
+  - object: keyDriversDrillVisual
+    property: defaultColor
+slots:
+  keyDrivers:
+    label: Analysis
+    target: objects.keyDrivers
+    properties:
+      allowKeyDrivers:
+        label: Enable key influencers
+        type:
+          bool: true
+        description: Enable key influencers analysis option
+      allowProfiles:
+        label: Enable segments
+        type:
+          bool: true
+        description: Enable segment analysis option
+      selectedNumericAnalysis:
+        label: Analysis type
+        type:
+          enumeration:
+            allMembers:
+            - value: Continuous
+            - value: Categorical
+        description: Choose whether to treat the field you are analyzing as categorical
+          or continuous
+      allowKeyDriversCounting:
+        label: Enable counts
+        type:
+          bool: true
+        description: Show estimated data points for key influencers
+      countType:
+        label: Count type
+        type:
+          enumeration:
+            allMembers:
+            - value: absolute
+            - value: relative
+        description: Choose whether the displayed estimated counts will be relative
+          to the maximum key influencer or absolute.
+      selectedAnalysis:
+        label: Selected analysis
+        type:
+          enumeration:
+            allMembers:
+            - value: keyInfluencers
+            - value: topProfiles
+      selectedSort:
+        label: Selected sort
+        type:
+          enumeration:
+            allMembers:
+            - value: impact
+            - value: count
+      targetValue:
+        label: Target value
+        type:
+          text: true
+      numericTargetSelectedKind:
+        label: Numeric target selected kind
+        type:
+          numeric: true
+    native_properties:
+    - allowKeyDrivers
+    - allowProfiles
+    - selectedNumericAnalysis
+    - allowKeyDriversCounting
+    - countType
+    - selectedAnalysis
+    - selectedSort
+    - targetValue
+    - numericTargetSelectedKind
+  keyInfluencersVisual:
+    label: Analysis visual colors
+    target: objects.keyInfluencersVisual
+    properties:
+      primaryColor:
+        label: Primary color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Primary accent color of the analysis visual
+      primaryFontColor:
+        label: Primary text color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Primary text accent color of the analysis visual
+      secondaryColor:
+        label: Secondary color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Secondary accent color of the analysis visual
+      secondaryFontColor:
+        label: Secondary text color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Secondary text accent color of the analysis visual
+      canvasColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the analysis visual
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - primaryColor
+    - primaryFontColor
+    - secondaryColor
+    - secondaryFontColor
+    - canvasColor
+    - fontColor
+  keyDriversDrillVisual:
+    label: Drill visual colors
+    target: objects.keyDriversDrillVisual
+    properties:
+      defaultColor:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+      referenceLineColor:
+        label: Reference line color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Set reference line color
+    native_properties:
+    - defaultColor
+    - referenceLineColor

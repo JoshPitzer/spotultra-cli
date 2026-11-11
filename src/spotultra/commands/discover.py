@@ -113,7 +113,7 @@ def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None
         return None
     wanted = {"template": source.get("template"), "params": {k: str(v) for k, v in (source.get("params") or {}).items()}}
     for ds in project.data_sources:
-        for connection_id in (mapping.get(ds) or {}).get("connections") or []:
+        for connection_id in catalog.usable_connections(root, ds, mapping):
             home = connection.home(root, connection_id)
             record_file, saved = home / connection.RECORD_FILE, home / DISCOVERY_DIR / PROFILE_JSON
             if not record_file.is_file() or not saved.is_file():

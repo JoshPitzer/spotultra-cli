@@ -16,6 +16,7 @@ DEPENDS_ON = {
     "core.checks": {"errors", "core.specyaml", "core.dax"},
     "core.connections": set(),
     "core.library": {"config", "errors"},
+    "core.visual_vocabulary": {"errors", "core.catalog"},
     "core.catalog": {"config", "errors", "core.storage"},
     "core.storage": {"errors"},
     "core.design": {"errors"},
@@ -27,8 +28,8 @@ DEPENDS_ON = {
     "core.settings": {"errors", "core.catalog", "core.report"},
     "core.requirement": {"errors", "core.catalog", "core.specyaml", "core.raw", "core.datasource", "core.extracted"},
     "core.project": {"errors", "core.library", "core.mcode"},
-    "core.model": {"errors", "core.dax", "core.specyaml", "core.mcode"},
-    "core.report": {"errors", "core.dax", "core.model", "core.specyaml"},
+    "core.model": {"errors", "core.dax", "core.specyaml", "core.mcode", "core.storage"},
+    "core.report": {"errors", "core.dax", "core.model", "core.specyaml", "core.storage"},
     "core.discovery": {"core.library", "core.dax", "core.model", "core.project", "core.mcode"},
     "core.summary": set(),
     "service": {"config", "errors"},
@@ -38,6 +39,7 @@ DEPENDS_ON = {
         "service",
         "core.library",
         "core.catalog",
+        "core.visual_vocabulary",
         "core.storage",
         "core.design",
         "core.raw",
@@ -61,7 +63,10 @@ DEPENDS_ON = {
     },
     "cli": {"errors", "commands", "help"},
 }
-FORMAT_IDENTIFIERS = {"https://developer.microsoft.com/json-schemas/fabric/item/report/definition", "00000000-0000-0000-0000-000000000000"}
+FORMAT_IDENTIFIERS = {
+    "https://developer.microsoft.com/json-schemas/fabric/item/report/definition",
+    "00000000-0000-0000-0000-000000000000",
+}
 
 
 def _unit(parts: list[str]) -> str:

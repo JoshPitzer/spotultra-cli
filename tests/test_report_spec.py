@@ -8,7 +8,7 @@ from spotultra.core import catalog, settings
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import query as report_query
 from spotultra.core.report import writer
-from spotultra.errors import SpecError
+from spotultra.errors import ProjectError, SpecError
 
 
 def _build(project_dir, report_dir, tmp_path):
@@ -405,9 +405,11 @@ def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_templat
     assert [b["selector"]["metadata"] for b in bars] == ["_Measures.Revenue"]
     assert bars[0]["properties"]["dataBars"]["positiveColor"]["solid"]["color"]["expr"]["Literal"]["Value"] == "'#A4D1FB'"
     assert bars[0]["properties"]["dataBars"]["reverseDirection"]["expr"]["Literal"]["Value"] == "false"
-    title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
-    assert title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["value"] == "ACTIVE ONLY"
-    assert "transform" not in title["visual"]["objects"]["general"][0]["properties"]["paragraphs"][1]["textRuns"][0]["textStyle"]
+    texts = sorted((v for v in visuals if v["visual"]["visualType"] == "textbox"), key=lambda v: v["position"]["y"])
+    title, subtitle = (text["visual"]["objects"]["general"][0]["properties"]["paragraphs"] for text in texts)
+    assert len(title) == len(subtitle) == 1 and subtitle[0]["textRuns"][0]["value"] == "ACTIVE ONLY"
+    assert "transform" not in subtitle[0]["textRuns"][0]["textStyle"]
+    assert texts[1]["position"]["y"] == texts[0]["position"]["y"] + texts[0]["position"]["height"]
     tiles = next(v for v in visuals if v["visual"]["visualType"] == "advancedSlicerVisual")
     assert [entry["selector"]["id"] for entry in tiles["visual"]["objects"]["fillCustom"]] == ["default", "selected"]
     assert "data" not in tiles["visual"]["objects"]
@@ -437,7 +439,7 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
         ("styles", "`wording.extra` is not a wording the writer uses"),
     ]
     assert theme_mod.template_problems({**template, "layout": {**template["layout"], "corner": 4}}) == [
-        ("layout", "`corner` is not a layout value the writer reads; the layout holds canvas, order, regions, buttons, budgets, tooltip, fit")
+        ("layout", "`corner` is not a layout value the writer reads; the layout holds canvas, order, regions, buttons, budgets, tooltip, fit, slots")
     ]
     folder = catalog.report_template_dir(catalog.root_of(project_dir))
     page = yaml.safe_load((folder / "layout.yaml").read_text())
@@ -921,3 +923,22 @@ def test_the_old_row_vocabulary_is_refused_with_its_line_and_the_new_word(projec
     path.write_text("size: [800, 600]\ntheme: {colors: {ink: '#000000'}}\n" + text.replace("    rows:\n      - cards: [Revenue]\n", ""))
     with pytest.raises(SpecError, match=r"unknown report key size; .*the template's canvas sets the page size\n.*unknown report key theme; .*spotultra\.yaml"):
         writer.load(path)
+
+
+def test_report_build_rejects_escaping_name_and_preserves_previous_on_error(project_dir, report_dir, tmp_path):
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
+    spec = writer.load(report_dir / "report.yaml")
+    library = settings.report_template(project_dir)
+    out = tmp_path / "build"
+    folder = writer.write(spec, model, out, library, "test")["folder"]
+    before = {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    with pytest.raises(SpecError, match="unknown key"):
+        writer.write({**spec, "pages": [{"name": "Bad", "unsupported": True}]}, model, out, library, "test")
+    assert {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
+
+    outside = tmp_path / "unrelated.Report"
+    outside.mkdir()
+    (outside / "keep").touch()
+    with pytest.raises(ProjectError, match="single file name"):
+        writer.write({**spec, "name": "../unrelated"}, model, out, library, "test")
+    assert (outside / "keep").is_file()

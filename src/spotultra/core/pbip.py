@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+from copy import deepcopy
 from pathlib import Path, PurePosixPath
 
 ITEM_TYPES = {"SemanticModel": "SemanticModel", "Report": "Report"}
@@ -54,6 +55,24 @@ def bind_by_path(parts: list[dict], model_folder: str) -> list[dict]:
             pbir["datasetReference"] = {"byPath": {"path": f"../{model_folder}"}}
             part = {**part, "payload": base64.b64encode(json.dumps(pbir, indent=2).encode()).decode()}
         out.append(part)
+    return out
+
+
+def bind_for_service(parts: list[dict], model_id: str) -> list[dict]:
+    if not isinstance(model_id, str) or not model_id.strip() or any(char in model_id for char in ";=\r\n"):
+        raise ValueError("report publication requires an explicit semantic model ID")
+    out = []
+    found = False
+    for source in parts:
+        part = deepcopy(source)
+        if part["path"] == "definition.pbir":
+            found = True
+            pbir = json.loads(base64.b64decode(part["payload"]))
+            pbir["datasetReference"] = {"byConnection": {"connectionString": f"semanticmodelid={model_id.strip()}"}}
+            part = {**part, "payload": base64.b64encode(json.dumps(pbir, indent=2).encode()).decode()}
+        out.append(part)
+    if not found:
+        raise ValueError("report publication requires definition.pbir")
     return out
 
 

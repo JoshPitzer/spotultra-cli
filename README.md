@@ -4,14 +4,18 @@ Build Power BI semantic models and interactive reports from a business requireme
 
 Everything SpotUltra is given and everything it builds lives in a catalog, a `spotultra-catalog` directory the user places once. The first delivery is a prototype for the user and their stakeholders to review; hardening follows once the design is agreed.
 
-`spotultra` shows the entry points for each task. For example report images, the client agent starts with `spotultra example --steps` and follows that workflow. Image processing uses the local catalog and requires no Microsoft sign-in. For a Power BI model or report build, the agent starts with `spotultra catalog`; setup for that workflow is:
+`spotultra` shows the entry points for each task. For example report images, the client agent starts with `spotultra example --steps` and follows that workflow. Catalog creation and image processing are local and require no Microsoft sign-in or Azure CLI installation. For a Power BI model or report build, the agent starts with `spotultra catalog`.
+
+Cloud operations use the installed Azure CLI with Microsoft's built-in sign-in; no SpotUltra-owned or customer-managed app registration, client ID or client secret is required. An Azure subscription is not required for Power BI-only work. The client agent performs setup and hands the user any Microsoft sign-in or MFA prompt:
 
 ```bash
 pip install -e .
-spotultra catalog init --chosen-by-user <location>
-spotultra auth login
+spotultra catalog init --chosen-by-user <location> --tenant <tenant-id>
+spotultra auth login --device-code
 spotultra catalog
 ```
+
+The catalog's `scaffold.json.tenant_id` selects the tenant. `spotultra auth tenant <tenant-id>` changes it through the CLI, retaining cached sign-ins and separate preview destinations for each tenant. When initializing without `--tenant`, the CLI uses an existing scoped or cached default tenant when available; otherwise the catalog remains available for local work until the agent selects a tenant.
 
 `spotultra catalog` reports local state, the cached sign-in identity and the next build step without network access; the client agent follows it. The catalog's `_settings/` holds every default the user may change (naming convention, report templates), written from `src/spotultra/data/settings/` at `catalog init` and read from the catalog alone. The authoring guide, the source connector templates and the help text ship inside the package at `src/spotultra/data/` (see its README); `SPOTULTRA_DATA_ROOT` points the CLI at another copy during development.
 

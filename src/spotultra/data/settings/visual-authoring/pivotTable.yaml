@@ -1,0 +1,1070 @@
+native: pivotTable
+label: Pivot table
+palette:
+  mode: scoped
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+      layout:
+        label: Layout
+        type:
+          enumeration:
+            allMembers:
+            - value: Compact
+            - value: Outline
+            - value: Tabular
+    native_properties:
+    - formatString
+    - layout
+  grid:
+    label: Grid
+    target: objects.grid
+    properties:
+      outlineStyle:
+        label: Outline
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 4
+            - value: 8
+            - value: 2
+      outlineColor:
+        label: Outline color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of the outline
+      outlineWeight:
+        label: Outline weight
+        type:
+          numeric: true
+        description: Thickness of the outline in pixels
+      gridVertical:
+        label: Vertical grid
+        type:
+          bool: true
+        description: Show/Hide the vertical gridlines
+      gridVerticalColor:
+        label: Vertical grid color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color for the vertical gridlines
+      gridVerticalWeight:
+        label: Vertical grid thickness
+        type:
+          numeric: true
+        description: Thickness of the vertical gridlines in pixels
+      gridHorizontal:
+        label: Horizontal grid
+        type:
+          bool: true
+        description: Show/Hide the horizontal gridlines
+      gridHorizontalColor:
+        label: Horizontal grid color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color for the horizontal gridlines
+      gridHorizontalWeight:
+        label: Horizontal grid thickness
+        type:
+          numeric: true
+        description: Thickness of the horizontal gridlines in pixels
+      rowPadding:
+        label: Row padding
+        type:
+          numeric: true
+        description: Padding in pixels applied to top and bottom of every row
+      textSize:
+        label: Text size
+        type:
+          numeric: true
+      imageHeight:
+        label: Height
+        type:
+          numeric: true
+        description: The height of images in pixels
+      imageWidth:
+        label: Width
+        type:
+          numeric: true
+        description: The width of images in pixels
+    native_properties:
+    - outlineStyle
+    - outlineColor
+    - outlineWeight
+    - gridVertical
+    - gridVerticalColor
+    - gridVerticalWeight
+    - gridHorizontal
+    - gridHorizontalColor
+    - gridHorizontalWeight
+    - rowPadding
+    - textSize
+    - imageHeight
+    - imageWidth
+  columnHeaders:
+    label: Column headers
+    target: objects.columnHeaders
+    properties:
+      outlineStyle:
+        label: Outline
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 4
+            - value: 8
+            - value: 2
+      outlineColor:
+        label: Outline color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of the outline
+      outlineWeight:
+        label: Outline weight
+        type:
+          numeric: true
+        description: Thickness of the outline in pixels
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Font color of the cells
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the cells
+      alignment:
+        label: Alignment
+        type:
+          enumeration:
+            allMembers:
+            - value: Auto
+            - value: Left
+            - value: Center
+            - value: Right
+      titleAlignment:
+        label: Title alignment
+        type:
+          enumeration:
+            allMembers:
+            - value: Auto
+            - value: Left
+            - value: Center
+            - value: Right
+      autoSizeColumnWidth:
+        label: Auto-size column width
+        type:
+          bool: true
+      urlIcon:
+        label: URL icon
+        type:
+          bool: true
+        description: Show an icon instead of the full URL
+      columnAdjustment:
+        label: Auto-size behavior
+        type:
+          enumeration:
+            allMembers:
+            - value: fitToContent
+            - value: growToFit
+            - value: fixedWidth
+      defaultColumnWidth:
+        label: Default width
+        type:
+          numeric: true
+      customColumnWidth:
+        label: Custom widths
+        type:
+          bool: true
+        description: Customize individual column widths. Turning off clears all custom
+          widths.
+      customColumnWidthGranularView:
+        label: More granular
+        type:
+          bool: true
+      wordWrap:
+        label: Word wrap
+        type:
+          bool: true
+      showExpandCollapseButtons:
+        label: +/- icons
+        type:
+          bool: true
+      expandCollapseButtonsColor:
+        label: Icon color
+        type:
+          fill:
+            solid:
+              color: true
+      expandCollapseButtonsSize:
+        label: Icon size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      autoExpand:
+        label: Auto expand
+        type:
+          bool: true
+        description: While editing, automatically expands the matrix to show a new
+          level when you add a field to Columns
+    native_properties:
+    - outlineStyle
+    - outlineColor
+    - outlineWeight
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - backColor
+    - alignment
+    - titleAlignment
+    - autoSizeColumnWidth
+    - urlIcon
+    - columnAdjustment
+    - defaultColumnWidth
+    - customColumnWidth
+    - customColumnWidthGranularView
+    - wordWrap
+    - showExpandCollapseButtons
+    - expandCollapseButtonsColor
+    - expandCollapseButtonsSize
+    - autoExpand
+  rowHeaders:
+    label: Row headers
+    target: objects.rowHeaders
+    properties:
+      unfrozen:
+        label: Unfrozen
+        type:
+          bool: true
+      outlineStyle:
+        label: Outline
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 4
+            - value: 8
+            - value: 2
+      outlineColor:
+        label: Outline color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of the outline
+      outlineWeight:
+        label: Outline weight
+        type:
+          numeric: true
+        description: Thickness of the outline in pixels
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Font color of the cells
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the cells
+      alignment:
+        label: Alignment
+        type:
+          enumeration:
+            allMembers:
+            - value: Auto
+            - value: Left
+            - value: Center
+            - value: Right
+      stepped:
+        label: Stepped layout
+        type:
+          bool: true
+        description: Render row headers with stepped layout
+      steppedLayoutIndentation:
+        label: Indentation
+        type:
+          numeric: true
+        description: Set the indentation, in pixels, applied to row headers
+      urlIcon:
+        label: URL icon
+        type:
+          bool: true
+        description: Show an icon instead of the full URL
+      wordWrap:
+        label: Word wrap
+        type:
+          bool: true
+      showExpandCollapseButtons:
+        label: +/- icons
+        type:
+          bool: true
+      expandCollapseButtonsColor:
+        label: Icon color
+        type:
+          fill:
+            solid:
+              color: true
+      expandCollapseButtonsSize:
+        label: Icon size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      expandCompositeHierarchy:
+        label: Expand composite hierarchy
+        type:
+          bool: true
+      autoExpand:
+        label: Auto expand
+        type:
+          bool: true
+        description: While editing, automatically expands the matrix to show a new
+          level when you add a field to Rows
+      repeatRowHeaders:
+        label: Repeat row headers
+        type:
+          bool: true
+      legacyStyleDisabled:
+        label: Legacy style disabled
+        type:
+          bool: true
+    native_properties:
+    - unfrozen
+    - outlineStyle
+    - outlineColor
+    - outlineWeight
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - backColor
+    - alignment
+    - stepped
+    - steppedLayoutIndentation
+    - urlIcon
+    - wordWrap
+    - showExpandCollapseButtons
+    - expandCollapseButtonsColor
+    - expandCollapseButtonsSize
+    - expandCompositeHierarchy
+    - autoExpand
+    - repeatRowHeaders
+    - legacyStyleDisabled
+  values:
+    label: Values
+    target: objects.values
+    properties:
+      outlineStyle:
+        label: Outline
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 4
+            - value: 8
+            - value: 2
+      outlineColor:
+        label: Outline color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color of the outline
+      outlineWeight:
+        label: Outline weight
+        type:
+          numeric: true
+        description: Thickness of the outline in pixels
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Format the font color based on a value.
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Format cells with color based on a value.
+      fontColorPrimary:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Font color of the odd rows
+      backColorPrimary:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the odd rows
+      fontColorSecondary:
+        label: Alternate font color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Font color of the even rows
+      backColorSecondary:
+        label: Alternate background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the even rows
+      bandedRowHeaders:
+        label: Banded row color
+        type:
+          bool: true
+        description: Apply banded row style to the last level of the row group headers,
+          using the colors of the values.
+      urlIcon:
+        label: URL icon
+        type:
+          bool: true
+        description: Show an icon instead of the full URL
+      wordWrap:
+        label: Word wrap
+        type:
+          bool: true
+      valuesOnRow:
+        label: Show on rows
+        type:
+          bool: true
+        description: Show values in row groups rather than columns
+      icon:
+        label: Icons
+        type:
+          icon: {}
+        description: Icon of the cells
+      webURL:
+        label: Web URL
+        type:
+          misc:
+            webUrl: true
+    native_properties:
+    - outlineStyle
+    - outlineColor
+    - outlineWeight
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - backColor
+    - fontColorPrimary
+    - backColorPrimary
+    - fontColorSecondary
+    - backColorSecondary
+    - bandedRowHeaders
+    - urlIcon
+    - wordWrap
+    - valuesOnRow
+    - icon
+    - webURL
+  subTotals:
+    label: Subtotals
+    target: objects.subTotals
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Font color of the cells
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the cells
+      rowSubtotals:
+        label: Row subtotals
+        type:
+          bool: true
+        description: Show subtotals for all row groups
+      rowSubtotalsLabel:
+        label: Row subtotals label
+        type:
+          text: true
+      rowSubtotalsPosition:
+        label: Row subtotal position
+        type:
+          enumeration:
+            allMembers:
+            - value: Top
+            - value: Bottom
+      perRowLevel:
+        label: Per row level
+        type:
+          bool: true
+      columnSubtotals:
+        label: Column subtotals
+        type:
+          bool: true
+        description: Show subtotals for all column groups
+      columnSubtotalsLabel:
+        label: Column subtotals label
+        type:
+          text: true
+      perColumnLevel:
+        label: Per column level
+        type:
+          bool: true
+      applyToHeaders:
+        label: Apply to labels
+        type:
+          bool: true
+      levelSubtotalEnabled:
+        label: Level subtotal enabled
+        type:
+          bool: true
+      levelSubtotalLabel:
+        label: Level subtotal label
+        type:
+          text: true
+    native_properties:
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - backColor
+    - rowSubtotals
+    - rowSubtotalsLabel
+    - rowSubtotalsPosition
+    - perRowLevel
+    - columnSubtotals
+    - columnSubtotalsLabel
+    - perColumnLevel
+    - applyToHeaders
+    - levelSubtotalEnabled
+    - levelSubtotalLabel
+    native_sources:
+    - total
+    aliases:
+      totals:
+        properties:
+        - rowSubtotals
+        - columnSubtotals
+  total:
+    label: Grand total
+    target: objects.total
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Font color of the cells
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the cells
+      applyToHeaders:
+        label: Apply to labels
+        type:
+          bool: true
+    native_properties:
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - backColor
+    - applyToHeaders
+  rowTotal:
+    label: Row grand total
+    target: objects.rowTotal
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Font color of the cells
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the cells
+      applyToHeaders:
+        label: Apply to labels
+        type:
+          bool: true
+    native_properties:
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - backColor
+    - applyToHeaders
+    native_sources:
+    - total
+  columnTotal:
+    label: Column grand total
+    target: objects.columnTotal
+    properties:
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Font color of the cells
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the cells
+      applyToHeaders:
+        label: Apply to labels
+        type:
+          bool: true
+    native_properties:
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontColor
+    - backColor
+    - applyToHeaders
+    native_sources:
+    - total
+  columnFormatting:
+    label: Field formatting
+    target: objects.columnFormatting
+    properties:
+      labelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            displayUnitsWithoutAuto: true
+        description: Select the units (millions, billions, etc.)
+      labelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Font color of the cells
+      backColor:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color of the cells
+      alignment:
+        label: Alignment
+        type:
+          enumeration:
+            allMembers:
+            - value: Auto
+            - value: Left
+            - value: Center
+            - value: Right
+      styleHeader:
+        label: Apply to header
+        type:
+          bool: true
+      styleValues:
+        label: Apply to values
+        type:
+          bool: true
+      styleSubtotals:
+        label: Apply to subtotals
+        type:
+          bool: true
+      styleTotal:
+        label: Apply to total
+        type:
+          bool: true
+      dataBars:
+        label: Data bars
+        type:
+          dataBars: {}
+        description: Format cells with bars based on their values.
+    native_properties:
+    - labelDisplayUnits
+    - labelPrecision
+    - fontColor
+    - backColor
+    - alignment
+    - styleHeader
+    - styleValues
+    - styleSubtotals
+    - styleTotal
+    - dataBars
+  columnWidth:
+    label: Column width
+    target: objects.columnWidth
+    properties:
+      value:
+        label: Value
+        type:
+          numeric: true
+    native_properties:
+    - value
+  sparklines:
+    label: Sparklines
+    target: objects.sparklines
+    properties:
+      chartType:
+        label: Chart type
+        type:
+          enumeration:
+            allMembers:
+            - value: line
+            - value: column
+      dataColor:
+        label: Data color
+        type:
+          fill:
+            solid:
+              color: true
+      strokeWidth:
+        label: Width
+        type:
+          numeric: true
+      markers:
+        label: Show these markers
+        type:
+          flagsEnumeration:
+            allMembers:
+            - value: 1
+            - value: 2
+            - value: 4
+            - value: 8
+            - value: 16
+            - value: 32
+            - value: 128
+      markerColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      markerSize:
+        label: Size
+        type:
+          numeric: true
+      markerShape:
+        label: Type
+        type:
+          enumeration:
+            allMembers:
+            - value: circle
+            - value: square
+            - value: diamond
+            - value: triangle
+            - value: x
+            - value: shortDash
+            - value: longDash
+            - value: plus
+    native_properties:
+    - chartType
+    - dataColor
+    - strokeWidth
+    - markers
+    - markerColor
+    - markerSize
+    - markerShape
+  blankRows:
+    label: Blank rows
+    target: objects.blankRows
+    properties:
+      showBlankRows:
+        label: Show
+        type:
+          bool: true
+      blankRowColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      blankRowTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      showBorder:
+        label: Show
+        type:
+          bool: true
+      borderPosition:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: Top
+            - value: Bottom
+            - value: TopAndBottom
+      borderColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      borderTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      borderWidth:
+        label: Width
+        type:
+          numeric: true
+    native_properties:
+    - showBlankRows
+    - blankRowColor
+    - blankRowTransparency
+    - showBorder
+    - borderPosition
+    - borderColor
+    - borderTransparency
+    - borderWidth
+  annotationTemplate:
+    label: Annotation template
+    target: objects.annotationTemplate
+    properties:
+      highlight:
+        label: Highlight
+        type:
+          annotationTemplate:
+            highlight: true
+    native_properties:
+    - highlight
+  accessibility:
+    label: Accessibility
+    target: objects.accessibility
+    properties: {}
+    native_properties:
+    - altTextColumns

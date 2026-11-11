@@ -1,0 +1,1475 @@
+shared_slots:
+  placement:
+    label: Position and size
+    target: position
+    properties:
+      x:
+        label: X
+        type:
+          numeric: true
+        unit: px
+      y:
+        label: Y
+        type:
+          numeric: true
+        unit: px
+      width:
+        label: Width
+        type:
+          numeric: true
+        unit: px
+      height:
+        label: Height
+        type:
+          numeric: true
+        unit: px
+  container_title:
+    label: Title
+    target: visualContainerObjects.title
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      text:
+        label: Title text
+        type:
+          text: true
+        description: The name of the visual
+      heading:
+        label: Title heading
+        type:
+          enumeration:
+            allMembers:
+            - value: Normal
+            - value: Heading2
+            - value: Heading3
+            - value: Heading4
+            - value: Heading5
+            - value: Heading6
+        description: Set the heading tag for your visual titles to help with screen
+          reader accessibility. This won't impact the visual styling of your titles.
+      titleWrap:
+        label: Word wrap
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Font color for the title
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Background color for the title
+      alignment:
+        label: Alignment
+        type:
+          formatting:
+            alignment: true
+        description: Alignment position for the title
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        description: Font size for the title
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+    native_properties:
+    - show
+    - text
+    - heading
+    - titleWrap
+    - fontColor
+    - background
+    - alignment
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontFamily
+  container_sub_title:
+    label: Subtitle
+    target: visualContainerObjects.subTitle
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      text:
+        label: Title text
+        type:
+          text: true
+        description: The name of the visual
+      heading:
+        label: Title heading
+        type:
+          enumeration:
+            allMembers:
+            - value: Normal
+            - value: Heading2
+            - value: Heading3
+            - value: Heading4
+            - value: Heading5
+            - value: Heading6
+        description: Set the heading tag for your visual titles to help with screen
+          reader accessibility. This won't impact the visual styling of your titles.
+      titleWrap:
+        label: Word wrap
+        type:
+          bool: true
+      fontColor:
+        label: Font color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Font color for the title
+      alignment:
+        label: Alignment
+        type:
+          formatting:
+            alignment: true
+        description: Alignment position for the title
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        description: Font size for the title
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+    native_properties:
+    - show
+    - text
+    - heading
+    - titleWrap
+    - fontColor
+    - alignment
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontFamily
+  container_divider:
+    label: Divider
+    target: visualContainerObjects.divider
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      width:
+        label: Width
+        type:
+          numeric: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      style:
+        label: Line style
+        type:
+          enumeration:
+            allMembers:
+            - value: solid
+            - value: dashed
+            - value: dotted
+      ignorePadding:
+        label: Ignore padding
+        type:
+          bool: true
+    native_properties:
+    - show
+    - width
+    - color
+    - style
+    - ignorePadding
+  container_spacing:
+    label: Spacing
+    target: visualContainerObjects.spacing
+    properties:
+      customizeSpacing:
+        label: Customize spacing
+        type:
+          bool: true
+      verticalSpacing:
+        label: Space between label and value
+        type:
+          numeric: true
+      spaceBelowTitle:
+        label: Space below title
+        type:
+          numeric: true
+      spaceBelowSubTitle:
+        label: Space below subtitle
+        type:
+          numeric: true
+      spaceBelowTitleArea:
+        label: Space below title area
+        type:
+          numeric: true
+      spaceAbovePlotArea:
+        label: Space above plot area
+        type:
+          numeric: true
+      spaceAboveDivider:
+        label: Space above divider
+        type:
+          numeric: true
+      spaceAboveSubtitle:
+        label: Space above subtitle
+        type:
+          numeric: true
+    native_properties:
+    - customizeSpacing
+    - verticalSpacing
+    - spaceBelowTitle
+    - spaceBelowSubTitle
+    - spaceBelowTitleArea
+    - spaceAbovePlotArea
+    - spaceAboveDivider
+    - spaceAboveSubtitle
+  container_action_button_section:
+    label: Action buttons
+    target: visualContainerObjects.actionButtonSection
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      positionShow:
+        label: Show
+        type:
+          bool: true
+      position:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: withinTitle
+            - value: aboveTitle
+            - value: belowTitle
+      textShow:
+        label: Show
+        type:
+          bool: true
+      text:
+        label: Text
+        type:
+          text: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      textColor:
+        label: Text color
+        type:
+          fill:
+            solid:
+              color: true
+      textTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      textHorizontalAlignment:
+        label: Horizontal alignment
+        type:
+          enumeration:
+            allMembers:
+            - value: left
+            - value: center
+            - value: right
+      textVerticalAlignment:
+        label: Vertical alignment
+        type:
+          enumeration:
+            allMembers:
+            - value: top
+            - value: middle
+            - value: bottom
+      textPadding:
+        label: Padding
+        type:
+          numeric: true
+      textIndividualPadding:
+        label: Customize padding
+        type:
+          bool: true
+      textPaddingTop:
+        label: Top padding
+        type:
+          numeric: true
+      textPaddingRight:
+        label: Right padding
+        type:
+          numeric: true
+      textPaddingBottom:
+        label: Bottom padding
+        type:
+          numeric: true
+      textPaddingLeft:
+        label: Left padding
+        type:
+          numeric: true
+      iconShow:
+        label: Show
+        type:
+          bool: true
+      iconColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      iconTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      iconSize:
+        label: Icon size
+        type:
+          numeric: true
+      iconPadding:
+        label: Padding
+        type:
+          numeric: true
+      iconIndividualPadding:
+        label: Customize padding
+        type:
+          bool: true
+      iconPaddingTop:
+        label: Top padding
+        type:
+          numeric: true
+      iconPaddingRight:
+        label: Right padding
+        type:
+          numeric: true
+      iconPaddingBottom:
+        label: Bottom padding
+        type:
+          numeric: true
+      iconPaddingLeft:
+        label: Left padding
+        type:
+          numeric: true
+      displayIconOnly:
+        label: Icon only
+        type:
+          bool: true
+      padding:
+        label: Padding
+        type:
+          numeric: true
+      individualPadding:
+        label: Customize padding
+        type:
+          bool: true
+      paddingTop:
+        label: Top padding
+        type:
+          numeric: true
+      paddingRight:
+        label: Right padding
+        type:
+          numeric: true
+      paddingBottom:
+        label: Bottom padding
+        type:
+          numeric: true
+      paddingLeft:
+        label: Left padding
+        type:
+          numeric: true
+      fillShow:
+        label: Show
+        type:
+          bool: true
+      fillColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      fillTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      backgroundShow:
+        label: Show
+        type:
+          bool: true
+      backgroundColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      backgroundTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      matchTileBackground:
+        label: Match tile background
+        type:
+          bool: true
+      borderShow:
+        label: Show
+        type:
+          bool: true
+      borderColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      borderWidth:
+        label: Width
+        type:
+          numeric: true
+      borderTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      shadowShow:
+        label: Show
+        type:
+          bool: true
+      shadowColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      shadowTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      shadowBlur:
+        label: Blur
+        type:
+          numeric: true
+      shadowOffset:
+        label: Shadow position
+        type:
+          enumeration:
+            allMembers:
+            - value: inside
+            - value: outside
+      shadowPosition:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: topLeft
+            - value: top
+            - value: topRight
+            - value: left
+            - value: center
+            - value: right
+            - value: bottomLeft
+            - value: bottom
+            - value: bottomRight
+      glowShow:
+        label: Show
+        type:
+          bool: true
+      glowColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      glowTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      glowBlur:
+        label: Blur
+        type:
+          numeric: true
+      glowOffset:
+        label: Shadow position
+        type:
+          enumeration:
+            allMembers:
+            - value: inside
+            - value: outside
+      glowPosition:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: topLeft
+            - value: top
+            - value: topRight
+            - value: left
+            - value: center
+            - value: right
+            - value: bottomLeft
+            - value: bottom
+            - value: bottomRight
+    native_properties:
+    - show
+    - positionShow
+    - position
+    - textShow
+    - text
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - textColor
+    - textTransparency
+    - textHorizontalAlignment
+    - textVerticalAlignment
+    - textPadding
+    - textIndividualPadding
+    - textPaddingTop
+    - textPaddingRight
+    - textPaddingBottom
+    - textPaddingLeft
+    - iconShow
+    - iconColor
+    - iconTransparency
+    - iconSize
+    - iconPadding
+    - iconIndividualPadding
+    - iconPaddingTop
+    - iconPaddingRight
+    - iconPaddingBottom
+    - iconPaddingLeft
+    - displayIconOnly
+    - padding
+    - individualPadding
+    - paddingTop
+    - paddingRight
+    - paddingBottom
+    - paddingLeft
+    - fillShow
+    - fillColor
+    - fillTransparency
+    - backgroundShow
+    - backgroundColor
+    - backgroundTransparency
+    - matchTileBackground
+    - borderShow
+    - borderColor
+    - borderWidth
+    - borderTransparency
+    - shadowShow
+    - shadowColor
+    - shadowTransparency
+    - shadowBlur
+    - shadowOffset
+    - shadowPosition
+    - glowShow
+    - glowColor
+    - glowTransparency
+    - glowBlur
+    - glowOffset
+    - glowPosition
+  container_background:
+    label: Background
+    target: visualContainerObjects.background
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: The background color for the visual
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+    native_properties:
+    - show
+    - color
+    - transparency
+  container_padding:
+    label: Padding
+    target: visualContainerObjects.padding
+    properties:
+      top:
+        label: Top padding
+        type:
+          numeric: true
+      bottom:
+        label: Bottom padding
+        type:
+          numeric: true
+      left:
+        label: Left padding
+        type:
+          numeric: true
+      right:
+        label: Right padding
+        type:
+          numeric: true
+    native_properties:
+    - top
+    - bottom
+    - left
+    - right
+  container_lock_aspect:
+    label: Lock aspect
+    target: visualContainerObjects.lockAspect
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+    native_properties:
+    - show
+  container_general:
+    label: General
+    target: visualContainerObjects.general
+    properties:
+      x:
+        label: X Position
+        type:
+          numeric: true
+      y:
+        label: Y Position
+        type:
+          numeric: true
+      width:
+        label: Width
+        type:
+          numeric: true
+      height:
+        label: Height
+        type:
+          numeric: true
+      altText:
+        label: Alt text
+        type:
+          formatting:
+            altText: true
+        placeholder: Enter a description that will be read by a screen reader on selecting
+          the visual.
+      allowBinnedLineSample:
+        label: High density sampling
+        type:
+          bool: true
+      allowOverlappingPointsSample:
+        label: High density sampling
+        type:
+          bool: true
+      keepLayerOrder:
+        label: Maintain layer order
+        type:
+          bool: true
+        description: Maintain layer order in reading view, even when selected
+    native_properties:
+    - x
+    - y
+    - width
+    - height
+    - altText
+    - allowBinnedLineSample
+    - allowOverlappingPointsSample
+    - keepLayerOrder
+  container_border:
+    label: Border
+    target: visualContainerObjects.border
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      radius:
+        label: Radius
+        type:
+          numeric: true
+      width:
+        label: Width
+        type:
+          numeric: true
+    native_properties:
+    - show
+    - color
+    - radius
+    - width
+  container_drop_shadow:
+    label: Shadow
+    target: visualContainerObjects.dropShadow
+    staging:
+      when:
+        control: show
+        equals: true
+      requires:
+        path: surface.shadow
+        type: object
+      message: Record complete observed shadow evidence in surface.shadow before enabling
+        the native shadow.
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      preset:
+        label: Preset
+        type:
+          enumeration:
+            allMembers:
+            - value: BottomRight
+            - value: Bottom
+            - value: BottomLeft
+            - value: CenterRight
+            - value: Center
+            - value: CenterLeft
+            - value: TopRight
+            - value: Top
+            - value: TopLeft
+            - value: Custom
+      position:
+        label: Shadow position
+        type:
+          enumeration:
+            allMembers:
+            - value: Outer
+            - value: Inner
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+      shadowSpread:
+        label: Size
+        type:
+          numeric: true
+      shadowBlur:
+        label: Blur
+        type:
+          numeric: true
+      angle:
+        label: Angle
+        type:
+          numeric: true
+      shadowDistance:
+        label: Distance
+        type:
+          numeric: true
+    native_properties:
+    - show
+    - preset
+    - position
+    - color
+    - transparency
+    - shadowSpread
+    - shadowBlur
+    - angle
+    - shadowDistance
+  container_visual_link:
+    label: Action
+    target: visualContainerObjects.visualLink
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+        role: interaction
+      type:
+        label: Type
+        type:
+          enumeration:
+            allMembers:
+            - value: Back
+            - value: Bookmark
+            - value: Drillthrough
+            - value: PageNavigation
+            - value: Qna
+            - value: WebUrl
+            - value: ApplyAllSlicers
+            - value: ClearAllSlicers
+            - value: DataFunction
+        description: Choose what action will occur when this element is selected.
+        role: interaction
+      bookmark:
+        label: Bookmark
+        type:
+          reference:
+            bookmark: true
+        description: Choose which bookmark will open when this element is selected.
+        role: interaction
+      disabledTooltip:
+        label: Disabled tooltip
+        type:
+          text: true
+        role: interaction
+      drillthroughSection:
+        label: Destination
+        type:
+          reference:
+            section: true
+        description: Select a single destination or use conditional formatting for
+          custom destination logic, such as multi-destination support.
+        role: interaction
+      enabledTooltip:
+        label: Enabled tooltip
+        type:
+          text: true
+        role: interaction
+      qna:
+        label: Qna
+        type:
+          qnaVisualLink: true
+        role: interaction
+      suppressDefaultTooltip:
+        label: No tooltips
+        type:
+          bool: true
+        role: interaction
+      showDefaultTooltip:
+        label: Show tooltips
+        type:
+          bool: true
+        role: interaction
+      navigationSection:
+        label: Destination
+        type:
+          reference:
+            section: true
+        description: Select a single destination or use conditional formatting for
+          custom destination logic, such as multi-destination support.
+        role: interaction
+      tooltip:
+        label: Tooltip
+        type:
+          text: true
+        description: Write the custom tooltip that will show when users hover over
+          this element.
+        role: interaction
+      tooltipPlaceholderText:
+        label: Placeholder for tooltip
+        type:
+          text: true
+        role: interaction
+      webUrl:
+        label: Web URL
+        type:
+          misc:
+            webUrl: true
+        role: interaction
+      dataFunction:
+        label: Data function
+        type:
+          itemLocation:
+            metadata:
+              dataFunction: true
+        role: interaction
+    native_properties:
+    - show
+    - type
+    - bookmark
+    - disabledTooltip
+    - drillthroughSection
+    - enabledTooltip
+    - qna
+    - suppressDefaultTooltip
+    - showDefaultTooltip
+    - navigationSection
+    - tooltip
+    - tooltipPlaceholderText
+    - webUrl
+    - dataFunction
+  container_visual_tooltip:
+    label: Tooltip
+    target: visualContainerObjects.visualTooltip
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+        role: interaction
+      type:
+        label: Type
+        type:
+          enumeration:
+            allMembers:
+            - value: Default
+            - value: Canvas
+        description: Allows report pages to be used as tooltips for this visual
+        role: interaction
+      section:
+        label: Page
+        type:
+          reference:
+            section: true
+        description: Choose the page you want to use for your tooltip
+        role: interaction
+      showActionsInTooltips:
+        label: Actions
+        type:
+          bool: true
+        description: Add drill options within tooltips
+        role: interaction
+      titleFontColor:
+        label: Label text color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Text color for the tooltip label
+        role: interaction
+      valueFontColor:
+        label: Value text color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Text color for the tooltip value
+        role: interaction
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        description: Font size for the tooltip
+        role: interaction
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+        role: interaction
+      italic:
+        label: Italic
+        type:
+          bool: true
+        role: interaction
+      underline:
+        label: Underline
+        type:
+          bool: true
+        role: interaction
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+        description: Font family for the tooltip
+        role: interaction
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Background color for the tooltip
+        role: interaction
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Set transparency for the tooltip background
+        role: interaction
+      actionFontColor:
+        label: Drill text and icon color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Color for drill icon and text
+        role: interaction
+      themedTitleFontColor:
+        label: Label text color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Text color for the tooltip label
+        role: interaction
+      themedBackground:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Background color for the tooltip
+        role: interaction
+      themedValueFontColor:
+        label: Value text color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Text color for the tooltip value
+        role: interaction
+      showTooltipFieldsOnly:
+        label: Tooltip fields only
+        type:
+          bool: true
+        description: Include only the fields you've explicitly added to Tooltips in
+          the Build visual pane
+        role: interaction
+      showSentenceFormat:
+        label: Sentence format only
+        type:
+          bool: true
+        description: Display tooltips using your sentence template
+        role: interaction
+      sentenceTemplate:
+        label: Sentence template
+        type:
+          text: true
+        description: A template string with {placeholder} tokens that are replaced
+          with tooltip values
+        role: interaction
+      showChartSpecificTooltips:
+        label: Chart-specific tooltips
+        type:
+          bool: true
+        description: Show chart-specific tooltips
+        role: interaction
+      showValuesInBold:
+        label: Bold values
+        type:
+          bool: true
+        description: Show sentence values in bold
+        role: interaction
+    native_properties:
+    - show
+    - type
+    - section
+    - showActionsInTooltips
+    - titleFontColor
+    - valueFontColor
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - fontFamily
+    - background
+    - transparency
+    - actionFontColor
+    - themedTitleFontColor
+    - themedBackground
+    - themedValueFontColor
+    - showTooltipFieldsOnly
+    - showSentenceFormat
+    - sentenceTemplate
+    - showChartSpecificTooltips
+    - showValuesInBold
+  container_style_preset:
+    label: Style
+    target: visualContainerObjects.stylePreset
+    properties:
+      name:
+        label: Style
+        type:
+          formatting:
+            stylePreset: true
+    native_properties:
+    - name
+  container_visual_header:
+    label: Visual header
+    target: visualContainerObjects.visualHeader
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color: true
+        description: The background color for the visual header
+      border:
+        label: Border
+        type:
+          fill:
+            solid:
+              color: true
+        description: Border
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Set transparency for visual header background
+      foreground:
+        label: Icon color
+        type:
+          fill:
+            solid:
+              color: true
+        description: The color for the visual header icons
+      showVisualInformationButton:
+        label: Visual information icon
+        type:
+          bool: true
+        description: Select to turn on visual information icon. Changes to the visual
+          header icon's visibility will only be applied in reading view.
+      showVisualWarningButton:
+        label: Visual warning icon
+        type:
+          bool: true
+        description: Select to turn on visual warning icon. Changes to the visual
+          header icon's visibility will only be applied in reading view.
+      showVisualErrorButton:
+        label: Visual error icon
+        type:
+          bool: true
+        description: Select to turn on visual error icon. Changes to the visual header
+          icon's visibility will only be applied in reading view.
+      showDrillRoleSelector:
+        label: Drill on dropdown
+        type:
+          bool: true
+        description: Select to turn on drill on dropdown. Changes to the visual header
+          icon's visibility will only be applied in reading view.
+      showDrillUpButton:
+        label: Drill up icon
+        type:
+          bool: true
+        description: Select to turn on drill up icon. Changes to the visual header
+          icon's visibility will only be applied in reading view.
+      showDrillToggleButton:
+        label: Drill down icon
+        type:
+          bool: true
+        description: Select to turn on drill down icon. Changes to the visual header
+          icon's visibility will only be applied in reading view.
+      showDrillDownLevelButton:
+        label: Show next level icon
+        type:
+          bool: true
+        description: Select to turn on show next level icon. Changes to the visual
+          header icon's visibility will only be applied in reading view.
+      showDrillDownExpandButton:
+        label: Expand to next level icon
+        type:
+          bool: true
+        description: Select to turn on expand to next level icon. Changes to the visual
+          header icon's visibility will only be applied in reading view.
+      showPinButton:
+        label: Pin icon
+        type:
+          bool: true
+        description: Select to turn on pin icon. Changes to the visual header icon's
+          visibility will only be applied in reading view.
+      showFilterRestatementButton:
+        label: Filter icon
+        type:
+          bool: true
+        description: Turn on the filter icon to show users a summary of the visual-level
+          filters applied to each visual.
+      showFocusModeButton:
+        label: Focus mode icon
+        type:
+          bool: true
+        description: Select to turn on focus mode icon. Changes to the visual header
+          icon's visibility will only be applied in reading view.
+      showCopyVisualImageButton:
+        label: Copy icon
+        type:
+          bool: true
+        description: Turn on the copy icon to allow people in reading view to copy
+          visuals and paste them elsewhere
+      showSeeDataLayoutToggleButton:
+        label: See data layout icon
+        type:
+          bool: true
+        description: Select to turn on See Data layout icon. Changes to the visual
+          header icon's visibility will only be applied in reading view.
+      showOptionsMenu:
+        label: More options icon
+        type:
+          bool: true
+        description: Select to turn on more options icon. Changes to the visual header
+          icon's visibility will only be applied in reading view.
+      showCommentButton:
+        label: Comment button
+        type:
+          bool: true
+        description: Select to show comment indicator button. Changes to the visual
+          header icon's visibility will only be applied in reading view.
+      showTooltipButton:
+        label: Visual header tooltip icon
+        type:
+          bool: true
+        description: Select to show the visual header tooltip icon
+      showPersonalizeVisualButton:
+        label: Personalize visual
+        type:
+          bool: true
+        description: Allow report readers to personalize this visual to suit their
+          needs.
+      showSmartNarrativeButton:
+        label: Smart narrative
+        type:
+          bool: true
+        description: Select to turn on smart narrative icon.
+      showSetAlertButton:
+        label: Set alert button
+        type:
+          bool: true
+        description: Turn on the set alert icon to allow people to create an alert
+          on a measure in the visual. Changes to the visual header icon's visibility
+          will only be applied in reading view.
+      showFollowVisualButton:
+        label: Follow visual button
+        type:
+          bool: true
+        description: Turn on the follow visual icon to allow people to get alerts
+          whenever a measure changes in the visual. Changes to the visual header icon's
+          visibility will only be applied in reading view.
+      showCopilotSummaryButton:
+        label: Copilot summary
+        type:
+          bool: true
+        description: Select to show the Copilot summary icon
+    native_properties:
+    - show
+    - background
+    - border
+    - transparency
+    - foreground
+    - showVisualInformationButton
+    - showVisualWarningButton
+    - showVisualErrorButton
+    - showDrillRoleSelector
+    - showDrillUpButton
+    - showDrillToggleButton
+    - showDrillDownLevelButton
+    - showDrillDownExpandButton
+    - showPinButton
+    - showFilterRestatementButton
+    - showFocusModeButton
+    - showCopyVisualImageButton
+    - showSeeDataLayoutToggleButton
+    - showOptionsMenu
+    - showCommentButton
+    - showTooltipButton
+    - showPersonalizeVisualButton
+    - showSmartNarrativeButton
+    - showSetAlertButton
+    - showFollowVisualButton
+    - showCopilotSummaryButton
+  container_visual_header_tooltip:
+    label: Visual header tooltip
+    target: visualContainerObjects.visualHeaderTooltip
+    properties:
+      type:
+        label: Type
+        type:
+          enumeration:
+            allMembers:
+            - value: Default
+            - value: Canvas
+      section:
+        label: Page
+        type:
+          reference:
+            section: true
+        description: Choose the page you want to use for your tooltip
+        role: interaction
+      text:
+        label: Tooltip text
+        type:
+          text: true
+        description: Write the custom tooltip that will show up when a report page
+          tooltip hasn't been chosen or isn't supported
+      titleFontColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Font color for the tooltip
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        description: Font size for the tooltip
+        unit: pt
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+        description: Font family for the tooltip
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      background:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Background color for the tooltip
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Set transparency for the tooltip background
+      themedTitleFontColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Font color for the tooltip
+      themedBackground:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+        description: Background color for the tooltip
+    native_properties:
+    - type
+    - section
+    - text
+    - titleFontColor
+    - fontSize
+    - fontFamily
+    - bold
+    - italic
+    - underline
+    - background
+    - transparency
+    - themedTitleFontColor
+    - themedBackground
+visuals:
+  actionButton: actionButton.yaml
+  advancedSlicerVisual: advancedSlicerVisual.yaml
+  areaChart: areaChart.yaml
+  azureMap: azureMap.yaml
+  barChart: barChart.yaml
+  bookmarkNavigator: bookmarkNavigator.yaml
+  card: card.yaml
+  cardVisual: cardVisual.yaml
+  clusteredBarChart: clusteredBarChart.yaml
+  clusteredColumnChart: clusteredColumnChart.yaml
+  columnChart: columnChart.yaml
+  decompositionTreeVisual: decompositionTreeVisual.yaml
+  donutChart: donutChart.yaml
+  filledMap: filledMap.yaml
+  funnel: funnel.yaml
+  ganttChart: ganttChart.yaml
+  gauge: gauge.yaml
+  hundredPercentStackedAreaChart: hundredPercentStackedAreaChart.yaml
+  hundredPercentStackedBarChart: hundredPercentStackedBarChart.yaml
+  hundredPercentStackedColumnChart: hundredPercentStackedColumnChart.yaml
+  image: image.yaml
+  keyDriversVisual: keyDriversVisual.yaml
+  kpi: kpi.yaml
+  lineChart: lineChart.yaml
+  lineClusteredColumnComboChart: lineClusteredColumnComboChart.yaml
+  lineStackedColumnComboChart: lineStackedColumnComboChart.yaml
+  listSlicer: listSlicer.yaml
+  map: map.yaml
+  multiRowCard: multiRowCard.yaml
+  pageNavigator: pageNavigator.yaml
+  pieChart: pieChart.yaml
+  pivotTable: pivotTable.yaml
+  ribbonChart: ribbonChart.yaml
+  scatterChart: scatterChart.yaml
+  shape: shape.yaml
+  shapeMap: shapeMap.yaml
+  slicer: slicer.yaml
+  stackedAreaChart: stackedAreaChart.yaml
+  tableEx: tableEx.yaml
+  textSlicer: textSlicer.yaml
+  textbox: textbox.yaml
+  treemap: treemap.yaml
+  waterfallChart: waterfallChart.yaml

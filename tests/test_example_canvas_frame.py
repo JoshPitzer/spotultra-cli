@@ -69,4 +69,4 @@ def test_frame_uncertainty_is_not_resolved_by_unrelated_layer_coverage():
     assert len(projected["warnings"]) == 1
     assert projected["resolved_warnings"] == []
     assert projected["warning_details"][0]["code"] == "ambiguous-frame-corner"
-    assert projected["warning_details"][0]["regions"] == [[0, 0, 64, 64]]
+    assert projected["warning_details"][0]["regions"] == [[0, 0, 60, 60]]

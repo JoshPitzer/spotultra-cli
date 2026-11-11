@@ -162,3 +162,14 @@ def test_cli_parses_asset():
     args = cli.parser().parse_args(["report-template", "asset", "House", "--file", "logo.png", "--replace"])
     assert (args.action, args.report_template, args.file, args.replace, args.remove) == ("asset", "House", "logo.png", True, None)
     assert cli.parser().parse_args(["report-template", "asset", "House", "--remove", "logo.png"]).remove == "logo.png"
+
+
+def test_template_asset_removal_rejects_paths_outside_assets(catalog_root, monkeypatch):
+    monkeypatch.chdir(catalog_root)
+    folder = catalog.report_template_dir(catalog_root)
+    rules = folder / "rules.yaml"
+    original = rules.read_bytes()
+    for unsafe in ("../rules.yaml", str(rules)):
+        with pytest.raises(ProjectError, match="single file name"):
+            report_template.run("asset", folder.name, remove=unsafe)
+        assert rules.read_bytes() == original

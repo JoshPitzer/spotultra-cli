@@ -1,0 +1,847 @@
+native: waterfallChart
+label: Waterfall chart
+palette:
+  mode: properties
+  targets:
+  - object: sentimentColors
+    property: increaseFill
+  - object: sentimentColors
+    property: decreaseFill
+  - object: sentimentColors
+    property: totalFill
+  - object: sentimentColors
+    property: otherFill
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+      responsive:
+        label: Responsive
+        type:
+          bool: true
+        description: The visual will adapt to size changes
+      responsiveLegacy:
+        label: Responsive legacy
+        type:
+          bool: true
+    native_properties:
+    - formatString
+    - responsive
+    - responsiveLegacy
+  legend:
+    label: Legend
+    target: objects.legend
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      position:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: Top
+            - value: TopCenter
+            - value: TopRight
+            - value: Left
+            - value: Right
+            - value: LeftCenter
+            - value: RightCenter
+            - value: Bottom
+            - value: BottomCenter
+            - value: BottomRight
+        description: Select the location for the legend
+      showTitle:
+        label: Title
+        type:
+          bool: true
+        description: Display a title for legend symbols
+      titleText:
+        label: Legend Name
+        type:
+          text: true
+        description: Title text
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      labelColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - show
+    - position
+    - showTitle
+    - titleText
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - labelColor
+  categoryAxis:
+    label: X axis
+    target: objects.categoryAxis
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      preferredCategoryWidth:
+        label: Minimum category width
+        type:
+          numeric: true
+      initialScrollPosition:
+        label: Initial scroll position
+        type:
+          enumeration:
+            allMembers:
+            - value: start
+            - value: end
+        description: Anchor the initial scroll to the beginning or end of the category
+          axis. Choosing End shows the last categories first. Categories in view keep
+          their normal left-to-right order.
+      maxMarginFactor:
+        label: Maximum size
+        type:
+          integer: true
+        description: The maximum percent of the visual allowed for the axis
+      innerPadding:
+        label: Space between categories
+        type:
+          integer: true
+        description: Space between categories (inner padding) as a percentage of the
+          total category width/height.
+      outerPadding:
+        label: Outer padding
+        type:
+          integer: true
+        description: Space at chart edges (outer padding) as a percentage of the total
+          category width/height.
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      labelColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      showAxisTitle:
+        label: Title
+        type:
+          bool: true
+        description: Title for the X-axis
+      titleText:
+        label: Axis title
+        type:
+          text: true
+        placeholder: Auto
+      axisStyle:
+        label: Style
+        type:
+          enumeration:
+            allMembers:
+            - value: showTitleOnly
+            - value: showUnitOnly
+            - value: showBoth
+      titleFontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      titleFontSize:
+        label: Title text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      titleBold:
+        label: Bold
+        type:
+          bool: true
+      titleItalic:
+        label: Italic
+        type:
+          bool: true
+      titleUnderline:
+        label: Underline
+        type:
+          bool: true
+      titleColor:
+        label: Title color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - show
+    - preferredCategoryWidth
+    - initialScrollPosition
+    - maxMarginFactor
+    - innerPadding
+    - outerPadding
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - labelColor
+    - showAxisTitle
+    - titleText
+    - axisStyle
+    - titleFontFamily
+    - titleFontSize
+    - titleBold
+    - titleItalic
+    - titleUnderline
+    - titleColor
+  valueAxis:
+    label: Y axis
+    target: objects.valueAxis
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      start:
+        label: Minimum
+        type:
+          variant:
+          - numeric: true
+          - dateTime: true
+        description: Enter a starting value (optional)
+        placeholder: Auto
+      end:
+        label: Maximum
+        type:
+          variant:
+          - numeric: true
+          - dateTime: true
+        description: Enter an ending value (optional)
+        placeholder: Auto
+      invertAxis:
+        label: Invert range
+        type:
+          bool: true
+      roundRange:
+        label: Round range
+        type:
+          bool: true
+        description: Round range limits to the nearest multiple.
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      labelColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      labelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      labelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+      showAxisTitle:
+        label: Title
+        type:
+          bool: true
+        description: Title for the Y-axis
+      titleText:
+        label: Axis title
+        type:
+          text: true
+        placeholder: Auto
+      axisStyle:
+        label: Style
+        type:
+          enumeration:
+            allMembers:
+            - value: showTitleOnly
+            - value: showUnitOnly
+            - value: showBoth
+      titleFontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      titleFontSize:
+        label: Title text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      titleBold:
+        label: Bold
+        type:
+          bool: true
+      titleItalic:
+        label: Italic
+        type:
+          bool: true
+      titleUnderline:
+        label: Underline
+        type:
+          bool: true
+      titleColor:
+        label: Title color
+        type:
+          fill:
+            solid:
+              color: true
+      gridlineShow:
+        label: Show
+        type:
+          bool: true
+      gridlineThickness:
+        label: Width
+        type:
+          numeric: true
+      gridlineColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      gridlineTransparency:
+        label: Transparency
+        type:
+          numeric: true
+      gridlineStyle:
+        label: Line style
+        type:
+          enumeration:
+            allMembers:
+            - value: solid
+            - value: dashed
+            - value: dotted
+            - value: custom
+      gridlineAutoScale:
+        label: Scale by width
+        type:
+          bool: true
+        description: Automatically adjust the spacing between dashes and dots based
+          on line width.
+      gridlineDashArray:
+        label: Dash array
+        type:
+          formatting:
+            dashArray: true
+        description: Space-separated values for dash and gap lengths in pixels, repeating
+          in sequence.
+      gridlineDashCap:
+        label: Dash cap
+        type:
+          enumeration:
+            allMembers:
+            - value: none
+            - value: round
+            - value: square
+      totalsEnabled:
+        label: Show total
+        type:
+          bool: true
+        description: Total toggle
+      switchAxisPosition:
+        label: Switch axis position
+        type:
+          bool: true
+    native_properties:
+    - show
+    - start
+    - end
+    - invertAxis
+    - roundRange
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - labelColor
+    - labelDisplayUnits
+    - labelPrecision
+    - showAxisTitle
+    - titleText
+    - axisStyle
+    - titleFontFamily
+    - titleFontSize
+    - titleBold
+    - titleItalic
+    - titleUnderline
+    - titleColor
+    - gridlineShow
+    - gridlineThickness
+    - gridlineColor
+    - gridlineTransparency
+    - gridlineStyle
+    - gridlineAutoScale
+    - gridlineDashArray
+    - gridlineDashCap
+    - totalsEnabled
+    - switchAxisPosition
+  labels:
+    label: Data labels
+    target: objects.labels
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for data labels
+      labelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      labelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+      labelOrientation:
+        label: Orientation
+        type:
+          enumeration:
+            allMembers:
+            - value: 0
+            - value: 1
+      labelPosition:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: Auto
+            - value: InsideEnd
+            - value: OutsideEnd
+            - value: InsideCenter
+            - value: InsideBase
+            - value: Above
+            - value: Under
+      enableBackground:
+        label: Show background
+        type:
+          bool: true
+      backgroundColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color
+      backgroundTransparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+    native_properties:
+    - show
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+    - labelDisplayUnits
+    - labelPrecision
+    - labelOrientation
+    - labelPosition
+    - enableBackground
+    - backgroundColor
+    - backgroundTransparency
+  plotArea:
+    label: Plot area
+    target: objects.plotArea
+    properties:
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+      image:
+        label: Image
+        type:
+          image:
+            subProperties:
+              name:
+                type: expr
+                required: true
+              url:
+                type: expr
+                required: true
+              scaling:
+                type: expr
+                required: false
+        role: asset
+      sourceType:
+        label: Image source
+        type:
+          enumeration:
+            allMembers:
+            - value: image
+            - value: imageUrl
+            - value: imageData
+      url:
+        label: Image URL
+        type:
+          misc:
+            imageUrl: true
+        role: asset
+      imageData:
+        label: Data
+        type:
+          misc:
+            imageUrl: true
+        role: asset
+      fit:
+        label: Image fit
+        type:
+          enumeration:
+            allMembers:
+            - value: Fit
+            - value: Stretch
+            - value: Fill
+            - value: Normal
+      color:
+        label: Background color
+        type:
+          fill:
+            solid:
+              color:
+                nullable: true
+      colorTransparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+    native_properties:
+    - transparency
+    - image
+    - sourceType
+    - url
+    - imageData
+    - fit
+    - color
+    - colorTransparency
+  sentimentColors:
+    label: Sentiment colors
+    target: objects.sentimentColors
+    properties:
+      increaseFill:
+        label: Increase
+        type:
+          fill:
+            solid:
+              color: true
+      decreaseFill:
+        label: Decrease
+        type:
+          fill:
+            solid:
+              color: true
+      totalFill:
+        label: Total
+        type:
+          fill:
+            solid:
+              color: true
+      otherFill:
+        label: Other
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - increaseFill
+    - decreaseFill
+    - totalFill
+    - otherFill
+  y1AxisReferenceLine:
+    label: Y-Axis Constant Line
+    target: objects.y1AxisReferenceLine
+    properties:
+      displayName:
+        label: Name
+        type:
+          text: true
+        description: Set reference line name
+      value:
+        label: Value
+        type:
+          numeric: true
+        description: 'Set reference line numeric value '
+      position:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: back
+            - value: front
+        description: Arrange relative to chart data points
+      show:
+        label: Show
+        type:
+          bool: true
+      width:
+        label: Width
+        type:
+          numeric: true
+      lineColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+      style:
+        label: Line style
+        type:
+          enumeration:
+            allMembers:
+            - value: solid
+            - value: dashed
+            - value: dotted
+            - value: custom
+      autoScale:
+        label: Scale by width
+        type:
+          bool: true
+        description: Automatically adjust the spacing between dashes and dots based
+          on line width.
+      dashArray:
+        label: Dash array
+        type:
+          formatting:
+            dashArray: true
+        description: Space-separated values for dash and gap lengths in pixels, repeating
+          in sequence.
+      dashCap:
+        label: Dash cap
+        type:
+          enumeration:
+            allMembers:
+            - value: none
+            - value: round
+            - value: square
+      dataLabelShow:
+        label: Data label
+        type:
+          bool: true
+        description: Display a data label for the reference line
+      dataLabelText:
+        label: Text
+        type:
+          enumeration:
+            allMembers:
+            - value: Value
+            - value: Name
+            - value: ValueAndName
+        description: Text shown in the label
+      dataLabelColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Set the reference line data label color
+      dataLabelDecimalPoints:
+        label: Value decimal places
+        type:
+          numeric: true
+        placeholder: Auto
+      dataLabelHorizontalPosition:
+        label: Horizontal position
+        type:
+          enumeration:
+            allMembers:
+            - value: left
+            - value: right
+        description: Set the horizontal position for the reference line data label
+      dataLabelVerticalPosition:
+        label: Vertical position
+        type:
+          enumeration:
+            allMembers:
+            - value: above
+            - value: under
+        description: Set the vertical position for the reference line data label
+      dataLabelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      shadeShow:
+        label: Show
+        type:
+          bool: true
+      shadeRegion:
+        label: Shade region
+        type:
+          enumeration:
+            allMembers:
+            - value: before
+            - value: after
+            - value: none
+      shadeColor:
+        label: Shade color
+        type:
+          fill:
+            solid:
+              color: true
+      shadeColorMatchStroke:
+        label: Match line color
+        type:
+          bool: true
+        description: Match the legend icon color to the color of the line, not the
+          marker
+      shadeTransparency:
+        label: Shade transparency
+        type:
+          numeric: true
+    native_properties:
+    - displayName
+    - value
+    - position
+    - show
+    - width
+    - lineColor
+    - transparency
+    - style
+    - autoScale
+    - dashArray
+    - dashCap
+    - dataLabelShow
+    - dataLabelText
+    - dataLabelColor
+    - dataLabelDecimalPoints
+    - dataLabelHorizontalPosition
+    - dataLabelVerticalPosition
+    - dataLabelDisplayUnits
+    - shadeShow
+    - shadeRegion
+    - shadeColor
+    - shadeColorMatchStroke
+    - shadeTransparency
+  breakdown:
+    label: Breakdown
+    target: objects.breakdown
+    properties:
+      maxBreakdowns:
+        label: Max breakdowns
+        type:
+          integer: true
+        description: The number of individual breakdowns to show (rest grouped into
+          Other)
+    native_properties:
+    - maxBreakdowns

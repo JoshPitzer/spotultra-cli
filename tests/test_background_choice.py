@@ -21,23 +21,31 @@ def _prepared(catalog_root, tmp_path, monkeypatch):
     example.run(identity, "background", None, None, None)
     for role in constants.LAYERS:
         example.run(identity, "layers", None, "0,0,60,30" if role == "header" else "none", role)
+    example.run(identity, "layers", None, None, "header", names='{"title": null, "subtitle": null}')
+    mark = [10, 10, 51, 21]
+    header = {"box": mark, "surface": {"background": None, "border": None, "radius": 0}, "items": [{"id": "mark", "kind": "image", "box": mark, "logo": False}]}
+    example.run(identity, "layers", None, None, "header", design=json.dumps([header]))
     example.run(identity, "review", None, None, None)
     return identity, catalog.example_stage(catalog_root, identity)
 
 
-def test_cli_chosen_background_records_colour_and_resets_layers(catalog_root, tmp_path, monkeypatch, capsys):
+def test_cli_chosen_background_records_colour_and_keeps_the_captured_layers(catalog_root, tmp_path, monkeypatch, capsys):
     identity, stage = _prepared(catalog_root, tmp_path, monkeypatch)
     canvas = (stage / constants.CANVAS_FILE).read_bytes()
     cli.main(["example", identity, "background", "--colour", "#e1e3e7", "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["chosen"] and result["colour"] == "#E1E3E7" and result["kind"] == "colour"
-    assert result["reviewed"] is None and set(result["pending"]) == {f"canvas-{role}" for role in constants.LAYERS}
+    assert (
+        result["reviewed"] is None
+        and result["pending"] == []
+        and result["layers_kept"] == sorted(set(result["captured"]) & {f"canvas-{role}" for role in constants.LAYERS})
+    )
     with Image.open(stage / constants.BACKGROUND_FILE) as image:
         assert image.mode == "RGB" and image.size == (96, 64)
         assert image.getextrema() == ((225, 225), (227, 227), (231, 231))
     record = example.manifest(stage)
     assert record["targets"]["canvas-background"]["chosen"]
-    assert not (stage / "canvas-header.png").exists()
+    assert (stage / "canvas-header.png").exists() and "canvas-header.png" in result["layers_wrote"]
     assert (stage / constants.CANVAS_FILE).read_bytes() == canvas
     automatic = example.run(identity, "background", None, None, None)
     assert not automatic["chosen"] and automatic["colour"] == "#F5F7FB"

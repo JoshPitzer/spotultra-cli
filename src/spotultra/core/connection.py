@@ -14,13 +14,13 @@ def store(root: Path, record: dict, data_source_id: str, tenant_id: str) -> dict
     if data_source_id not in mapping:
         raise ProjectError(f"data source {data_source_id} is not in {catalog.MAPPING_FILE}")
     for other, entry in mapping.items():
-        if other != data_source_id and connection_id in (entry.get("connections") or []):
+        if other != data_source_id and any(connection_id in ids for ids in (entry.get("connections") or {}).values()):
             raise ProjectError(f"connection {connection_id} already reaches data source {entry.get('name')} ({other}); a connection reaches one data source")
     home = root / catalog.DATA_SOURCES_DIR / catalog.CONNECTIONS_DIR / connection_id
     home.mkdir(parents=True, exist_ok=True)
     stored = {"connection_id": connection_id, "data_source": data_source_id, "tenant_id": tenant_id, "observed_utc": raw.now(), "connection": record}
     raw.write_json(home / RECORD_FILE, stored)
-    connections = mapping[data_source_id].setdefault("connections", [])
+    connections = mapping[data_source_id].setdefault("connections", {}).setdefault(tenant_id, [])
     if connection_id not in connections:
         connections.append(connection_id)
     catalog.write_mapping(root, mapping)

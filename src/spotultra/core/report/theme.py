@@ -4,17 +4,23 @@ import string
 from dataclasses import dataclass, field
 
 from ...errors import SpecError
-from . import regions
+from . import headers, regions
 
 SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
 RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year", "formats", "model", "draft", "verify")
 COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 FONT_POINTS = re.compile(r"^\d+(\.\d+)?pt$")
+TEXT_SIZE = re.compile(r"^(\d+(?:\.\d+)?)(pt|px)$")
+TEXT_STYLE_KEYS = ("fontFamily", "fontSize", "fontStyle", "fontWeight", "color", "textDecoration", "transform", "character_spacing", "alignment")
+TEXT_ALIGNMENTS = ("left", "center", "right")
+TYPOGRAPHY_KEYS = ("fontFamily", "fontSize", "fontWeight", "transform", "character_spacing")
+FONT_WEIGHTS = ("normal", "bold", "lighter", "bolder", *(str(weight) for weight in range(100, 1000, 100)))
+FONT_FALLBACKS = ("serif", "sans-serif", "monospace", "system-ui", "cursive", "fantasy")
 THEME_KEYS = ("name", "data_colors", "colors", "fonts", "brand")
 BRAND_KEYS = ("company", "logo", "logo_width")
 OVERRIDE_KEYS = (*THEME_KEYS, "layout")
 COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference", "subtitle"}
-RESERVED_KINDS = {"text"}
+RESERVED_KINDS = {"text", "catalog_component"}
 FONT_RUNS = ("page_title", "company", "subtitle", "heading", "text")
 FONT_NUMBERS = (
     "visual_title",
@@ -271,6 +277,18 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
     found += [("visuals", p) for p in _visual_problems(template.get("visuals"))]
     found += [("rules", p) for p in _rule_key_problems(template.get("rules"), values)]
     found += [("styles", p) for p in _style_key_problems(template.get("styles"))]
+    found += [("layout", p) for p in _slot_slicer_problems(values["layout"], template.get("rules"), values)]
+    found += [("layout", p) for p in _slot_figure_problems(values["layout"], values)]
+    found += [("layout", p) for p in _slot_visual_problems(values["layout"], values, template.get("visuals"))]
+    found += [("layout", p) for p in _slot_control_problems(values["layout"], values)]
+    found += [("layout", p) for p in _slot_header_problems(values["layout"], values)]
+    for index, slot in enumerate(values["layout"].get("slots") or []):
+        nav = slot.get("navigation") if isinstance(slot, dict) else None
+        if isinstance(nav, dict) and isinstance(nav.get("label"), dict):
+            found.extend(
+                ("layout", f"`slots[{index}].navigation.label.typography{problem}")
+                for problem in text_run_problems(nav["label"].get("typography"), require_typography=True)
+            )
     if not any(kind in ("theme", "layout") for kind, _ in found):
         found += [("layout", p) for p in _background_problems(values)]
         found += _asset_problems(values, template.get("assets") or {})
@@ -279,8 +297,265 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
     return found
 
 
+def _slot_slicer_problems(layout: dict, rules: object, values: dict) -> list[str]:
+    entries = layout.get("slots")
+    if not isinstance(entries, list):
+        return []
+    modes = rules.get("slicers", {}).get("modes", {}) if isinstance(rules, dict) and isinstance(rules.get("slicers"), dict) else {}
+    modes = modes if isinstance(modes, dict) else {}
+    out: list[str] = []
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict) or not isinstance(entry.get("slicer"), dict):
+            continue
+        where, chosen = f"slots[{index}].slicer", entry["slicer"]
+        if "mode" in chosen and (not isinstance(chosen["mode"], str) or chosen["mode"] not in modes):
+            out.append(f"`{where}.mode` must be one of the slicer modes: {', '.join(modes)}")
+        mode = modes.get(chosen.get("mode")) if isinstance(chosen.get("mode"), str) else None
+        native = mode.get("mode") if isinstance(mode, dict) else mode
+        if str(native or "").lower() in ("between", "before", "after", "lessthan", "greaterthan") and chosen.get("field_type") == "text":
+            out.append(f"`{where}.field_type`: a range mode requires a date or number field")
+        for part in ("objects", "container"):
+            if part not in chosen:
+                continue
+            out += _object_problems(f"{where}.{part}", chosen[part])
+            missing: list[str] = []
+            filled = _fill(chosen[part], values, f"{where}.{part}", missing)
+            out += missing
+            if part == "objects" and isinstance(filled, dict) and isinstance(filled.get("layout"), list):
+                for item in filled["layout"]:
+                    properties = item.get("properties") if isinstance(item, dict) else None
+                    if not isinstance(properties, dict):
+                        continue
+                    for key in ("rowCount", "columnCount"):
+                        if key in properties and not (_whole(properties[key]) and properties[key] > 0):
+                            out.append(f"`{where}.objects.layout.{key}` must be a whole number above zero")
+                    if "cellPadding" in properties and not (_number(properties["cellPadding"]) and properties["cellPadding"] >= 0):
+                        out.append(f"`{where}.objects.layout.cellPadding` must be a number, zero or more")
+    return out
+
+
+def visual_options(entry: dict) -> set[str]:
+    declared = entry.get("options")
+    options = {option for option in declared if isinstance(option, str)} if isinstance(declared, list) else set()
+    if entry.get("style") == "grid" and entry.get("visual") in ("tableEx", "pivotTable"):
+        options.update(("heatmap", "databars"))
+    return options
+
+
+def visual_effect_problems(style: dict, registry: object) -> list[str]:
+    identity = style.get("visual")
+    entry = registry.get(identity) if isinstance(registry, dict) and isinstance(identity, str) else None
+    if not isinstance(entry, dict):
+        return []
+    out = []
+    if style.get("gradient") and not entry.get("axis"):
+        out.append("the reviewed value gradient requires a bar or column visual")
+    options = visual_options(entry)
+    for option in ("heatmap", "databars"):
+        if style.get(option) and option not in options:
+            out.append(f"the reviewed {option} requires a visual supporting that effect")
+    if entry.get("visual") in ("pieChart", "donutChart"):
+        objects = style.get("objects")
+        labels = objects.get("labels") if isinstance(objects, dict) else None
+        for item in labels if isinstance(labels, list) else []:
+            properties = item.get("properties") if isinstance(item, dict) else None
+            position = properties.get("labelPosition") if isinstance(properties, dict) else None
+            if position is not None and position not in ("Auto", "InsideEnd", "InsideCenter", "InsideBase", "OutsideEnd"):
+                out.append(f"staged label position {position!r} needs a Cartesian chart")
+    return out
+
+
+def _slot_visual_problems(layout: dict, values: dict, registry: object = None) -> list[str]:
+    entries = layout.get("slots")
+    if not isinstance(entries, list):
+        return []
+    out = []
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict) or not isinstance(entry.get("visual"), dict):
+            continue
+        chosen = entry["visual"]
+        where = f"slots[{index}].visual"
+        effective = {**chosen, "objects": _fill(chosen.get("objects") or {}, values, f"{where}.objects", [])}
+        out += [f"`{where}`: {problem}" for problem in visual_effect_problems(effective, registry)]
+        identity = chosen.get("visual")
+        if identity is not None:
+            native = registry.get(identity) if isinstance(registry, dict) and isinstance(identity, str) else None
+            if not isinstance(native, dict):
+                out.append(f"`{where}.visual` must name a kind from visuals.yaml")
+            elif native.get("style") != chosen.get("kind"):
+                out.append(f"`{where}.visual` must belong to the reviewed {chosen.get('kind')} family")
+        if isinstance(chosen.get("palette"), list):
+            out += [f"`{where}.palette` must contain only #RRGGBB colours" for color in chosen["palette"] if not _colour(color)]
+        if isinstance(chosen.get("databars"), list):
+            for item in chosen["databars"]:
+                if not isinstance(item, dict):
+                    continue
+                for key in ("positive", "negative", "axis"):
+                    color = item.get(key)
+                    if (key == "positive" or color is not None) and not _colour(color):
+                        out.append(f"`{where}.databars.{key}` must be a #RRGGBB colour{' or null' if key != 'positive' else ''}")
+        for part in ("objects", "container"):
+            if part not in chosen:
+                continue
+            where = f"slots[{index}].visual.{part}"
+            out += _object_problems(where, chosen[part])
+            missing = []
+            _fill(chosen[part], values, where, missing)
+            out += missing
+    return out
+
+
+def _slot_figure_problems(layout: dict, values: dict) -> list[str]:
+    entries = layout.get("slots")
+    if not isinstance(entries, list):
+        return []
+    out: list[str] = []
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict) or not isinstance(entry.get("figure"), dict):
+            continue
+        where, chosen = f"slots[{index}].figure", entry["figure"]
+        for part in ("objects", "container"):
+            if part not in chosen:
+                continue
+            out += _object_problems(f"{where}.{part}", chosen[part])
+            missing: list[str] = []
+            filled = _fill(chosen[part], values, f"{where}.{part}", missing)
+            out += missing
+            numeric = (
+                {
+                    "spacing": ("verticalSpacing",),
+                    "padding": ("paddingUniform",),
+                    "layout": ("paddingUniform",),
+                    "shapeCustomRectangle": ("rectangleRoundedCurve",),
+                }
+                if part == "objects"
+                else {"border": ("radius",)}
+            )
+            if isinstance(filled, dict):
+                for kind, keys in numeric.items():
+                    for item in filled.get(kind, []) if isinstance(filled.get(kind), list) else []:
+                        properties = item.get("properties") if isinstance(item, dict) else None
+                        if not isinstance(properties, dict):
+                            continue
+                        for key in keys:
+                            if key in properties and not (_number(properties[key]) and math.isfinite(properties[key]) and properties[key] >= 0):
+                                out.append(f"`{where}.{part}.{kind}.{key}` must be a finite number, zero or more")
+            if part == "objects" and isinstance(filled, dict):
+                for role in ("value", "label"):
+                    for item in filled.get(role, []) if isinstance(filled.get(role), list) else []:
+                        properties = item.get("properties") if isinstance(item, dict) else None
+                        if not isinstance(properties, dict) or "fontSize" not in properties:
+                            continue
+                        size = properties["fontSize"]
+                        if not (_number(size) and math.isfinite(size) and size > 0):
+                            out.append(f"`{where}.objects.{role}.fontSize` must be a finite numeric size above zero")
+        if "label_text" in chosen:
+            text = chosen["label_text"]
+            if not isinstance(text, dict):
+                out.append(f"`{where}.label_text` must be a mapping of transform and character_spacing")
+            else:
+                out += [f"`{where}.label_text.{key}` is not a label text setting" for key in text if key not in ("transform", "character_spacing")]
+                out += [f"`{where}.label_text{problem}" for problem in text_run_problems(text)]
+                if text.get("transform", "none") not in TRANSFORMS:
+                    out.append(f"`{where}.label_text.transform` must be one of {', '.join(TRANSFORMS)}")
+                if text.get("character_spacing", "") not in ("", " ", "\u2009", "\u200a"):
+                    out.append(f"`{where}.label_text.character_spacing` must be empty or one ordinary, thin or hair space")
+    return out
+
+
+def _slot_control_problems(layout: dict, values: dict) -> list[str]:
+    entries = layout.get("slots")
+    if not isinstance(entries, list):
+        return []
+    out, seen = [], set()
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict) or not isinstance(entry.get("control"), dict):
+            continue
+        items = entry["control"].get("items")
+        if not isinstance(items, list):
+            continue
+        for child, item in enumerate(items):
+            if not isinstance(item, dict):
+                continue
+            where = f"slots[{index}].control.items[{child}]"
+            identity = item.get("id")
+            if isinstance(identity, str):
+                if identity in seen:
+                    out.append(f"`{where}.id` must be unique across control slots")
+                seen.add(identity)
+            for part in ("objects", "container"):
+                if part not in item:
+                    continue
+                out += _object_problems(f"{where}.{part}", item[part])
+                missing: list[str] = []
+                filled = _fill(item[part], values, f"{where}.{part}", missing)
+                out += missing
+                if part == "objects" and isinstance(filled, dict) and isinstance(filled.get("shape"), list):
+                    for shape in filled["shape"]:
+                        if not isinstance(shape, dict) or not isinstance(shape.get("properties"), dict):
+                            continue
+                        for key in ("rectangleRoundedCurve", "roundEdge"):
+                            if key in shape["properties"] and (type(shape["properties"][key]) is not int or shape["properties"][key] < 0):
+                                out.append(f"`{where}.objects.shape.{key}` must be a whole number, zero or above")
+            missing = []
+            label = _fill(item.get("label_style"), values, f"{where}.label_style", missing)
+            out += missing
+            typography = {key: value for key, value in label.items() if key != "alignment"} if isinstance(label, dict) else label
+            out += [f"`{where}.label_style{problem}" for problem in text_run_problems(typography, require_typography=item.get("label") is not None)]
+            if isinstance(label, dict) and "alignment" in label and label["alignment"] not in ("left", "center", "right"):
+                out.append(f"`{where}.label_style.alignment` must be left, center or right")
+    return out
+
+
+def _slot_header_problems(layout: dict, values: dict) -> list[str]:
+    out = []
+    for index, slot in enumerate(layout.get("slots") or []):
+        header = slot.get("header") if isinstance(slot, dict) else None
+        if not isinstance(header, dict):
+            continue
+        surface = header.get("surface")
+        if isinstance(surface, dict):
+            for part in ("objects", "container"):
+                out += _object_problems(f"slots[{index}].header.surface.{part}", surface.get(part))
+                _fill(surface.get(part), values, f"slots[{index}].header.surface.{part}", out)
+            filled_surface = _fill(surface, values, f"slots[{index}].header.surface", [])
+            out += [f"slots[{index}]: {problem}" for problem in headers.definition_problems({**header, "surface": filled_surface})]
+        for child in header.get("items", []) if isinstance(header.get("items"), list) else []:
+            if not isinstance(child, dict) or child.get("kind") != "text" or not isinstance(child.get("style"), dict):
+                continue
+            where = f"slots[{index}].header.{child.get('id', 'text')}"
+            style = _fill(child["style"], values, where, out)
+            out += [
+                f"{where}: {problem}"
+                for problem in text_run_problems({key: value for key, value in style.items() if key != "alignment"}, require_typography=True)
+            ]
+            if style.get("alignment") not in ("left", "center", "right"):
+                out.append(f"{where}.alignment must be left, center or right")
+            if (
+                isinstance(child.get("content"), dict)
+                and "intent" in child["content"]
+                and (style.get("transform", "none") != "none" or style.get("character_spacing", ""))
+            ):
+                out.append(f"{where}: dynamic header text requires normal case and spacing")
+    return out
+
+
 def _asset_problems(values: dict, assets: dict) -> list[tuple[str, str]]:
     named = (("theme", "brand.logo", values["brand"]["logo"]), ("layout", "canvas.background.image", values["layout"]["canvas"]["background"]["image"]))
+    named = [
+        *named,
+        *(
+            ("layout", f"slots[{index}].navigation.selected_asset", slot["navigation"]["selected_asset"])
+            for index, slot in enumerate(values["layout"].get("slots") or [])
+            if slot.get("navigation", {}).get("selected_asset")
+        ),
+        *(
+            ("layout", f"slots[{index}].header.{child['id']}.asset", child["asset"])
+            for index, slot in enumerate(values["layout"].get("slots") or [])
+            for child in slot.get("header", {}).get("items", [])
+            if child.get("kind") == "image"
+        ),
+    ]
     known = ", ".join(sorted(assets)) or "none"
     return [
         (
@@ -348,7 +623,7 @@ def _visual_problems(visuals: object) -> list[str]:
         return ["must be a mapping of visual kinds"]
     out: list[str] = []
     role_keys = {k for e in visuals.values() if isinstance(e, dict) and isinstance(e.get("roles"), dict) for k in e["roles"]}
-    option_names = {o for e in visuals.values() if isinstance(e, dict) and isinstance(e.get("options"), list) for o in e["options"] if isinstance(o, str)}
+    option_names = {option for entry in visuals.values() if isinstance(entry, dict) for option in visual_options(entry)}
     for name, entry in visuals.items():
         if not isinstance(name, str) or not name:
             out.append("every visual kind needs a name")
@@ -496,6 +771,43 @@ def _rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     return out
 
 
+def text_run_problems(run: object, require_typography: bool = False) -> list[str]:
+    if not isinstance(run, dict):
+        return ["` must be a mapping of text style"]
+    out = [f".{key}` is not a supported text style" for key in run if key not in TEXT_STYLE_KEYS]
+    if require_typography:
+        out += [f".{key}` is required" for key in TYPOGRAPHY_KEYS if key not in run]
+    for key, value in run.items():
+        if not require_typography and isinstance(value, str) and SLOT.fullmatch(value):
+            continue
+        if key == "fontSize":
+            size = TEXT_SIZE.fullmatch(value) if isinstance(value, str) else None
+            if not size or not math.isfinite(float(size[1])) or float(size[1]) <= 0 or (require_typography and size[2] != "pt"):
+                out.append(f".{key}` must be a positive size in {'points (for example 18pt)' if require_typography else 'pt or px'}")
+        elif key == "fontFamily":
+            if not isinstance(value, str) or not value.strip() or (require_typography and "{{" in value):
+                out.append(f".{key}` must name a font family")
+            elif require_typography:
+                families = [family.strip() for family in value.split(",")]
+                if not all(families) or families[-1].lower() not in FONT_FALLBACKS:
+                    out.append(f".{key}` must be a full font stack ending with a generic fallback ({', '.join(FONT_FALLBACKS)})")
+        elif key == "alignment" and value not in TEXT_ALIGNMENTS:
+            out.append(f".{key}` must be {', '.join(TEXT_ALIGNMENTS)}")
+        elif key == "fontWeight" and value not in FONT_WEIGHTS:
+            out.append(f".{key}` must be normal, bold, lighter, bolder or a string from 100 to 900 in steps of 100")
+        elif key == "fontStyle" and value not in ("normal", "italic", "oblique"):
+            out.append(f".{key}` must be normal, italic or oblique")
+        elif key == "transform" and value not in TRANSFORMS:
+            out.append(f".{key}` must be one of {', '.join(TRANSFORMS)}")
+        elif key == "character_spacing" and (not isinstance(value, str) or any(char not in " \u2009\u200a" for char in value)):
+            out.append(f".{key}` must be empty or contain only ordinary, thin or hair spaces")
+        elif key == "color" and not _colour(value):
+            out.append(f".{key}` must be a colour or a slot")
+        elif key == "textDecoration" and value not in ("none", "underline", "overline", "line-through"):
+            out.append(f".{key}` must be none, underline, overline or line-through")
+    return out
+
+
 def _style_key_problems(styles: object) -> list[str]:
     if not isinstance(styles, dict) or any(not isinstance(styles.get(k), dict) for k in ("wording", "text_runs", "heatmap", "chart")):
         return []
@@ -511,8 +823,8 @@ def _style_key_problems(styles: object) -> list[str]:
         out.append("`databars.objects` must hold the column formatting the writer binds per measure")
     for key in TEXT_RUNS:
         run = styles["text_runs"].get(key)
-        if isinstance(run, dict) and "transform" in run and run["transform"] not in TRANSFORMS:
-            out.append(f"`text_runs.{key}.transform` must be one of {', '.join(TRANSFORMS)}")
+        if isinstance(run, dict):
+            out += [f"`text_runs.{key}{problem}" for problem in text_run_problems(run)]
     for kind in STYLE_KINDS:
         section = styles.get(kind)
         if kind in ("wording", "text_runs") or not isinstance(section, dict):

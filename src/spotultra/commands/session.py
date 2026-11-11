@@ -1,10 +1,15 @@
 import json
 import math
+import uuid
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
-from ..core import project
+from .. import config
+from ..core import catalog, project
 from ..core.project import PROJECT_FILE, WORK_DIR
+from ..errors import AuthError, ConfigError, ProjectError
 from ..service import auth
 
 
@@ -22,6 +27,75 @@ def status() -> dict:
 
 def logout() -> dict:
     return auth.logout()
+
+
+def tenant(value: str | None = None) -> dict:
+    root = catalog.resolve(None, Path.cwd(), remember=False)
+    previous = catalog.read(root).get("tenant_id")
+    selected = _catalog_tenant(root) if value is None else _tenant_id(value)
+    if value is not None and previous != selected:
+        catalog.set_tenant(root, selected)
+    problem = None
+    with config.scope({"tenant": {"id": selected}}):
+        try:
+            signed = auth.status()
+        except AuthError as error:
+            problem = str(error)
+            signed = {"provider": "azcli", "tenant_id": selected, "user": None, "signed_in": False}
+    return {
+        "catalog": str(root),
+        "scaffold": str(root / catalog.SCAFFOLD_FILE),
+        "changed": previous != selected,
+        "tenant_id": selected,
+        "previous_tenant_id": previous,
+        "auth": signed,
+        "tenant_required": selected is None,
+        "sign_in_required": selected is not None and not signed.get("signed_in"),
+        **({"auth_problem": problem} if problem else {}),
+    }
+
+
+def catalog_context(chosen: project.Project | str | Path | None = None):
+    if isinstance(chosen, project.Project):
+        root = catalog.root_of(chosen.dir)
+    elif chosen is None or str(chosen) == ".":
+        root = catalog.resolve(None, Path.cwd(), required=False, remember=False)
+    else:
+        selected = Path(chosen).expanduser().resolve()
+        if (selected / PROJECT_FILE).is_file():
+            root = catalog.root_of(selected)
+        elif (selected / catalog.SCAFFOLD_FILE).is_file():
+            root = selected
+        else:
+            raise ProjectError(f"{selected / PROJECT_FILE} not found")
+    selected = _catalog_tenant(root) if root else auth.default_tenant()
+    return config.scope({"tenant": {"id": selected}}) if root or selected else nullcontext()
+
+
+def _catalog_tenant(root: Path) -> str | None:
+    value = catalog.read(root).get("tenant_id")
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ProjectError(f"{root / catalog.SCAFFOLD_FILE}: tenant_id must name a tenant; `spotultra auth tenant <tenant-id>` sets it")
+    return value.strip()
+
+
+def _tenant_id(value: str) -> str:
+    candidate = str(value).strip()
+    parsed = urlparse(candidate)
+    if parsed.scheme or parsed.netloc:
+        portal = urlparse(config.get("cloud", "powerbi_portal"))
+        if parsed.scheme != portal.scheme or parsed.netloc.lower() != portal.netloc.lower() or parsed.username or parsed.password:
+            raise ConfigError("tenant must be a tenant ID or a URL from the configured Power BI portal")
+        values = parse_qs(parsed.query).get("ctid", [])
+        if len(values) != 1:
+            raise ConfigError("the Power BI URL must contain exactly one ctid tenant ID")
+        candidate = values[0]
+    try:
+        return str(uuid.UUID(candidate))
+    except ValueError:
+        raise ConfigError("tenant must be a valid tenant ID or a Power BI URL containing its ctid") from None
 
 
 RUN_LOG = "runlog.jsonl"

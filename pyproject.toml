@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Build Power BI semantic models and interactive reports from a business requirement and the source system's documentation, for any data source."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["msal>=1.28", "msal-extensions>=1.1", "pyyaml>=6", "pillow>=10"]
+dependencies = ["requests>=2.31", "pyyaml>=6", "pillow>=10", "pyobjc-framework-WebKit>=10; sys_platform == 'darwin'"]
 
 [project.scripts]
 spotultra = "spotultra.cli:main"
@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-spotultra = ["data/*.md", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/catalog/*.md", "data/catalog/*.yaml", "data/example/*.md", "data/example/*.yaml", "data/settings/*.md", "data/settings/*.yaml", "data/settings/report-templates/*/*.yaml"]
+spotultra = ["data/*.md", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/catalog/*.md", "data/catalog/*.yaml", "data/example/*.md", "data/example/*.yaml", "data/capture/*", "data/settings/*.md", "data/settings/*.yaml", "data/settings/preview/*.yaml", "data/settings/preview/assets/*", "data/settings/report-templates/_logos/*", "data/settings/visual-authoring/*.yaml", "data/settings/report-templates/*/*.yaml"]
 
 [tool.ruff]
 line-length = 160

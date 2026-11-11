@@ -110,7 +110,7 @@ A page says what it holds, in order; the template places and sizes it. Report ke
 - `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
 
 - `views:` a list of `{name, visuals}`, chart sets switched by buttons. `open: [Page]` adds a button there and a return button. `tooltip: {figures, visuals}` is the charts' hover page.
-- A page is one canvas; when it holds more than the template fits, `check` says so: fewer figures, charts grouped into `views`, or detail on a page reached by `open`.
+- A page is one canvas, and the template section says what a page of this project's template holds. When a page holds more, `check` says so: put the rest on another page (or, where the template takes them, group charts into `views` or reach detail by `open`).
 
 ## Prototype review
 

@@ -7,17 +7,17 @@ from .constants import (
     CONTENT_TOLERANCE,
     MARK_LIMIT,
     MARK_SHARE,
-    MARK_SIZE,
+    MARK_SIZE_SHARE,
     OUTLINE_COVER,
     QUANTUM,
     RUN_MIN,
     STROKE_SHARE,
-    SURROUND,
+    SURROUND_SHARE,
     Box,
 )
 from .geometry import inside
 from .measure import block_gap, content_blocks, content_mask, far_mask
-from .shades import colour_distance, dominant, hex_colour, near_mask
+from .shades import _median, colour_distance, dominant, hex_colour, near_mask
 
 
 def measured(canvas: Image.Image, back: Image.Image, layer: Image.Image, region: Box) -> dict:
@@ -32,6 +32,8 @@ def look(canvas: Image.Image, box: Box) -> dict:
     fill = dominant(points)
     outside = [point for strip in _strips(canvas, box) for point in _points(canvas.crop(strip).convert("RGB"))]
     around = dominant(outside) if outside else fill
+    if _cover(patch, around) > _cover(patch, fill):
+        fill = around
     found = {"fill": hex_colour(fill), "around": hex_colour(around)}
     marked = far_mask(patch, Image.new("RGB", patch.size, fill), BLOCK_TOLERANCE)
     outline = _outline(patch, fill, around)
@@ -42,6 +44,10 @@ def look(canvas: Image.Image, box: Box) -> dict:
     if marks:
         found["ink"] = hex_colour(_stroke(marks, fill))
     return found
+
+
+def _cover(patch: Image.Image, colour: tuple) -> int:
+    return near_mask(patch, colour, BLOCK_TOLERANCE).histogram()[255]
 
 
 def parts(canvas: Image.Image, layer: Image.Image, box: Box) -> list[list[int]]:
@@ -66,7 +72,8 @@ def parts(canvas: Image.Image, layer: Image.Image, box: Box) -> list[list[int]]:
 
 def marks(canvas: Image.Image, layer: Image.Image, box: Box) -> list[dict]:
     patch = canvas.crop(box).convert("RGB")
-    solid = _content(canvas, layer, box, Image.new("RGB", patch.size, dominant(_points(patch)))).filter(ImageFilter.MinFilter(MARK_SIZE))
+    size = max(3, round(min(patch.size) * MARK_SIZE_SHARE)) | 1
+    solid = _content(canvas, layer, box, Image.new("RGB", patch.size, dominant(_points(patch)))).filter(ImageFilter.MinFilter(size))
     points = [point for point, kept in zip(_points(patch), solid.tobytes(), strict=True) if kept]
     buckets: dict[tuple, list] = {}
     for point in points:
@@ -85,7 +92,7 @@ def marks(canvas: Image.Image, layer: Image.Image, box: Box) -> list[dict]:
 
 def _outline(patch: Image.Image, fill: tuple, beyond: tuple) -> tuple | None:
     width, height = patch.size
-    depth = min(SURROUND, width, height)
+    depth = min(max(1, round(min(patch.size) * SURROUND_SHARE)), width, height)
     lines: list[tuple] = []
     for index, side in enumerate(((0, 0, width, depth), (0, height - depth, width, height), (0, 0, depth, height), (width - depth, 0, width, height))):
         band = patch.crop(side)
@@ -101,7 +108,12 @@ def _outline(patch: Image.Image, fill: tuple, beyond: tuple) -> tuple | None:
 
 def _stroke(points: list[tuple], fill: tuple) -> tuple[int, int, int]:
     ranked = sorted(points, key=lambda point: colour_distance(point, fill), reverse=True)
-    return dominant(ranked[: max(1, round(len(ranked) * STROKE_SHARE))])
+    kept = ranked[: max(1, round(len(ranked) * STROKE_SHARE))]
+    colour = dominant(kept)
+    if 2 * sum(colour_distance(point, colour) <= BLOCK_TOLERANCE for point in kept) >= len(kept):
+        return colour
+    reach = colour_distance(kept[0], fill) - BLOCK_TOLERANCE
+    return _median([point for point in kept if colour_distance(point, fill) >= reach])
 
 
 def _reference(canvas: Image.Image, back: Image.Image, region: Box) -> tuple[Image.Image, dict]:
@@ -120,11 +132,12 @@ def _reference(canvas: Image.Image, back: Image.Image, region: Box) -> tuple[Ima
 def _strips(canvas: Image.Image, box: Box) -> list[Box]:
     left, top, right, bottom = box
     width, height = canvas.size
+    surround = max(1, round(min(canvas.size) * SURROUND_SHARE))
     strips = (
-        (left, max(0, top - SURROUND), right, top),
-        (left, bottom, right, min(height, bottom + SURROUND)),
-        (max(0, left - SURROUND), top, left, bottom),
-        (right, top, min(width, right + SURROUND), bottom),
+        (left, max(0, top - surround), right, top),
+        (left, bottom, right, min(height, bottom + surround)),
+        (max(0, left - surround), top, left, bottom),
+        (right, top, min(width, right + surround), bottom),
     )
     return [strip for strip in strips if strip[0] < strip[2] and strip[1] < strip[3]]
 

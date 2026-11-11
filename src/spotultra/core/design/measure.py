@@ -1,6 +1,7 @@
 from PIL import Image, ImageChops, ImageFilter
 
 from ...errors import ProjectError
+from . import backing
 from .constants import (
     BLOCK_GAP_SHARE,
     BLOCK_LIMIT,
@@ -130,6 +131,10 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
     }
     if profile_axis:
         out["content_profile"] = profile(mask, (x0, y0), profile_axis)
+    if back is not None:
+        held = surface(patch, reference, _median(top[0]), (x0, y0), gap, profile_axis)
+        if held:
+            out["surface"] = held
     if bp is not None:
         out["content_share"] = round(different / len(points), 3)
         if compare_background:
@@ -138,6 +143,31 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
                 "estimated_colour": hex_colour(_median(max(estimates.values(), key=len))),
                 "mean_max_channel_difference": round(difference_total / len(points), 2),
             }
+    return out
+
+
+def surface(patch: Image.Image, reference: Image.Image, colour: tuple, origin: tuple[int, int], gap: int, profile_axis: str | None = None) -> dict | None:
+    fitted = backing.fit(patch)
+    held = fitted["image"] if fitted else Image.new("RGB", patch.size, tuple(int(c) for c in colour))
+    covered = ImageChops.invert(far_mask(patch, held, BLOCK_TOLERANCE))
+    apart = ImageChops.multiply(covered, far_mask(patch, reference, BLOCK_TOLERANCE))
+    mask = content_mask(patch, held)
+    mistaken = ImageChops.multiply(content_mask(patch, reference), ImageChops.invert(mask)).histogram()[255]
+    if 2 * apart.histogram()[255] <= covered.histogram()[255] and not 0 < mask.histogram()[255] <= mistaken:
+        return None
+    found = mask.getbbox()
+    blocks = content_blocks(mask, origin, gap)
+    varies = bool(fitted and fitted["varies"])
+    out = {
+        "colour": hex_colour(fitted["colour"] if fitted else colour),
+        "content_reference": "linear-gradient" if varies else "dominant-colour",
+        **({"corners": dict(zip(("top_left", "top_right", "bottom_left", "bottom_right"), map(hex_colour, fitted["corners"]), strict=True))} if varies else {}),
+        "content_box": [found[0] + origin[0], found[1] + origin[1], found[2] + origin[0], found[3] + origin[1]] if found else None,
+        "content_blocks": blocks[:BLOCK_LIMIT],
+        "content_block_count": len(blocks),
+    }
+    if profile_axis:
+        out["content_profile"] = profile(mask, origin, profile_axis)
     return out
 
 

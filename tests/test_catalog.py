@@ -5,12 +5,21 @@ from pathlib import Path
 
 import pytest
 import yaml
+from PIL import Image
 
-from spotultra import cli
+from spotultra import cli, config
 from spotultra.commands import catalog as catalog_cmd
 from spotultra.commands import operate
 from spotultra.core import catalog, connection, naming
 from spotultra.errors import ProjectError
+
+TENANT = "11111111-1111-4111-8111-111111111111"
+
+
+@pytest.fixture(autouse=True)
+def active_tenant():
+    with config.scope({"tenant": {"id": TENANT}}):
+        yield
 
 
 @pytest.fixture
@@ -51,7 +60,11 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
     index = json.loads((templates / catalog.REPORT_TEMPLATES_FILE).read_text())
     template = catalog.report_template_dir(root)
     assert set(index) == {"default"} and template == templates / index["default"] and uuid.UUID(template.name)
-    assert sorted(p.name for p in templates.iterdir()) == sorted([catalog.REPORT_TEMPLATES_FILE, template.name])
+    assert sorted(p.name for p in templates.iterdir()) == sorted(
+        [catalog.REPORT_TEMPLATES_FILE, catalog.PALETTE_BASELINE_FILE, catalog.LOGOS_DIR, template.name]
+    )
+    theme = yaml.safe_load((template / "theme.yaml").read_text())
+    assert yaml.safe_load((templates / catalog.PALETTE_BASELINE_FILE).read_text()) == {"primary": theme["data_colors"][0], "colors": theme["colors"]}
     for kind in catalog.TEMPLATE_FILES:
         shipped = catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml"
         assert (template / f"{kind}.yaml").read_text() == shipped.read_text()
@@ -65,13 +78,13 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
     assert (template / catalog.ASSETS_DIR).is_dir() and not any((template / catalog.ASSETS_DIR).iterdir())
     assert (root / catalog.SETTINGS_DIR / catalog.SETTINGS_README).read_text().startswith("# SpotUltra catalog settings")
     assert sorted(p.name for p in (root / catalog.SETTINGS_DIR).iterdir()) == sorted(
-        [catalog.SETTINGS_README, catalog.NAMING_FILE, "preview", catalog.REPORT_TEMPLATES_DIR]
+        [catalog.SETTINGS_README, catalog.NAMING_FILE, "preview", catalog.REPORT_TEMPLATES_DIR, Path(catalog.VISUAL_AUTHORING_FILE).parts[0]]
     )
     assert sorted(p.name for p in (root / catalog.DATA_SOURCES_DIR).iterdir()) == sorted([catalog.CONNECTIONS_DIR, catalog.MAPPING_FILE])
     assert sorted(p.name for p in (root / catalog.PROJECTS_DIR).iterdir()) == sorted([catalog.SEMANTIC_MODELS_DIR, catalog.INTERACTIVE_REPORTS_DIR])
     assert list((root / catalog.REQUIREMENTS_DIR).iterdir()) == []
     scaffold = json.loads((root / catalog.SCAFFOLD_FILE).read_text())
-    assert set(scaffold) == {"scaffold_version", "created_utc", "tenant_id"}
+    assert set(scaffold) == {"scaffold_version", "created_utc", "tenant_id", "os"} and scaffold["os"] == catalog.host_os()
     assert scaffold["scaffold_version"] == catalog.SCAFFOLD_VERSION and scaffold["tenant_id"] and scaffold["created_utc"].endswith("Z")
     assert json.loads((root / catalog.INVENTORY_FILE).read_text()) == {"deployed": []}
     assert json.loads((root / catalog.DATA_SOURCES_DIR / catalog.MAPPING_FILE).read_text()) == {}
@@ -96,7 +109,7 @@ def test_init_refuses_a_missing_location_an_existing_catalog_and_a_busy_catalog_
     assert rewritten["scaffold_version"] == catalog.SCAFFOLD_VERSION
     templates = location / catalog.CATALOG_DIR / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR
     assert catalog.report_template_dir(location / catalog.CATALOG_DIR) == before
-    assert sorted(p.name for p in templates.iterdir()) == sorted([catalog.REPORT_TEMPLATES_FILE, before.name])
+    assert sorted(p.name for p in templates.iterdir()) == sorted([catalog.REPORT_TEMPLATES_FILE, catalog.PALETTE_BASELINE_FILE, catalog.LOGOS_DIR, before.name])
 
 
 def test_init_with_a_location_but_no_assertion_is_refused(location, pointer):
@@ -204,7 +217,7 @@ def test_cli_parses_catalog_commands():
     with pytest.raises(SystemExit):
         cli.parser().parse_args(["home"])
     reference = cli.reference()
-    assert "spotultra catalog" not in reference and "catalog" not in reference.lower()
+    assert "spotultra catalog" not in reference
 
 
 def test_front_door_texts_are_separate_from_the_guide():
@@ -282,7 +295,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
     report = catalog_cmd.report(as_json=True)
     assert report["state"]["catalog"] == str(root) and report["state"]["requirements"] == [] and report["next"] == catalog_cmd.next_texts()["not_signed_in"]
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": "someone@example.com"})
+    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": "someone@example.com", "signed_in": True, "tenant_id": TENANT})
     assert catalog_cmd.report(as_json=True)["next"] == catalog_cmd.next_texts()["no_requirement"]
 
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
@@ -490,7 +503,7 @@ def test_deployments_from_catalog_projects_are_inventoried(location, tmp_path, p
 
     monkeypatch.chdir(tmp_path)
     _fake_fabric(monkeypatch)
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": "someone@example.com"})
+    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": "someone@example.com", "signed_in": True, "tenant_id": TENANT})
     root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
     sha = requirement_cmd.run("add", rid, None, "Pipeline by stage.")["sha256"]
@@ -727,7 +740,11 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
         kind: yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml").read_text())
         for kind in catalog.TEMPLATE_FILES
     }
-    assert settings.report_template(folder) == {**shipped, "assets": {}} and set(shipped) == set(catalog.TEMPLATE_FILES)
+    assert settings.report_template(folder) == {
+        **shipped,
+        "assets": {},
+        "visual_authoring": catalog.read_visual_authoring(root / catalog.SETTINGS_DIR),
+    } and set(shipped) == set(catalog.TEMPLATE_FILES)
     template = catalog.report_template_dir(root)
     theme = yaml.safe_load((template / "theme.yaml").read_text())
     theme["colors"]["accent"] = "#ABCDEF"
@@ -774,3 +791,59 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
     with pytest.raises(ProjectError, match=r"report-templates\.json is missing: the catalog names no default report template"):
         settings.report_template(folder)
     assert project_spec.load(folder).name == "Sales"
+
+
+def test_init_writes_the_logos_and_names_the_default_without_touching_templates(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
+    root = Path(catalog.create(tmp_path, "tenant")["catalog"])
+    home = catalog.logos_dir(root)
+    shipped = catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.LOGOS_DIR
+    assert home == root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / "_logos"
+    assert sorted(p.name for p in home.iterdir()) == ["default-logo.json", "spotultra-logo.png"]
+    assert json.loads((home / catalog.DEFAULT_LOGO_FILE).read_text()) == {"default": "spotultra-logo"}
+    assert catalog.default_logo(root) == home / "spotultra-logo.png"
+    assert catalog.default_logo(root).read_bytes() == (shipped / "spotultra-logo.png").read_bytes()
+    with Image.open(catalog.default_logo(root)) as image:
+        assert image.format == "PNG" and min(image.size) > 0
+    assert catalog.logos(root) == [{"logo": "spotultra-logo", "file": "spotultra-logo.png", "default": True}]
+    assert [t["name"] for t in catalog.report_templates(root)] == [catalog.DEFAULT_TEMPLATE]
+    assert catalog.read_assets(catalog.report_template_dir(root)) == {}
+    catalog.default_logo(root).unlink()
+    with pytest.raises(ProjectError, match="default logo 'spotultra-logo' is not in"):
+        catalog.default_logo(root)
+
+
+def test_logo_adds_lists_and_changes_the_default_and_leaves_templates_alone(tmp_path, monkeypatch):
+    from spotultra.commands import report_template
+
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
+    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
+    root = Path(catalog.create(tmp_path, "tenant")["catalog"])
+    monkeypatch.chdir(root)
+    report_template.run("new", None, name="House")
+    picture = tmp_path / "contoso.png"
+    Image.new("RGBA", (40, 10), "#123456").save(picture)
+    added = report_template.run("logo", None, file=str(picture))
+    assert added["logo"] == "contoso" and added["file"] == "contoso.png" and "contoso --default" in added["next"]
+    assert report_template.run("logo", None) == [
+        {"logo": "contoso", "file": "contoso.png", "default": False},
+        {"logo": "spotultra-logo", "file": "spotultra-logo.png", "default": True},
+    ]
+    with pytest.raises(ProjectError, match="already holds a logo called contoso"):
+        report_template.run("logo", None, file=str(picture))
+    assert report_template.run("logo", "house-mark", file=str(picture))["file"] == "house-mark.png"
+    with pytest.raises(ProjectError, match="a logo is an image"):
+        report_template.run("logo", None, file=str(tmp_path / "dot" / "catalog.json"))
+    with pytest.raises(ProjectError, match="no logo is called 'missing'"):
+        report_template.run("logo", "missing", default=True)
+    with pytest.raises(ProjectError, match="--default names the logo"):
+        report_template.run("logo", None, default=True)
+    with pytest.raises(ProjectError, match="takes `--file <image>`"):
+        report_template.run("logo", "contoso")
+    with pytest.raises(ProjectError, match="--logo gives one of the catalog's logos to a template made from an example"):
+        report_template.run("new", None, name="Other", logo_name="contoso")
+    assert report_template.run("logo", "contoso", default=True) == {"default": "contoso"}
+    assert json.loads((catalog.logos_dir(root) / catalog.DEFAULT_LOGO_FILE).read_text()) == {"default": "contoso"}
+    assert catalog.default_logo(root).name == "contoso.png" and catalog.logo(root, "house-mark").name == "house-mark.png"
+    for t in catalog.report_templates(root):
+        assert catalog.read_assets(root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / t["report_template"]) == {}

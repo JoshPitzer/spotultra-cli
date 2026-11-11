@@ -7,10 +7,11 @@ from ..core.model import spec as model_spec
 from ..core.model import tmdl
 from ..core.model.semantic import Model
 from ..core.project import BUILD_DIR, MODEL_FILE, REPORT_FILE, WORK_DIR, Project, fill, resolve_source
+from ..core.report import theme as report_theme
 from ..core.report import writer as report_writer
 from ..errors import ProjectError, ServiceError
 from ..service import fabric, powerbi
-from . import connect, state, target
+from . import connect, report_members, state, target
 
 
 def load_model(project: Project) -> tuple[Model, list[str]]:
@@ -82,20 +83,52 @@ def build_model(project: Project, loaded: tuple[Model, list[str]] | None = None)
     }
 
 
-def build_report(project: Project, model_id: str | None = None, workspace_name: str = "", model: Model | None = None) -> dict:
-    model = model or model_for_report(project)[0]
+def report_palette_members(
+    project: Project, spec: dict, model: Model, template: dict, bound: target.ModelTarget | None = None, model_id: str | None = None
+) -> dict:
+    look = report_theme.Theme.from_data(template["theme"], template["layout"], project.theme)
+    template = {**template, "layout": look.layout}
+    if not report_members.required(spec, model, template):
+        return {}
+    try:
+        if bound is None:
+            if project.report_only:
+                bound = target.resolve(project)
+            elif model_id:
+                bound = target.ModelTarget(fabric.workspace_id(project.workspace), model_id, model.name)
+            else:
+                bound = target.resolve(project, model.name)
+    except ServiceError as error:
+        next_step = "check the report project's model/workspace binding" if project.report_only else "deploy and refresh the semantic model first"
+        raise ServiceError(f"panel palettes need actual members from the deployed model; {next_step}: {error}") from None
+    return report_members.resolve(spec, model, template, lambda query: powerbi.execute_dax(bound.workspace_id, bound.model_id, query))
+
+
+def build_report(
+    project: Project, model_id: str | None = None, workspace_name: str = "", model: Model | None = None, bound: target.ModelTarget | None = None
+) -> dict:
+    if model is None:
+        model, bound = model_for_report(project)
     spec = report_writer.load(project.path(REPORT_FILE))
     if project.report_only:
         spec.setdefault("name", naming.item("report", project.dir, project.name, project.requirement))
     data_source = f"{config.get('cloud', 'powerbi_xmla')}/{workspace_name}"
     template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
-    result = report_writer.write(spec, model, project.path(BUILD_DIR), template, data_source, model_id, project.path(REPORT_FILE), project.theme)
+    members = report_palette_members(project, spec, model, template, bound, model_id)
+    result = report_writer.write(
+        spec, model, project.path(BUILD_DIR), template, data_source, model_id, project.path(REPORT_FILE), project.theme, palette_members=members
+    )
     return {**result, "folder": str(result["folder"])}
 
 
-def deploy_folder(workspace: str, folder: str | Path, project: Project | None = None, replace: bool = False) -> dict:
+def deploy_folder(workspace: str, folder: str | Path, project: Project | None = None, replace: bool = False, model_id: str | None = None) -> dict:
     item_type, name = pbip.identify(Path(folder))
     parts = pbip.parts(Path(folder))
+    if item_type == "Report":
+        try:
+            parts = pbip.bind_for_service(parts, model_id)
+        except ValueError as error:
+            raise ProjectError(str(error)) from None
     existing = fabric.find(workspace, item_type, name)
     if existing and project is not None and not replace:
         known = state.item(project, item_type, name)
@@ -147,8 +180,8 @@ def deploy_report(project: Project, replace: bool = False) -> dict:
         if not model_id:
             raise ServiceError(f"semantic model '{model.name}' is not deployed; run `spotultra model deploy` first")
         found = target.ModelTarget(workspace, model_id, model.name)
-    built = build_report(project, found.model_id, fabric.workspace_name(found.workspace_id), model)
-    item = deploy_folder(workspace, built["folder"], project, replace)
+    built = build_report(project, found.model_id, fabric.workspace_name(found.workspace_id), model, found)
+    item = deploy_folder(workspace, built["folder"], project, replace, found.model_id)
     model_id = found.model_id
     state.record(project, "Report", item["name"], model_id=model_id)
     return {

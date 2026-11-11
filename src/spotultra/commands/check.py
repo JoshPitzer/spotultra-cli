@@ -7,9 +7,9 @@ from ..core import dax, naming, settings, specyaml
 from ..core.model.semantic import Model
 from ..core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, Project
 from ..core.report import writer as report_writer
-from ..errors import SpecError
+from ..errors import ServiceError, SpecError
 from . import target
-from .publish import parse_model
+from .publish import parse_model, report_palette_members
 
 
 def run(project: Project, shape: Model | None = None) -> dict:
@@ -44,13 +44,22 @@ def run(project: Project, shape: Model | None = None) -> dict:
             problems = settings.template_problems(project.dir, project.requirement, project.theme, template, project.report_template)
             errors += problems
             if not problems:
+                members = report_palette_members(project, spec, model, template)
                 with tempfile.TemporaryDirectory() as out:
                     built = report_writer.write(
-                        spec, model, Path(out), template, config.get("cloud", "powerbi_xmla"), None, project.path(REPORT_FILE), project.theme
+                        spec,
+                        model,
+                        Path(out),
+                        template,
+                        config.get("cloud", "powerbi_xmla"),
+                        None,
+                        project.path(REPORT_FILE),
+                        project.theme,
+                        palette_members=members,
                     )
                 result["report"] = {"pages": built["pages"], "visuals": built["visuals"]}
                 warnings += built["warnings"]
-        except SpecError as e:
+        except (SpecError, ServiceError) as e:
             errors += str(e).splitlines()
     if project.path(CHECKS_FILE).exists():
         try:

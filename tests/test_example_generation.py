@@ -23,6 +23,10 @@ def _settled(catalog_root, tmp_path, monkeypatch):
     for role in constants.LAYERS:
         example.run(identity, "layers", None, "0,0,32,20" if role == "header" else "none", role)
     example.run(identity, "layers", None, None, "header", exclude="2,2,4,4")
+    example.run(identity, "layers", None, None, "header", names='{"title": null, "subtitle": null}')
+    mark = [4, 4, 26, 16]
+    header = {"box": mark, "surface": {"background": None, "border": None, "radius": 0}, "items": [{"id": "mark", "kind": "image", "box": mark, "logo": False}]}
+    example.run(identity, "layers", None, None, "header", design=json.dumps([header]))
     stage = catalog.example_stage(catalog_root, identity)
     record = example.manifest(stage)
     record["analysis"] = {"warnings": [], "proof": {"nested": [1, 2, 3]}}
@@ -101,6 +105,34 @@ def test_canvas_generation_failure_preserves_complete_old_file_and_retries_recor
         assert canvas.size == (62, 46)
 
 
+def test_failed_header_asset_write_preserves_interpretation_and_can_retry(catalog_root, tmp_path, monkeypatch):
+    identity, stage = _settled(catalog_root, tmp_path, monkeypatch)
+    header = example.manifest(stage)["targets"]["canvas-header"]
+    asset = stage / next(iter(header["header_assets"]))
+    previous = asset.read_bytes()
+    atomic_write = storage.atomic_write
+
+    def fail(path, data):
+        if path == asset:
+            raise OSError("simulated header write failure")
+        atomic_write(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "atomic_write", fail)
+        with pytest.raises(ProjectError, match="could not write header image asset: simulated header write failure"):
+            example.run(identity, "render", None, None, None)
+
+    assert asset.read_bytes() == previous
+    assert example.manifest(stage)["targets"]["canvas-header"] == header
+    assert example.state(catalog_root, identity)["generation_incomplete"]["action"] == "render"
+    with pytest.raises(ProjectError, match="image generation is incomplete"):
+        example.run(identity, "review", None, None, None)
+    assert not example.run(identity, "render", None, None, None)["undecided"]
+    assert example.run(identity, "review", None, None, None)["reviewed"]
+    assert example.manifest(stage)["targets"]["canvas-header"]["design"] == header["design"]
+    assert not (stage / example.GENERATION_FILE).exists()
+
+
 def test_background_generation_failure_is_not_recoverable_as_semantic_render(catalog_root, tmp_path, monkeypatch):
     identity, stage = _settled(catalog_root, tmp_path, monkeypatch)
     canvas_bytes = (stage / constants.CANVAS_FILE).read_bytes()
@@ -120,7 +152,8 @@ def test_background_generation_failure_is_not_recoverable_as_semantic_render(cat
     result = example.run(identity, "background", None, None, None)
     assert not (stage / example.GENERATION_FILE).exists()
     assert (stage / constants.CANVAS_FILE).read_bytes() == canvas_bytes
-    assert all(name in result["pending"] for name, target in example.targets().items() if target["step"] == "layers")
+    layers = {name for name, target in example.targets().items() if target["step"] == "layers"}
+    assert not layers & set(result["pending"]) and set(result["layers_kept"]) <= layers and result["layers_kept"]
 
 
 def test_review_rejects_a_missing_captured_file(catalog_root, tmp_path, monkeypatch):

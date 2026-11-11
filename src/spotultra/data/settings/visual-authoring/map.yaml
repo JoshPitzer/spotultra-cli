@@ -1,0 +1,358 @@
+native: map
+label: Legacy map
+palette:
+  mode: members
+  object: dataPoint
+  property: fill
+  defaults:
+  - defaultColor
+  - fill
+  groups:
+  - Series
+  - Category
+  measures: []
+  series_roles:
+  - Series
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+    native_properties:
+    - formatString
+  legend:
+    label: Legend
+    target: objects.legend
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      position:
+        label: Position
+        type:
+          enumeration:
+            allMembers:
+            - value: Top
+            - value: TopCenter
+            - value: TopRight
+            - value: Left
+            - value: Right
+            - value: LeftCenter
+            - value: RightCenter
+            - value: Bottom
+            - value: BottomCenter
+            - value: BottomRight
+        description: Select the location for the legend
+      showTitle:
+        label: Title
+        type:
+          bool: true
+        description: Display a title for legend symbols
+      titleText:
+        label: Legend Name
+        type:
+          text: true
+        description: Title text
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      labelColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - show
+    - position
+    - showTitle
+    - titleText
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - labelColor
+  dataPoint:
+    label: Data colors
+    target: objects.dataPoint
+    properties:
+      defaultColor:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+      showAllDataPoints:
+        label: Show all
+        type:
+          bool: true
+      fill:
+        label: Default color
+        type:
+          fill:
+            solid:
+              color: true
+      fillRule:
+        label: Color saturation
+        type:
+          fillRule: {}
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+    native_properties:
+    - defaultColor
+    - showAllDataPoints
+    - fill
+    - fillRule
+    - transparency
+    aliases:
+      fillTransparency:
+        property: transparency
+  categoryLabels:
+    label: Category labels
+    target: objects.categoryLabels
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for category labels
+      enableBackground:
+        label: Show background
+        type:
+          bool: true
+      backgroundColor:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Background color
+      backgroundTransparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+    native_properties:
+    - show
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+    - enableBackground
+    - backgroundColor
+    - backgroundTransparency
+  bubbles:
+    label: Bubbles
+    target: objects.bubbles
+    properties:
+      bubbleSize:
+        label: Size
+        type:
+          integer: true
+      markerRangeType:
+        label: Range scaling
+        type:
+          enumeration:
+            allMembers:
+            - value: magnitude
+            - value: dataRange
+            - value: auto
+    native_properties:
+    - bubbleSize
+    - markerRangeType
+  mapControls:
+    label: Map controls
+    target: objects.mapControls
+    properties:
+      autoZoom:
+        label: Auto zoom
+        type:
+          bool: true
+      zoomLevel:
+        label: Zoom level
+        type:
+          numeric: true
+      centerLatitude:
+        label: Center latitude
+        type:
+          numeric: true
+      centerLongitude:
+        label: Center longitude
+        type:
+          numeric: true
+      showZoomButtons:
+        label: Zoom buttons
+        type:
+          bool: true
+      showLassoButton:
+        label: Lasso button
+        type:
+          bool: true
+      minZoom:
+        label: Min zoom level
+        type:
+          numeric: true
+      maxZoom:
+        label: Max zoom level
+        type:
+          numeric: true
+      geocodingCulture:
+        label: Geocoding culture
+        type:
+          enumeration:
+            allMembers:
+            - value: ''
+            - value: de-de
+            - value: en-GB
+            - value: en-US
+            - value: es-ES
+            - value: fr-FR
+            - value: it-it
+            - value: ja
+            - value: ko
+            - value: nl-BE
+            - value: pt-BR
+            - value: ru
+            - value: zh-Hans
+            - value: zh-Hant
+    native_properties:
+    - autoZoom
+    - zoomLevel
+    - centerLatitude
+    - centerLongitude
+    - showZoomButtons
+    - showLassoButton
+    - minZoom
+    - maxZoom
+    - geocodingCulture
+  mapStyles:
+    label: Map styles
+    target: objects.mapStyles
+    properties:
+      mapTheme:
+        label: Theme
+        type:
+          enumeration:
+            allMembers:
+            - value: aerial
+            - value: canvasDark
+            - value: canvasLight
+            - value: grayscale
+            - value: road
+      showLabels:
+        label: Show labels
+        type:
+          bool: true
+    native_properties:
+    - mapTheme
+    - showLabels
+  heatMap:
+    label: Heat map
+    target: objects.heatMap
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      filterRadius:
+        label: Radius
+        type:
+          numeric: true
+      transparency:
+        label: Transparency
+        type:
+          numeric: true
+        description: Background color transparency
+      unit:
+        label: Units
+        type:
+          enumeration:
+            allMembers:
+            - value: pixels
+            - value: meters
+      color0:
+        label: 0% gradient stop
+        type:
+          fill:
+            solid:
+              color: true
+      color50:
+        label: 50% gradient stop
+        type:
+          fill:
+            solid:
+              color: true
+      color100:
+        label: 100% gradient stop
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - show
+    - filterRadius
+    - transparency
+    - unit
+    - color0
+    - color50
+    - color100

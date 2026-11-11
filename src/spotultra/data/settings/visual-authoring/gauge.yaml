@@ -1,0 +1,254 @@
+native: gauge
+label: Gauge
+palette:
+  mode: properties
+  targets:
+  - object: dataPoint
+    property: fill
+  - object: dataPoint
+    property: target
+slots:
+  general:
+    label: General
+    target: objects.general
+    properties:
+      formatString:
+        label: Format string
+        type:
+          formatting:
+            formatString: true
+    native_properties:
+    - formatString
+  axis:
+    label: Gauge axis
+    target: objects.axis
+    properties:
+      min:
+        label: Min
+        type:
+          numeric: true
+        placeholder: Auto
+      max:
+        label: Max
+        type:
+          numeric: true
+        placeholder: Auto
+      target:
+        label: Target
+        type:
+          numeric: true
+        placeholder: Auto
+    native_properties:
+    - min
+    - max
+    - target
+  dataPoint:
+    label: Data colors
+    target: objects.dataPoint
+    properties:
+      fill:
+        label: Fill color
+        type:
+          fill:
+            solid:
+              color: true
+      target:
+        label: Target color
+        type:
+          fill:
+            solid:
+              color: true
+    native_properties:
+    - fill
+    - target
+  labels:
+    label: Data labels
+    target: objects.labels
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for data labels
+      labelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      labelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+    native_properties:
+    - show
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+    - labelDisplayUnits
+    - labelPrecision
+  target:
+    label: Target
+    target: objects.target
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      fontSize:
+        label: Text size
+        type:
+          formatting:
+            fontSize: true
+        unit: pt
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for data labels
+      labelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      labelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+    native_properties:
+    - show
+    - fontFamily
+    - fontSize
+    - bold
+    - italic
+    - underline
+    - color
+    - labelDisplayUnits
+    - labelPrecision
+  calloutValue:
+    label: Callout value
+    target: objects.calloutValue
+    properties:
+      show:
+        label: Show
+        type:
+          bool: true
+      fontFamily:
+        label: Font family
+        type:
+          formatting:
+            fontFamily: true
+      bold:
+        label: Bold
+        type:
+          bool: true
+      italic:
+        label: Italic
+        type:
+          bool: true
+      underline:
+        label: Underline
+        type:
+          bool: true
+      color:
+        label: Color
+        type:
+          fill:
+            solid:
+              color: true
+        description: Select color for data labels
+      labelDisplayUnits:
+        label: Display units
+        type:
+          formatting:
+            labelDisplayUnits: true
+        description: Select the units (millions, billions, etc.)
+      labelPrecision:
+        label: Value decimal places
+        type:
+          integer: true
+        description: Select the number of decimal places to display for the values
+        placeholder: Auto
+      showDynamicLabels:
+        label: Custom label
+        type:
+          bool: true
+      dynamicLabelValue:
+        label: Field
+        type:
+          variantDeleteEmpty: true
+          variant:
+          - text: true
+          - numeric: true
+          - integer: true
+          - bool: true
+          - dateTime: true
+          - duration: true
+          - binary: true
+    native_properties:
+    - show
+    - fontFamily
+    - bold
+    - italic
+    - underline
+    - color
+    - labelDisplayUnits
+    - labelPrecision
+    - showDynamicLabels
+    - dynamicLabelValue

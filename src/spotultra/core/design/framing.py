@@ -20,7 +20,6 @@ from .constants import (
     CONTENT_LEVEL,
     CONTENT_TOLERANCE,
     CONTROL_PAD,
-    CORNER_MAX,
     DIAGONAL,
     FRAME_TOLERANCE,
     INK,
@@ -78,9 +77,10 @@ def _alpha_corners(alpha: Image.Image) -> dict[str, int]:
     px = alpha.load()
     starts = {"top_left": (0, 0, 1, 1), "top_right": (w - 1, 0, -1, 1), "bottom_left": (0, h - 1, 1, -1), "bottom_right": (w - 1, h - 1, -1, -1)}
     out = {}
+    limit = max(1, min(w, h) // 2 + 1)
     for name, (x0, y0, sx, sy) in starts.items():
-        across = next((d for d in range(min(w, CORNER_MAX)) if px[x0 + d * sx, y0]), min(w, CORNER_MAX))
-        down = next((d for d in range(min(h, CORNER_MAX)) if px[x0, y0 + d * sy]), min(h, CORNER_MAX))
+        across = next((d for d in range(limit) if px[x0 + d * sx, y0]), limit)
+        down = next((d for d in range(limit) if px[x0, y0 + d * sy]), limit)
         out[name] = max(across, down) if across and down else 0
     return out
 
@@ -223,6 +223,7 @@ def content_box(image: Image.Image) -> Box:
 
 
 UNCORROBORATED_EXTERIOR = "uncorroborated_exterior"
+INCONSISTENT_PERIMETER = "inconsistent_perimeter"
 
 
 def framed_box(image: Image.Image, colour: tuple[int, int, int], diagnostics: dict | None = None) -> tuple[Box, tuple[int, int, int]] | None:
@@ -350,7 +351,7 @@ def _tone_frame(image: Image.Image, colour: tuple[int, int, int], diagnostics: d
     box = (left, top, w - right, h - bottom)
     if max(thickness) > RING_RATIO * max(min(thickness), 1):
         if diagnostics is not None:
-            diagnostics["rejection"] = "inconsistent_perimeter"
+            diagnostics["rejection"] = INCONSISTENT_PERIMETER
         return None
     if (box[2] - box[0]) * (box[3] - box[1]) < CANVAS_MIN_SHARE * w * h:
         if diagnostics is not None:
@@ -461,7 +462,9 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
         adjoining = ("left" if sx > 0 else "right", "top" if sy > 0 else "bottom")
         palette = [tuple(bytes.fromhex(finding["sides"][side]["ring_colour"][1:])) for side in adjoining]
         exterior = [tuple(bytes.fromhex(finding["sides"][side]["exterior_colour"][1:])) for side in adjoining]
-        reach = min(CORNER_MAX, width, height, radius[name] + 2 * thickness if radius[name] else CORNER_MAX)
+        limit = max(1, min(width, height) // 2)
+        measured = max(radius[name], outer_corners[name])
+        reach = min(limit, (measured or math.ceil(limit * DIAGONAL)) + 2 * thickness)
         points = {(u, v) for v in range(reach) for u in range(reach) if _frame_pixel(px[x0 + u * sx, y0 + v * sy], palette)}
         islands = []
         edge_islands = []
@@ -504,8 +507,11 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
             continue
         island = islands[0]
         extent = max(max(u for u, _ in island), max(v for _, v in island))
-        horizontal = [max(u for u, v in island if v == row) for row in range(max(v for _, v in island) + 1)]
-        vertical = [max(v for u, v in island if u == column) for column in range(max(u for u, _ in island) + 1)]
+        horizontal = [-1] * (max(v for _, v in island) + 1)
+        vertical = [-1] * (max(u for u, _ in island) + 1)
+        for u, v in island:
+            horizontal[v] = max(horizontal[v], u)
+            vertical[u] = max(vertical[u], v)
         arc = _corner_arc(horizontal, vertical)
         inside = [tuple(bytes.fromhex(finding["sides"][side]["inside_colour"][1:])) for side in adjoining]
         surface = _corner_surface(px, x0, y0, sx, sy, reach, inside)
@@ -604,15 +610,17 @@ def _corner_surface(px, x0: int, y0: int, sx: int, sy: int, reach: int, colours:
                 stack.append(other)
     if len(connected) < CANVAS_MIN_SHARE * reach * reach:
         return {**unsupported, "reason": "insufficient_inner_surface"}
+    minima = [[reach] * reach, [reach] * reach]
+    for u, v in connected:
+        minima[0][v] = min(minima[0][v], u)
+        minima[1][u] = min(minima[1][u], v)
     profiles = []
     proof = []
-    for horizontal in (True, False):
+    for frontier in minima:
         profile = []
-        for at in range(reach):
-            points = [u if horizontal else v for u, v in connected if (v if horizontal else u) == at]
-            if not points:
+        for first in frontier:
+            if first == reach:
                 return {**unsupported, "reason": "inner_surface_incomplete"}
-            first = min(points)
             profile.append(first)
             if not first:
                 break
@@ -665,8 +673,8 @@ def corners(canvas: Image.Image) -> dict[str, int]:
     out = {}
     for name, (x0, y0, sx, sy) in starts.items():
         base = px[x0, y0]
-        reach = min(CORNER_MAX, w, h)
-        edge_reach = min(round(CORNER_MAX / DIAGONAL), w, h)
+        edge_reach = max(1, min(w, h) // 2 + 1)
+        reach = max(1, math.ceil((edge_reach - 1) * DIAGONAL) + 1)
         across = next((d for d in range(1, edge_reach) if _far(px[x0 + d * sx, y0], base, BORDER_TOLERANCE)), None)
         down = next((d for d in range(1, edge_reach) if _far(px[x0, y0 + d * sy], base, BORDER_TOLERANCE)), None)
         if across is None or down is None or max(across, down) > RING_RATIO * min(across, down):

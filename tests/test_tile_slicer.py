@@ -1,9 +1,10 @@
 import json
 from pathlib import Path
 
-from conftest import template_rules
+from conftest import staged_slicer, staged_text, template_rules
+from PIL import Image
 
-from spotultra.commands import example
+from spotultra.commands import example, example_choices, example_slicers
 from spotultra.core import catalog, settings
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import theme, writer
@@ -68,38 +69,47 @@ def test_the_tile_row_of_an_example_gives_the_columns_and_the_gap():
     title = {"box": [20, 20, 90, 40], "fill": "#FFFFFF", "ink": "#333333"}
     panel = {"box": [10, 10, 590, 110], "fill": "#FFFFFF", "parts": [title, *tiles, chosen]}
 
-    assert example._tile_row([panel]) == {"tiles": 4, "gap": 10, "columns": 8}
-    assert example._tile_row([{"box": [0, 0, 100, 40], "fill": "#FFFFFF", "parts": [title]}]) is None
+    assert example_slicers.tile_layout(panel) == {"rows": 1, "gap": 10, "columns": 8}
+    assert example_slicers.tile_layout({"box": [0, 0, 100, 40], "fill": "#FFFFFF", "parts": [title]}) is None
+
+
+def _filled_slicer(box, colour):
+    design = staged_slicer(box, "dropdown")
+    design["header"] = staged_text(box)
+    entry = {"status": "captured", "elements": [{"items": [{"box": box}]}], "design": [design]}
+    return example_slicers.materialize(entry, Image.new("RGB", (box[2], box[3]), colour), {"dropdown": "Dropdown"})
 
 
 def test_a_template_takes_the_fill_its_examples_slicers_show(catalog_root):
     from spotultra.commands import report_template
 
     folder = catalog.report_template_dir(catalog_root)
+    before = catalog.read_report_template(folder)["styles"]["slicer"]
+    box = [24, 32, 400, 80]
     found = {
         "example": "x",
         "size": (1280, 720),
         "colour": "#F2F3F7",
         "background": None,
-        "regions": {"visual": [(24, 100, 600, 400)]},
-        "tiles": None,
-        "slicer_fill": "#F2F3F7",
+        "regions": {"slicer": [tuple(box)], "visual": [(24, 100, 600, 400)]},
+        "slicers": _filled_slicer(box, "#F2F3F7"),
         "navigation": None,
         "palette": [],
-        "title_ink": None,
+        "text_runs": {},
     }
     report_template.arrange(folder, found)
-    styled = catalog.read_report_template(folder)["styles"]["slicer"]
+    held = catalog.read_report_template(folder)
+    styled = next(slot["slicer"] for slot in held["layout"]["slots"] if slot["role"] == "slicer")
 
+    assert held["styles"]["slicer"] == before
+    assert styled["mode"] == "dropdown"
     assert styled["container"]["background"] == [{"properties": {"show": True, "color": {"solid": "#F2F3F7"}, "transparency": 0}}]
-    assert styled["objects"]["header"][0]["properties"] == {"show": True, "background": {"solid": "#F2F3F7"}}
-    assert styled["objects"]["items"] == [{"properties": {"background": {"solid": "#F2F3F7"}}}]
-    assert styled["container"]["title"] and styled["container"]["padding"]
+    assert styled["objects"]["header"][0]["properties"]["background"] == {"solid": "#F2F3F7"}
+    assert styled["objects"]["items"][0]["properties"]["background"] == {"solid": "#F2F3F7"}
+    assert before["container"]["title"] and before["container"]["padding"]
 
 
 def test_a_template_takes_its_examples_background_image_as_the_page_background(catalog_root, tmp_path):
-    from PIL import Image
-
     from spotultra.commands import report_template
 
     folder = catalog.report_template_dir(catalog_root)
@@ -109,13 +119,13 @@ def test_a_template_takes_its_examples_background_image_as_the_page_background(c
         "example": "x",
         "size": (1280, 720),
         "colour": "#F3F3F7",
-        "background": str(shared),
+        "background": shared.name,
+        "assets": {shared.name: shared.read_bytes()},
         "regions": {"visual": [(24, 100, 600, 400)]},
-        "tiles": None,
-        "slicer_fill": None,
+        "slicers": [],
         "navigation": None,
         "palette": [],
-        "title_ink": None,
+        "text_runs": {},
     }
     report_template.arrange(folder, found)
     held = catalog.read_report_template(folder)
@@ -123,9 +133,14 @@ def test_a_template_takes_its_examples_background_image_as_the_page_background(c
     assert held["layout"]["canvas"]["background"]["image"] == "canvas-background.png"
     assert (folder / catalog.ASSETS_DIR / "canvas-background.png").read_bytes() == shared.read_bytes()
 
+    report_template.arrange(folder, {**found, "background": None, "colour": "#FFFFFF"})
+    held = catalog.read_report_template(folder)
+    assert held["layout"]["canvas"]["background"]["image"] == "none"
+    assert held["theme"]["colors"]["canvas"] == "#FFFFFF"
+
 
 def test_several_navigation_slots_are_separate_buttons_one_for_each_page(project_dir, report_dir, tmp_path):
-    held = [{"role": "header", "x": 200, "y": 0, "width": 400, "height": 60}]
+    held = [{"role": "title", "x": 200, "y": 0, "width": 400, "height": 60}]
     held += [{"role": "navigation", "x": 24, "y": 100 + 50 * index, "width": 150, "height": 40} for index in range(3)]
     held += [{"role": "figure", "x": 200, "y": 100, "width": 300, "height": 100}, {"role": "visual", "x": 200, "y": 220, "width": 600, "height": 300}]
     settings.set_values(catalog.report_template_dir(catalog.root_of(project_dir)), {"layout": {"slots": held}})
@@ -148,24 +163,35 @@ def test_several_navigation_slots_are_separate_buttons_one_for_each_page(project
     assert buttons[0]["visual"]["objects"]["fill"] != buttons[1]["visual"]["objects"]["fill"]
 
 
-def test_the_navigation_look_of_an_example_is_the_usual_entry_and_the_one_that_differs():
+def test_navigation_suggestions_are_confirmed_before_their_looks_are_used():
     rail = [{"box": [0, 100 + 60 * index, 180, 140 + 60 * index], "fill": "#9798A1", "around": "#9798A1", "ink": "#2B2B2E"} for index in range(3)]
     chosen = {"box": [0, 40, 180, 80], "fill": "#F3F3F7", "around": "#9798A1", "ink": "#3862F6"}
 
-    assert example._states([chosen, *rail]) == {
+    entry = {"status": "captured", "elements": [{"items": [chosen, *rail]}]}
+    suggestion = example_choices.suggest(entry, "navigation", {})
+    assert suggestion["value"] == {"normal": rail[0]["box"], "selected": chosen["box"]}
+    assert suggestion["uncertainties"] and "design" not in entry
+    entry["design"] = example_choices.validate(entry, "navigation", suggestion["value"], {})
+
+    assert example_choices.navigation(entry) == {
         "normal": {"fill": "#9798A1", "plain": True, "ink": "#2B2B2E", "outline": None},
         "selected": {"fill": "#F3F3F7", "plain": False, "ink": "#3862F6", "outline": None},
     }
-    assert example._states(rail[:2])["selected"] is None and example._states([]) is None
+    assert example_choices.suggest({"elements": [{"items": rail[:2]}]}, "navigation", {})["value"]["selected"] is None
+    assert example_choices.suggest({"elements": []}, "navigation", {})["value"] == {"normal": None, "selected": None}
 
 
-def test_the_selected_navigation_entry_is_told_by_its_fill_before_its_text():
+def test_navigation_suggestions_compare_fill_before_text_and_use_the_client_choice():
     filled = [
         {"box": [36, 343 + 100 * index, 96, 401 + 100 * index], "fill": "#30577B", "around": "#A7C2DB", "ink": ink}
         for index, ink in enumerate(("#CEE4F8", "#FEFFFF"))
     ]
     chosen = {"box": [36, 241, 96, 301], "fill": "#F5FAFE", "around": "#DEEFFF", "ink": "#5C7D9C"}
-    found = example._states([chosen, *filled])
+    entry = {"status": "captured", "elements": [{"items": [chosen, *filled]}]}
+    suggestion = example_choices.suggest(entry, "navigation", {})
+    assert suggestion["value"] == {"normal": filled[0]["box"], "selected": chosen["box"]}
+    entry["design"] = example_choices.validate(entry, "navigation", suggestion["value"], {})
+    found = example_choices.navigation(entry)
 
     assert found["normal"] == {"fill": "#30577B", "plain": False, "ink": "#CEE4F8", "outline": None}
     assert found["selected"] == {"fill": "#F5FAFE", "plain": False, "ink": "#5C7D9C", "outline": None}
@@ -181,6 +207,7 @@ def test_a_template_takes_the_navigation_look_and_page_buttons_are_drawn_with_it
     }
     regions = {
         "navigation": [(24, 100 + 50 * index, 174, 140 + 50 * index) for index in range(3)],
+        "slicer": [(200, 40, 500, 80)],
         "figure": [(200, 100, 500, 200)],
         "visual": [(200, 220, 800, 520)],
     }
@@ -190,11 +217,10 @@ def test_a_template_takes_the_navigation_look_and_page_buttons_are_drawn_with_it
         "colour": "#F3F3F7",
         "background": None,
         "regions": regions,
-        "tiles": None,
-        "slicer_fill": "#FEFFFF",
+        "slicers": _filled_slicer([200, 40, 500, 80], "#FEFFFF"),
         "navigation": states,
         "palette": ["#4074A3", "#30577B"],
-        "title_ink": "#FEFFFF",
+        "text_runs": {"page_title": {"color": "#FEFFFF"}},
     }
     report_template.arrange(folder, found)
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
@@ -226,7 +252,8 @@ def test_a_template_takes_the_navigation_look_and_page_buttons_are_drawn_with_it
     assert template["theme"]["colors"]["value_low"] not in (shipped["value_low"], "#4074A3") and template["theme"]["colors"]["ink"] == shipped["ink"]
     assert template["theme"]["colors"]["canvas"] == "#F3F3F7"
     assert template["styles"]["text_runs"]["page_title"]["color"] == "#FEFFFF" and template["styles"]["text_runs"]["page_title"]["fontSize"]
-    assert template["styles"]["slicer"]["container"]["background"][0]["properties"]["color"] == {"solid": "#FEFFFF"}
+    slicer = next(slot["slicer"] for slot in template["layout"]["slots"] if slot["role"] == "slicer")
+    assert slicer["container"]["background"][0]["properties"]["color"] == {"solid": "#FEFFFF"}
     here, there = buttons["'Overview'"], buttons["'More'"]
     assert (
         colour(state(here, "fill")["default"], "fillColor") == "'#F3F3F7'"
@@ -296,20 +323,21 @@ def test_a_followed_colour_is_never_less_readable_than_the_shipped_colour_it_rep
     assert round(report_template.contrast("#000000", "#FFFFFF")) == 21
 
 
-def test_applying_another_example_moves_the_followed_colours_again_and_leaves_hand_set_ones(catalog_root):
+def test_applying_another_example_moves_the_followed_colours_again_and_leaves_hand_set_ones(catalog_root, monkeypatch):
     from spotultra.commands import report_template
 
     folder = catalog.report_template_dir(catalog_root)
+    baseline = settings.palette_baseline(catalog_root)["colors"]
+    monkeypatch.setenv("SPOTULTRA_DATA_ROOT", str(catalog_root / "absent-package-data"))
     found = {
         "example": "x",
         "size": (1280, 720),
         "colour": None,
         "background": None,
         "regions": {"visual": [(24, 100, 600, 400)]},
-        "tiles": None,
-        "slicer_fill": None,
+        "slicers": [],
         "navigation": None,
-        "title_ink": None,
+        "text_runs": {},
         "palette": ["#41607E"],
     }
     report_template.arrange(folder, found)
@@ -318,7 +346,6 @@ def test_applying_another_example_moves_the_followed_colours_again_and_leaves_ha
     report_template.arrange(folder, {**found, "palette": ["#2E7D5B"]})
     second = catalog.read_report_template(folder)["theme"]["colors"]
 
-    shipped = catalog.shipped_report_template()["theme"]["colors"]
     assert first["databar_positive"] != second["databar_positive"] and first["accent"] != second["accent"] and first["accent_dark"] != second["accent_dark"]
     assert second["heatmap_high"] == "#AA3377" and second["ink"] == first["ink"]
-    assert report_template.contrast(second["databar_positive"], second["ink"]) >= report_template.contrast(shipped["databar_positive"], shipped["ink"]) - 0.05
+    assert report_template.contrast(second["databar_positive"], second["ink"]) >= report_template.contrast(baseline["databar_positive"], baseline["ink"]) - 0.05

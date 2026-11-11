@@ -78,6 +78,23 @@ regions:
     background: none
     left: [banner]
     right: [open, back]
+# The places a page holds, as every template states them: each a role with its position and size on the canvas. A page's
+# slicers, figures and visuals fill the places of their role in order. Each visual place names the kind from the visual
+# catalog it holds and the catalog component the preview shows there; each slicer place names its mode.
+slots:
+  - {role: title, x: 24, y: 8, width: 584, height: 40}
+  - {role: subtitle, x: 24, y: 48, width: 584, height: 24}
+  - {role: slicer, x: 624, y: 8, width: 200, height: 64, slicer: {mode: between, field_type: date}}
+  - {role: slicer, x: 840, y: 8, width: 200, height: 64, slicer: {mode: dropdown}}
+  - {role: slicer, x: 1056, y: 8, width: 200, height: 64, slicer: {mode: tiles}}
+  - {role: figure, x: 24, y: 96, width: 296, height: 88}
+  - {role: figure, x: 336, y: 96, width: 296, height: 88}
+  - {role: figure, x: 648, y: 96, width: 296, height: 88}
+  - {role: figure, x: 960, y: 96, width: 296, height: 88}
+  - {role: visual, x: 24, y: 200, width: 608, height: 240, visual: {kind: chart, visual: column, preview_component: column_comparison}}
+  - {role: visual, x: 648, y: 200, width: 608, height: 240, visual: {kind: chart, visual: bar, preview_component: bar}}
+  - {role: visual, x: 24, y: 456, width: 608, height: 240, visual: {kind: chart, visual: donut, preview_component: donut}}
+  - {role: visual, x: 648, y: 456, width: 608, height: 240, visual: {kind: chart, visual: line, preview_component: line_comparison}}
 # View, open, back and navigation buttons.
 buttons:
   width: 232
@@ -104,6 +121,9 @@ tooltip:
 # `currency_signs` or the word `currency_word` is currency and sized with the currency sample; a sample starting with
 # `currency_marker` is scaled by `currency_scale`, always so from `currency_min_digits` whole digits; any other measure
 # by `other_scale`; a sample containing one of `never_scale` is never scaled; a scaled value shows `precision` decimals.
+# `slicer_header_em` and `slicer_input_em` are the heights Power BI's dropdown slicer gives its header and its input, as
+# multiples of each one's font height: a dropdown slicer placed in less than their sum plus its padding is given the
+# clear space above and below it, and the build warns when that is still too little for the input to show.
 # The sizing assumes a leading currency marker and `.` as the decimal separator; a house style that writes numbers
 # otherwise is sized by its samples' lengths only.
 fit:
@@ -111,6 +131,8 @@ fit:
   pt_px: 1.333
   label_char: 0.5
   value_char: 0.58
+  slicer_header_em: 1.9
+  slicer_input_em: 2.1
   samples: {percent: "99.9%", currency: "$99,999,999", measure: "9,999", column: "Xxxxxxxxxxxx"}
   units:
     currency_signs: ["$", "€", "£", "¥"]
