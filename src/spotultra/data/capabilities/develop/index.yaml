@@ -1,0 +1,15 @@
+about: >-
+  The user brings a business requirement and the source system's documentation. SpotUltra keeps both in the catalog,
+  profiles the data through an existing connection, and a build agent delivers a deployed, refreshed model and a
+  report bound to it as a prototype for the user to review. A prototype confirms only that the model and report
+  deploy, refresh and show their visuals; once the user agrees the design, hardening adds checks against the
+  documentation, reconciliation and a refresh schedule.
+subcategories:
+  prototype:
+    does: build and deploy the first model and report for the user's review
+  another-report:
+    does: add another interactive report on a semantic model that is already deployed
+  revise:
+    does: change a delivered model or report after the user's review
+  hardening:
+    does: harden a prototype the user has agreed for production

@@ -1,0 +1,6 @@
+ask:
+  - the time of day, the time zone and the days
+  - on a prototype, that the user wants a schedule now; a prototype has none until it is hardened for production
+run: ["spotultra inspect", "spotultra schedule --time <HH:00|HH:30> --timezone \"<Windows time-zone id>\" --days <days>"]
+more: "state `--time` always, since it does not default to the hour; the zone is a Power BI Windows time-zone id such as `Central Standard Time`; `inspect` shows the schedule before and after, and one shown with `enabled: False` is not in force"
+related: [develop hardening]

@@ -4,7 +4,7 @@ Build Power BI semantic models and interactive reports from a business requireme
 
 Everything SpotUltra is given and everything it builds lives in a catalog, a `spotultra-catalog` directory the user places once. The first delivery is a prototype for the user and their stakeholders to review; hardening follows once the design is agreed.
 
-`spotultra` shows the entry points for each task. For example report images, the client agent starts with `spotultra example --steps` and follows that workflow. Catalog creation and image processing are local and require no Microsoft sign-in or Azure CLI installation. For a Power BI model or report build, the agent starts with `spotultra catalog`.
+`spotultra` prints what SpotUltra can do, one line per category, and `spotultra capabilities <category>` opens one, a level at a time. For example report images, the client agent starts with `spotultra example --steps` and follows that workflow. Catalog creation and image processing are local and require no Microsoft sign-in or Azure CLI installation. For a Power BI model or report build, the agent starts with `spotultra catalog`.
 
 Cloud operations use the installed Azure CLI with Microsoft's built-in sign-in; no SpotUltra-owned or customer-managed app registration, client ID or client secret is required. An Azure subscription is not required for Power BI-only work. The client agent performs setup and hands the user any Microsoft sign-in or MFA prompt:
 

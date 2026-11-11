@@ -1,0 +1,2 @@
+ask: [which template]
+run: ["spotultra init --requirement <id> --model \"<deployed model name>\" --report-template <id|name>"]

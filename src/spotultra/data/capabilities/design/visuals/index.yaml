@@ -1,0 +1,12 @@
+about: >-
+  The catalog holds a library of ready-made visuals, cards and slicers bound to one shared sample model, with the
+  appearance settings each one supports. Templates and their previews are composed from it.
+subcategories:
+  list:
+    does: list the ready-made visuals, cards and slicers
+  inspect:
+    does: see one visual's fields and the appearance settings it supports
+  gallery:
+    does: deploy a gallery of the ready-made visuals for the user to look at
+  repair:
+    does: validate the library or restore the shipped one

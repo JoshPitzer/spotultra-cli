@@ -1,0 +1,12 @@
+about: >-
+  Everything SpotUltra is given and everything it builds lives in a catalog on the user's machine: requirements,
+  source documentation, connections, projects, templates and settings. The user chooses where it goes.
+subcategories:
+  create:
+    does: create the catalog at a location the user chooses
+  state:
+    does: see what the catalog holds and the next step
+  sign-in:
+    does: sign in, check the sign-in or switch tenant
+  naming:
+    does: change how deployed models and reports are named

@@ -1,0 +1,2 @@
+ask: [where the catalog should go, which tenant it works in]
+run: ["spotultra catalog init --chosen-by-user <location>"]

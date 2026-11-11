@@ -1,0 +1,4 @@
+ask: [the name and kind of the data source, the source documentation]
+run: ["spotultra data-source new --name <name> --kind <kind>", "spotultra data-source add <id|name> --file <document>", "spotultra data-source check <id|name>"]
+more: "`spotultra data-source -h`; `spotultra about` gives the extracted item format"
+related: [sources connect]

@@ -1,0 +1,2 @@
+ask: [the user's explicit confirmation of which model to delete]
+run: ["spotultra remove-model --model <name>"]

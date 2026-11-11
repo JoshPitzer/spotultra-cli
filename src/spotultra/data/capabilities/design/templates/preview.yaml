@@ -1,0 +1,3 @@
+ask: [which template, which workspace it may go to]
+run: ["spotultra report-template preview <id|name> --workspace <workspace>"]
+more: "`spotultra report-template compare` checks a deployed preview against the example image it came from"

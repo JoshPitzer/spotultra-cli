@@ -1,0 +1,1 @@
+run: ["spotultra visual-catalog check", "spotultra visual-catalog install"]

@@ -8,8 +8,8 @@ import yaml
 from PIL import Image
 
 from spotultra import cli, config
+from spotultra.commands import capabilities, operate
 from spotultra.commands import catalog as catalog_cmd
-from spotultra.commands import operate
 from spotultra.core import catalog, connection, naming
 from spotultra.errors import ProjectError
 
@@ -238,14 +238,18 @@ def test_front_door_texts_are_separate_from_the_guide():
 
 
 @pytest.mark.parametrize("arguments", [[], ["--json"]])
-def test_bare_spotultra_offers_workflow_entrypoints_without_running_catalog(capsys, monkeypatch, arguments):
-    monkeypatch.setattr(catalog_cmd, "report", lambda *a: pytest.fail("workflow discovery must not start the catalog report"))
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: pytest.fail("workflow discovery must not inspect sign-in"))
+def test_bare_spotultra_prints_the_top_level_alone_without_running_catalog(capsys, monkeypatch, arguments):
+    monkeypatch.setattr(catalog_cmd, "report", lambda *a: pytest.fail("the top level must not start the catalog report"))
+    monkeypatch.setattr("spotultra.service.auth.status", lambda: pytest.fail("the top level must not inspect sign-in"))
+    monkeypatch.setattr("spotultra.core.catalog.resolve", lambda *a: pytest.fail("the top level must print before a catalog is resolved"))
     cli.main(arguments)
     out = capsys.readouterr().out
-    text = " ".join((json.loads(out)["help"] if arguments else out).split())
-    assert "usage: spotultra" in text
-    assert "spotultra example --steps" in text and "spotultra catalog" in text
+    top = capabilities.run()
+    if arguments:
+        assert json.loads(out) == top
+    assert all(category["title"] in out and category["does"] in out for category in top["categories"])
+    assert "spotultra capabilities <category>" in out
+    assert "usage:" not in out and "report-template" not in out and "from-image" not in out
 
 
 def test_catalog_readme_describes_the_scaffold_it_creates(location, pointer):

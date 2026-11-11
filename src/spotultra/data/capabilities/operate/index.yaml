@@ -1,0 +1,14 @@
+about: >-
+  Once a model is deployed SpotUltra can refresh it, show how it is bound and when it last refreshed, run a query
+  against it to diagnose a problem, set its refresh schedule, or remove it. Each runs from the model's project folder.
+subcategories:
+  refresh:
+    does: refresh the model now and wait for the result
+  inspect:
+    does: show the model's binding, data sources, refresh history and schedule
+  query:
+    does: run a DAX query against the model to diagnose a failure
+  schedule:
+    does: set the model's refresh schedule
+  remove:
+    does: delete a deployed semantic model

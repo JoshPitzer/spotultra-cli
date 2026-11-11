@@ -1,0 +1,4 @@
+ask: [which connection the model reads from, which workspace the temporary profiling models may go to]
+run: ["spotultra connection discover <connection-id>"]
+more: "it probes the connection first and picks the source template from what it finds; `spotultra connection probe <connection-id>` lists what the connection can see without profiling; `spotultra connection -h`"
+related: [sources templates]

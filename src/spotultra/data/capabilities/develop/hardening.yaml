@@ -1,0 +1,4 @@
+ask: [that the user has reviewed the prototype and agrees the design]
+run: ["spotultra workflow production"]
+more: "`spotultra guide hardening`"
+related: [operate schedule]

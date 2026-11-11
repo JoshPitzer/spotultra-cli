@@ -1,0 +1,4 @@
+ask: [which template]
+run: ["spotultra report-template default <id|name>"]
+more: "preview it first; the default is what a report takes when its project names no template"
+related: [design templates preview]

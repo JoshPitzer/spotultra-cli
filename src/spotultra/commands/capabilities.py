@@ -1,51 +1,73 @@
+from pathlib import Path
+
 import yaml
 
 from .. import config
 from ..errors import ConfigError, ProjectError
 
-FILE = "capabilities.yaml"
+FOLDER = "capabilities"
+INDEX_FILE = "index.yaml"
+TOP_KEY = "categories"
+LEVEL_KEY = "subcategories"
+LEAF_KEYS = ("ask", "run", "more", "related")
+COMMAND = "spotultra capabilities"
 
 
-def _data() -> dict:
-    path = config.data_root() / FILE
+def home() -> Path:
+    return config.data_root() / FOLDER
+
+
+def _read(path: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as e:
         raise ConfigError(f"{path}: cannot read the capabilities: {e}") from None
-    if not isinstance(data, dict) or not isinstance(data.get("capabilities"), dict) or not data["capabilities"]:
-        raise ConfigError(f"{path}: expected an intro and a capabilities mapping")
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: expected a mapping")
     return data
 
 
+def _index(folder: Path, key: str) -> tuple[dict, dict]:
+    data = _read(folder / INDEX_FILE)
+    entries = data.get(key)
+    if not isinstance(entries, dict) or not entries:
+        raise ConfigError(f"{folder / INDEX_FILE}: expected a {key} mapping")
+    return data, entries
+
+
+def _listing(entries: dict) -> list[dict]:
+    return [{"name": name, **{key: entry[key] for key in ("title", "does") if key in entry}} for name, entry in entries.items()]
+
+
 def names() -> list[str]:
-    return list(_data()["capabilities"])
+    return list(_index(home(), TOP_KEY)[1])
 
 
-def run(name: str | None = None, choice: str | None = None) -> dict:
-    if name and choice is None and len(name.split()) == 2:
-        name, choice = name.split()
-    data = _data()
-    found = data["capabilities"]
-    if name is None:
-        return {
-            "spotultra": data["intro"],
-            "capabilities": [{"name": key, "does": entry["does"]} for key, entry in found.items()],
-            "not_supported": list(data.get("not_supported") or []),
-            "next": data["next"]["capabilities"],
-        }
-    if name not in found:
-        raise ProjectError(f"no capability is called {name!r}; `spotultra capabilities` lists them: {', '.join(found)}")
-    entry = found[name]
-    choices = entry["choices"]
-    if choice is None:
-        return {
-            "capability": name,
-            "does": entry["does"],
-            "about": entry["about"],
-            "choices": [{"name": key, "does": item["does"]} for key, item in choices.items()],
-            "next": data["next"]["capability"].format(name=name),
-        }
-    if choice not in choices:
-        raise ProjectError(f"{name} has no choice called {choice!r}; `spotultra capabilities {name}` lists them: {', '.join(choices)}")
-    item = choices[choice]
-    return {"capability": name, "choice": choice, **{key: item[key] for key in ("does", "ask", "run", "more", "related") if key in item}}
+def run(path: list[str] | None = None) -> dict:
+    words = [word for part in path or [] for word in part.split()]
+    folder = home()
+    top, entries = _index(folder, TOP_KEY)
+    if not words:
+        return {"spotultra": top["intro"], TOP_KEY: _listing(entries), "not_supported": list(top.get("not_supported") or []), "next": top["next"]["top"]}
+    level, entry, walked = top, {}, []
+    for position, word in enumerate(words):
+        here = " ".join([COMMAND, *walked])
+        if word not in entries:
+            raise ProjectError(f"nothing here is called {word!r}; `{here}` lists them: {', '.join(entries)}")
+        entry = entries[word]
+        walked.append(word)
+        if (folder / word / INDEX_FILE).is_file():
+            folder = folder / word
+            level, entries = _index(folder, LEVEL_KEY)
+            continue
+        if position < len(words) - 1:
+            raise ProjectError(f"`{here} {word}` is the last level; nothing follows it")
+        leaf = _read(folder / f"{word}.yaml")
+        return {"capability": " ".join(walked), "does": entry["does"], **{key: leaf[key] for key in LEAF_KEYS if key in leaf}}
+    return {
+        "capability": " ".join(walked),
+        **{key: entry[key] for key in ("title", "does") if key in entry},
+        **({"about": level["about"]} if level.get("about") else {}),
+        LEVEL_KEY: _listing(entries),
+        "next": top["next"]["level"].format(path=" ".join(walked)),
+    }

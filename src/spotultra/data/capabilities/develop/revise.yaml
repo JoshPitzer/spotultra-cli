@@ -1,0 +1,3 @@
+ask: [what the user wants changed]
+run: ["spotultra ship"]
+more: "edit the project's files and ship again from its folder; `spotultra guide review`"

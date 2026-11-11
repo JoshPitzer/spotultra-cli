@@ -1,5 +1,4 @@
-help: "read-only; what SpotUltra can do, a level at a time: no argument lists the capabilities one line each, `<name>` lists that capability's choices, `<name> <choice>` says what to ask the user and what to run"
+help: "read-only; what SpotUltra can do, a level at a time: no argument lists the categories one line each, as a bare `spotultra` does; `<category>` lists that category's subcategories; each further name opens one more level, down to what to ask the user and what to run"
 group: catalog
 arguments:
-  name: "the capability to open (`spotultra capabilities` lists them)"
-  choice: "the choice within that capability (`spotultra capabilities <name>` lists them)"
+  path: "the names to open, from the category down, each from the list the level above printed (`spotultra capabilities` lists the categories)"

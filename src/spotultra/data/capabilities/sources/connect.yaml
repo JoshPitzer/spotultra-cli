@@ -1,0 +1,4 @@
+ask: [which tenant connection reaches the data source]
+run: ["spotultra connections", "spotultra connection add <connection-id> --data-source <id|name>"]
+more: "`spotultra connections` lists the tenant's connections and `spotultra connection` the ones the catalog holds; `spotultra connection -h`"
+related: [sources profile]

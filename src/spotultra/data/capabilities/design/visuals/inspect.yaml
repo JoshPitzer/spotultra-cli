@@ -1,0 +1,1 @@
+run: ["spotultra visual-catalog list --id <id>", "spotultra visual-catalog list --id <id> --slot <slot>"]

@@ -1,0 +1,4 @@
+ask: [the requirement document or the user's own words]
+run: ["spotultra requirement new", "spotultra requirement add <id> --file <document>", "spotultra requirement check <id>"]
+more: "`spotultra requirement -h`; `spotultra about` gives the extracted item format"
+related: [requirements source-documentation]

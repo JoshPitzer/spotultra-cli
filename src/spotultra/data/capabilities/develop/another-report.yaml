@@ -1,0 +1,4 @@
+ask: [what the new report is for and which pages it needs, what to call it, which workspace it goes to, which report template it uses]
+run: ['spotultra init --requirement <id> --model "<deployed model name>" --workspace <workspace> --name <name>']
+more: "`--name` keeps it from taking the first report's name; add `--report-template <id|name>` for a template other than the default; then `spotultra guide report-project`"
+related: [design templates copy, design templates use]

@@ -100,7 +100,7 @@ def _report_template(args):
 
 COMMANDS = {
     "about": lambda a: operate.about(),
-    "capabilities": lambda a: capabilities.run(a.name, a.choice),
+    "capabilities": lambda a: capabilities.run(a.path),
     "guide": lambda a: operate.guide(a.project, a.section, reference()),
     "catalog": lambda a: catalog.run(a.action, a.path, a.chosen_by_user, a.force, a.json, tenant_id=a.tenant_id),
     "requirement": lambda a: requirement.run(a.action, a.id, a.file, a.text),
@@ -161,8 +161,7 @@ def parser() -> argparse.ArgumentParser:
 
     command("about", project=False)
     p = command("capabilities", project=False)
-    arg(p, "name", nargs="?")
-    arg(p, "choice", nargs="?")
+    arg(p, "path", nargs="*")
     p = command("guide")
     arg(p, "section", nargs="?", choices=list(operate.LEAVES))
     p = command("workflow")
@@ -400,10 +399,7 @@ def main(argv: list[str] | None = None) -> None:
     root = parser()
     args = root.parse_args(argv)
     if not args.command:
-        if args.json:
-            print(render({"help": root.format_help()}, args))
-        else:
-            root.print_help()
+        print(render(capabilities.run(), args))
         return
     started, clock = datetime.now(timezone.utc), time.monotonic()
     argv_used = list(sys.argv[1:] if argv is None else argv)

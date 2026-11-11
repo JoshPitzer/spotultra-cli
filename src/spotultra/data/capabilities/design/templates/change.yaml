@@ -1,0 +1,4 @@
+ask: [which template, what to change]
+run: ["spotultra report-template set <id|name> --value <file>.<path>=<value>"]
+more: "`spotultra report-template -h` names the files and paths; `-f <values.yaml>` sets many values at once; a change reaches every report built with that template the next time it is shipped, so copy the template first when only one report should change"
+related: [design templates copy, design templates preview]

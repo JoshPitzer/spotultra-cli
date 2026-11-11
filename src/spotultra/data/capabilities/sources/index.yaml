@@ -1,0 +1,11 @@
+about: >-
+  Models bind to connections that already exist in the tenant. SpotUltra records which connection reaches a data
+  source, probes what that connection can see and profiles the data through it once; every project that reads through
+  the connection reuses the profile.
+subcategories:
+  connect:
+    does: record which existing tenant connection reaches a data source
+  profile:
+    does: probe what a connection can see and profile its data
+  templates:
+    does: see the source templates and which were tested live
