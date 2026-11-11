@@ -31,7 +31,6 @@ DEPENDS_ON = {
     "core.model": {"errors", "core.dax", "core.specyaml", "core.mcode", "core.storage"},
     "core.report": {"errors", "core.dax", "core.model", "core.specyaml", "core.storage"},
     "core.discovery": {"core.library", "core.dax", "core.model", "core.project", "core.mcode"},
-    "core.summary": set(),
     "service": {"config", "errors"},
     "commands": {
         "config",
@@ -59,7 +58,6 @@ DEPENDS_ON = {
         "core.model",
         "core.report",
         "core.discovery",
-        "core.summary",
     },
     "cli": {"errors", "commands", "help"},
 }

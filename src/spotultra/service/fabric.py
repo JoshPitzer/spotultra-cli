@@ -2,7 +2,7 @@ import re
 
 from .. import config
 from ..errors import ServiceError
-from .http import operation_result, request, wait_operation
+from .http import request, wait_operation
 
 
 def _api() -> str:
@@ -72,12 +72,6 @@ def deploy(workspace: str, item_type: str, name: str, parts: list[dict], existin
     else:
         response.ok(f"deploy {item_type} '{name}'")
     return {"type": item_type, "name": name, "id": existing or find(workspace, item_type, name), "created": existing is None}
-
-
-def definition(workspace: str, item_type: str, item_id: str, definition_format: str | None = None) -> dict:
-    query = f"?format={definition_format}" if definition_format else ""
-    response = request("POST", f"{_api()}/workspaces/{workspace}/{_SEGMENT[item_type]}/{item_id}/getDefinition{query}")
-    return operation_result(response, f"read {item_type} definition")["definition"]
 
 
 def workspace_name(workspace: str) -> str:

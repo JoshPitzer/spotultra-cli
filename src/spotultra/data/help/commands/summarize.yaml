@@ -1,4 +1,0 @@
-help: write <name>/summary.md for every conversion in an extract folder, and index.md
-group: tool
-arguments:
-  out: the folder extract wrote (holds mapping.json)

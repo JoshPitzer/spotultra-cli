@@ -72,9 +72,6 @@ def test_reference_lists_every_command_and_flag():
         if name in cli.CATALOG_COMMANDS:
             assert f"`spotultra {name}`" not in text and f"`spotultra {name} " not in text
             continue
-        if name in cli.TOOL_COMMANDS:
-            assert name in text and f"- `spotultra {name}" not in text
-            continue
         line = next(line for line in text.splitlines() if line.startswith(f"- `spotultra {name}"))
         for action in command._actions:
             if action.option_strings and action.dest not in ("help", "project", "json"):

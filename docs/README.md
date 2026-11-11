@@ -13,7 +13,6 @@ Read in this order; each page goes one level deeper than the one before.
    - [Architecture](internals/architecture.md): modules, the import rules the tests enforce, and what is extended by data.
    - [Discovery](internals/discovery.md): how a source is probed and profiled.
    - [Verification](internals/verification.md): what `check`, `ship` and `verify` prove before and after deployment.
-   - [Extraction](internals/extraction.md): turning `.pbix` files into PBIP folders and summaries.
 4. Reference:
    - [Commands](reference/commands.md): every command, what it does and what it refuses.
    - [Configuration](reference/configuration.md): package settings, environment variables, catalog tenants and Azure CLI sign-in.

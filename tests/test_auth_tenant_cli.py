@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from spotultra import cli, config
-from spotultra.commands import extract, session
+from spotultra.commands import session
 from spotultra.core import catalog
 from spotultra.service import fabric
 
@@ -67,16 +67,3 @@ def test_my_workspace_cache_is_separate_for_each_tenant(monkeypatch):
         with config.scope({"tenant": {"id": tenant}}):
             assert fabric.personal_workspace_id() == tenant + "-workspace"
     assert calls == [FIRST, SECOND]
-
-
-def test_parallel_definition_download_preserves_the_active_tenant(tmp_path, monkeypatch):
-    seen = []
-
-    def definition(*args):
-        seen.append(config.get("tenant", "id"))
-        return {"parts": [{"path": "metadata.json", "payload": "e30="}]}
-
-    monkeypatch.setattr(extract.fabric, "definition", definition)
-    with config.scope({"tenant": {"id": SECOND}}):
-        extract._save("workspace", {"Report": ["report"], "SemanticModel": ["model"]}, tmp_path, "Download")
-    assert seen == [SECOND, SECOND]

@@ -1,12 +1,11 @@
 import json
 import re
 import time
-import urllib.parse
 
 from .. import config
 from ..errors import ServiceError
 from . import auth, fabric
-from .http import multipart, polls, request
+from .http import request
 
 
 def _call(method: str, path: str, body: object = None, retry: bool = True, content_type: str = "application/json", retry_status: set[int] | None = None):
@@ -77,29 +76,6 @@ def _own(entries: list[dict], request_id: str | None, after: int | None) -> dict
             return match
     newer = [e for e in entries if isinstance(e.get("id"), int) and (after is None or e["id"] > after)]
     return min(newer, key=lambda e: e["id"]) if newer else None
-
-
-def import_file(workspace: str, name: str, data: bytes, timeout: int = 900) -> dict:
-    body, content_type = multipart("file", f"{name}.pbix", data)
-    query = urllib.parse.urlencode({"datasetDisplayName": name, "nameConflict": "GenerateUniqueName"})
-    started = _call("POST", f"{_scope(workspace)}/imports?{query}", body, content_type=content_type, retry_status={429}).ok(f"import '{name}'")
-    return wait_import(workspace, started["id"], name, timeout)
-
-
-def wait_import(workspace: str, import_id: str, name: str, timeout: int = 900) -> dict:
-    started, delays = time.time(), polls(10)
-    while time.time() - started < timeout:
-        time.sleep(next(delays))
-        state = _call("GET", f"{_scope(workspace)}/imports/{import_id}").ok(f"import status of '{name}'")
-        if state.get("importState") == "Succeeded":
-            return state
-        if state.get("importState") == "Failed":
-            raise ServiceError(f"import '{name}' failed: {json.dumps(state.get('error') or state)[:600]}")
-    raise ServiceError(f"import '{name}' did not finish within {timeout} seconds (import id {import_id})")
-
-
-def delete_report(workspace: str, report_id: str) -> None:
-    _call("DELETE", f"{_scope(workspace)}/reports/{report_id}").ok("delete report")
 
 
 def delete_model(workspace: str, model_id: str) -> None:

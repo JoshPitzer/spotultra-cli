@@ -16,7 +16,6 @@ from .commands import (
     edit,
     evidence,
     example,
-    extract,
     manage,
     operate,
     preview_compare,
@@ -133,8 +132,6 @@ COMMANDS = {
     "ship": lambda a: ship.run(_project(a), a.start, a.until, a.refresh, a.rebind, a.force, a.replace, _progress),
     "evidence": lambda a: evidence.run(_project(a)),
     "dictionary": lambda a: dictionary.run(_project(a)),
-    "extract": lambda a: extract.run(a.source, a.workspace, a.out, a.keep, a.force, a.parallel, _progress),
-    "summarize": lambda a: extract.summaries(a.out),
 }
 
 
@@ -310,15 +307,6 @@ def parser() -> argparse.ArgumentParser:
     p = command("verify")
     arg(p, "--no-report", action="store_true")
     command("dictionary")
-    p = command("extract", project=False)
-    arg(p, "source")
-    arg(p, "--workspace", required=True)
-    arg(p, "-o", "--out", required=True)
-    arg(p, "--keep", action="store_true")
-    arg(p, "--force", action="store_true")
-    arg(p, "--parallel", type=int, default=4)
-    p = command("summarize", project=False)
-    arg(p, "out")
     return root
 
 
@@ -349,7 +337,6 @@ def grouped(group: str) -> set[str]:
     return {name for name in help.commands() if help.group(name) == group}
 
 
-TOOL_COMMANDS = grouped("tool")
 CATALOG_COMMANDS = grouped("catalog")
 
 
@@ -359,9 +346,8 @@ def reference() -> str:
     lines += [
         f"- `spotultra {' '.join([name, *_usage(command)])}`: {help_text}"
         for name, (command, help_text) in _subcommands(parser()).items()
-        if name not in TOOL_COMMANDS | CATALOG_COMMANDS
+        if name not in CATALOG_COMMANDS
     ]
-    lines += ["", texts.get("tools", "").format(names=", ".join(sorted(TOOL_COMMANDS)))]
     return "\n".join(lines) + "\n"
 
 

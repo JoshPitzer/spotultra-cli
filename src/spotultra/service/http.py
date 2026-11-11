@@ -3,7 +3,6 @@ import re
 import time
 import urllib.error
 import urllib.request
-import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -66,13 +65,6 @@ def _delay(response: Response, attempt: int, backoff: float) -> float:
     return backoff * (2**attempt)
 
 
-def multipart(field: str, filename: str, data: bytes) -> tuple[bytes, str]:
-    boundary = uuid.uuid4().hex
-    disposition = f'form-data; name="{field}"; filename="{filename.replace(chr(34), "")}"'
-    head = f"--{boundary}\r\nContent-Disposition: {disposition}\r\nContent-Type: application/octet-stream\r\n\r\n".encode()
-    return head + data + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
-
-
 def polls(cap: float) -> Iterator[float]:
     delay = float(config.section("http").get("poll_seconds", 1))
     while True:
@@ -92,15 +84,6 @@ def wait_operation(response: Response, what: str) -> str | None:
         if state == "Failed":
             raise ServiceError(f"{what} rejected:\n" + _summarize((poll.body.get("error") or {}).get("message", str(poll.body))))
     return None
-
-
-def operation_result(response: Response, what: str) -> object:
-    if response.status != 202:
-        return response.ok(what)
-    location = wait_operation(response, what)
-    if not location:
-        raise ServiceError(f"{what}: the service accepted the request without an operation to follow")
-    return request("GET", f"{location}/result").ok(what)
 
 
 def _decode(raw: bytes) -> object:

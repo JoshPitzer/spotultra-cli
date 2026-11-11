@@ -15,4 +15,3 @@ options:
 reference:
   title: Command reference (generated from the CLI)
   intro: Every command also takes `--json` (before or after the command name); project commands take `-p <folder>` (default `.`).
-  tools: "Tools ({names}): `spotultra <command> -h`."
