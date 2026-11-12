@@ -4,10 +4,11 @@ import json
 import pytest
 from conftest import template_rules
 
-from spotultra import cli
-from spotultra.commands import edit as edit_flow
+from spotultra.cli import app
+from spotultra.commands.develop import edit as edit_flow
 from spotultra.core import project, specyaml
 from spotultra.core.model import edit, spec
+from spotultra.core.model.editing import yaml_text as edit_yaml_text
 from spotultra.errors import SpecError
 
 BASE = {
@@ -208,16 +209,16 @@ def test_plain_keeps_text_values_as_written(tmp_path):
     path = tmp_path / "model.yaml"
     columns = "      C: {from: Code, labels: {NO: no, '010': yes}, format: 0}\n      Code: {type: string, hidden: true}\n"
     path.write_text("name: 010\ntables:\n  T:\n    m: x\n    columns:\n" + columns)
-    loaded = edit.plain(specyaml.load(path))
+    loaded = edit_yaml_text.plain(specyaml.load(path))
     assert loaded["name"] == "010" and loaded["tables"]["T"]["columns"]["C"] == {"from": "Code", "labels": {"NO": "no", "010": "yes"}, "format": "0"}
     assert loaded["tables"]["T"]["columns"]["Code"]["hidden"] is True
-    text = edit.text(loaded, ["# head"])
+    text = edit_yaml_text.text(loaded, ["# head"])
     assert text.startswith("# head\nname: '010'\n") and "      C: {from: Code, labels: {'NO': 'no', '010': 'yes'}, format: '0'}\n" in text
-    assert edit.plain(specyaml.load(path, text)) == loaded
+    assert edit_yaml_text.plain(specyaml.load(path, text)) == loaded
 
 
 def _project(folder, model: dict | str):
-    (folder / "model.yaml").write_text(model if isinstance(model, str) else edit.text(model, ["# inherited default tz: UTC"]))
+    (folder / "model.yaml").write_text(model if isinstance(model, str) else edit_yaml_text.text(model, ["# inherited default tz: UTC"]))
     return project.load(folder)
 
 
@@ -262,13 +263,13 @@ def test_an_invalid_result_is_not_written_and_errors_name_the_operation(project_
 
 def test_the_cli_takes_one_inline_operation_and_returns_json(project_dir, capsys, monkeypatch):
     monkeypatch.setattr("sys.argv", ["spotultra"])
-    cli.main(["edit", "-p", str(project_dir), "--op", '{"rename_table": {"from": "Customer", "to": "Client"}}', "--json"])
+    app.main(["edit", "-p", str(project_dir), "--op", '{"rename_table": {"from": "Customer", "to": "Client"}}', "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["changes"] == ["1 rename_table: Customer -> Client (relationships: 1)"] and result["errors"] == [] and result["check"] == "ok"
     with pytest.raises(SystemExit) as stopped:
-        cli.main(["edit", "-p", str(project_dir), "--op", "{remove: {table: Order, column: Amount}}", "--json"])
+        app.main(["edit", "-p", str(project_dir), "--op", "{remove: {table: Order, column: Amount}}", "--json"])
     out = capsys.readouterr()
     assert stopped.value.code == 2 and json.loads(out.out)["errors"] == ["operation 1 (remove): measure 'Revenue': unknown column Order[Amount]"]
     with pytest.raises(SystemExit) as stopped:
-        cli.main(["edit", "-p", str(project_dir), "--op", "{nope: 1}"])
+        app.main(["edit", "-p", str(project_dir), "--op", "{nope: 1}"])
     assert stopped.value.code == 2 and "operation 1: unknown operation 'nope'" in capsys.readouterr().err

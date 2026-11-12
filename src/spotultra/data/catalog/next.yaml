@@ -18,24 +18,20 @@ no_overview: >-
   kind (`field: sponsor`, `scope`, `timeline`, `priority`, `delivery`, ...). Then objectives, stakeholders, questions, definitions, rules, constraints,
   sources and acceptance. Run `spotultra requirement check {requirement}`, then `spotultra catalog` again.
 no_data_source: >-
-  requirement {requirement} ({title}) names no data source yet. Read its extracted items (`<catalog>/requirements/{requirement}/extracted/*/*.yaml`):
-  the sources items say which source systems it draws on. For each, ask the user its name and kind and run `spotultra data-source new --name "<name>" --kind <kind>`
-  (or find it in State), add `data_source: <id>` to that sources item, run `spotultra requirement check {requirement}`, then
-  `spotultra connection add <connection-id> --data-source "<name>"` for each tenant connection that reaches it
+  requirement {requirement} ({title}) names no data source yet. Read its extracted sources items. For each system, use its registered ID from State.
+  If absent, ask the user its name and kind and run `spotultra data-source new --name "<name>" --kind <kind>`.
+  Add `data_source: <id>` to the matching sources item, run `spotultra requirement check {requirement}`, then `spotultra catalog`.
 no_connection: >-
   requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. `spotultra connections`
   lists the tenant's shared connections; ask the user which reach this source and run `spotultra connection add <connection-id> --data-source "{data_source}"`
   for each. Never create a connection or enter credentials.
 no_profile: >-
-  requirement {requirement} ({title}) names the data source {data_source}, reached by connection(s) {connections}, and none is profiled yet. The schema comes
-  from the Power BI service, not from documents. Ask the user two things: which connection the model reads from, and whether the probe and Discovery models
-  may go to their My Workspace (the default, https://app.powerbi.com/groups/me/list?ctid={tenant}) or to another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
-  Then run `spotultra connection discover <connection-id>` (add `--workspace <name or id>` for another workspace): it first probes the connection with a
-  one-table model (what folders, files or tables it can see and in what format) and picks the source template from that, then deploys a Discovery model,
-  refreshes it once, writes profile.md under the connection with every table and column as the data is (types, nulls, distinct counts, ranges, parse hints,
-  and the values of low-cardinality columns), and deletes both models; their definitions stay under the connection, so running it again refreshes the
-  profile. Pass `--template` only when the probe reports it could not decide. Both models use the connection's own path and bind to that existing
-  connection; nothing is created in the tenant. Then run `spotultra catalog` again.
+  requirement {requirement} ({title}) names the data source {data_source}, reached by connection(s) {connections}, and none is profiled yet.
+  Ask which connection the model reads from and which workspace may hold temporary models: My Workspace
+  (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
+  Run `spotultra connection discover <connection-id> --workspace "<chosen workspace>"`. It uses the existing connection and deploys a temporary Discovery
+  model, using a stored probe or probing first when needed to choose the template. If the probe cannot decide, pass `--template <name>`.
+  Check the returned profile.md path and Discovery model deletion status. Rerun to refresh the profile. Continue with `spotultra catalog`.
 no_source_documentation: >-
   read requirement {requirement} ({title}) first: `<catalog>/requirements/{requirement}/extracted/*/*.yaml` (objectives, questions, definitions, rules,
   sources) says which terms, codes, dates and totals the build must get right. The schema of {undocumented} is already in its connection's profile.md
@@ -72,5 +68,5 @@ no_report_project: >-
   own Brief.
 built: >-
   every project of every requirement has shipped evidence: give the user the report URL, ids and decisions from `<project>/.spotultra/evidence` and wait
-  for their review. Another interactive report on the same model is another project: `spotultra init --requirement <id> --model "<deployed model name>"
-  --workspace <workspace>`. `spotultra workflow production` on the model project starts hardening once the user agrees the design.
+  for their review. For a second report, `spotultra capabilities develop another-report` gives the `init` command with a distinct project name and the
+  source model and destination workspaces. Once the user accepts the prototype, `spotultra workflow production` in its model project starts hardening.

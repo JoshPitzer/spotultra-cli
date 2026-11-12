@@ -3,7 +3,9 @@ from copy import deepcopy
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example_figures as figures
+from spotultra.commands.design.example.figures import checks as figure_checks
+from spotultra.commands.design.example.figures import design as figure_design
+from spotultra.commands.design.example.figures import styles as figure_styles
 from spotultra.errors import ProjectError
 
 FONT = {"fontFamily": "Arial, sans-serif", "fontSize": "18pt", "fontWeight": "normal", "transform": "none", "character_spacing": ""}
@@ -58,7 +60,7 @@ def test_figure_choices_cover_every_card_once_in_reading_order_without_mutation(
     entry = _stage()
     choices = [_choice(CARDS[1], above=True), _choice()]
     before = deepcopy((entry, choices))
-    validated = figures.validate(entry, choices)
+    validated = figure_design.validate(entry, choices)
 
     assert [item["box"] for item in validated] == CARDS
     assert (entry, choices) == before
@@ -68,7 +70,7 @@ def test_figure_choices_cover_every_card_once_in_reading_order_without_mutation(
 
 def test_repeated_measured_card_boxes_require_one_design_each():
     entry = _stage([CARDS[0], CARDS[0]])
-    assert len(figures.validate(entry, [_choice()])) == 1
+    assert len(figure_design.validate(entry, [_choice()])) == 1
 
 
 @pytest.mark.parametrize("wrong", [None, {}, [], [_choice()], [_choice(), _choice()], [{**_choice(), "extra": True}, _choice(CARDS[1], True)]])
@@ -76,7 +78,7 @@ def test_invalid_figure_coverage_or_schema_is_refused(wrong):
     entry = _stage()
     before = deepcopy(entry)
     with pytest.raises(ProjectError, match="--design"):
-        figures.validate(entry, wrong)
+        figure_design.validate(entry, wrong)
     assert entry == before
 
 
@@ -100,7 +102,7 @@ def test_invalid_card_properties_are_refused(key, wrong):
     choice = _choice()
     choice[key] = wrong
     with pytest.raises(ProjectError, match="--design"):
-        figures.validate(_stage([CARDS[0]]), [choice])
+        figure_design.validate(_stage([CARDS[0]]), [choice])
 
 
 @pytest.mark.parametrize(
@@ -122,31 +124,31 @@ def test_invalid_or_unrepresentable_value_typography_is_refused(change):
     choice = _choice()
     choice["value"].update(change)
     with pytest.raises(ProjectError, match="--design"):
-        figures.validate(_stage([CARDS[0]]), [choice])
+        figure_design.validate(_stage([CARDS[0]]), [choice])
 
 
 def test_value_and_label_roles_must_be_separate_and_match_recorded_order():
     choice = _choice()
     choice["label"]["box"] = [25, 65, 100, 80]
     with pytest.raises(ProjectError, match="separate"):
-        figures.validate(_stage([CARDS[0]]), [choice])
+        figure_design.validate(_stage([CARDS[0]]), [choice])
     choice = _choice()
     choice["label_position"] = "aboveValue"
     with pytest.raises(ProjectError, match="label_position"):
-        figures.validate(_stage([CARDS[0]]), [choice])
+        figure_design.validate(_stage([CARDS[0]]), [choice])
 
 
 def test_unobserved_label_is_explicitly_absent():
     choice = _choice()
     choice["label"] = None
-    assert figures.validate(_stage([CARDS[0]]), [choice])[0]["label"] is None
+    assert figure_design.validate(_stage([CARDS[0]]), [choice])[0]["label"] is None
 
 
 def test_suggestions_expose_measured_parts_and_leave_visual_decisions_unconfirmed():
     entry = _stage()
     entry["elements"][0]["items"][0]["parts"] = [{"box": [25, 40, 100, 70], "ink": "#112233"}]
     before = deepcopy(entry)
-    suggested = figures.suggest(entry)
+    suggested = figure_design.suggest(entry)
 
     assert [choice["box"] for choice in suggested["value"]] == CARDS
     assert all(choice["radius"] is None and choice["value"] is None and choice["label_position"] is None for choice in suggested["value"])
@@ -165,7 +167,7 @@ def test_materialized_figures_take_square_shape_order_alignment_colors_and_fonts
     choices[1]["label"]["typography"].update(transform="upper", character_spacing="\u2009", fontStyle="italic", textDecoration="underline")
     entry["design"] = choices
     before, pixels = deepcopy(entry), canvas.tobytes()
-    first, second = (item["style"] for item in figures.materialize(entry, canvas))
+    first, second = (item["style"] for item in figure_styles.materialize(entry, canvas))
 
     assert _props(first, "shapeCustomRectangle") == {"tileShape": "rectangle", "rectangleRoundedCurve": 0}
     assert first["container"]["border"][0]["properties"] == {"show": False, "radius": 0}
@@ -197,10 +199,10 @@ def test_materialization_remeasures_colors_and_does_not_trust_old_element_ink():
     entry["elements"][0]["items"][0].update(fill="#FF0000", ink="#FF0000")
     entry["design"] = [_choice()]
     canvas = _canvas()
-    first = figures.materialize(entry, canvas)[0]["style"]
+    first = figure_styles.materialize(entry, canvas)[0]["style"]
     left, top, right, bottom = entry["design"][0]["label"]["box"]
     ImageDraw.Draw(canvas).rectangle((left, top, right - 1, bottom - 1), fill="#773399")
-    changed = figures.materialize(entry, canvas)[0]["style"]
+    changed = figure_styles.materialize(entry, canvas)[0]["style"]
 
     assert first["container"]["background"][0]["properties"]["color"] == {"solid": "#FAFAFA"}
     assert _props(first, "label")["fontColor"] == {"solid": "#0066CC"}
@@ -210,7 +212,7 @@ def test_materialization_remeasures_colors_and_does_not_trust_old_element_ink():
 def test_staged_card_inset_is_applied_once_and_replaces_inherited_container_padding():
     entry = _stage([CARDS[0]])
     entry["design"] = [_choice()]
-    style = figures.materialize(entry, _canvas())[0]["style"]
+    style = figure_styles.materialize(entry, _canvas())[0]["style"]
     inherited = {"padding": [{"properties": {side: 8 for side in ("left", "top", "right", "bottom")}, "selector": {"id": "default"}}]}
     from spotultra.core.report import pbir
 
@@ -224,7 +226,7 @@ def test_staged_card_inset_is_applied_once_and_replaces_inherited_container_padd
 def test_staged_panel_fill_and_shadow_override_internal_and_external_defaults():
     entry = _stage()
     entry["design"] = [_choice(), _choice(CARDS[1], above=True)]
-    first, second = (item["style"] for item in figures.materialize(entry, _canvas().convert("RGBA")))
+    first, second = (item["style"] for item in figure_styles.materialize(entry, _canvas().convert("RGBA")))
     assert _props(first, "layout")["backgroundFillColor"] == {"solid": "#FAFAFA"}
     assert _props(second, "layout")["backgroundFillColor"] == {"solid": "#DDEEFF"}
     assert _props(first, "fillCustom") == {"show": True, "fillColor": {"solid": "#FAFAFA"}, "transparency": 0}
@@ -242,7 +244,7 @@ def test_materialized_absent_label_disables_the_inherited_label():
     choice = _choice()
     choice["label"] = None
     entry["design"] = [choice]
-    style = figures.materialize(entry, _canvas())[0]["style"]
+    style = figure_styles.materialize(entry, _canvas())[0]["style"]
 
     assert _props(style, "label")["show"] is False
     assert style["label_text"] == {"transform": "none", "character_spacing": ""}
@@ -251,30 +253,30 @@ def test_materialized_absent_label_disables_the_inherited_label():
 def _materialized():
     entry = _stage()
     entry["design"] = [_choice(), _choice(CARDS[1], above=True)]
-    entry["figure_styles"] = figures.materialize(entry, _canvas())
-    entry["figure_styles_source"] = figures.fingerprint(entry)
+    entry["figure_styles"] = figure_styles.materialize(entry, _canvas())
+    entry["figure_styles_source"] = figure_checks.fingerprint(entry)
     return entry
 
 
 def test_saved_styles_validate_without_reading_pixels_or_recompiling(monkeypatch):
     entry = _materialized()
     before = deepcopy(entry)
-    monkeypatch.setattr(figures, "materialize", lambda *args: pytest.fail("compiled figure styles are stage output"))
-    monkeypatch.setattr(figures.elements, "look", lambda *args: pytest.fail("saved style validation must not read pixels"))
+    monkeypatch.setattr(figure_styles, "materialize", lambda *args: pytest.fail("compiled figure styles are stage output"))
+    monkeypatch.setattr(figure_styles.elements, "look", lambda *args: pytest.fail("saved style validation must not read pixels"))
 
-    assert figures.problems(entry) == [] and entry == before
+    assert figure_checks.problems(entry) == [] and entry == before
 
 
 def test_measured_design_changes_stale_saved_styles_but_timestamps_do_not():
     entry = _materialized()
     entry["rendered_utc"] = "later"
     entry["elements"][0]["rendered_utc"] = "later"
-    assert figures.problems(entry) == []
+    assert figure_checks.problems(entry) == []
     entry["design"][0]["radius"] = 4
-    assert "stale" in " ".join(figures.problems(entry))
+    assert "stale" in " ".join(figure_checks.problems(entry))
     entry = _materialized()
     entry["elements"][0]["items"][0]["fill"] = "#778899"
-    assert "stale" in " ".join(figures.problems(entry))
+    assert "stale" in " ".join(figure_checks.problems(entry))
 
 
 @pytest.mark.parametrize("defect", ["missing", "duplicate", "foreign", "style", "coverage", "label"])
@@ -292,7 +294,7 @@ def test_saved_style_coverage_and_structure_are_validated(defect):
         entry["figure_styles"].pop()
     else:
         entry["figure_styles"][0]["style"]["label_text"] = {"transform": "upper"}
-    assert figures.problems(entry)
+    assert figure_checks.problems(entry)
 
 
 def _card_parts():
@@ -311,7 +313,7 @@ def _card_parts():
 
 def test_figure_part_assignment_reports_omitted_evidence_and_keeps_ids_after_reordering():
     entry = _card_parts()
-    first = figures.coverage(entry)[0]
+    first = figure_design.coverage(entry)[0]
     assert [record["assignment"] for record in first["parts"]] == ["value", "label", None, None, None]
     note_ids = first["unassigned"][:2]
     track_id = first["unassigned"][-1]
@@ -320,7 +322,7 @@ def test_figure_part_assignment_reports_omitted_evidence_and_keeps_ids_after_reo
         {"role": "unsupported", "parts": [track_id], "box": [25, 177, 145, 187], "reason": "animated range marker"},
     ]
     entry["elements"][0]["items"][0]["parts"].reverse()
-    result = figures.suggest(entry)["coverage"][0]
+    result = figure_design.suggest(entry)["coverage"][0]
     assert result["unassigned"] == [] and result["unsupported"] == [track_id]
     assert result["unsupported_components"][0]["reason"] == "animated range marker"
     assert {r["id"] for r in result["parts"] if r["assignment"] == "commentary"} == set(note_ids)
@@ -330,7 +332,7 @@ def test_figure_part_assignment_reports_omitted_evidence_and_keeps_ids_after_reo
 @pytest.mark.parametrize("change", ["stale", "out_of_bounds", "primary", "duplicate", "foreign", "text", "unknown", "reason"])
 def test_visual_evidence_cannot_be_lost_to_invalid_or_duplicate_assignments(change):
     entry = _card_parts()
-    note_ids = figures.coverage(entry)[0]["unassigned"][:2]
+    note_ids = figure_design.coverage(entry)[0]["unassigned"][:2]
     child = {"role": "commentary", "parts": note_ids, "box": [22, 155, 90, 172]}
     children = [child]
     if change == "stale":
@@ -338,7 +340,7 @@ def test_visual_evidence_cannot_be_lost_to_invalid_or_duplicate_assignments(chan
     elif change == "out_of_bounds":
         child["box"] = [0, 0, 90, 180]
     elif change == "primary":
-        child["parts"] = [figures.coverage(entry)[0]["parts"][0]["id"]]
+        child["parts"] = [figure_design.coverage(entry)[0]["parts"][0]["id"]]
         child["box"] = CARDS[0]
     elif change == "duplicate":
         children.append({**child, "id": "secondNote"})
@@ -352,13 +354,13 @@ def test_visual_evidence_cannot_be_lost_to_invalid_or_duplicate_assignments(chan
         child["role"] = "unsupported"
     entry["design"][0]["components"] = children
     with pytest.raises(ProjectError):
-        figures.validate(entry, entry["design"])
+        figure_design.validate(entry, entry["design"])
 
 
 def test_materialize_preserves_reviewed_secondary_appearance_and_reports_stale_compiled_geometry():
     entry = _card_parts()
-    note_ids = figures.coverage(entry)[0]["unassigned"][:2]
-    track = figures.coverage(entry)[0]["unassigned"][-1]
+    note_ids = figure_design.coverage(entry)[0]["unassigned"][:2]
+    track = figure_design.coverage(entry)[0]["unassigned"][-1]
     canvas = _canvas()
     draw = ImageDraw.Draw(canvas)
     draw.rectangle((22, 155, 89, 171), fill="#FFEEDD")
@@ -370,9 +372,9 @@ def test_materialize_preserves_reviewed_secondary_appearance_and_reports_stale_c
         {"id": "pace", "role": "progress", "parts": [track], "box": [25, 178, 145, 186], "fill": [27, 180, 37, 184], "track": [120, 180, 129, 184]},
         {"id": "stripe", "role": "decoration", "parts": [], "box": [12, 20, 14, 196]},
     ]
-    entry["figure_styles"] = figures.materialize(entry, canvas)
-    entry["figure_styles_source"] = figures.fingerprint(entry)
-    assert figures.problems(entry) == []
+    entry["figure_styles"] = figure_styles.materialize(entry, canvas)
+    entry["figure_styles_source"] = figure_checks.fingerprint(entry)
+    assert figure_checks.problems(entry) == []
     style = entry["figure_styles"][0]["style"]
     assert style["value_box"] == entry["design"][0]["value"]["box"]
     assert style["label_box"] == entry["design"][0]["label"]["box"]
@@ -381,4 +383,4 @@ def test_materialize_preserves_reviewed_secondary_appearance_and_reports_stale_c
     assert pace["fill"] == "#225577" and pace["track"] == "#DDEEFF"
     assert stripe["role"] == "decoration" and stripe["box"] == [12, 20, 14, 196]
     pace["box"] = [25, 178, 65, 186]
-    assert "reviewed roles and geometry" in " ".join(figures.problems(entry))
+    assert "reviewed roles and geometry" in " ".join(figure_checks.problems(entry))

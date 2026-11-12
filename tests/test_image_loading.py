@@ -3,7 +3,7 @@ import hashlib
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.core.design import framing
+from spotultra.core.design.framing import loading as framing_loading
 from spotultra.errors import ProjectError
 
 
@@ -21,7 +21,7 @@ def test_transparent_rgb_values_do_not_change_visible_input(hidden, tmp_path):
     image.save(path)
     before = _hash(path)
 
-    loaded = framing.load(path)
+    loaded = framing_loading.load(path)
 
     assert loaded.mode == "RGB" and loaded.size == image.size
     assert list(loaded.getdata()) == [(255, 255, 255), (230, 70, 20), (0, 0, 0), (132, 142, 152), *[(255, 255, 255)] * 4]
@@ -44,7 +44,7 @@ def test_luminance_alpha_uses_the_same_reference_matte(tmp_path):
     path = tmp_path / "alpha-gray.png"
     image.save(path)
 
-    loaded = framing.load(path)
+    loaded = framing_loading.load(path)
 
     assert list(loaded.getdata()) == [(255, 255, 255), (152, 152, 152), (90, 90, 90)]
     assert loaded.info["input_normalization"]["encoded_mode"] == "LA"
@@ -60,7 +60,7 @@ def test_palette_alpha_is_composited_and_not_carried_into_rgb_output(tmp_path):
     path = tmp_path / "palette.png"
     image.save(path, transparency=bytes([0, 128, 255]))
 
-    loaded = framing.load(path)
+    loaded = framing_loading.load(path)
 
     assert list(loaded.getdata()) == [(255, 255, 255), (132, 142, 152), (210, 30, 90)]
     assert "transparency" not in loaded.info
@@ -77,7 +77,7 @@ def test_rgb_transparent_colour_key_is_respected(tmp_path):
     path = tmp_path / "colour-key.png"
     image.save(path, transparency=(1, 2, 3))
 
-    loaded = framing.load(path)
+    loaded = framing_loading.load(path)
 
     assert list(loaded.getdata()) == [(255, 255, 255), (30, 60, 90)]
     assert "transparency" not in loaded.info
@@ -98,7 +98,7 @@ def test_opaque_input_pixels_keep_their_existing_rgb_interpretation(mode, value,
     image.save(path)
     before = _hash(path)
 
-    loaded = framing.load(path)
+    loaded = framing_loading.load(path)
 
     assert loaded.mode == "RGB" and loaded.size == (9, 6)
     assert set(loaded.getdata()) == {expected}
@@ -125,7 +125,7 @@ def test_exif_display_orientation_is_applied_before_coordinates_are_measured(ori
     image.save(path, quality=100, subsampling=0, exif=exif)
     before = _hash(path)
 
-    loaded = framing.load(path)
+    loaded = framing_loading.load(path)
 
     assert loaded.size == ((120, 200) if orientation >= 5 else (200, 120))
     points = [
@@ -161,7 +161,7 @@ def test_malformed_orientation_is_ignored_without_leaking_non_json_metadata(orie
         return image
 
     monkeypatch.setattr(Image, "open", malformed_open)
-    loaded = framing.load(path)
+    loaded = framing_loading.load(path)
     assert loaded.size == (12, 8) and set(loaded.getdata()) == {(20, 30, 40)}
     assert loaded.info["input_normalization"]["exif_orientation"] is None
     assert loaded.info["input_normalization"]["orientation_applied"] is False
@@ -175,4 +175,4 @@ def test_unreadable_input_keeps_a_path_specific_product_error(contents, tmp_path
     if contents is not None:
         path.write_bytes(contents)
     with pytest.raises(ProjectError, match=r"broken\.png: (not an image Pillow can read|the stored image is missing)"):
-        framing.load(path)
+        framing_loading.load(path)

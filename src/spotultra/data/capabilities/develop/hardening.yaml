@@ -1,4 +1,7 @@
 ask: [that the user has reviewed the prototype and agrees the design]
 run: ["spotultra workflow production"]
-more: "`spotultra guide hardening`"
+more: >-
+  Run in the model project. Use the source's `extracted/controls/` for documented control totals in checks.yaml.
+  Follow `spotultra guide hardening` for model checks and evidence. Verify affected built reports with `spotultra verify -p "<report folder>"`.
+  If a report needs edits, check and ship that report from its own folder.
 related: [operate schedule]

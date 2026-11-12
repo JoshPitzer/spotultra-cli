@@ -19,6 +19,4 @@ subcategories:
   preview:
     does: show a template on a sample report in the user's workspace before it serves a real one
   default:
-    does: choose which template every new report uses
-  use:
-    does: build one report with a template other than the default
+    does: choose the default template for reports whose project names none

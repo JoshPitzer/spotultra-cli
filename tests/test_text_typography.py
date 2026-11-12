@@ -4,9 +4,12 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
-from spotultra.core.report import pbir, theme, writer
+from spotultra.core.report import pbir, writer
+from spotultra.core.report.template import text_runs as template_text_runs
 from spotultra.errors import SpecError
 
 TYPOGRAPHY = {"fontSize": "20pt", "fontFamily": "Arial, sans-serif", "fontWeight": "normal", "transform": "upper", "character_spacing": "\u2009"}
@@ -20,7 +23,7 @@ TYPOGRAPHY = {"fontSize": "20pt", "fontFamily": "Arial, sans-serif", "fontWeight
     ],
 )
 def test_report_titles_use_the_templates_typography_with_the_reports_own_words(project_dir, report_dir, tmp_path, style, words):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"styles": {"text_runs": {"page_title": style}}})
     (report_dir / "report.yaml").write_text("name: Shop Report\npages:\n  - name: Sales Review\n    figures: [Revenue]\n")
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
@@ -74,28 +77,28 @@ def test_character_spacing_preserves_regional_flags_and_emoji_tag_sequences():
     ],
 )
 def test_recorded_typography_rejects_invalid_or_unsupported_properties(key, value):
-    problems = theme.text_run_problems({**TYPOGRAPHY, key: value}, require_typography=True)
+    problems = template_text_runs.text_run_problems({**TYPOGRAPHY, key: value}, require_typography=True)
     assert problems and any(problem.startswith(f".{key}`") for problem in problems)
 
 
 def test_typography_decisions_are_explicit_and_template_slots_still_validate():
-    assert theme.text_run_problems(TYPOGRAPHY, require_typography=True) == []
-    assert theme.text_run_problems({}) == []
-    missing = theme.text_run_problems({}, require_typography=True)
+    assert template_text_runs.text_run_problems(TYPOGRAPHY, require_typography=True) == []
+    assert template_text_runs.text_run_problems({}) == []
+    missing = template_text_runs.text_run_problems({}, require_typography=True)
     assert len(missing) == 5 and all("is required" in problem for problem in missing)
-    assert theme.text_run_problems({"fontSize": "{{fonts.page_title}}", "fontFamily": "{{fonts.family}}"}) == []
-    assert theme.text_run_problems({"fontSize": "24px"}) == []
-    assert theme.text_run_problems({"fontFamily": "Segoe UI"}) == []
+    assert template_text_runs.text_run_problems({"fontSize": "{{fonts.page_title}}", "fontFamily": "{{fonts.family}}"}) == []
+    assert template_text_runs.text_run_problems({"fontSize": "24px"}) == []
+    assert template_text_runs.text_run_problems({"fontFamily": "Segoe UI"}) == []
     assert pbir.points("24px") == pbir.points("18pt") == 18
 
 
-@pytest.mark.parametrize("family", ["'Segoe UI', wf_segoe-ui_normal, helvetica, arial, sans-serif", "Arial, sans-serif", *theme.FONT_FALLBACKS])
+@pytest.mark.parametrize("family", ["'Segoe UI', wf_segoe-ui_normal, helvetica, arial, sans-serif", "Arial, sans-serif", *template_text_runs.FONT_FALLBACKS])
 def test_recorded_typography_requires_a_service_font_stack_or_generic_family(family):
-    assert theme.text_run_problems({**TYPOGRAPHY, "fontFamily": family}, require_typography=True) == []
+    assert template_text_runs.text_run_problems({**TYPOGRAPHY, "fontFamily": family}, require_typography=True) == []
 
 
 def test_template_settings_refuse_unsupported_spacing_without_writing(catalog_root):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = (folder / "styles.yaml").read_bytes()
     with pytest.raises(SpecError, match=r"text_runs.page_title.letterSpacing"):
         settings.set_values(folder, {"styles": {"text_runs": {"page_title": {"letterSpacing": "2px"}}}})

@@ -7,9 +7,19 @@ import yaml
 from conftest import staged_visual
 from PIL import Image, ImageDraw
 
-from spotultra import cli
-from spotultra.commands import example, example_visuals, report_template, visual_catalog
-from spotultra.core import catalog, settings
+from spotultra.cli import app
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import state as example_state
+from spotultra.commands.design.example.visuals import checks as visual_checks
+from spotultra.commands.design.example.visuals import design as visual_design
+from spotultra.commands.design.example.visuals import styles as visual_styles
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.core.report import slots, writer
 
 PANEL = [20, 40, 380, 240]
@@ -20,7 +30,7 @@ APPEARANCE = {
 
 
 def _cli(capsys, *args):
-    cli.main([*args, "--json"])
+    app.main([*args, "--json"])
     output = capsys.readouterr()
     assert output.err == ""
     return json.loads(output.out)
@@ -65,20 +75,20 @@ def test_plain_visual_named_appearance_flows_from_cli_stage_through_template_and
     original = source.read_bytes()
     state = _design(capsys, identity, APPEARANCE)
     assert state["undecided"] == []
-    stage = catalog.example_stage(catalog_root, identity)
-    record = example.manifest(stage)["targets"]["canvas-chart-area"]
+    stage = catalog_examples.example_stage(catalog_root, identity)
+    record = example_staging.manifest(stage)["targets"]["canvas-chart-area"]
     assert record["design"][0]["appearance"] == APPEARANCE
     compiled = record["visual_styles"][0]["style"]
     assert _properties(compiled["objects"], "labels") == {"fontFamily": "Consolas", "fontSize": 17, "color": {"solid": "#7A1020"}}
     assert _properties(compiled["container"], "background")["color"] == {"solid": "#EADBC8"}
     _cli(capsys, "example", identity, "review")
     made = _cli(capsys, "report-template", "new", "--name", "Named native appearance", "--example", identity)
-    template = settings.report_template_in(catalog.locate_report_template(catalog_root, made["report_template"]))
+    template = settings.report_template_in(catalog_templates.locate_report_template(catalog_root, made["report_template"]))
     saved = next(slot for slot in template["layout"]["slots"] if slot["role"] == "visual")
     assert saved["visual"]["objects"] == compiled["objects"]
-    model, bound = visual_catalog.load(catalog_root)
-    library = report_template._preview_library(template, bound)
-    spec = report_template.composed({"name": "Proof", "pages": [{"name": "Overview"}]}, slots.read(library["layout"]["slots"]), bound)
+    model, bound = library_loading.load(catalog_root)
+    library = preview_assembly.template_library(template, bound)
+    spec = preview_assembly.composed({"name": "Proof", "pages": [{"name": "Overview"}]}, slots.read(library["layout"]["slots"]), bound)
     result = writer.write(spec, model, tmp_path / "out", library, "powerbi://example/Test", outline=True)
     natives = [json.loads(path.read_text())["visual"] for path in Path(result["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
     native = next(item for item in natives if item["visualType"] == "gauge")
@@ -91,7 +101,7 @@ def test_plain_visual_named_appearance_flows_from_cli_stage_through_template_and
 
 def test_invalid_named_appearance_is_refused_before_staged_files_change(catalog_root, tmp_path, monkeypatch, capsys):
     identity, _ = _stage(catalog_root, tmp_path, monkeypatch, capsys)
-    stage = catalog.example_stage(catalog_root, identity)
+    stage = catalog_examples.example_stage(catalog_root, identity)
     before = {path: path.read_bytes() for path in stage.rglob("*") if path.is_file()}
     invalid = [
         {"missing": {}},
@@ -103,7 +113,7 @@ def test_invalid_named_appearance_is_refused_before_staged_files_change(catalog_
     ]
     for appearance in invalid:
         with pytest.raises(SystemExit) as error:
-            cli.main(["example", identity, "layers", "--layer", "chart-area", "--design", json.dumps([_choice(appearance)]), "--json"])
+            app.main(["example", identity, "layers", "--layer", "chart-area", "--design", json.dumps([_choice(appearance)]), "--json"])
         assert error.value.code == 2
         assert "appearance" in capsys.readouterr().err
         assert {path: path.read_bytes() for path in stage.rglob("*") if path.is_file()} == before
@@ -113,37 +123,37 @@ def test_used_yaml_slot_change_invalidates_review_and_render_refreshes_saved_nat
     identity, _ = _stage(catalog_root, tmp_path, monkeypatch, capsys)
     _design(capsys, identity, APPEARANCE)
     _cli(capsys, "example", identity, "review")
-    stage = catalog.example_stage(catalog_root, identity)
-    before = example.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles_source"]
-    index = catalog_root / catalog.SETTINGS_DIR / catalog.VISUAL_AUTHORING_FILE
+    stage = catalog_examples.example_stage(catalog_root, identity)
+    before = example_staging.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles_source"]
+    index = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
     filename = yaml.safe_load(index.read_text())["visuals"]["gauge"]
     path = index.parent / filename
     data = yaml.safe_load(path.read_text())
     data["slots"]["labels"]["label"] = "Changed data-label capability"
     path.write_text(yaml.safe_dump(data, sort_keys=False))
-    assert example.state(catalog_root, identity)["undecided"] == ["chart-area"]
+    assert example_state.state(catalog_root, identity)["undecided"] == ["chart-area"]
     with pytest.raises(SystemExit):
-        cli.main(["example", identity, "review", "--json"])
+        app.main(["example", identity, "review", "--json"])
     assert "design choices" in capsys.readouterr().err
     state = _cli(capsys, "example", identity, "render")
     assert state["undecided"] == []
-    after = example.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles_source"]
+    after = example_staging.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles_source"]
     assert before != after
     assert _cli(capsys, "example", identity, "review")["reviewed"]
 
 
 def test_omitted_or_empty_named_appearance_has_the_same_capability_aware_compilation_and_fingerprint(catalog_root):
-    registry = visual_catalog.load(catalog_root)[1].registry
-    definitions = catalog.read_visual_authoring(catalog_root / catalog.SETTINGS_DIR)
+    registry = library_loading.load(catalog_root)[1].registry
+    definitions = catalog_content.read_visual_authoring(catalog_root / catalog_layout.SETTINGS_DIR)
     entry = {"status": "captured", "elements": [{"region": [0, 0, 400, 260], "items": [{"box": PANEL}]}], "design": [_choice()]}
     image = Image.new("RGBA", (400, 260), "#FFFFFF")
-    before = example_visuals.materialize(entry, image, registry)
-    assert example_visuals.materialize(entry, image, registry, definitions) == before
-    fingerprint = example_visuals.fingerprint(entry, registry, definitions)
-    assert fingerprint != example_visuals.fingerprint(entry)
-    empty = example_visuals.validate(entry, [_choice({})], registry, definitions)
+    before = visual_styles.materialize(entry, image, registry)
+    assert visual_styles.materialize(entry, image, registry, definitions) == before
+    fingerprint = visual_checks.fingerprint(entry, registry, definitions)
+    assert fingerprint != visual_checks.fingerprint(entry)
+    empty = visual_design.validate(entry, [_choice({})], registry, definitions)
     assert empty == entry["design"]
-    assert example_visuals.fingerprint({**entry, "design": empty}, registry, definitions) == fingerprint
+    assert visual_checks.fingerprint({**entry, "design": empty}, registry, definitions) == fingerprint
     changed = deepcopy(definitions)
     changed["gauge"]["slots"]["labels"]["native_properties"].append("additional_property")
-    assert example_visuals.fingerprint(entry, registry, changed) != fingerprint
+    assert visual_checks.fingerprint(entry, registry, changed) != fingerprint

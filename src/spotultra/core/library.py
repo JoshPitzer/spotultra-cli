@@ -4,7 +4,7 @@ from functools import cache
 import yaml
 
 from ..config import data_root
-from ..errors import ConfigError
+from ..errors import ConfigError, ProjectError
 
 
 def _read(relative: str):
@@ -18,6 +18,13 @@ def _read(relative: str):
 def sources() -> dict[str, dict]:
     folder = data_root() / "library" / "sources"
     return {f.stem: yaml.safe_load(f.read_text()) for f in sorted(folder.glob("*.yaml"))}
+
+
+def source_text(name: str) -> str:
+    template = sources().get(name)
+    if template is None:
+        raise ProjectError(f"unknown source template '{name}'; run `spotultra sources`")
+    return yaml.safe_dump(template, sort_keys=False, width=200)
 
 
 def templates_for(connection_type: str | None) -> dict[str, list[str]]:

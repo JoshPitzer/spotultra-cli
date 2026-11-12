@@ -4,13 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import writer
 
 
 def _build(project_dir, tmp_path, changes=None, heatmap=False, databars=False):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     if changes:
         settings.set_values(folder, changes)
     template = settings.report_template_in(folder)

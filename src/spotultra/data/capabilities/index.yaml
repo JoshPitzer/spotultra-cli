@@ -1,40 +1,35 @@
 # What SpotUltra can do, disclosed a level at a time by a bare `spotultra` and by `spotultra capabilities`. Each level is
-# one file. This file is the top: what SpotUltra is and its categories, one line each. A category is a folder beside
-# this file whose index.yaml lists its subcategories, one line each. A subcategory is either a file, <name>.yaml, saying
-# what to bring to the user before anything runs (`ask`), what to run (`run`), where the detail is (`more`) and what
-# usually follows (`related`, each a path from the top), or a folder with an index.yaml of its own, which opens one more
-# level. Keep every `does` to one line: the point is that an agent is never handed more than the level it asked for. To
-# add a category or a subcategory, add its line to the index above it and its file or folder beside that index; the
-# command reads nothing else. `not_supported` is printed with the categories, so "can it do X?" has an answer when the
-# answer is no.
+# one file. This file is the top: what SpotUltra is and its categories, one line each. A category's line says what its
+# subcategories do, in their terms and in as few words as that takes; nothing is added for one way of asking, and the
+# detail belongs a level down. A category is a folder beside this file whose index.yaml lists its subcategories, one line each. A
+# subcategory is either a file, <name>.yaml, saying what to bring to the user before anything runs (`ask`), what to run
+# (`run`), where the detail is (`more`) and what usually follows (`related`, each a path from the top), or a folder with
+# an index.yaml of its own, which opens one more level. Keep every `does` to one line: the point is that an agent is
+# never handed more than the level it asked for. To add a category or a subcategory, add its line to the index above it
+# and its file or folder beside that index; the command reads nothing else.
 intro: >-
   SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's
   documentation, deploys them with the user's own sign-in, and hands back a link to review.
+start: "`spotultra catalog` shows where things stand and the next step"
 next:
-  top: "`spotultra capabilities <category>` lists what that category offers; relay the list above when the user asks what SpotUltra can do"
+  top: "`spotultra capabilities <category>` opens one; relay this list when asked what SpotUltra can do"
   level: "`spotultra capabilities {path} <name>` opens one of these: what it offers, or what to ask the user and what to run"
-not_supported:
-  - paginated reports, or any report type other than an interactive Power BI report
-  - exporting a report to PDF, PowerPoint or Excel; that is done in the Power BI service
-  - creating connections or handling credentials; models bind to connections that already exist in the tenant
-  - a source no source template covers without writing its Power Query by hand; `spotultra sources` lists the templates and which were tested live
-  - building outside a catalog
 categories:
-  requirements:
-    title: Business Requirements and Documentation
-    does: take in a business requirement and the source system's documentation
   setup:
     title: SpotUltra Setup
-    does: create the catalog and sign in to the tenant it works in
+    does: create the catalog (the folder that holds everything), see what it holds, sign in or switch tenant, set how deployed items are named
+  requirements:
+    title: Business Requirements and Documentation
+    does: take in a business requirement, register the source systems it draws on and take in their documentation
   sources:
     title: Data Source Analysis
-    does: find the connections that reach a source and profile its data
+    does: find and record which existing connection reaches a registered source, profile its data, see the source templates and which were tested live
   develop:
     title: Develop
-    does: build, deploy and verify a semantic model and its reports, then harden an agreed prototype
+    does: build and deploy a first model and report for review, add reports, build a report with a template other than the default, revise after review, harden for production
   design:
     title: Design
-    does: give reports a house style with templates, example images and the visual library
+    does: list, make, change and preview report templates, the house style of reports, and set the default one; list, show in a gallery, check or restore the ready-made visuals
   operate:
     title: Operate
     does: refresh, inspect, query, schedule or remove a deployed model

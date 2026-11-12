@@ -5,8 +5,17 @@ import pytest
 from conftest import prebound_catalog, template_rules
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example, example_figures, report_template
-from spotultra.core import catalog, settings
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import state as example_state
+from spotultra.commands.design.example.figures import checks as figure_checks
+from spotultra.commands.design.example.figures import styles as figure_styles
+from spotultra.commands.design.templates import report_template
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import settings
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import slots, writer
 from spotultra.errors import ProjectError, SpecError
@@ -62,7 +71,7 @@ def _stage(catalog_root, tmp_path, monkeypatch):
         example.run(identity, "layers", None, "none", layer)
     example.run(identity, "layers", None, None, "figures", regions=json.dumps(CARDS))
     example.run(identity, "layers", None, None, "figures", chosen_elements=json.dumps(CARDS))
-    return identity, catalog.example_stage(catalog_root, identity)
+    return identity, catalog_examples.example_stage(catalog_root, identity)
 
 
 def _property(visual, group, key, container=False):
@@ -73,35 +82,35 @@ def _property(visual, group, key, container=False):
 
 def test_figure_interpretation_is_required_before_review_and_invalid_choices_preserve_stage(catalog_root, tmp_path, monkeypatch):
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch)
-    state = example.state(catalog_root, identity)
+    state = example_state.state(catalog_root, identity)
     assert state["undecided"] == ["figures"] and state["font_stacks"]
     assert len(state["design_choices"]["figures"]["candidates"]) == 2
     assert "--design" in state["next"]
     with pytest.raises(ProjectError, match="design choices"):
         example.run(identity, "review", None, None, None)
-    before = (stage / example.STAGE_FILE).read_bytes()
+    before = (stage / example_staging.STAGE_FILE).read_bytes()
     wrong = _choices()
     wrong[0].pop("radius")
     with pytest.raises(ProjectError, match="--design"):
         example.run(identity, "layers", None, None, "figures", design=json.dumps(wrong))
-    assert (stage / example.STAGE_FILE).read_bytes() == before
+    assert (stage / example_staging.STAGE_FILE).read_bytes() == before
 
 
 def test_interpreted_figure_image_defines_native_cards_without_promotion_inference(catalog_root, project_dir, report_dir, tmp_path, monkeypatch):
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch)
     result = example.run(identity, "layers", None, None, "figures", design=json.dumps(_choices()))
     assert result["undecided"] == []
-    saved = example.manifest(stage)["targets"]["canvas-figures"]
+    saved = example_staging.manifest(stage)["targets"]["canvas-figures"]
     assert saved["design"][0]["radius"] == 0 and saved["design"][0]["label_position"] == "belowValue"
-    assert saved["figure_styles"] and example_figures.problems(saved) == []
+    assert saved["figure_styles"] and figure_checks.problems(saved) == []
     example.run(identity, "review", None, None, None)
 
     def no_pixel_work(*args, **kwargs):
         pytest.fail("template creation must consume saved figure interpretation")
 
-    monkeypatch.setattr(example_figures, "materialize", no_pixel_work)
+    monkeypatch.setattr(figure_styles, "materialize", no_pixel_work)
     made = report_template.run("new", None, name="Interpreted figures", staged=identity)
-    folder = catalog.locate_report_template(catalog_root, made["report_template"])
+    folder = catalog_templates.locate_report_template(catalog_root, made["report_template"])
     template = settings.report_template_in(folder)
     assert [item["figure"] for item in template["layout"]["slots"]] == [item["style"] for item in saved["figure_styles"]]
     assert template["layout"]["canvas"]["radius"] == 8
@@ -131,12 +140,12 @@ def test_interpreted_figure_image_defines_native_cards_without_promotion_inferen
 def test_render_retains_figure_interpretation_and_changed_card_geometry_invalidates_it(catalog_root, tmp_path, monkeypatch):
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch)
     example.run(identity, "layers", None, None, "figures", design=json.dumps(_choices()))
-    before = example.manifest(stage)["targets"]["canvas-figures"]["figure_styles"]
+    before = example_staging.manifest(stage)["targets"]["canvas-figures"]["figure_styles"]
     example.run(identity, "render", None, None, None)
-    assert example.manifest(stage)["targets"]["canvas-figures"]["figure_styles"] == before
+    assert example_staging.manifest(stage)["targets"]["canvas-figures"]["figure_styles"] == before
     example.run(identity, "layers", None, None, "figures", chosen_elements=json.dumps([CARDS[0]]))
-    assert example.state(catalog_root, identity)["undecided"] == ["figures"]
-    assert "figure_styles" not in example.manifest(stage)["targets"]["canvas-figures"]
+    assert example_state.state(catalog_root, identity)["undecided"] == ["figures"]
+    assert "figure_styles" not in example_staging.manifest(stage)["targets"]["canvas-figures"]
 
 
 def test_preview_keeps_observed_simple_figure_structure_with_its_own_content():
@@ -151,8 +160,8 @@ def test_preview_keeps_observed_simple_figure_structure_with_its_own_content():
         [{"role": "figure", "x": 0, "y": 0, "width": 200, "height": 100, "figure": {"objects": {"label": [{"properties": {"position": "belowValue"}}]}}}]
     )
     model, bound = prebound_catalog()
-    template = catalog.shipped_report_template()
-    figures = report_template.composed(pool, held, bound, template["rules"], bound.registry)["pages"][0]["figures"]
+    template = catalog_packaged.shipped_report_template()
+    figures = preview_assembly.composed(pool, held, bound, template["rules"], bound.registry)["pages"][0]["figures"]
     assert figures == [bound.describe("card_revenue")["definition"]]
     assert figures[0] in model.measures()
 
@@ -174,10 +183,10 @@ def test_reviewed_composite_parts_render_with_bound_preview_measures(catalog_roo
     reviewed = example.run(identity, "review", None, None, None)
     assert any("Custom drill icon" in text for text in reviewed["warnings_at_review"])
     made = report_template.run("new", None, name="Composite", staged=identity)
-    template = settings.report_template_in(catalog.locate_report_template(catalog_root, made["report_template"]))
+    template = settings.report_template_in(catalog_templates.locate_report_template(catalog_root, made["report_template"]))
     model, bound = prebound_catalog()
-    report = report_template.composed({"name": "Preview", "pages": [{"name": "One"}]}, slots.read(template["layout"]["slots"]), bound)
-    result = writer.write(report, model, tmp_path / "out", report_template._preview_library(template, bound), "powerbi://example/Test")
+    report = preview_assembly.composed({"name": "Preview", "pages": [{"name": "One"}]}, slots.read(template["layout"]["slots"]), bound)
+    result = writer.write(report, model, tmp_path / "out", preview_assembly.template_library(template, bound), "powerbi://example/Test")
     visuals = [json.loads(path.read_text())["visual"] for path in result["folder"].glob("definition/pages/*/visuals/*/visual.json")]
     progress = next(item for item in visuals if item["visualType"] == "hundredPercentStackedBarChart")
     progress_fields = [p["field"]["Measure"]["Property"] for p in progress["query"]["queryState"]["Y"]["projections"]]

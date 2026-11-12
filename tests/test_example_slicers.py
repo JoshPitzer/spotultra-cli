@@ -3,7 +3,9 @@ from copy import deepcopy
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example_slicers as slicers
+from spotultra.commands.design.example.slicers import checks as slicer_checks
+from spotultra.commands.design.example.slicers import design as slicer_design
+from spotultra.commands.design.example.slicers import styles as slicer_styles
 from spotultra.errors import ProjectError
 
 FONT = {"fontFamily": "Arial, sans-serif", "fontSize": "12pt", "fontWeight": "normal", "transform": "none", "character_spacing": ""}
@@ -51,29 +53,29 @@ def _properties(style, group, part="objects"):
 
 def _saved():
     entry = _stage()
-    entry["design"] = slicers.validate(entry, entry["design"], MODES)
-    entry["slicer_styles"] = slicers.materialize(entry, _canvas(), MODES)
-    entry["slicer_styles_source"] = slicers.fingerprint(entry)
+    entry["design"] = slicer_design.validate(entry, entry["design"], MODES)
+    entry["slicer_styles"] = slicer_styles.materialize(entry, _canvas(), MODES)
+    entry["slicer_styles_source"] = slicer_checks.fingerprint(entry)
     return entry
 
 
 def test_complete_slicer_interpretation_is_independent_and_requires_exact_coverage():
     choice, entry = _choice(), _stage()
     before = deepcopy((entry, choice))
-    accepted = slicers.validate(entry, [choice], MODES)
+    accepted = slicer_design.validate(entry, [choice], MODES)
     assert (entry, choice) == before
     accepted[0]["header"]["typography"]["fontSize"] = "20pt"
     assert choice["header"]["typography"]["fontSize"] == "12pt"
     with pytest.raises(ProjectError, match="every current"):
-        slicers.validate(entry, [], MODES)
+        slicer_design.validate(entry, [], MODES)
     with pytest.raises(ProjectError, match="unique current"):
-        slicers.validate(entry, [choice, choice], MODES)
+        slicer_design.validate(entry, [choice, choice], MODES)
 
 
 @pytest.mark.parametrize("given", [None, {}, [{"box": BOX, "mode": "menu"}], [{**_choice(), "extra": True}]])
 def test_incomplete_or_legacy_designs_are_refused(given):
     with pytest.raises(ProjectError, match="--design"):
-        slicers.validate(_stage(), given, MODES)
+        slicer_design.validate(_stage(), given, MODES)
 
 
 @pytest.mark.parametrize(
@@ -99,7 +101,7 @@ def test_invalid_surface_and_role_geometry_is_refused(target, key, value):
     choice = _choice()
     (choice[target] if target else choice)[key] = value
     with pytest.raises(ProjectError, match="--design"):
-        slicers.validate(_stage(), [choice], MODES)
+        slicer_design.validate(_stage(), [choice], MODES)
 
 
 @pytest.mark.parametrize(
@@ -118,30 +120,30 @@ def test_unrepresentable_or_incomplete_typography_is_refused(change):
     choice = _choice()
     choice["items"]["text"]["typography"].update(change)
     with pytest.raises(ProjectError, match="--design"):
-        slicers.validate(_stage(), [choice], MODES)
+        slicer_design.validate(_stage(), [choice], MODES)
 
 
 @pytest.mark.parametrize("field_type", [None, "text"])
 def test_range_modes_need_explicit_date_or_number_semantics(field_type):
     choice = {**_choice(), "mode": "range", "field_type": field_type}
     with pytest.raises(ProjectError, match="date or number"):
-        slicers.validate(_stage(), [choice], MODES)
+        slicer_design.validate(_stage(), [choice], MODES)
 
 
 def test_calendar_mode_requires_date_and_range_corners_cannot_be_silently_dropped():
     choice = {**_choice(), "mode": "calendar", "field_type": "number"}
     with pytest.raises(ProjectError, match="date field_type"):
-        slicers.validate(_stage(), [choice], MODES)
+        slicer_design.validate(_stage(), [choice], MODES)
     choice = {**_choice(), "mode": "range", "field_type": "date"}
     choice["items"]["radius"] = 2
     with pytest.raises(ProjectError, match="rounded input"):
-        slicers.validate(_stage(), [choice], MODES)
+        slicer_design.validate(_stage(), [choice], MODES)
 
 
 def test_header_and_value_colors_are_measured_from_their_own_glyphs():
     entry, canvas = _stage(), _canvas()
     before, pixels = deepcopy(entry), canvas.tobytes()
-    style = slicers.materialize(entry, canvas, MODES)[0]["style"]
+    style = slicer_styles.materialize(entry, canvas, MODES)[0]["style"]
 
     assert style["mode"] == "menu" and style["field_type"] == "text"
     assert _properties(style, "header")["fontColor"] == {"solid": "#112233"}
@@ -161,7 +163,7 @@ def test_header_and_value_colors_are_measured_from_their_own_glyphs():
 
 def test_date_and_number_inputs_keep_own_text_and_slider_appearance():
     choice = {**_choice(), "mode": "range", "field_type": "date", "slider": {"box": [14, 98, 287, 104]}}
-    style = slicers.materialize(_stage(choice), _canvas().convert("RGBA"), MODES)[0]["style"]
+    style = slicer_styles.materialize(_stage(choice), _canvas().convert("RGBA"), MODES)[0]["style"]
     for group in ("date", "numericInputStyle"):
         assert _properties(style, group)["fontColor"] == {"solid": "#445566"}
         assert _properties(style, group)["background"] == {"solid": "#FFFFFF"}
@@ -170,14 +172,14 @@ def test_date_and_number_inputs_keep_own_text_and_slider_appearance():
         **{key: {"solid": "#554433"} for key in ("color", "handleFillColor", "handleBorderColor", "secondaryLineColor")},
     }
     choice["slider"] = None
-    assert _properties(slicers.materialize(_stage(choice), _canvas(), MODES)[0]["style"], "slider") == {"show": False}
+    assert _properties(slicer_styles.materialize(_stage(choice), _canvas(), MODES)[0]["style"], "slider") == {"show": False}
 
 
 def test_explicit_outer_surface_does_not_reuse_input_fill_or_inherited_shape():
     choice = _choice()
     choice["surface"] = {"background": [0, 0, 10, 10], "border": [10, 40, 290, 80], "radius": 8, "shadow": True, "padding": 3}
     choice["items"]["radius"] = 4
-    style = slicers.materialize(_stage(choice), _canvas(), MODES)[0]["style"]
+    style = slicer_styles.materialize(_stage(choice), _canvas(), MODES)[0]["style"]
     assert _properties(style, "background", "container") == {"show": True, "color": {"solid": "#EFF2FA"}, "transparency": 0}
     assert _properties(style, "border", "container") == {"show": True, "radius": 8, "color": {"solid": "#778899"}}
     assert _properties(style, "dropShadow", "container")["show"] is True
@@ -187,7 +189,7 @@ def test_explicit_outer_surface_does_not_reuse_input_fill_or_inherited_shape():
 
 def test_absent_header_and_deferred_choices_are_explicit():
     choice = {**_choice(), "header": None, "mode": None, "field_type": None}
-    style = slicers.materialize(_stage(choice), _canvas(), MODES)[0]["style"]
+    style = slicer_styles.materialize(_stage(choice), _canvas(), MODES)[0]["style"]
     assert "mode" not in style and "field_type" not in style
     assert _properties(style, "header")["show"] is False
     assert _properties(style, "title", "container")["show"] is False
@@ -197,7 +199,7 @@ def test_tiles_use_catalog_mode_alias_and_their_own_input_geometry_and_typograph
     choice = {**_choice(), "mode": "buttons", "layout": {"rows": 2, "columns": 3, "gap": 4}}
     choice["items"]["text"]["alignment"] = "center"
     choice["items"]["radius"] = 4
-    style = slicers.materialize(_stage(choice), _canvas(), MODES)[0]["style"]
+    style = slicer_styles.materialize(_stage(choice), _canvas(), MODES)[0]["style"]
     assert _properties(style, "layout")["rowCount"] == 2
     assert _properties(style, "layout")["columnCount"] == 3
     assert _properties(style, "value")["horizontalAlignment"] == "center"
@@ -209,13 +211,13 @@ def test_tiles_use_catalog_mode_alias_and_their_own_input_geometry_and_typograph
 @pytest.mark.parametrize("change", [{"layout": None}, {"layout": {"rows": 0, "columns": 2, "gap": 4}}, {"layout": {"rows": 2, "columns": 2, "gap": True}}])
 def test_invalid_tile_layouts_are_refused(change):
     with pytest.raises(ProjectError, match="--design"):
-        slicers.validate(_stage(), [{**_choice(), "mode": "buttons", **change}], MODES)
+        slicer_design.validate(_stage(), [{**_choice(), "mode": "buttons", **change}], MODES)
 
 
 def test_suggestions_show_all_measured_parts_without_inventing_visual_decisions():
     entry = _stage()
     entry["elements"][0]["items"][0]["parts"] = [{"box": [15, 13, 80, 28], "ink": "#112233"}]
-    suggestion = slicers.suggest(entry, MODES)
+    suggestion = slicer_design.suggest(entry, MODES)
     assert suggestion["candidates"] == entry["elements"][0]["items"]
     assert suggestion["value"][0]["items"] == {"box": None, "text": None, "radius": None}
     assert suggestion["value"][0]["surface"]["radius"] is None
@@ -224,20 +226,20 @@ def test_suggestions_show_all_measured_parts_without_inventing_visual_decisions(
 
 def test_saved_slicer_styles_validate_without_measurement_or_compilation(monkeypatch):
     entry = _saved()
-    monkeypatch.setattr(slicers, "materialize", lambda *args: pytest.fail("staged styles must be consumed"))
-    monkeypatch.setattr(slicers.elements, "look", lambda *args: pytest.fail("validation must not read pixels"))
-    assert slicers.problems(entry, MODES) == []
+    monkeypatch.setattr(slicer_styles, "materialize", lambda *args: pytest.fail("staged styles must be consumed"))
+    monkeypatch.setattr(slicer_styles.elements, "look", lambda *args: pytest.fail("validation must not read pixels"))
+    assert slicer_checks.problems(entry, MODES) == []
 
 
 def test_design_or_measurements_stale_saved_styles_but_timestamps_do_not():
     entry = _saved()
     entry["rendered_utc"] = "later"
-    assert slicers.problems(entry, MODES) == []
+    assert slicer_checks.problems(entry, MODES) == []
     entry["design"][0]["surface"]["padding"] = 1
-    assert "stale" in " ".join(slicers.problems(entry, MODES))
+    assert "stale" in " ".join(slicer_checks.problems(entry, MODES))
     entry = _saved()
     entry["elements"][0]["items"][0]["ink"] = "#223344"
-    assert "stale" in " ".join(slicers.problems(entry, MODES))
+    assert "stale" in " ".join(slicer_checks.problems(entry, MODES))
 
 
 @pytest.mark.parametrize("defect", ["missing", "duplicate", "foreign", "objects", "type", "mode"])
@@ -255,4 +257,4 @@ def test_saved_styles_require_exact_coverage_and_preserve_interpreted_semantics(
         entry["slicer_styles"][0]["style"]["field_type"] = "date"
     else:
         entry["slicer_styles"][0]["style"]["mode"] = "range"
-    assert slicers.problems(entry, MODES)
+    assert slicer_checks.problems(entry, MODES)

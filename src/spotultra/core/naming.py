@@ -1,18 +1,20 @@
 from pathlib import Path
 
 from ..errors import ProjectError
-from . import catalog
+from .catalog import layout as catalog_layout
+from .catalog import naming as catalog_naming
+from .catalog import roots as catalog_roots
 
-KINDS = catalog.NAMING_KINDS
+KINDS = catalog_layout.NAMING_KINDS
 
 
 def governed(project_dir: Path, requirement: str | None = None) -> Path:
-    return catalog.root_of(project_dir, requirement)
+    return catalog_roots.root_of(project_dir, requirement)
 
 
 def convention(project_dir: Path, requirement: str | None = None) -> tuple[dict, Path]:
     root = governed(project_dir, requirement)
-    return catalog.naming(root), root
+    return catalog_naming.naming(root), root
 
 
 def render(patterns: dict, kind: str, name: str, requirement: str | None = None) -> str:
@@ -29,8 +31,8 @@ def item(kind: str, project_dir: Path, name: str, requirement: str | None = None
 
 
 def mismatch(root: Path, kind: str, path: Path, given: str, expected: str) -> str:
-    pattern = catalog.naming(root)[kind]
+    pattern = catalog_naming.naming(root)[kind]
     return (
-        f"{path}: name '{given}' does not follow the catalog's naming convention ({kind}: '{pattern}' in {catalog.naming_path(root)}); "
+        f"{path}: name '{given}' does not follow the catalog's naming convention ({kind}: '{pattern}' in {catalog_naming.naming_path(root)}); "
         f"expected '{expected}'. Change the name, or change the convention in that file"
     )

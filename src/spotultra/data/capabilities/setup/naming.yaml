@@ -1,2 +1,2 @@
 ask: [the naming pattern the user wants]
-more: "the catalog's `_settings/naming-conventions.yaml`; `spotultra about` shows the catalog layout"
+more: "Edit the catalog's `_settings/naming-conventions.yaml` (`spotultra about` shows the patterns). `check` applies them to existing projects. Shipping under a new unused name creates a separate item. A name already used by another project triggers collision handling."

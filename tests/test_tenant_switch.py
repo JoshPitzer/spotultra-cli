@@ -7,8 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from spotultra import config
-from spotultra.commands import session
-from spotultra.core import catalog
+from spotultra.commands.setup import auth as auth_cmd
+from spotultra.commands.shared import session
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.errors import AuthError, ConfigError, ProjectError
 from spotultra.service import auth
 
@@ -26,7 +28,7 @@ def isolated_azure(tmp_path, monkeypatch):
 
 
 def _scaffold(root, value=FIRST):
-    path = root / catalog.SCAFFOLD_FILE
+    path = root / catalog_layout.SCAFFOLD_FILE
     data = json.loads(path.read_text())
     data["tenant_id"] = value
     data["retained"] = {"anything": [1, 2, 3]}
@@ -68,12 +70,12 @@ def test_catalog_tenant_switch_updates_only_scaffold_and_keeps_other_fields(cata
     source = config.data_root() / "config/settings.yaml"
     shipped = source.read_bytes()
     monkeypatch.setattr(auth, "_run", lambda *args, **kwargs: pytest.fail("changing tenant must remain offline"))
-    result = session.tenant(SECOND.upper())
+    result = auth_cmd.tenant(SECOND.upper())
     after = _bytes(catalog_root)
     assert result["tenant_id"] == SECOND and result["previous_tenant_id"] == FIRST and result["changed"]
     assert result["scaffold"] == str(path) and result["auth"]["tenant_id"] == SECOND
     assert json.loads(path.read_text())["retained"] == {"anything": [1, 2, 3]}
-    assert {name for name in before if before[name] != after[name]} == {catalog.SCAFFOLD_FILE}
+    assert {name for name in before if before[name] != after[name]} == {catalog_layout.SCAFFOLD_FILE}
     assert {name for name in after if name not in before} <= {".scaffold.lock"}
     assert source.read_bytes() == shipped
     assert not (Path(config.get("auth", "home")) / "settings.yaml").exists()
@@ -84,8 +86,8 @@ def test_same_tenant_is_idempotent_and_inspection_writes_nothing(catalog_root):
     path = _scaffold(catalog_root)
     before = _bytes(catalog_root)
     timestamp = path.stat().st_mtime_ns
-    assert not session.tenant(FIRST)["changed"]
-    assert session.tenant()["tenant_id"] == FIRST
+    assert not auth_cmd.tenant(FIRST)["changed"]
+    assert auth_cmd.tenant()["tenant_id"] == FIRST
     assert _bytes(catalog_root) == before and path.stat().st_mtime_ns == timestamp
 
 
@@ -96,7 +98,7 @@ def test_tenant_change_reports_successful_setting_when_account_metadata_is_unrea
         raise AuthError("Azure CLI metadata cannot be read")
 
     monkeypatch.setattr(auth, "status", unreadable)
-    result = session.tenant(SECOND)
+    result = auth_cmd.tenant(SECOND)
     assert result["tenant_id"] == SECOND and result["changed"] and result["sign_in_required"]
     assert result["auth_problem"] == "Azure CLI metadata cannot be read"
     assert json.loads(path.read_text())["tenant_id"] == SECOND
@@ -105,7 +107,7 @@ def test_tenant_change_reports_successful_setting_when_account_metadata_is_unrea
 def test_power_bi_url_stores_only_the_canonical_tenant_id(catalog_root):
     path = _scaffold(catalog_root)
     url = f"{config.get('cloud', 'powerbi_portal')}/groups/me/list?ctid={SECOND.upper()}&experience=power-bi"
-    assert session.tenant(url)["tenant_id"] == SECOND
+    assert auth_cmd.tenant(url)["tenant_id"] == SECOND
     assert json.loads(path.read_text())["tenant_id"] == SECOND and url not in path.read_text()
 
 
@@ -124,7 +126,7 @@ def test_invalid_tenant_input_is_refused_before_any_catalog_mutation(catalog_roo
     _scaffold(catalog_root)
     before = _bytes(catalog_root)
     with pytest.raises(ConfigError, match=r"tenant|ctid"):
-        session.tenant(value)
+        auth_cmd.tenant(value)
     assert _bytes(catalog_root) == before
 
 
@@ -133,7 +135,7 @@ def test_tenant_scope_uses_catalog_and_restores_bootstrap_after_nested_switch(ca
     monkeypatch.setenv("SPOTULTRA_TENANT_ID", "environment-bootstrap")
     with session.catalog_context():
         assert config.get("tenant", "id") == FIRST
-        result = session.tenant(SECOND)
+        result = auth_cmd.tenant(SECOND)
         assert result["auth"]["tenant_id"] == SECOND
         assert config.get("tenant", "id") == FIRST
     assert config.get("tenant", "id") == "environment-bootstrap"
@@ -142,7 +144,7 @@ def test_tenant_scope_uses_catalog_and_restores_bootstrap_after_nested_switch(ca
 
 
 def test_catalog_context_reads_the_explicit_project_catalog(project_dir, monkeypatch):
-    root = catalog.root_of(project_dir)
+    root = catalog_roots.root_of(project_dir)
     _scaffold(root)
     monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
     with session.catalog_context(project_dir):
@@ -153,7 +155,7 @@ def test_missing_catalog_allows_local_bootstrap_context_without_a_personal_tenan
     with session.catalog_context():
         assert auth.status()["tenant_id"] is None
     with pytest.raises(ProjectError, match="catalog"):
-        session.tenant(SECOND)
+        auth_cmd.tenant(SECOND)
 
 
 def test_no_catalog_can_use_azure_clis_cached_default(monkeypatch):
@@ -175,9 +177,9 @@ def test_null_catalog_tenant_is_local_and_does_not_fall_back_to_a_cached_tenant(
         assert auth.status() == {"provider": "azcli", "tenant_id": None, "user": None, "signed_in": False}
         with pytest.raises(AuthError, match="no tenant is selected"):
             auth.token("resource")
-    result = session.tenant()
+    result = auth_cmd.tenant()
     assert result["tenant_id"] is None and result["tenant_required"] and not result["sign_in_required"]
-    assert session.tenant(SECOND)["tenant_id"] == SECOND
+    assert auth_cmd.tenant(SECOND)["tenant_id"] == SECOND
 
 
 @pytest.mark.parametrize("tenant", ["", {}, []])
@@ -185,7 +187,7 @@ def test_malformed_catalog_tenant_is_not_ignored_and_can_be_repaired(catalog_roo
     path = _scaffold(catalog_root, tenant)
     with pytest.raises(ProjectError, match="tenant_id"):
         session.catalog_context()
-    assert session.tenant(SECOND)["tenant_id"] == SECOND
+    assert auth_cmd.tenant(SECOND)["tenant_id"] == SECOND
     assert json.loads(path.read_text())["tenant_id"] == SECOND
 
 

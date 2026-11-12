@@ -6,8 +6,14 @@ import pytest
 from conftest import prebound_catalog, staged_text, staged_visual
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example_visuals, preview_content, report_template
-from spotultra.core import catalog, settings
+from spotultra.commands.design.example.visuals import checks as visual_checks
+from spotultra.commands.design.example.visuals import design as visual_design
+from spotultra.commands.design.example.visuals import styles as visual_styles
+from spotultra.commands.design.templates.library import appearance as library_appearance
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import settings
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import slots, writer
 from spotultra.core.report.fields import Fields
 from spotultra.errors import ProjectError, SpecError
@@ -17,7 +23,7 @@ BAR_SAMPLE = [48, 200, 80, 216]
 
 
 def _cases():
-    for name, entry in catalog.shipped_report_template()["visuals"].items():
+    for name, entry in catalog_packaged.shipped_report_template()["visuals"].items():
         yield pytest.param(name, False, False, False, id=f"{name}-plain")
         if entry.get("axis"):
             yield pytest.param(name, True, False, False, id=f"{name}-gradient")
@@ -82,7 +88,7 @@ def _gradients(native):
 
 @pytest.mark.parametrize(("name", "gradient", "heatmap", "databars"), list(_cases()))
 def test_admitted_visual_design_reaches_native_preview_with_its_effects(catalog_root, tmp_path, name, gradient, heatmap, databars):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     library = settings.report_template_in(folder)
     registry = library["visuals"]
     choice = _choice(registry, name, gradient, heatmap, databars)
@@ -91,10 +97,10 @@ def test_admitted_visual_design_reaches_native_preview_with_its_effects(catalog_
     source = deepcopy((choice, entry))
     pixels = image.tobytes()
 
-    entry["design"] = example_visuals.validate(entry, entry["design"], registry)
-    entry["visual_styles"] = example_visuals.materialize(entry, image, registry)
-    entry["visual_styles_source"] = example_visuals.fingerprint(entry)
-    assert example_visuals.problems(entry, registry) == []
+    entry["design"] = visual_design.validate(entry, entry["design"], registry)
+    entry["visual_styles"] = visual_styles.materialize(entry, image, registry)
+    entry["visual_styles_source"] = visual_checks.fingerprint(entry)
+    assert visual_checks.problems(entry, registry) == []
     style = entry["visual_styles"][0]["style"]
     assert style["gradient"] is gradient and style["heatmap"] is heatmap
     assert bool(style["databars"]) is databars
@@ -103,15 +109,15 @@ def test_admitted_visual_design_reaches_native_preview_with_its_effects(catalog_
     template = settings.report_template_in(folder)
     model, bound = prebound_catalog(catalog_root, template["visuals"], template["rules"]["slicers"]["modes"])
     preserved = deepcopy((model, template, entry))
-    report = report_template.composed(
+    report = preview_assembly.composed(
         {"name": "Synthetic Preview", "pages": [{"name": "Overview"}]}, slots.read(template["layout"]["slots"]), bound, template["rules"], registry
     )
     generated = report["pages"][0]["visuals"][0]
     assert name in generated
     fixed = [bound.describe(identity)["definition"] for identity in bound.summary()["visual_ids"]]
     assert generated in fixed
-    view = report_template._preview_library(template, bound)
-    view["layout"]["slots"][0]["visual"] = preview_content.normalized_style(bound, style, generated, view["visuals"])
+    view = preview_assembly.template_library(template, bound)
+    view["layout"]["slots"][0]["visual"] = library_appearance.normalized_style(bound, style, generated, view["visuals"])
     built = writer.write(report, model, tmp_path / "native", view, "powerbi://example/Preview", outline=True)
     natives = [json.loads(path.read_text())["visual"] for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
     assert len(natives) == 1
@@ -143,12 +149,12 @@ def test_admitted_visual_design_reaches_native_preview_with_its_effects(catalog_
 
 @pytest.mark.parametrize(("name", "effect"), [("area", "gradient"), ("pie", "under"), ("donut", "under")])
 def test_staging_and_template_validation_reject_the_same_unsupported_effect(catalog_root, name, effect):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     template = settings.report_template_in(folder)
     registry = template["visuals"]
     valid = _choice(registry, name)
     entry = _entry(valid)
-    style = example_visuals.materialize(entry, _image(), registry)[0]["style"]
+    style = visual_styles.materialize(entry, _image(), registry)[0]["style"]
     invalid = deepcopy(valid)
     if effect == "gradient":
         invalid["chart"]["marks"]["gradient"] = True
@@ -158,7 +164,7 @@ def test_staging_and_template_validation_reject_the_same_unsupported_effect(cata
         style["objects"]["labels"] = [{"properties": {"show": True, "labelPosition": "Under"}}]
     original = {path.name: path.read_bytes() for path in folder.glob("*.yaml")}
     with pytest.raises(ProjectError, match=r"gradient|Cartesian"):
-        example_visuals.validate(entry, [invalid], registry)
+        visual_design.validate(entry, [invalid], registry)
     with pytest.raises(SpecError, match=r"gradient|Cartesian"):
         settings.set_values(folder, {"layout": {"slots": [_slot(style)]}})
     assert {path.name: path.read_bytes() for path in folder.glob("*.yaml")} == original

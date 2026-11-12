@@ -1,1 +1,1 @@
-help: "offline: resolve every reference in the three spec files"
+help: "validate model specs locally or report fields against the live model"

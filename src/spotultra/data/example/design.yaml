@@ -20,7 +20,7 @@ figure_design: >-
   boxes, saves the interpretation and ready card styles in stage.json, and template creation consumes those saved styles.
   For every card, compare the detected child boxes in coverage with the image. The numbered parts have stable ids.
   Keep primary value and caption in their own roles. Group other meaningful parts into components with their ids,
-  role and full box. Review any unassigned evidence. Supported roles and the complete grammar appear in example --steps.
+  role and full box. Review any unassigned evidence. Supported roles and the complete grammar appear in `spotultra example --steps components`.
 control_design: >-
   Open canvas-controls.png and interpret each button and group, including child boxes, icons, functional captions,
   colours, shape, typography and observed state. Record every outer element and each child with the ruler and native

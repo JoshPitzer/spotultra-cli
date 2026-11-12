@@ -6,4 +6,4 @@ subcategories:
   requirement:
     does: take in a business requirement the user hands over
   source-documentation:
-    does: take in the documentation of a source system the requirement draws on
+    does: register a source system the requirement draws on and take in its documentation

@@ -5,6 +5,33 @@ from io import StringIO
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
+COMMANDS_MAY = {
+    "config",
+    "errors",
+    "service",
+    "core.library",
+    "core.catalog",
+    "core.visual_vocabulary",
+    "core.storage",
+    "core.design",
+    "core.raw",
+    "core.extracted",
+    "core.datasource",
+    "core.connection",
+    "core.naming",
+    "core.settings",
+    "core.requirement",
+    "core.project",
+    "core.dax",
+    "core.mcode",
+    "core.pbip",
+    "core.checks",
+    "core.specyaml",
+    "core.connections",
+    "core.model",
+    "core.report",
+    "core.discovery",
+}
 DEPENDS_ON = {
     "errors": set(),
     "config": {"errors"},
@@ -32,34 +59,28 @@ DEPENDS_ON = {
     "core.report": {"errors", "core.dax", "core.model", "core.specyaml", "core.storage"},
     "core.discovery": {"core.library", "core.dax", "core.model", "core.project", "core.mcode"},
     "service": {"config", "errors"},
-    "commands": {
-        "config",
+    "commands.shared": COMMANDS_MAY,
+    "commands.requirements": COMMANDS_MAY,
+    "commands.operate": COMMANDS_MAY | {"commands.shared"},
+    "commands.develop": COMMANDS_MAY | {"commands.shared", "commands.operate"},
+    "commands.sources": COMMANDS_MAY | {"commands.shared", "commands.develop"},
+    "commands.setup": COMMANDS_MAY | {"commands.shared", "commands.sources"},
+    "commands.design.example": COMMANDS_MAY,
+    "commands.design.templates": COMMANDS_MAY | {"commands.shared", "commands.design.example"},
+    "commands.design.visuals": COMMANDS_MAY | {"commands.design.example", "commands.design.templates"},
+    "cli": {
         "errors",
-        "service",
-        "core.library",
-        "core.catalog",
-        "core.visual_vocabulary",
-        "core.storage",
-        "core.design",
-        "core.raw",
-        "core.extracted",
-        "core.datasource",
-        "core.connection",
-        "core.naming",
-        "core.settings",
-        "core.requirement",
-        "core.project",
-        "core.dax",
-        "core.mcode",
-        "core.pbip",
-        "core.checks",
-        "core.specyaml",
-        "core.connections",
-        "core.model",
-        "core.report",
-        "core.discovery",
+        "help",
+        "commands.shared",
+        "commands.requirements",
+        "commands.operate",
+        "commands.develop",
+        "commands.sources",
+        "commands.setup",
+        "commands.design.example",
+        "commands.design.templates",
+        "commands.design.visuals",
     },
-    "cli": {"errors", "commands", "help"},
 }
 FORMAT_IDENTIFIERS = {
     "https://developer.microsoft.com/json-schemas/fabric/item/report/definition",
@@ -68,7 +89,11 @@ FORMAT_IDENTIFIERS = {
 
 
 def _unit(parts: list[str]) -> str:
-    return ".".join(parts[:2]) if parts[0] == "core" and len(parts) > 1 else parts[0]
+    if parts[0] == "core" and len(parts) > 1:
+        return ".".join(parts[:2])
+    if parts[0] == "commands" and len(parts) > 1:
+        return ".".join(parts[:3] if parts[1] == "design" else parts[:2])
+    return parts[0]
 
 
 def _modules():
@@ -109,6 +134,34 @@ def test_units_depend_only_on_declared_units():
         if extra:
             violations.append(f"{path.relative_to(PACKAGE)} ({unit}) imports {sorted(extra)}")
     assert not violations, violations
+
+
+def test_command_units_form_a_hierarchy_without_cycles():
+    graph = {unit: {other for other in allowed if other.startswith("commands.")} for unit, allowed in DEPENDS_ON.items() if unit.startswith("commands.")}
+    settled: set[str] = set()
+    while len(settled) < len(graph):
+        ready = {unit for unit, needs in graph.items() if unit not in settled and needs <= settled}
+        assert ready, sorted(set(graph) - settled)
+        settled |= ready
+
+
+def test_command_folders_hold_only_packages_and_initializers_are_empty():
+    commands = PACKAGE / "commands"
+    assert [path.name for path in commands.glob("*.py")] == ["__init__.py"]
+    assert [path.name for path in (commands / "design").glob("*.py")] == ["__init__.py"]
+    for path in [*commands.rglob("__init__.py"), PACKAGE / "cli" / "__init__.py"]:
+        assert not path.read_text().strip(), path
+
+
+def test_cli_registry_follows_the_capability_categories():
+    from spotultra.cli import registry
+    from spotultra.commands.setup import capabilities
+
+    assert list(registry.CATEGORIES) == capabilities.names()
+    for category, modules in registry.CATEGORIES.items():
+        for module in modules:
+            assert module.__name__.split(".")[2] == category, module.__name__
+            assert callable(module.register) and callable(module.invoke), module.__name__
 
 
 def test_no_comments_or_docstrings():

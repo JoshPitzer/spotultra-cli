@@ -4,8 +4,14 @@ import pytest
 from conftest import staged_text
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example, example_navigation, report_template
-from spotultra.core import catalog, settings
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import navigation as example_navigation
+from spotultra.commands.design.example import state as example_state
+from spotultra.commands.design.templates import report_template
+from spotultra.core import settings
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.errors import ProjectError
 
 
@@ -44,7 +50,7 @@ def _capture(catalog_root, tmp_path, monkeypatch):
 def test_reviewed_active_decoration_moves_with_item_and_neutral_rail_is_promoted(catalog_root, tmp_path, monkeypatch):
     identity, design = _capture(catalog_root, tmp_path, monkeypatch)
     result = example.run(identity, "layers", None, None, "navigation", design=json.dumps(design))
-    stage = catalog.example_stage(catalog_root, identity)
+    stage = catalog_examples.example_stage(catalog_root, identity)
     assert len(result["design_choices"]["navigation"]["state_views"]) == 4
     assert result["undecided"] == []
     with Image.open(stage / example_navigation.FIRST_VIEW) as first, Image.open(stage / example_navigation.NEXT_VIEW) as second:
@@ -53,17 +59,17 @@ def test_reviewed_active_decoration_moves_with_item_and_neutral_rail_is_promoted
         assert second.getpixel((25, 72)) == first.getpixel((25, 12))
     example.run(identity, "review", None, None, None)
     made = report_template.run("new", None, name="Movable rail", staged=identity)
-    folder = catalog.locate_report_template(catalog_root, made["report_template"])
+    folder = catalog_templates.locate_report_template(catalog_root, made["report_template"])
     tpl = settings.report_template_in(folder)
     assert tpl["layout"]["canvas"]["background"]["image"] == example_navigation.NEUTRAL
     items = [slot for slot in tpl["layout"]["slots"] if slot["role"] == "navigation"]
     assert [(s["x"], s["y"], s["width"], s["height"]) for s in items] == [(0, 20, 90, 60), (0, 80, 90, 60)]
     assert all(i["navigation"]["selected_asset"] == example_navigation.MARKER for i in items)
-    with Image.open(folder / catalog.ASSETS_DIR / example_navigation.NEUTRAL) as neutral:
+    with Image.open(folder / catalog_layout.ASSETS_DIR / example_navigation.NEUTRAL) as neutral:
         assert neutral.getpixel((25, 32)) == neutral.getpixel((25, 92))
-    assert (folder / catalog.ASSETS_DIR / example_navigation.MARKER).read_bytes() == (stage / example_navigation.MARKER).read_bytes()
+    assert (folder / catalog_layout.ASSETS_DIR / example_navigation.MARKER).read_bytes() == (stage / example_navigation.MARKER).read_bytes()
     (stage / example_navigation.NEXT_VIEW).unlink()
-    assert "navigation" in example.state(catalog_root, identity)["undecided"]
+    assert "navigation" in example_state.state(catalog_root, identity)["undecided"]
     with pytest.raises(ProjectError, match="design choices"):
         report_template.run("new", None, name="Missing view", staged=identity)
     example.run(identity, "render", None, None, None)

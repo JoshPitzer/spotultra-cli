@@ -1,7 +1,12 @@
 import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
-from spotultra.core.design import framing, measure
+from spotultra.core.design import measure
+from spotultra.core.design.framing import boxes as framing_boxes
+from spotultra.core.design.framing import canvas as framing_canvas
+from spotultra.core.design.framing import cleanup as framing_cleanup
+from spotultra.core.design.framing import frames as framing_frames
+from spotultra.core.design.framing import rounding as framing_rounding
 
 
 @pytest.mark.parametrize("surround", [(10, 8, 20, 14), (24, 12, 12, 26)])
@@ -20,10 +25,10 @@ def test_thin_rounded_frame_ends_at_local_surface_with_varied_bottom(surround, i
     draw.rectangle((expected[0] + 12, expected[3] - 32, expected[2] - 13, expected[3] - 22), fill=(40, 40, 45))
     if ink:
         draw.rectangle((expected[0] + 25, expected[1] + 75, expected[2] - 26, expected[1] + 180), fill=(25, 30, 40))
-    box, _ = framing.canvas_choice(image)
+    box, _ = framing_canvas.canvas_choice(image)
     assert box == expected
     assert box[3] > expected[3] - 14
-    assert framing.crop(image, box).getpixel((20, box[3] - box[1] - 26)) == (40, 40, 45)
+    assert framing_boxes.crop(image, box).getpixel((20, box[3] - box[1] - 26)) == (40, 40, 45)
 
 
 @pytest.mark.parametrize("blur", [0.3, 0.6])
@@ -34,7 +39,7 @@ def test_antialiased_thin_frame_does_not_scan_through_the_bottom_background(blur
     draw.rectangle((24, 30, 610, 90), fill="white")
     draw.rectangle((24, 290, 610, 385), fill="white")
     image = image.filter(ImageFilter.GaussianBlur(blur))
-    box, _ = framing.canvas_choice(image)
+    box, _ = framing_canvas.canvas_choice(image)
     assert all(abs(actual - expected) <= 2 for actual, expected in zip(box, (15, 11, 621, 405), strict=True)), box
 
 
@@ -44,7 +49,7 @@ def test_a_dark_full_bleed_header_is_not_an_enclosing_perimeter_frame():
     draw.rectangle((0, 0, 639, 70), fill=(25, 30, 40))
     draw.rectangle((20, 120, 300, 400), fill=(135, 200, 230))
     draw.rectangle((340, 120, 620, 400), fill=(135, 200, 230))
-    assert framing.framed_box(image, (255, 255, 255)) is None
+    assert framing_frames.framed_box(image, (255, 255, 255)) is None
 
 
 @pytest.mark.parametrize("border", [1, 5])
@@ -55,7 +60,7 @@ def test_varied_report_inside_a_thin_frame_below_separate_window_chrome(border):
     draw.rounded_rectangle((20, 40, 619, 419), radius=12, fill=(135, 200, 230), outline=(25, 30, 40), width=border)
     draw.rectangle((40, 60, 600, 120), fill="white")
     draw.rectangle((40, 290, 600, 390), fill="white")
-    assert framing.canvas_box(image) == (20 + border, 40 + border, 620 - border, 420 - border)
+    assert framing_canvas.canvas_box(image) == (20 + border, 40 + border, 620 - border, 420 - border)
 
 
 def test_full_bleed_side_and_footer_bands_do_not_make_a_content_panel_the_canvas():
@@ -64,13 +69,13 @@ def test_full_bleed_side_and_footer_bands_do_not_make_a_content_panel_the_canvas
     draw.rectangle((0, 0, 48, 519), fill=(25, 30, 40))
     draw.rectangle((0, 471, 799, 519), fill=(25, 30, 40))
     draw.rectangle((90, 60, 710, 400), fill=(170, 210, 235))
-    assert framing.framed_box(image, (170, 210, 235)) is None
+    assert framing_frames.framed_box(image, (170, 210, 235)) is None
 
 
 def test_raw_ruler_exposes_the_same_perimeter_proposal_as_canvas_detection():
     image = Image.new("RGB", (640, 420), "white")
     ImageDraw.Draw(image).rounded_rectangle((12, 8, 623, 407), radius=14, fill=(135, 200, 230), outline=(25, 30, 40), width=3)
-    box = framing.canvas_box(image)
+    box = framing_canvas.canvas_box(image)
     measured = measure.frame(image, box)
     candidate = measured["frame_candidate"]
     assert candidate["accepted"]
@@ -85,12 +90,12 @@ def test_corner_cleanup_preserves_bbox_geometry_and_disconnected_nearby_content(
     draw.rounded_rectangle((12, 8, 623, 407), radius=14, fill=(135, 200, 230), outline=(25, 30, 40), width=3)
     draw.rectangle((27, 18, 29, 20), fill=(25, 30, 40))
     original = image.tobytes()
-    box = framing.canvas_box(image)
-    exact = framing.crop(image, box)
-    cleaned, evidence = framing.clean_frame_corners(image, box)
+    box = framing_canvas.canvas_box(image)
+    exact = framing_boxes.crop(image, box)
+    cleaned, evidence = framing_cleanup.clean_frame_corners(image, box)
     assert cleaned.mode == "RGB" and cleaned.size == exact.size
     assert evidence["explicit_frame"] and evidence["removed_pixels"] > 0
-    assert evidence["source_corners"] == framing.corners(exact)
+    assert evidence["source_corners"] == framing_rounding.corners(exact)
     assert all(value > 0 for value in evidence["corners"].values())
     assert cleaned.getpixel((27 - box[0], 18 - box[1])) == (25, 30, 40)
     assert image.tobytes() == original
@@ -108,9 +113,9 @@ def test_corner_cleanup_keeps_frame_connected_interior_content_when_ambiguous():
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((12, 8, 623, 407), radius=14, fill=(135, 200, 230), outline=(25, 30, 40), width=3)
     draw.line((18, 11, 70, 50), fill=(25, 30, 40), width=2)
-    box = framing.canvas_box(image)
-    exact = framing.crop(image, box)
-    cleaned, evidence = framing.clean_frame_corners(image, box)
+    box = framing_canvas.canvas_box(image)
+    exact = framing_boxes.crop(image, box)
+    cleaned, evidence = framing_cleanup.clean_frame_corners(image, box)
     assert {entry["corner"] for entry in evidence["uncertain"]} >= {"top_left"}
     assert cleaned.getpixel((18 - box[0], 11 - box[1])) == exact.getpixel((18 - box[0], 11 - box[1]))
     assert cleaned.getpixel((70 - box[0], 50 - box[1])) == (25, 30, 40)
@@ -121,9 +126,9 @@ def test_corner_cleanup_does_not_treat_a_square_frame_corner_glyph_as_curvature(
     draw = ImageDraw.Draw(image)
     draw.rectangle((12, 8, 623, 407), fill=(135, 200, 230), outline=(25, 30, 40), width=3)
     draw.polygon(((15, 11), (30, 11), (15, 26)), fill=(25, 30, 40))
-    box = framing.canvas_box(image)
-    exact = framing.crop(image, box)
-    cleaned, evidence = framing.clean_frame_corners(image, box)
+    box = framing_canvas.canvas_box(image)
+    exact = framing_boxes.crop(image, box)
+    cleaned, evidence = framing_cleanup.clean_frame_corners(image, box)
     assert cleaned.tobytes() == exact.tobytes()
     assert evidence["removed_pixels"] == 0
     assert {entry["corner"] for entry in evidence["uncertain"]} == {"top_left"}
@@ -140,8 +145,8 @@ def test_corner_cleanup_retains_support_for_darker_shaded_frame_corners():
                 if image.getpixel((x, y)) == stroke:
                     image.putpixel((x, y), (10, 15, 20))
     draw.rectangle((27, 18, 29, 20), fill=(10, 15, 20))
-    box = framing.canvas_box(image)
-    cleaned, evidence = framing.clean_frame_corners(image, box)
+    box = framing_canvas.canvas_box(image)
+    cleaned, evidence = framing_cleanup.clean_frame_corners(image, box)
     assert {region["corner"] for region in evidence["regions"]} == {"top_left", "top_right", "bottom_left", "bottom_right"}
     assert evidence["uncertain"] == []
     assert cleaned.getpixel((27 - box[0], 18 - box[1])) == (10, 15, 20)

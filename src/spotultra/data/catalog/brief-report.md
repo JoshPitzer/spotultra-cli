@@ -15,7 +15,7 @@ Read nothing else outside the project folder except through the SpotUltra CLI. I
 
 ## How
 
-Use the SpotUltra CLI (`{spotultra}`) for all Power BI work; run every command from the project folder. Start with `spotultra guide -p {project_folder}` and follow it: `spotultra dictionary`, write `report.yaml`, `spotultra check`, `spotultra ship`. Nothing here builds, deploys or refreshes the model; a field the report needs and the model lacks is a finding for the hand-back, not a change to make here. Never create connections or enter credentials. Pass `--replace` where the CLI asks for it.
+Use the SpotUltra CLI (`{spotultra}`) for all Power BI work; run every command from the project folder. Start with `spotultra guide -p {project_folder}` and follow it: `spotultra dictionary`, write `report.yaml`, `spotultra check`, `spotultra ship`. Nothing here builds, deploys or refreshes the model; a field the report needs and the model lacks is a finding for the hand-back, not a change to make here. Never create connections or enter credentials. Use `--replace` only if the user has authorized overwriting that specific item. Otherwise stop at the collision and report its workspace, name and ID so the user can choose whether to overwrite it or use a different project name.
 
 ## Done
 

@@ -1,3 +1,4 @@
 help: print this guide; with a project folder, the guide for its current step; or one section by name
 arguments:
   section: "print one section: model, report-project, report, review or hardening"
+  --report-template: "report: inspect a catalog template by name or ID before project creation. With -p, inspect it in the project's catalog without project overrides. Omit to see the project's effective template."

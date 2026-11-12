@@ -6,9 +6,14 @@ import pytest
 from conftest import prebound_catalog, staged_slicer, staged_text, staged_visual, template_rules
 from PIL import Image, ImageDraw
 
-from spotultra import cli
-from spotultra.commands import example, example_slicers, example_visuals, report_template
-from spotultra.core import catalog, settings
+from spotultra.cli import app
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example.slicers import styles as slicer_styles
+from spotultra.commands.design.example.visuals import styles as visual_styles
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import settings
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import slots, writer
 
@@ -17,7 +22,7 @@ PANELS = [[20, 140, 350, 450], [380, 140, 740, 450]]
 
 
 def _cli(capsys, *args):
-    cli.main([*args, "--json"])
+    app.main([*args, "--json"])
     output = capsys.readouterr()
     assert not output.err
     return json.loads(output.out)
@@ -89,7 +94,7 @@ def _stage(catalog_root, tmp_path, monkeypatch, capsys):
     for layer, boxes in (("slicers", SLICERS), ("chart-area", PANELS)):
         _cli(capsys, "example", identity, "layers", "--layer", layer, "--regions", json.dumps(boxes))
         _cli(capsys, "example", identity, "layers", "--layer", layer, "--elements", json.dumps(boxes))
-    return identity, catalog.example_stage(catalog_root, identity)
+    return identity, catalog_examples.example_stage(catalog_root, identity)
 
 
 def _record(capsys, identity):
@@ -114,13 +119,13 @@ def test_cli_requires_complete_designs_and_exposes_compiled_styles_for_review(ca
     state = _cli(capsys, "example", identity)
     assert set(state["undecided"]) == {"slicers", "chart-area"}
     with pytest.raises(SystemExit) as failed:
-        cli.main(["example", identity, "review", "--json"])
+        app.main(["example", identity, "review", "--json"])
     assert failed.value.code == 2 and "design choices" in capsys.readouterr().err
-    before = (stage / example.STAGE_FILE).read_bytes()
+    before = (stage / example_staging.STAGE_FILE).read_bytes()
     with pytest.raises(SystemExit) as failed:
-        cli.main(["example", identity, "layers", "--layer", "slicers", "--design", json.dumps([{"box": box, "mode": "dropdown"} for box in SLICERS]), "--json"])
+        app.main(["example", identity, "layers", "--layer", "slicers", "--design", json.dumps([{"box": box, "mode": "dropdown"} for box in SLICERS]), "--json"])
     assert failed.value.code == 2 and "every slicer states" in capsys.readouterr().err
-    assert (stage / example.STAGE_FILE).read_bytes() == before
+    assert (stage / example_staging.STAGE_FILE).read_bytes() == before
     assert _record(capsys, identity)["undecided"] == []
     slicers = _cli(capsys, "example", identity, "measure", "--layer", "slicers")
     visuals = _cli(capsys, "example", identity, "measure", "--layer", "chart-area")
@@ -133,15 +138,15 @@ def test_cli_saved_styles_define_native_slicers_charts_and_grids_without_promoti
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch, capsys)
     _record(capsys, identity)
     _cli(capsys, "example", identity, "review")
-    saved = example.manifest(stage)
+    saved = example_staging.manifest(stage)
 
     def no_interpretation(*args, **kwargs):
         pytest.fail("template promotion consumes styles already compiled and reviewed during staging")
 
-    monkeypatch.setattr(example_slicers, "materialize", no_interpretation)
-    monkeypatch.setattr(example_visuals, "materialize", no_interpretation)
+    monkeypatch.setattr(slicer_styles, "materialize", no_interpretation)
+    monkeypatch.setattr(visual_styles, "materialize", no_interpretation)
     made = _cli(capsys, "report-template", "new", "--name", "Reviewed report styles", "--example", identity)
-    template = settings.report_template_in(catalog.locate_report_template(catalog_root, made["report_template"]))
+    template = settings.report_template_in(catalog_templates.locate_report_template(catalog_root, made["report_template"]))
     assert [item["slicer"] for item in template["layout"]["slots"] if item["role"] == "slicer"] == [
         item["style"] for item in saved["targets"]["canvas-slicers"]["slicer_styles"]
     ]
@@ -203,7 +208,7 @@ def test_cli_saved_styles_define_native_slicers_charts_and_grids_without_promoti
         "visuals": spec["pages"][0]["visuals"],
     }
     _, bound = prebound_catalog(catalog_root, template["visuals"], template["rules"]["slicers"]["modes"])
-    preview = report_template.composed(pool, slots.read(template["layout"]["slots"]), bound, template["rules"], bound.registry)
+    preview = preview_assembly.composed(pool, slots.read(template["layout"]["slots"]), bound, template["rules"], bound.registry)
     expected = bound.describe("slicer_between_date")["definition"].replace(" between", "", 1)
     assert preview["pages"][0]["slicers"][-1] == expected
     literal = [bound.describe(identity)["definition"] for identity in bound.summary()["visual_ids"]]
@@ -213,18 +218,18 @@ def test_cli_saved_styles_define_native_slicers_charts_and_grids_without_promoti
 def test_changed_geometry_and_stale_styles_invalidate_review_and_block_promotion(catalog_root, tmp_path, monkeypatch, capsys):
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch, capsys)
     _record(capsys, identity)
-    original = example.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles"]
+    original = example_staging.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles"]
     _cli(capsys, "example", identity, "render")
-    assert example.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles"] == original
+    assert example_staging.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles"] == original
     _cli(capsys, "example", identity, "review")
-    record = example.manifest(stage)
+    record = example_staging.manifest(stage)
     record["targets"]["canvas-chart-area"]["visual_styles_source"] = "stale"
-    example._write(stage, record)
+    example_staging.write(stage, record)
     assert _cli(capsys, "example", identity)["reviewed"] is None
     with pytest.raises(SystemExit) as failed:
-        cli.main(["report-template", "new", "--name", "Stale visuals", "--example", identity, "--json"])
+        app.main(["report-template", "new", "--name", "Stale visuals", "--example", identity, "--json"])
     assert failed.value.code == 2 and "design choices" in capsys.readouterr().err
     _cli(capsys, "example", identity, "render")
     _cli(capsys, "example", identity, "layers", "--layer", "chart-area", "--elements", json.dumps([PANELS[0]]))
     assert "chart-area" in _cli(capsys, "example", identity)["undecided"]
-    assert "visual_styles" not in example.manifest(stage)["targets"]["canvas-chart-area"]
+    assert "visual_styles" not in example_staging.manifest(stage)["targets"]["canvas-chart-area"]

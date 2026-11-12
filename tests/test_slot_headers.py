@@ -6,7 +6,12 @@ import pytest
 from conftest import template_rules
 from PIL import Image
 
-from spotultra.core import catalog, settings
+from spotultra.cli import app
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import headers, writer
 from spotultra.errors import SpecError
@@ -62,11 +67,11 @@ def _slot(group):
 
 
 def _build(project_dir, tmp_path, group=None, *, outline=True, bindings=None, assets=True):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     if assets:
         symbol = tmp_path / "header-symbol.png"
         Image.new("RGBA", (30, 30), "#422AB8").save(symbol)
-        catalog.add_asset(folder, symbol)
+        catalog_content.add_asset(folder, symbol)
     settings.set_values(folder, {"layout": {"slots": [_slot(group or _group())]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)
@@ -85,6 +90,30 @@ def _literal(properties, name):
 
 def _props(visual, group, *, container=False):
     return visual["visualContainerObjects" if container else "objects"][group][0]["properties"]
+
+
+def test_report_guide_lists_dynamic_header_bindings_from_each_group(catalog_root, tmp_path, monkeypatch, capsys):
+    catalog_templates.new_report_template(catalog_root, "Metadata panels")
+    folder = catalog_templates.locate_report_template(catalog_root, "Metadata panels")
+    symbol = tmp_path / "header-symbol.png"
+    Image.new("RGBA", (30, 30), "#422AB8").save(symbol)
+    catalog_content.add_asset(folder, symbol)
+    first = _group()
+    second = _group()
+    value = second["items"][1]
+    value.update(id="sales_total", box=[80, 150, 400, 180])
+    value["content"].update(intent="Gross sales", binding="Revenue")
+    second["items"] = [value]
+    settings.set_values(folder, {"layout": {"slots": [_slot(first), {**_slot(second), "y": 144}]}})
+
+    monkeypatch.chdir(catalog_root)
+    app.main(["guide", "report", "--report-template", "Metadata panels"])
+    guide = capsys.readouterr().out
+    assert any(
+        "headers.metadata_value" in line and "model metadata" in line and "required" in line.lower() and "measure" in line for line in guide.splitlines()
+    )
+    assert any("headers.sales_total" in line and "Gross sales" in line and "Revenue" in line and "default" in line.lower() for line in guide.splitlines())
+    assert "metadata_caption" not in guide and "metadata_mark" not in guide
 
 
 def test_preview_renders_saved_header_surface_text_and_image_without_placeholder(project_dir, tmp_path):
@@ -144,7 +173,7 @@ def test_invalid_header_bindings_are_actionable(project_dir, tmp_path, bindings,
 
 
 def test_missing_header_definition_is_refused_before_anonymous_preview(catalog_root):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     missing = {key: value for key, value in _slot(_group()).items() if key != "header"}
     with pytest.raises(SpecError, match="header"):
         settings.set_values(folder, {"layout": {"slots": [missing]}})
@@ -195,7 +224,7 @@ def test_header_fills_only_appearance_and_preserves_literal_braces_and_newlines(
     before = copy.deepcopy(group)
     _, visuals = _build(project_dir, tmp_path, group)
     assert group == before
-    template = settings.report_template_in(catalog.report_template_dir(catalog.root_of(project_dir)))
+    template = settings.report_template_in(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)))
     shape, literal, sample, _ = [item["visual"] for item in visuals]
     assert _literal(_props(shape, "shape"), "rectangleRoundedCurve") == f"{template['layout']['canvas']['radius']}L"
     assert _props(shape, "fill")["fillColor"]["solid"]["color"]["expr"]["Literal"]["Value"] == f"'{template['theme']['colors']['accent_dark']}'"

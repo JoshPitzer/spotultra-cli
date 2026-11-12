@@ -44,6 +44,7 @@ The same minimal-brief evaluation principle applies to any subagent SpotUltra ha
 
 - No comments or docstrings in code; no ids or service URLs in code (`tests/test_architecture.py`).
 - Module imports follow the table in [docs/internals/architecture.md](docs/internals/architecture.md); a new module is added to that table and to the test.
+- The code is hierarchical and modular. A command lives in the package of its capability category under `commands/`, owns its arguments and its handler, and stays small; `commands/` holds no loose modules and `cli/` knows no command's arguments. A file that gathers several responsibilities is split into a package with a declared import graph (`tests/test_architecture.py`, `tests/test_design_architecture.py`).
 - Image processing is a package of small modules with an acyclic, declared dependency graph (`tests/test_design_architecture.py`); shared primitives never import their consumers.
 - Ruff with the repository's configuration is the house style; the formatter is run, not argued with.
 - The authoring guide has a size budget (`tests/test_init_guide.py`); when guidance grows, something else gets shorter or the budget is raised deliberately.

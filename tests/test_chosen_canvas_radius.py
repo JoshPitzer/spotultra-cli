@@ -1,7 +1,7 @@
 import pytest
 from PIL import Image
 
-from spotultra.core.design import framing
+from spotultra.core.design.framing import rounding as framing_rounding
 from spotultra.errors import ProjectError
 
 
@@ -13,7 +13,7 @@ def test_chosen_canvas_radius_mattes_only_pixels_outside_native_rounding(size, r
         for x in range(source.width):
             source.putpixel((x, y), (x % 255, y % 255, (x + y) % 255))
     before = source.tobytes()
-    canvas, cleanup = framing.rounded_canvas(source, (7, 11, 7 + width, 11 + height), radius)
+    canvas, cleanup = framing_rounding.rounded_canvas(source, (7, 11, 7 + width, 11 + height), radius)
 
     assert canvas.size == size and canvas.mode == "RGB"
     assert source.tobytes() == before
@@ -38,11 +38,11 @@ def test_chosen_canvas_radius_mattes_only_pixels_outside_native_rounding(size, r
 def test_chosen_canvas_radius_refuses_invalid_geometry(radius):
     image = Image.new("RGB", (60, 40), "white")
     with pytest.raises(ProjectError, match="--radius"):
-        framing.rounded_canvas(image, (10, 10, 50, 30), radius)
+        framing_rounding.rounded_canvas(image, (10, 10, 50, 30), radius)
 
 
 def test_zero_radius_remains_an_exact_rgb_crop():
     image = Image.new("RGB", (30, 20), (15, 30, 45))
-    actual, cleanup = framing.rounded_canvas(image, (2, 3, 24, 18), 0)
+    actual, cleanup = framing_rounding.rounded_canvas(image, (2, 3, 24, 18), 0)
     assert actual.tobytes() == image.crop((2, 3, 24, 18)).tobytes()
     assert cleanup["removed_pixels"] == 0

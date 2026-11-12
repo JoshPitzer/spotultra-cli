@@ -7,9 +7,12 @@ from PIL import Image
 from test_header_stage_to_template import _cli, _record, _stage
 from test_preview import Service
 
-from spotultra import cli
-from spotultra.commands import preview_compare, report_template
-from spotultra.core import catalog
+from spotultra.cli import app
+from spotultra.commands.design.templates import preview_compare
+from spotultra.commands.design.templates.preview import deploy as preview_deploy
+from spotultra.core.catalog import install as catalog_install
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.errors import ServiceError
 from spotultra.service import capture
 from spotultra.service.capture import document
@@ -22,9 +25,9 @@ ADDRESS = "https://app.example.test/reportEmbed?reportId=r1"
 @pytest.mark.parametrize(("system", "recorded"), [("Darwin", "macos"), ("Windows", "windows"), ("Linux", "linux"), ("Plan9", "plan9")])
 def test_catalog_init_records_the_operating_system_it_ran_on(tmp_path, monkeypatch, system, recorded):
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
-    monkeypatch.setattr(catalog.platform, "system", lambda: system)
-    root = Path(catalog.create(tmp_path, "tenant")["catalog"])
-    assert catalog.read(root)["os"] == recorded
+    monkeypatch.setattr(catalog_roots.platform, "system", lambda: system)
+    root = Path(catalog_install.create(tmp_path, "tenant")["catalog"])
+    assert catalog_roots.read(root)["os"] == recorded
 
 
 def test_the_capture_page_ships_its_script_and_never_holds_the_token():
@@ -163,8 +166,8 @@ def _previewed(catalog_root, tmp_path, monkeypatch, capsys):
     _cli(capsys, "example", identity, "review")
     made = _cli(capsys, "report-template", "new", "--name", "Captured", "--example", identity)
     service = Service()
-    monkeypatch.setattr(report_template, "fabric", service)
-    monkeypatch.setattr(report_template, "powerbi", service)
+    monkeypatch.setattr(preview_deploy, "fabric", service)
+    monkeypatch.setattr(preview_deploy, "powerbi", service)
     _cli(capsys, "report-template", "preview", made["report_template"])
     return made["report_template"], stage
 
@@ -183,7 +186,7 @@ def test_compare_without_a_screenshot_captures_the_deployed_page(catalog_root, t
     monkeypatch.setattr(preview_compare.powerbi, "report", lambda workspace, report: {"embedUrl": ADDRESS})
     monkeypatch.setattr(preview_compare.auth, "token", lambda audience: SECRET)
     result = _cli(capsys, "report-template", "compare", template, "--page", "Mix")
-    assert asked == {"os": catalog.host_os(), "token": SECRET, "address": ADDRESS, "page": result["page_id"], "size": source.size}
+    assert asked == {"os": catalog_roots.host_os(), "token": SECRET, "address": ADDRESS, "page": result["page_id"], "size": source.size}
     shot = result["screenshot"]
     assert shot["size"] == list(source.size) and shot["canvas_box"] == [0, 0, *source.size]
     assert shot["capture"] == {"seconds": 1.5, "blocked": ["data:"], "errors": []} and "SpotUltra captured" in shot["association"]
@@ -191,18 +194,18 @@ def test_compare_without_a_screenshot_captures_the_deployed_page(catalog_root, t
     assert saved.is_file() and saved.is_relative_to(catalog_root.resolve()) and saved.name == f"{result['page_id']}.png"
     assert SECRET not in json.dumps(result) and SECRET not in Path(result["evidence"]).read_text()
     with pytest.raises(SystemExit) as invalid:
-        cli.main(["report-template", "compare", template, "--canvas-box", "0,0,10,10"])
+        app.main(["report-template", "compare", template, "--canvas-box", "0,0,10,10"])
     assert invalid.value.code == 2 and "supplied --screenshot" in capsys.readouterr().err
 
 
 def test_compare_where_capture_is_unavailable_hands_the_user_the_link(catalog_root, tmp_path, monkeypatch, capsys):
     template, _ = _previewed(catalog_root, tmp_path, monkeypatch, capsys)
-    marker = catalog_root / catalog.SCAFFOLD_FILE
+    marker = catalog_root / catalog_layout.SCAFFOLD_FILE
     marker.write_text(json.dumps({**json.loads(marker.read_text()), "os": "windows"}))
     monkeypatch.setattr(preview_compare.capture, "page", lambda *given: pytest.fail("capture must not run"))
     monkeypatch.setattr(preview_compare.powerbi, "report_url", lambda workspace, report: f"link-to-{report}")
     with pytest.raises(SystemExit) as refused:
-        cli.main(["report-template", "compare", template])
+        app.main(["report-template", "compare", template])
     message = capsys.readouterr().err
     assert refused.value.code == 2 and "operating system: windows" in message and "link-to-" in message
     assert "--screenshot" in message and "browser of your own" in message

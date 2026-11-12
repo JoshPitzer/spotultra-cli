@@ -1,7 +1,9 @@
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.core.design import framing, shades
+from spotultra.core.design import shades
+from spotultra.core.design.framing import canvas as framing_canvas
+from spotultra.core.design.framing import frames as framing_frames
 
 WHITE = (254, 254, 254)
 PALE = (247, 248, 249)
@@ -24,8 +26,8 @@ def test_a_dominant_upper_plane_cannot_discard_detached_thin_table_rows(size, pl
         top = round(h * 0.7875) + row * round(h * 0.03125)
         for left in range(30, w - 60, max(40, w // 11)):
             draw.rectangle((left, top, left + 24, top + row_height - 1), fill=INK)
-    assert framing.framed_box(image, shades.canvas_colour(image, (0, 0, w, h))) is None
-    assert framing.canvas_box(image) == (0, 0, w, h)
+    assert framing_frames.framed_box(image, shades.canvas_colour(image, (0, 0, w, h))) is None
+    assert framing_canvas.canvas_box(image) == (0, 0, w, h)
 
 
 def test_a_large_inset_plane_does_not_make_sparse_footer_content_an_outer_margin():
@@ -36,7 +38,7 @@ def test_a_large_inset_plane_does_not_make_sparse_footer_content_an_outer_margin
     for left in (80, 380, 680):
         draw.rectangle((left, 250, left + 160, 500), fill=(30, 120, 220))
     draw.text((50, 710), "A separate footer still belongs to the report", fill=INK)
-    assert framing.canvas_box(image) == (0, 0, 1000, 800)
+    assert framing_canvas.canvas_box(image) == (0, 0, 1000, 800)
 
 
 def test_an_exterior_cannot_be_a_tone_frame_when_it_contains_report_content():
@@ -45,8 +47,8 @@ def test_an_exterior_cannot_be_a_tone_frame_when_it_contains_report_content():
     draw.rectangle((125, 60, 874, 739), fill=(220, 225, 235))
     draw.text((30, 20), "Report header outside the dominant panel", fill=INK)
     draw.text((30, 770), "Footer detail", fill=INK)
-    assert framing.framed_box(image, shades.canvas_colour(image, (0, 0, 1000, 800))) is None
-    assert framing.canvas_box(image) == (0, 0, 1000, 800)
+    assert framing_frames.framed_box(image, shades.canvas_colour(image, (0, 0, 1000, 800))) is None
+    assert framing_canvas.canvas_box(image) == (0, 0, 1000, 800)
 
 
 def test_a_solid_surround_and_separate_uniform_chrome_can_still_bound_a_canvas():
@@ -57,4 +59,4 @@ def test_a_solid_surround_and_separate_uniform_chrome_can_still_bound_a_canvas()
     for left in (50, 510):
         for top in (85, 330):
             draw.rectangle((left, top, left + 420, top + 220), fill=WHITE)
-    assert framing.canvas_box(image) == (30, 60, 970, 620)
+    assert framing_canvas.canvas_box(image) == (30, 60, 970, 620)

@@ -1,7 +1,7 @@
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.core.design import margins
+from spotultra.core.design.margins import background as margins_background
 
 WHITE = (255, 255, 255)
 PURPLE = (65, 43, 183)
@@ -21,7 +21,7 @@ def test_coloured_header_corners_do_not_pull_status_content_into_background(radi
     canvas = Image.new("RGB", report.size)
     canvas.paste(report, mask=mask)
 
-    background, finding = margins.background(canvas)
+    background, finding = margins_background.background(canvas)
 
     assert all(abs(found - radius) <= 6 for found in finding["corners"].values()), finding["corners"]
     assert background.getpixel((240, 20)) == PURPLE
@@ -37,7 +37,7 @@ def test_square_corners_are_not_inferred_from_content_on_the_diagonal():
     for box in ((20, 20, 80, 80), (320, 20, 380, 80), (20, 170, 80, 230), (320, 170, 380, 230)):
         draw.rectangle(box, fill=PURPLE)
 
-    background, finding = margins.background(canvas)
+    background, finding = margins_background.background(canvas)
 
     assert finding["corners"] == dict.fromkeys(("top_left", "top_right", "bottom_left", "bottom_right"), 0)
     assert finding["kind"] == "colour" and finding["bands"] == []

@@ -4,7 +4,9 @@ import pytest
 import yaml
 from conftest import template_rules
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import query as report_query
 from spotultra.core.report import writer
@@ -156,7 +158,7 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
 
 
 def test_grid_numbers_come_from_the_template(project_dir, report_dir, tmp_path):
-    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     page = yaml.safe_load((template / "layout.yaml").read_text())
     page["canvas"]["top"], page["regions"]["header"]["padding"], page["canvas"]["grid"] = 16, 2, 7
     (template / "layout.yaml").write_text(yaml.safe_dump(page))
@@ -171,7 +173,7 @@ def test_grid_numbers_come_from_the_template(project_dir, report_dir, tmp_path):
 def test_label_and_slicer_defaults_come_from_the_template_rules(project_dir, report_dir, tmp_path):
     from spotultra.core.report import theme as theme_mod
 
-    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     assert theme_mod.rule_problems(rules) == [] and theme_mod.rule_problems({"labels": {}}) == [
         f"`{s}` section is missing" for s in theme_mod.RULE_SECTIONS if s != "labels"
@@ -201,7 +203,7 @@ def _into_view(text: str, name: str) -> str:
 
 
 def test_limits_wording_and_fit_samples_come_from_the_template(project_dir, report_dir, tmp_path):
-    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     rules["limits"]["strip_max"] = 2
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
@@ -230,10 +232,11 @@ def test_limits_wording_and_fit_samples_come_from_the_template(project_dir, repo
 
 def test_template_problems_name_every_key_the_writer_reads(project_dir):
     from spotultra.core.report import theme as theme_mod
+    from spotultra.core.report.template import validation as template_validation
 
     template = settings.report_template(project_dir)
-    assert theme_mod.template_problems(template) == []
-    assert theme_mod.template_problems(template, {"layout": {"fit": {"inner": 40}}}) == []
+    assert template_validation.template_problems(template) == []
+    assert template_validation.template_problems(template, {"layout": {"fit": {"inner": 40}}}) == []
     merged = theme_mod.values_of(template["theme"], template["layout"], {"layout": {"fit": {"inner": 40}, "tooltip": {"row_heights": {"cards": 100}}}})
     assert (
         merged["layout"]["fit"]["inner"] == 40
@@ -252,7 +255,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     broken["styles"]["wording"]["open_button"] = "Open {page}"
     broken["styles"]["wording"]["back_button"] = "Back {"
     del broken["styles"]["chart"]["nulls"]
-    found = theme_mod.template_problems(broken)
+    found = template_validation.template_problems(broken)
     expected = [
         ("theme", "`fonts.card_label` must be a number above zero (a visual property)"),
         ("layout", "`canvas.grid` is missing"),
@@ -271,11 +274,12 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
         ("styles", "`chart.nulls` is missing"),
     ]
     assert found == expected, found
-    assert theme_mod.template_problems({"theme": []}) == [("theme", "must be a mapping")]
+    assert template_validation.template_problems({"theme": []}) == [("theme", "must be a mapping")]
 
 
 def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     from spotultra.core.report import theme as theme_mod
+    from spotultra.core.report.template import validation as template_validation
 
     template = settings.report_template(project_dir)
     broken = yaml.safe_load(yaml.safe_dump(template))
@@ -292,7 +296,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     broken["styles"]["wording"]["view_button"] = "Show {label!r}"
     broken["styles"]["card"]["objects"]["value"] = {"properties": {}}
     broken["styles"]["chart"]["low"] = "not-a-colour"
-    found = theme_mod.template_problems(broken)
+    found = template_validation.template_problems(broken)
     assert found == [
         ("theme", "`name` must be letters, digits, spaces, _ or - (it names the theme file)"),
         ("theme", "`fonts.axis` must be a number above zero (a visual property)"),
@@ -309,7 +313,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
         ("styles", "`chart.low` must be a colour or a slot"),
         ("styles", "`wording.view_button`: a placeholder takes no format or conversion"),
     ], found
-    assert theme_mod.template_problems(template, {"colours": {"ink": "#000000"}}) == [
+    assert template_validation.template_problems(template, {"colours": {"ink": "#000000"}}) == [
         ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, brand, and layout for layout.yaml")
     ]
     assert theme_mod.values_of(template["theme"], template["layout"], {"layout": {"canvas": {"width": 800}}})["layout"]["canvas"]["width"] == 800
@@ -318,7 +322,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
 def test_visual_titles_gradient_and_date_names_follow_the_template(project_dir, report_dir, tmp_path):
     from spotultra.core.model import spec as model_spec
 
-    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     rules["behaviour"]["visual_titles"], rules["behaviour"]["charts_value_gradient"] = False, False
     rules["draft"]["date_table"], rules["draft"]["date_column"] = "Calendar", "Day"
@@ -340,7 +344,7 @@ def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_templa
     from spotultra.core.discovery import draft
     from spotultra.core.model import spec as model_spec
 
-    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     rules["draft"]["quarter_label"], rules["draft"]["split_words"] = "Q{quarter}/{year}", False
     rules["prior_year"]["folder"], rules["model"]["else_sort"], rules["limits"]["label_fit"] = "Comparisons", "first", False
@@ -382,7 +386,7 @@ def test_a_rename_inside_a_comma_string_is_refused_with_the_list_form(project_di
 
 
 def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_template(project_dir, report_dir, tmp_path):
-    template = catalog.report_template_dir(catalog.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     page = yaml.safe_load((template / "layout.yaml").read_text())
     page["canvas"]["columns"] = 4
     (template / "layout.yaml").write_text(yaml.safe_dump(page))
@@ -416,7 +420,7 @@ def test_columns_transform_subtitle_databars_and_tile_slicers_follow_the_templat
 
 
 def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path):
-    from spotultra.core.report import theme as theme_mod
+    from spotultra.core.report.template import validation as template_validation
 
     template = settings.report_template(project_dir)
     broken = yaml.safe_load(yaml.safe_dump(template))
@@ -428,7 +432,7 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
     broken["layout"]["canvas"]["columns"] = 500
     broken["rules"]["slicers"]["modes"]["tiles"]["objects"]["general"] = {"properties": {}}
     broken["rules"]["slicers"]["modes"]["chips"] = {"mode": "Basic", "objects": {"general": [{"properties": {"orientation": "{{layout.nope}}"}}]}}
-    assert theme_mod.template_problems(broken) == [
+    assert template_validation.template_problems(broken) == [
         ("layout", "`canvas.columns` must be at most 52, so a column is at least one grid step wide"),
         ("visuals", "`bar.roles.sort` collides with a key every visual takes, an option or a text-box key"),
         ("visuals", "`line.options`: `databars` applies to the grid style only"),
@@ -438,10 +442,10 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
         ("styles", "`heatmap.bogus` is not a key of a styles section (objects, low, high, nulls)"),
         ("styles", "`wording.extra` is not a wording the writer uses"),
     ]
-    assert theme_mod.template_problems({**template, "layout": {**template["layout"], "corner": 4}}) == [
+    assert template_validation.template_problems({**template, "layout": {**template["layout"], "corner": 4}}) == [
         ("layout", "`corner` is not a layout value the writer reads; the layout holds canvas, order, regions, buttons, budgets, tooltip, fit, slots")
     ]
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     page = yaml.safe_load((folder / "layout.yaml").read_text())
     page["canvas"]["columns"] = 4
     (folder / "layout.yaml").write_text(yaml.safe_dump(page))
@@ -717,7 +721,7 @@ CHART = "      - bar: More {n}\n        category: Customer[Segment]\n        val
 
 
 def _layout(project_dir, values: dict) -> None:
-    settings.set_values(catalog.report_template_dir(catalog.root_of(project_dir)), {"layout": values})
+    settings.set_values(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)), {"layout": values})
 
 
 def test_body_overflow_follows_the_template_policy(project_dir, report_dir, tmp_path):

@@ -4,8 +4,11 @@ import pytest
 from conftest import staged_visual
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example
-from spotultra.core import catalog
+from spotultra.commands.design.example import arrangement as example_arrangement
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import state as example_state
+from spotultra.core.catalog import examples as catalog_examples
 from spotultra.core.design import elements, rendering
 from spotultra.errors import ProjectError
 
@@ -37,8 +40,8 @@ def _staged(catalog_root, tmp_path, monkeypatch) -> str:
 
 
 def _controls(catalog_root, identity: str) -> list[dict]:
-    stage = catalog.example_stage(catalog_root, identity)
-    return json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-controls"]["elements"]
+    stage = catalog_examples.example_stage(catalog_root, identity)
+    return json.loads((stage / example_staging.STAGE_FILE).read_text())["targets"]["canvas-controls"]["elements"]
 
 
 def _boxes(recorded: list[dict]) -> list[list[int]]:
@@ -167,7 +170,7 @@ def test_a_reviewed_example_arranges_one_slot_for_each_element(catalog_root, tmp
     panels = example.run(identity, "measure", None, None, "chart-area")["elements"]
     example.run(identity, "layers", None, None, "chart-area", design=json.dumps([staged_visual(item["box"]) for region in panels for item in region["items"]]))
     example.run(identity, "review", None, None, None)
-    found = example.arrangement(catalog_root, identity)
+    found = example_arrangement.arrangement(catalog_root, identity)
 
     assert found["regions"] == {"visual": [(20, 40, 620, 360)], "control": [tuple(box) for box in BUTTONS]}
 
@@ -179,13 +182,13 @@ def test_an_example_reviewed_without_elements_is_refused_for_a_template(catalog_
         example.run(identity, "layers", None, "none", absent)
     _interpret_controls(catalog_root, identity)
     example.run(identity, "review", None, None, None)
-    path = catalog.example_stage(catalog_root, identity) / example.STAGE_FILE
+    path = catalog_examples.example_stage(catalog_root, identity) / example_staging.STAGE_FILE
     record = json.loads(path.read_text())
     del record["targets"]["canvas-controls"]["elements"]
     path.write_text(json.dumps(record))
 
     with pytest.raises(ProjectError, match="records no elements for canvas-controls"):
-        example.arrangement(catalog_root, identity)
+        example_arrangement.arrangement(catalog_root, identity)
 
 
 def test_the_parts_inside_an_element_are_measured_against_its_fill_without_its_frame():
@@ -227,7 +230,7 @@ def test_the_header_names_its_title_and_subtitle_from_its_elements_before_review
     for absent in ("navigation", "figures", "slicers", "chart-area", "controls"):
         example.run(identity, "layers", None, "none", absent)
 
-    assert example.state(catalog_root, identity)["unnamed"] == ["header (title, subtitle)"]
+    assert example_state.state(catalog_root, identity)["unnamed"] == ["header (title, subtitle)"]
     with pytest.raises(ProjectError, match="review comes after naming"):
         example.run(identity, "review", None, None, None)
     refused = (
@@ -253,8 +256,8 @@ def test_the_header_names_its_title_and_subtitle_from_its_elements_before_review
     ]
     example.run(identity, "layers", None, None, "header", design=json.dumps(artwork))
     example.run(identity, "review", None, None, None)
-    found = example.arrangement(catalog_root, identity)
-    stage = json.loads((catalog.example_stage(catalog_root, identity) / example.STAGE_FILE).read_text())
+    found = example_arrangement.arrangement(catalog_root, identity)
+    stage = json.loads((catalog_examples.example_stage(catalog_root, identity) / example_staging.STAGE_FILE).read_text())
     titled = next(element for element in stage["targets"]["canvas-header"]["elements"][0]["items"] if element["box"] == BUTTONS[0])
 
     assert found["regions"] == {"title": [(40, 60, 160, 110)], "header": [tuple(box) for box in BUTTONS[1:]]}
@@ -270,4 +273,4 @@ def test_a_name_whose_element_changes_is_stated_again(catalog_root, tmp_path, mo
     example.run(identity, "layers", None, None, "header", names=json.dumps({"title": BUTTONS[0], "subtitle": None}))
     example.run(identity, "layers", None, None, "header", chosen_elements=json.dumps(BUTTONS[1:]))
 
-    assert example.state(catalog_root, identity)["unnamed"] == ["header (title)"]
+    assert example_state.state(catalog_root, identity)["unnamed"] == ["header (title)"]

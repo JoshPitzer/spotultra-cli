@@ -160,9 +160,12 @@ def test_compare_prior_year_generates_measures(tmp_path):
     import yaml
     from conftest import MODEL
 
-    from spotultra.core import catalog
+    from spotultra.core.catalog import layout as catalog_layout
+    from spotultra.core.catalog import packaged as catalog_packaged
 
-    rules = yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / "rules.yaml").read_text())
+    rules = yaml.safe_load(
+        (catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.DEFAULT_TEMPLATE / "rules.yaml").read_text()
+    )
 
     base = textwrap.dedent(MODEL).replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue, Rate]}\n")
     base = base.replace(

@@ -5,8 +5,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from spotultra import cli
-from spotultra.commands import evidence, manage, publish, ship, target, verify
+from spotultra.cli import app
+from spotultra.commands.develop import evidence, ship, verify
+from spotultra.commands.operate import inspect as inspect_cmd
+from spotultra.commands.shared import publish, target
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, ServiceError
 
@@ -69,8 +71,10 @@ def service(project_dir, monkeypatch):
     monkeypatch.setattr(publish.connect, "bind", lambda *a: [])
     monkeypatch.setattr(publish.connect, "plan", lambda *a: [])
     monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
-    monkeypatch.setattr(evidence.manage, "inspect", lambda p: {"workspace_id": "ws", "model_id": fake.items.get("SemanticModel"), "model": {"name": "Shop"}})
-    monkeypatch.setattr(evidence.operate, "connections", lambda p: [{"type": "Sql", "path": "s;d", "connection_name": "c", "connectivity": "ShareableCloud"}])
+    monkeypatch.setattr(evidence.inspect, "run", lambda p: {"workspace_id": "ws", "model_id": fake.items.get("SemanticModel"), "model": {"name": "Shop"}})
+    monkeypatch.setattr(
+        evidence.publish, "connection_plan", lambda p: [{"type": "Sql", "path": "s;d", "connection_name": "c", "connectivity": "ShareableCloud"}]
+    )
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 0, source: structural}\n')
     return fake
 
@@ -190,12 +194,12 @@ def test_offline_check_failure_stops_before_service(project_dir, service):
 
 
 def test_cli_appends_run_log_and_evidence_tables_it(project_dir, service, capsys):
-    cli.main(["check", "-p", str(project_dir)])
+    app.main(["check", "-p", str(project_dir)])
     with pytest.raises(SystemExit):
-        cli.main(["check", "-p", str(project_dir / "missing")])
+        app.main(["check", "-p", str(project_dir / "missing")])
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order[Nope])", source: structural}\n')
     with pytest.raises(SystemExit):
-        cli.main(["check", "-p", str(project_dir)])
+        app.main(["check", "-p", str(project_dir)])
     runs = [json.loads(line) for line in (project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()]
     assert [r["outcome"][:5] for r in runs] == ["ok", "error"] and runs[0]["argv"] == ["check", "-p", str(project_dir)]
     evidence.run(load(project_dir))
@@ -212,26 +216,26 @@ class Response:
 
 
 def test_inspect_is_concise_by_default(project_dir, monkeypatch):
-    monkeypatch.setattr(manage, "_target", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(manage.fabric, "find", lambda *a: None)
-    monkeypatch.setattr(manage.powerbi, "datasources", lambda *a: [{"datasourceType": "Sql", "connectionDetails": {"server": "s"}, "datasourceId": "x"}])
+    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
+    monkeypatch.setattr(inspect_cmd.fabric, "find", lambda *a: None)
+    monkeypatch.setattr(inspect_cmd.powerbi, "datasources", lambda *a: [{"datasourceType": "Sql", "connectionDetails": {"server": "s"}, "datasourceId": "x"}])
     payload = {"id": "model", "name": "Shop", "createReportEmbedURL": "https://embed.example", "@odata.context": "ctx"}
     refreshes = {"value": [{"status": "Completed", "requestId": "r", "refreshAttempts": [{"attemptId": 1}], "startTime": "s", "endTime": "e"}]}
 
     def call(method, path, body=None):
         return Response(refreshes if "/refreshes" in path else payload)
 
-    monkeypatch.setattr(manage.powerbi, "_call", call)
-    concise = manage.inspect(load(project_dir))
+    monkeypatch.setattr(inspect_cmd.powerbi, "_call", call)
+    concise = inspect_cmd.run(load(project_dir))
     assert concise["model"] == {"name": "Shop"} and concise["model_id"] == "model"
     assert concise["refresh_history"] == [{"status": "Completed", "startTime": "s", "endTime": "e"}]
     assert concise["datasources"] == [{"type": "Sql", "server": "s"}]
-    assert manage.inspect(load(project_dir), full=True)["model"]["createReportEmbedURL"] == "https://embed.example"
-    assert len(json.dumps(concise)) < len(json.dumps(manage.inspect(load(project_dir), full=True)))
+    assert inspect_cmd.run(load(project_dir), full=True)["model"]["createReportEmbedURL"] == "https://embed.example"
+    assert len(json.dumps(concise)) < len(json.dumps(inspect_cmd.run(load(project_dir), full=True)))
 
 
 def test_ship_evidence_includes_its_own_run(project_dir, service, capsys):
-    cli.main(["ship", "-p", str(project_dir)])
+    app.main(["ship", "-p", str(project_dir)])
     readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
     assert "| ship -p" in readme and "running (this run)" in readme
     runs = [json.loads(line) for line in (project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()]
@@ -239,16 +243,16 @@ def test_ship_evidence_includes_its_own_run(project_dir, service, capsys):
 
 
 def test_concise_inspect_summarises_refresh_errors(project_dir, monkeypatch):
-    monkeypatch.setattr(manage, "_target", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(manage.fabric, "find", lambda *a: None)
-    monkeypatch.setattr(manage.powerbi, "datasources", lambda *a: [])
+    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
+    monkeypatch.setattr(inspect_cmd.fabric, "find", lambda *a: None)
+    monkeypatch.setattr(inspect_cmd.powerbi, "datasources", lambda *a: [])
     error = json.dumps({"errorCode": "ProcessingError", "errorDescription": "Expression.Error: column missing. " * 20})
     refreshes = {"value": [{"status": "Failed", "serviceExceptionJson": error}, {"status": "Failed", "serviceExceptionJson": error}]}
     schedule = {"enabled": True, "days": ["Monday", "Friday"], "times": ["06:30"]}
     monkeypatch.setattr(
-        manage.powerbi, "_call", lambda m, path, b=None: Response(refreshes if "/refreshes" in path else schedule if "Schedule" in path else {})
+        inspect_cmd.powerbi, "_call", lambda m, path, b=None: Response(refreshes if "/refreshes" in path else schedule if "Schedule" in path else {})
     )
-    concise = manage.inspect(load(project_dir))
+    concise = inspect_cmd.run(load(project_dir))
     first, second = concise["refresh_history"]
     assert first["error"].startswith("ProcessingError: Expression.Error") and len(first["error"]) < 140 and "error" not in second
     assert concise["refresh_schedule"]["days"] == "Monday, Friday"
@@ -282,7 +286,7 @@ def test_changed_connection_setting_rebinds(project_dir, service, monkeypatch):
 
 
 def test_cli_json_ship_stdout_is_json(project_dir, service, capsys):
-    cli.main(["ship", "--json", "-p", str(project_dir)])
+    app.main(["ship", "--json", "-p", str(project_dir)])
     captured = capsys.readouterr()
     assert json.loads(captured.out)["model"]["id"] and "model: deployed" in captured.err
 
@@ -297,12 +301,12 @@ def test_stage_seconds_are_unrounded_and_sum_with_outside_row(project_dir, servi
 
 
 def test_cli_ship_readme_has_stage_table(project_dir, service, capsys):
-    cli.main(["ship", "-p", str(project_dir)])
+    app.main(["ship", "-p", str(project_dir)])
     readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
     assert "## Ship stages" in readme and "| outside stages |" in readme and "| verify save |" in readme
     run = json.loads((project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()[0])
     assert run["stages"]["model"] >= 0 and "." in run["start"]
-    cli.main(["evidence", "-p", str(project_dir)])
+    app.main(["evidence", "-p", str(project_dir)])
     readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
     rows = {
         line.split(" | ")[0]: float(line.split(" | ")[1].rstrip(" |"))
@@ -316,7 +320,7 @@ def test_cli_ship_readme_has_stage_table(project_dir, service, capsys):
 def test_stopped_ship_logs_stopped_and_exits_1(project_dir, service, capsys):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 5, source: structural}\n')
     with pytest.raises(SystemExit) as e:
-        cli.main(["ship", "-p", str(project_dir)])
+        app.main(["ship", "-p", str(project_dir)])
     run = json.loads((project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()[-1])
     assert e.value.code == 1 and run["outcome"].startswith("stopped: checks or measures failed")
 
@@ -327,7 +331,7 @@ def test_stage_exception_writes_ids_and_evidence_then_raises(project_dir, servic
 
     monkeypatch.setattr(ship.verify, "run", broken)
     with pytest.raises(SystemExit) as e:
-        cli.main(["ship", "-p", str(project_dir)])
+        app.main(["ship", "-p", str(project_dir)])
     run = json.loads((project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()[-1])
     assert e.value.code == 2 and run["ids"].get("model.id") == "SemanticModel-id" and run["outcome"].startswith("error: checks rejected")
     shipped = json.loads((project_dir / ".spotultra" / "evidence" / "ship.json").read_text())
@@ -387,7 +391,7 @@ def test_evidence_cells_are_sanitised_and_wall_time_uses_extremes(project_dir, s
 
 
 def test_corrupt_state_names_the_file(project_dir, service):
-    from spotultra.commands import state
+    from spotultra.commands.shared import state
 
     path = project_dir / ".spotultra" / "state.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -411,7 +415,7 @@ def test_evidence_lists_the_kept_ship_json(project_dir, service):
 
 
 def test_cli_text_rounds_stage_seconds(project_dir, service, capsys):
-    cli.main(["ship", "-p", str(project_dir)])
+    app.main(["ship", "-p", str(project_dir)])
     out = capsys.readouterr().out
     stage_lines = out.split("stages:\n")[1].split("\n")
     shown = list(itertools.takewhile(lambda line: line.startswith("  "), stage_lines))
@@ -419,12 +423,12 @@ def test_cli_text_rounds_stage_seconds(project_dir, service, capsys):
 
 
 def test_readme_explains_evidence_time_during_ship(project_dir, service, capsys):
-    cli.main(["ship", "-p", str(project_dir)])
+    app.main(["ship", "-p", str(project_dir)])
     readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
     assert "counted under outside stages here" in readme
     shipped = json.loads((project_dir / ".spotultra" / "evidence" / "ship.json").read_text())
     assert shipped["stages"]["evidence"] >= 0
-    cli.main(["evidence", "-p", str(project_dir)])
+    app.main(["evidence", "-p", str(project_dir)])
     readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
     assert "| evidence |" in readme and "counted under outside stages here" not in readme
 
@@ -459,7 +463,7 @@ def test_prototype_model_ship_ends_with_the_report_project_handover(project_dir,
 
 
 def test_production_ship_reports_checks_and_check_warns_without_them(project_dir, service):
-    from spotultra.commands import check
+    from spotultra.commands.develop import check
 
     (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\nworkflow: production\n")
     lines = []

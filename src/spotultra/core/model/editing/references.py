@@ -1,0 +1,88 @@
+from ... import dax
+from ..parsing.terms import RELATIONSHIP
+from . import lookup
+
+
+def _following(parts: list[tuple[str, str]], i: int) -> str:
+    for kind, text in parts[i + 1 :]:
+        if kind != "comment" and not (kind == "other" and text.isspace()):
+            return text[0]
+    return ""
+
+
+def _table_token(kind: str, text: str, following: str, declared: set[str]) -> str | None:
+    if kind == "quoted":
+        return text[1:-1].replace("''", "'")
+    if kind == "spaced":
+        return text
+    if kind != "word" or text.lower() in declared:
+        return None
+    return text if following == "[" or (following in (")", ",") and text.lower() not in dax.KEYWORDS) else None
+
+
+def rewrite(expr: str, tables: list[str], on_table, on_column) -> str:
+    parts = list(dax.pieces(expr, tables))
+    declared = dax.variables(expr)
+    out, qualifier = [], None
+    for i, (kind, text) in enumerate(parts):
+        if kind == "comment" or (kind == "other" and text.isspace()):
+            out.append(text)
+            continue
+        if kind == "bracket":
+            new = on_column(qualifier, text[1:-1].replace("]]", "]"))
+            out.append(text if new is None else "[" + new.replace("]", "]]") + "]")
+            qualifier = None
+            continue
+        following = _following(parts, i)
+        name = _table_token(kind, text, following, declared)
+        qualifier = name if name is not None and following == "[" else None
+        new = on_table(name, kind == "quoted") if name is not None else None
+        out.append(text if new is None else new)
+    return "".join(out)
+
+
+def rewrite_dax(model: dict, change) -> int:
+    count = 0
+    for owner, holder in _expressions(model):
+        if isinstance(holder.get("expr"), str):
+            new = change(holder["expr"], owner)
+            count += new != holder["expr"]
+            holder["expr"] = new
+    return count
+
+
+def _expressions(model: dict):
+    for m in model.get("measures") or []:
+        if isinstance(m, dict):
+            yield None, m
+    for name, t in lookup.tables_of(model).items():
+        if not isinstance(t, dict):
+            continue
+        for m in t.get("measures") or []:
+            if isinstance(m, dict):
+                yield None, m
+        for c in (t.get("columns") or {}).values():
+            if isinstance(c, dict):
+                yield name, c
+
+
+def relink(model: dict, change) -> int:
+    lines, count = model.get("relationships") or [], 0
+    for i, line in enumerate(lines):
+        match = RELATIONSHIP.match(line) if isinstance(line, str) else None
+        if not match:
+            continue
+        a, ac, arrow, b, bc, inactive = match.groups()
+        ends = (change(a.strip(), ac), change(b.strip(), bc))
+        if ends != ((a.strip(), ac), (b.strip(), bc)):
+            lines[i] = relationship_line(ends[0], arrow, ends[1], bool(inactive))
+            count += 1
+    return count
+
+
+def relationship_line(start: tuple[str, str], arrow: str, end: tuple[str, str], inactive: bool) -> str:
+    return f"{start[0]}[{start[1]}] {arrow} {end[0]}[{end[1]}]" + (" inactive" if inactive else "")
+
+
+def name_token(new: str, quoted: bool) -> str:
+    return dax.table(new) if quoted or not dax.simple(new) else new

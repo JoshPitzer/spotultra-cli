@@ -5,7 +5,8 @@ from functools import cache
 
 import pytest
 
-from spotultra.core import catalog
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.report import palette
 from spotultra.core.report.fields import Ref
 from spotultra.errors import SpecError
@@ -18,7 +19,7 @@ SECOND = Ref("Measure", "Business Metrics", "Cost", "double")
 
 @cache
 def _profiles():
-    return catalog.read_visual_authoring(catalog.settings_source())
+    return catalog_content.read_visual_authoring(catalog_packaged.settings_source())
 
 
 def _profile(native="clusteredColumnChart"):

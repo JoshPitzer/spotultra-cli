@@ -5,8 +5,12 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.commands import check, publish, report_members, target
-from spotultra.core import catalog, settings
+from spotultra.commands.develop import check
+from spotultra.commands.shared import publish, report_members, target
+from spotultra.core import settings
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model.semantic import Column, Measure, Model, Table
 from spotultra.core.project import load
@@ -35,7 +39,7 @@ def _slot(colours=None, kind="donut"):
 
 
 def _template(colours=None):
-    shipped = catalog.shipped_report_template()
+    shipped = catalog_packaged.shipped_report_template()
     return {
         "layout": {"slots": [_slot(colours)]},
         "visuals": {name: deepcopy(shipped["visuals"][name]) for name in ("donut", "line", "treemap")},
@@ -116,7 +120,7 @@ def test_malformed_bound_model_member_rows_are_reported(rows):
 
 
 def _configured(project_dir, report_dir, colours=None):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"layout": {"slots": [_slot(colours)]}})
     model = model_spec.load(project_dir / "model.yaml", rules=template_rules())[0]
     (report_dir / "report.yaml").write_text(

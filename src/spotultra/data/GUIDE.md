@@ -1,24 +1,22 @@
 # SpotUltra authoring guide
 
-Build a Power BI model and report for any source from small YAML files; SpotUltra generates TMDL/PBIR, deploys and checks them.
-
-Run every command from the project folder.
+SpotUltra generates TMDL/PBIR from YAML, deploys and checks it. Run project commands from their project folder or use `-p <folder>`.
 
 ## Workflow
 
-`workflow:` in spotultra.yaml is `prototype` (default; `init --workflow` sets it) or `production`. A prototype is the first pass: model and report deployed, bound and refreshed, then handed to the user for review with no checks, reconciliation or schedule, because what you build is your reading of the requirement and hardening it before the user agrees is wasted. A prototype confirms the deploy, the refresh and the visuals, nothing more: do not query figures against the documentation or reconcile; `query` diagnoses a failure. `spotultra workflow production` starts hardening once they do.
+`workflow` in spotultra.yaml defaults to `prototype` (`init --workflow` sets it). Confirm model and report deployment, binding, refresh and visuals, then stop for review. Use `query` to diagnose failures. After design approval, `spotultra workflow production` starts reconciliation. Schedule refresh when the requirement calls for it.
 
-1. `spotultra catalog` first: it reports where things stand and the next step; requirement and source documentation must be in the catalog first.
-2. Read the requirement's extracted items; documentation is read after the draft. `spotultra init --requirement <id> --template <name> --param K=V --workspace <ws>` writes `spotultra.yaml` in a folder (templates: `spotultra sources`); set parameters to an existing connection's path. It prints the template's `table_m` and same-named workspace items; to overwrite those pass `--replace` to `discover` and every `ship`, otherwise change `name`.
-3. `spotultra discover` writes `profile.md` (types, nulls, ranges, values, parse hints, joins) and a `model.yaml` draft (typed columns, keys, joins, Date and freshness tables) and prints the model guide. Read profile.md and the draft. From the source documentation read the metric definitions, code labels and control totals only; open another document only when the requirement names it or a check fails. Do not query the Discovery model.
-4. Rename, drop and label per the requirement, activate one date per fact table, add measures (in production also write `checks.yaml`), then `spotultra ship --until model`: offline `check`, deploy, bind data sources to existing connections, refresh, evaluate every measure and check. No matching connection: nothing refreshes; fix the path or ask the user. A failure: compare with the data in one `query "<DAX>"` (`EVALUATE` added; scalars as `ROW("v", x)`), fix the model or check, `ship` again; unchanged stages skip.
-5. The report is a project of its own on the deployed model (`guide report-project`): the model ship's `next` line gives the `init --requirement <id> --model "<name>" --workspace <ws>` command; from the new folder, `spotultra dictionary`, write `report.yaml`, `spotultra ship` (deploys the report bound to the model, verifies every visual, writes evidence). Never put report.yaml in the model project.
-6. Verify prints counts and failures. Fix and `ship` again (`--from report|verify` resumes). Done: no column, measure or visual errors, every check passing.
-7. Prototype: STOP (`guide review`): give the user the URL, ids, what was built and your decisions; wait for their review.
+1. Run `spotultra catalog` first for the next step. Start with the requirement and source documentation in the catalog.
+2. Read the extracted requirement. `spotultra init --requirement <id> --template <name> --param K=V --workspace <ws>` creates the model project. Choose the template from `spotultra sources` and set its parameters from the existing connection path. Init prints `table_m` and same-named workspace items. For an intended overwrite, use `--replace` on discovery and each ship. For a distinct item, choose a different project name with `init --name`.
+3. `spotultra discover` writes `profile.md` and a model draft. It tries project sources in order, then tenant connections in registration order. First saved template/parameter match wins (connection ID/date printed); otherwise it profiles live. `init --connection` selects the live binding. Read the profile, draft and printed model guide, then documented metrics, codes and controls. Open other source documents for requirement details or failed checks. Do not query the Discovery model.
+4. Rename, drop and label fields, activate one date per fact table and add measures. In production, write `checks.yaml`. Run `spotultra ship --until model` to check, deploy, bind, refresh and evaluate measures and checks. If no connection matches, fix the path or ask the user. Diagnose a failure with one `query "<DAX>"` (`EVALUATE` is added; use `ROW("v", <expr>)` for a scalar). Fix and ship again. Unchanged stages skip.
+5. Follow the model ship's `next` command to create a separate report project (`guide report-project`). In its folder, run `spotultra dictionary`, write `report.yaml`, then `spotultra ship` to deploy the bound report, verify its visuals and write evidence.
+6. Verify prints counts and failures. Fix and ship again (`--from report|verify` resumes). Finish with no column, measure or visual errors and every check passing.
+7. At prototype review (`guide review`), give the user the URL, IDs, pages and decisions. Wait for their review.
 
-`guide -p .` prints this workflow until `discover` has written model.yaml, then the current step; `guide model|report-project|report|review|hardening` prints one.
+`guide -p .` prints the workflow until discovery writes model.yaml, then the current step. `guide model|report-project|report|review|hardening` opens one section.
 
-Errors read `file:line:col: message`. Deploys overwrite this project's items only; others need `--replace`.
+Errors identify `file:line:col`.
 
 ## spotultra.yaml
 
@@ -34,7 +32,7 @@ workflow: prototype  # default; production adds checks, reconciliation and sched
 theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 ```
 
-Without a template: give `parameters`, `source_m` (one connector call over the parameters), `list_m` (from `Source`, a table with a unique `Name` column plus any `list_columns`) and `table_m` (one table from `Source`; `{{Name}}` is substituted inside M text literals).
+Custom source: supply `parameters`, `source_m` (one connector call), `list_m` (a table from `Source` with unique `Name` plus any `list_columns`) and `table_m` (one table from `Source`, with `{{Name}}` substituted inside M text literals).
 
 ## model.yaml
 
@@ -66,26 +64,26 @@ relationships:
   - Sales[Ship Date] -> Date[Date] inactive  # use with USERELATIONSHIP
 ```
 
-Model keys: name, culture, expressions, tables, measures, relationships, measures_table, compare (`prior_year: [measures]` adds the prior-year measures the template names). Table keys: m or source, columns, measures, hidden, desc. Column keys: type, expr, format, hidden, folder, category, summarize, sort_by, desc; with `source:` also from, m, culture, strict, labels, else, else_sort. Measure keys: name, expr, format, folder, hidden, desc. Types: string, int64, double, decimal, date, datetime, boolean.
+Model keys: name, culture, expressions, tables, measures, relationships, measures_table, compare (`prior_year: [measures]` adds the prior-year measures the template names). Table keys: m or source, columns, measures, hidden, desc. Column keys: type, expr, format, hidden, folder, category, summarize, sort_by, desc; with `source:` also from, m, culture, strict, labels (sorted in the order written), else, else_sort (first or last). Measure keys: name, expr, format, folder, hidden, desc. Types: string, int64, double, decimal, date, datetime, boolean.
 
-Derived columns: a row-level value is a column `m:`, one Power Query expression over the declared columns; `expr` (DAX) only when it needs a relationship (`RELATED`, `LOOKUPVALUE`), else `check` warns. In an `m:` table, add a step to its M.
+Use column `m:` for row-level Power Query over declared columns. Use DAX `expr` for relationship-dependent values (`RELATED`, `LOOKUPVALUE`), or `check` warns. In an `m:` table add an M step.
 
 `source:` tables: the template's `Source` and parameters are added from spotultra.yaml unless model.yaml defines `Source`. Generated M trims text, turns "" into null, converts datetimezone to UTC, parses text with `culture`/`format`, and nulls conversion errors unless `strict: true`. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text compares case-insensitively. Blank codes get `else`; without `else`, unmapped codes show as themselves, sorted after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
 
-The draft's date table relates to each fact date; secondary dates stay inactive for `USERELATIONSHIP`.
+The draft relates Date to each fact date. Use `USERELATIONSHIP` for secondary dates.
 
-Freshness: the draft's freshness table gives the template's freshness measure. profile.md's Data recency compares the file write date with the latest data date; when they differ, the as-of date is a requirement decision: say which you anchor to.
+The draft includes the template’s freshness measure. When profile.md shows different file-write and latest data dates, choose the requirement’s as-of date and explain it.
 
 ## Interactive report project
 
 A semantic model and its interactive reports are separate projects. The model project ends when the model is deployed and refreshed; each report binds to that deployed model from its own project under `projects/interactive-reports/`, so a report can be added, revised and shipped without touching the model, and a model project never holds report.yaml.
 
-`spotultra init --requirement <id> --model "<deployed model name>" --workspace <ws>` (add `--model-workspace` when the model is elsewhere) writes the report project; its `spotultra.yaml` records `model`, `requirement` and `model_project`. From that folder: `spotultra dictionary` reads the deployed model into dictionary.md, the fields the report may use; write `report.yaml`; `spotultra check`; `spotultra ship`. Nothing in a report project builds, deploys or refreshes the model.
+`spotultra init --requirement <id> --model "<deployed model name>" --workspace <ws>` (add `--model-workspace <model workspace>` when the model is elsewhere) writes the report project; its `spotultra.yaml` records `model`, `requirement` and `model_project`. From that folder: `spotultra dictionary` reads the deployed model into dictionary.md, the fields the report may use; write `report.yaml`, then run `spotultra check` against the deployed model and `spotultra ship` to deploy the bound report.
 
 ## report.yaml
 
 ```yaml
-banner: Data As-Of Label  # optional measure shown in the footer of every page
+banner: Data As-Of Label  # optional footer-banner measure for region-based layouts; fixed-slot pages omit it
 pages:
   - name: Overview
     subtitle: Active customers only
@@ -102,15 +100,18 @@ pages:
         width: 2  # relative emphasis within its row
 ```
 
-A page says what it holds, in order; the template places and sizes it. Report keys: name, banner (measure, or {measure, color: color measure}), pages. Page keys: name, subtitle, headline (a text measure), filters, slicers, figures, strip (related figures in one card), visuals, views, open, tooltip, drillthrough (Table[Column]), hidden.
-- Slicer: `'Table[Column] [mode] ["Label"] [= default]'`; modes in the template section.
-- Filter (page or visual): `Table[Column] = v`, `in a, b`, `not in a, b`; values typed as the column.
-- Field lists: comma-separated, or a YAML list (quote `Table[Column]`); a rename `{Measure: Label}` needs the list form.
-- `with: [Measure, {Measure: Title, detail: Measure}]` on a card adds reference labels: few headline cards, comparisons as charts.
+Report keys: name, banner (measure or {measure, color: color measure}), pages. Page keys: name, subtitle, headline (text measure), filters, slicers, figures, strip (grouped figures), visuals, views, open, tooltip, drillthrough (Table[Column]), hidden, headers, controls.
+- Bind the listed IDs on each page: `headers: {updated: Last Refresh}`, `controls: {details: {type: page, target: Details}, return_button: {type: back}}`.
+- A table can use a chart-styled visual slot. It uses table defaults and keeps the slot's container styling. For table or matrix bars, set `databars: true`. For per-column styling in a template slot, see `spotultra example --steps databars`.
+- Slicer: `'Table[Column] [mode] ["Label"] [= default]'`. See template modes above.
+- Page/visual filters: `Table[Column] = v`, `in a, b`, `not in a, b`. Match the column type.
+- Fields: comma-separated or YAML list (quote `Table[Column]`). Use a list for `{Measure: Label}`.
+- Card reference labels: `{Revenue: Sales, with: [Orders, {Target: Goal, detail: Attainment}]}`.
+- Composite figure: `{Revenue: Sales, components: {badge: Status, track: {value: Revenue, remaining: Remaining Target}}}`. Bind every listed dynamic child of that figure to dictionary measures.
 - `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
 
 - `views:` a list of `{name, visuals}`, chart sets switched by buttons. `open: [Page]` adds a button there and a return button. `tooltip: {figures, visuals}` is the charts' hover page.
-- A page is one canvas, and the template section says what a page of this project's template holds. When a page holds more, `check` says so: put the rest on another page (or, where the template takes them, group charts into `views` or reach detail by `open`).
+- Use `check` for actual fit. Split overflow across pages or supported `views`.
 
 ## Prototype review
 
@@ -125,7 +126,7 @@ A `workflow: production` project: from `init --workflow production`, or `spotult
 1. Write `checks.yaml` (below): the documented control totals (`source: documentation`), one row count per table and the code sets (`source: structural`), and the requirement's decisions (`source: requirement`). About 50; every ship runs them all.
 2. `spotultra ship --until model` runs them. A failed check: compare with the data in one `query`, fix the model or the check, ship again. Where the data contradicts a document, follow the data, say so in the `desc`, and keep the decision as a check.
 3. `spotultra ship` once every check passes; the model project's evidence README lists the checks beside the bindings and refresh, the report project's lists the visuals.
-4. A refresh schedule only when the requirement names one: `spotultra schedule --timezone <Windows time-zone id> [--time HH:00] [--days ...]`.
+4. A refresh schedule only when the requirement names one: `spotultra schedule --timezone <Windows time-zone id> [--time HH:00|HH:30] [--days ...]`.
 5. Done when every check passes, `check` prints no warnings and there are no column, measure or visual errors. Report the evidence folder to the user.
 
 ## checks.yaml
@@ -142,16 +143,16 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 ## Rules that save iterations
 
 - If documentation and data disagree, follow the data and say so. Value counts compare text case-insensitively.
-- The model calls each connector once, in `Source`, with parameters set to an existing connection's path; tables navigate from `Source`; other paths are refused.
+- Call each connector once in `Source` using an existing connection’s path. Tables navigate from `Source`.
 - Measures are additive at their own grain only; never sum a header value after joining to its lines.
 - One active path between two tables; role-playing dates use inactive relationships plus `USERELATIONSHIP`, or `TREATAS`.
 - Never end a measure with `+ 0` (tables then cross-join). A measure in a boolean CALCULATE filter must go in a VAR first.
-- Prefix DAX variables with an underscore (`VAR _asOf`); a name matching a DAX function or reserved word (MINA, DATE, STATUS, ID) fails at deploy.
-- Each metric uses the date its requirement names: say so in its description and visual title, not the subtitle.
+- Prefix DAX variables with `_` (`VAR _asOf`) to avoid names reserved at deployment (MINA, DATE, STATUS, ID).
+- State each metric’s required date in its description and visual title.
 - Never handle credentials; models bind to existing connections.
-- Unmatched many-side keys add a blank row to the one side, so `VALUES`/`COUNTROWS` count one extra: use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
-- A page filter is fixed; a slicer on the same column can only narrow it. For a default scope readers may widen, filter the scoped pages and add an unscoped page.
-- Codes may share a label in `labels:` (and its sort position): group many codes into one business label.
-- An empty visual the data explains is not a failure; say so without a `query`, do not ship again. Cards bind to the template's zero-display companion of a count.
+- Unmatched foreign keys add a blank row to `VALUES`/`COUNTROWS`. Use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
+- Slicers can only narrow page filters. To let readers widen a default scope, include an unfiltered page.
+- `labels:` can group several codes under one label and sort position.
+- Explain data-driven empty visuals without another query or ship. For counts, bind cards to the template’s zero-display companion.
 - A grid with no measure and columns from several tables runs for minutes (`check` warns): add a measure.
 - Verify cannot see rendering; give the user the URL.

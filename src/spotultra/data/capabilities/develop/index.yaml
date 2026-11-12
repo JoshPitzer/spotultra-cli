@@ -9,6 +9,8 @@ subcategories:
     does: build and deploy the first model and report for the user's review
   another-report:
     does: add another interactive report on a semantic model that is already deployed
+  use-template:
+    does: build a report with a template other than the default
   revise:
     does: change a delivered model or report after the user's review
   hardening:

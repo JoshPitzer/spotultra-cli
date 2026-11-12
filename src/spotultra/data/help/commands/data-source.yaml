@@ -1,7 +1,7 @@
 help: list the catalog's data sources; `new` registers one under the name and kind the user gives you (ask them; never name a source yourself), `add <id|name|alias>` stores a document the user handed over or their words about it, `check <id|name|alias>` validates extracted/ and writes its json
 group: catalog
 arguments:
-  action: "new: register a data source; add: store a raw item; check: validate extracted/"
+  action: "new: register a source (existing names and aliases are refused, ignoring case); add: store a raw item and return its sha256 for citations; check: validate extracted/"
   data-source: "add, check: the data source's id, name or alias"
   --name: "new: what the user calls this data source; ask them, never take it from a requirement or a connection"
   --kind: "new: the kind the user says it is; ask them"

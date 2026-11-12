@@ -5,8 +5,15 @@ import pytest
 from conftest import template_rules
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example, example_controls, report_template
-from spotultra.core import catalog, settings
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import state as example_state
+from spotultra.commands.design.example.controls import checks as control_checks
+from spotultra.commands.design.example.controls import styles as control_styles
+from spotultra.commands.design.templates import report_template
+from spotultra.core import settings
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import writer
 from spotultra.errors import ProjectError
@@ -88,7 +95,7 @@ def _stage(catalog_root, tmp_path, monkeypatch):
         example.run(identity, "layers", None, "none", layer)
     example.run(identity, "layers", None, None, "controls", regions=json.dumps(PARENTS))
     example.run(identity, "layers", None, None, "controls", chosen_elements=json.dumps(PARENTS))
-    return identity, catalog.example_stage(catalog_root, identity)
+    return identity, catalog_examples.example_stage(catalog_root, identity)
 
 
 def _props(visual, group):
@@ -98,32 +105,32 @@ def _props(visual, group):
 
 def test_control_interpretation_is_required_and_invalid_choices_do_not_write(catalog_root, tmp_path, monkeypatch):
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch)
-    state = example.state(catalog_root, identity)
+    state = example_state.state(catalog_root, identity)
     assert state["undecided"] == ["controls"] and state["font_stacks"]
     assert len(state["design_choices"]["controls"]["candidates"]) == 2
     with pytest.raises(ProjectError, match="design choices"):
         example.run(identity, "review", None, None, None)
-    before = (stage / example.STAGE_FILE).read_bytes()
+    before = (stage / example_staging.STAGE_FILE).read_bytes()
     with pytest.raises(ProjectError, match="--design"):
         example.run(identity, "layers", None, None, "controls", design="[]")
-    assert (stage / example.STAGE_FILE).read_bytes() == before
+    assert (stage / example_staging.STAGE_FILE).read_bytes() == before
 
 
 def test_reviewed_control_image_defines_native_children_without_promotion_interpretation(catalog_root, project_dir, tmp_path, monkeypatch):
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch)
     state = example.run(identity, "layers", None, None, "controls", design=json.dumps(_choices()))
     assert state["undecided"] == []
-    saved = example.manifest(stage)["targets"]["canvas-controls"]
-    assert example_controls.problems(saved) == []
+    saved = example_staging.manifest(stage)["targets"]["canvas-controls"]
+    assert control_checks.problems(saved) == []
     assert len(saved["control_visuals"]) == 2 and len(saved["control_visuals"][1]["items"]) == 3
     example.run(identity, "review", None, None, None)
 
     def no_interpretation(*args, **kwargs):
         pytest.fail("promotion must consume the saved control interpretation")
 
-    monkeypatch.setattr(example_controls, "materialize", no_interpretation)
+    monkeypatch.setattr(control_styles, "materialize", no_interpretation)
     made = report_template.run("new", None, name="Interpreted controls", staged=identity)
-    template = settings.report_template_in(catalog.locate_report_template(catalog_root, made["report_template"]))
+    template = settings.report_template_in(catalog_templates.locate_report_template(catalog_root, made["report_template"]))
     assert [slot["control"]["items"] for slot in template["layout"]["slots"]] == [item["items"] for item in saved["control_visuals"]]
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     built = writer.write(
@@ -157,17 +164,17 @@ def test_reviewed_control_image_defines_native_children_without_promotion_interp
 def test_control_rerender_preserves_interpretation_and_stale_output_blocks_promotion(catalog_root, tmp_path, monkeypatch):
     identity, stage = _stage(catalog_root, tmp_path, monkeypatch)
     example.run(identity, "layers", None, None, "controls", design=json.dumps(_choices()))
-    before = example.manifest(stage)["targets"]["canvas-controls"]["control_visuals"]
+    before = example_staging.manifest(stage)["targets"]["canvas-controls"]["control_visuals"]
     example.run(identity, "render", None, None, None)
-    assert example.manifest(stage)["targets"]["canvas-controls"]["control_visuals"] == before
+    assert example_staging.manifest(stage)["targets"]["canvas-controls"]["control_visuals"] == before
     example.run(identity, "review", None, None, None)
-    record = example.manifest(stage)
+    record = example_staging.manifest(stage)
     record["targets"]["canvas-controls"]["control_visuals_source"] = "stale"
-    example._write(stage, record)
-    assert example.state(catalog_root, identity)["reviewed"] is None
+    example_staging.write(stage, record)
+    assert example_state.state(catalog_root, identity)["reviewed"] is None
     with pytest.raises(ProjectError, match="reviewed design choices"):
         report_template.run("new", None, name="Stale controls", staged=identity)
     example.run(identity, "render", None, None, None)
     example.run(identity, "layers", None, None, "controls", chosen_elements=json.dumps([PARENTS[0]]))
-    assert example.state(catalog_root, identity)["undecided"] == ["controls"]
-    assert "control_visuals" not in example.manifest(stage)["targets"]["canvas-controls"]
+    assert example_state.state(catalog_root, identity)["undecided"] == ["controls"]
+    assert "control_visuals" not in example_staging.manifest(stage)["targets"]["canvas-controls"]

@@ -6,8 +6,8 @@ arguments:
   --model-workspace: "report project: the model's workspace when it differs from --workspace"
   --param: template parameter NAME=VALUE, set from the chosen connection's path; repeat for each the template declares
   --workspace: "workspace name or id to deploy into (default: the user's My Workspace; ask the user whether that or another workspace)"
-  --connection: connection name or id, only when several connections match
-  --name: "project name: names the Discovery model and the evidence, not the model (default: the requirement's overview name, else the folder name)"
+  --connection: selects the live binding by name or id when several connections match; saved profiles are tried in project source order, then tenant connection registration order
+  --name: "project name: the naming convention makes every deployed name from it, by default `<name> Semantic Model` and `<name> Report` (default: the requirement's overview name, else the folder name)"
   --force: overwrite an existing spotultra.yaml
   --workflow: "prototype (default): stop for user review; production: checks too"
-  --report-template: "the report template this project builds with, by id or name (`spotultra report-template` lists them; default: the catalog's default template); written as `report_template` in spotultra.yaml"
+  --report-template: "the report template this project builds with, by id or name (`spotultra report-template` lists them; default: the catalog's default template); written as `report_template` in spotultra.yaml, by id, only when given: a project without it follows the catalog's default, including a later change of default"

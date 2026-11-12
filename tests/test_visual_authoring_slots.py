@@ -2,7 +2,8 @@ from copy import deepcopy
 
 import pytest
 
-from spotultra.core import catalog
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.report import authoring, pbir
 from spotultra.errors import SpecError
 
@@ -25,7 +26,7 @@ def _value(dtype, value):
 
 
 def test_slots_compile_from_catalog_metadata_to_native_objects_and_container(catalog_root):
-    definitions = catalog.read_visual_authoring(catalog_root / catalog.SETTINGS_DIR)
+    definitions = catalog_content.read_visual_authoring(catalog_root / catalog_layout.SETTINGS_DIR)
     definition = definitions["treemap"]
     values = {
         "labels": {"fontFamily": "Consolas", "fontSize": 19, "color": "#123456"},
@@ -42,7 +43,7 @@ def test_slots_compile_from_catalog_metadata_to_native_objects_and_container(cat
 
 
 def test_plain_visual_interior_colors_use_its_named_slots(catalog_root):
-    definition = catalog.read_visual_authoring(catalog_root / catalog.SETTINGS_DIR)["keyDriversVisual"]
+    definition = catalog_content.read_visual_authoring(catalog_root / catalog_layout.SETTINGS_DIR)["keyDriversVisual"]
     result = authoring.materialize(definition, {"keyInfluencersVisual": {"primaryColor": "#123456", "fontColor": "#ABCDEF"}})
     assert result["objects"] == {"keyInfluencersVisual": [{"properties": {"primaryColor": {"solid": "#123456"}, "fontColor": {"solid": "#ABCDEF"}}}]}
 
@@ -150,7 +151,7 @@ def test_slot_targets_cannot_extend_beyond_native_presentation_groups(target):
 
 
 def test_position_edits_use_the_existing_measured_element_command(catalog_root):
-    definition = catalog.read_visual_authoring(catalog_root / catalog.SETTINGS_DIR)["treemap"]
+    definition = catalog_content.read_visual_authoring(catalog_root / catalog_layout.SETTINGS_DIR)["treemap"]
     with pytest.raises(SpecError, match=r"measured box.*--elements"):
         authoring.materialize(definition, {"placement": {"x": 30}})
 
@@ -203,6 +204,6 @@ def test_staging_evidence_requirement_is_defined_by_data():
 
 
 def test_shared_shadow_slot_uses_observed_staging_evidence(catalog_root):
-    definition = catalog.read_visual_authoring(catalog_root / catalog.SETTINGS_DIR)["treemap"]
+    definition = catalog_content.read_visual_authoring(catalog_root / catalog_layout.SETTINGS_DIR)["treemap"]
     with pytest.raises(SpecError, match="observed shadow evidence"):
         authoring.materialize(definition, {"container_drop_shadow": {"show": True}}, context={"surface": {"shadow": False}})

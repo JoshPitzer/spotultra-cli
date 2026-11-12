@@ -5,13 +5,16 @@ from pathlib import Path
 import pytest
 import yaml
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
 from spotultra.core.report import pbir, writer
 from spotultra.core.report.fields import Fields, field_list
 
-HOME = catalog.settings_source() / "preview"
+HOME = catalog_packaged.settings_source() / "preview"
 DATA = yaml.safe_load((HOME / "native-extensions.yaml").read_text())
 INVENTORY = yaml.safe_load((HOME / "native-inventory.yaml").read_text())
 EXPECTED_NATIVE = {
@@ -68,13 +71,13 @@ EXPECTED_NATIVE = {
 
 
 def _library(root):
-    library = settings.report_template_in(catalog.report_template_dir(root))
+    library = settings.report_template_in(catalog_records.report_template_dir(root))
     library = deepcopy(library)
     library["visuals"].update(DATA["vocabulary"])
     library["rules"]["slicers"]["modes"].update(DATA["modes"])
-    library["assets"] = {name: (catalog.preview_dir(root) / item["file"]).read_bytes() for name, item in DATA["assets"].items()}
+    library["assets"] = {name: (catalog_content.preview_dir(root) / item["file"]).read_bytes() for name, item in DATA["assets"].items()}
     library["asset_types"] = {name: item["type"] for name, item in DATA["assets"].items()}
-    model, warnings = model_spec.load(catalog.preview_dir(root) / "model.yaml", rules=library["rules"])
+    model, warnings = model_spec.load(catalog_content.preview_dir(root) / "model.yaml", rules=library["rules"])
     assert warnings == []
     return model, library
 
@@ -83,7 +86,7 @@ def test_native_inventory_is_complete_and_does_not_advertise_prerequisite_record
     assert {item["native"] for item in INVENTORY["visuals"]} == EXPECTED_NATIVE
     assert len(INVENTORY["visuals"]) == len(EXPECTED_NATIVE)
     assert "AppSource" in INVENTORY["scope"]
-    base = yaml.safe_load((catalog.preview_dir(catalog_root) / "visual-catalog.yaml").read_text())
+    base = yaml.safe_load((catalog_content.preview_dir(catalog_root) / "visual-catalog.yaml").read_text())
     ids = {
         item["id"] for section in (base["visuals"], base["figures"], base["slicers"], DATA["visuals"], DATA["slicers"], DATA["components"]) for item in section
     }
@@ -166,7 +169,7 @@ def test_every_ready_standard_extension_emits_prebound_native_fields(catalog_roo
 
 
 def test_shape_map_asset_and_binding_keys_are_self_contained(catalog_root):
-    topology = json.loads((catalog.preview_dir(catalog_root) / DATA["assets"]["catalog-regions.topojson"]["file"]).read_text())
+    topology = json.loads((catalog_content.preview_dir(catalog_root) / DATA["assets"]["catalog-regions.topojson"]["file"]).read_text())
     assert topology["type"] == "Topology"
     keys = {geometry["properties"]["name"] for geometry in topology["objects"]["regions"]["geometries"]}
     assert keys == {"North", "South", "East", "West"}
@@ -197,7 +200,7 @@ def test_gantt_uses_fixed_task_dates_and_one_existing_shared_model(catalog_root,
 @pytest.mark.parametrize("identity", [item["id"] for item in DATA["slicers"]])
 def test_all_extra_slicer_families_and_modes_are_prebound(catalog_root, identity):
     from spotultra.core.report.theme import Theme
-    from spotultra.core.report.visuals import VisualFactory
+    from spotultra.core.report.visuals.factory import VisualFactory
 
     model, library = _library(catalog_root)
     item = next(item for item in DATA["slicers"] if item["id"] == identity)
@@ -218,7 +221,7 @@ def test_all_extra_slicer_families_and_modes_are_prebound(catalog_root, identity
 
 
 def test_classical_slicer_native_modes_have_complete_prebound_coverage(catalog_root):
-    base = yaml.safe_load((catalog.preview_dir(catalog_root) / "visual-catalog.yaml").read_text())
+    base = yaml.safe_load((catalog_content.preview_dir(catalog_root) / "visual-catalog.yaml").read_text())
     modes = {item["native_mode"] for item in [*base["slicers"], *DATA["slicers"]] if item["native"] == "slicer"}
     assert modes == {
         "Basic",

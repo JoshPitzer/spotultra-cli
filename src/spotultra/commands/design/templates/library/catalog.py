@@ -1,0 +1,212 @@
+from copy import deepcopy
+from pathlib import Path
+
+from .....core import visual_vocabulary
+from .....core.catalog import content as catalog_content
+from .....core.report import palette
+from .....core.report.fields import Fields, field_list
+from .....errors import ProjectError, SpecError
+from . import terms, validation
+
+
+class Catalog:
+    def __init__(self, data: dict, model, registry: dict, modes: dict):
+        if not isinstance(data, dict) or data.get("model") != "model.yaml":
+            raise ProjectError("the prebound visual catalog must name the shared model.yaml")
+        self._data = deepcopy(data)
+        self._model_name = model.name
+        self._fields = Fields(model)
+        self._authoring = {}
+        self._bindings = {}
+        self._ready = False
+        self._modes = deepcopy({**(self._data.get("modes") or {}), **modes})
+        self._assets = {}
+        self._visuals = self._records("visuals")
+        self._registry = visual_vocabulary.registry(self._data, registry)
+        self._vocabulary = self._data["vocabulary"]
+        self._figures = self._records("figures")
+        self._slicers = self._records("slicers")
+        self._components = self._records("components") if self._data.get("components") else []
+        self._numeric = {}
+        for entry in self._visuals:
+            validation.visual(self, entry)
+        for entry in self._figures:
+            validation.figure(self, entry)
+        for entry in self._slicers:
+            validation.slicer(self, entry)
+        for entry in self._components:
+            validation.component(self, entry)
+        validation.completeness(self)
+        self._composites = validation.composites(self)
+        self._ready = True
+
+    @classmethod
+    def read(cls, path: Path, model, registry: dict, modes: dict):
+        path = Path(path)
+        data = visual_vocabulary.definitions(path)
+        result = cls(data, model, registry, modes)
+        result._authoring = catalog_content.read_visual_authoring(path.parent.parent)
+        for entry in result._authoring.values():
+            palette.validate(entry["palette"])
+        native_types = {entry["native"] for section in (result._visuals, result._slicers, result._components) for entry in section}
+        native_types.add("cardVisual")
+        missing = native_types - set(result._authoring)
+        if missing:
+            raise ProjectError("the visual authoring definitions are incomplete: " + ", ".join(sorted(missing)))
+        result._assets = validation.assets(data, path.parent.resolve())
+        return result
+
+    @property
+    def visual_authoring(self) -> dict:
+        return deepcopy(self._authoring)
+
+    @property
+    def vocabulary(self) -> dict:
+        return deepcopy(self._vocabulary)
+
+    @property
+    def model_rules(self) -> dict:
+        return deepcopy(self._data.get("model_rules") or {})
+
+    @property
+    def report_defaults(self) -> dict:
+        return deepcopy(self._data.get("report_defaults") or {})
+
+    @property
+    def render_defaults(self) -> dict:
+        result = {}
+        for kind, vocabulary in self._registry.items():
+            candidates = [entry for entry in self._visuals if entry["native"] == vocabulary["visual"]]
+            selected = next((entry for entry in candidates if entry["id"] == kind), None)
+            selected = selected or next((entry for entry in candidates if entry.get("default")), None)
+            if selected and (selected.get("objects") or selected.get("container")):
+                result[kind] = {
+                    "kind": vocabulary["style"],
+                    "visual": kind,
+                    "objects": deepcopy(selected.get("objects") or {}),
+                    "container": deepcopy(selected.get("container") or {}),
+                }
+        return result
+
+    @property
+    def assets(self) -> dict:
+        return dict(self._assets)
+
+    @property
+    def asset_types(self) -> dict:
+        return {name: entry["type"] for name, entry in (self._data.get("assets") or {}).items()}
+
+    @property
+    def registry(self) -> dict:
+        return deepcopy(self._registry)
+
+    @property
+    def modes(self) -> dict:
+        return deepcopy(self._modes)
+
+    @property
+    def components(self) -> dict:
+        return {entry["id"]: deepcopy(entry) for entry in self._data.get("components", [])}
+
+    def describe(self, identity: str, include_vocabulary: bool = False) -> dict:
+        selected = self.lookup(identity, include_vocabulary)
+        if selected is None:
+            raise ProjectError(f"prebound catalog entry {identity!r} does not exist; visual-catalog list shows available ids")
+        return selected
+
+    def lookup(self, identity: str, include_vocabulary: bool = False) -> dict | None:
+        records = [(section, entry) for section in ("visuals", "figures", "slicers", "components") for entry in self._data.get(section, [])]
+        found = [(section, entry) for section, entry in records if entry.get("id") == identity]
+        if not found and ":" in identity:
+            selected, name = identity.split(":", 1)
+            found = [(section, entry) for section, entry in records if section == selected and entry.get("id") == name]
+        if not found and include_vocabulary and identity in self._registry:
+            entry = self._registry[identity]
+            return {"section": "vocabulary", "id": identity, "native": entry["visual"], "roles": deepcopy(entry["roles"])}
+        if not found:
+            return None
+        if len(found) > 1:
+            raise ProjectError(f"prebound catalog entry {identity!r} is ambiguous; include its section prefix")
+        section, entry = found[0]
+        return {"section": section, **deepcopy(entry)}
+
+    def _records(self, key: str) -> list[dict]:
+        records = self._data.get(key)
+        if not isinstance(records, list) or not records:
+            raise ProjectError(f"the prebound visual catalog needs a nonempty {key} list")
+        ids = set()
+        for entry in records:
+            if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"] or entry["id"] in ids or "definition" not in entry:
+                raise ProjectError(f"prebound {key} entries need unique ids and definitions")
+            ids.add(entry["id"])
+        return records
+
+    def _ref(self, value, where: str):
+        name = next(iter(value)) if isinstance(value, dict) and len(value) == 1 else value
+        key = str(name)
+        if key in self._bindings:
+            return self._bindings[key]
+        if self._ready:
+            raise ProjectError(f"prebound catalog {where}: field {name!r} was not declared by the library")
+        try:
+            ref = self._fields.labelled(value)[0]
+        except SpecError as error:
+            raise ProjectError(f"prebound catalog {where}: {error}") from None
+        self._bindings[key] = ref
+        return ref
+
+    @staticmethod
+    def _slicer_identity(entry: dict) -> tuple[str, str | None]:
+        return entry["native"], str(entry["native_mode"]).casefold() if entry["native_mode"] else None
+
+    def summary(self) -> dict:
+        natives = sorted({entry["native"] for entry in self._visuals})
+        return {
+            "model": self._data["model"],
+            "model_name": self._model_name,
+            "visuals": len(self._visuals),
+            "figures": len(self._figures),
+            "slicers": len(self._slicers),
+            "native_data_visuals": natives,
+            "visual_ids": [entry["id"] for entry in self._visuals],
+            "figure_ids": [entry["id"] for entry in self._figures],
+            "slicer_ids": [entry["id"] for entry in self._slicers],
+            "components": deepcopy(self._data.get("components", [])),
+        }
+
+    def _adapt(self, entry: dict, kind: str) -> dict:
+        source = entry["definition"]
+        canonical = terms.definition_kind(source, self._vocabulary)
+        roles = self._vocabulary[canonical]["roles"]
+        target = self._registry[kind]["roles"]
+        by_native = {}
+        for name, native in target.items():
+            by_native.setdefault(native, name)
+        definition = {kind: deepcopy(source[canonical])}
+        for name, value in source.items():
+            if name == canonical:
+                continue
+            if name not in roles:
+                definition[name] = deepcopy(value)
+            elif roles[name] in by_native:
+                definition[by_native[roles[name]]] = deepcopy(value)
+            else:
+                raise ProjectError(f"catalog visual {kind} does not expose its prebound {roles[name]} role")
+        return definition
+
+    def _values(self, entry: dict) -> list:
+        definition = entry["definition"]
+        kind = terms.definition_kind(definition, self._vocabulary)
+        return next((field_list(definition[name]) for name, role in self._vocabulary[kind]["roles"].items() if role == "Values" and name in definition), [])
+
+    def _bound_roles(self, entry: dict) -> dict[str, list]:
+        definition = entry["definition"]
+        mapping = self._vocabulary[terms.definition_kind(definition, self._vocabulary)]["roles"]
+        fields = {}
+        for key, role in mapping.items():
+            if key in definition:
+                fields.setdefault(role, []).extend(field_list(definition[key]))
+        return fields
+
+    def preview_variants(self, native: str) -> list[dict]:
+        return [{"id": entry["id"], "bindings": deepcopy(self._bound_roles(entry))} for entry in self._visuals if entry["native"] == native]

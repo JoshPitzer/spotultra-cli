@@ -34,7 +34,7 @@ corrections:
   slicer: "Inspect spotultra example {example} measure --layer slicers. Update layers --layer slicers --design for an incorrect filter."
   header: "Inspect spotultra example {example} measure --layer header. Update layers --layer header --design for an incorrect header component."
   control: "Inspect spotultra example {example} measure --layer controls. Update layers --layer controls --design for an incorrect control."
-next: "Open the overview, then open each component sheet and its evidence record. Compare geometry, typography, surfaces and states with the source. Record the component id and whether a difference comes from a capture decision, a feature the CLI cannot represent, or a recorded design Power BI renders differently. Use the suggested layer command for capture decisions. After a correction, review the stage, regenerate the template, deploy, capture the same page and compare again."
+next: "Open the overview, then open each component sheet and its evidence record. Compare geometry, typography, surfaces and states with the source. Record the component id and whether a difference comes from a capture decision, a feature the CLI cannot represent, or a recorded design Power BI renders differently. Correct inaccurate interpretations through the suggested layer command, review, regenerate and compare again. If the interpretation is accurate and the preview still differs, retain the comparison evidence and report the suspected defect to the user."
 capture:
   supplied: "caller supplied screenshot for the selected page"
   captured: "SpotUltra captured the selected page of the deployed report with the cached sign-in"

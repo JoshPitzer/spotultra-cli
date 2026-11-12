@@ -1,6 +1,7 @@
 about: >-
   Once a model is deployed SpotUltra can refresh it, show how it is bound and when it last refreshed, run a query
-  against it to diagnose a problem, set its refresh schedule, or remove it. Each runs from the model's project folder.
+  against it to diagnose a problem, set its refresh schedule, or remove it. Each runs from the model's project folder, or from anywhere with `-p <that folder>`,
+  and acts in that project's workspace. Refresh, schedule and remove-model refuse a report project; use `-p <model project>`.
 subcategories:
   refresh:
     does: refresh the model now and wait for the result

@@ -3,7 +3,7 @@ import json
 import pytest
 from conftest import template_rules
 
-from spotultra.commands import publish
+from spotultra.commands.shared import publish
 from spotultra.core import checks, specyaml
 from spotultra.core.model import spec as model_spec
 from spotultra.core.project import load
@@ -177,7 +177,7 @@ def test_banner_error_is_located(project_dir, report_dir):
 
 
 def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_its_project(project_dir, report_dir):
-    from spotultra.commands import check
+    from spotultra.commands.develop import check
 
     good = model_spec.load(project_dir / "model.yaml", rules=template_rules())[0]
     path = project_dir / "model.yaml"

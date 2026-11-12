@@ -4,7 +4,10 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import writer
 from spotultra.errors import SpecError
@@ -26,8 +29,8 @@ def _navigation(x, y, width, height, *, label=True, icon=False, asset=False):
 
 
 def _emit(project_dir, tmp_path, entries, names):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
-    (folder / catalog.ASSETS_DIR / "selection.png").write_bytes(b"selected-surface")
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    (folder / catalog_layout.ASSETS_DIR / "selection.png").write_bytes(b"selected-surface")
     settings.set_values(folder, {"layout": {"slots": entries}})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     result = writer.write(
@@ -111,7 +114,7 @@ def test_malformed_navigation_refused_before_template_write(catalog_root, change
         nav["selected_asset"] = "missing.png"
     else:
         nav["states"]["selected"]["outline"] = ""
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = (folder / "layout.yaml").read_bytes()
     with pytest.raises(SpecError, match=match):
         settings.set_values(folder, {"layout": {"slots": [entry]}})

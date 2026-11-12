@@ -7,7 +7,12 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.core import catalog, settings
+from spotultra.cli import app
+from spotultra.core import settings
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import slots, writer
 from spotultra.errors import SpecError
@@ -74,7 +79,7 @@ def _slot(items, **extra):
 
 
 def _build(project_dir, report_dir, tmp_path, items, outline=True, bindings=None, pages=None):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"layout": {"slots": [_slot(items)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)
@@ -105,6 +110,26 @@ def _props(visual, name, container=False):
 
 def _literal(properties, name):
     return properties[name]["expr"]["Literal"]["Value"]
+
+
+def test_report_guide_lists_button_bindings_from_each_group(catalog_root, monkeypatch, capsys):
+    catalog_templates.new_report_template(catalog_root, "Dashboard actions")
+    folder = catalog_templates.locate_report_template(catalog_root, "Dashboard actions")
+    first = _button("open_product", [30, 30, 170, 70])
+    first["intent"] = "Inspect a product"
+    second = _button("open_returns", [30, 210, 170, 250], "Returns", binding={"type": "page", "target": "Returns detail"})
+    second["intent"] = "Review returns"
+    settings.set_values(folder, {"layout": {"slots": [_slot([first, _text()]), _slot([second], y=200)]}})
+
+    monkeypatch.chdir(catalog_root)
+    app.main(["guide", "report", "--report-template", "Dashboard actions"])
+    guide = capsys.readouterr().out
+    assert any("controls.open_product" in line and "Inspect a product" in line and "required" in line.lower() for line in guide.splitlines())
+    assert any(
+        "controls.open_returns" in line and "Review returns" in line and "default" in line.lower() and "page" in line and "Returns detail" in line
+        for line in guide.splitlines()
+    )
+    assert "mode_heading" not in guide
 
 
 def test_preview_preserves_information_icon_reset_caption_and_observed_colours(project_dir, report_dir, tmp_path):
@@ -164,7 +189,7 @@ def test_native_control_shape_geometry_uses_integer_literals_without_inventing_s
 def test_invalid_control_shape_pixel_radius_is_refused_without_writes(catalog_root, radius):
     item = _button("pixel_radius", [30, 30, 170, 70], "Shape", None)
     item["objects"]["shape"][0]["properties"]["rectangleRoundedCurve"] = radius
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
     with pytest.raises(SpecError, match="whole number"):
         settings.set_values(folder, {"layout": {"slots": [_slot([item])]}})
@@ -200,7 +225,7 @@ def test_control_heading_alignment_is_applied_to_the_paragraph_not_the_text_styl
 def test_invalid_control_heading_alignment_is_refused_before_writes(catalog_root):
     heading = _text()
     heading["label_style"]["alignment"] = "diagonal"
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
     with pytest.raises(SpecError, match="alignment"):
         settings.set_values(folder, {"layout": {"slots": [_slot([heading])]}})
@@ -273,7 +298,7 @@ def test_invalid_control_definition_is_refused_before_writes(catalog_root, defec
         item["binding"] = {"type": "reset_filters"}
     else:
         item["objects"] = {"fill": [{}]}
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
     with pytest.raises(SpecError):
         settings.set_values(folder, {"layout": {"slots": [_slot(items)]}})
@@ -282,7 +307,7 @@ def test_invalid_control_definition_is_refused_before_writes(catalog_root, defec
 
 def test_control_settings_belong_only_to_control_slots(catalog_root):
     item = _button("valid", [30, 30, 170, 70], "Action", "help")
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     with pytest.raises(SpecError, match="control"):
         settings.set_values(folder, {"layout": {"slots": [_slot([item], role="figure")]}})
 
@@ -293,7 +318,7 @@ def test_slot_reader_preserves_compiled_control_definition():
 
 
 def test_a_control_slot_without_interpretation_is_refused_before_writes(catalog_root):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
     missing = {key: value for key, value in _slot([]).items() if key != "control"}
     with pytest.raises(SpecError, match="interpreted staged control"):
@@ -302,7 +327,7 @@ def test_a_control_slot_without_interpretation_is_refused_before_writes(catalog_
 
 
 def test_writer_never_substitutes_generic_controls_when_interpretation_is_missing(project_dir, tmp_path):
-    template = catalog.shipped_report_template()
+    template = catalog_packaged.shipped_report_template()
     template["layout"]["slots"] = [{key: value for key, value in _slot([]).items() if key != "control"}]
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     with pytest.raises(SpecError, match="interpreted staged definition"):
@@ -320,7 +345,7 @@ def test_writer_never_substitutes_generic_controls_when_interpretation_is_missin
 def test_control_ids_must_be_unique_across_outer_slots(catalog_root):
     first = _button("shared_id", [30, 30, 170, 70], "First", "help")
     second = _button("shared_id", [30, 210, 170, 250], "Second", "back")
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     with pytest.raises(SpecError, match="unique across control slots"):
         settings.set_values(folder, {"layout": {"slots": [_slot([first]), _slot([second], y=200)]}})
 

@@ -1,0 +1,57 @@
+from pathlib import Path
+
+from PIL import Image, ImageOps
+
+from ....errors import ProjectError
+
+
+def load(path: Path) -> Image.Image:
+    if not path.is_file():
+        raise ProjectError(f"{path}: the stored image is missing; share it again with `spotultra example --file <image>`")
+    try:
+        with Image.open(path) as source:
+            encoded_size, encoded_mode = list(source.size), source.mode
+            exif = source.getexif()
+            orientation = exif.get(274)
+            if orientation is not None and type(orientation) is not int:
+                del exif[274]
+                source.info["exif"] = exif.tobytes()
+                orientation = None
+            upright = ImageOps.exif_transpose(source)
+            has_alpha = "A" in upright.getbands() or "transparency" in upright.info
+            composited = False
+            alpha_corners = None
+            if has_alpha:
+                rgba = upright.convert("RGBA")
+                composited = rgba.getchannel("A").getextrema()[0] < 255
+                alpha_corners = _alpha_corners(rgba.getchannel("A")) if composited else None
+                image = Image.alpha_composite(Image.new("RGBA", upright.size, (255, 255, 255, 255)), rgba).convert("RGB") if composited else rgba.convert("RGB")
+                image.info.update(upright.info)
+                image.info.pop("transparency", None)
+            else:
+                image = upright.convert("RGB")
+            image.info["input_normalization"] = {
+                "encoded_size": encoded_size,
+                "encoded_mode": encoded_mode,
+                "exif_orientation": orientation,
+                "orientation_applied": orientation in range(2, 9) if orientation is not None else False,
+                "alpha_composited": composited,
+                "alpha_matte": "#FFFFFF" if composited else None,
+                "alpha_corners": alpha_corners,
+            }
+            return image
+    except (OSError, ValueError) as e:
+        raise ProjectError(f"{path}: not an image Pillow can read: {e}") from None
+
+
+def _alpha_corners(alpha: Image.Image) -> dict[str, int]:
+    w, h = alpha.size
+    px = alpha.load()
+    starts = {"top_left": (0, 0, 1, 1), "top_right": (w - 1, 0, -1, 1), "bottom_left": (0, h - 1, 1, -1), "bottom_right": (w - 1, h - 1, -1, -1)}
+    out = {}
+    limit = max(1, min(w, h) // 2 + 1)
+    for name, (x0, y0, sx, sy) in starts.items():
+        across = next((d for d in range(limit) if px[x0 + d * sx, y0]), limit)
+        down = next((d for d in range(limit) if px[x0, y0 + d * sy]), limit)
+        out[name] = max(across, down) if across and down else 0
+    return out

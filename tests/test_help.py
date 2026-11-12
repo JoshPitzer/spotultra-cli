@@ -2,14 +2,17 @@ import argparse
 
 import pytest
 
-from spotultra import cli, config, help
+from spotultra import config, help
+from spotultra.cli import app
+from spotultra.cli import parser as cli_parser
+from spotultra.cli import reference as cli_reference
 from spotultra.errors import ConfigError
 
 SHARED = {"help", "project", "json"}
 
 
 def _subparsers():
-    found = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction))
+    found = next(a for a in cli_parser.build()._actions if isinstance(a, argparse._SubParsersAction))
     return found.choices
 
 
@@ -32,7 +35,7 @@ def test_every_argument_takes_its_help_from_data():
 
 
 def test_shared_options_and_groups_come_from_data():
-    root = cli.parser()
+    root = cli_parser.build()
     assert root.description == help.root()["description"]
     assert next(a for a in root._actions if a.dest == "json").help == help.option("json")
     assert {
@@ -45,7 +48,7 @@ def test_shared_options_and_groups_come_from_data():
         "report-template",
         "example",
         "visual-catalog",
-    } == cli.CATALOG_COMMANDS
+    } == cli_reference.CATALOG_COMMANDS
     with pytest.raises(ConfigError, match="no help for argument --nope"):
         help.argument("ship", "--nope")
     with pytest.raises(ConfigError, match="no help for option nope"):
@@ -55,3 +58,11 @@ def test_shared_options_and_groups_come_from_data():
 def test_help_files_ship_with_the_package():
     assert (config.data_root() / help.HELP_DIR / help.ROOT_FILE).is_file()
     assert len(list((config.data_root() / help.HELP_DIR / help.COMMANDS_DIR).glob("*.yaml"))) == len(help.commands())
+
+
+def test_check_help_explains_when_it_reads_the_deployed_model(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        app.main(["check", "-h"])
+    assert exit_info.value.code == 0
+    output = capsys.readouterr().out
+    assert "model specs locally" in output and "report fields against the live model" in output

@@ -5,14 +5,17 @@ from pathlib import Path
 import pytest
 import yaml
 
-from spotultra.commands import report_template, visual_catalog
-from spotultra.core import catalog, settings
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import settings
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import palette, pbir, writer
 from spotultra.core.report.fields import Fields, field_list
 from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals import VisualFactory
+from spotultra.core.report.visuals.factory import VisualFactory
 
-HOME = catalog.settings_source() / "preview"
+HOME = catalog_packaged.settings_source() / "preview"
 RECORDS = [entry for name in ("visual-catalog.yaml", "native-extensions.yaml") for entry in yaml.safe_load((HOME / name).read_text()).get("visuals", [])]
 CAPABILITIES = json.loads((Path(__file__).parent / "fixtures" / "native_format_capabilities.json").read_text())["visuals"]
 COLOURS = ["#173A5E", "#57A68D", "#C97642"]
@@ -20,11 +23,11 @@ EXPLICIT_COLOUR = "#C51D6F"
 
 
 def _setup(root, identity):
-    template = settings.report_template_in(catalog.report_template_dir(root))
-    model, bound = visual_catalog.load(root)
-    library = report_template._preview_library(template, bound)
+    template = settings.report_template_in(catalog_records.report_template_dir(root))
+    model, bound = library_loading.load(root)
+    library = preview_assembly.template_library(template, bound)
     entry = bound.describe(f"visuals:{identity}")
-    report = report_template._catalog_report(model, bound, library, f"visuals:{identity}")
+    report = preview_assembly.gallery(model, bound, library, f"visuals:{identity}")
     definition = report["pages"][0]["visuals"][0]
     kind = next(name for name in definition if name in library["visuals"])
     fields = Fields(model)

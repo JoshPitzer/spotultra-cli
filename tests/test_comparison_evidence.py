@@ -1,6 +1,6 @@
 from PIL import Image, ImageDraw
 
-from spotultra.commands import comparison_evidence
+from spotultra.commands.design.templates import comparison_evidence
 
 
 def test_scale_and_viewer_margins_do_not_hide_loss_of_rounded_corners():

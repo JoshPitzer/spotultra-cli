@@ -1,0 +1,66 @@
+import hashlib
+import json
+import uuid
+from pathlib import Path
+
+from ...errors import ProjectError
+from .. import storage
+from . import layout
+
+
+def examples_home(root: Path) -> Path:
+    return root / layout.SETTINGS_DIR / layout.EXAMPLES_DIR
+
+
+def examples(root: Path) -> list[dict]:
+    path = examples_home(root) / layout.EXAMPLES_MANIFEST
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text())
+    except ValueError as e:
+        raise ProjectError(f"{path}: invalid JSON: {e}") from None
+    return list(data.get("images") or []) if isinstance(data, dict) else []
+
+
+def add_example(root: Path, source: str | Path) -> dict:
+    path = Path(source).expanduser()
+    if not path.is_file():
+        raise ProjectError(f"{path} not found")
+    if path.suffix.lower() not in layout.EXAMPLE_SUFFIXES:
+        raise ProjectError(f"{path.name}: an example is an image ({', '.join(layout.EXAMPLE_SUFFIXES)})")
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    home = examples_home(root)
+    with storage.lock(home / layout.EXAMPLES_LOCKS_DIR / "manifest.lock"):
+        listed = examples(root)
+        same = next((e for e in listed if e.get("sha256") == digest), None)
+        if same:
+            raw = example_raw(root, same)
+            restored = not raw.is_file()
+            if restored:
+                storage.atomic_write(raw, data)
+            return {**same, "already_stored": True, "raw_restored": restored, "examples": listed}
+        entry = {"example": str(uuid.uuid4()), "extension": path.suffix.lower(), "sha256": digest, "shared_utc": layout.now()}
+        raw = example_raw(root, entry)
+        try:
+            storage.atomic_write(raw, data)
+            listed = [*listed, entry]
+            storage.atomic_json(home / layout.EXAMPLES_MANIFEST, {"images": listed})
+        except BaseException:
+            try:
+                committed = any(e.get("example") == entry["example"] for e in examples(root))
+            except (OSError, ProjectError):
+                committed = True
+            if not committed:
+                raw.unlink(missing_ok=True)
+            raise
+    return {**entry, "examples": listed}
+
+
+def example_raw(root: Path, entry: dict) -> Path:
+    return examples_home(root) / layout.EXAMPLES_RAW_DIR / f"{entry['example']}{entry['extension']}"
+
+
+def example_stage(root: Path, example: str) -> Path:
+    return examples_home(root) / layout.EXAMPLES_STAGE_DIR / example

@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.commands import check, operate, target, verify
+from spotultra.commands.develop import check, verify
+from spotultra.commands.operate import query as query_cmd
+from spotultra.commands.shared import publish, target
 from spotultra.core import dax
 from spotultra.core.project import load
 from spotultra.errors import SpecError
@@ -103,10 +105,10 @@ def test_verify_quotes_check_dax(project_dir, monkeypatch):
 )
 def test_query_quotes_with_target_model_names(project_dir, monkeypatch, model, expected):
     sent = []
-    monkeypatch.setattr(operate, "_target", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(operate.powerbi, "execute_dax", lambda w, m, q: sent.append(q) or [])
+    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
+    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", lambda w, m, q: sent.append(q) or [])
     text = 'ROW("n", COUNTROWS(Order), "v", COUNTROWS(_Values))' if model == "Shop Discovery" else 'ROW("n", COUNTROWS(Order))'
-    operate.query(load(project_dir), text, model)
+    query_cmd.run(load(project_dir), text, model)
     assert [q.rstrip() for q in sent] == [expected]
 
 
@@ -132,20 +134,20 @@ def test_unterminated_quote_is_a_spec_error():
 )
 def test_query_wraps_scalars_and_survives_trailing_comments(project_dir, monkeypatch, text, expected):
     sent = []
-    monkeypatch.setattr(operate, "_target", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(operate.powerbi, "execute_dax", lambda w, m, q: sent.append(q) or [])
-    operate.query(load(project_dir), text)
+    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
+    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", lambda w, m, q: sent.append(q) or [])
+    query_cmd.run(load(project_dir), text)
     assert sent == [expected]
 
 
 def test_query_error_suggests_scalar_form(project_dir, monkeypatch):
     def fail(w, m, q):
-        raise operate.ServiceError("syntax")
+        raise query_cmd.ServiceError("syntax")
 
-    monkeypatch.setattr(operate, "_target", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(operate.powerbi, "execute_dax", fail)
-    with pytest.raises(operate.ServiceError, match="for a scalar use ROW"):
-        operate.query(load(project_dir), "Order[Id] + 1")
+    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
+    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", fail)
+    with pytest.raises(query_cmd.ServiceError, match="for a scalar use ROW"):
+        query_cmd.run(load(project_dir), "Order[Id] + 1")
 
 
 def test_measure_names_are_escaped_in_verify():
@@ -216,22 +218,23 @@ def test_every_unichar_in_generated_dax_is_xml_valid():
 
 
 def test_query_cells_escape_tab_newlines_and_backslash():
-    from spotultra import cli
+    from spotultra.cli import parser as cli_parser
+    from spotultra.cli import render as cli_render
 
-    args = cli.parser().parse_args(["query", "x"])
-    text = cli.render([{"a\tb": "1\t2", "c": "x\ny\\z\r"}], args)
+    args = cli_parser.build().parse_args(["query", "x"])
+    text = cli_render.render([{"a\tb": "1\t2", "c": "x\ny\\z\r"}], args)
     assert text.splitlines() == ["a\\tb\tc", "1\\t2\tx\\ny\\\\z\\r"]
 
 
 @pytest.mark.parametrize("text", ["INFO.COLUMNS()", "EVALUATE info.view.tables()", '// note\nFILTER(INFO.MEASURES(), [Name] = "x")'])
 def test_query_error_on_info_function_explains_and_keeps_service_text(project_dir, monkeypatch, text):
     def fail(w, m, q):
-        raise operate.ServiceError("Failed to execute the DAX query.")
+        raise query_cmd.ServiceError("Failed to execute the DAX query.")
 
-    monkeypatch.setattr(operate, "_target", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(operate.powerbi, "execute_dax", fail)
-    with pytest.raises(operate.ServiceError) as e:
-        operate.query(load(project_dir), text)
+    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
+    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", fail)
+    with pytest.raises(query_cmd.ServiceError) as e:
+        query_cmd.run(load(project_dir), text)
     message = str(e.value)
     assert message.startswith("INFO functions are not available on this model; use `spotultra inspect`, or SUMMARIZECOLUMNS")
     assert message.endswith("\nFailed to execute the DAX query.") and "wrapped as" not in message
@@ -239,12 +242,12 @@ def test_query_error_on_info_function_explains_and_keeps_service_text(project_di
 
 def test_query_error_mentioning_info_in_a_string_is_not_rewritten(project_dir, monkeypatch):
     def fail(w, m, q):
-        raise operate.ServiceError("syntax")
+        raise query_cmd.ServiceError("syntax")
 
-    monkeypatch.setattr(operate, "_target", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(operate.powerbi, "execute_dax", fail)
-    with pytest.raises(operate.ServiceError, match="for a scalar use ROW") as e:
-        operate.query(load(project_dir), 'ROW("v", "INFO.COLUMNS") + 1')
+    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
+    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", fail)
+    with pytest.raises(query_cmd.ServiceError, match="for a scalar use ROW") as e:
+        query_cmd.run(load(project_dir), 'ROW("v", "INFO.COLUMNS") + 1')
     assert "INFO functions" not in str(e.value)
 
 

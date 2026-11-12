@@ -1,1 +1,2 @@
 run: ["spotultra report-template"]
+more: 'Inspect limits and binding IDs with `spotultra guide report --report-template "<name or id>"`, or use `spotultra guide report -p "<project folder>"` for a project.'

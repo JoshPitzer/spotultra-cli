@@ -5,13 +5,18 @@ import pytest
 from conftest import staged_visual
 from PIL import Image, ImageDraw
 
-from spotultra import cli
-from spotultra.commands import example, example_visuals
-from spotultra.core import catalog
+from spotultra.cli import app
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example.visuals import checks as visual_checks
+from spotultra.commands.design.example.visuals import design as visual_design
+from spotultra.commands.design.example.visuals import styles as visual_styles
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report.fields import Fields
 from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals import VisualFactory
+from spotultra.core.report.visuals.factory import VisualFactory
 from spotultra.errors import ProjectError
 
 PANEL = [20, 20, 120, 100]
@@ -86,7 +91,7 @@ def test_enabled_shadow_requires_complete_bounded_reviewed_parameters(shadow):
     entry = _stage(shadow)
     before = deepcopy(entry)
     with pytest.raises(ProjectError, match="shadow"):
-        example_visuals.validate(entry, entry["design"])
+        visual_design.validate(entry, entry["design"])
     assert entry == before
 
 
@@ -98,7 +103,7 @@ def test_explicit_shadow_preserves_every_native_parameter_without_sampling_trans
     image = _layer()
     original_pixels = image.tobytes()
 
-    style = example_visuals.materialize(entry, image)[0]["style"]
+    style = visual_styles.materialize(entry, image)[0]["style"]
 
     assert _properties(style) == {
         "show": True,
@@ -117,27 +122,27 @@ def test_explicit_shadow_preserves_every_native_parameter_without_sampling_trans
 def test_shadow_evidence_must_fit_actual_canvas_even_without_stored_size():
     entry = _stage(_shadow(evidence=[25, 101, 161, 104]), size=False)
     with pytest.raises(ProjectError, match="shadow"):
-        example_visuals.materialize(entry, _layer())
+        visual_styles.materialize(entry, _layer())
 
 
 def test_saved_shadow_style_must_retain_all_reviewed_native_parameters():
     entry = _stage(_shadow())
-    entry["visual_styles"] = example_visuals.materialize(entry, _layer())
-    entry["visual_styles_source"] = example_visuals.fingerprint(entry)
-    assert example_visuals.problems(entry) == []
+    entry["visual_styles"] = visual_styles.materialize(entry, _layer())
+    entry["visual_styles_source"] = visual_checks.fingerprint(entry)
+    assert visual_checks.problems(entry) == []
 
     _properties(entry["visual_styles"][0]["style"]).pop("shadowBlur")
 
-    assert any("shadow" in problem for problem in example_visuals.problems(entry))
+    assert any("shadow" in problem for problem in visual_checks.problems(entry))
 
 
 def test_false_shadow_suppresses_enabled_inherited_native_style(project_dir):
-    template = catalog.shipped_report_template()
+    template = catalog_packaged.shipped_report_template()
     template["styles"]["chart"]["container"] = {"dropShadow": [{"properties": {"show": True, "preset": "BottomRight", "shadowBlur": 20, "shadowDistance": 10}}]}
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template["rules"])
     theme = Theme.from_data(template["theme"], template["layout"], power_bi=template["power-bi-theme"], styles=template["styles"])
     factory = VisualFactory(theme, Fields(model), template["visuals"], template["rules"])
-    style = example_visuals.materialize(_stage(False), _layer())[0]["style"]
+    style = visual_styles.materialize(_stage(False), _layer())[0]["style"]
     assert _properties(style) == {"show": False}
 
     visual, _, _ = factory.data_visual({"bar": "Current caption", "category": "Customer[Segment]", "values": "Revenue"}, "shadow_test", override=style)
@@ -157,11 +162,11 @@ def test_cli_rejects_bare_enabled_shadow_without_changing_stage(catalog_root, tm
     example.run(identity, "background", None, None, None, colour="#EEF2FA")
     example.run(identity, "layers", None, None, "chart-area", regions=json.dumps([PANEL]))
     example.run(identity, "layers", None, None, "chart-area", chosen_elements=json.dumps([PANEL]))
-    path = catalog.example_stage(catalog_root, identity) / example.STAGE_FILE
+    path = catalog_examples.example_stage(catalog_root, identity) / example_staging.STAGE_FILE
     before = path.read_bytes()
 
     with pytest.raises(SystemExit) as failed:
-        cli.main(["example", identity, "layers", "--layer", "chart-area", "--design", json.dumps(_stage(True)["design"]), "--json"])
+        app.main(["example", identity, "layers", "--layer", "chart-area", "--design", json.dumps(_stage(True)["design"]), "--json"])
 
     assert failed.value.code == 2
     assert "shadow" in capsys.readouterr().err.lower()

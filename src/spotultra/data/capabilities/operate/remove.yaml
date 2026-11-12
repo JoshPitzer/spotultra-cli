@@ -1,2 +1,3 @@
 ask: [the user's explicit confirmation of which model to delete]
 run: ["spotultra remove-model --model <name>"]
+more: "it deletes the named model in that project's workspace and returns `workspace_id`, `model_id` and `deleted`; confirm the exact model and workspace with the user first"

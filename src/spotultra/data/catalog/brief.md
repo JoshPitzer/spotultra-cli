@@ -17,7 +17,7 @@ Read nothing else outside the project folder except through the SpotUltra CLI. I
 
 ## How
 
-Use the SpotUltra CLI (`{spotultra}`) for all Power BI work; run every command from the project folder. Start with `spotultra guide -p {project_folder}` and follow it. Bind models to the existing shared connections; never create connections or enter credentials. Do not set a refresh schedule. Pass `--replace` where the CLI asks for it.
+Use the SpotUltra CLI (`{spotultra}`) for all Power BI work; run every command from the project folder. Start with `spotultra guide -p {project_folder}` and follow it. Bind models to the existing shared connections; never create connections or enter credentials. Do not set a refresh schedule. Use `--replace` only if the user has authorized overwriting that specific item. Otherwise stop at the collision and report its workspace, name and ID so the user can choose whether to overwrite it or use a different project name.
 
 ## Done
 

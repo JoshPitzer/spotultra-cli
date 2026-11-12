@@ -4,9 +4,13 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import regions, theme, writer
+from spotultra.core.report.template import validation as template_validation
 from spotultra.errors import SpecError
 
 
@@ -15,8 +19,8 @@ def _build(project_dir, report_dir, tmp_path, layout: dict, page_text: str | Non
     if page_text is not None:
         (report_dir / "report.yaml").write_text(page_text)
     spec = writer.load(report_dir / "report.yaml")
-    root = catalog.root_of(project_dir)
-    settings.set_values(catalog.report_template_dir(root), {"layout": layout})
+    root = catalog_roots.root_of(project_dir)
+    settings.set_values(catalog_records.report_template_dir(root), {"layout": layout})
     return writer.write(spec, model, tmp_path / "out", settings.report_template(project_dir), "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
 
 
@@ -33,13 +37,13 @@ def _visual(result: dict, page: str, name: str) -> dict:
 
 
 def _problems(layout: dict) -> list[str]:
-    shipped = catalog.shipped_report_template()
-    return [p for kind, p in theme.template_problems({**shipped, "layout": theme.merged(shipped["layout"], layout)}) if kind == "layout"]
+    shipped = catalog_packaged.shipped_report_template()
+    return [p for kind, p in template_validation.template_problems({**shipped, "layout": theme.merged(shipped["layout"], layout)}) if kind == "layout"]
 
 
 def test_the_layout_is_validated_by_name():
-    shipped = catalog.shipped_report_template()
-    assert theme.template_problems(shipped) == []
+    shipped = catalog_packaged.shipped_report_template()
+    assert template_validation.template_problems(shipped) == []
     assert _problems({"regions": {"header": {"side": "sideways"}}}) == ["`regions.header.side` must be one of top, bottom"]
     assert _problems({"regions": {"figures": {"style": "tiles"}}}) == ["`regions.figures.style` must be one of panels, strip"]
     assert _problems({"regions": {"slicers": {"overflow": "scroll", "fill": "yes"}}}) == [

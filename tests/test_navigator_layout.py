@@ -1,12 +1,13 @@
 import pytest
 
-from spotultra.commands import example_choices, report_template
-from spotultra.core import catalog
+from spotultra.commands.design.example import choices as example_choices
+from spotultra.commands.design.templates import from_example
+from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report.fields import Fields
 from spotultra.core.report.layout import Box
 from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals import VisualFactory
+from spotultra.core.report.visuals.factory import VisualFactory
 
 
 @pytest.mark.parametrize(
@@ -20,12 +21,12 @@ from spotultra.core.report.visuals import VisualFactory
     ],
 )
 def test_sampled_buttons_give_the_navigator_its_direction_cell_count_and_gap(slot, normal, selected, expected):
-    assert report_template._navigation_grid(slot, [box for box in (normal, selected) if box]) == expected
+    assert from_example._navigation_grid(slot, [box for box in (normal, selected) if box]) == expected
 
 
 def test_a_navigator_without_sampled_buttons_still_records_its_direction():
-    assert report_template._navigation_grid({"width": 236, "height": 526}, []) == {"orientation": 1}
-    assert report_template._navigation_grid({"width": 600, "height": 40}, []) == {"orientation": 0}
+    assert from_example._navigation_grid({"width": 236, "height": 526}, []) == {"orientation": 1}
+    assert from_example._navigation_grid({"width": 600, "height": 40}, []) == {"orientation": 0}
 
 
 @pytest.mark.parametrize(("fill", "plain"), [("#DEDFFD", False), ("#EAE9FA", True), ("#ECEBFB", True), ("#8E8E99", False)])
@@ -35,7 +36,7 @@ def test_a_fill_the_ruler_would_see_against_its_surround_is_kept(fill, plain):
 
 
 def _factory(project_dir, layout=None):
-    template = catalog.shipped_report_template()
+    template = catalog_packaged.shipped_report_template()
     if layout:
         template["styles"]["navigation"]["objects"]["layout"] = [{"properties": layout}]
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template["rules"])

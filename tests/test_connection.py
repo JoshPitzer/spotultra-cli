@@ -3,11 +3,15 @@ from pathlib import Path
 
 import pytest
 
-from spotultra import cli
-from spotultra.commands import catalog as catalog_cmd
-from spotultra.commands import connection as connection_cmd
-from spotultra.commands import datasource as datasource_cmd
-from spotultra.core import catalog, connection
+from spotultra import config
+from spotultra.cli import parser as cli_parser
+from spotultra.cli import reference as cli_reference
+from spotultra.commands.requirements import datasource as datasource_cmd
+from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.sources import connection as connection_cmd
+from spotultra.core import connection
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import mapping as catalog_mapping
 from spotultra.errors import ProjectError
 
 TENANT = [
@@ -33,22 +37,23 @@ def root(tmp_path, monkeypatch):
     monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
     location = tmp_path / "projects"
     location.mkdir()
-    created = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
-    monkeypatch.chdir(created)
-    return created
+    with config.scope({"tenant": {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}):
+        created = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+        monkeypatch.chdir(created)
+        yield created
 
 
 def test_add_stores_the_tenant_record_verbatim_and_maps_it_to_the_data_source(root):
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
     assert connection_cmd.run(None, None, None) == []
     stored = connection_cmd.run("add", TENANT[0]["id"], "crm", fetch=lambda: TENANT)
-    home = root / catalog.DATA_SOURCES_DIR / catalog.CONNECTIONS_DIR / TENANT[0]["id"]
+    home = root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.CONNECTIONS_DIR / TENANT[0]["id"]
     on_disk = json.loads((home / connection.RECORD_FILE).read_text())
     assert on_disk["connection"] == TENANT[0] and on_disk["data_source"] == crm and on_disk["tenant_id"] and on_disk["observed_utc"].endswith("Z")
     assert stored["connection_id"] == TENANT[0]["id"] and "Halverson CRM now has this connection" in stored["next"]
-    assert catalog.mapping(root)[crm]["connections"] == {on_disk["tenant_id"]: [TENANT[0]["id"]]}
+    assert catalog_mapping.mapping(root)[crm]["connections"] == {on_disk["tenant_id"]: [TENANT[0]["id"]]}
     connection_cmd.run("add", TENANT[1]["id"], crm, fetch=lambda: TENANT)
-    assert catalog.mapping(root)[crm]["connections"] == {on_disk["tenant_id"]: [TENANT[0]["id"], TENANT[1]["id"]]}
+    assert catalog_mapping.mapping(root)[crm]["connections"] == {on_disk["tenant_id"]: [TENANT[0]["id"], TENANT[1]["id"]]}
     listed = connection_cmd.run(None, None, None)
     assert [c["connection"] for c in listed] == sorted(c["id"] for c in TENANT)
     assert listed[0] == {
@@ -64,10 +69,10 @@ def test_add_stores_the_tenant_record_verbatim_and_maps_it_to_the_data_source(ro
     }
     assert datasource_cmd.run(None, None, None, None, None, None, None, None)[0]["connections"] == 2
     again = connection_cmd.run("add", TENANT[0]["id"], "Halverson CRM", fetch=lambda: TENANT)
-    assert again["observed_utc"] >= on_disk["observed_utc"] and catalog.mapping(root)[crm]["connections"] == {
+    assert again["observed_utc"] >= on_disk["observed_utc"] and catalog_mapping.mapping(root)[crm]["connections"] == {
         on_disk["tenant_id"]: [TENANT[0]["id"], TENANT[1]["id"]]
     }
-    assert catalog_cmd.status(str(root))["counts"][f"{catalog.DATA_SOURCES_DIR}/{catalog.CONNECTIONS_DIR}"] == 2
+    assert catalog_cmd.status(str(root))["counts"][f"{catalog_layout.DATA_SOURCES_DIR}/{catalog_layout.CONNECTIONS_DIR}"] == 2
 
 
 def test_add_refuses_unknown_connections_missing_arguments_and_a_second_data_source(root):
@@ -86,14 +91,14 @@ def test_add_refuses_unknown_connections_missing_arguments_and_a_second_data_sou
     connection_cmd.run("add", TENANT[0]["id"], "Halverson CRM", fetch=lambda: TENANT)
     with pytest.raises(ProjectError, match="already reaches data source Halverson CRM"):
         connection_cmd.run("add", TENANT[0]["id"], erp, fetch=lambda: TENANT)
-    assert catalog.mapping(root)[erp]["connections"] == {}
+    assert catalog_mapping.mapping(root)[erp]["connections"] == {}
 
 
 def test_cli_parses_connection_commands_and_keeps_them_out_of_the_guide():
-    args = cli.parser().parse_args(["connection", "add", "abc", "--data-source", "CRM"])
+    args = cli_parser.build().parse_args(["connection", "add", "abc", "--data-source", "CRM"])
     assert (args.action, args.id, args.data_source) == ("add", "abc", "CRM")
-    assert cli.parser().parse_args(["connection"]).action is None
-    assert "spotultra connection " not in cli.reference() and "`spotultra connections" in cli.reference()
+    assert cli_parser.build().parse_args(["connection"]).action is None
+    assert "spotultra connection " not in cli_reference.text() and "`spotultra connections" in cli_reference.text()
 
 
 def test_connection_params_fill_a_template_from_the_connection_path():
@@ -136,7 +141,7 @@ def test_discover_through_a_connection_profiles_into_its_folder(root):
     defaulted = connection_cmd.discover(root, TENANT[0]["id"], "sql", None, [], False, log=lambda line: None, runner=fake_discover, remover=fake_remove)
     assert seen["project"].workspace == "My Workspace" and defaulted["workspace"] == "My Workspace"
     result = connection_cmd.discover(root, TENANT[0]["id"], "sql", "WS", [], True, log=lambda line: None, runner=fake_discover, remover=fake_remove)
-    home = root / catalog.DATA_SOURCES_DIR / catalog.CONNECTIONS_DIR / TENANT[0]["id"]
+    home = root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.CONNECTIONS_DIR / TENANT[0]["id"]
     project = seen["project"]
     assert (
         project.dir == home
@@ -168,7 +173,9 @@ def test_discover_through_a_connection_profiles_into_its_folder(root):
     assert explicit["params"] == {"Server": "s", "Database": "d"}
     with pytest.raises(ProjectError, match="use NAME=VALUE"):
         connection_cmd.discover(root, TENANT[0]["id"], "sql", "WS", ["Server"], False, log=lambda line: None, runner=fake_discover, remover=fake_remove)
-    args = cli.parser().parse_args(["connection", "discover", TENANT[0]["id"], "--template", "sql", "--workspace", "WS", "--param", "Server=s", "--replace"])
+    args = cli_parser.build().parse_args(
+        ["connection", "discover", TENANT[0]["id"], "--template", "sql", "--workspace", "WS", "--param", "Server=s", "--replace"]
+    )
     assert (args.action, args.id, args.template, args.workspace, args.param, args.replace) == ("discover", TENANT[0]["id"], "sql", "WS", ["Server=s"], True)
 
 
@@ -250,16 +257,17 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(root)
         return ROWS
 
     defaulted = connection_cmd.probe(root, TENANT[1]["id"], None, log=lambda line: None, runner=fake_probe)
-    assert seen["project"].workspace == "My Workspace" and defaulted["workspace"] == "My Workspace" and "in My Workspace" in defaulted["next"]
-    result = connection_cmd.probe(root, TENANT[1]["id"], "WS", log=lambda line: None, runner=fake_probe)
-    home = root / catalog.DATA_SOURCES_DIR / catalog.CONNECTIONS_DIR / TENANT[1]["id"]
+    assert seen["project"].workspace == "My Workspace" and defaulted["workspace"] == "My Workspace" and "--workspace 'My Workspace'" in defaulted["next"]
+    result = connection_cmd.probe(root, TENANT[1]["id"], "Finance Sandbox", log=lambda line: None, runner=fake_probe)
+    home = root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.CONNECTIONS_DIR / TENANT[1]["id"]
     assert (
         seen["project"].dir == home
         and seen["project"].source["params"] == {"SourceUrl": TENANT[1]["connectionDetails"]["path"]}
         and seen["model"].name.endswith("Probe")
     )
     assert result["probe"]["template"] == "adls-parquet" and result["probe"]["format"] == "parquet" and result["probe"]["datasets"] == 3
-    assert [d["name"] for d in result["datasets"]] == ["Account", "Lead", "Notes"] and "connection discover" in result["next"]
+    assert [d["name"] for d in result["datasets"]] == ["Account", "Lead", "Notes"]
+    assert f"`spotultra connection discover {TENANT[1]['id']} --workspace 'Finance Sandbox'`" in result["next"]
     contents = json.loads((home / PROBE_DIR / connection_cmd.CONTENTS_FILE).read_text())
     assert contents["rows"] == ROWS and contents["template"] == "adls-parquet" and contents["formats"] == {"parquet": 2, "delta": 1}
     stored = json.loads((home / connection.RECORD_FILE).read_text())
@@ -295,7 +303,7 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(root)
         ),
     )
     assert probed and outcome["template"] == "sql"
-    args = cli.parser().parse_args(["connection", "probe", TENANT[0]["id"], "--workspace", "WS"])
+    args = cli_parser.build().parse_args(["connection", "probe", TENANT[0]["id"], "--workspace", "WS"])
     assert (args.action, args.id, args.workspace, args.template) == ("probe", TENANT[0]["id"], "WS", None)
 
 
@@ -310,7 +318,7 @@ def test_my_workspace_resolves_to_the_personal_workspace_and_urls_name_the_tenan
     ]
     monkeypatch.setattr(fabric, "request", lambda *a, **k: types.SimpleNamespace(ok=lambda what: {"value": listed}))
     monkeypatch.setattr(fabric, "_personal", {})
-    monkeypatch.setenv("SPOTULTRA_REGISTRATION_TENANT_ID", "ccfac547-6109-4c03-9bea-9a1c7eafcfb9")
+    monkeypatch.setenv("SPOTULTRA_TENANT_ID", "ccfac547-6109-4c03-9bea-9a1c7eafcfb9")
     assert (
         fabric.workspace_id("My Workspace") == listed[1]["id"]
         and fabric.workspace_id("me") == listed[1]["id"]

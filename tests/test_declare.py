@@ -3,7 +3,7 @@ import textwrap
 
 import pytest
 
-from spotultra.commands import publish
+from spotultra.commands.shared import publish
 from spotultra.core.model import declare, tmdl
 from spotultra.core.project import load
 from spotultra.errors import SpecError

@@ -4,7 +4,8 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from spotultra.commands import publish, target, verify
+from spotultra.commands.develop import verify
+from spotultra.commands.shared import publish, target
 from spotultra.core.project import load
 from spotultra.core.report import query as report_query
 from spotultra.errors import ServiceError

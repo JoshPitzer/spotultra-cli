@@ -3,7 +3,8 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from ..errors import ProjectError
-from . import catalog, datasource, extracted, raw, specyaml
+from . import datasource, extracted, raw, specyaml
+from .catalog import layout as catalog_layout
 
 RAW_DIR = raw.RAW_DIR
 MANIFEST_FILE = raw.MANIFEST_FILE
@@ -22,16 +23,16 @@ NAME_MAX = 100
 
 def create(root: Path) -> dict:
     requirement_id = str(uuid.uuid4())
-    home = root / catalog.REQUIREMENTS_DIR / requirement_id
+    home = root / catalog_layout.REQUIREMENTS_DIR / requirement_id
     raw.create(home)
     (home / FEEDBACK_DIR).mkdir()
-    raw.write_json(home / PROJECTS_FILE, {catalog.SEMANTIC_MODELS_DIR: [], catalog.INTERACTIVE_REPORTS_DIR: []})
+    raw.write_json(home / PROJECTS_FILE, {catalog_layout.SEMANTIC_MODELS_DIR: [], catalog_layout.INTERACTIVE_REPORTS_DIR: []})
     extracted.create(home, KINDS)
     return {"requirement": requirement_id, "path": str(home), "created_utc": raw.now()}
 
 
 def locate(root: Path, requirement_id: str) -> Path:
-    home = root / catalog.REQUIREMENTS_DIR / requirement_id
+    home = root / catalog_layout.REQUIREMENTS_DIR / requirement_id
     if not raw.present(home):
         raise ProjectError(f"{home} is not a requirement in this catalog ({RAW_DIR}/{MANIFEST_FILE} missing); `spotultra requirement` lists them")
     return home
@@ -87,7 +88,7 @@ def _items(home: Path, kind: str) -> list[dict]:
 
 def projects_of(home: Path) -> dict[str, list[str]]:
     data = raw.read_json(home / PROJECTS_FILE) if (home / PROJECTS_FILE).is_file() else {}
-    return {kind: list(data.get(kind) or []) for kind in (catalog.SEMANTIC_MODELS_DIR, catalog.INTERACTIVE_REPORTS_DIR)}
+    return {kind: list(data.get(kind) or []) for kind in (catalog_layout.SEMANTIC_MODELS_DIR, catalog_layout.INTERACTIVE_REPORTS_DIR)}
 
 
 def register_project(home: Path, kind: str, project_id: str) -> None:
@@ -98,7 +99,7 @@ def register_project(home: Path, kind: str, project_id: str) -> None:
 
 
 def homes(root: Path) -> list[Path]:
-    folder = root / catalog.REQUIREMENTS_DIR
+    folder = root / catalog_layout.REQUIREMENTS_DIR
     return sorted(p for p in folder.iterdir() if p.is_dir() and raw.present(p)) if folder.is_dir() else []
 
 

@@ -6,9 +6,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from spotultra import cli
-from spotultra.commands import visual_catalog
-from spotultra.core import catalog
+from spotultra.cli import app
+from spotultra.cli import parser as cli_parser
+from spotultra.commands.design.visuals import visual_catalog
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.errors import ProjectError
 
 
@@ -17,11 +20,11 @@ def _hashes(folder):
 
 
 def _preview(root):
-    return catalog.preview_dir(root)
+    return catalog_content.preview_dir(root)
 
 
 def _authoring(root, native):
-    index = root / catalog.SETTINGS_DIR / catalog.VISUAL_AUTHORING_FILE
+    index = root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
     shared = yaml.safe_load(index.read_text())
     path = index.parent / shared["visuals"][native]
     return shared, path, yaml.safe_load(path.read_text())
@@ -29,18 +32,18 @@ def _authoring(root, native):
 
 def test_visual_catalog_cli_routes_actions_and_component_ids(monkeypatch, capsys):
     monkeypatch.setattr(visual_catalog, "run", lambda action=None, component=None, slot=None: {"action": action, "component": component, "slot": slot})
-    cli.main(["visual-catalog", "list", "--id", "column-month", "--json"])
+    app.main(["visual-catalog", "list", "--id", "column-month", "--json"])
     assert json.loads(capsys.readouterr().out) == {"action": "list", "component": "column-month", "slot": None}
-    cli.main(["visual-catalog", "list", "--id", "bar", "--slot", "legend", "--json"])
+    app.main(["visual-catalog", "list", "--id", "bar", "--slot", "legend", "--json"])
     assert json.loads(capsys.readouterr().out) == {"action": "list", "component": "bar", "slot": "legend"}
-    assert cli.parser().parse_args(["visual-catalog"]).action is None
-    assert cli.parser().parse_args(["visual-catalog", "install"]).action == "install"
+    assert cli_parser.build().parse_args(["visual-catalog"]).action is None
+    assert cli_parser.build().parse_args(["visual-catalog", "install"]).action == "install"
 
 
 def test_visual_catalog_list_and_check_use_only_installed_shared_data(catalog_root, monkeypatch):
     monkeypatch.chdir(catalog_root)
     before = _hashes(catalog_root)
-    monkeypatch.setattr(catalog, "settings_source", lambda: pytest.fail("catalog inspection must not fall back to package defaults"))
+    monkeypatch.setattr(catalog_packaged, "settings_source", lambda: pytest.fail("catalog inspection must not fall back to package defaults"))
     found = visual_catalog.run()
     checked = visual_catalog.run("check")
     assert checked["ok"] and found["visuals"] > 25
@@ -60,6 +63,19 @@ def test_visual_catalog_inspects_fixed_component_definition_without_repeating_in
     assert "inventory" not in found and "visual_ids" not in found
     with pytest.raises(ProjectError, match=r"prebound|catalog"):
         visual_catalog.run("list", "missing-component")
+
+
+def test_component_and_native_inventory_with_the_same_id(catalog_root, monkeypatch, capsys):
+    monkeypatch.chdir(catalog_root)
+    app.main(["visual-catalog", "list", "--id", "kpi", "--json"])
+    result = json.loads(capsys.readouterr().out)
+    assert result["selected"]["section"] == "visuals"
+    assert result["selected"]["definition"]["indicator"] == "Revenue"
+    assert result["selected"]["definition"]["trend"] == "Date[Date]"
+    assert result["selected"]["definition"]["goal"] == "Target"
+    assert visual_catalog.run("list", "kpi", "indicator")["authoring"]["slot"]["id"] == "indicator"
+    inventory = visual_catalog.run("list", "inventory:kpi")["selected"]
+    assert inventory["section"] == "inventory" and inventory["status"] == "ready" and "kpi" in inventory["catalog_ids"]
 
 
 def test_visual_catalog_discovers_shared_yaml_authoring_slots_and_typed_controls(catalog_root, monkeypatch):
@@ -117,24 +133,24 @@ def test_visual_catalog_refuses_invalid_slot_requests_without_writes(catalog_roo
 @pytest.mark.parametrize("native", [None, "clusteredBarChart"])
 def test_missing_authoring_definitions_require_explicit_install_and_preserve_templates(catalog_root, monkeypatch, native):
     monkeypatch.chdir(catalog_root)
-    path = catalog_root / catalog.SETTINGS_DIR / catalog.VISUAL_AUTHORING_FILE
+    path = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
     if native:
         _, path, _ = _authoring(catalog_root, native)
     source = path.read_bytes()
-    templates = _hashes(catalog_root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR)
+    templates = _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR)
     path.unlink()
     before = _hashes(catalog_root)
     with monkeypatch.context() as patcher:
-        patcher.setattr(catalog, "settings_source", lambda: pytest.fail("reading authoring controls must not fall back to package data"))
+        patcher.setattr(catalog_packaged, "settings_source", lambda: pytest.fail("reading authoring controls must not fall back to package data"))
         with pytest.raises(ProjectError, match="visual-catalog install"):
             visual_catalog.run("list", "bar")
         with pytest.raises(ProjectError, match="visual-catalog install"):
             visual_catalog.run("check")
     assert _hashes(catalog_root) == before
     installed = visual_catalog.run("install")
-    assert installed["installed"] == [str(path.relative_to(catalog_root / catalog.SETTINGS_DIR))]
+    assert installed["installed"] == [str(path.relative_to(catalog_root / catalog_layout.SETTINGS_DIR))]
     assert path.read_bytes() == source
-    assert _hashes(catalog_root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR) == templates
+    assert _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR) == templates
     assert visual_catalog.run("list", "bar")["authoring"]["slots"]
     assert visual_catalog.run("check")["ok"]
 
@@ -163,12 +179,12 @@ def test_catalog_install_updates_only_managed_shared_preview_files_and_is_idempo
     home = _preview(catalog_root)
     state = home / ".spotultra" / "state.json"
     build = home / ".spotultra" / "build" / "preserve.txt"
-    stage = catalog_root / catalog.SETTINGS_DIR / "_processing" / "_images" / "_stage" / "example" / "stage.json"
-    raw = catalog_root / catalog.SETTINGS_DIR / "_processing" / "_images" / "_raw" / "image.webp"
+    stage = catalog_root / catalog_layout.SETTINGS_DIR / "_processing" / "_images" / "_stage" / "example" / "stage.json"
+    raw = catalog_root / catalog_layout.SETTINGS_DIR / "_processing" / "_images" / "_raw" / "image.webp"
     for path, contents in ((state, '{"model_id":"same-model"}'), (build, "same build"), (stage, '{"reviewed":true}'), (raw, "same image")):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(contents)
-    templates = _hashes(catalog_root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR)
+    templates = _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR)
     protected = {str(path): path.read_bytes() for path in (state, build, stage, raw, home / "stand-ins.yaml")}
     model_path = home / "model.yaml"
     prior_name = yaml.safe_load(model_path.read_text())["name"]
@@ -177,10 +193,10 @@ def test_catalog_install_updates_only_managed_shared_preview_files_and_is_idempo
     (home / "report.yaml").write_text("obsolete default preview composition\n")
     first = visual_catalog.run("install")
     assert first["ok"] and {"model.yaml", "visual-catalog.yaml", "report.yaml"} <= set(first["installed"])
-    assert (home / "report.yaml").read_bytes() == (catalog.settings_source() / "preview" / "report.yaml").read_bytes()
+    assert (home / "report.yaml").read_bytes() == (catalog_packaged.settings_source() / "preview" / "report.yaml").read_bytes()
     assert yaml.safe_load(model_path.read_text())["name"] == prior_name == first["model_name"]
     assert all(Path(name).read_bytes() == content for name, content in protected.items())
-    assert _hashes(catalog_root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR) == templates
+    assert _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR) == templates
     assert visual_catalog.run("install")["installed"] == []
     assert visual_catalog.run("check")["ok"]
 
@@ -213,14 +229,14 @@ def test_visual_catalog_check_validates_default_composition_without_changing_fil
 def test_catalog_install_validates_composition_before_writing(catalog_root, tmp_path, monkeypatch):
     monkeypatch.chdir(catalog_root)
     source = tmp_path / "settings"
-    shutil.copytree(catalog.settings_source() / "preview", source / "preview")
-    authoring = Path(catalog.VISUAL_AUTHORING_FILE).parent
-    shutil.copytree(catalog.settings_source() / authoring, source / authoring)
+    shutil.copytree(catalog_packaged.settings_source() / "preview", source / "preview")
+    authoring = Path(catalog_layout.VISUAL_AUTHORING_FILE).parent
+    shutil.copytree(catalog_packaged.settings_source() / authoring, source / authoring)
     path = source / "preview" / "report.yaml"
     report = yaml.safe_load(path.read_text())
     report["pages"][0]["figures"][0] = {"catalog": "figures:missing-component"}
     path.write_text(yaml.safe_dump(report))
-    monkeypatch.setattr(catalog, "settings_source", lambda: source)
+    monkeypatch.setattr(catalog_packaged, "settings_source", lambda: source)
     before = _hashes(catalog_root)
     with pytest.raises(ProjectError, match=r"catalog|prebound"):
         visual_catalog.run("install")

@@ -3,9 +3,13 @@ import json
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra import cli
-from spotultra.commands import example
-from spotultra.core import catalog
+from spotultra.cli import app
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import state as example_state
+from spotultra.commands.design.example import transaction as example_transaction
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.design import constants
 from spotultra.errors import ProjectError
 
@@ -26,13 +30,13 @@ def _prepared(catalog_root, tmp_path, monkeypatch):
     header = {"box": mark, "surface": {"background": None, "border": None, "radius": 0}, "items": [{"id": "mark", "kind": "image", "box": mark, "logo": False}]}
     example.run(identity, "layers", None, None, "header", design=json.dumps([header]))
     example.run(identity, "review", None, None, None)
-    return identity, catalog.example_stage(catalog_root, identity)
+    return identity, catalog_examples.example_stage(catalog_root, identity)
 
 
 def test_cli_chosen_background_records_colour_and_keeps_the_captured_layers(catalog_root, tmp_path, monkeypatch, capsys):
     identity, stage = _prepared(catalog_root, tmp_path, monkeypatch)
     canvas = (stage / constants.CANVAS_FILE).read_bytes()
-    cli.main(["example", identity, "background", "--colour", "#e1e3e7", "--json"])
+    app.main(["example", identity, "background", "--colour", "#e1e3e7", "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["chosen"] and result["colour"] == "#E1E3E7" and result["kind"] == "colour"
     assert (
@@ -43,7 +47,7 @@ def test_cli_chosen_background_records_colour_and_keeps_the_captured_layers(cata
     with Image.open(stage / constants.BACKGROUND_FILE) as image:
         assert image.mode == "RGB" and image.size == (96, 64)
         assert image.getextrema() == ((225, 225), (227, 227), (231, 231))
-    record = example.manifest(stage)
+    record = example_staging.manifest(stage)
     assert record["targets"]["canvas-background"]["chosen"]
     assert (stage / "canvas-header.png").exists() and "canvas-header.png" in result["layers_wrote"]
     assert (stage / constants.CANVAS_FILE).read_bytes() == canvas
@@ -62,7 +66,7 @@ def test_failed_chosen_background_retains_atomic_output_and_explicit_retry(catal
     monkeypatch.setattr(Image.Image, "save", fail)
     with pytest.raises(ProjectError, match="could not write background image"):
         example.run(identity, "background", None, None, None, colour="#abcdef")
-    state = example.state(catalog_root, identity)
+    state = example_state.state(catalog_root, identity)
     assert state["reviewed"] is None
     assert state["generation_incomplete"]["colour"] == "#ABCDEF"
     assert "background --colour '#ABCDEF'" in state["next"]
@@ -71,21 +75,21 @@ def test_failed_chosen_background_retains_atomic_output_and_explicit_retry(catal
         example.run(identity, "review", None, None, None)
     monkeypatch.setattr(Image.Image, "save", original)
     example.run(identity, "background", None, None, None, colour="#ABCDEF")
-    assert not (stage / example.GENERATION_FILE).exists()
+    assert not (stage / example_transaction.GENERATION_FILE).exists()
 
 
 @pytest.mark.parametrize("colour", ["red", "#123", "#12345Z", "#FFFFFF;bad", ""])
 def test_invalid_background_colour_preserves_reviewed_state(catalog_root, tmp_path, monkeypatch, colour):
     identity, stage = _prepared(catalog_root, tmp_path, monkeypatch)
-    before = {name: (stage / name).read_bytes() for name in (example.STAGE_FILE, constants.BACKGROUND_FILE)}
+    before = {name: (stage / name).read_bytes() for name in (example_staging.STAGE_FILE, constants.BACKGROUND_FILE)}
     with pytest.raises(ProjectError, match="colour"):
         example.run(identity, "background", None, None, None, colour=colour)
     assert {name: (stage / name).read_bytes() for name in before} == before
-    assert not (stage / example.GENERATION_FILE).exists()
+    assert not (stage / example_transaction.GENERATION_FILE).exists()
 
 
 def test_colour_option_requires_an_identified_background_action(monkeypatch):
-    monkeypatch.setattr(catalog, "resolve", lambda *args: pytest.fail("invalid option must be refused before catalog resolution"))
+    monkeypatch.setattr(catalog_roots, "resolve", lambda *args: pytest.fail("invalid option must be refused before catalog resolution"))
     with pytest.raises(ProjectError, match="--colour requires"):
         example.run(None, None, None, None, None, colour="#FFFFFF")
     with pytest.raises(ProjectError, match="--colour requires"):

@@ -1,5 +1,7 @@
-from spotultra import cli
-from spotultra.commands import connect, operate
+from spotultra.cli import parser as cli_parser
+from spotultra.cli import reference as cli_reference
+from spotultra.commands.shared import connect
+from spotultra.commands.sources import connections as connections_cmd
 
 TENANT = [
     {
@@ -41,27 +43,27 @@ def ids(rows):
 
 def test_search_by_name(monkeypatch):
     _stub(monkeypatch)
-    assert ids(operate.connections(name="crm")) == ["1", "2"]
-    assert ids(operate.connections(name="HF-")) == ["1"]
-    assert ids(operate.connections(name="nothing")) == []
+    assert ids(connections_cmd.run(name="crm")) == ["1", "2"]
+    assert ids(connections_cmd.run(name="HF-")) == ["1"]
+    assert ids(connections_cmd.run(name="nothing")) == []
 
 
 def test_search_by_name_and_type(monkeypatch):
     _stub(monkeypatch)
-    assert ids(operate.connections(name="crm", kind="sql")) == ["1"]
-    assert ids(operate.connections(name="crm", kind="AzureDataLakeStorage")) == ["2"]
-    assert ids(operate.connections(kind="SQL")) == ["1", "5"]
+    assert ids(connections_cmd.run(name="crm", kind="sql")) == ["1"]
+    assert ids(connections_cmd.run(name="crm", kind="AzureDataLakeStorage")) == ["2"]
+    assert ids(connections_cmd.run(kind="SQL")) == ["1", "5"]
 
 
 def test_search_by_connection_details(monkeypatch):
     _stub(monkeypatch)
-    assert ids(operate.connections(details="silver/crm")) == ["2"]
-    assert ids(operate.connections(details="Halverson_Filtration_CRM")) == ["1"]
-    assert ids(operate.connections(details="wh.database.windows.net")) == ["5"]
-    assert ids(operate.connections(details="Sales")) == ["5"]
-    assert ids(operate.connections(details="sql")) == []
-    assert ids(operate.connections()) == ["1", "2", "3", "5"]
-    assert operate.connections(details="silver/crm")[0] == {
+    assert ids(connections_cmd.run(details="silver/crm")) == ["2"]
+    assert ids(connections_cmd.run(details="Halverson_Filtration_CRM")) == ["1"]
+    assert ids(connections_cmd.run(details="wh.database.windows.net")) == ["5"]
+    assert ids(connections_cmd.run(details="Sales")) == ["5"]
+    assert ids(connections_cmd.run(details="sql")) == []
+    assert ids(connections_cmd.run()) == ["1", "2", "3", "5"]
+    assert connections_cmd.run(details="silver/crm")[0] == {
         "name": TENANT[1]["displayName"],
         "type": "AzureDataLakeStorage",
         "path": TENANT[1]["connectionDetails"]["path"],
@@ -70,7 +72,7 @@ def test_search_by_connection_details(monkeypatch):
 
 
 def test_cli_parses_the_three_searches():
-    args = cli.parser().parse_args(["connections", "--name", "crm", "--type", "SQL", "--details", "silver"])
+    args = cli_parser.build().parse_args(["connections", "--name", "crm", "--type", "SQL", "--details", "silver"])
     assert (args.name, args.type, args.details, args.model) == ("crm", "SQL", "silver", None)
-    assert cli.parser().parse_args(["connections"]).name is None
-    assert "--name" in cli.reference() and "--details" in cli.reference()
+    assert cli_parser.build().parse_args(["connections"]).name is None
+    assert "--name" in cli_reference.text() and "--details" in cli_reference.text()

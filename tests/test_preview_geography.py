@@ -3,8 +3,11 @@ import json
 import pytest
 import yaml
 
-from spotultra.commands import report_template, visual_catalog
-from spotultra.core import catalog
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
 from spotultra.core.report import writer
@@ -12,13 +15,13 @@ from spotultra.core.report.fields import Fields
 
 
 def _preview(catalog_root):
-    return catalog.preview_dir(catalog_root) / "model.yaml"
+    return catalog_content.preview_dir(catalog_root) / "model.yaml"
 
 
 def test_shared_preview_model_exposes_typed_geography_without_a_second_model(catalog_root):
     path = _preview(catalog_root)
     raw = yaml.safe_load(path.read_text())
-    model, warnings = model_spec.load(path, rules=catalog.shipped_report_template()["rules"])
+    model, warnings = model_spec.load(path, rules=catalog_packaged.shipped_report_template()["rules"])
     assert warnings == []
     assert model.name == "SpotUltra Template Preview Semantic Model"
     assert all("m" in table and "source" not in table for table in raw["tables"].values())
@@ -45,9 +48,9 @@ def test_shared_preview_model_exposes_typed_geography_without_a_second_model(cat
 
 @pytest.mark.parametrize("identity,native", [("azure_map", "azureMap"), ("legacy_map_locations", "map")])
 def test_catalog_location_maps_emit_average_measures_for_coordinate_roles(catalog_root, tmp_path, identity, native):
-    model, bound = visual_catalog.load(catalog_root)
-    library = report_template._preview_library(catalog.read_report_template(catalog.report_template_dir(catalog_root)), bound)
-    report = report_template._catalog_report(model, bound, library, f"visuals:{identity}")
+    model, bound = library_loading.load(catalog_root)
+    library = preview_assembly.template_library(catalog_content.read_report_template(catalog_records.report_template_dir(catalog_root)), bound)
+    report = preview_assembly.gallery(model, bound, library, f"visuals:{identity}")
     result = writer.write(report, model, tmp_path, library, "powerbi://example/Test", outline=True)
     visuals = [json.loads(path.read_text())["visual"] for path in result["folder"].glob("definition/pages/*/visuals/*/visual.json")]
     visual = next(visual for visual in visuals if visual["visualType"] == native)
@@ -66,7 +69,7 @@ def test_catalog_location_maps_emit_average_measures_for_coordinate_roles(catalo
 
 
 def test_geographic_categories_survive_tmdl_emission(catalog_root, tmp_path):
-    model, _ = model_spec.load(_preview(catalog_root), rules=catalog.shipped_report_template()["rules"])
+    model, _ = model_spec.load(_preview(catalog_root), rules=catalog_packaged.shipped_report_template()["rules"])
     output = tmdl.write(model, tmp_path / "build")
     region = (output / "definition" / "tables" / "Region.tmdl").read_text()
     for name, category in (("Country", "Country"), ("Latitude", "Latitude"), ("Longitude", "Longitude")):

@@ -5,8 +5,16 @@ import textwrap
 import pytest
 from conftest import REPORT
 
-from spotultra.commands import check, dictionary, discover, edit, evidence, manage, operate, publish, report_template, ship, target, verify
-from spotultra.core import catalog
+from spotultra.commands.design.templates import report_template
+from spotultra.commands.develop import check, dictionary, edit, evidence, ship, verify
+from spotultra.commands.develop import guide as guide_cmd
+from spotultra.commands.develop import init as init_cmd
+from spotultra.commands.operate import query as query_cmd
+from spotultra.commands.operate import refresh as refresh_cmd
+from spotultra.commands.operate import schedule as schedule_cmd
+from spotultra.commands.shared import publish, target
+from spotultra.commands.sources import discover
+from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.model import shape
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
@@ -104,17 +112,19 @@ class Service:
 
 @pytest.fixture
 def report_project(catalog_root, monkeypatch):
-    tmp_path = catalog_root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "00000000-0000-4000-8000-000000000002"
+    tmp_path = catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "00000000-0000-4000-8000-000000000002"
     tmp_path.mkdir()
     (tmp_path / "spotultra.yaml").write_text("name: Pipeline Review\nworkspace: Reports\nmodel: Shop\nmodel_workspace: Analytics\n")
     (tmp_path / "report.yaml").write_text(textwrap.dedent(REPORT).replace("name: Shop Report\n", ""))
     fake = Service()
-    for module in (ship, publish, target, operate, manage):
+    for module in (ship, publish, target):
         monkeypatch.setattr(module, "fabric", fake)
         monkeypatch.setattr(module, "powerbi", fake)
-    monkeypatch.setattr(verify, "powerbi", fake)
+    monkeypatch.setattr(init_cmd, "fabric", fake)
+    for module in (query_cmd, refresh_cmd, schedule_cmd, verify):
+        monkeypatch.setattr(module, "powerbi", fake)
     monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
-    monkeypatch.setattr(evidence.manage, "inspect", lambda p: {"workspace_id": "ws-analytics", "model_id": "model-1", "model": {"name": "Shop"}})
+    monkeypatch.setattr(evidence.inspect, "run", lambda p: {"workspace_id": "ws-analytics", "model_id": "model-1", "model": {"name": "Shop"}})
     return tmp_path, fake
 
 
@@ -157,24 +167,24 @@ def test_project_with_model_reference_is_report_only_and_excludes_model_files(tm
 
 
 def test_init_model_writes_a_report_project(catalog_root, monkeypatch):
-    tmp_path = catalog_root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "p"
+    tmp_path = catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "p"
     fake = Service()
-    monkeypatch.setattr(operate, "fabric", fake)
-    text = operate.init(str(tmp_path), None, [], "Reports", None, "Pipeline Review", False, "Shop", "Analytics")
+    monkeypatch.setattr(init_cmd, "fabric", fake)
+    text = init_cmd.run(str(tmp_path), None, [], "Reports", None, "Pipeline Review", False, "Shop", "Analytics")
     assert (tmp_path / "spotultra.yaml").read_text() == "name: Pipeline Review\nworkspace: Reports\nmodel: Shop\nmodel_workspace: Analytics\n"
     assert "binds to the deployed semantic model 'Shop' in workspace 'Analytics'" in text and "next: `spotultra dictionary`" in text
     with pytest.raises(ProjectError, match=r"--template .* or --model"):
-        operate.init(str(tmp_path / "x"), None, [], "Reports")
+        init_cmd.run(str(tmp_path / "x"), None, [], "Reports")
     with pytest.raises(ProjectError, match=r"--template .* or --model"):
-        operate.init(str(tmp_path / "x"), "adls-csv", [], "Reports", model="Shop")
+        init_cmd.run(str(tmp_path / "x"), "adls-csv", [], "Reports", model="Shop")
     monkeypatch.chdir(catalog_root)
     house = report_template.run("new", None, name="House")
-    text = operate.init(str(tmp_path / "h"), None, [], "Reports", None, "Pipeline Review", False, "Shop", report_template="house")
+    text = init_cmd.run(str(tmp_path / "h"), None, [], "Reports", None, "Pipeline Review", False, "Shop", report_template="house")
     assert f"report_template: {house['report_template']}\n" in (tmp_path / "h" / "spotultra.yaml").read_text() and "report template: House" in text
     assert load(tmp_path / "h").report_template == house["report_template"]
     with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
-        operate.init(str(tmp_path / "x"), None, [], "Reports", model="Shop", report_template="Loft")
-    assert "report template: spotultra-default" in operate.init(str(tmp_path / "d"), None, [], "Reports", model="Shop")
+        init_cmd.run(str(tmp_path / "x"), None, [], "Reports", model="Shop", report_template="Loft")
+    assert "report template: spotultra-default" in init_cmd.run(str(tmp_path / "d"), None, [], "Reports", model="Shop")
 
 
 def test_check_and_dictionary_read_the_deployed_model(report_project):
@@ -217,8 +227,8 @@ def test_model_commands_are_refused_in_a_report_project(report_project):
     for action in (
         lambda: discover.run(project, log=lambda line: None),
         lambda: edit.run(project, op="{set_measure: {name: x, expr: '1'}}"),
-        lambda: operate.refresh(project),
-        lambda: manage.schedule(project, None, "06:30", "GMT Standard Time", ["Monday"]),
+        lambda: refresh_cmd.run(project),
+        lambda: schedule_cmd.run(project, None, "06:30", "GMT Standard Time", ["Monday"]),
         lambda: publish.deploy_model(project),
         lambda: publish.deploy_all(project),
     ):
@@ -228,10 +238,10 @@ def test_model_commands_are_refused_in_a_report_project(report_project):
 
 def test_guide_for_a_report_project_replaces_the_model_sections(report_project):
     root, _ = report_project
-    text = operate.guide(str(root))
+    text = guide_cmd.run(str(root))
     assert "## Report project" in text and "## model.yaml" not in text and "## checks.yaml" not in text
     assert "## report.yaml" in text and "## The report template" in text and "## Workflow" in text
-    assert "## model.yaml" in operate.guide(section="model")
+    assert "## model.yaml" in guide_cmd.run(section="model")
 
 
 def test_query_quotes_spaced_table_names_of_the_referenced_model(report_project, monkeypatch):
@@ -241,15 +251,15 @@ def test_query_quotes_spaced_table_names_of_the_referenced_model(report_project,
     fake.execute_dax = lambda w, m, q: sent.append(q) or original(w, m, q)
     monkeypatch.setitem(TABLES[0], "Name", "Close Horizon")
     try:
-        operate.query(load(root), 'SUMMARIZECOLUMNS(Close Horizon[Horizon], "v", [Revenue])')
+        query_cmd.run(load(root), 'SUMMARIZECOLUMNS(Close Horizon[Horizon], "v", [Revenue])')
     finally:
         monkeypatch.undo()
     assert any("'Close Horizon'[Horizon]" in q for q in sent)
 
 
 def test_every_command_accepts_a_project_folder():
-    from spotultra import cli
+    from spotultra.cli import parser as cli_parser
 
-    assert cli.parser().parse_args(["auth", "status", "-p", "x"]).project == "x"
-    assert cli.parser().parse_args(["sources", "-p", "x"]).project == "x"
-    assert cli.parser().parse_args(["guide"]).project == "."
+    assert cli_parser.build().parse_args(["auth", "status", "-p", "x"]).project == "x"
+    assert cli_parser.build().parse_args(["sources", "-p", "x"]).project == "x"
+    assert cli_parser.build().parse_args(["guide"]).project == "."

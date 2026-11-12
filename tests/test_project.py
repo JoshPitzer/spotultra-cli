@@ -70,10 +70,10 @@ def test_profile_summary_uses_numeric_range_for_numeric_columns():
 
 
 def test_cli_json_works_before_and_after_the_command():
-    from spotultra import cli
+    from spotultra.cli import parser as cli_parser
 
-    assert cli.parser().parse_args(["--json", "check"]).json and cli.parser().parse_args(["check", "--json"]).json
-    assert cli.parser().parse_args(["check"]).json is False
+    assert cli_parser.build().parse_args(["--json", "check"]).json and cli_parser.build().parse_args(["check", "--json"]).json
+    assert cli_parser.build().parse_args(["check"]).json is False
 
 
 def test_project_yaml_error_is_located(tmp_path):

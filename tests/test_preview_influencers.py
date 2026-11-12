@@ -3,15 +3,17 @@ from copy import deepcopy
 
 import pytest
 
-from spotultra.commands import report_template, visual_catalog
-from spotultra.core import catalog
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.model import tmdl
 from spotultra.core.report import writer
 from spotultra.core.report.fields import Fields
 
 
 def test_shared_preview_feedback_supports_detailed_numeric_analysis_and_existing_filters(catalog_root):
-    model, bound = visual_catalog.load(catalog_root)
+    model, bound = library_loading.load(catalog_root)
     assert model.name == "SpotUltra Template Preview Semantic Model"
     feedback = model.table("Customer Feedback")
     assert feedback is not None
@@ -35,13 +37,13 @@ def test_shared_preview_feedback_supports_detailed_numeric_analysis_and_existing
 
 @pytest.mark.parametrize("expand_in_template", [True, False])
 def test_catalog_key_influencers_uses_each_response_as_an_observation(catalog_root, tmp_path, expand_in_template):
-    template = catalog.read_report_template(catalog.report_template_dir(catalog_root))
+    template = catalog_content.read_report_template(catalog_records.report_template_dir(catalog_root))
     if not expand_in_template:
         template["visuals"]["key_influencers"]["roles"].pop("expand")
     before = deepcopy(template)
-    model, bound = visual_catalog.load(catalog_root, template["visuals"], template["rules"]["slicers"]["modes"])
-    library = report_template._preview_library(template, bound)
-    report = report_template._catalog_report(model, bound, library, "visuals:key_influencers")
+    model, bound = library_loading.load(catalog_root, template["visuals"], template["rules"]["slicers"]["modes"])
+    library = preview_assembly.template_library(template, bound)
+    report = preview_assembly.gallery(model, bound, library, "visuals:key_influencers")
     built = writer.write(report, model, tmp_path, library, "powerbi://example/Test", outline=True)
     visuals = [json.loads(path.read_text())["visual"] for path in built["folder"].glob("definition/pages/*/visuals/*/visual.json")]
     matches = [visual for visual in visuals if visual["visualType"] == "keyDriversVisual"]
@@ -65,7 +67,7 @@ def test_catalog_key_influencers_uses_each_response_as_an_observation(catalog_ro
 
 
 def test_feedback_analysis_deploys_within_the_one_shared_preview_model(catalog_root, tmp_path):
-    model, _ = visual_catalog.load(catalog_root)
+    model, _ = library_loading.load(catalog_root)
     output = tmdl.write(model, tmp_path / "build")
     assert list((tmp_path / "build").iterdir()) == [output]
     assert output.name == f"{model.name}.SemanticModel"

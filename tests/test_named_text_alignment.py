@@ -1,7 +1,9 @@
 import pytest
 
-from spotultra.commands import example_layout, example_visuals
-from spotultra.core.report import pbir, theme
+from spotultra.commands.design.example import layout as example_layout
+from spotultra.commands.design.example.visuals import styles as visual_styles
+from spotultra.core.report import pbir
+from spotultra.core.report.template import text_runs as template_text_runs
 
 ROOM = {"element": [280, 10, 610, 31], "box": [270, 4, 620, 38], "fit": {"font_size": "18pt", "line_height": 33, "source_room": [270, 4, 620, 38]}}
 WIDE = {"element": [273, 31, 1142, 65], "box": [221, 0, 2057, 86], "fit": {"font_size": "14pt", "line_height": 26, "source_room": [221, 0, 2057, 86]}}
@@ -35,8 +37,8 @@ def test_alignment_is_read_from_the_named_roles_typography():
 
 def test_alignment_is_a_text_style_that_aligns_the_paragraph_and_stays_out_of_the_run():
     style = {"fontFamily": "Arial, sans-serif", "fontSize": "18pt", "fontWeight": "bold", "transform": "none", "character_spacing": "", "alignment": "center"}
-    assert theme.text_run_problems(style, require_typography=True) == []
-    assert theme.text_run_problems({**style, "alignment": "middle"}, require_typography=True) == [".alignment` must be left, center, right"]
+    assert template_text_runs.text_run_problems(style, require_typography=True) == []
+    assert template_text_runs.text_run_problems({**style, "alignment": "middle"}, require_typography=True) == [".alignment` must be left, center, right"]
     assert "alignment" not in pbir.run("Overview", style)["textStyle"]
 
 
@@ -44,4 +46,4 @@ def test_alignment_is_a_text_style_that_aligns_the_paragraph_and_stays_out_of_th
     ("ink", "surface", "unreadable"), [("#FFFFFF", "#FFFFFF", True), ("#F4F4F4", "#FFFFFF", True), ("#3A3A3A", "#FFFFFF", False), ("#FFFFFF", "#00838F", False)]
 )
 def test_a_label_colour_too_close_to_its_panel_is_unreadable(ink, surface, unreadable):
-    assert example_visuals._unreadable(ink, surface) is unreadable
+    assert visual_styles._unreadable(ink, surface) is unreadable

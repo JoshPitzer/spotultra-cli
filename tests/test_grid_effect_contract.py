@@ -4,9 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
-from spotultra.core.report import theme, writer
+from spotultra.core.report import writer
+from spotultra.core.report.template import options as template_options
+from spotultra.core.report.template import validation as template_validation
 from spotultra.errors import SpecError
 
 
@@ -15,7 +20,7 @@ def _effect(index):
 
 
 def _library(project_dir, native, heatmap, bars):
-    library = settings.report_template_in(catalog.report_template_dir(catalog.root_of(project_dir)))
+    library = settings.report_template_in(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)))
     library = copy.deepcopy(library)
     alias = "custom_grid"
     library["visuals"][alias] = {"visual": native, "style": "grid", "roles": {"values": "Values"}}
@@ -49,7 +54,7 @@ def _native(built):
 def test_supported_grid_effect_combinations_validate_and_emit_without_declared_option_allowlists(project_dir, tmp_path, native, heatmap, bars):
     library, alias = _library(project_dir, native, heatmap, bars)
     library["styles"]["databars"]["objects"]["columnFormatting"][0]["properties"]["dataBars"]["negativeColor"] = {"solid": "#AA2233"}
-    assert theme.template_problems(library) == []
+    assert template_validation.template_problems(library) == []
     model, _ = model_spec.load(project_dir / "model.yaml", rules=library["rules"])
     visual = {alias: "Current numeric fields", "values": ["Customer[Segment]", "Revenue", "Order[Amount]", "Orders", "Order[Shipped]"]}
     if native == "pivotTable":
@@ -99,7 +104,7 @@ def test_direct_report_heatmaps_use_supported_native_grid_capabilities(project_d
 
 def test_heatmap_does_not_colour_text_or_date_fields_when_no_numeric_values_exist(project_dir, tmp_path):
     library, alias = _library(project_dir, "tableEx", True, False)
-    assert theme.template_problems(library) == []
+    assert template_validation.template_problems(library) == []
     model, _ = model_spec.load(project_dir / "model.yaml", rules=library["rules"])
     spec = {"name": "Non-numeric report", "pages": [{"name": "Overview", "visuals": [{alias: "Text", "values": ["Customer[Segment]", "Order[Shipped]"]}]}]}
     with pytest.raises(SpecError, match="heatmap needs a numeric value field"):
@@ -112,12 +117,12 @@ def test_effective_native_grid_options_are_independent_of_template_declarations(
     entry = {"visual": native, "style": "grid"}
     if declared is not None:
         entry["options"] = declared
-    assert theme.visual_options(entry) == {"heatmap", "databars"}
+    assert template_options.visual_options(entry) == {"heatmap", "databars"}
 
 
 def test_explicit_custom_capabilities_are_preserved_without_assigning_native_grid_capabilities_to_unknown_types():
-    assert theme.visual_options({"visual": "customGrid", "style": "grid"}) == set()
-    assert theme.visual_options({"visual": "customGrid", "style": "grid", "options": ["heatmap"]}) == {"heatmap"}
+    assert template_options.visual_options({"visual": "customGrid", "style": "grid"}) == set()
+    assert template_options.visual_options({"visual": "customGrid", "style": "grid", "options": ["heatmap"]}) == {"heatmap"}
 
 
 @pytest.mark.parametrize(
@@ -131,7 +136,7 @@ def test_explicit_custom_capabilities_are_preserved_without_assigning_native_gri
     ],
 )
 def test_shared_effect_contract_rejects_unsupported_formats_at_template_validation(kind, changes, problem):
-    library = copy.deepcopy(catalog.shipped_report_template())
+    library = copy.deepcopy(catalog_packaged.shipped_report_template())
     style = {
         "visual": kind,
         "kind": library["visuals"][kind]["style"],
@@ -144,9 +149,9 @@ def test_shared_effect_contract_rejects_unsupported_formats_at_template_validati
         **changes,
     }
     library["layout"]["slots"] = [{"role": "visual", "x": 24, "y": 80, "width": 900, "height": 320, "visual": style}]
-    messages = theme.template_problems(library)
+    messages = template_validation.template_problems(library)
     assert any(problem in message for _, message in messages)
-    assert any(problem in message for message in theme.visual_effect_problems(style, library["visuals"]))
+    assert any(problem in message for message in template_options.visual_effect_problems(style, library["visuals"]))
 
 
 def test_direct_report_global_data_bars_bind_numeric_columns_without_requiring_a_measure(project_dir, tmp_path):
@@ -165,7 +170,7 @@ def test_direct_report_global_data_bars_bind_numeric_columns_without_requiring_a
 
 @pytest.mark.parametrize(("position", "accepted"), [("OutsideEnd", True), ("Under", False)])
 def test_effect_validation_uses_the_same_resolved_theme_properties_as_rendering(position, accepted):
-    library = copy.deepcopy(catalog.shipped_report_template())
+    library = copy.deepcopy(catalog_packaged.shipped_report_template())
     library["theme"]["name"] = position
     style = {
         "kind": "chart",
@@ -178,7 +183,7 @@ def test_effect_validation_uses_the_same_resolved_theme_properties_as_rendering(
         "databars": [],
     }
     library["layout"]["slots"] = [{"role": "visual", "x": 24, "y": 80, "width": 900, "height": 320, "visual": style}]
-    problems = theme.template_problems(library)
+    problems = template_validation.template_problems(library)
     if accepted:
         assert problems == []
     else:

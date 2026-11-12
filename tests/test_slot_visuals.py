@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import slots, writer
 from spotultra.errors import SpecError
@@ -37,7 +39,7 @@ def _slot(index, chosen):
 
 
 def _build(project_dir, tmp_path, chosen, content, palette_members=None):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"layout": {"slots": [_slot(index, style) for index, style in enumerate(chosen)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)
@@ -194,11 +196,20 @@ def _databar(index, **changes):
     return {"index": index, "type": "number", "positive": "#74C7FD", "negative": None, "axis": None, "hide_text": False, "reverse": False, **changes}
 
 
-def test_reviewed_visual_identity_refuses_another_chart_in_the_same_family(project_dir, tmp_path):
-    style = _style(visual="column", palette=[])
+@pytest.mark.parametrize(("kind", "native"), [("column", "clusteredColumnChart"), ("bar", "clusteredBarChart")])
+def test_report_chooses_the_chart_and_only_a_matching_chart_inherits_native_styling(project_dir, tmp_path, kind, native):
+    style = _style(visual="column", objects={"categoryAxis": _entry(labelColor={"solid": "#A24B51"})})
+    visual = _build(project_dir, tmp_path, [style], [{kind: "Current totals", "category": "Customer[Segment]", "values": "Revenue"}])[0]
 
-    with pytest.raises(SpecError, match="reviewed as visual 'column'"):
-        _build(project_dir, tmp_path, [style], [{"bar": "Current totals", "category": "Customer[Segment]", "values": "Revenue"}])
+    assert visual["visualType"] == native
+    bindings = visual["query"]["queryState"]
+    assert bindings["Category"]["projections"][0]["field"]["Column"]["Property"] == "Segment"
+    assert bindings["Y"]["projections"][0]["field"]["Measure"]["Property"] == "Revenue"
+    assert _colour(_properties(visual, "visualContainerObjects", "background"), "color") == "'#FEFFFF'"
+    if kind == "column":
+        assert _colour(_properties(visual, "objects", "categoryAxis"), "labelColor") == "'#A24B51'"
+    else:
+        assert "#A24B51" not in json.dumps(visual["objects"])
 
 
 def test_each_panel_keeps_its_palette_and_binds_current_member_identities(project_dir, tmp_path):
@@ -314,16 +325,25 @@ def test_grid_totals_use_each_native_visuals_visibility_and_typography_propertie
 
 
 @pytest.mark.parametrize(
-    ("kind", "spec"),
+    ("kind", "spec", "native", "value_role"),
     [
-        ("chart", {"table": "Items", "values": "Revenue"}),
-        ("grid", {"bar": "Totals", "category": "Customer[Segment]", "values": "Revenue"}),
-        ("grid", {"text": "A text block"}),
+        ("chart", {"table": "Items", "values": "Revenue"}, "tableEx", "Values"),
+        ("grid", {"bar": "Totals", "category": "Customer[Segment]", "values": "Revenue"}, "clusteredBarChart", "Y"),
+        ("grid", {"text": "A text block"}, "textbox", None),
     ],
 )
-def test_a_visual_family_mismatch_is_reported_before_native_properties_can_leak(project_dir, tmp_path, kind, spec):
-    with pytest.raises(SpecError, match=r"reviewed|family|chart|grid"):
-        _build(project_dir, tmp_path, [_style(kind)], [spec])
+def test_report_content_in_another_slot_family_keeps_its_own_native_styling(project_dir, tmp_path, kind, spec, native, value_role):
+    objects = {"categoryAxis": _entry(labelColor={"solid": "#A24B51"})} if kind == "chart" else {"columnHeaders": _entry(fontColor={"solid": "#A24B51"})}
+    visual = _build(project_dir, tmp_path, [_style(kind, objects=objects)], [spec])[0]
+
+    assert visual["visualType"] == native
+    assert "#A24B51" not in json.dumps(visual["objects"])
+    if value_role:
+        assert visual["query"]["queryState"][value_role]["projections"][0]["field"]["Measure"]["Property"] == "Revenue"
+        assert _colour(_properties(visual, "visualContainerObjects", "background"), "color") == "'#FEFFFF'"
+    else:
+        assert visual["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0]["value"] == "A text block"
+        assert "#FEFFFF" not in json.dumps(visual["visualContainerObjects"])
 
 
 @pytest.mark.parametrize(
@@ -353,7 +373,7 @@ def test_a_visual_family_mismatch_is_reported_before_native_properties_can_leak(
     ],
 )
 def test_invalid_visual_style_is_refused_without_catalog_writes(catalog_root, style, message):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
 
     with pytest.raises(SpecError, match=message):
@@ -363,7 +383,7 @@ def test_invalid_visual_style_is_refused_without_catalog_writes(catalog_root, st
 
 
 def test_visual_style_belongs_only_to_visual_slots(catalog_root):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     wrong = {**_slot(0, _style()), "role": "figure"}
 
     with pytest.raises(SpecError, match="belongs only to a visual slot"):

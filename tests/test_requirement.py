@@ -4,11 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from spotultra import cli
-from spotultra.commands import catalog as catalog_cmd
-from spotultra.commands import datasource as datasource_cmd
-from spotultra.commands import requirement as requirement_cmd
-from spotultra.core import catalog, requirement
+from spotultra.cli import parser as cli_parser
+from spotultra.cli import reference as cli_reference
+from spotultra.commands.requirements import datasource as datasource_cmd
+from spotultra.commands.requirements import requirement as requirement_cmd
+from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.core import requirement
+from spotultra.core.catalog import layout as catalog_layout
 from spotultra.errors import ProjectError, SpecError
 
 
@@ -32,12 +34,12 @@ def _yaml(home: Path, kind: str, text: str, name: str | None = None) -> Path:
 def test_new_creates_the_requirement_structure(root):
     result = requirement_cmd.run("new", None, None, None)
     home = Path(result["path"])
-    assert home.parent == root / catalog.REQUIREMENTS_DIR and len(result["requirement"]) == 36
+    assert home.parent == root / catalog_layout.REQUIREMENTS_DIR and len(result["requirement"]) == 36
     assert sorted(p.name for p in home.iterdir()) == sorted(
         [requirement.RAW_DIR, requirement.EXTRACTED_DIR, requirement.PROJECTS_FILE, requirement.FEEDBACK_DIR]
     )
     assert json.loads((home / requirement.RAW_DIR / requirement.MANIFEST_FILE).read_text()) == {"documents": []}
-    assert json.loads((home / requirement.PROJECTS_FILE).read_text()) == {catalog.SEMANTIC_MODELS_DIR: [], catalog.INTERACTIVE_REPORTS_DIR: []}
+    assert json.loads((home / requirement.PROJECTS_FILE).read_text()) == {catalog_layout.SEMANTIC_MODELS_DIR: [], catalog_layout.INTERACTIVE_REPORTS_DIR: []}
     assert sorted(p.name for p in (home / requirement.EXTRACTED_DIR).iterdir()) == sorted(requirement.KINDS)
     for kind in requirement.KINDS:
         assert [p.name for p in (home / requirement.EXTRACTED_DIR / kind).iterdir()] == [f"{kind}.yaml"]
@@ -51,7 +53,7 @@ def test_new_creates_the_requirement_structure(root):
 
 def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
     doc = tmp_path / "BR-01 Sales.MD"
     doc.write_text("# Sales analytics\nShow open pipeline by stage.\n")
     sha = hashlib.sha256(doc.read_bytes()).hexdigest()
@@ -94,7 +96,7 @@ def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
 
 def test_check_validates_items_and_writes_json(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
     doc = tmp_path / "br.md"
     doc.write_text("Pipeline by stage; win rate by owner.\n")
     sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
@@ -149,7 +151,7 @@ def test_check_validates_items_and_writes_json(root, tmp_path):
 
 def test_check_reports_every_problem_with_position(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
     doc = tmp_path / "br.md"
     doc.write_text("x\n")
     sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
@@ -193,7 +195,7 @@ def test_check_reports_every_problem_with_position(root, tmp_path):
 
 def test_sources_items_may_link_a_registered_data_source(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
     doc = tmp_path / "br.md"
     doc.write_text("Uses the CRM.\n")
     sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
@@ -257,19 +259,19 @@ def test_a_document_is_held_once_across_requirements_and_data_sources(root, tmp_
 
 
 def test_cli_parses_requirement_commands_and_keeps_them_out_of_the_guide():
-    args = cli.parser().parse_args(["requirement", "add", "abc", "--file", "/tmp/x.md"])
+    args = cli_parser.build().parse_args(["requirement", "add", "abc", "--file", "/tmp/x.md"])
     assert (args.action, args.id, args.file, args.text) == ("add", "abc", "/tmp/x.md", None)
-    args = cli.parser().parse_args(["requirement", "add", "abc", "--text", "we need pipeline by stage"])
+    args = cli_parser.build().parse_args(["requirement", "add", "abc", "--text", "we need pipeline by stage"])
     assert args.text == "we need pipeline by stage"
-    assert cli.parser().parse_args(["requirement"]).action is None
-    assert cli.parser().parse_args(["requirement", "new"]).action == "new"
-    assert cli.parser().parse_args(["requirement", "check", "abc"]).id == "abc"
-    assert "spotultra requirement" not in cli.reference()
+    assert cli_parser.build().parse_args(["requirement"]).action is None
+    assert cli_parser.build().parse_args(["requirement", "new"]).action == "new"
+    assert cli_parser.build().parse_args(["requirement", "check", "abc"]).id == "abc"
+    assert "spotultra requirement" not in cli_reference.text()
 
 
 def test_overview_names_the_requirement_and_is_validated(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
     plain = tmp_path / "ticket-export.txt"
     plain.write_text("PROJ-42 Build the sales dashboard\nReporter: J. Doe\n")
     sha = requirement_cmd.run("add", rid, str(plain), None)["sha256"]
@@ -359,7 +361,7 @@ def test_check_creates_a_kind_folder_an_older_requirement_lacks(root, tmp_path):
     import shutil
 
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    home = root / catalog.REQUIREMENTS_DIR / rid
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
     shutil.rmtree(home / requirement.EXTRACTED_DIR / "overview")
     result = requirement_cmd.run("check", rid, None, None)
     assert result["items"]["overview"] == 0 and (home / requirement.EXTRACTED_DIR / "overview" / "overview.json").is_file()

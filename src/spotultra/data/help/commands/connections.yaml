@@ -1,5 +1,5 @@
 help: list connections, or how a model's sources match them
 arguments:
   --name: connections whose display name contains this text
-  --type: connections of this type exactly (SQL, AzureDataLakeStorage, …); combine with --name
+  --type: connections of this type, ignoring case (SQL, AzureDataLakeStorage, …); combine with --name
   --details: "connections whose details contain this text: server, database, path, …"

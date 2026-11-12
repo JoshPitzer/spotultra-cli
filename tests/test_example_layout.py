@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from spotultra.commands import example_layout
+from spotultra.commands.design.example import layout as example_layout
 from spotultra.core.report import slots
 
 SPECS = {"canvas-header": {"slot": "header", "names": ["title", "subtitle"]}, "canvas-navigation": {"slot": "navigation"}}

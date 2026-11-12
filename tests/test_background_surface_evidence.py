@@ -1,7 +1,8 @@
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.core.design import margins, shades
+from spotultra.core.design import shades
+from spotultra.core.design.margins import background as margins_background
 from spotultra.errors import ProjectError
 
 PALE = (241, 243, 247)
@@ -26,7 +27,7 @@ def test_persistent_sidebar_paint_stays_local_and_loses_its_content(edge, size):
     draw.rectangle((main_left, 30, main_left + w // 2, h - 30), fill="white")
     before = canvas.tobytes()
 
-    background, finding = margins.background(canvas)
+    background, finding = margins_background.background(canvas)
 
     assert canvas.tobytes() == before
     assert finding["colour"] == shades.hex_colour(PALE)
@@ -51,7 +52,7 @@ def test_local_margin_decoration_cannot_create_a_canvas_wide_band(edge, decorati
                 draw.ellipse((x, top, x + 7, top + 7), fill=(248, 222, 175))
     draw.rectangle((40, 70, 460, 280), fill="white")
 
-    background, finding = margins.background(canvas)
+    background, finding = margins_background.background(canvas)
 
     assert finding["kind"] == "colour" and finding["bands"] == []
     assert "side_surfaces" not in finding
@@ -64,7 +65,7 @@ def test_supported_horizontal_bands_survive_one_contaminated_margin():
     draw.rectangle((0, 0, 499, 59), fill=BLUE)
     draw.rectangle((0, 15, 25, 35), fill="white")
 
-    background, finding = margins.background(canvas)
+    background, finding = margins_background.background(canvas)
 
     assert background.getpixel((250, 25)) == BLUE
     assert background.getpixel((250, 150)) == PALE
@@ -79,7 +80,7 @@ def test_full_width_header_remains_over_a_local_sidebar_surface():
     draw.rectangle((0, 0, 599, 59), fill=BLUE)
     draw.rectangle((12, 100, 65, 120), fill="white")
 
-    background, finding = margins.background(canvas)
+    background, finding = margins_background.background(canvas)
 
     assert finding["side_surfaces"] == [{"box": [0, 60, 80, 400], "colour": shades.hex_colour(SIDE)}]
     assert background.getpixel((40, 30)) == background.getpixel((300, 30)) == BLUE
@@ -92,7 +93,7 @@ def test_smooth_horizontal_variation_is_not_made_into_a_sidebar():
     for x in range(canvas.width):
         canvas.paste((240 - x // 10, 240 - x // 10, 240 - x // 10), (x, 0, x + 1, canvas.height))
 
-    _, finding = margins.background(canvas)
+    _, finding = margins_background.background(canvas)
 
     assert finding["varies_across"] and finding["kind"] == "image"
     assert "side_surfaces" not in finding
@@ -102,7 +103,7 @@ def test_explicit_flat_background_is_a_native_size_recorded_colour():
     canvas = Image.new("RGB", (17, 11), BLUE)
     before = canvas.tobytes()
 
-    background, finding = margins.background(canvas, frame_cleanup={"sample_excludes": [[0, 0, 17, 11]]}, colour="#e9EDF1")
+    background, finding = margins_background.background(canvas, frame_cleanup={"sample_excludes": [[0, 0, 17, 11]]}, colour="#e9EDF1")
 
     assert canvas.tobytes() == before
     assert background.size == canvas.size and background.mode == "RGB"
@@ -115,4 +116,4 @@ def test_explicit_flat_background_is_a_native_size_recorded_colour():
 @pytest.mark.parametrize("colour", ["white", "#FFF", "#GG0000", "#11223344", "112233", " #112233", 123])
 def test_explicit_flat_background_rejects_non_hex_colours(colour):
     with pytest.raises(ProjectError, match="#RRGGBB"):
-        margins.background(Image.new("RGB", (1, 1)), colour=colour)
+        margins_background.background(Image.new("RGB", (1, 1)), colour=colour)

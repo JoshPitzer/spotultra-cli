@@ -4,20 +4,24 @@ from copy import deepcopy
 import pytest
 import yaml
 
-from spotultra.commands import preview_content, report_template, visual_catalog
-from spotultra.core import catalog
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.library import references as library_references
+from spotultra.commands.design.templates.library import terms as library_terms
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import writer
 from spotultra.core.report.fields import Fields
 from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals import VisualFactory
+from spotultra.core.report.visuals.factory import VisualFactory
 from spotultra.errors import SpecError
 
 
 def _setup(root):
-    template = catalog.read_report_template(catalog.report_template_dir(root))
-    model, bound = visual_catalog.load(root)
-    library = report_template._preview_library(template, bound)
-    source = writer.load(catalog.preview_dir(root) / "report.yaml")
+    template = catalog_content.read_report_template(catalog_records.report_template_dir(root))
+    model, bound = library_loading.load(root)
+    library = preview_assembly.template_library(template, bound)
+    source = writer.load(catalog_content.preview_dir(root) / "report.yaml")
     return model, bound, library, source
 
 
@@ -31,15 +35,15 @@ def _holders(report):
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_staged_preview_inherits_template_label_fit_and_card_tooltips(catalog_root, tmp_path, enabled):
-    template = catalog.report_template(catalog_root)
-    model, bound = visual_catalog.load(catalog_root)
+    template = catalog_content.report_template(catalog_root)
+    model, bound = library_loading.load(catalog_root)
     template["layout"]["slots"] = [
         {"role": "figure", "x": 48, "y": 48, "width": 20, "height": 80},
         {"role": "visual", "x": 400, "y": 48, "width": 480, "height": 320},
     ]
     template["rules"]["limits"]["label_fit"] = enabled
     template["rules"]["behaviour"]["charts_show_card_tooltips"] = enabled
-    library = report_template._preview_library(template, bound)
+    library = preview_assembly.template_library(template, bound)
     page = {"name": "Overview", "figures": [bound.describe("figures:card_cost")["definition"]], "visuals": [bound.describe("visuals:bar")["definition"]]}
     spec = {"name": "Staged", "pages": [page]}
     if enabled:
@@ -55,25 +59,25 @@ def test_staged_preview_inherits_template_label_fit_and_card_tooltips(catalog_ro
 
 @pytest.mark.parametrize("allow_tooltips", [False, True, None])
 def test_showcase_tooltip_policy_respects_template_and_catalog_settings(catalog_root, allow_tooltips):
-    path = catalog.preview_dir(catalog_root) / preview_content.CATALOG_FILE
+    path = catalog_content.preview_dir(catalog_root) / library_terms.CATALOG_FILE
     data = yaml.safe_load(path.read_text())
     if allow_tooltips is None:
         del data["report_defaults"]["allow_card_tooltip_projections"]
     else:
         data["report_defaults"]["allow_card_tooltip_projections"] = allow_tooltips
     path.write_text(yaml.safe_dump(data))
-    template = catalog.report_template(catalog_root)
-    _, bound = visual_catalog.load(catalog_root)
+    template = catalog_content.report_template(catalog_root)
+    _, bound = library_loading.load(catalog_root)
     for enabled in (False, True):
         template["rules"]["behaviour"]["charts_show_card_tooltips"] = enabled
-        library = report_template._preview_library(template, bound)
+        library = preview_assembly.template_library(template, bound)
         assert library["rules"]["behaviour"]["charts_show_card_tooltips"] is (enabled and allow_tooltips is not False)
 
 
 def test_default_composition_selects_only_fixed_catalog_bindings_without_mutating_inputs(catalog_root):
     _, bound, _, source = _setup(catalog_root)
     before = deepcopy((source, bound.summary(), bound.report_defaults))
-    resolved = preview_content.report(source, bound)
+    resolved = library_references.report(source, bound)
     assert resolved["banner"] == bound.report_defaults["banner"]
     assert resolved["pages"][0]["headline"] == bound.report_defaults["headline"]
     assert any(page.get("tooltip") for page in source["pages"])
@@ -106,7 +110,7 @@ def test_default_composition_selects_only_fixed_catalog_bindings_without_mutatin
 
 def test_default_preview_native_queries_equal_the_selected_catalog_queries(catalog_root, tmp_path):
     model, bound, library, source = _setup(catalog_root)
-    resolved = preview_content.report(source, bound)
+    resolved = library_references.report(source, bound)
     result = writer.write(resolved, model, tmp_path, library, "powerbi://example/Test", outline=True)
     emitted = [json.loads(path.read_text())["visual"] for path in result["folder"].glob("definition/pages/*/visuals/*/visual.json")]
     factory = VisualFactory(
@@ -152,7 +156,7 @@ def test_default_composition_applies_presentation_without_rebinding_a_catalog_vi
         ],
     }
     before = deepcopy(source)
-    resolved = preview_content.report(source, bound)
+    resolved = library_references.report(source, bound)
     definition = resolved["pages"][0]["visuals"][0]
     assert definition["column_comparison"] == "A caption"
     assert definition["subtitle"] == "Details" and definition["labels"] is False and definition["width"] == 2

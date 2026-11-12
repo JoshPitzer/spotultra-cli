@@ -208,7 +208,7 @@ def test_recency_query_limits_itself_to_datetime_columns():
 
 def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, project_dir):
 
-    from spotultra.commands.publish import model_source
+    from spotultra.commands.shared.publish import model_source
     from spotultra.core import library
     from spotultra.core.discovery import draft
     from spotultra.core.model import spec as model_spec

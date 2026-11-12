@@ -1,2 +1,3 @@
 ask: [where the catalog should go, which tenant it works in]
 run: ["spotultra catalog init --chosen-by-user <location>"]
+more: "a `spotultra-catalog` folder is created inside the location; the tenant is an Entra tenant id, the `ctid` value in a Power BI URL: add `--tenant <tenant-id>`, or set it later with `spotultra auth tenant <tenant-id>`"

@@ -4,24 +4,27 @@ from pathlib import Path
 
 import pytest
 
-from spotultra.commands import report_template, visual_catalog
-from spotultra.core import catalog, settings
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import writer
 
 
 def _setup(root):
-    template = settings.report_template_in(catalog.report_template_dir(root))
-    model, bound = visual_catalog.load(root, template["visuals"], template["rules"]["slicers"]["modes"])
-    return model, bound, report_template._preview_library(template, bound)
+    template = settings.report_template_in(catalog_records.report_template_dir(root))
+    model, bound = library_loading.load(root, template["visuals"], template["rules"]["slicers"]["modes"])
+    return model, bound, preview_assembly.template_library(template, bound)
 
 
 def test_ready_catalog_gallery_emits_every_advertised_native_type_with_one_model(catalog_root, tmp_path):
     model, bound, library = _setup(catalog_root)
     before = deepcopy((model, bound.summary(), bound.components))
-    report = report_template._catalog_report(model, bound, library)
+    report = preview_assembly.gallery(model, bound, library)
     built = writer.write(report, model, tmp_path, library, "powerbi://example/Test", outline=True)
     visuals = [json.loads(path.read_text())["visual"] for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
-    inventory = visual_catalog._mapping(catalog.preview_dir(catalog_root) / "native-inventory.yaml")
+    inventory = library_loading.mapping(catalog_content.preview_dir(catalog_root) / "native-inventory.yaml")
     expected = {entry["native"] for entry in inventory["visuals"] if entry["status"] == "ready"}
     assert expected <= {visual["visualType"] for visual in visuals}
     assert built["pages"] == len(expected)
@@ -42,7 +45,7 @@ def test_one_prebound_component_can_be_previewed_without_any_image(catalog_root,
     identity = f"{section}:{ids[0]}"
     entry = bound.describe(identity)
     before = deepcopy(entry)
-    report = report_template._catalog_report(model, bound, library, identity)
+    report = preview_assembly.gallery(model, bound, library, identity)
     built = writer.write(report, model, tmp_path, library, "powerbi://example/Test", outline=True)
     assert built["pages"] == 1
     assert entry == before

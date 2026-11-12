@@ -8,8 +8,12 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example
-from spotultra.core import catalog
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import layers as example_layers
+from spotultra.commands.design.example import refine as example_refine
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import state as example_state
+from spotultra.core.catalog import examples as catalog_examples
 
 
 def _child_environment(root, auth_home):
@@ -20,7 +24,7 @@ def _child_environment(root, auth_home):
 
 def _edit(root, auth_home, identity, box, entered, release, started, result):
     _child_environment(root, auth_home)
-    original = example._refine
+    original = example_refine.apply
 
     def paused(*args, **kwargs):
         entered.set()
@@ -28,7 +32,7 @@ def _edit(root, auth_home, identity, box, entered, release, started, result):
             raise TimeoutError("refinement was not released")
         return original(*args, **kwargs)
 
-    example._refine = paused
+    example_refine.apply = paused
     try:
         if started is not None:
             started.set()
@@ -43,7 +47,7 @@ def _edit(root, auth_home, identity, box, entered, release, started, result):
 
 def _rendering_edit(root, auth_home, identity, entered, release, result):
     _child_environment(root, auth_home)
-    original = example._render_layer_files
+    original = example_layers.render_files
 
     def paused(*args, **kwargs):
         entered.set()
@@ -51,7 +55,7 @@ def _rendering_edit(root, auth_home, identity, entered, release, result):
             raise TimeoutError("rendering was not released")
         return original(*args, **kwargs)
 
-    example._render_layer_files = paused
+    example_layers.render_files = paused
     try:
         output = example.run(identity, "layers", None, None, "figures", add="40,30,55,45")
         result.send({"regions": output["regions"]["canvas-figures"]})
@@ -66,7 +70,7 @@ def _read(root, auth_home, identity, action, started, finished, result):
     _child_environment(root, auth_home)
     started.set()
     try:
-        output = example.state(Path(root), identity) if action == "state" else example.run(identity, "measure", None, "0,0,96,64", None, row=10)
+        output = example_state.state(Path(root), identity) if action == "state" else example.run(identity, "measure", None, "0,0,96,64", None, row=10)
         result.send(output)
     except BaseException:
         result.send({"error": traceback.format_exc()})
@@ -168,7 +172,7 @@ def test_same_example_refinements_serialize_and_retain_both_updates(catalog_root
         release.set()
         outputs = _finish(children)
         assert second_entered.is_set() and len(outputs) == 2
-        record = example.manifest(catalog.example_stage(catalog_root, identity))
+        record = example_staging.manifest(catalog_examples.example_stage(catalog_root, identity))
         assert {tuple(box) for box in record["targets"]["canvas-figures"]["regions"]} == {(5, 5, 20, 20), (25, 5, 35, 15), (40, 5, 50, 15)}
     finally:
         _cleanup(children, [release])

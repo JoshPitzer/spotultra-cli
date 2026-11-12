@@ -1,1 +1,5 @@
-run: ["spotultra auth status", "spotultra auth login", "spotultra auth tenant <tenant-id>"]
+more: >-
+  To check cached sign-in, run `spotultra auth status`. To sign in, run `spotultra auth login` using the installed Azure CLI
+  (add `--device-code` for device-code login). To inspect the selected tenant, run `spotultra auth tenant`.
+  To switch, run `spotultra auth tenant "<tenant GUID or Power BI portal URL>"`. The URL must use the configured
+  portal and include one `ctid` with the tenant GUID. `spotultra catalog` shows connections for the selected tenant.

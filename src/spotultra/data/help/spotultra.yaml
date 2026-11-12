@@ -8,6 +8,7 @@ description: >-
   when the user asks what is possible or wants something other than a build. `spotultra about` is the
   explanation to relay when the user asks what SpotUltra is; `spotultra guide` is the authoring guide and command reference, read before building.
 options:
+  help: what SpotUltra can do, one line per category; the same as a bare `spotultra`
   json: machine-readable output
   project: "project folder with spotultra.yaml (default: .)"
   model: "semantic model name or id (default: model.yaml name)"

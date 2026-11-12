@@ -2,8 +2,9 @@ import hashlib
 
 from PIL import Image, ImageOps
 
-from spotultra.commands import example
-from spotultra.core import catalog
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.core.catalog import examples as catalog_examples
 from spotultra.core.design import constants
 
 
@@ -23,13 +24,13 @@ def test_raw_ruler_and_canvas_share_display_oriented_coordinates(catalog_root, t
     assert normalization["encoded_size"] == [200, 120] and normalization["orientation_applied"] is True
     assert normalization["exif_orientation"] == 6
     result = example.run(identity, "canvas", None, "0,0,120,200", None)
-    stage = catalog.example_stage(catalog_root, identity)
-    entry = example.manifest(stage)["targets"]["canvas-content"]
+    stage = catalog_examples.example_stage(catalog_root, identity)
+    entry = example_staging.manifest(stage)["targets"]["canvas-content"]
     assert result["raw_size"] == [120, 200] and entry["input_normalization"] == normalization
     with Image.open(path) as encoded, Image.open(stage / constants.CANVAS_FILE) as canvas:
         expected = ImageOps.exif_transpose(encoded).convert("RGB")
         assert canvas.size == expected.size and canvas.tobytes() == expected.tobytes()
-    raw = catalog.example_raw(catalog_root, catalog.examples(catalog_root)[0])
+    raw = catalog_examples.example_raw(catalog_root, catalog_examples.examples(catalog_root)[0])
     assert hashlib.sha256(raw.read_bytes()).hexdigest() == original
     assert hashlib.sha256(path.read_bytes()).hexdigest() == original
 
@@ -44,7 +45,7 @@ def test_transparent_input_canvas_uses_visible_pixels_and_records_the_matte(cata
     result = example.run(identity, "canvas", None, "0,0,32,24", None)
     assert result["input_normalization"]["alpha_composited"] is True
     assert result["input_normalization"]["alpha_matte"] == "#FFFFFF"
-    stage = catalog.example_stage(catalog_root, identity)
+    stage = catalog_examples.example_stage(catalog_root, identity)
     with Image.open(stage / constants.CANVAS_FILE) as canvas:
         assert canvas.mode == "RGB" and canvas.size == source.size
         assert canvas.getpixel((0, 0)) == (255, 255, 255)

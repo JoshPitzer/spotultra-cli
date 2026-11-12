@@ -3,10 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from spotultra import cli
-from spotultra.commands import catalog as catalog_cmd
-from spotultra.commands import datasource as datasource_cmd
-from spotultra.core import catalog, datasource, extracted, raw
+from spotultra.cli import parser as cli_parser
+from spotultra.cli import reference as cli_reference
+from spotultra.commands.requirements import datasource as datasource_cmd
+from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.core import datasource, extracted, raw
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import mapping as catalog_mapping
 from spotultra.errors import ProjectError, SpecError
 
 
@@ -25,7 +28,7 @@ def test_new_registers_a_data_source_once(root):
     assert datasource_cmd.run(None, None, None, None, None, None, None, None) == []
     result = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM", " Dynamics "], "Customer relationships, leads, opportunities", None, None)
     home = Path(result["path"])
-    assert home.parent == root / catalog.DATA_SOURCES_DIR and len(result["data_source"]) == 36
+    assert home.parent == root / catalog_layout.DATA_SOURCES_DIR and len(result["data_source"]) == 36
     assert sorted(p.name for p in home.iterdir()) == sorted([datasource.RECORD_FILE, raw.RAW_DIR, datasource.EXTRACTED_DIR])
     assert sorted(p.name for p in (home / datasource.EXTRACTED_DIR).iterdir()) == sorted(datasource.EXTRACTED_KINDS)
     for kind in datasource.EXTRACTED_KINDS:
@@ -40,7 +43,7 @@ def test_new_registers_a_data_source_once(root):
         "created_utc": record["created_utc"],
     }
     assert json.loads((home / raw.RAW_DIR / raw.MANIFEST_FILE).read_text()) == {"documents": []}
-    assert catalog.mapping(root) == {result["data_source"]: {"name": "Halverson CRM", "connections": {}}}
+    assert catalog_mapping.mapping(root) == {result["data_source"]: {"name": "Halverson CRM", "connections": {}}}
     assert "data-source add" in result["next"]
     assert datasource_cmd.run(None, None, None, None, None, None, None, None) == [
         {
@@ -65,7 +68,9 @@ def test_new_registers_a_data_source_once(root):
     with pytest.raises(ProjectError, match="needs --kind, the kind the user says it is: one of relational, files, api, static, streaming"):
         datasource_cmd.run("new", None, "ERP", "database", None, None, None, None)
     status = catalog_cmd.status(str(root))
-    assert status["counts"][catalog.DATA_SOURCES_DIR] == 1 and status["counts"][f"{catalog.DATA_SOURCES_DIR}/{catalog.CONNECTIONS_DIR}"] == 0
+    assert (
+        status["counts"][catalog_layout.DATA_SOURCES_DIR] == 1 and status["counts"][f"{catalog_layout.DATA_SOURCES_DIR}/{catalog_layout.CONNECTIONS_DIR}"] == 0
+    )
 
 
 def test_add_resolves_id_name_or_alias_and_refuses_unknown_names(root, tmp_path):
@@ -95,16 +100,16 @@ def test_add_resolves_id_name_or_alias_and_refuses_unknown_names(root, tmp_path)
 
 
 def test_cli_parses_data_source_commands_and_keeps_them_out_of_the_guide():
-    args = cli.parser().parse_args(
+    args = cli_parser.build().parse_args(
         ["data-source", "new", "--name", "Halverson CRM", "--kind", "relational", "--alias", "CRM", "--alias", "Dynamics", "--about", "x"]
     )
     assert (args.action, args.name, args.kind, args.alias, args.about) == ("new", "Halverson CRM", "relational", ["CRM", "Dynamics"], "x")
-    args = cli.parser().parse_args(["data-source", "add", "CRM", "--file", "/tmp/x.md"])
+    args = cli_parser.build().parse_args(["data-source", "add", "CRM", "--file", "/tmp/x.md"])
     assert (args.action, args.data_source, args.file) == ("add", "CRM", "/tmp/x.md")
-    assert cli.parser().parse_args(["data-source"]).action is None
+    assert cli_parser.build().parse_args(["data-source"]).action is None
     with pytest.raises(SystemExit):
-        cli.parser().parse_args(["data-source", "new", "--name", "x", "--kind", "database"])
-    assert "spotultra data-source" not in cli.reference()
+        cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "database"])
+    assert "spotultra data-source" not in cli_reference.text()
 
 
 def test_check_validates_source_items_and_writes_json(root, tmp_path):

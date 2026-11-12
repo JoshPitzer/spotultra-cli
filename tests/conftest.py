@@ -3,7 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from spotultra.core import catalog
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import install as catalog_install
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import naming as catalog_naming
+from spotultra.core.catalog import packaged as catalog_packaged
 
 MODEL = """
 name: Shop
@@ -74,22 +78,24 @@ def no_catalog_in_reach(tmp_path_factory, monkeypatch) -> Path:
 def template_rules() -> dict:
     import yaml
 
-    return yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / "rules.yaml").read_text())
+    return yaml.safe_load(
+        (catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.DEFAULT_TEMPLATE / "rules.yaml").read_text()
+    )
 
 
 def preview_model():
     from spotultra.core.model import spec
 
-    return spec.load(catalog.settings_source() / "preview" / "model.yaml", rules=template_rules())[0]
+    return spec.load(catalog_packaged.settings_source() / "preview" / "model.yaml", rules=template_rules())[0]
 
 
 def prebound_catalog(root=None, registry=None, modes=None):
     import yaml
 
-    from spotultra.commands.preview_content import Catalog
+    from spotultra.commands.design.templates.library.catalog import Catalog
     from spotultra.core.model import spec
 
-    home = catalog.preview_dir(root) if root is not None else catalog.settings_source() / "preview"
+    home = catalog_content.preview_dir(root) if root is not None else catalog_packaged.settings_source() / "preview"
     data = yaml.safe_load((home / "visual-catalog.yaml").read_text())
     model = spec.load(home / "model.yaml", rules=data["model_rules"])[0]
     return model, Catalog.read(home / "visual-catalog.yaml", model, registry or data["vocabulary"], modes or data["modes"])
@@ -151,14 +157,14 @@ def staged_visual(box, kind="chart"):
 def catalog_root(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
     monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
-    root = Path(catalog.create(tmp_path, "tenant")["catalog"])
-    catalog.naming_path(root).write_text(PLAIN_NAMES)
+    root = Path(catalog_install.create(tmp_path, "tenant")["catalog"])
+    catalog_naming.naming_path(root).write_text(PLAIN_NAMES)
     return root
 
 
 @pytest.fixture
 def workbench(catalog_root: Path) -> Path:
-    return catalog_root / catalog.PROJECTS_DIR / catalog.SEMANTIC_MODELS_DIR
+    return catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR
 
 
 @pytest.fixture
@@ -172,7 +178,7 @@ def project_dir(workbench: Path) -> Path:
 
 @pytest.fixture
 def report_dir(catalog_root: Path) -> Path:
-    folder = catalog_root / catalog.PROJECTS_DIR / catalog.INTERACTIVE_REPORTS_DIR / "00000000-0000-4000-8000-000000000002"
+    folder = catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "00000000-0000-4000-8000-000000000002"
     folder.mkdir()
     (folder / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\n")
     (folder / "report.yaml").write_text(textwrap.dedent(REPORT))

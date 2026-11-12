@@ -3,16 +3,19 @@ import types
 from test_example_slicers import MODES, _canvas, _choice, _properties, _role, _stage
 from test_navigator_layout import _factory
 
-from spotultra.commands import example_slicers as slicers
-from spotultra.core.report import pbir, writer
+from spotultra.commands.design.example.slicers import checks as slicer_checks
+from spotultra.commands.design.example.slicers import design as slicer_design
+from spotultra.commands.design.example.slicers import styles as slicer_styles
+from spotultra.core.report import pbir
 from spotultra.core.report.layout import Box
+from spotultra.core.report.page import page_writer
 
 
 def _materialized(choice):
     entry = _stage(choice)
-    entry["design"] = slicers.validate(entry, entry["design"], MODES)
-    entry["slicer_styles"] = slicers.materialize(entry, _canvas(), MODES)
-    entry["slicer_styles_source"] = slicers.fingerprint(entry)
+    entry["design"] = slicer_design.validate(entry, entry["design"], MODES)
+    entry["slicer_styles"] = slicer_styles.materialize(entry, _canvas(), MODES)
+    entry["slicer_styles_source"] = slicer_checks.fingerprint(entry)
     return entry
 
 
@@ -21,7 +24,7 @@ def test_a_header_above_its_input_stays_the_slicers_own_header_and_recorded_padd
     style = entry["slicer_styles"][0]["style"]
     assert "label" not in style and _properties(style, "header")["show"] is True
     assert style["container"]["padding"] == [{"properties": {"left": 0, "top": 0, "right": 0, "bottom": 0}}]
-    assert slicers.problems(entry, MODES) == []
+    assert slicer_checks.problems(entry, MODES) == []
 
 
 def test_a_header_beside_its_input_becomes_a_label_with_a_headerless_slicer():
@@ -35,7 +38,7 @@ def test_a_header_beside_its_input_becomes_a_label_with_a_headerless_slicer():
     assert _properties(style, "header") == {"show": False}
     assert style["label"]["box"] == [15, 47, 80, 66] and style["label"]["input"] == [90, 40, 290, 80]
     assert style["label"]["style"]["fontSize"] == "12pt" and style["label"]["style"]["fontWeight"] == "bold"
-    assert slicers.problems(entry, MODES) == []
+    assert slicer_checks.problems(entry, MODES) == []
 
 
 def _dropdown(header, items, padding=0, mode="Dropdown"):
@@ -64,7 +67,7 @@ def test_a_dropdown_needs_room_for_its_header_and_input_at_their_font_sizes(proj
 def _room(project_dir, box, others, height=500):
     factory = _factory(project_dir)
     page = types.SimpleNamespace(factory=factory, frame=types.SimpleNamespace(height=height), spec={"name": "Overview"})
-    return writer.PageWriter._slicer_room(page, box, _dropdown(8, 8), others, "Region"), factory.notes, factory.slicer_height(_dropdown(8, 8))
+    return page_writer.PageWriter._slicer_room(page, box, _dropdown(8, 8), others, "Region"), factory.notes, factory.slicer_height(_dropdown(8, 8))
 
 
 def test_a_short_dropdown_slot_grows_into_clear_space_below_then_above_and_never_into_a_neighbour(project_dir):

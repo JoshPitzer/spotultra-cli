@@ -1,6 +1,8 @@
 about: >-
-  Everything SpotUltra is given and everything it builds lives in a catalog on the user's machine: requirements,
-  source documentation, connections, projects, templates and settings. The user chooses where it goes.
+  The user chooses where the catalog holds requirements, sources, connections, projects, templates and settings.
+  Catalog lookup uses an explicit path when supported, then `SPOTULTRA_CATALOG`, then the current folder and
+  its ancestors (including a spotultra-catalog child), then the first available remembered catalog.
+  `catalog init` puts its catalog first, as does finding a catalog for the first time. Using a known catalog keeps its position.
 subcategories:
   create:
     does: create the catalog at a location the user chooses

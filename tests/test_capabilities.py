@@ -4,13 +4,14 @@ import json
 import pytest
 import yaml
 
-from spotultra import cli
-from spotultra.commands import capabilities
+from spotultra.cli import app
+from spotultra.cli import parser as cli_parser
+from spotultra.commands.setup import capabilities
 from spotultra.errors import ProjectError
 
 
 def _commands():
-    found = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction))
+    found = next(a for a in cli_parser.build()._actions if isinstance(a, argparse._SubParsersAction))
     return set(found.choices)
 
 
@@ -47,10 +48,10 @@ def test_every_entry_has_its_file_or_folder_and_every_command_and_related_path_e
 
 def test_the_top_level_is_the_categories_and_nothing_below_them():
     top = capabilities.run()
-    assert [c["name"] for c in top["categories"]] == ["requirements", "setup", "sources", "develop", "design", "operate"] == capabilities.names()
+    assert [c["name"] for c in top["categories"]] == ["setup", "requirements", "sources", "develop", "design", "operate"] == capabilities.names()
     assert all(c["title"] and c["does"] for c in top["categories"])
-    assert top["spotultra"] and top["not_supported"] and "spotultra capabilities <category>" in top["next"]
-    assert set(top) == {"spotultra", "categories", "not_supported", "next"}
+    assert top["spotultra"] and "spotultra capabilities <category>" in top["next"] and "`spotultra catalog`" in top["start"]
+    assert list(top) == ["spotultra", "categories", "start", "next"]
 
 
 def test_a_level_lists_only_its_own_subcategories():
@@ -65,7 +66,7 @@ def test_a_level_lists_only_its_own_subcategories():
 
 
 def test_an_unknown_name_lists_what_that_level_holds():
-    with pytest.raises(ProjectError, match="`spotultra capabilities` lists them: requirements, setup"):
+    with pytest.raises(ProjectError, match="`spotultra capabilities` lists them: setup, requirements"):
         capabilities.run(["convert"])
     with pytest.raises(ProjectError, match="`spotultra capabilities design` lists them: templates, visuals"):
         capabilities.run(["design", "nope"])
@@ -73,9 +74,25 @@ def test_an_unknown_name_lists_what_that_level_holds():
         capabilities.run(["operate", "refresh", "more"])
 
 
+@pytest.mark.parametrize("flag", ["-h", "--help"])
+def test_help_prints_the_top_level_and_not_the_command_list(capsys, flag):
+    app.main([])
+    bare = capsys.readouterr().out
+    with pytest.raises(SystemExit) as stopped:
+        app.main([flag])
+    out = capsys.readouterr().out
+    assert stopped.value.code == 0 and out == bare and "usage:" not in out and "report-template" not in out
+    with pytest.raises(SystemExit):
+        app.main(["--json", flag])
+    assert json.loads(capsys.readouterr().out) == capabilities.run()
+    with pytest.raises(SystemExit):
+        app.main(["schedule", flag])
+    assert capsys.readouterr().out.startswith("usage: spotultra schedule")
+
+
 def test_the_command_takes_the_path_as_words(capsys):
-    cli.main(["capabilities", "operate", "schedule", "--json"])
+    app.main(["capabilities", "operate", "schedule", "--json"])
     assert json.loads(capsys.readouterr().out) == capabilities.run(["operate", "schedule"])
     with pytest.raises(SystemExit) as stopped:
-        cli.main(["capabilities", "nope"])
+        app.main(["capabilities", "nope"])
     assert stopped.value.code == 2 and "nothing here is called 'nope'" in capsys.readouterr().err

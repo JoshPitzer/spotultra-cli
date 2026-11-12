@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra import cli
-from spotultra.commands import example
+from spotultra.cli import app
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import transaction as example_transaction
 from spotultra.core.design import constants
 from spotultra.errors import ProjectError
 
@@ -62,7 +64,7 @@ def test_cli_surface_choices_overlay_in_order_and_reset_downstream(catalog_root,
     ]
     if base is not None:
         argv += ["--colour", base]
-    cli.main(argv)
+    app.main(argv)
     result = json.loads(capsys.readouterr().out)
     expected = [
         {"box": [8, 8, 70, 50], "colour": "#D02030", "radius": [0, 0, 0, 0]},
@@ -74,7 +76,7 @@ def test_cli_surface_choices_overlay_in_order_and_reset_downstream(catalog_root,
         and result["pending"] == []
         and result["layers_kept"] == sorted(set(result["captured"]) & {f"canvas-{role}" for role in constants.LAYERS})
     )
-    record = json.loads((stage / example.STAGE_FILE).read_text())
+    record = json.loads((stage / example_staging.STAGE_FILE).read_text())
     assert record["targets"]["canvas-background"]["chosen_surfaces"] == expected
     assert (stage / "canvas-header.png").exists() and "canvas-header.png" in result["layers_wrote"]
     assert {path: path.read_bytes() for path in originals} == originals
@@ -152,7 +154,7 @@ def test_explicit_radius_mattes_only_corner_exterior_and_zero_restores_exact_cro
     example.run(identity, "canvas", None, "4,6,92,58", None)
     with Image.open(stage / constants.CANVAS_FILE) as output:
         assert output.size == exact.size and output.tobytes() == exact.tobytes()
-    cli.main(["example", identity, "canvas", "--box", "4,6,92,58", "--radius", "12", "--json"])
+    app.main(["example", identity, "canvas", "--box", "4,6,92,58", "--radius", "12", "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["box"] == list(box) and result["chosen"]
     cleanup = result["frame_cleanup"]
@@ -163,7 +165,7 @@ def test_explicit_radius_mattes_only_corner_exterior_and_zero_restores_exact_cro
         assert all(output.getpixel(point) == (255, 255, 255) for point in ((0, 0), (87, 0), (0, 51), (87, 51)))
         assert output.crop((12, 0, 76, 52)).tobytes() == exact.crop((12, 0, 76, 52)).tobytes()
         assert output.crop((0, 12, 88, 40)).tobytes() == exact.crop((0, 12, 88, 40)).tobytes()
-    record = json.loads((stage / example.STAGE_FILE).read_text())
+    record = json.loads((stage / example_staging.STAGE_FILE).read_text())
     assert record["targets"]["canvas-content"]["frame_cleanup"] == cleanup
     zero = example.run(identity, "canvas", None, "4,6,92,58", None, radius=0)
     assert set(zero["frame_cleanup"]["corners"].values()) == {0}
@@ -209,9 +211,9 @@ def test_failed_choice_generation_keeps_old_png_and_replays_all_retry_arguments(
     else:
         assert retry[retry.index("--radius") + 1] == "12" and retry[retry.index("--box") + 1] == box
     monkeypatch.setattr(Image.Image, "save", original_save)
-    cli.main([*retry, "--json"])
+    app.main([*retry, "--json"])
     recovered = json.loads(capsys.readouterr().out)
-    assert "generation_incomplete" not in recovered and not (stage / example.GENERATION_FILE).exists()
+    assert "generation_incomplete" not in recovered and not (stage / example_transaction.GENERATION_FILE).exists()
     if action == "background":
         assert recovered["chosen_surfaces"] == [
             {"box": [8, 8, 70, 50], "colour": "#D02030", "radius": [0, 0, 0, 0]},
@@ -255,14 +257,14 @@ def test_polygon_and_gradient_retry_preserves_shapes_order_and_effective_metadat
     assert [json.loads(retry[index + 1]) for index, value in enumerate(retry) if value == "--surface"] == normalized
     assert retry[retry.index("--colour") + 1] == "#ABCDEF"
     monkeypatch.setattr(Image.Image, "save", original_save)
-    cli.main([*retry, "--json"])
+    app.main([*retry, "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["chosen"] and result["chosen_colour"] == "#ABCDEF" and result["chosen_surfaces"] == normalized
     assert result["kind"] == "image" and result["varies_across"] and result["varies_down"]
     assert result["colour"] != result["chosen_colour"] and result["reviewed"] is None
-    assert "generation_incomplete" not in result and not (stage / example.GENERATION_FILE).exists()
+    assert "generation_incomplete" not in result and not (stage / example_transaction.GENERATION_FILE).exists()
     assert result["pending"] == [] and result["layers_kept"] == sorted(set(result["captured"]) & {f"canvas-{role}" for role in constants.LAYERS})
-    stored = json.loads((stage / example.STAGE_FILE).read_text())["targets"]["canvas-background"]
+    stored = json.loads((stage / example_staging.STAGE_FILE).read_text())["targets"]["canvas-background"]
     assert all(stored[key] == result[key] for key in ("chosen_colour", "chosen_surfaces", "kind", "varies_across", "varies_down", "colour"))
     with Image.open(stage / constants.BACKGROUND_FILE) as output:
         assert output.mode == "RGB" and output.size == (96, 64)

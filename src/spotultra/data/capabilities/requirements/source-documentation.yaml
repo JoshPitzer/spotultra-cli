@@ -1,4 +1,7 @@
 ask: [the name and kind of the data source, the source documentation]
-run: ["spotultra data-source new --name <name> --kind <kind>", "spotultra data-source add <id|name> --file <document>", "spotultra data-source check <id|name>"]
-more: "`spotultra data-source -h`; `spotultra about` gives the extracted item format"
+more: >-
+  Use the registered source ID from State. Existing names and aliases match regardless of case; `new` refuses duplicates. For a new source run `spotultra data-source new --name "<name>" --kind <kind>`.
+  Store the document with `spotultra data-source add <id> --file "<document>"`.
+  Cite the `sha256` returned by `add` in the source's extracted items (`spotultra about` shows the format), then `spotultra data-source check <id>`.
+  Add `data_source: <id>` to the requirement's matching sources item and run `spotultra requirement check <requirement-id>`.
 related: [sources connect]

@@ -2,14 +2,17 @@ import base64
 import json
 from copy import deepcopy
 
-from spotultra import cli
-from spotultra.commands import report_template, visual_catalog
-from spotultra.core import catalog, settings
+from spotultra.cli import app
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import deploy as preview_deploy
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report.fields import Fields, field_list
 
 
 def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catalog_root, monkeypatch, capsys):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     colours = ["#112233", "#AABBCC"]
     settings.set_values(
         folder,
@@ -37,10 +40,10 @@ def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catal
             }
         },
     )
-    model, bound = visual_catalog.load(catalog_root)
+    model, bound = library_loading.load(catalog_root)
     fixed = deepcopy(bound.describe("treemap")["definition"])
     saved = {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
-    model_path = catalog.preview_dir(catalog_root) / "model.yaml"
+    model_path = catalog_content.preview_dir(catalog_root) / "model.yaml"
     model_bytes = model_path.read_bytes()
     queries, deployments = [], []
 
@@ -53,15 +56,15 @@ def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catal
         return {"id": f"preview-{item_type}"}
 
     monkeypatch.chdir(catalog_root)
-    monkeypatch.setattr(report_template.fabric, "workspace_id", lambda workspace: "preview-workspace")
-    monkeypatch.setattr(report_template.fabric, "workspace_name", lambda workspace: "Preview")
-    monkeypatch.setattr(report_template.fabric, "find", lambda *args: None)
-    monkeypatch.setattr(report_template.fabric, "deploy", deploy)
-    monkeypatch.setattr(report_template.powerbi, "refresh", lambda *args: {"status": "Completed"})
-    monkeypatch.setattr(report_template.powerbi, "report_url", lambda *args: "preview-url")
-    monkeypatch.setattr(report_template.powerbi, "execute_dax", execute)
+    monkeypatch.setattr(preview_deploy.fabric, "workspace_id", lambda workspace: "preview-workspace")
+    monkeypatch.setattr(preview_deploy.fabric, "workspace_name", lambda workspace: "Preview")
+    monkeypatch.setattr(preview_deploy.fabric, "find", lambda *args: None)
+    monkeypatch.setattr(preview_deploy.fabric, "deploy", deploy)
+    monkeypatch.setattr(preview_deploy.powerbi, "refresh", lambda *args: {"status": "Completed"})
+    monkeypatch.setattr(preview_deploy.powerbi, "report_url", lambda *args: "preview-url")
+    monkeypatch.setattr(preview_deploy.powerbi, "execute_dax", execute)
 
-    cli.main(["report-template", "preview", "--json"])
+    app.main(["report-template", "preview", "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["warnings"] == [] and result["url"] == "preview-url"
     assert queries == [

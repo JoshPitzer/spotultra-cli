@@ -1,0 +1,174 @@
+import io
+from functools import partial
+from pathlib import Path
+
+from PIL import Image
+
+from .... import config
+from ....core import settings, storage, visual_vocabulary
+from ....core.catalog import content as catalog_content
+from ....core.catalog import layout as catalog_layout
+from ....core.catalog import logos as catalog_logos
+from ....core.catalog import roots as catalog_roots
+from ....core.catalog import templates as catalog_templates
+from ....core.report import regions, slots
+from ....errors import ProjectError
+from . import colours
+
+
+def arrange(folder: Path, found: dict, logo: bytes | None = None) -> dict:
+    return catalog_templates.update_report_template(
+        folder, partial(transfer, folder=folder, current=catalog_content.read_report_template(folder), found=found, logo=logo)
+    )
+
+
+def logo_png(root: Path, name: str | None) -> bytes:
+    path = catalog_logos.logo(root, name)
+    if path.suffix.lower() == ".png":
+        return path.read_bytes()
+    if path.suffix.lower() == ".svg":
+        raise ProjectError(f"{path.name}: a logo slot made from an example takes a png, jpg or gif logo")
+    out = io.BytesIO()
+    with Image.open(path) as image:
+        image.convert("RGBA").save(out, format="PNG")
+    return out.getvalue()
+
+
+def transfer(destination: Path, *, folder: Path, current: dict, found: dict, logo: bytes | None = None) -> dict:
+    values = {"layout": slots.arranged(found["size"], found["regions"])}
+    bound = visual_vocabulary.read(catalog_roots.root_of(folder), template=current)
+    overrides = _slicer_overrides(found, bound.modes)
+    navigation = {tuple(item["box"]): item["style"] for item in (found.get("navigation") or {}).get("items", [])}
+    figures = {tuple(item["box"]): item["style"] for item in found.get("figures", [])}
+    controls = {tuple(item["box"]): {"items": item["items"]} for item in found.get("controls", [])}
+    visuals = _visual_overrides(found, bound.registry)
+    selected = {style["visual"] for style in visuals.values()}
+    additions = {name: bound.registry[name] for name in selected if name not in current["visuals"]}
+    if additions:
+        values["visuals"] = additions
+    mode_additions = {
+        style["mode"]: bound.modes[style["mode"]]
+        for style in overrides.values()
+        if style.get("mode") and style["mode"] not in current["rules"]["slicers"]["modes"]
+    }
+    if mode_additions:
+        values["rules"] = {"slicers": {"modes": mode_additions}}
+    headers = {tuple(item["box"]): {key: item[key] for key in ("surface", "items")} for item in found.get("headers", [])}
+    for slot in values["layout"]["slots"]:
+        box = (slot["x"], slot["y"], slot["x"] + slot["width"], slot["y"] + slot["height"])
+        if slot["role"] == "navigation" and box in navigation:
+            slot["navigation"] = navigation[box]
+        if slot["role"] == "slicer" and box in overrides:
+            slot["slicer"] = overrides[box]
+        if slot["role"] == "figure" and box in figures:
+            slot["figure"] = figures[box]
+        if slot["role"] == "control" and box in controls:
+            slot["control"] = controls[box]
+        if slot["role"] == "visual" and box in visuals:
+            slot["visual"] = visuals[box]
+        if slot["role"] == "header":
+            if box not in headers:
+                raise ProjectError("a captured header element has no reviewed component definition; refine the header design before template creation")
+            slot["header"] = headers[box]
+    if found["colour"]:
+        values["theme"] = {"colors": {"canvas": found["colour"]}}
+    if found["text_runs"]:
+        values.setdefault("styles", {})["text_runs"] = found["text_runs"]
+    if found["palette"]:
+        base, held = settings.palette_baseline(catalog_roots.root_of(folder)), current["theme"]
+        followed = {}
+        for name, original in base["colors"].items():
+            texts = [held["colors"][text] for text in ("ink", "panel") if text != name]
+            if held["colors"].get(name) in (original, colours.readable(colours.mixed(original, base["primary"], held["data_colors"][0]), original, texts)):
+                followed[name] = colours.readable(colours.mixed(original, base["primary"], found["palette"][0]), original, texts)
+        values["theme"] = {"data_colors": found["palette"], "colors": {**followed, **values.get("theme", {}).get("colors", {})}}
+    if found["background"] or found["colour"]:
+        values["layout"]["canvas"]["background"] = {"image": found["background"] or regions.NONE}
+    if found["navigation"] and not navigation:
+        look = _navigation_look(current["styles"]["navigation"].get("objects") or {}, found["navigation"])
+        held = [slot for slot in values["layout"]["slots"] if slot["role"] == "navigation"]
+        if len(held) == 1:
+            look["layout"] = [{"properties": _navigation_grid(held[0], found.get("navigation_samples") or [])}]
+        values.setdefault("styles", {})["navigation"] = {"objects": look}
+    captured = dict(found.get("assets", {}))
+    for name in found.get("logo_assets", []):
+        if logo is not None:
+            captured[name] = logo
+        elif name in current["assets"]:
+            captured[name] = current["assets"][name]
+    template = {**current, "assets": {**current["assets"], **captured}}
+    changes = settings.write_values(folder, values, template, destination)
+    for name, data in captured.items():
+        target = storage.child_path(destination / catalog_layout.ASSETS_DIR, name)
+        if target.suffix.lower() not in catalog_layout.IMAGE_SUFFIXES or target.is_symlink():
+            raise ProjectError(f"invalid reviewed image asset name: {name!r}")
+        target.write_bytes(data)
+    return {"example": found["example"], **({"example_source": found["example_source"]} if "example_source" in found else {}), **changes}
+
+
+def _slicer_overrides(found: dict, modes: dict) -> dict:
+    out = {}
+    for chosen in found.get("slicers", []):
+        style = chosen["style"]
+        mode = style.get("mode")
+        if mode is not None and mode not in modes:
+            raise ProjectError(
+                f"example slicer mode {mode!r} is not supported by the selected template; choose one of {', '.join(modes)} with `example layers --design`"
+            )
+        out[tuple(chosen["box"])] = style
+    return out
+
+
+def _visual_overrides(found: dict, registry: dict) -> dict:
+    out = {}
+    for chosen in found.get("visuals", []):
+        style = chosen["style"]
+        if style.get("visual") not in registry or registry[style["visual"]]["style"] != style["kind"]:
+            raise ProjectError(
+                "the staged visual identity is not supported by this template; refine the chart-area design using the selected catalog vocabulary"
+            )
+        out[tuple(chosen["box"])] = style
+    return out
+
+
+def _navigation_look(held: dict, states: dict) -> dict:
+    by_state = {
+        **({"default": states["normal"], "hover": states["normal"]} if states["normal"] else {}),
+        **({"selected": states["selected"]} if states["selected"] else {}),
+    }
+    text = {name: {"fontColor": {"solid": state["ink"]}} for name, state in by_state.items() if state["ink"]}
+    fill = {name: {"fillColor": {"solid": state["fill"]}, "transparency": 100 if state["plain"] else 0} for name, state in by_state.items()}
+    lined = {
+        name: {"show": bool(state["outline"]), **({"lineColor": {"solid": state["outline"]}, "weight": 1} if state["outline"] else {})}
+        for name, state in by_state.items()
+    }
+    return {
+        **held,
+        "text": _stated(held.get("text"), text),
+        "fill": _stated(held.get("fill"), fill),
+        "outline": _stated(held.get("outline"), lined),
+    }
+
+
+def _navigation_grid(slot: dict, samples: list[list[int]]) -> dict:
+    axis = 1 if slot["height"] > slot["width"] else 0
+    grid = {"orientation": int(config.get("navigator", "vertical" if axis else "horizontal"))}
+    extent = min((box[axis + 2] - box[axis] for box in samples), default=0)
+    if extent <= 0:
+        return grid
+    first, second = sorted(samples, key=lambda box: box[axis])[:2] if len(samples) > 1 else (samples[0], samples[0])
+    between = second[axis] - first[axis + 2]
+    gap = between if 0 < between < extent else 0
+    cells = max(1, (slot["height" if axis else "width"] + gap) // (extent + gap))
+    return {**grid, "rowCount" if axis else "columnCount": cells, "cellPadding": gap}
+
+
+def _stated(entries: list | None, by_state: dict) -> list:
+    held = [dict(entry) for entry in entries or []]
+    for name, properties in by_state.items():
+        own = next((entry for entry in held if entry.get("selector") == {"id": name}), None)
+        if own is None:
+            held.append({"properties": properties, "selector": {"id": name}})
+        else:
+            own["properties"] = {**own.get("properties", {}), **properties}
+    return held

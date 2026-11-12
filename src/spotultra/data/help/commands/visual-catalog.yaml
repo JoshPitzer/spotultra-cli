@@ -8,6 +8,6 @@ help: >-
 group: catalog
 arguments:
   action: "list: inspect predefined entries and their named appearance slots; preview: deploy the catalog gallery or one --id; check: validate shared-model bindings, composition and YAML capabilities; install: install the product's shared preview model, visual library, default composition and global authoring definitions"
-  --id: "list or preview: the exact prebound component id; list exposes fixed bindings, named appearance slots and palette capability"
-  --slot: "list --id: inspect one named authoring slot and its available typed appearance controls"
-  --workspace: "preview: Power BI workspace; defaults to the saved preview workspace or My Workspace"
+  --id: "list or preview: exact component id. List shows its definition and appearance slots; use inventory:<native-id> for the native inventory record."
+  --slot: "list --id: inspect one named authoring slot and its available typed appearance controls; their values are recorded under `appearance` with `spotultra example <example> layers --layer chart-area --design`"
+  --workspace: "preview: Power BI workspace, an id or the exact display name; defaults to the saved preview workspace or My Workspace"

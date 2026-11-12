@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import slots, writer
 from spotultra.errors import SpecError
@@ -49,7 +51,7 @@ def _slot(index, style, width=500):
 
 
 def _build(project_dir, report_dir, tmp_path, chosen, content=None, pages=1, width=500):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"layout": {"slots": [_slot(index, style, width) for index, style in enumerate(chosen)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)
@@ -173,7 +175,7 @@ def test_figure_theme_slots_are_resolved_without_changing_other_cards(project_di
     ],
 )
 def test_invalid_figure_settings_are_refused_without_writing(catalog_root, style, message):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
     with pytest.raises(SpecError, match=message):
         settings.set_values(folder, {"layout": {"slots": [_slot(0, style)]}})
@@ -181,7 +183,7 @@ def test_invalid_figure_settings_are_refused_without_writing(catalog_root, style
 
 
 def test_figure_settings_belong_to_figure_slots(catalog_root):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     with pytest.raises(SpecError, match="belongs only to a figure slot"):
         settings.set_values(folder, {"layout": {"slots": [{**_slot(0, _style()), "role": "slicer"}]}})
 

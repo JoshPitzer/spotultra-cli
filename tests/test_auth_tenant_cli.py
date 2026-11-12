@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from spotultra import cli, config
-from spotultra.commands import session
-from spotultra.core import catalog
+from spotultra import config
+from spotultra.cli import app
+from spotultra.commands.setup import auth as auth_cmd
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.service import fabric
 
 FIRST = "11111111-1111-4111-8111-111111111111"
@@ -19,12 +21,12 @@ def _hashes(folder):
 
 def test_auth_tenant_cli_updates_the_catalog_setting_only(catalog_root, monkeypatch, capsys):
     monkeypatch.chdir(catalog_root)
-    marker = catalog_root / catalog.SCAFFOLD_FILE
+    marker = catalog_root / catalog_layout.SCAFFOLD_FILE
     before = json.loads(marker.read_text())
     source = config.data_root() / "config/settings.yaml"
     shipped = source.read_bytes()
-    monkeypatch.setattr(session.auth, "status", lambda: {"tenant_id": config.get("tenant", "id")})
-    cli.main(["auth", "tenant", SECOND, "--json"])
+    monkeypatch.setattr(auth_cmd.auth, "status", lambda: {"tenant_id": config.get("tenant", "id")})
+    app.main(["auth", "tenant", SECOND, "--json"])
     result = json.loads(capsys.readouterr().out)
     assert result["tenant_id"] == SECOND
     assert json.loads(marker.read_text()) == {**before, "tenant_id": SECOND}
@@ -34,11 +36,11 @@ def test_auth_tenant_cli_updates_the_catalog_setting_only(catalog_root, monkeypa
 def test_cli_uses_the_selected_catalog_tenant_without_leaking_its_scope(catalog_root, monkeypatch, capsys):
     monkeypatch.chdir(catalog_root)
     monkeypatch.setenv("SPOTULTRA_TENANT_ID", SECOND)
-    monkeypatch.setattr(session, "status", lambda: {"tenant_id": config.get("tenant", "id")})
-    expected = catalog.read(catalog_root)["tenant_id"]
+    monkeypatch.setattr(auth_cmd, "status", lambda: {"tenant_id": config.get("tenant", "id")})
+    expected = catalog_roots.read(catalog_root)["tenant_id"]
     home = Path(config.get("auth", "home")).expanduser()
     before = _hashes(home)
-    cli.main(["auth", "status", "--json"])
+    app.main(["auth", "status", "--json"])
     assert json.loads(capsys.readouterr().out)["tenant_id"] == expected
     assert config.get("tenant", "id") == SECOND
     assert _hashes(home) == before
@@ -46,9 +48,9 @@ def test_cli_uses_the_selected_catalog_tenant_without_leaking_its_scope(catalog_
 
 def test_tenant_id_is_not_silently_accepted_on_other_auth_actions(catalog_root, monkeypatch, capsys):
     monkeypatch.chdir(catalog_root)
-    monkeypatch.setattr(session, "status", lambda: pytest.fail("invalid action arguments must be refused"))
+    monkeypatch.setattr(auth_cmd, "status", lambda: pytest.fail("invalid action arguments must be refused"))
     with pytest.raises(SystemExit) as stopped:
-        cli.main(["auth", "status", SECOND, "--json"])
+        app.main(["auth", "status", SECOND, "--json"])
     assert stopped.value.code == 2
     assert "auth tenant" in capsys.readouterr().err
 

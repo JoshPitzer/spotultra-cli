@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from spotultra.commands import discover, publish, state
+from spotultra.commands.shared import publish, state
+from spotultra.commands.sources import discover
 from spotultra.core.discovery import models
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, ServiceError
@@ -149,9 +150,9 @@ def test_duplicate_listed_names_are_an_error(project_dir, fake):
 
 
 def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_dir, fake, tmp_path, monkeypatch):
-    from spotultra.commands import catalog as catalog_cmd
-    from spotultra.commands import connection as connection_cmd
-    from spotultra.commands import datasource as datasource_cmd
+    from spotultra.commands.requirements import datasource as datasource_cmd
+    from spotultra.commands.setup import catalog as catalog_cmd
+    from spotultra.commands.sources import connection as connection_cmd
     from spotultra.core import connection
     from spotultra.core.discovery import render
     from spotultra.core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE

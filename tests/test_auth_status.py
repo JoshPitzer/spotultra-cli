@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from spotultra import config
-from spotultra.commands import catalog as catalog_cmd
+from spotultra.commands.setup import catalog as catalog_cmd
 from spotultra.errors import AuthError
 from spotultra.service import auth
 

@@ -3,8 +3,8 @@ from copy import deepcopy
 import pytest
 from conftest import staged_slicer
 
-from spotultra.commands import example_choices as choices
-from spotultra.commands import example_slicers
+from spotultra.commands.design.example import choices
+from spotultra.commands.design.example.slicers import design as slicer_design
 from spotultra.errors import ProjectError
 
 MODES = {"dropdown": "Dropdown", "list": "Basic", "buttons": {"visual": "advancedSlicerVisual"}}
@@ -156,8 +156,8 @@ def test_tile_suggestion_ignores_a_different_sized_heading_and_estimates_availab
     tiles = [_item([20 + 70 * index, 60, 80 + 70 * index, 100], outline="#C8C8C8") for index in range(4)]
     title = _item([20, 20, 90, 40], ink="#333333")
     panel = _item([10, 10, 590, 110], parts=[title, *tiles])
-    assert example_slicers.tile_layout(panel) == {"rows": 1, "columns": 8, "gap": 10}
-    assert example_slicers.tile_layout(_item([0, 0, 100, 40], parts=[title])) is None
+    assert slicer_design.tile_layout(panel) == {"rows": 1, "columns": 8, "gap": 10}
+    assert slicer_design.tile_layout(_item([0, 0, 100, 40], parts=[title])) is None
 
 
 def test_candidates_deduplicate_boxes_and_suggestions_leave_semantics_open_for_plain_slicers():

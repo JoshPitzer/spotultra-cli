@@ -3,23 +3,233 @@ from pathlib import Path
 
 import pytest
 
-DESIGN = Path(__file__).resolve().parents[1] / "src" / "spotultra" / "core" / "design"
-PREFIX = "spotultra.core.design."
-DEPENDS_ON = {
-    "constants": set(),
-    "geometry": {"constants"},
-    "shades": {"constants"},
-    "framing": {"constants", "geometry", "shades"},
-    "margins": {"constants", "framing", "geometry", "shades"},
-    "backing": {"constants", "shades"},
-    "measure": {"backing", "constants", "framing", "geometry", "margins", "shades"},
-    "rendering": {"constants"},
-    "elements": {"constants", "geometry", "measure", "shades"},
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
+PACKAGES = {
+    "core.design": {
+        "constants": set(),
+        "framing.loading": set(),
+        "framing.boxes": {"constants"},
+        "geometry": {"constants"},
+        "rendering": {"constants"},
+        "shades": {"constants"},
+        "backing": {"constants", "shades"},
+        "framing.surround": {"constants", "shades"},
+        "margins.sides": {"constants", "shades"},
+        "framing.frames": {"constants", "framing.surround", "shades"},
+        "framing.rounding": {"constants", "framing.boxes", "shades"},
+        "margins.surfaces": {"framing.boxes", "framing.rounding", "shades"},
+        "elements": {"constants", "geometry", "measure", "shades"},
+        "margins.painting": {"constants", "geometry", "margins.sides", "shades"},
+        "framing.canvas": {"constants", "framing.frames", "framing.surround", "geometry", "shades"},
+        "framing.cleanup": {"constants", "framing.boxes", "framing.frames", "framing.rounding", "shades"},
+        "measure": {"backing", "constants", "framing.cleanup", "framing.frames", "geometry", "margins.background", "shades"},
+        "margins.background": {"constants", "framing.boxes", "framing.rounding", "geometry", "margins.painting", "margins.sides", "margins.surfaces", "shades"},
+    },
+    "core.catalog": {
+        "layout": set(),
+        "examples": {"layout"},
+        "inventory": {"layout"},
+        "pointer": {"layout"},
+        "records": {"layout"},
+        "content": {"layout", "records"},
+        "logos": {"layout", "packaged"},
+        "mapping": {"layout", "roots"},
+        "naming": {"layout", "packaged"},
+        "packaged": {"content", "layout"},
+        "roots": {"inventory", "layout", "pointer"},
+        "templates": {"content", "layout", "records"},
+        "install": {"layout", "logos", "packaged", "pointer", "records", "roots"},
+    },
+    "core.model": {
+        "editing.lookup": set(),
+        "editing.yaml_text": set(),
+        "parsing.terms": set(),
+        "semantic": set(),
+        "declare": {"semantic"},
+        "parsing.model_checks": {"semantic"},
+        "tmdl": {"semantic"},
+        "editing.changes": {"editing.lookup", "parsing.terms"},
+        "editing.references": {"editing.lookup", "parsing.terms"},
+        "editing.relationships": {"editing.references", "parsing.terms"},
+        "parsing.column_spec": {"parsing.terms", "semantic"},
+        "parsing.member_spec": {"parsing.terms", "semantic"},
+        "shape": {"declare", "semantic"},
+        "edit": {"editing.changes", "editing.relationships", "editing.renames"},
+        "editing.renames": {"declare", "editing.lookup", "editing.references"},
+        "parsing.table_spec": {"declare", "parsing.column_spec", "parsing.member_spec", "parsing.terms", "semantic"},
+        "spec": {"declare", "parsing.member_spec", "parsing.model_checks", "parsing.table_spec", "parsing.terms", "semantic"},
+    },
+    "core.report": {
+        "controls": set(),
+        "cost": set(),
+        "layout": set(),
+        "page.context": set(),
+        "page.keys": set(),
+        "pbir": set(),
+        "query": set(),
+        "template.objects": set(),
+        "template.options": set(),
+        "template.scalars": set(),
+        "theme": set(),
+        "authoring": {"pbir"},
+        "fields": {"pbir"},
+        "figure_components": {"controls"},
+        "headers": {"pbir"},
+        "text_metrics": {"pbir"},
+        "palette": {"fields", "pbir"},
+        "regions": {"layout", "slots"},
+        "template.text_runs": {"template.scalars", "theme"},
+        "visuals.chrome": {"pbir", "visuals.base"},
+        "visuals.base": {"fields", "pbir", "theme"},
+        "visuals.controls": {"pbir", "theme", "visuals.base"},
+        "visuals.slicers": {"pbir", "theme", "visuals.base"},
+        "visuals.styling": {"fields", "pbir", "visuals.base"},
+        "navigation": {"controls", "layout", "pbir", "text_metrics"},
+        "page.figures": {"fields", "layout", "page.base", "regions"},
+        "template.files": {"regions", "template.options", "template.scalars", "theme"},
+        "template.rules": {"template.objects", "template.options", "template.scalars", "theme"},
+        "template.slot_data": {"template.objects", "template.options", "template.scalars", "theme"},
+        "visuals.cards": {"fields", "pbir", "theme", "visuals.base"},
+        "figure_render": {"headers", "layout", "pbir", "slots", "text_metrics"},
+        "page.body": {"fields", "layout", "page.base", "page.keys", "pbir"},
+        "page.chrome": {"fields", "layout", "page.base", "pbir", "regions"},
+        "slots": {"controls", "figure_components", "headers", "layout", "navigation"},
+        "template.slot_content": {"headers", "template.objects", "template.scalars", "template.text_runs", "theme"},
+        "template.styles": {"regions", "template.objects", "template.scalars", "template.text_runs", "theme"},
+        "page.base": {"fields", "layout", "page.context", "pbir", "regions", "visuals.factory"},
+        "page.header_slots": {"headers", "layout", "page.base", "slots", "text_metrics", "theme"},
+        "page.slicers": {"headers", "layout", "page.base", "regions", "text_metrics", "theme"},
+        "visuals.factory": {"visuals.cards", "visuals.chrome", "visuals.controls", "visuals.data", "visuals.slicers", "visuals.styling"},
+        "page.control_slots": {"controls", "headers", "layout", "navigation", "page.base", "pbir", "slots"},
+        "page.slotted": {"fields", "figure_render", "layout", "page.base", "pbir", "slots", "text_metrics", "theme"},
+        "template.validation": {
+            "regions",
+            "template.files",
+            "template.rules",
+            "template.slot_content",
+            "template.slot_data",
+            "template.styles",
+            "template.text_runs",
+            "theme",
+        },
+        "writer": {"fields", "page.context", "page.keys", "page.page_writer", "pbir", "regions", "theme", "visuals.factory"},
+        "page.page_writer": {
+            "fields",
+            "page.body",
+            "page.chrome",
+            "page.control_slots",
+            "page.figures",
+            "page.header_slots",
+            "page.keys",
+            "page.slicers",
+            "page.slotted",
+        },
+        "visuals.data": {"authoring", "cost", "fields", "palette", "pbir", "slots", "template.files", "template.options", "theme", "visuals.base"},
+    },
+    "commands.design.example": {
+        "controls.design": set(),
+        "figures.samples": set(),
+        "headers.design": set(),
+        "layout": set(),
+        "navigation": set(),
+        "slicers.design": set(),
+        "texts": set(),
+        "visuals.samples": set(),
+        "controls.checks": {"controls.design"},
+        "controls.styles": {"controls.design"},
+        "cutouts": {"staging"},
+        "figures.components": {"figures.samples"},
+        "figures.styles": {"figures.design"},
+        "headers.styles": {"headers.design"},
+        "slicers.checks": {"slicers.design"},
+        "slicers.styles": {"slicers.design"},
+        "staging": {"texts"},
+        "transaction": {"staging"},
+        "visuals.content": {"visuals.samples"},
+        "figures.checks": {"figures.design", "figures.samples"},
+        "figures.design": {"figures.components", "figures.samples"},
+        "headers.checks": {"headers.design", "headers.styles"},
+        "palette": {"choices", "staging"},
+        "visuals.design": {"visuals.content", "visuals.samples"},
+        "visuals.styles": {"visuals.design", "visuals.samples"},
+        "refine": {"choices", "cutouts", "staging"},
+        "visuals.checks": {"visuals.design", "visuals.samples", "visuals.styles"},
+        "review": {"readiness", "staging", "transaction", "warning"},
+        "warning": {"cutouts", "figures.design", "layout", "staging", "texts"},
+        "canvas": {"layers", "layout", "navigation", "staging", "texts", "transaction"},
+        "choices": {"controls.design", "figures.design", "headers.design", "navigation", "slicers.design", "visuals.design"},
+        "ruler": {"cutouts", "figures.design", "readiness", "staging", "transaction", "warning"},
+        "command": {"canvas", "layers", "review", "ruler", "staging", "state", "texts"},
+        "arrangement": {"choices", "headers.styles", "layout", "navigation", "palette", "readiness", "staging", "transaction"},
+        "state": {"choices", "palette", "readiness", "staging", "texts", "transaction", "visuals.design", "warning"},
+        "readiness": {
+            "choices",
+            "controls.checks",
+            "figures.checks",
+            "headers.checks",
+            "headers.styles",
+            "layout",
+            "navigation",
+            "slicers.checks",
+            "staging",
+            "visuals.checks",
+        },
+        "layers": {
+            "choices",
+            "controls.checks",
+            "controls.styles",
+            "cutouts",
+            "figures.checks",
+            "figures.styles",
+            "headers.checks",
+            "headers.styles",
+            "layout",
+            "navigation",
+            "refine",
+            "slicers.checks",
+            "slicers.styles",
+            "staging",
+            "transaction",
+            "visuals.checks",
+            "visuals.styles",
+            "warning",
+        },
+    },
+    "commands.design.templates": {
+        "assignments": set(),
+        "colours": set(),
+        "comparison_evidence": set(),
+        "library.terms": set(),
+        "preview.stored": set(),
+        "comparison_context": {"preview.stored"},
+        "from_example": {"colours"},
+        "library.references": {"library.catalog"},
+        "library.validation": {"library.terms"},
+        "command": {"preview_compare", "report_template"},
+        "library.appearance": {"library.catalog", "library.terms"},
+        "library.catalog": {"library.terms", "library.validation"},
+        "library.loading": {"library.catalog", "library.terms"},
+        "library.selection": {"library.catalog", "library.terms"},
+        "preview.assembly": {"library.catalog", "library.selection"},
+        "preview_compare": {"comparison_context", "comparison_evidence"},
+        "report_template": {"assignments", "from_example", "preview.deploy"},
+        "preview.deploy": {"library.appearance", "library.loading", "library.references", "preview.assembly", "preview.stored"},
+    },
 }
+packages = pytest.mark.parametrize("package", list(PACKAGES))
 
 
-def _modules():
-    return {".".join(path.relative_to(DESIGN).with_suffix("").parts): path for path in DESIGN.rglob("*.py") if path.name != "__init__.py"}
+def _home(package: str) -> Path:
+    return SOURCE.joinpath(*package.split("."))
+
+
+def _prefix(package: str) -> str:
+    return f"spotultra.{package}."
+
+
+def _modules(package: str):
+    home = _home(package)
+    return {".".join(path.relative_to(home).with_suffix("").parts): path for path in home.rglob("*.py") if path.name != "__init__.py"}
 
 
 def _imports(source: str, package: str, modules: set[str]) -> set[str]:
@@ -59,30 +269,37 @@ def _cycle(graph: dict[str, set[str]]) -> list[str]:
     return next((cycle for name in sorted(graph) if (cycle := visit(name))), [])
 
 
-def _graph() -> dict[str, set[str]]:
-    modules = _modules()
-    names = {PREFIX + name for name in modules}
+def _graph(package: str) -> dict[str, set[str]]:
+    modules = _modules(package)
+    prefix = _prefix(package)
+    names = {prefix + name for name in modules}
     return {
-        name: {dependency.removeprefix(PREFIX) for dependency in _imports(path.read_text(), (PREFIX + name).rsplit(".", 1)[0], names)}
+        name: {dependency.removeprefix(prefix) for dependency in _imports(path.read_text(), (prefix + name).rsplit(".", 1)[0], names)}
         for name, path in modules.items()
     }
 
 
-def test_every_design_module_has_an_explicit_dependency_contract():
-    assert set(_modules()) == set(DEPENDS_ON)
+@packages
+def test_every_design_module_has_an_explicit_dependency_contract(package):
+    assert set(_modules(package)) == set(PACKAGES[package])
 
 
-def test_design_modules_import_only_their_declared_dependencies():
-    violations = {name: sorted(dependencies - DEPENDS_ON[name]) for name, dependencies in _graph().items() if dependencies - DEPENDS_ON[name]}
+@packages
+def test_design_modules_import_only_their_declared_dependencies(package):
+    declared = PACKAGES[package]
+    violations = {name: sorted(dependencies - declared[name]) for name, dependencies in _graph(package).items() if dependencies - declared[name]}
     assert not violations, violations
 
 
-def test_design_dependency_graph_and_declared_contract_are_acyclic():
-    assert not (cycle := _cycle(DEPENDS_ON)), cycle
-    assert not (cycle := _cycle(_graph())), cycle
+@packages
+def test_design_dependency_graph_and_declared_contract_are_acyclic(package):
+    assert not (cycle := _cycle(PACKAGES[package])), cycle
+    assert not (cycle := _cycle(_graph(package))), cycle
 
 
-def test_design_imports_are_static_and_package_initializers_are_empty():
+@packages
+def test_design_imports_are_static_and_package_initializers_are_empty(package):
+    DESIGN = _home(package)
     violations = []
     for path in DESIGN.rglob("*.py"):
         tree = ast.parse(path.read_text())
@@ -106,7 +323,8 @@ def test_design_imports_are_static_and_package_initializers_are_empty():
     ],
 )
 def test_dependency_resolution_includes_relative_absolute_and_module_imports(source):
-    assert _imports(source, "spotultra.core.design.measure", {PREFIX + "shades"}) == {PREFIX + "shades"}
+    prefix = _prefix("core.design")
+    assert _imports(source, "spotultra.core.design.measure", {prefix + "shades"}) == {prefix + "shades"}
 
 
 def test_dependency_cycle_check_detects_upward_and_self_imports():

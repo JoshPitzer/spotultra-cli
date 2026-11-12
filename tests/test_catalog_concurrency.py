@@ -6,7 +6,10 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from spotultra.core import catalog
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import install as catalog_install
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import pointer as catalog_pointer
 
 
 def _child_environment(auth_home):
@@ -20,7 +23,7 @@ def _register_examples(auth_home, root, sources, barrier, result):
     added, refused = [], []
     for source in sources:
         barrier.wait(timeout=20)
-        entry = catalog.add_example(Path(root), source)
+        entry = catalog_examples.add_example(Path(root), source)
         (refused if entry.get("already_stored") else added).append(entry if entry.get("already_stored") else entry["example"])
     result.send({"added": added, "refused": refused})
     result.close()
@@ -30,7 +33,7 @@ def _remember_catalogs(auth_home, roots, barrier, result):
     _child_environment(auth_home)
     for root in roots:
         barrier.wait(timeout=20)
-        catalog.remember(Path(root))
+        catalog_pointer.remember(Path(root))
     result.send(len(roots))
     result.close()
 
@@ -117,13 +120,13 @@ def _source_batches(tmp_path, workers, rounds):
 
 def _assert_registered_bytes(root, sources):
     expected = {hashlib.sha256(Path(source).read_bytes()).hexdigest(): Path(source).read_bytes() for source in sources}
-    entries = catalog.examples(root)
+    entries = catalog_examples.examples(root)
     assert len(entries) == len(expected)
     assert {entry["sha256"] for entry in entries} == set(expected)
-    raw_paths = {catalog.example_raw(root, entry) for entry in entries}
-    assert set((catalog.examples_home(root) / catalog.EXAMPLES_RAW_DIR).glob("*.png")) == raw_paths
+    raw_paths = {catalog_examples.example_raw(root, entry) for entry in entries}
+    assert set((catalog_examples.examples_home(root) / catalog_layout.EXAMPLES_RAW_DIR).glob("*.png")) == raw_paths
     for entry in entries:
-        assert catalog.example_raw(root, entry).read_bytes() == expected[entry["sha256"]]
+        assert catalog_examples.example_raw(root, entry).read_bytes() == expected[entry["sha256"]]
 
 
 def test_simultaneous_distinct_image_registrations_keep_every_entry_and_raw_file(catalog_root, tmp_path):
@@ -148,10 +151,10 @@ def test_simultaneous_identical_images_have_one_success_and_refuse_every_duplica
     assert len(added) == 1 and len(refused) == len(batches) - 1
     assert all(entry["example"] == added[0] and entry.get("already_stored") for entry in refused)
     _assert_registered_bytes(catalog_root, [batches[0][0]])
-    before = catalog.examples(catalog_root)
-    repeated = catalog.add_example(catalog_root, batches[-1][0])
+    before = catalog_examples.examples(catalog_root)
+    repeated = catalog_examples.add_example(catalog_root, batches[-1][0])
     assert repeated["example"] == added[0] and repeated["already_stored"]
-    assert catalog.examples(catalog_root) == before
+    assert catalog_examples.examples(catalog_root) == before
     _assert_registered_bytes(catalog_root, [batches[0][0]])
 
 
@@ -160,9 +163,9 @@ def test_manifest_readers_always_see_complete_json_while_images_are_registered(c
     batches = _source_batches(tmp_path, workers=4, rounds=20)
     seed = tmp_path / "seed.png"
     seed.write_bytes(b"synthetic seed image")
-    catalog.add_example(catalog_root, seed)
+    catalog_examples.add_example(catalog_root, seed)
     auth_home = os.environ["SPOTULTRA_AUTH_HOME"]
-    manifest = catalog.examples_home(catalog_root) / catalog.EXAMPLES_MANIFEST
+    manifest = catalog_examples.examples_home(catalog_root) / catalog_layout.EXAMPLES_MANIFEST
     with _watching_json(context, auth_home, manifest, "images"):
         results = _run_workers(context, _register_examples, [(auth_home, str(catalog_root), batch) for batch in batches])
     assert all(len(result["added"]) == 20 and result["refused"] == [] for result in results)
@@ -177,16 +180,16 @@ def test_simultaneous_remember_calls_keep_every_root_and_publish_complete_json(t
     for number in range(21):
         location = tmp_path / f"home-{number}"
         location.mkdir()
-        roots.append(Path(catalog.create(location, "tenant")["catalog"]))
-    pointer = Path(auth_home) / catalog.POINTER_FILE
+        roots.append(Path(catalog_install.create(location, "tenant")["catalog"]))
+    pointer = Path(auth_home) / catalog_layout.POINTER_FILE
     pointer.unlink()
-    catalog.remember(roots[0])
+    catalog_pointer.remember(roots[0])
     batches = [[str(root) for root in roots[1 + worker :: 4]] for worker in range(4)]
-    with _watching_json(context, auth_home, pointer, catalog.KNOWN_KEY):
+    with _watching_json(context, auth_home, pointer, catalog_layout.KNOWN_KEY):
         assert _run_workers(context, _remember_catalogs, [(auth_home, batch) for batch in batches]) == [5] * 4
     data = json.loads(pointer.read_text())
-    remembered = [entry["catalog"] for entry in data[catalog.KNOWN_KEY]]
+    remembered = [entry["catalog"] for entry in data[catalog_layout.KNOWN_KEY]]
     assert len(remembered) == len(roots) and set(remembered) == {str(root) for root in roots}
     assert data["catalog"] == remembered[0]
-    present, gone = catalog.known()
+    present, gone = catalog_pointer.known()
     assert set(present) == set(roots) and gone == []

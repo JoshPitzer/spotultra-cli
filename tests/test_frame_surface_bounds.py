@@ -1,7 +1,9 @@
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.core.design import framing, shades
+from spotultra.core.design import shades
+from spotultra.core.design.framing import canvas as framing_canvas
+from spotultra.core.design.framing import frames as framing_frames
 
 
 @pytest.mark.parametrize("size", [(800, 500), (1200, 720)])
@@ -22,8 +24,8 @@ def test_an_inset_framed_surface_cannot_discard_report_content(size, content_sid
     }
     draw.rectangle(boxes[content_side], fill=(235, 235, 240))
 
-    assert framing.framed_box(image, shades.canvas_colour(image, (0, 0, *size))) is None
-    assert framing.canvas_box(image) == (0, 0, *size)
+    assert framing_frames.framed_box(image, shades.canvas_colour(image, (0, 0, *size))) is None
+    assert framing_canvas.canvas_box(image) == (0, 0, *size)
 
 
 def test_a_real_frame_below_uniform_window_chrome_still_has_exterior_support():
@@ -34,7 +36,7 @@ def test_a_real_frame_below_uniform_window_chrome_still_has_exterior_support():
     draw.rectangle((30, 50, 769, 469), fill=(230, 235, 245))
     draw.text((45, 65), "Report content", fill=(20, 30, 40))
 
-    assert framing.canvas_box(image) == (30, 50, 770, 470)
+    assert framing_canvas.canvas_box(image) == (30, 50, 770, 470)
 
 
 @pytest.mark.parametrize("outside_content", [False, True])
@@ -46,10 +48,10 @@ def test_tone_frame_uses_the_same_exterior_support_as_perimeter_detection(outsid
     if outside_content:
         draw.text((100, 12), "Report title outside the panel", fill=(30, 40, 50))
 
-    found = framing._tone_frame(image, shades.canvas_colour(image, (0, 0, *image.size)))
+    found = framing_frames.tone_frame(image, shades.canvas_colour(image, (0, 0, *image.size)))
 
     if outside_content:
         assert found is None
-        assert framing.canvas_box(image) == (0, 0, *image.size)
+        assert framing_canvas.canvas_box(image) == (0, 0, *image.size)
     else:
         assert found[0] == (50, 50, 750, 450)

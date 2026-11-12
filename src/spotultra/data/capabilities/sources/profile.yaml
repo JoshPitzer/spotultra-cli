@@ -1,4 +1,10 @@
-ask: [which connection the model reads from, which workspace the temporary profiling models may go to]
-run: ["spotultra connection discover <connection-id>"]
-more: "it probes the connection first and picks the source template from what it finds; `spotultra connection probe <connection-id>` lists what the connection can see without profiling; `spotultra connection -h`"
+ask: [which recorded connection to profile, which workspace may hold temporary models]
+run: ['spotultra connection discover <connection-id> --workspace "<chosen workspace>"']
+more: >-
+  Discovery uses the existing connection and deploys a temporary Discovery model. It probes first when needed to select a template.
+  Check the returned profile path and deletion status. If cleanup fails, match the temporary model’s `workspace_id` and `item_id`
+  in the connection folder’s `.spotultra/state.json` with the item in Power BI; ask the user to remove the confirmed leftover.
+  Rerun discovery to refresh the profile.
+  To inspect visibility alone, `spotultra connection probe <connection-id> --workspace "<chosen workspace>"` deploys a temporary probe.
+  Later, project `spotultra discover` reports the connection ID and date of any matching profile it reuses.
 related: [sources templates]

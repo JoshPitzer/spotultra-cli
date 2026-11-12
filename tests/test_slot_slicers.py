@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 from conftest import template_rules
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import slots, writer
 from spotultra.errors import SpecError
@@ -34,7 +36,7 @@ def _tiles(rows, columns, gap, colour):
 
 
 def _build(project_dir, report_dir, tmp_path, chosen, content=None, pages=1):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"layout": {"slots": [_slot(i, item) for i, item in enumerate(chosen)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)
@@ -134,7 +136,7 @@ def test_generic_slot_formatting_applies_to_an_explicit_mode_and_fills_theme_val
     ],
 )
 def test_invalid_slot_slicer_settings_are_refused_without_writes(catalog_root, chosen, message):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
 
     with pytest.raises(SpecError, match=message):
@@ -144,7 +146,7 @@ def test_invalid_slot_slicer_settings_are_refused_without_writes(catalog_root, c
 
 
 def test_slicer_settings_belong_to_slicer_slots(catalog_root):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     wrong = {**_slot(0, {"mode": "tiles"}), "role": "figure"}
 
     with pytest.raises(SpecError, match="belongs only to a slicer slot"):
@@ -175,7 +177,7 @@ def test_reviewed_field_type_refuses_a_different_type_even_with_a_categorical_mo
 
 
 def test_relative_date_alias_refuses_a_numeric_column(project_dir, report_dir, tmp_path):
-    folder = catalog.report_template_dir(catalog.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"rules": {"slicers": {"modes": {"recent": "Relative"}}}})
 
     with pytest.raises(SpecError, match="needs a date column"):

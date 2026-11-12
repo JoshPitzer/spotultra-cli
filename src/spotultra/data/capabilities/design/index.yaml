@@ -3,6 +3,6 @@ about: >-
   their previews are composed from the catalog's library of ready-made visuals.
 subcategories:
   templates:
-    does: give reports a house style with a report template
+    does: list, make, change and preview report templates, which give reports their house style, and set the default one
   visuals:
-    does: see the ready-made Power BI visuals reports and templates draw on
+    does: list and inspect the ready-made Power BI visuals, show them in a gallery, check or restore the library

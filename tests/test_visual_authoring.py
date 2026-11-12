@@ -2,18 +2,21 @@ from copy import deepcopy
 
 import yaml
 
-from spotultra.commands import report_template, visual_catalog
-from spotultra.core import catalog
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import palette, pbir
 from spotultra.core.report.fields import Fields, field_list
 from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals import VisualFactory
+from spotultra.core.report.visuals.factory import VisualFactory
 
 
 def _render(root):
-    model, bound = visual_catalog.load(root)
-    template = catalog.read_report_template(catalog.report_template_dir(root))
-    library = report_template._preview_library(template, bound)
+    model, bound = library_loading.load(root)
+    template = catalog_content.read_report_template(catalog_records.report_template_dir(root))
+    library = preview_assembly.template_library(template, bound)
     definition = bound.describe("visuals:treemap")["definition"]
     fields = Fields(model)
     refs = {
@@ -39,11 +42,11 @@ def _render(root):
 
 
 def test_yaml_palette_route_changes_native_formatting_without_changing_model_bindings(catalog_root):
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     before_files = {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
     definition, before = _render(catalog_root)
     fixed = deepcopy(definition)
-    index = catalog_root / catalog.SETTINGS_DIR / catalog.VISUAL_AUTHORING_FILE
+    index = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
     filename = yaml.safe_load(index.read_text())["visuals"]["treemap"]
     path = index.parent / filename
     data = yaml.safe_load(path.read_text())

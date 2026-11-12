@@ -4,18 +4,24 @@ from pathlib import Path
 import yaml
 
 from ..errors import SpecError
-from . import catalog
+from .catalog import content as catalog_content
+from .catalog import layout as catalog_layout
+from .catalog import records as catalog_records
+from .catalog import roots as catalog_roots
+from .catalog import templates as catalog_templates
 from .report import theme
+from .report.template import scalars as template_scalars
+from .report.template import validation as template_validation
 
 
 def template_digest(template: dict) -> str:
-    content = {kind: template[kind] for kind in catalog.TEMPLATE_FILES}
+    content = {kind: template[kind] for kind in catalog_layout.TEMPLATE_FILES}
     content["assets"] = {name: hashlib.sha256(data).hexdigest() for name, data in template["assets"].items()}
     return hashlib.sha256(yaml.safe_dump(content, sort_keys=True).encode()).hexdigest()
 
 
 def palette_baseline(root: Path) -> dict:
-    path = root / catalog.SETTINGS_DIR / catalog.REPORT_TEMPLATES_DIR / catalog.PALETTE_BASELINE_FILE
+    path = root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.PALETTE_BASELINE_FILE
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as error:
@@ -23,14 +29,14 @@ def palette_baseline(root: Path) -> dict:
     if not isinstance(data, dict) or not isinstance(data.get("colors"), dict) or not data["colors"]:
         raise SpecError(f"{path}: the palette baseline needs a primary color and a nonempty colors mapping")
     for name, value in [("primary", data.get("primary")), *data["colors"].items()]:
-        if not isinstance(name, str) or not isinstance(value, str) or not theme.COLOUR.fullmatch(value):
+        if not isinstance(name, str) or not isinstance(value, str) or not template_scalars.COLOUR.fullmatch(value):
             raise SpecError(f"{path}: {name!r} must name a six-digit hex color")
     return data
 
 
 def report_template(project_dir: Path | None, requirement: str | None = None, override: dict | None = None, chosen: str | None = None) -> dict:
     folder = template_dir(project_dir, requirement, chosen)
-    template = catalog.read_report_template(folder)
+    template = catalog_content.read_report_template(folder)
     problems = problems_in(folder, template, override)
     if problems:
         raise SpecError("\n".join(problems))
@@ -41,17 +47,17 @@ def template_problems(
     project_dir: Path | None, requirement: str | None, override: dict | None = None, template: dict | None = None, chosen: str | None = None
 ) -> list[str]:
     folder = template_dir(project_dir, requirement, chosen)
-    template = template if template is not None else catalog.read_report_template(folder)
+    template = template if template is not None else catalog_content.read_report_template(folder)
     return problems_in(folder, template, override)
 
 
 def template_dir(project_dir: Path | None, requirement: str | None = None, chosen: str | None = None) -> Path:
     root = _root(project_dir, requirement)
-    return catalog.locate_report_template(root, chosen) if chosen else catalog.report_template_dir(root)
+    return catalog_templates.locate_report_template(root, chosen) if chosen else catalog_records.report_template_dir(root)
 
 
 def report_template_in(folder: Path) -> dict:
-    template = catalog.read_report_template(folder)
+    template = catalog_content.read_report_template(folder)
     problems = problems_in(folder, template)
     if problems:
         raise SpecError("\n".join(problems))
@@ -59,28 +65,28 @@ def report_template_in(folder: Path) -> dict:
 
 
 def problems_in(folder: Path, template: dict | None = None, override: dict | None = None) -> list[str]:
-    template = template if template is not None else catalog.read_report_template(folder)
-    return [f"{folder / f'{kind}.yaml'}: {message}" for kind, message in theme.template_problems(template, override)]
+    template = template if template is not None else catalog_content.read_report_template(folder)
+    return [f"{folder / f'{kind}.yaml'}: {message}" for kind, message in template_validation.template_problems(template, override)]
 
 
 def set_values(folder: Path, values: dict) -> dict:
-    result = write_values(folder, values, catalog.read_report_template(folder), folder)
-    record = catalog.touch_report_template(folder) if result["files"] else catalog.template_record(folder)
+    result = write_values(folder, values, catalog_content.read_report_template(folder), folder)
+    record = catalog_records.touch_report_template(folder) if result["files"] else catalog_records.template_record(folder)
     return {**record, **result}
 
 
 def write_values(folder: Path, values: dict, current: dict, destination: Path) -> dict:
-    unknown = [str(kind) for kind in values if kind not in catalog.TEMPLATE_FILES]
+    unknown = [str(kind) for kind in values if kind not in catalog_layout.TEMPLATE_FILES]
     if unknown:
-        raise SpecError(f"{', '.join(unknown)}: not a template file; a path starts with one of {', '.join(catalog.TEMPLATE_FILES)}")
+        raise SpecError(f"{', '.join(unknown)}: not a template file; a path starts with one of {', '.join(catalog_layout.TEMPLATE_FILES)}")
     bad = [kind for kind, value in values.items() if not isinstance(value, dict)]
     if bad:
         raise SpecError(f"{', '.join(bad)}: a template file holds a mapping; give a path into it, such as {bad[0]}.<key>=<value>")
-    merged = {**current, **{kind: theme.merged(current[kind], values.get(kind)) for kind in catalog.TEMPLATE_FILES}}
+    merged = {**current, **{kind: theme.merged(current[kind], values.get(kind)) for kind in catalog_layout.TEMPLATE_FILES}}
     problems = problems_in(folder, merged)
     if problems:
         raise SpecError("\n".join(["refused, nothing written:", *problems]))
-    changed = [kind for kind in catalog.TEMPLATE_FILES if merged[kind] != current[kind]]
+    changed = [kind for kind in catalog_layout.TEMPLATE_FILES if merged[kind] != current[kind]]
     for kind in changed:
         (destination / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
     return {"changed": changes(current, merged), "files": [f"{kind}.yaml" for kind in changed]}
@@ -134,4 +140,4 @@ def visuals(project_dir: Path | None = None, requirement: str | None = None, cho
 
 
 def _root(project_dir: Path | None, requirement: str | None) -> Path:
-    return catalog.root_of(project_dir, requirement) if project_dir is not None else catalog.resolve(None, Path.cwd())
+    return catalog_roots.root_of(project_dir, requirement) if project_dir is not None else catalog_roots.resolve(None, Path.cwd())

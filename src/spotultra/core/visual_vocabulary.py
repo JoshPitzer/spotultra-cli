@@ -5,7 +5,10 @@ from pathlib import Path
 import yaml
 
 from ..errors import ProjectError
-from . import catalog
+from .catalog import content as catalog_content
+from .catalog import layout as catalog_layout
+from .catalog import records as catalog_records
+from .catalog import templates as catalog_templates
 
 CATALOG_FILE = "visual-catalog.yaml"
 EXTENSIONS_FILE = "native-extensions.yaml"
@@ -73,16 +76,16 @@ class DesignCatalog:
 
 def read(root: Path, template: dict | None = None) -> DesignCatalog:
     if template is None:
-        with catalog.template_lock(root):
-            folder = catalog.report_template_dir(root)
+        with catalog_templates.template_lock(root):
+            folder = catalog_records.report_template_dir(root)
             template = {kind: mapping(folder / f"{kind}.yaml") for kind in ("visuals", "rules", "theme")}
-    data = definitions(catalog.preview_dir(root) / CATALOG_FILE, design_only=True)
+    data = definitions(catalog_content.preview_dir(root) / CATALOG_FILE, design_only=True)
     merged = registry(data, template["visuals"])
     authoring = template.get("visual_authoring")
     return DesignCatalog(
         data["vocabulary"],
         merged,
         {**(data.get("modes") or {}), **template["rules"]["slicers"]["modes"]},
-        catalog.read_visual_authoring(root / catalog.SETTINGS_DIR) if authoring is None else authoring,
+        catalog_content.read_visual_authoring(root / catalog_layout.SETTINGS_DIR) if authoring is None else authoring,
         {key: value for key, value in template["theme"]["fonts"].items() if key.startswith("family")},
     )

@@ -5,20 +5,23 @@ from pathlib import Path
 import pytest
 import yaml
 
-from spotultra.core import catalog, settings
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import writer
 from spotultra.core.report.fields import Fields, field_list
 from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals import VisualFactory
+from spotultra.core.report.visuals.factory import VisualFactory
 
-SOURCE = catalog.settings_source() / "preview" / "visual-catalog.yaml"
+SOURCE = catalog_packaged.settings_source() / "preview" / "visual-catalog.yaml"
 DATA = yaml.safe_load(SOURCE.read_text())
 
 
 def _load(root):
-    home = catalog.preview_dir(root)
-    library = settings.report_template_in(catalog.report_template_dir(root))
+    home = catalog_content.preview_dir(root)
+    library = settings.report_template_in(catalog_records.report_template_dir(root))
     data = yaml.safe_load((home / "visual-catalog.yaml").read_text())
     model, _ = model_spec.load(home / "model.yaml", rules=data["model_rules"])
     return model, library, data

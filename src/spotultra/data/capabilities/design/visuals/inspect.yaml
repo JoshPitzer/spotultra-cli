@@ -1,1 +1,2 @@
 run: ["spotultra visual-catalog list --id <id>", "spotultra visual-catalog list --id <id> --slot <slot>"]
+more: "A component id shows its field bindings. Use `--id inventory:<native-id>` for readiness and prerequisites."

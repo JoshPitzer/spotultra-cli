@@ -5,15 +5,19 @@ import yaml
 from conftest import staged_text, staged_visual
 from PIL import Image
 
-from spotultra.commands import example_visuals, report_template, visual_catalog
-from spotultra.core import catalog, settings
+from spotultra.commands.design.example.visuals import styles as visual_styles
+from spotultra.commands.design.templates.library import loading as library_loading
+from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import settings
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import authoring, palette, pbir
 from spotultra.core.report.fields import Fields, field_list
 from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals import VisualFactory
+from spotultra.core.report.visuals.factory import VisualFactory
 from spotultra.errors import SpecError
 
-HOME = catalog.settings_source() / "preview"
+HOME = catalog_packaged.settings_source() / "preview"
 RECORDS = [entry for name in ("visual-catalog.yaml", "native-extensions.yaml") for entry in yaml.safe_load((HOME / name).read_text()).get("visuals", [])]
 PANEL = [20, 40, 380, 240]
 
@@ -35,11 +39,11 @@ def _assert_supported(objects, definition, scope="objects"):
 
 
 def _setup(root, identity):
-    template = settings.report_template_in(catalog.report_template_dir(root))
-    model, bound = visual_catalog.load(root)
-    library = report_template._preview_library(template, bound)
+    template = settings.report_template_in(catalog_records.report_template_dir(root))
+    model, bound = library_loading.load(root)
+    library = preview_assembly.template_library(template, bound)
     entry = bound.describe(f"visuals:{identity}")
-    report = report_template._catalog_report(model, bound, library, f"visuals:{identity}")
+    report = preview_assembly.gallery(model, bound, library, f"visuals:{identity}")
     definition = report["pages"][0]["visuals"][0]
     kind = next(name for name in definition if name in library["visuals"])
     fields = Fields(model)
@@ -181,7 +185,7 @@ def test_every_prebound_native_emits_only_declared_formatting_and_keeps_its_quer
 
 @pytest.mark.parametrize("kind,family,native", [("table", "grid", "tableEx"), ("matrix", "grid", "pivotTable"), ("donut", "chart", "donutChart")])
 def test_staged_family_formatting_is_projected_to_the_selected_visual_before_promotion(catalog_root, kind, family, native):
-    _, bound = visual_catalog.load(catalog_root)
+    _, bound = library_loading.load(catalog_root)
     definitions = bound.visual_authoring
     choice = staged_visual(PANEL, family)
     choice["visual"] = kind
@@ -192,7 +196,7 @@ def test_staged_family_formatting_is_projected_to_the_selected_visual_before_pro
         choice["grid"]["total"] = staged_text([40, 180, 300, 210], bold=True, background=True)
     entry = {"status": "captured", "elements": [{"region": [0, 0, 400, 260], "items": [{"box": PANEL}]}], "design": [choice]}
     before = deepcopy(entry)
-    result = example_visuals.materialize(entry, Image.new("RGBA", (400, 260), "#FDFCFB"), bound.registry, definitions)[0]["style"]
+    result = visual_styles.materialize(entry, Image.new("RGBA", (400, 260), "#FDFCFB"), bound.registry, definitions)[0]["style"]
     _assert_supported(result["objects"], definitions[native])
     _assert_supported(result["container"], definitions[native], "visualContainerObjects")
     if kind == "table":

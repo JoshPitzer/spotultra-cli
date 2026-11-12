@@ -2,7 +2,9 @@ import uuid
 from pathlib import Path
 
 from ..errors import ProjectError
-from . import catalog, extracted, raw
+from . import extracted, raw
+from .catalog import layout as catalog_layout
+from .catalog import mapping as catalog_mapping
 
 RECORD_FILE = "data-source.json"
 EXTRACTED_DIR = extracted.EXTRACTED_DIR
@@ -33,19 +35,19 @@ def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, a
                 f"{candidate!r} already names data source {taken[candidate.casefold()]}; a data source is registered once, add aliases to it instead"
             )
     data_source_id = str(uuid.uuid4())
-    home = root / catalog.DATA_SOURCES_DIR / data_source_id
+    home = root / catalog_layout.DATA_SOURCES_DIR / data_source_id
     raw.create(home)
     extracted.create(home, EXTRACTED_KINDS)
     record = {"data_source": data_source_id, "name": name, "aliases": aliases, "kind": kind, "about": about or "", "created_utc": raw.now()}
     raw.write_json(home / RECORD_FILE, record)
-    mapping = catalog.mapping(root)
+    mapping = catalog_mapping.mapping(root)
     mapping[data_source_id] = {"name": name, "connections": {}}
-    catalog.write_mapping(root, mapping)
+    catalog_mapping.write_mapping(root, mapping)
     return {**record, "path": str(home)}
 
 
 def homes(root: Path) -> list[Path]:
-    folder = root / catalog.DATA_SOURCES_DIR
+    folder = root / catalog_layout.DATA_SOURCES_DIR
     return sorted(p for p in folder.iterdir() if p.is_dir() and (p / RECORD_FILE).is_file()) if folder.is_dir() else []
 
 
@@ -57,12 +59,12 @@ def locate(root: Path, reference: str) -> Path:
     reference = (reference or "").strip()
     if not reference:
         raise ProjectError("name the data source: its id, name or alias; `spotultra data-source` lists them")
-    direct = root / catalog.DATA_SOURCES_DIR / reference
+    direct = root / catalog_layout.DATA_SOURCES_DIR / reference
     if (direct / RECORD_FILE).is_file():
         return direct
     found = _names(root).get(reference.casefold())
     if found:
-        return root / catalog.DATA_SOURCES_DIR / found
+        return root / catalog_layout.DATA_SOURCES_DIR / found
     known = ", ".join(f"{record(h)['name']} ({h.name[:8]}…)" for h in homes(root)) or "none yet"
     raise ProjectError(
         f"no data source is called {reference!r}; known: {known}. A new one is a deliberate step: `spotultra data-source new --name <name> --kind <kind>`"
@@ -70,7 +72,7 @@ def locate(root: Path, reference: str) -> Path:
 
 
 def listing(root: Path) -> list[dict]:
-    mapping = catalog.mapping(root)
+    mapping = catalog_mapping.mapping(root)
     out = []
     for home in homes(root):
         rec = record(home)
@@ -82,7 +84,7 @@ def listing(root: Path) -> list[dict]:
                 "aliases": ", ".join(rec.get("aliases") or []),
                 "documents": len(raw.manifest(home)["documents"]),
                 "items": extracted.count(home, EXTRACTED_KINDS),
-                "connections": len(catalog.usable_connections(root, home.name, mapping)),
+                "connections": len(catalog_mapping.usable_connections(root, home.name, mapping)),
             }
         )
     return out

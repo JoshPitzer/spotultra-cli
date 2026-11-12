@@ -3,7 +3,7 @@ import re
 import pytest
 import yaml
 
-from spotultra.commands import publish
+from spotultra.commands.shared import publish
 from spotultra.core import library, mcode
 from spotultra.core.discovery import models
 from spotultra.core.model import tmdl

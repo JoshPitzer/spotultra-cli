@@ -3,7 +3,9 @@ from copy import deepcopy
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example_controls as controls
+from spotultra.commands.design.example.controls import checks as control_checks
+from spotultra.commands.design.example.controls import design as control_design
+from spotultra.commands.design.example.controls import styles as control_styles
 from spotultra.errors import ProjectError
 
 FONT = {"fontFamily": "Arial, sans-serif", "fontSize": "10pt", "fontWeight": "normal", "transform": "none", "character_spacing": ""}
@@ -112,9 +114,9 @@ def _props(item, group):
 
 def _saved():
     entry = _entry()
-    entry["design"] = controls.validate(entry, _choices())
-    entry["control_visuals"] = controls.materialize(entry, _layer())
-    entry["control_visuals_source"] = controls.fingerprint(entry)
+    entry["design"] = control_design.validate(entry, _choices())
+    entry["control_visuals"] = control_styles.materialize(entry, _layer())
+    entry["control_visuals_source"] = control_checks.fingerprint(entry)
     return entry
 
 
@@ -122,8 +124,8 @@ def _saved():
 def test_native_action_button_corners_keep_staged_round_edge_in_every_state(radius):
     entry, given = _entry(), _choices()
     given[0]["items"][0]["radius"] = radius
-    entry["design"] = controls.validate(entry, given)
-    shape = _items(controls.materialize(entry, _layer()))["details"]["objects"]["shape"]
+    entry["design"] = control_design.validate(entry, given)
+    shape = _items(control_styles.materialize(entry, _layer()))["details"]["objects"]["shape"]
     geometry = next(item["properties"] for item in shape if "selector" not in item)
 
     assert geometry["rectangleRoundedCurve"] == radius
@@ -137,20 +139,20 @@ def test_native_action_button_corners_keep_staged_round_edge_in_every_state(radi
 def test_static_control_headings_retain_their_reviewed_alignment(alignment):
     entry, given = _entry(), _choices()
     given[2]["items"][0]["label"]["alignment"] = alignment
-    entry["design"] = controls.validate(entry, given)
-    entry["control_visuals"] = controls.materialize(entry, _layer())
-    entry["control_visuals_source"] = controls.fingerprint(entry)
+    entry["design"] = control_design.validate(entry, given)
+    entry["control_visuals"] = control_styles.materialize(entry, _layer())
+    entry["control_visuals_source"] = control_checks.fingerprint(entry)
 
     assert _items(entry["control_visuals"])["period_heading"]["label_style"]["alignment"] == alignment
-    assert controls.problems(entry) == []
+    assert control_checks.problems(entry) == []
     _items(entry["control_visuals"])["period_heading"]["label_style"]["alignment"] = "justify"
-    assert "alignment" in " ".join(controls.problems(entry))
+    assert "alignment" in " ".join(control_checks.problems(entry))
 
 
 def test_control_interpretation_covers_each_outer_box_once_and_preserves_group_children_without_mutation():
     entry, given = _entry(), list(reversed(_choices()))
     before = deepcopy((entry, given))
-    validated = controls.validate(entry, given)
+    validated = control_design.validate(entry, given)
 
     assert [outer["box"] for outer in validated] == BOXES
     assert [item["id"] for item in validated[2]["items"]] == ["period_heading", "period_day", "period_week"]
@@ -161,7 +163,7 @@ def test_control_interpretation_covers_each_outer_box_once_and_preserves_group_c
 
 def test_duplicate_measured_parent_boxes_require_one_interpretation():
     entry = _entry([BOXES[0], BOXES[0]])
-    assert len(controls.validate(entry, [_choices()[0]])) == 1
+    assert len(control_design.validate(entry, [_choices()[0]])) == 1
 
 
 @pytest.mark.parametrize("given", [None, {}, [], _choices()[:1], [_choices()[0], _choices()[0]], [{"box": BOXES[0], "items": [], "unknown": True}]])
@@ -169,7 +171,7 @@ def test_missing_or_duplicate_outer_interpretation_is_refused(given):
     entry = _entry()
     before = deepcopy(entry)
     with pytest.raises(ProjectError, match="--design"):
-        controls.validate(entry, given)
+        control_design.validate(entry, given)
     assert entry == before
 
 
@@ -195,14 +197,14 @@ def test_invalid_child_identity_geometry_or_state_is_refused(key, wrong):
     if key == "label":
         given[1]["items"][0]["icon"] = None
     with pytest.raises(ProjectError, match="--design"):
-        controls.validate(_entry(), given)
+        control_design.validate(_entry(), given)
 
 
 def test_identifiers_are_unique_across_groups():
     given = _choices()
     given[2]["items"][1]["id"] = "restart"
     with pytest.raises(ProjectError, match="--design"):
-        controls.validate(_entry(), given)
+        control_design.validate(_entry(), given)
 
 
 @pytest.mark.parametrize(
@@ -219,7 +221,7 @@ def test_labels_require_valid_caption_glyph_box_and_supported_typography(change)
     given = _choices()
     given[1]["items"][0]["label"].update(change)
     with pytest.raises(ProjectError, match="--design"):
-        controls.validate(_entry(), given)
+        control_design.validate(_entry(), given)
 
 
 @pytest.mark.parametrize("change", [{"name": "inventedSymbol"}, {"box": [0, 0, 5, 5]}, {"size": 0}, {"size": True}, {"weight": -1}, {"placement": "center"}])
@@ -227,15 +229,15 @@ def test_icons_require_native_identity_and_valid_measured_geometry(change):
     given = _choices()
     given[0]["items"][0]["icon"].update(change)
     with pytest.raises(ProjectError, match="--design"):
-        controls.validate(_entry(), given)
+        control_design.validate(_entry(), given)
 
 
 def test_custom_icon_placement_retains_the_ruler_measured_icon_position():
     entry = _entry()
     given = _choices()
     given[0]["items"][0]["icon"]["placement"] = "custom"
-    entry["design"] = controls.validate(entry, given)
-    item = _items(controls.materialize(entry, _layer()))["details"]
+    entry["design"] = control_design.validate(entry, given)
+    item = _items(control_styles.materialize(entry, _layer()))["details"]
 
     assert _props(item, "icon")["placement"] == "custom"
     assert _props(item, "icon")["iconSize"] == 20
@@ -249,7 +251,7 @@ def test_action_binding_is_explicit_and_rejects_unsupported_or_incomplete_action
     given = _choices()
     given[1]["items"][0]["action"]["binding"] = binding
     with pytest.raises(ProjectError, match="--design"):
-        controls.validate(_entry(), given)
+        control_design.validate(_entry(), given)
 
 
 def test_text_items_do_not_acquire_button_icons_or_actions():
@@ -257,28 +259,28 @@ def test_text_items_do_not_acquire_button_icons_or_actions():
         given = _choices()
         given[2]["items"][0][key] = value
         with pytest.raises(ProjectError, match="--design"):
-            controls.validate(_entry(), given)
+            control_design.validate(_entry(), given)
 
 
 def test_suggestions_expose_visual_evidence_without_inventing_control_semantics():
     entry = _entry()
     entry["elements"][0]["items"][0]["parts"] = [{"box": [25, 25, 45, 45], "ink": "#B5E3F8"}]
     before = deepcopy(entry)
-    suggested = controls.suggest(entry)
+    suggested = control_design.suggest(entry)
 
     assert [item["box"] for item in suggested["value"]] == BOXES
     assert all(item["items"] == [] for item in suggested["value"])
     assert suggested["candidates"] == entry["elements"][0]["items"]
     assert suggested["uncertainties"] == ["control_design"] and entry == before
     with pytest.raises(ProjectError, match="--design"):
-        controls.validate(entry, suggested["value"])
+        control_design.validate(entry, suggested["value"])
 
 
 def test_materialization_preserves_native_icon_colours_captions_grouping_and_observed_state():
     entry, image = _entry(), _layer()
-    entry["design"] = controls.validate(entry, _choices())
+    entry["design"] = control_design.validate(entry, _choices())
     before = deepcopy(entry), image.tobytes()
-    records = controls.materialize(entry, image)
+    records = control_styles.materialize(entry, image)
     items = _items(records)
 
     assert [len(group["items"]) for group in records] == [1, 1, 3]
@@ -321,8 +323,8 @@ def test_explicit_action_bindings_survive_staging_as_metadata(binding):
     entry = _entry()
     given = _choices()
     given[1]["items"][0]["action"]["binding"] = binding
-    entry["design"] = controls.validate(entry, given)
-    item = _items(controls.materialize(entry, _layer()))["restart"]
+    entry["design"] = control_design.validate(entry, given)
+    item = _items(control_styles.materialize(entry, _layer()))["restart"]
 
     assert item["binding"] == binding
     assert "visualLink" not in item["container"]
@@ -332,8 +334,8 @@ def test_control_captions_remain_literal_source_wording_without_becoming_style_e
     entry = _entry()
     given = _choices()
     given[1]["items"][0]["label"]["text"] = "Owner's {{view}}"
-    entry["design"] = controls.validate(entry, given)
-    item = _items(controls.materialize(entry, _layer()))["restart"]
+    entry["design"] = control_design.validate(entry, given)
+    item = _items(control_styles.materialize(entry, _layer()))["restart"]
 
     assert item["label"] == "Owner's {{view}}"
     assert all("text" not in value["properties"] for value in item["objects"].get("text", []))
@@ -343,9 +345,9 @@ def test_explicit_label_colour_is_a_reviewed_override():
     entry = _entry()
     given = _choices()
     given[1]["items"][0]["label"]["typography"]["color"] = "#AABBCC"
-    entry["design"] = controls.validate(entry, given)
+    entry["design"] = control_design.validate(entry, given)
 
-    assert _items(controls.materialize(entry, _layer()))["restart"]["label_style"]["color"] == "#AABBCC"
+    assert _items(control_styles.materialize(entry, _layer()))["restart"]["label_style"]["color"] == "#AABBCC"
 
 
 def test_saved_control_visuals_are_read_without_pixel_measurement_or_recompilation(monkeypatch):
@@ -355,23 +357,23 @@ def test_saved_control_visuals_are_read_without_pixel_measurement_or_recompilati
     def unexpected(*args, **kwargs):
         pytest.fail("saved control validation must not interpret image pixels")
 
-    monkeypatch.setattr(controls, "materialize", unexpected)
+    monkeypatch.setattr(control_styles, "materialize", unexpected)
     monkeypatch.setattr("spotultra.core.design.elements.look", unexpected)
-    assert controls.problems(entry) == [] and entry == before
+    assert control_checks.problems(entry) == [] and entry == before
 
 
 def test_design_and_measured_appearance_changes_invalidate_saved_visuals_but_timestamps_do_not():
     entry = _saved()
     entry["rendered_utc"] = "later"
-    assert controls.problems(entry) == []
+    assert control_checks.problems(entry) == []
     entry["design"][1]["items"][0]["radius"] = 0
-    assert "stale" in " ".join(controls.problems(entry))
+    assert "stale" in " ".join(control_checks.problems(entry))
     entry = _saved()
     entry["elements"][0]["items"][0]["fill"] = "#999999"
-    assert "stale" in " ".join(controls.problems(entry))
+    assert "stale" in " ".join(control_checks.problems(entry))
 
 
 def test_saved_visual_coverage_cannot_drop_a_group_child():
     entry = _saved()
     entry["control_visuals"][2]["items"].pop()
-    assert controls.problems(entry)
+    assert control_checks.problems(entry)

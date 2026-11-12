@@ -6,8 +6,8 @@ from PIL import Image, ImageDraw
 from test_header_stage_to_template import _cli, _record, _stage
 from test_preview import Service
 
-from spotultra import cli
-from spotultra.commands import report_template
+from spotultra.cli import app
+from spotultra.commands.design.templates.preview import deploy as preview_deploy
 
 
 def test_compare_aligns_scoped_rendered_crops_and_preserves_the_review(catalog_root, tmp_path, monkeypatch, capsys):
@@ -17,8 +17,8 @@ def test_compare_aligns_scoped_rendered_crops_and_preserves_the_review(catalog_r
     before = (stage / "stage.json").read_bytes()
     made = _cli(capsys, "report-template", "new", "--name", "Comparison", "--example", identity)
     service = Service()
-    monkeypatch.setattr(report_template, "fabric", service)
-    monkeypatch.setattr(report_template, "powerbi", service)
+    monkeypatch.setattr(preview_deploy, "fabric", service)
+    monkeypatch.setattr(preview_deploy, "powerbi", service)
     template = made["report_template"]
     preview = _cli(capsys, "report-template", "preview", template)
     assert "report-template compare" in preview["next"]
@@ -30,7 +30,7 @@ def test_compare_aligns_scoped_rendered_crops_and_preserves_the_review(catalog_r
     screen.save(path)
     command = ["report-template", "compare", template, "--screenshot", str(path)]
     with pytest.raises(SystemExit) as invalid:
-        cli.main(command)
+        app.main(command)
     assert invalid.value.code == 2 and "--canvas-box" in capsys.readouterr().err
     result = _cli(capsys, *command, "--canvas-box", "22,41,1022,441", "--page", "Mix", "--slot", "header:1")
     assert result["page"] == "Mix" and result["provenance"]["deployment"] == "verified"
@@ -53,5 +53,5 @@ def test_compare_aligns_scoped_rendered_crops_and_preserves_the_review(catalog_r
 def test_compare_options_cannot_trigger_a_different_action(catalog_root, monkeypatch, capsys, flags):
     monkeypatch.chdir(catalog_root)
     with pytest.raises(SystemExit) as invalid:
-        cli.main(["report-template", *flags])
+        app.main(["report-template", *flags])
     assert invalid.value.code == 2 and "compare" in capsys.readouterr().err

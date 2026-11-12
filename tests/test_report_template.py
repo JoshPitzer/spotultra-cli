@@ -6,18 +6,26 @@ from pathlib import Path
 import pytest
 import yaml
 
-from spotultra import cli
-from spotultra.commands import operate, report_template
-from spotultra.core import catalog, settings
+from spotultra.cli import app
+from spotultra.cli import parser as cli_parser
+from spotultra.commands.design.templates import assignments as template_assignments
+from spotultra.commands.design.templates import report_template
+from spotultra.commands.develop import guide as guide_cmd
+from spotultra.core import settings
+from spotultra.core.catalog import install as catalog_install
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.errors import ProjectError, SpecError
 
 
 def _record(folder: Path) -> dict:
-    return json.loads((folder / catalog.TEMPLATE_RECORD).read_text())
+    return json.loads((folder / catalog_layout.TEMPLATE_RECORD).read_text())
 
 
 def _files(folder: Path) -> dict:
-    return {kind: (folder / f"{kind}.yaml").read_text() for kind in catalog.TEMPLATE_FILES}
+    return {kind: (folder / f"{kind}.yaml").read_text() for kind in catalog_layout.TEMPLATE_FILES}
 
 
 @pytest.fixture
@@ -28,9 +36,9 @@ def at_catalog(catalog_root: Path, monkeypatch) -> Path:
 
 def test_listing_names_the_default_and_new_copies_it_under_a_new_guid(at_catalog):
     root = at_catalog
-    default = catalog.report_template_dir(root)
+    default = catalog_records.report_template_dir(root)
     listed = report_template.run(None, None)
-    assert [(t["name"], t["default"]) for t in listed] == [(catalog.DEFAULT_TEMPLATE, True)]
+    assert [(t["name"], t["default"]) for t in listed] == [(catalog_layout.DEFAULT_TEMPLATE, True)]
     made = report_template.run("new", None, name="Halverson house style")
     folder = default.parent / made["report_template"]
     assert uuid.UUID(folder.name) and folder != default and made["from"] == default.name and made["default"] is False
@@ -42,9 +50,9 @@ def test_listing_names_the_default_and_new_copies_it_under_a_new_guid(at_catalog
         "created_utc": record["created_utc"],
         "modified_utc": record["created_utc"],
     }
-    assert catalog.report_template_dir(root) == default
+    assert catalog_records.report_template_dir(root) == default
     assert "report-template set" in made["next"] and folder.name in made["next"]
-    assert [(t["name"], t["default"]) for t in report_template.run(None, None)] == [(catalog.DEFAULT_TEMPLATE, True), ("Halverson house style", False)]
+    assert [(t["name"], t["default"]) for t in report_template.run(None, None)] == [(catalog_layout.DEFAULT_TEMPLATE, True), ("Halverson house style", False)]
     with pytest.raises(ProjectError, match="already called 'halverson HOUSE style'"):
         report_template.run("new", None, name="halverson HOUSE style")
     with pytest.raises(ProjectError, match="name the template"):
@@ -54,37 +62,37 @@ def test_listing_names_the_default_and_new_copies_it_under_a_new_guid(at_catalog
 def test_new_can_copy_another_template_and_become_the_default(at_catalog):
     root = at_catalog
     first = report_template.run("new", None, name="First")
-    first_dir = catalog.locate_report_template(root, "first")
+    first_dir = catalog_templates.locate_report_template(root, "first")
     (first_dir / "rules.yaml").write_text((first_dir / "rules.yaml").read_text().replace("views: 8", "views: 5"))
     second = report_template.run("new", None, name="Second", source="First", default=True)
-    second_dir = catalog.locate_report_template(root, second["report_template"])
+    second_dir = catalog_templates.locate_report_template(root, second["report_template"])
     assert second["from"] == first["report_template"] and second["default"] is True
     assert _files(second_dir) == _files(first_dir) and "views: 5" in (second_dir / "rules.yaml").read_text()
-    assert catalog.report_template_dir(root) == second_dir
+    assert catalog_records.report_template_dir(root) == second_dir
     assert settings.report_template_here()["rules"]["limits"]["views"] == 5
     with pytest.raises(ProjectError, match=r"no report template is called 'Third'; known: Second \(\w{8}…\)") as missing:
-        catalog.locate_report_template(root, "Third")
+        catalog_templates.locate_report_template(root, "Third")
     assert f"First ({first['report_template'][:8]}…)" in str(missing.value)
-    assert f"{catalog.DEFAULT_TEMPLATE} (" in str(missing.value)
+    assert f"{catalog_layout.DEFAULT_TEMPLATE} (" in str(missing.value)
 
 
 def test_a_unique_id_prefix_names_a_template_and_a_shared_prefix_is_refused(at_catalog, monkeypatch):
     root = at_catalog
     house = report_template.run("new", None, name="House")
-    home = catalog.locate_report_template(root, house["report_template"])
-    assert catalog.locate_report_template(root, house["report_template"][:8]) == home
+    home = catalog_templates.locate_report_template(root, house["report_template"])
+    assert catalog_templates.locate_report_template(root, house["report_template"][:8]) == home
     assert [t["report_template"] for t in report_template.run("check", house["report_template"][:8])] == [house["report_template"]]
     with pytest.raises(ProjectError, match="no report template is called 'zzzzzzzz'"):
-        catalog.locate_report_template(root, "zzzzzzzz")
+        catalog_templates.locate_report_template(root, "zzzzzzzz")
     shared = [{"report_template": "abcd1111", "name": "One"}, {"report_template": "abcd2222", "name": "Two"}]
-    monkeypatch.setattr(catalog, "report_templates", lambda _root: shared)
+    monkeypatch.setattr(catalog_records, "report_templates", lambda _root: shared)
     with pytest.raises(ProjectError, match=r"'abcd' begins several report template ids: One \(abcd1111\), Two \(abcd2222\)"):
-        catalog.locate_report_template(root, "abcd")
-    assert catalog.locate_report_template(root, "abcd1").name == "abcd1111"
-    assert catalog.locate_report_template(root, "two").name == "abcd2222"
+        catalog_templates.locate_report_template(root, "abcd")
+    assert catalog_templates.locate_report_template(root, "abcd1").name == "abcd1111"
+    assert catalog_templates.locate_report_template(root, "two").name == "abcd2222"
 
 
-def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_dir):
+def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_dir, capsys, monkeypatch):
     house = report_template.run("new", None, name="House")
     report_template.run("set", "House", values=["theme.name=House", "rules.limits.views=3"])
     assert settings.report_template(report_dir)["theme"]["name"] == "SpotUltra"
@@ -95,17 +103,49 @@ def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_d
     with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
         settings.report_template(report_dir, chosen="Loft")
     (report_dir / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\nreport_template: House\n")
-    assert "Per page at most 12 figures and visuals, 6 charts and tables, 3 header slicers, 3 views" in operate.guide(str(report_dir), "report")
+    guide = guide_cmd.run(str(report_dir), "report")
+    assert "House (project selection)" in guide and "Page slots: 4 figures, 4 visuals, 3 slicers." in guide
+    assert "Visual slot styles in order: chart/column, chart/bar, chart/donut, chart/line." in guide
+    report_template.run("set", "House", values=["layout.slots=null", "layout.budgets.visuals=5"])
+    assert "Page limits: 12 figures and visuals combined, 5 charts and tables, 3 views." in guide_cmd.run(str(report_dir), "report")
+    with (report_dir / "spotultra.yaml").open("a") as f:
+        f.write("theme: {layout: {budgets: {visuals: 4}}}\n")
+    assert "12 figures and visuals combined, 4 charts and tables, 3 views." in guide_cmd.run(str(report_dir), "report")
+    for reference in ("House", house["report_template"][:8]):
+        app.main(["guide", "report", "--report-template", reference])
+        named = capsys.readouterr().out
+        assert "House (named template)" in named and "12 figures and visuals combined, 5 charts and tables, 3 views." in named
+        assert "## report.yaml" not in named
+    with monkeypatch.context() as outside:
+        outside.setenv(catalog_layout.CATALOG_ENV, str(report_dir / "unrelated"))
+        app.main(["guide", "report", "-p", str(report_dir), "--report-template", "House"])
+    assert "5 charts and tables, 3 views." in capsys.readouterr().out
+    app.main(["guide", "report", "-p", str(report_dir)])
+    assert "4 charts and tables, 3 views." in capsys.readouterr().out
+    default_guide = guide_cmd.run(section="report")
+    assert f"{catalog_layout.DEFAULT_TEMPLATE} (catalog default)" in default_guide and "Page slots: 4 figures" in default_guide
+
+
+def test_report_guide_before_catalog_selection(monkeypatch, tmp_path):
+    guide = guide_cmd.run(section="report")
+    assert "## report.yaml" in guide and "Select a catalog" in guide
+    with pytest.raises(ProjectError, match="no SpotUltra catalog found"):
+        guide_cmd.run(section="report", report_template="House")
+    with pytest.raises(ProjectError, match="guide report --report-template"):
+        guide_cmd.run(section="model", report_template="House")
+    monkeypatch.setenv(catalog_layout.CATALOG_ENV, str(tmp_path))
+    with pytest.raises(ProjectError, match="is not a SpotUltra catalog"):
+        guide_cmd.run(section="report")
 
 
 def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_catalog, monkeypatch):
     root = at_catalog
-    folder = catalog.report_template_dir(root)
+    folder = catalog_records.report_template_dir(root)
     before = _files(folder)
-    monkeypatch.setattr(catalog, "_now", lambda: "2030-01-02T03:04:05Z")
+    monkeypatch.setattr(catalog_layout, "now", lambda: "2030-01-02T03:04:05Z")
     result = report_template.run(
         "set",
-        catalog.DEFAULT_TEMPLATE,
+        catalog_layout.DEFAULT_TEMPLATE,
         values=[
             "theme.colors.accent=#112233",
             "rules.limits.views=6",
@@ -126,18 +166,18 @@ def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_cat
     assert _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
     read = settings.report_template_here()
     assert read["theme"]["colors"]["accent"] == "#112233" and read["rules"]["limits"]["views"] == 6
-    monkeypatch.setattr(catalog, "_now", lambda: "2031-01-01T00:00:00Z")
-    unchanged = report_template.run("set", catalog.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "theme.colors.accent=#112233"])
+    monkeypatch.setattr(catalog_layout, "now", lambda: "2031-01-01T00:00:00Z")
+    unchanged = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "theme.colors.accent=#112233"])
     assert unchanged["changed"] == [] and unchanged["files"] == [] and _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
-    partly = report_template.run("set", catalog.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "rules.limits.strip_max=5"])
+    partly = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "rules.limits.strip_max=5"])
     assert partly["changed"] == ["rules.limits.strip_max"] and partly["files"] == ["rules.yaml"]
 
 
 def test_set_refuses_a_bad_value_and_writes_nothing(at_catalog):
     root = at_catalog
-    folder = catalog.report_template_dir(root)
+    folder = catalog_records.report_template_dir(root)
     before, record = _files(folder), _record(folder)
-    name = catalog.DEFAULT_TEMPLATE
+    name = catalog_layout.DEFAULT_TEMPLATE
     with pytest.raises(SpecError, match=r"refused, nothing written:\n.*theme\.yaml: `colors\.accent` must be a colour") as e:
         report_template.run("set", name, values=["theme.colors.accent=blue", "rules.limits.views=6"])
     assert str(folder / "theme.yaml") in str(e.value)
@@ -189,7 +229,7 @@ def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
             sort_keys=False,
         )
     )
-    result = report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+    result = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     assert result["changed"] == ["theme.name", "theme.colors.accent", "layout.fit.inner", "styles.wording.open_button"]
     assert result["files"] == ["theme.yaml", "layout.yaml", "styles.yaml"]
     read = settings.report_template_here()
@@ -197,34 +237,31 @@ def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
     assert read["styles"]["wording"]["open_button"] == "See {name}" and read["styles"]["wording"]["back_button"]
     values.write_text("- not a mapping\n")
     with pytest.raises(ProjectError, match="expected a mapping of template files"):
-        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+        report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     values.write_text("theme: 1\n")
     with pytest.raises(SpecError, match=r"theme: a template file holds a mapping; give a path into it, such as theme\.<key>=<value>"):
-        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+        report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     values.write_bytes(b"\xff\xfe\x00theme")
     with pytest.raises(ProjectError, match="not readable as YAML"):
-        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+        report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     values.write_text("theme: [\n")
     with pytest.raises(ProjectError, match="not readable as YAML"):
-        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+        report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     with pytest.raises(ProjectError, match="not found"):
-        report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(tmp_path / "missing.yaml"))
-    shipped = {
-        kind: yaml.safe_load((catalog.settings_source() / catalog.REPORT_TEMPLATES_DIR / catalog.DEFAULT_TEMPLATE / f"{kind}.yaml").read_text())
-        for kind in catalog.TEMPLATE_FILES
-    }
-    values.write_text(yaml.safe_dump(shipped))
-    again = report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values))
+        report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(tmp_path / "missing.yaml"))
+    shipped = catalog_packaged.shipped_report_template()
+    values.write_text(yaml.safe_dump({kind: shipped[kind] for kind in catalog_layout.TEMPLATE_FILES}))
+    again = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     assert again["changed"] == ["theme.name", "theme.colors.accent", "layout.fit.inner", "styles.wording.open_button"] and again["files"] == [
         "theme.yaml",
         "layout.yaml",
         "styles.yaml",
     ]
-    assert report_template.run("set", catalog.DEFAULT_TEMPLATE, file=str(values)) == {**again, "changed": [], "files": []}
+    assert report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values)) == {**again, "changed": [], "files": []}
 
 
 def test_a_value_that_yaml_cannot_read_is_text_so_slots_and_placeholders_need_no_quoting(at_catalog):
-    name = catalog.DEFAULT_TEMPLATE
+    name = catalog_layout.DEFAULT_TEMPLATE
     result = report_template.run(
         "set",
         name,
@@ -245,46 +282,46 @@ def test_a_value_that_yaml_cannot_read_is_text_so_slots_and_placeholders_need_no
 
 
 def test_scalar_values_are_read_as_yaml_and_what_yaml_cannot_read_is_text():
-    assert report_template.scalar("#112233") == "#112233"
-    assert report_template.scalar("40") == 40
-    assert report_template.scalar("1.5") == 1.5
-    assert report_template.scalar("true") is True
-    assert report_template.scalar("9pt") == "9pt"
-    assert report_template.scalar('"9"') == "9"
-    assert report_template.scalar("[a, b]") == ["a", "b"]
-    assert report_template.scalar("{mode: Basic}") == {"mode": "Basic"}
-    assert report_template.scalar("{name}") == "{name}"
-    assert report_template.scalar("{{colors.ink}}") == "{{colors.ink}}"
-    assert report_template.scalar("{measure} Prior Year") == "{measure} Prior Year"
-    assert report_template.scalar("[a") == "[a"
-    assert report_template.scalar("null") is None
-    assert report_template.scalar("") == ""
+    assert template_assignments.scalar("#112233") == "#112233"
+    assert template_assignments.scalar("40") == 40
+    assert template_assignments.scalar("1.5") == 1.5
+    assert template_assignments.scalar("true") is True
+    assert template_assignments.scalar("9pt") == "9pt"
+    assert template_assignments.scalar('"9"') == "9"
+    assert template_assignments.scalar("[a, b]") == ["a", "b"]
+    assert template_assignments.scalar("{mode: Basic}") == {"mode": "Basic"}
+    assert template_assignments.scalar("{name}") == "{name}"
+    assert template_assignments.scalar("{{colors.ink}}") == "{{colors.ink}}"
+    assert template_assignments.scalar("{measure} Prior Year") == "{measure} Prior Year"
+    assert template_assignments.scalar("[a") == "[a"
+    assert template_assignments.scalar("null") is None
+    assert template_assignments.scalar("") == ""
 
 
 def test_default_switches_the_template_every_read_uses(at_catalog):
     root = at_catalog
-    original = catalog.report_template_dir(root)
+    original = catalog_records.report_template_dir(root)
     made = report_template.run("new", None, name="House")
     report_template.run("set", "House", values=["rules.limits.views=3"])
     assert settings.report_template_here()["rules"]["limits"]["views"] == 8
     switched = report_template.run("default", "house")
     assert switched == {"default": made["report_template"], "name": "House"}
-    assert catalog.report_template_dir(root) != original and settings.report_template_here()["rules"]["limits"]["views"] == 3
-    assert json.loads(catalog.report_templates_index(root).read_text()) == {"default": made["report_template"]}
-    report_template.run("default", catalog.DEFAULT_TEMPLATE)
-    assert catalog.report_template_dir(root) == original
+    assert catalog_records.report_template_dir(root) != original and settings.report_template_here()["rules"]["limits"]["views"] == 3
+    assert json.loads(catalog_records.report_templates_index(root).read_text()) == {"default": made["report_template"]}
+    report_template.run("default", catalog_layout.DEFAULT_TEMPLATE)
+    assert catalog_records.report_template_dir(root) == original
 
 
 def test_check_validates_one_or_every_template_and_names_the_problems(at_catalog):
     root = at_catalog
     made = report_template.run("new", None, name="Broken")
-    folder = catalog.locate_report_template(root, "Broken")
+    folder = catalog_templates.locate_report_template(root, "Broken")
     checked = report_template.run("check", None)
-    assert [(t["name"], t["ok"], t["problems"]) for t in checked] == [(catalog.DEFAULT_TEMPLATE, True, []), ("Broken", True, [])]
+    assert [(t["name"], t["ok"], t["problems"]) for t in checked] == [(catalog_layout.DEFAULT_TEMPLATE, True, []), ("Broken", True, [])]
     rules = yaml.safe_load((folder / "rules.yaml").read_text())
     del rules["limits"]["views"]
     (folder / "rules.yaml").write_text(yaml.safe_dump(rules))
-    assert report_template.run("check", catalog.DEFAULT_TEMPLATE)[0]["ok"] is True
+    assert report_template.run("check", catalog_layout.DEFAULT_TEMPLATE)[0]["ok"] is True
     with pytest.raises(SpecError, match=rf"Broken \({made['report_template']}\): .*rules\.yaml: `limits\.views` is missing"):
         report_template.run("check", None)
     with pytest.raises(SpecError, match=r"`limits\.views` is missing"):
@@ -298,7 +335,7 @@ def test_check_validates_one_or_every_template_and_names_the_problems(at_catalog
 
 def test_new_refuses_an_id_as_a_name_and_an_invalid_source_and_leaves_no_orphan(at_catalog):
     root = at_catalog
-    default = catalog.report_template_dir(root)
+    default = catalog_records.report_template_dir(root)
     templates = default.parent
     with pytest.raises(ProjectError, match=f"'{default.name}' is an id, not a name"):
         report_template.run("new", None, name=default.name)
@@ -319,45 +356,50 @@ def test_new_refuses_an_id_as_a_name_and_an_invalid_source_and_leaves_no_orphan(
         SpecError, match=rf"Broken \({folder.name}\) cannot be copied until it is valid:\n.*rules\.yaml: `limits\.views` must be a whole number"
     ):
         report_template.run("new", None, name="Child", source="Broken", default=True)
-    assert sorted(p.name for p in templates.iterdir()) == before and catalog.report_template_dir(root) == default
+    assert sorted(p.name for p in templates.iterdir()) == before and catalog_records.report_template_dir(root) == default
 
 
 def test_a_forced_init_rewrites_the_shipped_template_by_name_and_keeps_the_user_default(at_catalog, tmp_path):
     root = at_catalog
-    shipped = catalog.report_template_dir(root)
+    shipped = catalog_records.report_template_dir(root)
     made = report_template.run("new", None, name="House", default=True)
     house = shipped.parent / made["report_template"]
     report_template.run("set", "House", values=["theme.colors.ink=#000000"])
-    report_template.run("set", catalog.DEFAULT_TEMPLATE, values=["theme.colors.ink=#000001"])
+    report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, values=["theme.colors.ink=#000001"])
     created = _record(shipped)["created_utc"]
-    catalog.create(tmp_path, "tenant", force=True)
+    catalog_install.create(tmp_path, "tenant", force=True)
     listed = report_template.run(None, None)
-    assert [(t["name"], t["default"], t["report_template"]) for t in listed] == [("House", True, house.name), (catalog.DEFAULT_TEMPLATE, False, shipped.name)]
+    assert [(t["name"], t["default"], t["report_template"]) for t in listed] == [
+        ("House", True, house.name),
+        (catalog_layout.DEFAULT_TEMPLATE, False, shipped.name),
+    ]
     assert settings.report_template_here()["theme"]["colors"]["ink"] == "#000000"
     assert yaml.safe_load((shipped / "theme.yaml").read_text())["colors"]["ink"] == "#111318"
     assert _record(shipped)["created_utc"] == created
-    (shipped / catalog.TEMPLATE_RECORD).unlink()
-    catalog.create(tmp_path, "tenant", force=True)
+    (shipped / catalog_layout.TEMPLATE_RECORD).unlink()
+    catalog_install.create(tmp_path, "tenant", force=True)
     listed = report_template.run(None, None)
-    assert [(t["name"], t["default"]) for t in listed] == [("House", True), (catalog.DEFAULT_TEMPLATE, False)] and listed[1]["report_template"] != shipped.name
-    catalog.report_templates_index(root).write_text('{"default": "gone"}\n')
-    catalog.create(tmp_path, "tenant", force=True)
-    assert catalog.report_template_dir(root).name == listed[1]["report_template"]
+    assert [(t["name"], t["default"]) for t in listed] == [("House", True), (catalog_layout.DEFAULT_TEMPLATE, False)] and listed[1][
+        "report_template"
+    ] != shipped.name
+    catalog_records.report_templates_index(root).write_text('{"default": "gone"}\n')
+    catalog_install.create(tmp_path, "tenant", force=True)
+    assert catalog_records.report_template_dir(root).name == listed[1]["report_template"]
 
 
 def test_the_record_is_checked_when_read(at_catalog):
     root = at_catalog
-    folder = catalog.report_template_dir(root)
-    (folder / catalog.TEMPLATE_RECORD).write_text(json.dumps({"report_template": "other", "name": "x"}))
+    folder = catalog_records.report_template_dir(root)
+    (folder / catalog_layout.TEMPLATE_RECORD).write_text(json.dumps({"report_template": "other", "name": "x"}))
     with pytest.raises(ProjectError, match=f"expected a record with `report_template` {folder.name} and a `name`"):
-        catalog.report_templates(root)
-    (folder / catalog.TEMPLATE_RECORD).write_text("{")
+        catalog_records.report_templates(root)
+    (folder / catalog_layout.TEMPLATE_RECORD).write_text("{")
     with pytest.raises(ProjectError, match="unreadable report template record"):
-        catalog.report_templates(root)
+        catalog_records.report_templates(root)
 
 
 def test_cli_parses_report_template_commands():
-    parser = cli.parser()
+    parser = cli_parser.build()
     args = parser.parse_args(["report-template"])
     assert args.action is None and args.report_template is None and args.value == [] and args.file is None
     args = parser.parse_args(["report-template", "new", "--name", "House", "--from", "spotultra-default", "--default"])
@@ -374,7 +416,7 @@ def test_cli_parses_report_template_commands():
 
 @pytest.mark.parametrize("action", ["new", "set"])
 def test_failed_promotion_keeps_published_template_and_can_be_retried(at_catalog, monkeypatch, action):
-    original = catalog.report_template_dir(at_catalog)
+    original = catalog_records.report_template_dir(at_catalog)
     source = {
         "size": (512, 320),
         "regions": {"title": [(5, 5, 90, 30)]},
@@ -386,7 +428,7 @@ def test_failed_promotion_keeps_published_template_and_can_be_retried(at_catalog
         "background": "reviewed.png",
         "assets": {"reviewed.png": b"reviewed bytes"},
     }
-    monkeypatch.setattr(report_template.example, "arrangement", lambda root, reference: source)
+    monkeypatch.setattr(report_template.example_arrangement, "arrangement", lambda root, reference: source)
     args = (action, None) if action == "new" else (action, original.name)
     opts = {"name": "Review", "default": True} if action == "new" else {}
     before = {path.relative_to(original): path.read_bytes() for path in original.rglob("*") if path.is_file()}
@@ -394,33 +436,33 @@ def test_failed_promotion_keeps_published_template_and_can_be_retried(at_catalog
 
     def fail_after_validating(*args, **kwargs):
         write(*args, **kwargs)
-        assert catalog.report_templates(at_catalog) == initial
+        assert catalog_records.report_templates(at_catalog) == initial
         raise OSError("injected write failure")
 
-    initial = catalog.report_templates(at_catalog)
+    initial = catalog_records.report_templates(at_catalog)
     with monkeypatch.context() as failure:
         failure.setattr(settings, "write_values", fail_after_validating)
         with pytest.raises(OSError, match="injected write failure"):
             report_template.run(*args, staged="reviewed", **opts)
-    assert catalog.report_templates(at_catalog) == initial
-    assert catalog.report_template_dir(at_catalog) == original
+    assert catalog_records.report_templates(at_catalog) == initial
+    assert catalog_records.report_template_dir(at_catalog) == original
     assert {path.relative_to(original): path.read_bytes() for path in original.rglob("*") if path.is_file()} == before
     made = report_template.run(*args, staged="reviewed", **opts)
-    published = catalog.locate_report_template(at_catalog, made["report_template"])
-    assert (published / catalog.ASSETS_DIR / "reviewed.png").read_bytes() == b"reviewed bytes"
-    assert catalog.report_template_dir(at_catalog) == published
+    published = catalog_templates.locate_report_template(at_catalog, made["report_template"])
+    assert (published / catalog_layout.ASSETS_DIR / "reviewed.png").read_bytes() == b"reviewed bytes"
+    assert catalog_records.report_template_dir(at_catalog) == published
 
 
 def test_default_index_failure_rolls_back_new_template(at_catalog, monkeypatch):
     def fail(*args):
         raise OSError("injected default selection failure")
 
-    previous = catalog.report_templates(at_catalog)
+    previous = catalog_records.report_templates(at_catalog)
     with monkeypatch.context() as failure:
-        failure.setattr(catalog, "set_default_report_template", fail)
+        failure.setattr(catalog_templates, "set_default_report_template", fail)
         with pytest.raises(OSError, match="injected default selection failure"):
             report_template.run("new", None, name="Review", default=True)
-    assert catalog.report_templates(at_catalog) == previous
+    assert catalog_records.report_templates(at_catalog) == previous
     assert report_template.run("new", None, name="Review", default=True)["default"]
 
 
@@ -436,14 +478,16 @@ def test_two_concurrent_creations_reserve_the_name_once(at_catalog):
         attempts = [pool.submit(create) for _ in range(2)]
         created = [attempt.result() for attempt in attempts]
     assert sum(value is not None for value in created) == 1
-    assert [item["report_template"] for item in catalog.report_templates(at_catalog) if item["name"] == "Same name"] == [value for value in created if value]
+    assert [item["report_template"] for item in catalog_records.report_templates(at_catalog) if item["name"] == "Same name"] == [
+        value for value in created if value
+    ]
 
 
 def test_template_lookup_recovers_interrupted_publication_and_default_selection(at_catalog):
-    previous = catalog.report_template_dir(at_catalog)
+    previous = catalog_records.report_template_dir(at_catalog)
     made = report_template.run("new", None, name="Reviewed")
-    folder = catalog.locate_report_template(at_catalog, made["report_template"])
-    index = catalog.report_templates_index(at_catalog)
+    folder = catalog_templates.locate_report_template(at_catalog, made["report_template"])
+    index = catalog_records.report_templates_index(at_catalog)
     index.write_text(json.dumps({"default": previous.name, "pending_default": folder.name}))
     backup = folder.parent / f".{folder.name}.previous"
     journal = folder.parent / f".{folder.name}.pending"
@@ -456,10 +500,10 @@ def test_template_lookup_recovers_interrupted_publication_and_default_selection(
 
 
 def test_new_template_copies_only_managed_contents(at_catalog):
-    source = catalog.report_template_dir(at_catalog)
+    source = catalog_records.report_template_dir(at_catalog)
     (source / "notes.txt").write_text("private working notes")
     (source / ".ignored").symlink_to(source / "notes.txt")
     made = report_template.run("new", None, name="Reviewed")
-    folder = catalog.locate_report_template(at_catalog, made["report_template"])
+    folder = catalog_templates.locate_report_template(at_catalog, made["report_template"])
     assert not (folder / "notes.txt").exists()
     assert not (folder / ".ignored").is_symlink()

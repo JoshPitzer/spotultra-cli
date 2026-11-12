@@ -103,7 +103,16 @@ Raw items arrive in any form, so nothing is read from them mechanically: the ext
   sources: [{sha256: 3f9c1a2b, where: "Stage codes table"}]
 ```
 
-A data source is one system; several connections may reach it with different accounts and scopes, so what is known about it is kept once, under the data source, and `mapping.json` lists the connections that belong to it. A document is held once in the whole catalog: `add` refuses content already stored under any data source or requirement. Data sources exist because a requirement names them; the requirement's `sources` items link to them by id. Workspace and workflow are properties of a project, held in its `spotultra.yaml`, not of the catalog.
+A data source is one system; several connections may reach it with different accounts and scopes, so what is known about it is kept once, under the data source, and `mapping.json` lists the connections that belong to it. A document is held once in the whole catalog: `add` refuses content already stored under any data source or requirement. Data sources exist because a requirement names them; the requirement's `sources` items link to them by id, as `data_source`:
+
+```yaml
+- id: S1
+  text: Pipeline data comes from the CRM.
+  data_source: <data-source-id>
+  sources: [{sha256: 9b2e4c7d, where: "Data sources"}]
+```
+
+ Workspace and workflow are properties of a project, held in its `spotultra.yaml`, not of the catalog.
 
 `_settings/naming-conventions.yaml` is the naming convention for everything deployed from this catalog. Each kind is a pattern over `{name}`, the project name (for a project created from a requirement, the requirement's overview `name`); `{requirement}` is also available. The default names a model `{name} Semantic Model` and a report `{name} Report`, so the two never share a name. `discover` writes the model's name into the draft, a report project's report takes its name from the convention, and `check` refuses a model.yaml or report.yaml whose name departs from it. Edit this file to change the convention; every kind needs a pattern.
 

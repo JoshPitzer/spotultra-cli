@@ -8,11 +8,17 @@ import pytest
 import yaml
 from conftest import template_rules
 
-from spotultra import cli
-from spotultra.commands import report_template
-from spotultra.core import catalog, settings
+from spotultra.cli import parser as cli_parser
+from spotultra.commands.design.templates import report_template
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
-from spotultra.core.report import theme, writer
+from spotultra.core.report import writer
+from spotultra.core.report.template import validation as template_validation
 from spotultra.errors import ProjectError, SpecError
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
@@ -41,12 +47,12 @@ def _visuals(result: dict, page: str = "p01_overview") -> list[dict]:
 
 
 def test_asset_adds_lists_and_removes_images_and_refuses_what_is_in_use(at_catalog, tmp_path):
-    name = catalog.DEFAULT_TEMPLATE
-    folder = catalog.report_template_dir(at_catalog)
+    name = catalog_layout.DEFAULT_TEMPLATE
+    folder = catalog_records.report_template_dir(at_catalog)
     assert report_template.run("asset", name)["assets"] == []
     added = report_template.run("asset", name, file=str(_image(tmp_path)))
     assert added["asset"] == "contoso.png" and added["assets"] == ["contoso.png"] and "theme.brand.logo=contoso.png" in added["next"]
-    assert (folder / catalog.ASSETS_DIR / "contoso.png").read_bytes() == PNG
+    assert (folder / catalog_layout.ASSETS_DIR / "contoso.png").read_bytes() == PNG
     with pytest.raises(ProjectError, match=r"already holds an asset called contoso\.png; pass --replace"):
         report_template.run("asset", name, file=str(_image(tmp_path)))
     assert report_template.run("asset", name, file=str(_image(tmp_path)), replace=True)["assets"] == ["contoso.png"]
@@ -70,19 +76,19 @@ def test_asset_adds_lists_and_removes_images_and_refuses_what_is_in_use(at_catal
 
 
 def test_new_copies_the_assets_and_the_brand_is_validated_by_name(at_catalog, tmp_path):
-    name = catalog.DEFAULT_TEMPLATE
+    name = catalog_layout.DEFAULT_TEMPLATE
     report_template.run("asset", name, file=str(_image(tmp_path)))
     report_template.run("set", name, values=["theme.brand.logo=contoso.png"])
     made = report_template.run("new", None, name="House")
-    assert sorted(catalog.read_assets(catalog.report_templates_index(at_catalog).parent / made["report_template"])) == ["contoso.png"]
+    assert sorted(catalog_content.read_assets(catalog_records.report_templates_index(at_catalog).parent / made["report_template"])) == ["contoso.png"]
     assert report_template.run("asset", "House")["assets"] == ["contoso.png"] and report_template.run("check", "House")[0]["ok"]
-    shipped = catalog.shipped_report_template()
+    shipped = catalog_packaged.shipped_report_template()
 
     def problems(**changes):
         data = yaml.safe_load(yaml.safe_dump(shipped))
         for key, value in changes.items():
             data["theme"]["brand"][key] = value
-        return [p for kind, p in theme.template_problems(data) if kind == "theme"]
+        return [p for kind, p in template_validation.template_problems(data) if kind == "theme"]
 
     assert problems(company=3) == ["`brand.company` must be text, empty for none"]
     assert problems(logo="") == ["`brand.logo` must be none or the name of an image in the template's assets folder"]
@@ -91,7 +97,7 @@ def test_new_copies_the_assets_and_the_brand_is_validated_by_name(at_catalog, tm
     broken = yaml.safe_load(yaml.safe_dump(shipped))
     broken["layout"]["canvas"]["background"] = {"image": "sky.png", "scaling": "Stretch", "transparency": 120, "blur": 1}
     broken["styles"]["logo"]["scaling"] = "Tile"
-    assert theme.template_problems(broken) == [
+    assert template_validation.template_problems(broken) == [
         ("layout", "`canvas.background.blur` is not a background value the writer reads (image, scaling, transparency)"),
         ("layout", "`canvas.background.scaling` must be one of Fit, Fill, Normal"),
         ("layout", "`canvas.background.transparency` must be a whole number from 0 to 100"),
@@ -100,10 +106,10 @@ def test_new_copies_the_assets_and_the_brand_is_validated_by_name(at_catalog, tm
 
 
 def test_logo_company_and_background_are_placed_and_registered(project_dir, report_dir, tmp_path):
-    root = catalog.root_of(project_dir)
-    folder = catalog.report_template_dir(root)
-    catalog.add_asset(folder, _image(tmp_path))
-    catalog.add_asset(folder, _image(tmp_path, "sky.png"))
+    root = catalog_roots.root_of(project_dir)
+    folder = catalog_records.report_template_dir(root)
+    catalog_content.add_asset(folder, _image(tmp_path))
+    catalog_content.add_asset(folder, _image(tmp_path, "sky.png"))
     settings.set_values(
         folder,
         {
@@ -159,14 +165,14 @@ def test_without_a_brand_or_background_nothing_is_added(project_dir, report_dir,
 
 
 def test_cli_parses_asset():
-    args = cli.parser().parse_args(["report-template", "asset", "House", "--file", "logo.png", "--replace"])
+    args = cli_parser.build().parse_args(["report-template", "asset", "House", "--file", "logo.png", "--replace"])
     assert (args.action, args.report_template, args.file, args.replace, args.remove) == ("asset", "House", "logo.png", True, None)
-    assert cli.parser().parse_args(["report-template", "asset", "House", "--remove", "logo.png"]).remove == "logo.png"
+    assert cli_parser.build().parse_args(["report-template", "asset", "House", "--remove", "logo.png"]).remove == "logo.png"
 
 
 def test_template_asset_removal_rejects_paths_outside_assets(catalog_root, monkeypatch):
     monkeypatch.chdir(catalog_root)
-    folder = catalog.report_template_dir(catalog_root)
+    folder = catalog_records.report_template_dir(catalog_root)
     rules = folder / "rules.yaml"
     original = rules.read_bytes()
     for unsafe in ("../rules.yaml", str(rules)):

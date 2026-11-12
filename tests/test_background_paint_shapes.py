@@ -3,12 +3,13 @@ import json
 import pytest
 from PIL import Image
 
-from spotultra.core.design import margins
+from spotultra.core.design.margins import background as margins_background
+from spotultra.core.design.margins import surfaces as margins_surfaces
 from spotultra.errors import ProjectError
 
 
 def _surface(value, size=None):
-    return margins.parse_surface(json.dumps(value), size)
+    return margins_surfaces.parse_surface(json.dumps(value), size)
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -19,8 +20,8 @@ def test_rectangular_polygon_preserves_box_pixel_coordinates_and_exclusive_edges
     polygon = _surface({"points": vertices[::-1] if reverse else vertices, "colour": "#abCDef"}, canvas.size)
     rectangle = _surface({"box": [4, 3, 30, 24], "colour": "#ABCDEF"}, canvas.size)
 
-    first, first_finding = margins.background(canvas, colour="#102030", surfaces=[polygon])
-    second, _ = margins.background(canvas, colour="#102030", surfaces=[rectangle])
+    first, first_finding = margins_background.background(canvas, colour="#102030", surfaces=[polygon])
+    second, _ = margins_background.background(canvas, colour="#102030", surfaces=[rectangle])
 
     assert first.tobytes() == second.tobytes()
     assert canvas.tobytes() == before
@@ -37,7 +38,7 @@ def test_concave_polygon_retains_its_notch_and_accepts_collinear_boundary_vertic
     points = [[2, 2], [8, 2], [14, 2], [14, 8], [8, 8], [8, 14], [2, 14]]
     surface = _surface({"points": points, "colour": "#305070"}, canvas.size)
 
-    image, _ = margins.background(canvas, colour="#FFFFFF", surfaces=[surface])
+    image, _ = margins_background.background(canvas, colour="#FFFFFF", surfaces=[surface])
 
     assert image.getpixel((3, 12)) == image.getpixel((12, 3)) == (48, 80, 112)
     assert image.getpixel((10, 10)) == image.getpixel((14, 3)) == (255, 255, 255)
@@ -47,7 +48,7 @@ def test_asymmetric_radius_order_is_top_left_top_right_bottom_right_bottom_left(
     canvas = Image.new("RGB", (40, 40), "white")
     surface = _surface({"box": [4, 4, 36, 36], "colour": "#204060", "radius": [0, 4, 8, 12]}, canvas.size)
 
-    image, _ = margins.background(canvas, colour="#FFFFFF", surfaces=[surface])
+    image, _ = margins_background.background(canvas, colour="#FFFFFF", surfaces=[surface])
 
     painted, outside = (32, 64, 96), (255, 255, 255)
     assert surface["radius"] == [0, 4, 8, 12]
@@ -82,7 +83,7 @@ def test_linear_gradient_uses_pixel_centres_intermediate_stops_and_endpoint_clam
     gradient = {"from": start, "to": end, "stops": [[0, "#000000"], [0.5, "#800000"], [1, "#ffffff"]]}
     surface = _surface({"box": [0, 0, 10, 10], "gradient": gradient}, canvas.size)
 
-    image, finding = margins.background(canvas, colour="#FFFFFF", surfaces=[surface])
+    image, finding = margins_background.background(canvas, colour="#FFFFFF", surfaces=[surface])
 
     expected = [(0, 0, 0), (0, 0, 0), (64, 0, 0), (128, 0, 0), (192, 128, 128), (255, 255, 255), (255, 255, 255)]
     for point, colour in zip(positions, expected, strict=True):
@@ -103,7 +104,7 @@ def test_gradient_polygon_and_later_colour_surface_remain_opaque_ordered_overlay
         _surface({"box": [4, 4, 9, 9], "colour": "#C02030"}, canvas.size),
     ]
 
-    image, finding = margins.background(canvas, colour="#FFFFFF", surfaces=surfaces)
+    image, finding = margins_background.background(canvas, colour="#FFFFFF", surfaces=surfaces)
 
     assert image.getpixel((5, 5)) == (192, 32, 48)
     assert image.getpixel((3, 3)) == (0, 128, 64)
@@ -122,7 +123,7 @@ def test_polygon_and_gradient_masks_resolve_only_fully_painted_uncertain_rows():
         _surface({"box": [10, 4, 20, 8], "gradient": gradient}, canvas.size),
     ]
 
-    _, finding = margins.background(canvas, frame_cleanup=cleanup, surfaces=surfaces)
+    _, finding = margins_background.background(canvas, frame_cleanup=cleanup, surfaces=surfaces)
 
     assert finding["sampling_uncertainty"] == [
         {"rows": [2, 4], "reason": "insufficient_unmasked_margin_samples"},
@@ -134,7 +135,7 @@ def test_rounded_mask_does_not_resolve_unpainted_corners_as_chosen_background():
     canvas = Image.new("RGB", (20, 12), "white")
     surface = _surface({"box": [0, 0, 20, 12], "colour": "#D0E0F0", "radius": 4}, canvas.size)
 
-    _, finding = margins.background(canvas, frame_cleanup={"sample_excludes": [[0, 0, 20, 12]]}, surfaces=[surface])
+    _, finding = margins_background.background(canvas, frame_cleanup={"sample_excludes": [[0, 0, 20, 12]]}, surfaces=[surface])
 
     uncertain = {row for item in finding["sampling_uncertainty"] for row in range(*item["rows"])}
     assert 0 in uncertain and 11 in uncertain
@@ -155,7 +156,7 @@ def test_rounded_mask_does_not_resolve_unpainted_corners_as_chosen_background():
 )
 def test_surface_parser_rejects_non_json_contract_and_nonfinite_or_duplicate_values(text):
     with pytest.raises(ProjectError):
-        margins.parse_surface(text, (10, 10))
+        margins_surfaces.parse_surface(text, (10, 10))
 
 
 @pytest.mark.parametrize(

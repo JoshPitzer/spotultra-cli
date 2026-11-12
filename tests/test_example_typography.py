@@ -5,8 +5,16 @@ import pytest
 from conftest import template_rules
 from PIL import Image, ImageDraw
 
-from spotultra.commands import example, report_template
-from spotultra.core import catalog, settings
+from spotultra.commands.design.example import arrangement as example_arrangement
+from spotultra.commands.design.example import command as example
+from spotultra.commands.design.example import staging as example_staging
+from spotultra.commands.design.example import state as example_state
+from spotultra.commands.design.templates import report_template
+from spotultra.core import settings
+from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog import examples as catalog_examples
+from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import templates as catalog_templates
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import writer
 from spotultra.errors import ProjectError
@@ -55,18 +63,18 @@ def _set_typography(identity, title=None):
 
 def test_missing_typography_blocks_review_and_template_generation(catalog_root, tmp_path, monkeypatch):
     identity = _named(catalog_root, tmp_path, monkeypatch)
-    state = example.state(catalog_root, identity)
+    state = example_state.state(catalog_root, identity)
     assert state["untyped"] == ["header (title, subtitle)"] and "--typography" in state["next"]
-    assert state["font_stacks"]["family"] == catalog.read_report_template(catalog.report_template_dir(catalog_root))["theme"]["fonts"]["family"]
+    assert state["font_stacks"]["family"] == catalog_content.read_report_template(catalog_records.report_template_dir(catalog_root))["theme"]["fonts"]["family"]
     with pytest.raises(ProjectError, match="review comes after typography"):
         example.run(identity, "review", None, None, None)
-    stage = catalog.example_stage(catalog_root, identity)
-    record = example.manifest(stage)
-    record[example.REVIEWED] = "unverified"
-    example._write(stage, record)
+    stage = catalog_examples.example_stage(catalog_root, identity)
+    record = example_staging.manifest(stage)
+    record[example_staging.REVIEWED] = "unverified"
+    example_staging.write(stage, record)
     with pytest.raises(ProjectError, match="no reviewed typography"):
-        example.arrangement(catalog_root, identity)
-    assert example.state(catalog_root, identity)["reviewed"] is None
+        example_arrangement.arrangement(catalog_root, identity)
+    assert example_state.state(catalog_root, identity)["reviewed"] is None
 
 
 @pytest.mark.parametrize(
@@ -81,7 +89,7 @@ def test_reviewed_typography_flows_from_example_to_template_to_new_report(catalo
     _set_typography(identity, style)
     example.run(identity, "review", None, None, None)
     made = report_template.run("new", None, name="Reviewed design", staged=identity)
-    folder = catalog.locate_report_template(catalog_root, made["report_template"])
+    folder = catalog_templates.locate_report_template(catalog_root, made["report_template"])
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     (report_dir / "report.yaml").write_text("name: New Report\npages:\n  - name: New report\n    subtitle: New subtitle\n    figures: [Revenue]\n")
     built = writer.write(
@@ -109,18 +117,18 @@ def test_typography_edits_clear_review_and_changed_elements_require_new_choices(
     _set_typography(identity)
     example.run(identity, "review", None, None, None)
     _set_typography(identity, {**PLAIN, "fontSize": "19pt"})
-    assert example.state(catalog_root, identity)["reviewed"] is None
+    assert example_state.state(catalog_root, identity)["reviewed"] is None
     example.run(identity, "render", None, None, None)
-    assert example.state(catalog_root, identity)["untyped"] == []
+    assert example_state.state(catalog_root, identity)["untyped"] == []
     example.run(identity, "layers", None, None, "header", names=json.dumps({"title": SUBTITLE, "subtitle": TITLE}))
-    assert example.state(catalog_root, identity)["untyped"] == ["header (title, subtitle)"]
+    assert example_state.state(catalog_root, identity)["untyped"] == ["header (title, subtitle)"]
 
 
 def test_incomplete_or_invalid_typography_leaves_the_reviewed_stage_unchanged(catalog_root, tmp_path, monkeypatch):
     identity = _named(catalog_root, tmp_path, monkeypatch)
     _set_typography(identity)
     example.run(identity, "review", None, None, None)
-    path = catalog.example_stage(catalog_root, identity) / example.STAGE_FILE
+    path = catalog_examples.example_stage(catalog_root, identity) / example_staging.STAGE_FILE
     before = path.read_bytes()
     for wrong in ({"title": PLAIN}, {"title": {**PLAIN, "fontSize": "0pt"}, "subtitle": PLAIN}):
         with pytest.raises(ProjectError, match="--typography"):

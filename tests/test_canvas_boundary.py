@@ -1,7 +1,8 @@
 import pytest
 from PIL import Image, ImageDraw
 
-from spotultra.core.design import framing, shades
+from spotultra.core.design import shades
+from spotultra.core.design.framing import canvas as framing_canvas
 
 WHITE = (254, 254, 254)
 TINT = (241, 242, 246)
@@ -21,7 +22,7 @@ def test_white_full_bleed_report_keeps_title_and_footer_beyond_tinted_table_rows
         draw.rectangle((45, top + 6, 200, top + 13), fill=(30, 30, 40))
     assert shades.canvas_colour(image, (0, 0, width, height)) == WHITE
     assert shades.tone(image, (0, 0, width, height)) == TINT
-    assert framing.canvas_choice(image) == ((0, 0, width, height), WHITE)
+    assert framing_canvas.canvas_choice(image) == ((0, 0, width, height), WHITE)
 
 
 def test_white_canvas_still_loses_a_real_surrounding_frame_with_tinted_table_rows():
@@ -31,7 +32,7 @@ def test_white_canvas_still_loses_a_real_surrounding_frame_with_tinted_table_row
     draw.rectangle((20, 20, 979, 67), fill=PURPLE)
     for top in range(110, 530, 44):
         draw.rectangle((45, top, 954, top + 21), fill=TINT)
-    assert framing.canvas_box(image) == (20, 20, 980, 620)
+    assert framing_canvas.canvas_box(image) == (20, 20, 980, 620)
 
 
 def test_nonwhite_canvas_with_white_panels_is_found_inside_white_surroundings():
@@ -43,4 +44,4 @@ def test_nonwhite_canvas_with_white_panels_is_found_inside_white_surroundings():
     for left in (50, 510):
         for top in (85, 330):
             draw.rectangle((left, top, left + 420, top + 220), fill=WHITE)
-    assert framing.canvas_choice(image) == ((30, 60, 970, 620), canvas_colour)
+    assert framing_canvas.canvas_choice(image) == ((30, 60, 970, 620), canvas_colour)

@@ -15,9 +15,10 @@ from .constants import (
     UNCOVERED_LIMIT,
     Box,
 )
-from .framing import _edge_lines, clean_frame_corners, framed_box
+from .framing.cleanup import clean_frame_corners
+from .framing.frames import _edge_lines, framed_box
 from .geometry import _spans
-from .margins import background
+from .margins.background import background
 from .shades import _far, _median, canvas_colour, hex_colour, near_mask
 
 

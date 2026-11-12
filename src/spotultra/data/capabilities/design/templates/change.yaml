@@ -1,4 +1,10 @@
 ask: [which template, what to change]
 run: ["spotultra report-template set <id|name> --value <file>.<path>=<value>"]
-more: "`spotultra report-template -h` names the files and paths; `-f <values.yaml>` sets many values at once; a change reaches every report built with that template the next time it is shipped, so copy the template first when only one report should change"
+more: >-
+  List template IDs with `spotultra report-template`. Read the needed YAML under
+  `<catalog>/_settings/report-templates/<template-id>/` (theme, layout, visuals, rules, styles or power-bi-theme).
+  Use its keys with `set`, e.g. `--value 'styles.text_runs.page_title.fontFamily=Arial'` for the shipped page-title style.
+  Use `-f <values.yaml>` for multiple settings. Changes reach reports using this template at their next ship.
+  To restyle one report, copy the template and select the copy for that project.
+  `spotultra guide report --report-template "<name or id>"` shows its page capacity and binding IDs.
 related: [design templates copy, design templates preview]

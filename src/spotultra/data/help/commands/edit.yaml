@@ -1,5 +1,7 @@
-help: change model.yaml by operations (`edit -h` lists them); renames rewrite every reference
-description: "Operations, applied in order, one mapping each, {operation: arguments}:"
+help: apply operations to model.yaml (`edit -h` lists them)
+description: |
+  Table and column renames update model DAX and relationships. Check dependent Power Query expressions, checks.yaml and report fields for manual updates. Rename measures and their references manually.
+  Operations are applied in order, one mapping {operation: arguments} each.
 arguments:
   --file: "edits.yaml: a list of operations"
   --op: one operation as inline YAML or JSON
