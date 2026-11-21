@@ -159,9 +159,14 @@ def test_slot_reader_preserves_per_slot_settings():
     assert slots.read([_slot(0, chosen)])[0].slicer == chosen
 
 
-def test_range_mode_refuses_a_text_column_before_power_bi_can_render_a_list(project_dir, report_dir, tmp_path):
+def test_a_range_slot_given_a_text_column_yields_to_the_usual_mode_and_only_a_stated_mode_is_refused(project_dir, report_dir, tmp_path):
+    colour = "#E1EAF1"
+    visual = _build(project_dir, report_dir, tmp_path, [{**_plain(colour), "mode": "between"}], ["Customer[Segment]"])[0][0]
+
+    assert _value(visual, "objects", "data", "mode") == "'Dropdown'"
+    assert colour not in json.dumps(visual)
     with pytest.raises(SpecError, match="needs a date or numeric column"):
-        _build(project_dir, report_dir, tmp_path, [{"mode": "between"}], ["Customer[Segment]"])
+        _build(project_dir, report_dir, tmp_path / "stated", [{"mode": "dropdown"}], ["Customer[Segment] between"])
 
 
 @pytest.mark.parametrize("field", ["Order[Shipped]", "Order[Id]"])
@@ -171,17 +176,25 @@ def test_range_mode_keeps_compatible_date_and_numeric_fields(project_dir, report
     assert _value(visual, "objects", "data", "mode") == "'Between'"
 
 
-def test_reviewed_field_type_refuses_a_different_type_even_with_a_categorical_mode(project_dir, report_dir, tmp_path):
-    with pytest.raises(SpecError, match="reviewed for a date field"):
-        _build(project_dir, report_dir, tmp_path, [{"mode": "dropdown", "field_type": "date"}], ["Customer[Segment]"])
+def test_a_slot_reviewed_for_one_field_type_styles_that_type_and_yields_to_any_other(project_dir, report_dir, tmp_path):
+    colour = "#E1EAF1"
+    reviewed = {**_plain(colour), "field_type": "date"}
+    other = _build(project_dir, report_dir, tmp_path, [reviewed], ["Customer[Segment]"])[0][0]
+    same = _build(project_dir, report_dir, tmp_path / "same", [reviewed], ["Order[Shipped]"])[0][0]
+
+    assert _value(other, "objects", "data", "mode") == "'Dropdown'" and colour not in json.dumps(other)
+    assert _value(same, "objects", "data", "mode") == "'Dropdown'" and colour in json.dumps(same)
 
 
-def test_relative_date_alias_refuses_a_numeric_column(project_dir, report_dir, tmp_path):
+def test_a_relative_date_slot_given_a_numeric_column_yields_to_the_usual_mode_and_only_a_stated_mode_is_refused(project_dir, report_dir, tmp_path):
     folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
     settings.set_values(folder, {"rules": {"slicers": {"modes": {"recent": "Relative"}}}})
 
+    visual = _build(project_dir, report_dir, tmp_path, [{"mode": "recent"}], ["Order[Id]"])[0][0]
+
+    assert _value(visual, "objects", "data", "mode") == "'Dropdown'"
     with pytest.raises(SpecError, match="needs a date column"):
-        _build(project_dir, report_dir, tmp_path, [{"mode": "recent"}], ["Order[Id]"])
+        _build(project_dir, report_dir, tmp_path / "stated", [{"mode": "dropdown"}], ["Order[Id] recent"])
 
 
 def test_separate_header_value_and_surface_styles_survive_emission(project_dir, report_dir, tmp_path):

@@ -90,7 +90,7 @@ def test_supported_grid_effect_combinations_validate_and_emit_without_declared_o
 @pytest.mark.parametrize("native", ["tableEx", "pivotTable"])
 def test_direct_report_heatmaps_use_supported_native_grid_capabilities(project_dir, tmp_path, native):
     library, alias = _library(project_dir, native, False, False)
-    library["layout"].pop("slots")
+    library["layout"]["slots"] = [{"role": "visual", "x": 24, "y": 80, "width": 900, "height": 320}]
     model, _ = model_spec.load(project_dir / "model.yaml", rules=library["rules"])
     visual = {alias: "Heat", "values": ["Customer[Segment]", "Revenue"], "heatmap": True}
     if native == "pivotTable":
@@ -156,7 +156,7 @@ def test_shared_effect_contract_rejects_unsupported_formats_at_template_validati
 
 def test_direct_report_global_data_bars_bind_numeric_columns_without_requiring_a_measure(project_dir, tmp_path):
     library, alias = _library(project_dir, "tableEx", False, False)
-    library["layout"].pop("slots")
+    library["layout"]["slots"] = [{"role": "visual", "x": 24, "y": 80, "width": 900, "height": 320}]
     del library["styles"]["databars"]["objects"]["columnFormatting"][0]["properties"]["dataBars"]["axisColor"]
     model, _ = model_spec.load(project_dir / "model.yaml", rules=library["rules"])
     visual = {alias: "Numeric columns", "values": ["Customer[Segment]", "Order[Amount]", "Order[Id]", "Order[Shipped]"], "databars": True}

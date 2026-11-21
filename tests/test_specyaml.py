@@ -168,14 +168,6 @@ def test_measure_names_stay_literal(project_dir):
     assert [m.name for m in model.table("_Measures").measures if m.zero_for is None] == ["010", "NO"]
 
 
-def test_banner_error_is_located(project_dir, report_dir):
-    path = report_dir / "report.yaml"
-    path.write_text(path.read_text().replace("banner: Revenue", "banner: Nonexistent"))
-    with pytest.raises(SpecError) as e:
-        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
-    assert str(e.value).startswith("report.yaml:3:1: unknown measure 'Nonexistent'")
-
-
 def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_its_project(project_dir, report_dir):
     from spotultra.commands.develop import check
 

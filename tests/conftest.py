@@ -36,7 +36,6 @@ relationships:
 
 REPORT = """
 name: Shop Report
-banner: Revenue
 pages:
   - name: Overview
     filters: ["Customer[Segment] in A, B"]
@@ -50,7 +49,6 @@ pages:
       - table: Orders
         values: Order[Id], Revenue
         filters: ["Order[Id] not in 0"]
-        width: 2
   - name: Detail
     drillthrough: Customer[Segment]
     hidden: true

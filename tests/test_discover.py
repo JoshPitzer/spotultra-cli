@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from spotultra import config
 from spotultra.commands.shared import publish, state
 from spotultra.commands.sources import discover
 from spotultra.core.discovery import models
@@ -149,7 +150,13 @@ def test_duplicate_listed_names_are_an_error(project_dir, fake):
         _discover(project_dir)
 
 
-def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_dir, fake, tmp_path, monkeypatch):
+@pytest.fixture
+def tenant_scope():
+    with config.scope({"tenant": {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}):
+        yield
+
+
+def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_dir, fake, tmp_path, monkeypatch, tenant_scope):
     from spotultra.commands.requirements import datasource as datasource_cmd
     from spotultra.commands.setup import catalog as catalog_cmd
     from spotultra.commands.sources import connection as connection_cmd

@@ -106,22 +106,17 @@ def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_d
     guide = guide_cmd.run(str(report_dir), "report")
     assert "House (project selection)" in guide and "Page slots: 4 figures, 4 visuals, 3 slicers." in guide
     assert "Visual slot styles in order: chart/column, chart/bar, chart/donut, chart/line." in guide
-    report_template.run("set", "House", values=["layout.slots=null", "layout.budgets.visuals=5"])
-    assert "Page limits: 12 figures and visuals combined, 5 charts and tables, 3 views." in guide_cmd.run(str(report_dir), "report")
-    with (report_dir / "spotultra.yaml").open("a") as f:
-        f.write("theme: {layout: {budgets: {visuals: 4}}}\n")
-    assert "12 figures and visuals combined, 4 charts and tables, 3 views." in guide_cmd.run(str(report_dir), "report")
     for reference in ("House", house["report_template"][:8]):
         app.main(["guide", "report", "--report-template", reference])
         named = capsys.readouterr().out
-        assert "House (named template)" in named and "12 figures and visuals combined, 5 charts and tables, 3 views." in named
+        assert "House (named template)" in named and "Page slots: 4 figures, 4 visuals, 3 slicers." in named
         assert "## report.yaml" not in named
     with monkeypatch.context() as outside:
         outside.setenv(catalog_layout.CATALOG_ENV, str(report_dir / "unrelated"))
         app.main(["guide", "report", "-p", str(report_dir), "--report-template", "House"])
-    assert "5 charts and tables, 3 views." in capsys.readouterr().out
+    assert "House (named template)" in capsys.readouterr().out
     app.main(["guide", "report", "-p", str(report_dir)])
-    assert "4 charts and tables, 3 views." in capsys.readouterr().out
+    assert "House (project selection)" in capsys.readouterr().out
     default_guide = guide_cmd.run(section="report")
     assert f"{catalog_layout.DEFAULT_TEMPLATE} (catalog default)" in default_guide and "Page slots: 4 figures" in default_guide
 

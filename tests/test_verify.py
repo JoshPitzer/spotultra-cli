@@ -56,12 +56,12 @@ def test_measure_only_visuals_merge_by_filter_set(built_report):
     singles = list(report_query.visual_queries(folder))
     units = report_query.grouped_queries(folder)
     measure_only = [label for label, q in singles if q.startswith("EVALUATE CALCULATETABLE(ROW(")]
-    assert len(measure_only) == 4
+    assert len(measure_only) == 2
     groups = [u for u in units if u["visuals"][0]["aliases"] is not None]
-    assert len(groups) == 2 and len(units) == len(singles) - len(measure_only) + 2
-    overview = next(u for u in groups if len(u["visuals"]) == 3)
-    assert overview["query"].count("[Revenue]") == 1 and overview["query"].count("[Orders (card)]") == 1
-    assert sorted(a for v in overview["visuals"] for a in v["aliases"]) == ["m0", "m0", "m1"]
+    assert len(groups) == 1 and len(units) == len(singles) - len(measure_only) + 1
+    overview = groups[0]
+    assert len(overview["visuals"]) == 2 and overview["query"].count("[Revenue]") == 1 and overview["query"].count("[Orders (card)]") == 1
+    assert sorted(a for v in overview["visuals"] for a in v["aliases"]) == ["m0", "m1"]
 
 
 def test_grouped_results_match_one_query_per_visual(built_report, monkeypatch):
@@ -80,7 +80,7 @@ def test_failing_group_falls_back_per_visual(built_report, monkeypatch):
     result = verify._visuals(lambda q: verify.powerbi.execute_dax("ws", "model", q), folder, 10)
     assert len(result["errors"]) == 1 and result["errors"][0]["type"] == "cardVisual"
     assert result["ok"] == len(list(report_query.visual_queries(folder))) - 1
-    assert len(sent) == len(report_query.grouped_queries(folder)) + 3
+    assert len(sent) == len(report_query.grouped_queries(folder)) + 2
 
 
 def test_checks_batch_in_twelves_and_fall_back_per_check(built, monkeypatch):

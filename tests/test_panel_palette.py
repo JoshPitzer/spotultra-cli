@@ -175,9 +175,9 @@ def test_ambiguous_or_missing_colour_bindings_are_refused():
 
 @pytest.mark.parametrize("profile", [None, {}])
 def test_missing_yaml_palette_profiles_are_refused_without_a_runtime_fallback(profile):
-    with pytest.raises(SpecError, match=r"visual-authoring\.yaml"):
+    with pytest.raises(SpecError, match="visual authoring YAML definitions"):
         palette.requirements({"Category": [GROUP]}, profile)
-    with pytest.raises(SpecError, match=r"visual-authoring\.yaml"):
+    with pytest.raises(SpecError, match="visual authoring YAML definitions"):
         palette.entries(COLOURS, {"Category": [GROUP]}, profile=profile)
-    with pytest.raises(SpecError, match=r"visual-authoring\.yaml"):
+    with pytest.raises(SpecError, match="visual authoring YAML definitions"):
         palette.objects(COLOURS, {"Category": [GROUP]}, None, profile)

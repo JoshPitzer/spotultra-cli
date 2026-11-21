@@ -2,18 +2,14 @@ import json
 from copy import deepcopy
 
 import pytest
-import yaml
 
 from spotultra.commands.design.templates.library import loading as library_loading
 from spotultra.commands.design.templates.library import references as library_references
-from spotultra.commands.design.templates.library import terms as library_terms
 from spotultra.commands.design.templates.preview import assembly as preview_assembly
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import writer
 from spotultra.core.report.fields import Fields
-from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals.factory import VisualFactory
 from spotultra.errors import SpecError
 
 
@@ -57,23 +53,6 @@ def test_staged_preview_inherits_template_label_fit_and_card_tooltips(catalog_ro
     assert [item["field"] for item in tooltips] == ([Fields(model).ref("Cost").field()] if enabled else [])
 
 
-@pytest.mark.parametrize("allow_tooltips", [False, True, None])
-def test_showcase_tooltip_policy_respects_template_and_catalog_settings(catalog_root, allow_tooltips):
-    path = catalog_content.preview_dir(catalog_root) / library_terms.CATALOG_FILE
-    data = yaml.safe_load(path.read_text())
-    if allow_tooltips is None:
-        del data["report_defaults"]["allow_card_tooltip_projections"]
-    else:
-        data["report_defaults"]["allow_card_tooltip_projections"] = allow_tooltips
-    path.write_text(yaml.safe_dump(data))
-    template = catalog_content.report_template(catalog_root)
-    _, bound = library_loading.load(catalog_root)
-    for enabled in (False, True):
-        template["rules"]["behaviour"]["charts_show_card_tooltips"] = enabled
-        library = preview_assembly.template_library(template, bound)
-        assert library["rules"]["behaviour"]["charts_show_card_tooltips"] is (enabled and allow_tooltips is not False)
-
-
 def test_default_composition_selects_only_fixed_catalog_bindings_without_mutating_inputs(catalog_root):
     _, bound, _, source = _setup(catalog_root)
     before = deepcopy((source, bound.summary(), bound.report_defaults))
@@ -106,42 +85,6 @@ def test_default_composition_selects_only_fixed_catalog_bindings_without_mutatin
     assert "visuals:key_influencers" in selections
     assert len(selections) > 30
     assert (source, bound.summary(), bound.report_defaults) == before
-
-
-def test_default_preview_native_queries_equal_the_selected_catalog_queries(catalog_root, tmp_path):
-    model, bound, library, source = _setup(catalog_root)
-    resolved = library_references.report(source, bound)
-    result = writer.write(resolved, model, tmp_path, library, "powerbi://example/Test", outline=True)
-    emitted = [json.loads(path.read_text())["visual"] for path in result["folder"].glob("definition/pages/*/visuals/*/visual.json")]
-    factory = VisualFactory(
-        Theme.from_data(library["theme"], library["layout"], None, library["power-bi-theme"], library["styles"]),
-        Fields(model),
-        library["visuals"],
-        library["rules"],
-        catalog_defaults=library["catalog_defaults"],
-        catalog_components=library["catalog_components"],
-    )
-    for holder in _holders(source):
-        for section in ("visuals", "figures", "slicers"):
-            for selected in holder.get(section, []):
-                if "catalog" not in selected:
-                    continue
-                entry = bound.describe(selected["catalog"])
-                definition = entry["definition"]
-                expected = (
-                    factory.card(definition, 600)
-                    if section == "figures"
-                    else factory.slicer(definition)[0]
-                    if section == "slicers"
-                    else factory.data_visual(definition, "catalog-proof")[0]
-                )
-                assert any(visual["visualType"] == expected["visualType"] and visual.get("query") == expected.get("query") for visual in emitted), selected
-    assert result["warnings"] == []
-    influencers = next(visual for visual in emitted if visual["visualType"] == "keyDriversVisual")
-    fields = Fields(model)
-    state = influencers["query"]["queryState"]
-    assert state["Target"]["projections"][0]["field"] == fields.ref("Average Satisfaction Score").field()
-    assert state["Details"]["projections"][0]["field"] == fields.ref("Customer Feedback[Response ID]").field()
 
 
 def test_default_composition_applies_presentation_without_rebinding_a_catalog_visual(catalog_root):

@@ -1,6 +1,5 @@
 import json
 
-import pytest
 import yaml
 from conftest import template_rules
 
@@ -78,16 +77,13 @@ def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch)
         library.sources.cache_clear()
 
 
-@pytest.mark.parametrize("slotted", [True, False], ids=["slots", "regions-with-banner"])
-def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path, slotted):
+def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
     rules = {"card_zero": {"suffix": " zero", "functions": ["sum"]}, "grid_cost": {"style": "grid", "min_columns": 2, "min_tables": 1}}
     model, _ = model_spec.load(project_dir / "model.yaml", rules={**template_rules(), **rules})
     assert [m.name for m in model.table("_Measures").measures] == ["Revenue", "Orders", "Revenue zero"]
     report = yaml.safe_load((report_dir / "report.yaml").read_text())
     report["pages"][0]["visuals"].append({"table": "Two columns", "values": "Order[Id], Order[Amount]"})
     template = settings.report_template(project_dir)
-    if not slotted:
-        template["layout"].pop("slots")
     template["rules"].update(rules)
     result = writer.write(report, model, tmp_path / "out", template, "powerbi://example/ws")
     assert [w[: len("table 'Two columns': 2 columns from 1 tables")] for w in result["warnings"]] == ["table 'Two columns': 2 columns from 1 tables"]
@@ -95,7 +91,4 @@ def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path, sl
     bound = {
         c["visual"]["query"]["queryState"]["Data"]["projections"][0]["field"]["Measure"]["Property"] for c in cards if c["visual"]["visualType"] == "cardVisual"
     }
-    expected = {"Revenue zero", "Orders"}
-    if not slotted:
-        expected.add("Revenue")
-    assert bound == expected
+    assert bound == {"Revenue zero", "Orders"}

@@ -9,8 +9,6 @@ from conftest import prebound_catalog, preview_model
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.design.templates import report_template
 from spotultra.commands.design.templates.library import appearance as library_appearance
-from spotultra.commands.design.templates.library import loading as library_loading
-from spotultra.commands.design.templates.library import references as library_references
 from spotultra.commands.design.templates.preview import assembly as preview_assembly
 from spotultra.commands.design.templates.preview import deploy as preview_deploy
 from spotultra.commands.design.templates.preview import stored as preview_stored
@@ -22,7 +20,7 @@ from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
-from spotultra.core.report import slots, writer
+from spotultra.core.report import slots
 from spotultra.core.report.fields import Fields
 from spotultra.errors import ProjectError, ServiceError
 
@@ -201,60 +199,20 @@ def test_the_preview_model_has_no_source_and_builds_with_every_measure_kind(cata
     assert "Source" not in (folder / "definition" / "tables" / "Sales.tmdl").read_text().split("partition")[1].split("source")[0]
 
 
-def test_the_preview_report_shows_every_visual_kind_and_follows_the_template(catalog_root, tmp_path):
-    template = catalog_content.report_template(catalog_root)
-    model, bound = library_loading.load(catalog_root)
-    library = preview_assembly.template_library(template, bound)
-    spec = library_references.report(writer.load(_preview(catalog_root) / "report.yaml"), bound)
-    expected = {entry["visual"] for kind, entry in template["visuals"].items() if kind not in UNSHOWN_KINDS}
-    assert expected <= _kinds_used(spec, library["visuals"])
-    assert spec["banner"] and any(page.get("headline") for page in spec["pages"]) and any(page.get("tooltip") for page in spec["pages"])
-    assert (
-        any(page.get("views") for page in spec["pages"])
-        and any(page.get("open") for page in spec["pages"])
-        and any(page.get("drillthrough") for page in spec["pages"])
-    )
-    pages = spec["pages"]
-    assert any("strip" in page for page in pages) and any("slicers" in page for page in pages) and any("figures" in page for page in pages)
-    visuals = [v for page in pages for v in page.get("visuals") or []]
-    assert any(v.get("databars") for v in visuals) and any(v.get("heatmap") for v in visuals) and any("text" in v for v in visuals)
-    assert any(v.get("subtitle") for v in visuals)
-    modes = {word for page in pages for s in page.get("slicers") or [] for word in s.split() if word in library["rules"]["slicers"]["modes"]}
-    assert {"between", "dropdown", "tiles", "list"} <= modes
-    built = writer.write(spec, model, tmp_path / "default", library, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
-    assert built["warnings"] == [] and built["pages"] == len(spec["pages"]) + 1 and built["visuals"] > 60
-    theme_file = built["folder"] / "StaticResources" / "RegisteredResources" / f"{template['theme']['name']}.json"
-    assert json.loads(theme_file.read_text())["dataColors"] == template["theme"]["data_colors"]
-    settings.set_values(
-        catalog_records.report_template_dir(catalog_root),
-        {
-            "theme": {"name": "House", "data_colors": ["#102030", "#405060"], "colors": {"accent": "#102030"}},
-            "layout": {"canvas": {"columns": 4}},
-            "rules": {"labels": {"default": False}},
-        },
-    )
-    changed = catalog_content.report_template(catalog_root)
-    changed = preview_assembly.template_library(changed, bound)
-    rebuilt = writer.write(spec, model, tmp_path / "house", changed, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
-    assert rebuilt["warnings"] == [] and rebuilt["visuals"] == built["visuals"]
-    house = json.loads((rebuilt["folder"] / "StaticResources" / "RegisteredResources" / "House.json").read_text())
-    assert house["dataColors"] == ["#102030", "#405060"] and not theme_file.with_name("House.json").exists()
-
-
 def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(service, catalog_root):
     first = report_template.run("preview", None)
     assert [c[:2] for c in service.calls] == [("deploy", "SemanticModel"), ("refresh", "SemanticModel-1"), ("deploy", "Report")]
     assert first["model"] == {"name": "SpotUltra Template Preview Semantic Model", "id": "SemanticModel-1", "refreshed": True}
-    assert first["report"]["name"] == "SpotUltra Template Preview Report" and first["report"]["pages"] == 7 and first["report"]["visuals"] > 60
+    stand_ins = yaml.safe_load((_preview(catalog_root) / "stand-ins.yaml").read_text())
+    places = catalog_content.report_template(catalog_root)["layout"]["slots"]
+    assert first["report"]["name"] == "SpotUltra Template Preview Report" and first["report"]["pages"] == len(stand_ins["pages"])
+    assert first["report"]["visuals"] == len(stand_ins["pages"]) * len(places)
     assert first["url"] == "url/ws/Report-3" and first["workspace_id"] == "ws" and first["warnings"] == []
     assert first["report_template"] == catalog_records.report_template_dir(catalog_root).name and first["name"] == catalog_layout.DEFAULT_TEMPLATE
-    assert "report-template set" in first["next"] and "preview" in first["next"]
+    assert "report-template compare" in first["next"] and "--example <reviewed-example-id>" in first["next"]
     assert _theme_name(service.parts) == "SpotUltra"
-    emitted = [json.loads(base64.b64decode(part["payload"]))["visual"] for part in service.parts if part["path"].endswith("/visual.json")]
-    influencers = next(visual for visual in emitted if visual["visualType"] == "keyDriversVisual")
-    state = influencers["query"]["queryState"]
-    assert state["Target"]["projections"][0]["field"]["Measure"]["Property"] == "Average Satisfaction Score"
-    assert state["Details"]["projections"][0]["field"]["Column"]["Property"] == "Response ID"
+    emitted = {json.loads(base64.b64decode(part["payload"]))["visual"]["visualType"] for part in service.parts if part["path"].endswith("/visual.json")}
+    assert {"textbox", "slicer", "advancedSlicerVisual", "cardVisual", "clusteredColumnChart", "clusteredBarChart", "donutChart", "lineChart"} == emitted
     recorded = json.loads((_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).read_text())["tenants"][
         preview_deploy.config.get("tenant", "id")
     ]
@@ -285,27 +243,6 @@ def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(s
     assert recorded["report_template"] == house["report_template"] and recorded["model_id"] == "SemanticModel-1"
 
 
-@pytest.mark.parametrize(
-    "section,item,problem",
-    [
-        ("visuals", {"catalog": "visuals:missing"}, "does not exist"),
-        ("visuals", {"catalog": "figures:card_revenue"}, "visuals"),
-        ("figures", {"catalog": "visuals:bar"}, "figures"),
-        ("slicers", {"catalog": "figures:card_revenue"}, "slicers"),
-        ("strip", {"catalog": "figures:card_revenue_references"}, "strip"),
-        ("visuals", {"catalog": "visuals:bar", "values": ["Orders"]}, "values"),
-        ("slicers", {"catalog": "slicers:slicer_dropdown_text", "mode": "between"}, "mode"),
-        ("visuals", {"bar": "Hand-bound chart", "values": ["Revenue"]}, "catalog"),
-    ],
-)
-def test_default_preview_refuses_invalid_catalog_selections_before_deployment(service, catalog_root, section, item, problem):
-    path = _preview(catalog_root) / "report.yaml"
-    path.write_text(yaml.safe_dump({"name": "Preview", "pages": [{"name": "Overview", section: [item]}]}))
-    with pytest.raises(ProjectError, match=problem):
-        report_template.run("preview", None)
-    assert service.calls == []
-
-
 def test_preview_refuses_foreign_items_and_a_failed_refresh_and_moves_with_the_workspace(service, catalog_root):
     service.items[("ws", "SemanticModel")] = "someone-elses"
     with pytest.raises(
@@ -331,8 +268,9 @@ def test_preview_refuses_foreign_items_and_a_failed_refresh_and_moves_with_the_w
     (_preview(catalog_root) / "model.yaml").write_text((_preview(catalog_root) / "model.yaml").read_text().replace("Six products", "Six wares"))
     with pytest.raises(ServiceError, match=r"the preview model did not refresh \(Failed\): boom"):
         report_template.run("preview", None, workspace="Other")
-    (_preview(catalog_root) / "report.yaml").unlink()
-    with pytest.raises(ProjectError, match=r"report\.yaml is missing: `spotultra catalog init` writes the template preview"):
+    service.refresh_status = "Completed"
+    (_preview(catalog_root) / "stand-ins.yaml").unlink()
+    with pytest.raises(ProjectError, match=r"stand-ins\.yaml is missing: `spotultra catalog init` writes the template preview"):
         report_template.run("preview", None)
 
 

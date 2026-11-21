@@ -105,46 +105,22 @@ def test_new_copies_the_assets_and_the_brand_is_validated_by_name(at_catalog, tm
     ]
 
 
-def test_logo_company_and_background_are_placed_and_registered(project_dir, report_dir, tmp_path):
+def test_a_page_background_is_placed_and_registered(project_dir, report_dir, tmp_path):
     root = catalog_roots.root_of(project_dir)
     folder = catalog_records.report_template_dir(root)
-    catalog_content.add_asset(folder, _image(tmp_path))
     catalog_content.add_asset(folder, _image(tmp_path, "sky.png"))
-    settings.set_values(
-        folder,
-        {
-            "theme": {"brand": {"company": "Contoso", "logo": "contoso.png", "logo_width": 48}},
-            "layout": {
-                "canvas": {"background": {"image": "sky.png", "scaling": "Fill", "transparency": 20}},
-                "regions": {"header": {"left": ["logo", "company", "title"]}},
-            },
-        },
-    )
+    settings.set_values(folder, {"layout": {"canvas": {"background": {"image": "sky.png", "scaling": "Fill", "transparency": 20}}}})
     result = _build(project_dir, report_dir, tmp_path)
-    visuals = _visuals(result)
-    logo = next(v for v in visuals if v["visual"]["visualType"] == "image")
-    company = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
-    boxes = sorted((v["position"] for v in visuals if v["visual"]["visualType"] == "textbox"), key=lambda p: p["x"])
-    company_box, title_box = boxes
-    assert logo["position"]["x"] == 24 and logo["position"]["width"] == 48 and logo["position"]["height"] == 80
-    assert company_box["x"] == 24 + 48 + 16 and title_box["x"] == company_box["x"] + company_box["width"] + 16
-    general = logo["visual"]["objects"]["general"][0]["properties"]
-    assert general["imageUrl"]["expr"]["ResourcePackageItem"] == {"PackageName": "RegisteredResources", "PackageType": 1, "ItemName": "contoso.png"}
-    assert logo["visual"]["objects"]["imageScaling"][0]["properties"]["imageScalingType"]["expr"]["Literal"]["Value"] == "'Fit'"
-    run = company["visual"]["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0]
-    assert run["value"] == "Contoso" and run["textStyle"]["fontSize"] == "14pt"
     page = json.loads((result["folder"] / "definition" / "pages" / "p01_overview" / "page.json").read_text())
     background = page["objects"]["background"][0]["properties"]
     assert background["image"]["image"]["url"]["expr"]["ResourcePackageItem"]["ItemName"] == "sky.png"
     assert background["image"]["image"]["scaling"]["expr"]["Literal"]["Value"] == "'Fill'" and background["transparency"]["expr"]["Literal"]["Value"] == "20D"
     assert "color" in background
     resources = result["folder"] / "StaticResources" / "RegisteredResources"
-    assert (resources / "contoso.png").read_bytes() == PNG and (resources / "sky.png").read_bytes() == PNG
+    assert (resources / "sky.png").read_bytes() == PNG
     report = json.loads((result["folder"] / "definition" / "report.json").read_text())
-    assert [i["name"] for i in report["resourcePackages"][0]["items"]] == ["SpotUltra.json", "contoso.png", "sky.png"]
+    assert [i["name"] for i in report["resourcePackages"][0]["items"]] == ["SpotUltra.json", "sky.png"]
     assert all(i["type"] == "Image" for i in report["resourcePackages"][0]["items"][1:])
-    tip = result["folder"] / "definition" / "pages"
-    assert not any("image" in json.loads(p.read_text())["objects"].get("background", [{}])[0].get("properties", {}) for p in tip.glob("*_tip/page.json"))
     validator = shutil.which("powerbi-report-author")
     if validator:
         out = tmp_path / "validate.json"
