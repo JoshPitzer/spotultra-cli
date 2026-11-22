@@ -1,0 +1,33 @@
+slots:
+  pattern: '^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$'
+  open: "{{"
+  close: "}}"
+  separator: "."
+  index: "{where}[{index}]"
+rule_sections: [card_zero, grid_cost, recency, labels, slicers, limits, behaviour, prior_year, formats, model, draft, verify]
+style_kinds:
+  - wording
+  - text_runs
+  - page
+  - container
+  - page_title
+  - text
+  - logo
+  - banner
+  - slicer
+  - headline
+  - card
+  - strip
+  - trend
+  - reference_labels
+  - button
+  - button_active
+  - navigation
+  - band
+  - grid
+  - heatmap
+  - chart
+  - databars
+  - reference_line
+theme_keys: [name, data_colors, colors, fonts, brand]
+override_extra_keys: [layout]

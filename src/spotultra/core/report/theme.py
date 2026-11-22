@@ -5,35 +5,14 @@ from ... import config
 from ...errors import SpecError
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
-SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
-RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year", "formats", "model", "draft", "verify")
-STYLE_KINDS = (
-    "wording",
-    "text_runs",
-    "page",
-    "container",
-    "page_title",
-    "text",
-    "logo",
-    "banner",
-    "slicer",
-    "headline",
-    "card",
-    "strip",
-    "trend",
-    "reference_labels",
-    "button",
-    "button_active",
-    "navigation",
-    "band",
-    "grid",
-    "heatmap",
-    "chart",
-    "databars",
-    "reference_line",
-)
-THEME_KEYS = ("name", "data_colors", "colors", "fonts", "brand")
-OVERRIDE_KEYS = (*THEME_KEYS, "layout")
+VALUES_PATH = ("report", "theme.yaml")
+PBIR_PATH = ("formats", "pbir.yaml")
+PBIR_VALUES_PATH = ("report", "pbir.yaml")
+SLOT = re.compile(config.data(*VALUES_PATH)["slots"]["pattern"])
+RULE_SECTIONS = tuple(config.data(*VALUES_PATH)["rule_sections"])
+STYLE_KINDS = tuple(config.data(*VALUES_PATH)["style_kinds"])
+THEME_KEYS = tuple(config.data(*VALUES_PATH)["theme_keys"])
+OVERRIDE_KEYS = (*THEME_KEYS, *config.data(*VALUES_PATH)["override_extra_keys"])
 
 
 @dataclass(frozen=True)
@@ -55,7 +34,7 @@ class Theme:
     def style(self, kind: str) -> dict:
         section = self.styles.get(kind)
         if not isinstance(section, dict):
-            raise SpecError(f"styles.yaml has no `{kind}` section")
+            raise SpecError(_texts()["style"].format(kind=kind))
         return fill(section, self.values())
 
     def color(self, key: str) -> str:
@@ -76,6 +55,10 @@ class Theme:
 
     def power_bi_theme(self) -> dict:
         return fill(self.power_bi, self.values())
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["theme"]
 
 
 def values_of(theme: dict, layout: dict, override: dict | None = None) -> dict:
@@ -102,20 +85,21 @@ def fill(structure: dict, values: dict) -> dict:
 
 def problems(structure: object, values: dict) -> list[str]:
     if not isinstance(structure, dict):
-        return ["the Power BI theme must be a mapping"]
+        return [_texts()["power_bi"]]
     missing: list[str] = []
     filled = fill_value(structure, values, "", missing)
     if missing:
         return missing
-    if not isinstance(filled.get("dataColors"), list) or not filled["dataColors"]:
-        return ["`dataColors` must be a list of colours"]
+    colors = config.data(*PBIR_PATH)["theme"]["data_colors"]
+    if not isinstance(filled.get(colors), list) or not filled[colors]:
+        return [_texts()["data_colors"]]
     return []
 
 
 def style_problems(structure: object, values: dict) -> list[str]:
     if not isinstance(structure, dict):
-        return ["the styles must be a mapping of sections"]
-    found = [f"`{kind}` section is missing" for kind in STYLE_KINDS if not isinstance(structure.get(kind), dict)]
+        return [_texts()["styles"]]
+    found = [_texts()["section"].format(section=kind) for kind in STYLE_KINDS if not isinstance(structure.get(kind), dict)]
     missing: list[str] = []
     fill_value(structure, values, "", missing)
     return found + missing
@@ -123,28 +107,30 @@ def style_problems(structure: object, values: dict) -> list[str]:
 
 def fill_value(node, values: dict, where: str, missing: list[str]):
     if isinstance(node, dict):
-        return {k: fill_value(v, values, f"{where}.{k}" if where else str(k), missing) for k, v in node.items()}
+        member = config.data(*PBIR_VALUES_PATH)["styled"]["member"]
+        return {k: fill_value(v, values, member.format(where=where, key=k) if where else str(k), missing) for k, v in node.items()}
+    slots = config.data(*VALUES_PATH)["slots"]
     if isinstance(node, list):
-        return [fill_value(v, values, f"{where}[{i}]", missing) for i, v in enumerate(node)]
+        return [fill_value(v, values, slots["index"].format(where=where, index=i), missing) for i, v in enumerate(node)]
     if isinstance(node, str):
         match = SLOT.match(node)
         if match:
             found, value = _lookup(values, match.group(1))
             if not found:
-                missing.append(f"{where}: slot {node} names no theme value")
+                missing.append(_texts()["slot_missing"].format(where=where, node=node))
                 return node
             if isinstance(value, dict):
-                missing.append(f"{where}: slot {node} names a mapping, not a value")
+                missing.append(_texts()["slot_mapping"].format(where=where, node=node))
                 return node
             return value
-        if "{{" in node or "}}" in node:
-            missing.append(f"{where}: `{node}` is not a whole slot such as {{{{colors.ink}}}}")
+        if slots["open"] in node or slots["close"] in node:
+            missing.append(_texts()["slot_whole"].format(where=where, node=node))
     return node
 
 
 def _lookup(values: dict, path: str) -> tuple[bool, object]:
     node: object = values
-    for part in path.split("."):
+    for part in path.split(config.data(*VALUES_PATH)["slots"]["separator"]):
         if isinstance(node, dict) and part in node:
             node = node[part]
         elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
@@ -156,5 +142,5 @@ def _lookup(values: dict, path: str) -> tuple[bool, object]:
 
 def rule_problems(structure: object) -> list[str]:
     if not isinstance(structure, dict):
-        return ["the rules must be a mapping of sections"]
-    return [f"`{section}` section is missing" for section in RULE_SECTIONS if not isinstance(structure.get(section), dict)]
+        return [_texts()["rules"]]
+    return [_texts()["section"].format(section=section) for section in RULE_SECTIONS if not isinstance(structure.get(section), dict)]

@@ -343,6 +343,8 @@ result:
   does: does
   about: about
   datasets: datasets
+  bookmarks: bookmarks
+  slot_visuals: slot_visuals
 verify:
   model: model
   measures: measures

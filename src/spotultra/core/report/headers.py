@@ -4,31 +4,40 @@ from ... import config
 from . import pbir
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
-IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+VALUES_PATH = ("report", "headers.yaml")
+PBIR_VALUES_PATH = ("report", "pbir.yaml")
+IDENTIFIER = re.compile(config.data(*VALUES_PATH)["identifier"])
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["headers"]
 
 
 def binding_problems(value: object) -> list[str]:
-    return [] if value is None or (isinstance(value, str) and value.strip()) else ["binding must be a nonempty measure name or null"]
+    return [] if value is None or (isinstance(value, str) and value.strip()) else [_texts()["binding"]]
 
 
 def content_problems(value: object) -> list[str]:
+    texts = _texts()
     if not isinstance(value, dict):
-        return [config.data(*MESSAGES_PATH)["headers"]["content"]]
+        return [texts["content"]]
     if set(value) == {"text"}:
-        return [] if isinstance(value["text"], str) else ["literal text must be a string"]
+        return [] if isinstance(value["text"], str) else [texts["literal"]]
     if set(value) != {"intent", "binding", "preview"}:
-        return [config.data(*MESSAGES_PATH)["headers"]["dynamic"]]
+        return [texts["dynamic"]]
     out = binding_problems(value["binding"])
     if not isinstance(value["intent"], str) or not value["intent"].strip():
-        out.append("dynamic intent must be descriptive text")
+        out.append(texts["intent"])
     if not isinstance(value["preview"], str) or not value["preview"].strip():
-        out.append("dynamic preview must be explicit sample text")
+        out.append(texts["preview"])
     return out
 
 
 def definition_problems(value: object, outer: list | tuple | None = None) -> list[str]:
+    texts, values, vocab = _texts(), config.data(*VALUES_PATH), pbir.names()
+    shape, entry, kinds = vocab["objects"]["shape"], vocab["objects"]["properties"], values["item_kinds"]
     if not isinstance(value, dict) or set(value) != {"surface", "items"}:
-        return ["header must contain surface and items"]
+        return [texts["definition"]]
     out = []
     surface = value["surface"]
     if (
@@ -36,30 +45,30 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
         or set(surface) != {"objects", "container"}
         or any(not isinstance(surface.get(key), dict) for key in ("objects", "container"))
     ):
-        out.append("header.surface must contain native objects and container mappings")
+        out.append(texts["surface"])
     else:
-        shape = surface["objects"].get("shape", [])
-        if not isinstance(shape, list):
-            out.append("header.surface shape must be a native entries list")
+        entries = surface["objects"].get(shape, [])
+        if not isinstance(entries, list):
+            out.append(texts["shape"])
         else:
-            for item in shape:
-                if not isinstance(item, dict) or not isinstance(item.get("properties"), dict):
-                    out.append("header.surface shape must contain native properties")
+            for item in entries:
+                if not isinstance(item, dict) or not isinstance(item.get(entry), dict):
+                    out.append(texts["shape_properties"])
                     continue
-                for key in ("rectangleRoundedCurve", "roundEdge"):
-                    radius = item["properties"].get(key)
-                    reference = isinstance(radius, str) and re.fullmatch(r"\{\{[^{}]+\}\}", radius)
-                    if key in item["properties"] and not reference and (type(radius) is not int or radius < 0):
-                        out.append(f"header.surface shape {key} must be a whole number zero or above")
+                for key in vocab["shape"]["radii"]:
+                    radius = item[entry].get(key)
+                    reference = isinstance(radius, str) and re.fullmatch(values["reference"], radius)
+                    if key in item[entry] and not reference and (type(radius) is not int or radius < 0):
+                        out.append(texts["radius"].format(key=key))
     if not isinstance(value["items"], list) or not value["items"]:
-        return [*out, "header.items must be a nonempty list"]
+        return [*out, texts["items"]]
     seen = set()
     for index, item in enumerate(value["items"]):
-        where = f"header.items[{index}]"
-        if not isinstance(item, dict) or item.get("kind") not in ("text", "image"):
-            out.append(f"{where}.kind must be text or image")
+        where = texts["item"].format(index=index)
+        if not isinstance(item, dict) or item.get("kind") not in kinds.values():
+            out.append(texts["kind"].format(where=where))
             continue
-        required = {"id", "kind", "box", "style", "content"} if item["kind"] == "text" else {"id", "kind", "box", "asset"}
+        required = {"id", "kind", "box", "style", "content"} if item["kind"] == kinds["text"] else {"id", "kind", "box", "asset"}
         if set(item) != required:
             out.append(config.data(*MESSAGES_PATH)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(required))))
             continue
@@ -67,108 +76,127 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
         if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):
             out.append(config.data(*MESSAGES_PATH)["items"]["id"].format(where=where))
         elif identity in seen:
-            out.append(f"{where}.id must be unique")
+            out.append(texts["unique"].format(where=where))
         else:
             seen.add(identity)
         box = item["box"]
         if not isinstance(box, list) or len(box) != 4 or any(type(number) is not int for number in box) or box[0] >= box[2] or box[1] >= box[3]:
-            out.append(f"{where}.box must have four whole pixel coordinates and positive width and height")
+            out.append(texts["box"].format(where=where))
         elif outer is not None and not (outer[0] <= box[0] < box[2] <= outer[2] and outer[1] <= box[1] < box[3] <= outer[3]):
-            out.append(f"{where}.box must lie inside its header slot")
-        if item["kind"] == "text":
+            out.append(texts["inside"].format(where=where))
+        if item["kind"] == kinds["text"]:
             if not isinstance(item["style"], dict):
-                out.append(f"{where}.style must be a text style mapping")
-            elif item["style"].get("alignment") not in ("left", "center", "right"):
-                out.append(config.data(*MESSAGES_PATH)["headers"]["alignment"].format(where=where))
-            out += [f"{where}.{problem}" for problem in content_problems(item["content"])]
+                out.append(texts["style"].format(where=where))
+            elif item["style"].get("alignment") not in vocab["alignment_values"].values():
+                out.append(texts["alignment"].format(where=where))
+            out += [texts["problem"].format(where=where, problem=problem) for problem in content_problems(item["content"])]
             if (
                 isinstance(item["content"], dict)
                 and "intent" in item["content"]
                 and isinstance(item["style"], dict)
-                and (item["style"].get("transform") != "none" or item["style"].get("character_spacing"))
+                and (item["style"].get("transform") != config.data(*PBIR_VALUES_PATH)["text"]["transforms"]["none"] or item["style"].get("character_spacing"))
             ):
-                out.append(f"{where}: dynamic text requires transform none and empty character_spacing")
+                out.append(texts["dynamic_style"].format(where=where))
         elif not isinstance(item["asset"], str) or not item["asset"] or "/" in item["asset"] or "\\" in item["asset"] or item["asset"] in (".", ".."):
-            out.append(f"{where}.asset must name a registered image asset")
+            out.append(texts["asset"].format(where=where))
     return out
 
 
 def transparent_container() -> dict:
+    objects, props = pbir.names()["objects"], pbir.names()["properties"]
+    entry, show = objects["properties"], props["show"]
     return pbir.styled(
         {
-            "title": [{"properties": {"show": False}}],
-            "background": [{"properties": {"show": False}}],
-            "border": [{"properties": {"show": False, "radius": 0}}],
-            "dropShadow": [{"properties": {"show": False}}],
-            "visualHeader": [{"properties": {"show": False}}],
-            "padding": [{"properties": {"left": 0, "right": 0, "top": 0, "bottom": 0}}],
+            objects["title"]: [{entry: {show: False}}],
+            objects["background"]: [{entry: {show: False}}],
+            objects["border"]: [{entry: {show: False, props["radius"]: 0}}],
+            objects["drop_shadow"]: [{entry: {show: False}}],
+            objects["visual_header"]: [{entry: {show: False}}],
+            objects["padding"]: [{entry: {props["left"]: 0, props["right"]: 0, props["top"]: 0, props["bottom"]: 0}}],
         }
     )
 
 
 def surface(value: dict) -> dict:
+    vocab = pbir.names()
+    shape, entry, query, visual = vocab["objects"]["shape"], vocab["objects"]["properties"], vocab["query"], vocab["visual_config"]
     objects = pbir.styled(value["objects"])
-    for source, written in zip(value["objects"].get("shape", []), objects.get("shape", []), strict=True):
-        for key in ("rectangleRoundedCurve", "roundEdge"):
-            if key in source.get("properties", {}):
-                written["properties"][key] = {"expr": {"Literal": {"Value": f"{source['properties'][key]}L"}}}
-    return {"visualType": "shape", "query": {"queryState": {}}, "objects": objects, "visualContainerObjects": pbir.styled(value["container"])}
+    for source, written in zip(value["objects"].get(shape, []), objects.get(shape, []), strict=True):
+        for key in vocab["shape"]["radii"]:
+            if key in source.get(entry, {}):
+                integer = vocab["literals"]["integer"].format(value=source[entry][key])
+                written[entry][key] = {query["expr"]: {query["literal"]: {query["value"]: integer}}}
+    return {
+        visual["visual_type"]: vocab["visual_types"]["shape"],
+        visual["query"]: {vocab["visual_query"]["query_state"]: {}},
+        visual["objects"]: objects,
+        visual["container_objects"]: pbir.styled(value["container"]),
+    }
 
 
 def stretched_image(asset: str) -> dict:
-    source = {"name": pbir.literal(asset), "url": pbir.resource(asset), "scaling": pbir.literal("Normal")}
+    vocab = pbir.names()
+    keys, written, visual, props = vocab["image_source"], vocab["image_values"], vocab["visual_config"], vocab["properties"]
+    entry = vocab["objects"]["properties"]
+    source = {keys["name"]: pbir.literal(asset), keys["url"]: pbir.resource(asset), keys["scaling"]: pbir.literal(written["scaling"])}
     return {
-        "visualType": "image",
-        "objects": {"image": [{"properties": {"sourceFile": {"image": source}, "fit": pbir.literal("Stretch")}}]},
-        "visualContainerObjects": transparent_container(),
+        visual["visual_type"]: vocab["visual_types"]["image"],
+        visual["objects"]: {vocab["objects"]["image"]: [{entry: {props["source_file"]: {keys["image"]: source}, props["fit"]: pbir.literal(written["fit"])}}]},
+        visual["container_objects"]: transparent_container(),
     }
 
 
 def child(item: dict, text: str | None = None, ref=None) -> dict:
+    vocab = pbir.names()
+    objects, props, visual, types = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_types"]
+    entry = objects["properties"]
     container = transparent_container()
-    if item["kind"] == "image":
+    if item["kind"] == config.data(*VALUES_PATH)["item_kinds"]["image"]:
         return {
-            "visualType": "image",
-            "objects": {
-                "general": [{"properties": {"imageUrl": pbir.resource(item["asset"])}}],
-                "imageScaling": [{"properties": {"imageScalingType": pbir.literal("Fit")}}],
+            visual["visual_type"]: types["image"],
+            visual["objects"]: {
+                objects["general"]: [{entry: {props["image_url"]: pbir.resource(item["asset"])}}],
+                objects["image_scaling"]: [{entry: {props["image_scaling_type"]: pbir.literal(vocab["image_values"]["image_scaling"])}}],
             },
-            "visualContainerObjects": container,
+            visual["container_objects"]: container,
         }
-    style = item["style"]
+    style, left = item["style"], vocab["alignment_values"]["left"]
     if ref is None:
-        run = {key: value for key, value in style.items() if key != "alignment"}
+        run, paragraph = {key: value for key, value in style.items() if key != "alignment"}, vocab["paragraph"]
         paragraphs = [
-            {"textRuns": [pbir.run(line, run)], "horizontalTextAlignment": style.get("alignment", "left")}
+            {paragraph["text_runs"]: [pbir.run(line, run)], paragraph["horizontal_text_alignment"]: style.get("alignment", left)}
             for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
         ]
         return {
-            "visualType": "textbox",
-            "objects": {"general": [{"properties": {"paragraphs": paragraphs}}]},
-            "visualContainerObjects": container,
+            visual["visual_type"]: types["textbox"],
+            visual["objects"]: {objects["general"]: [{entry: {props["paragraphs"]: paragraphs}}]},
+            visual["container_objects"]: container,
         }
+    keys, written = vocab["text_style"], vocab["text_style_values"]
     properties = {
-        "fontFamily": style["fontFamily"],
-        "fontSize": pbir.points(style["fontSize"]),
-        "fontColor": {"solid": style["color"]},
-        "bold": style.get("fontWeight") == "bold",
-        "italic": style.get("fontStyle") in ("italic", "oblique"),
-        "underline": style.get("textDecoration") == "underline",
-        "horizontalAlignment": style.get("alignment", "left"),
-        "textWrap": True,
-        "labelDisplayUnits": 0,
+        props["font_family"]: style[keys["font_family"]],
+        props["font_size"]: pbir.points(style[keys["font_size"]]),
+        props["font_color"]: {"solid": style[keys["color"]]},
+        props["bold"]: style.get(keys["font_weight"]) == written["bold"],
+        props["italic"]: style.get(keys["font_style"]) in written["slanted"],
+        props["underline"]: style.get(keys["text_decoration"]) == written["underline"],
+        props["horizontal_alignment"]: style.get("alignment", left),
+        props["text_wrap"]: True,
+        props["label_display_units"]: 0,
     }
-    objects = {
-        "value": [{"properties": properties, "selector": {"id": "default"}}],
-        "label": [{"properties": {"show": False}, "selector": {"id": "default"}}],
-        "outline": [{"properties": {"show": False}, "selector": {"id": "default"}}],
-        "padding": [{"properties": {"paddingUniform": 0, "paddingIndividual": False}, "selector": {"id": "default"}}],
-        "layout": [{"properties": {"backgroundShow": False, "paddingUniform": 0}, "selector": {"id": "default"}}],
-        "shadowCustom": [{"properties": {"show": False}, "selector": {"id": "default"}}],
+    selector, identity, default = objects["selector"], vocab["selector"]["id"], vocab["selector_values"]["default"]
+    native = {
+        objects["value"]: [{entry: properties, selector: {identity: default}}],
+        objects["label"]: [{entry: {props["show"]: False}, selector: {identity: default}}],
+        objects["outline"]: [{entry: {props["show"]: False}, selector: {identity: default}}],
+        objects["padding"]: [{entry: {props["padding_uniform"]: 0, props["padding_individual"]: False}, selector: {identity: default}}],
+        objects["layout"]: [{entry: {props["background_show"]: False, props["padding_uniform"]: 0}, selector: {identity: default}}],
+        objects["shadow_custom"]: [{entry: {props["show"]: False}, selector: {identity: default}}],
     }
+    query = vocab["visual_query"]
     return {
-        "visualType": "cardVisual",
-        "query": {"queryState": {"Data": {"projections": [ref.projection()]}}},
-        "objects": pbir.styled(objects),
-        "visualContainerObjects": container,
+        visual["visual_type"]: types["card"],
+        visual["query"]: {query["query_state"]: {vocab["visual_roles"]["data"]: {query["projections"]: [ref.projection()]}}},
+        visual["objects"]: pbir.styled(native),
+        visual["container_objects"]: container,
     }

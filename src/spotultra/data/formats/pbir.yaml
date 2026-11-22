@@ -1,5 +1,10 @@
 text_style:
   color: color
+  font_family: fontFamily
+  font_size: fontSize
+  font_weight: fontWeight
+  font_style: fontStyle
+  text_decoration: textDecoration
 page:
   name: name
   display_name: displayName
@@ -39,6 +44,7 @@ literals:
   quote: "'"
   quote_escaped: "''"
   datetime: "datetime'{value}'"
+  integer: "{value}L"
 query:
   expr: expr
   literal: Literal
@@ -115,16 +121,51 @@ objects:
   selector: selector
   border: border
   background: background
+  title: title
+  drop_shadow: dropShadow
+  visual_header: visualHeader
+  padding: padding
+  shape: shape
+  image: image
+  general: general
+  image_scaling: imageScaling
+  value: value
+  label: label
+  outline: outline
+  layout: layout
+  shadow_custom: shadowCustom
 properties:
   show: show
   radius: radius
   width: width
   color: color
+  left: left
+  right: right
+  top: top
+  bottom: bottom
+  source_file: sourceFile
+  fit: fit
+  image_url: imageUrl
+  image_scaling_type: imageScalingType
+  paragraphs: paragraphs
+  font_family: fontFamily
+  font_size: fontSize
+  font_color: fontColor
+  bold: bold
+  italic: italic
+  underline: underline
+  horizontal_alignment: horizontalAlignment
+  text_wrap: textWrap
+  label_display_units: labelDisplayUnits
+  padding_uniform: paddingUniform
+  padding_individual: paddingIndividual
+  background_show: backgroundShow
 text_run:
   value: value
   text_style: textStyle
 paragraph:
   text_runs: textRuns
+  horizontal_text_alignment: horizontalTextAlignment
 display_units:
   auto: "0"
 bookmark:
@@ -166,6 +207,7 @@ visual:
   name: name
 theme:
   name: name
+  data_colors: dataColors
 definition:
   version: version
   dataset_reference: datasetReference
@@ -202,3 +244,43 @@ resources:
   asset_types:
     image: Image
     shape_map: ShapeMap
+text_style_values:
+  bold: bold
+  normal: normal
+  italic: italic
+  slanted: [italic, oblique]
+  underline: underline
+shape:
+  radii: [rectangleRoundedCurve, roundEdge]
+image_source:
+  image: image
+  name: name
+  url: url
+  scaling: scaling
+image_values:
+  scaling: Normal
+  fit: Stretch
+  image_scaling: Fit
+visual_config:
+  visual_type: visualType
+  query: query
+  objects: objects
+  container_objects: visualContainerObjects
+visual_query:
+  query_state: queryState
+  projections: projections
+visual_types:
+  shape: shape
+  image: image
+  textbox: textbox
+  card: cardVisual
+visual_roles:
+  data: Data
+selector:
+  id: id
+selector_values:
+  default: default
+alignment_values:
+  left: left
+  center: center
+  right: right

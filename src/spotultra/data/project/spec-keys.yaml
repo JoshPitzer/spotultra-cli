@@ -2,6 +2,13 @@ report.yaml:
   name: name
   pages: pages
   visuals: visuals
+  banner: banner
+  banner_measure: measure
+  page_name: name
+  hidden: hidden
+  open: open
+  tooltip: tooltip
+  carried: [subtitle, headline, filters, slicers, figures, strip, hidden, controls, headers]
 spotultra.yaml:
   sample_rows: sample_rows
   freshness_m: freshness_m

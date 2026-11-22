@@ -1,2 +1,5 @@
 item_kinds:
   image: image
+  text: text
+identifier: '^[A-Za-z][A-Za-z0-9_-]*$'
+reference: '\{\{[^{}]+\}\}'

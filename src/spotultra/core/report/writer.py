@@ -21,12 +21,15 @@ MESSAGES_PATH = ("messages", "core", "report.yaml")
 SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
 LAYOUT_PATH = ("exchange", "layout.yaml")
 NULL_MODEL_ID = config.data(*VALUES_PATH)["null_model_id"]
-_CARRIED = ("subtitle", "headline", "filters", "slicers", "figures", "strip", "hidden", "controls", "headers")
+
+
+def _spec_keys() -> dict:
+    return config.data(*SPEC_KEYS_PATH)["report.yaml"]
 
 
 def load(path: Path) -> dict:
     spec = specyaml.load(Path(path)) or {}
-    if not isinstance(spec, dict) or not spec.get("pages"):
+    if not isinstance(spec, dict) or not spec.get(_spec_keys()["pages"]):
         raise SpecError(config.data(*MESSAGES_PATH)["writer"]["pages"].format(path=path))
     errors = specyaml.Errors(path)
     for key in spec_keys.unknown(spec, spec_keys.REPORT_KEYS):
@@ -61,9 +64,9 @@ def write(
         visual_authoring=library.get("visual_authoring"),
     )
     vocab = pbir.names()
-    files, marks, ids = vocab["files"], vocab["bookmark"], config.data(*VALUES_PATH)["page_ids"]
-    banner = {"measure": spec["banner"]} if isinstance(spec.get("banner"), str) else spec.get("banner")
-    destination = storage.child_path(out_dir, spec.get(config.data(*SPEC_KEYS_PATH)["report.yaml"]["name"], model.name), files["report_suffix"])
+    files, marks, ids, given = vocab["files"], vocab["bookmark"], config.data(*VALUES_PATH)["page_ids"], _spec_keys()
+    banner = {given["banner_measure"]: spec[given["banner"]]} if isinstance(spec.get(given["banner"]), str) else spec.get(given["banner"])
+    destination = storage.child_path(out_dir, spec.get(given["name"], model.name), files["report_suffix"])
     with storage.staged_directory(destination) as root:
         _write_static(
             root,
@@ -77,20 +80,21 @@ def write(
         )
         pages_dir = root / files["definition_folder"] / files["pages_folder"]
         errors = specyaml.Errors(spec_path)
-        pages = [(i, p) for i, p in enumerate(spec["pages"]) if isinstance(p, dict) and p.get("name")]
-        for i, p in enumerate(spec["pages"]):
-            if not isinstance(p, dict) or not p.get("name"):
-                errors.add(spec["pages"], i, config.data(*MESSAGES_PATH)["writer"]["page_name"])
-        context = page_context.Context({p["name"]: _page_id(i, p["name"]) for i, p in pages}, outline=outline)
-        context.shown = {context.ids[p["name"]] for _, p in pages if not p.get("hidden")}
+        pages_key, name = given["pages"], given["page_name"]
+        pages = [(i, p) for i, p in enumerate(spec[pages_key]) if isinstance(p, dict) and p.get(name)]
+        for i, p in enumerate(spec[pages_key]):
+            if not isinstance(p, dict) or not p.get(name):
+                errors.add(spec[pages_key], i, config.data(*MESSAGES_PATH)["writer"]["page_name"])
+        context = page_context.Context({p[name]: _page_id(i, p[name]) for i, p in pages}, outline=outline)
+        context.shown = {context.ids[p[name]] for _, p in pages if not p.get(given["hidden"])}
         for _, p in pages:
-            for target in field_list(p.get("open") or []):
-                context.openers.setdefault(str(target), p["name"])
+            for target in field_list(p.get(given["open"]) or []):
+                context.openers.setdefault(str(target), p[name])
         wording = theme.style("wording")
         order, count = [], 0
         for i, page_spec in pages:
-            page_id = _page_id(i, page_spec["name"])
-            tip_id = ids["tooltip"].format(page_id=page_id) if page_spec.get("tooltip") else None
+            page_id = _page_id(i, page_spec[name])
+            tip_id = ids["tooltip"].format(page_id=page_id) if page_spec.get(given["tooltip"]) else None
             page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
             count += _emit(pages_dir, page_id, page, containers, order)
             if tip_id:
@@ -100,9 +104,9 @@ def write(
             n = ids["first_overflow"]
             while leftover:
                 more = {
-                    **{k: page_spec[k] for k in _CARRIED if k in page_spec},
-                    "name": str(wording["overflow_page"]).format(name=page_spec["name"], n=n),
-                    "visuals": leftover,
+                    **{k: page_spec[k] for k in given["carried"] if k in page_spec},
+                    name: str(wording["overflow_page"]).format(name=page_spec[name], n=n),
+                    given["visuals"]: leftover,
                 }
                 overflow_id = ids["overflow"].format(page_id=page_id, number=n)
                 page, containers, leftover = PageWriter(overflow_id, more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
@@ -132,21 +136,22 @@ def write(
         shown["folder"]: destination,
         shown["pages"]: len(order),
         shown["visuals"]: count,
-        "bookmarks": len(context.bookmarks),
+        shown["bookmarks"]: len(context.bookmarks),
         shown["warnings"]: list(dict.fromkeys(factory.notes)),
-        "slot_visuals": context.slot_visuals,
+        shown["slot_visuals"]: context.slot_visuals,
     }
 
 
 def _tooltip_spec(page_spec: dict, wording: str, errors: specyaml.Errors) -> dict:
-    texts = config.data(*MESSAGES_PATH)["writer"]
-    tooltip = page_spec["tooltip"]
+    texts, given = config.data(*MESSAGES_PATH)["writer"], _spec_keys()
+    name, held = given["page_name"], given["tooltip"]
+    tooltip = page_spec[held]
     if not isinstance(tooltip, dict):
-        errors.add(page_spec, "tooltip", texts["tooltip"].format(name=page_spec["name"]))
-        return {"name": wording.format(name=page_spec["name"])}
+        errors.add(page_spec, held, texts["tooltip"].format(name=page_spec[name]))
+        return {name: wording.format(name=page_spec[name])}
     for key in spec_keys.unknown(tooltip, spec_keys.TOOLTIP_KEYS):
-        errors.add(tooltip, key, texts["tooltip_key"].format(name=page_spec["name"], key=key) + spec_keys.gone(key))
-    return {"name": wording.format(name=page_spec["name"]), **{k: v for k, v in tooltip.items() if k in spec_keys.TOOLTIP_KEYS}}
+        errors.add(tooltip, key, texts["tooltip_key"].format(name=page_spec[name], key=key) + spec_keys.gone(key))
+    return {name: wording.format(name=page_spec[name]), **{k: v for k, v in tooltip.items() if k in spec_keys.TOOLTIP_KEYS}}
 
 
 def _page_id(index: int, name: str) -> str:
