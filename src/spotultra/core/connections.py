@@ -87,5 +87,7 @@ def _bound(kind: str, path: str, connection: dict, members: dict) -> Match:
 def _named(kind: str, path: str | None, named: dict | None, preferred: str, members: dict, reasons: dict) -> Match:
     if named is None:
         return Match(kind, path or "", None, None, None, reasons["named_unlisted"].format(connection=preferred))
+    if path is not None:
+        return _bound(kind, path, named, members)
     details = _details(named, members)
-    return _bound(details.get(members["details_type"]) or kind, details.get(members["details_path"]) or path or "", named, members)
+    return _bound(details.get(members["details_type"]) or kind, details.get(members["details_path"]) or "", named, members)

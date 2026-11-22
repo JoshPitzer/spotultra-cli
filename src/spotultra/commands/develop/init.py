@@ -30,8 +30,9 @@ def run(
     workflow: str = WORKFLOWS[0],
     requirement_ref: str | None = None,
     report_template: str | None = None,
+    source_file: str | None = None,
 ) -> str:
-    if bool(template) == bool(model):
+    if [bool(template), bool(source_file), bool(model)].count(True) != 1:
         raise ProjectError(instructions.text("init_kind"))
     if bool(directory) == bool(in_catalog):
         raise ProjectError(instructions.text("where_to_develop"))
@@ -62,23 +63,13 @@ def run(
     chosen = _chosen_template(report_template)
     if model:
         return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
-    templates = library.sources()
-    if template not in templates:
-        raise ProjectError(f"unknown source template '{template}'; available: {', '.join(templates)}")
-    declared = templates[template].get("parameters") or {}
     values = {}
     for item in params or []:
         key, sep, value = item.partition("=")
         if not sep or not key.strip():
             raise ProjectError(f"--param {item}: use NAME=VALUE")
         values[key.strip()] = value
-    unknown = sorted(set(values) - set(declared))
-    if unknown:
-        raise ProjectError(f"template {template} has no parameters {unknown}; its parameters: {', '.join(declared) or 'none'}")
-    missing = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and "default" in v)]
-    if missing:
-        about = "; ".join(f"{k}: {(declared[k] or {}).get('about', '')}" for k in missing)
-        raise ProjectError(f"template {template} needs --param for {', '.join(missing)} ({about})")
+    source = _given(source_file, values) if source_file else _templated(template, values)
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
     if path.exists() and not force:
@@ -93,7 +84,7 @@ def run(
         keys["project"]: guid,
         keys["name"]: name or root.name,
         keys["workspace"]: workspace,
-        keys["source"]: {keys["template"]: template, keys["params"]: values},
+        keys["source"]: source,
     }
     if link:
         config_data["requirement"] = link["requirement"]
@@ -114,6 +105,31 @@ def run(
     lines.append(f"workflow: {loaded.workflow}")
     lines.append("next: `spotultra discover`; it prints the model guide")
     return "\n".join(line for line in lines if line) + "\n"
+
+
+def _templated(template: str, values: dict) -> dict:
+    joins = layout.texts()["joins"]
+    templates = library.sources()
+    if template not in templates:
+        raise ProjectError(instructions.text("unknown_template", template=template, available=joins["list"].join(templates)))
+    declared = templates[template].get("parameters") or {}
+    unknown = sorted(set(values) - set(declared))
+    if unknown:
+        listed = joins["list"].join(declared) or instructions.text("no_parameters")
+        raise ProjectError(instructions.text("template_unknown_params", template=template, unknown=unknown, declared=listed))
+    missing = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and "default" in v)]
+    if missing:
+        about = joins["items"].join(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
+        raise ProjectError(instructions.text("template_missing_params", template=template, missing=joins["list"].join(missing), about=about))
+    keys = layout.names()["project_config"]
+    return {keys["template"]: template, keys["params"]: values}
+
+
+def _given(path: str, values: dict) -> dict:
+    file, given = session.source_file(path, values)
+    source = project_spec.given_source(given)
+    project_spec.resolve_source(project_spec.Project(file.parent, file.stem, "", source))
+    return source
 
 
 def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | None:
@@ -221,6 +237,7 @@ def register(command) -> None:
     c.arg(instructions.option("directory"), metavar=metavars["directory"])
     c.arg("--requirement", metavar="ID")
     c.arg("--template")
+    c.arg(instructions.option("source_file"), metavar=metavars["source_file"])
     c.arg("--model")
     c.arg("--model-workspace")
     c.arg("--param", action="append", default=[], metavar="NAME=VALUE")
@@ -247,4 +264,5 @@ def invoke(args):
         args.workflow,
         args.requirement,
         args.report_template,
+        getattr(args, instructions.dest("source_file")),
     )

@@ -1,7 +1,7 @@
 about: >-
   A model's source is M. It binds to the connection named by GUID in spotultra.yaml or recorded in the catalog, else to the one matching
   its type and path. When none reaches the source, create it through the Spotultra MCP under the human's authorization. Project discovery checks sources in project order, then each source’s
-  connections in the order recorded for the selected tenant. It reuses the first saved profile matching template and parameters
+  connections in the order recorded for the selected tenant. It reuses the first saved profile made from the same source
   and prints its connection ID and date. `init --connection` selects the live binding only.
 subcategories:
   connect:

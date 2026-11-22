@@ -301,7 +301,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     assert "none is profiled yet" in report["next"] and f"reached by connection(s) {CONNECTION}" in report["next"] and "connection discover" in report["next"]
     (connection.home(root, CONNECTION) / "profile.md").write_text("# Source profile\n")
     report = catalog_cmd.report(as_json=True)
-    assert report["state"]["connections"][0]["profile"] is True
+    assert report["state"]["connections"][0]["profile"] == {"profiled_utc": None}
     assert (
         "What the profile cannot give is meaning" in report["next"]
         and "do not ask the user for a data dictionary" in report["next"]
@@ -310,6 +310,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     datasource_cmd.run("add", "Halverson CRM", None, None, None, None, None, "The CRM holds accounts, opportunities and activities.")
     report = catalog_cmd.report(as_json=True)
     assert "is documented and has no project" in report["next"] and f"--requirement {rid}" in report["next"]
+    assert "whose profile records a `source_file`, pass `--source-file <that file>` in place of" in report["next"]
     assert report["state"]["next_project"] == {"requirement": rid, "name": "Pipeline View", "kind": catalog_layout.SEMANTIC_MODELS_DIR}
 
     init_cmd.run(None, True, "adls-csv", ["SourceUrl=https://lake/silver/crm"], WORKSPACE, requirement_ref=rid)

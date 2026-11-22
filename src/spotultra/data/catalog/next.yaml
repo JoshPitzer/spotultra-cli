@@ -30,7 +30,7 @@ no_profile: >-
   (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
   Obtain the chosen workspace's GUID with the Spotultra MCP and run `spotultra connection discover <connection-guid> --workspace <workspace GUID>`.
   It uses the existing connection and has the Spotultra MCP deploy a temporary Discovery model, using a stored probe or probing first when needed
-  to choose the template. If the probe cannot decide, pass `--template <name>`. Check the returned profile.md path and Discovery model deletion
+  to choose the template. If the probe cannot decide, pass `--template <name>` when a shipped template reads the source, or write the source as M and pass `--source-file <file>`. Check the returned profile.md path and Discovery model deletion
   status. Rerun to refresh the profile. Continue with `spotultra catalog`.
 no_source_documentation: >-
   read requirement {requirement} ({title}) first: `<catalog>/requirements/{requirement}/extracted/*/*.yaml` (objectives, questions, definitions, rules,
@@ -53,7 +53,8 @@ no_project: >-
   or in another directory of their choosing. Obtain the workspace's GUID with the Spotultra MCP. Then run
   `spotultra init --requirement {requirement} --template <the template the connection's probe chose>
   --param <each of that template's parameters>=<its value from the connection's path> --workspace <workspace GUID>` with `--in-catalog`, or
-  `--directory <the folder they named>`: it creates the project's folder in the catalog, names the project after the requirement, records the
+  `--directory <the folder they named>`; for a connection whose profile records a `source_file`, pass `--source-file <that file>` in place of
+  `--template` and `--param`. It creates the project's folder in the catalog, names the project after the requirement, records the
   requirement and its data sources in spotultra.yaml and registers the project in the requirement's projects.json. A report-only requirement
   takes `--model <dataset GUID of the deployed semantic model>` instead of a template. Then run `spotultra catalog` again.
 build: >-

@@ -1,7 +1,7 @@
 import argparse
 
 import pytest
-from conftest import MODEL_PROJECT, WORKSPACE
+from conftest import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
@@ -209,3 +209,33 @@ def test_guide_for_a_fresh_project_prints_the_workflow_until_discover_has_run(wo
     assert "## Workflow" in workflow_cmd.run(str(workbench))
     (workbench / "model.yaml").write_text("name: Sales\ntables: {}\n")
     assert guide_cmd.run(str(workbench), reference=cli_reference.text()).startswith("## model.yaml")
+
+
+@pytest.mark.parametrize("given", SOURCES_AS_M, ids=[s["type"] for s in SOURCES_AS_M])
+def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_template(workbench, tmp_path, given):
+    import yaml
+
+    file = tmp_path / "source.yaml"
+    file.write_text(given["text"])
+    key, value = given["override"]
+    text = init_cmd.run(str(workbench / "p"), False, None, [f"{key}={value}"], WORKSPACE, None, "Sales", source_file=str(file))
+    loaded = project.load(workbench / "p")
+    assert loaded.source == {**yaml.safe_load(given["text"]), "params": {**given["params"], key: value}, "template": "custom"}
+    resolved = project.resolve_source(loaded)
+    assert resolved["expressions"]["Source"] == given["source_m"] and resolved["table_m"].strip() in text
+    assert set(resolved["expressions"]) == {*yaml.safe_load(given["text"])["parameters"], "Source"}
+    args = cli_parser.build().parse_args(["init", "--in-catalog", "--source-file", str(file), "--workspace", WORKSPACE])
+    assert args.source_file == str(file) and args.template is None
+    file.write_text(given["text"].replace("params:", "unused:", 1))
+    with pytest.raises(ProjectError, match="source needs params"):
+        init_cmd.run(str(workbench / "q"), False, None, [], WORKSPACE, source_file=str(file))
+    assert not (workbench / "q").exists()
+
+
+def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp_path):
+    file = tmp_path / "source.yaml"
+    file.write_text(SOURCES_AS_M[0]["text"])
+    for template, source_file, model in (("sql", str(file), None), (None, None, None), (None, str(file), WORKSPACE), ("sql", None, WORKSPACE)):
+        with pytest.raises(ProjectError, match="init needs exactly one of: --template <source template> or --source-file"):
+            init_cmd.run(str(workbench / "p"), False, template, [], WORKSPACE, model=model, source_file=source_file)
+    assert not (workbench / "p").exists()

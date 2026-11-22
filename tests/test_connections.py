@@ -86,11 +86,12 @@ def test_a_source_with_no_path_format_and_no_named_connection_asks_for_the_guid(
     [
         (ADLS, [_conn("a", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders"), _conn("b", "AzureDataLakeStorage", "https://x/y")]),
         (SQL, [_conn("a", "Sql", "srv.database.windows.net;Sales"), _conn("b", "Sql", "other.database.windows.net;Sales")]),
+        (ADLS, [_conn("b", "AzureDataLakeStorage", "https://ACCT.dfs.core.windows.net/Silver/Orders")]),
     ],
 )
-def test_a_named_connection_is_bound_though_its_path_differs(source, found):
+def test_a_named_connection_is_bound_to_the_data_source_as_the_service_reports_it(source, found):
     [m] = connections.match([source], found, FORMATS, IGNORE, preferred="b", members=MEMBERS, reasons=REASONS)
-    assert (m.connection_id, m.path) == ("b", found[1]["connectionDetails"]["path"])
+    assert (m.connection_id, m.type, m.path) == ("b", source["datasourceType"], connections.source_path(source, FORMATS))
 
 
 def test_a_named_connection_the_tenant_does_not_list_is_refused():

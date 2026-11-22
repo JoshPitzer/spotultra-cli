@@ -192,6 +192,14 @@ connection_record:
   rows: rows
   contents: contents
   definition: definition
+  params: params
+  source: source
+  source_file: source_file
+profile_source:
+  laid_over: custom
+  compared:
+    template: [template, params, parameters, source_m, list_m, table_m]
+    source: [parameters, params, source_m, list_m, table_m]
 profile_record:
   recency: recency
   notes: notes
@@ -249,6 +257,10 @@ result:
   deleted: deleted
   forgotten: forgotten
   association: association
+  template: template
+  params: params
+  source: source
+  source_file: source_file
   binding:
     type: type
     path: path
@@ -292,6 +304,9 @@ catalog_report:
   connections: connections
   connection: connection
   profile: profile
+  probe: probe
+  templates: templates
+  type: type
   project: project
   folder: folder
   built: built

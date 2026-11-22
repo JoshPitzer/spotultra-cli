@@ -178,6 +178,11 @@ def resolve_source(project: Project) -> dict:
     return {**source, "expressions": expressions}
 
 
+def given_source(source: dict) -> dict:
+    names = library.exchange_names()
+    return {**source, names["project_config"]["template"]: names["profile_source"]["laid_over"]}
+
+
 def parameter(value, m_type: str = "Text", name: str = "") -> str:
     if m_type == "Number":
         if not _NUMBER.fullmatch(str(value).strip()):

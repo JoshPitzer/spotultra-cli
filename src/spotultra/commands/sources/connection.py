@@ -1,4 +1,3 @@
-import shlex
 import shutil
 import sys
 from collections.abc import Callable
@@ -9,7 +8,7 @@ from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
 from ...core.discovery import probe as probe_model
 from ...core.model import tmdl
-from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, WORK_DIR, Project, is_guid, resolve_source
+from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, WORK_DIR, Project, given_source, is_guid, resolve_source
 from ...errors import ProjectError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import connect, publish, session, state, target
@@ -39,7 +38,16 @@ def run(args):
     replace = publish.replacements(args.replace, (PROBE_KIND, DISCOVERY_KIND))
     work = _work(root, connection_id, args)
     if action == "discover":
-        return discover(root, connection_id, args.template, args.workspace, args.param or [], replace, work=work)
+        return discover(
+            root,
+            connection_id,
+            args.template,
+            args.workspace,
+            args.param or [],
+            replace,
+            work=work,
+            source_file=getattr(args, instructions.dest("source_file")),
+        )
     if action == "probe":
         return probe(root, connection_id, args.workspace, replace, work=work)
     if not args.data_source:
@@ -62,8 +70,14 @@ def run(args):
 
 
 def listing(root: Path) -> list[dict]:
+    keys = layout.names()["catalog_report"]
     return [
-        {**c, "templates": library.templates_for(c.get("type")), "probe": _probe_summary(root, c["connection"]), "profile": profiled(root, c["connection"])}
+        {
+            **c,
+            keys["templates"]: library.templates_for(c.get(keys["type"])),
+            keys["probe"]: _probe_summary(root, c[keys["connection"]]),
+            keys["profile"]: _profile_summary(root, c[keys["connection"]]),
+        }
         for c in connection.listing(root)
     ]
 
@@ -72,6 +86,15 @@ def _probe_summary(root: Path, connection_id: str) -> dict | None:
     path = connection.home(root, connection_id) / connection.RECORD_FILE
     info = (raw.read_json(path).get("probe") if path.is_file() else None) or None
     return {k: info.get(k) for k in ("format", "formats", "template", "datasets")} if info else None
+
+
+def _profile_summary(root: Path, connection_id: str) -> dict | None:
+    if not profiled(root, connection_id):
+        return None
+    keys = layout.names()["connection_record"]
+    info = raw.read_json(connection.home(root, connection_id) / connection.RECORD_FILE).get(keys["profile"]) or {}
+    shown = [keys[name] for name in ("template", "params", "source_file")]
+    return {keys["profiled_utc"]: info.get(keys["profiled_utc"]), **{k: info[k] for k in shown if k in info}}
 
 
 def profiled(root: Path, connection_id: str) -> bool:
@@ -130,6 +153,10 @@ def _config(template: str, values: dict) -> dict:
     return {keys["template"]: template, keys["params"]: values}
 
 
+def _as_m(connection_id: str, workspace: str) -> str:
+    return instructions.text("source_as_m", connection=connection_id, workspace=workspace)
+
+
 def discover(
     root: Path,
     connection_id: str,
@@ -139,8 +166,11 @@ def discover(
     replace: dict,
     log: Callable[[str], None] | None = None,
     work: target.Work | None = None,
+    source_file: str | None = None,
 ) -> dict:
     names = layout.names()
+    if template and source_file:
+        raise ProjectError(instructions.text("template_or_source_file"))
     folder = connection.home(root, connection_id)
     if not (folder / connection.RECORD_FILE).is_file():
         raise ProjectError(f"connection {connection_id} is not stored in the catalog; `spotultra connection add <id> --data-source <name>` records it first")
@@ -151,7 +181,7 @@ def discover(
     source_home = root / catalog_layout.DATA_SOURCES_DIR / str(stored.get("data_source"))
     source_name = datasource.record(source_home).get("name") if (source_home / "data-source.json").is_file() else stored.get("data_source")
     say = log or (lambda line: print(line, file=sys.stderr))
-    if not template:
+    if not template and not source_file:
         first = work.decide(names["decisions"]["probe_first"], lambda: not stored.get(names["connection_record"]["probe"]))
         info = (
             probe(root, connection_id, workspace, replace, say, work=work)[names["result"]["probe"]]
@@ -161,15 +191,19 @@ def discover(
         stored = raw.read_json(folder / connection.RECORD_FILE)
         template = info.get("template")
         if not template:
-            raise ProjectError(f"no template chosen: {info.get('reason')}")
+            raise ProjectError(
+                instructions.text("discover_no_template", reason=info.get(names["connection_record"]["reason"]), source=_as_m(connection_id, workspace))
+            )
         say(f"template {template}: {info.get('reason')}")
-    values = library.connection_params(template, details.get("path") or "") if not params else {}
+    values = library.connection_params(template, details.get(names["members"]["details_path"]) or "") if template and not params else {}
     for item in params:
         key, sep, value = item.partition("=")
         if not sep or not key.strip():
             raise ProjectError(f"--param {item}: use NAME=VALUE")
         values[key.strip()] = value
-    project = Project(folder, _project_name(source_name, connection_id), workspace, _config(template, values), connection_id)
+    file, given = session.source_file(source_file, values) if source_file else (None, None)
+    config = given_source(given) if given is not None else _config(template, values)
+    project = Project(folder, _project_name(source_name, connection_id), workspace, config, connection_id)
     result = discover_cmd.run(project, work, say, replace)
     draft = folder / MODEL_FILE
     if draft.is_file():
@@ -188,10 +222,10 @@ def discover(
         / DISCOVERY_DIR
         / names["item_folder"].format(name=naming.item(DISCOVERY_KIND, project.dir, project.name), type=layout.item_type(DISCOVERY_KIND))
     )
+    keys, shown = names["connection_record"], names["result"]
     profile = {
         "profiled_utc": raw.now(),
-        "template": template,
-        "params": values,
+        **({keys["source"]: given, keys["source_file"]: str(file)} if given is not None else {keys["template"]: template, keys["params"]: values}),
         "workspace": workspace,
         "model_id": model_id,
         "deleted": deleted,
@@ -210,8 +244,7 @@ def discover(
     return {
         "connection": connection_id,
         "data_source": source_name,
-        "template": template,
-        "params": values,
+        **({shown["source"]: given, shown["source_file"]: str(file)} if given is not None else {shown["template"]: template, shown["params"]: values}),
         "workspace": workspace,
         "profile": str(folder / PROFILE_FILE),
         "tables": result.get("tables"),
@@ -244,10 +277,7 @@ def probe(
         (name for name, t in library.sources().items() if ((t.get("connection") or {}).get("type") or "").lower() == (connection_type or "").lower()), None
     )
     if template_name is None:
-        raise ProjectError(
-            f"no source template binds to connection type {connection_type!r}, so the probe has no connector call to use; "
-            f"add a template under data/library/sources with `connection: {{type: {connection_type}, ...}}`"
-        )
+        raise ProjectError(instructions.text("probe_unbound", type=connection_type, source=_as_m(connection_id, workspace)))
     source_home = root / catalog_layout.DATA_SOURCES_DIR / str(stored.get("data_source"))
     source_name = datasource.record(source_home).get("name") if (source_home / "data-source.json").is_file() else stored.get("data_source")
     values = library.connection_params(template_name, details.get("path") or "")
@@ -292,14 +322,17 @@ def probe(
     work.apply(removed, recorded)
     say(layout.texts()["progress"]["probe_deleted"].format(item=item_id, entries=len(rows)))
     stored = raw.read_json(folder / connection.RECORD_FILE)
+    told = layout.texts()["connection_next"]
+    command = told["discover"].format(connection=connection_id, workspace=workspace)
     return {
         "connection": connection_id,
         "data_source": source_name,
         names["result"]["probe"]: stored.get(record_keys["probe"]) or found,
         "datasets": [{"name": d["name"], "format": d["format"]} for d in summary["datasets"]],
         "workspace": workspace,
-        "next": f"`{shlex.join(['spotultra', 'connection', 'discover', connection_id, '--workspace', workspace])}` profiles it"
-        + (f" with template {chosen}" if chosen else "; pass --template, see reason"),
+        names["result"]["next"]: told["chosen"].format(command=command, template=chosen)
+        if chosen
+        else told["unchosen"].format(command=command, source=_as_m(connection_id, workspace)),
     }
 
 
@@ -333,6 +366,7 @@ def register(command) -> None:
     c.arg("--template")
     c.arg("--workspace")
     c.arg("--param", action="append", default=[], metavar="NAME=VALUE")
+    c.arg(instructions.option("source_file"), metavar=layout.texts()["metavars"]["source_file"])
     c.replace()
 
 

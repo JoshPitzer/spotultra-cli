@@ -2,7 +2,8 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import TENANT, drive
+import yaml
+from conftest import SOURCES_AS_M, TENANT, drive
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
@@ -74,7 +75,7 @@ def test_add_stores_the_tenant_record_verbatim_and_maps_it_to_the_data_source(ca
         "observed_utc": on_disk["observed_utc"],
         "templates": {"sql": ["Server", "Database"]},
         "probe": None,
-        "profile": False,
+        "profile": None,
     }
     assert datasource_cmd.run(None, None, None, None, None, None, None, None)[0]["connections"] == 2
     again = _add(tenant, capsys, LISTED[0]["id"], "Halverson CRM")
@@ -176,7 +177,11 @@ def test_discover_through_a_connection_profiles_into_its_folder(catalog_root, te
     assert (
         stored["connection"] == LISTED[0] and result["profile"] == str(home / PROFILE_FILE) and result["tables"] == 1 and "spotultra catalog" in result["next"]
     )
-    assert drive(["connection"], tenant, capsys)[1][0]["profile"] is True
+    assert drive(["connection"], tenant, capsys)[1][0]["profile"] == {
+        "profiled_utc": stored["profile"]["profiled_utc"],
+        "template": "sql",
+        "params": result["params"],
+    }
     tenant.calls.clear()
     code, explicit, err = drive(
         ["connection", "discover", LISTED[0]["id"], "--template", "sql", "--param", "Server=s", "--param", "Database=d"], tenant, capsys
@@ -307,3 +312,85 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     assert _tools(tenant)[:7] == rounds and _tools(tenant)[-1] == "delete_model"
     args = cli_parser.build().parse_args(["connection", "probe", LISTED[0]["id"], "--workspace", WS])
     assert (args.action, args.id, args.workspace, args.template) == ("probe", LISTED[0]["id"], WS, None)
+
+
+def _as_m(tenant, capsys, given, connection_id=OTHER_CONNECTION):
+    datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)
+    tenant.connections = [
+        {"id": connection_id, "displayName": "reach", "connectivityType": "ShareableCloud", "connectionDetails": {"type": given["type"], "path": given["path"]}}
+    ]
+    tenant.data_sources = [given["data_source"]]
+    tenant.query = _answers([])
+    _add(tenant, capsys, connection_id, "Halverson CRM")
+    tenant.calls.clear()
+
+
+@pytest.mark.parametrize("given", SOURCES_AS_M, ids=[s["type"] for s in SOURCES_AS_M])
+def test_discover_with_a_source_file_profiles_the_source_as_written_without_a_probe(catalog_root, tenant, capsys, tmp_path, given):
+    _as_m(tenant, capsys, given)
+    file = tmp_path / "source.yaml"
+    file.write_text(given["text"])
+    code, result, err = drive(["connection", "discover", OTHER_CONNECTION, "--workspace", WS, "--source-file", str(file)], tenant, capsys)
+    assert code == 0, err
+    home = _home(catalog_root, OTHER_CONNECTION)
+    name = f"Halverson CRM {OTHER_CONNECTION[:8]} Discovery"
+    assert list(tenant.items) == [name] and _tools(tenant).count("deploy_item") == 1 and not (home / WORK_DIR / PROBE_DIR).exists()
+    assert "-> reach" in err and _tools(tenant)[-1] == "delete_model"
+    assert given["source_m"] in (Path(result["definition"]) / "definition" / "expressions.tmdl").read_text()
+    written = {**yaml.safe_load(given["text"]), "params": given["params"]}
+    stored = json.loads((home / connection.RECORD_FILE).read_text())["profile"]
+    assert stored["source"] == written and stored["source_file"] == str(file.resolve()) and "template" not in stored and "params" not in stored
+    assert result["source"] == written and result["source_file"] == str(file.resolve()) and "template" not in result and result["tables"] == 1
+    assert drive(["connection"], tenant, capsys)[1][0]["profile"] == {"profiled_utc": stored["profiled_utc"], "source_file": str(file.resolve())}
+
+    key, value = given["override"]
+    code, again, err = drive(["connection", "discover", OTHER_CONNECTION, "--source-file", str(file), "--param", f"{key}={value}"], tenant, capsys)
+    assert code == 0, err
+    assert again["source"]["params"] == {**given["params"], key: value} and again["workspace"] == WS
+
+
+@pytest.mark.parametrize("given", SOURCES_AS_M, ids=[s["type"] for s in SOURCES_AS_M])
+def test_a_source_file_that_cannot_be_read_or_is_no_mapping_is_refused(catalog_root, tenant, capsys, tmp_path, given):
+    _as_m(tenant, capsys, given)
+    listed = tmp_path / "list.yaml"
+    listed.write_text("- " + given["source_m"] + "\n")
+    broken = tmp_path / "broken.yaml"
+    broken.write_text(given["text"].replace("params: {", "params: [", 1))
+    for file, message in (
+        (tmp_path / "missing.yaml", "cannot be read"),
+        (listed, "does not hold the source as a project's spotultra.yaml `source` holds it"),
+        (broken, "cannot be read"),
+    ):
+        code, _, err = drive(["connection", "discover", OTHER_CONNECTION, "--workspace", WS, "--source-file", str(file)], tenant, capsys)
+        assert code == 2 and message in err and str(file) in err, err
+    scalar = tmp_path / "scalar.yaml"
+    scalar.write_text(given["text"].replace("params: {", "params: '{", 1).replace("}\nsource_m", "}'\nsource_m", 1))
+    code, _, err = drive(["connection", "discover", OTHER_CONNECTION, "--workspace", WS, "--source-file", str(scalar)], tenant, capsys)
+    assert code == 2 and "`params` maps each parameter's name to its value" in err
+    code, _, err = drive(["connection", "discover", OTHER_CONNECTION, "--workspace", WS, "--template", "sql", "--source-file", str(listed)], tenant, capsys)
+    assert code == 2 and "takes --template <source template> or --source-file" in err
+    assert tenant.calls == []
+
+
+@pytest.mark.parametrize("kind", ["OData", "Web"])
+def test_probe_of_a_connection_no_template_binds_says_to_write_the_source_as_m(catalog_root, tenant, capsys, kind):
+    given = {**SOURCES_AS_M[1], "type": kind}
+    _as_m(tenant, capsys, given)
+    for argv in (["connection", "probe", OTHER_CONNECTION, "--workspace", WS], ["connection", "discover", OTHER_CONNECTION, "--workspace", WS]):
+        code, _, err = drive(argv, tenant, capsys)
+        assert code == 2 and f"no shipped source template binds to connection type {kind}" in err
+        assert "write the source as M" in err and f"spotultra connection discover {OTHER_CONNECTION} --workspace {WS} --source-file <file>" in err
+    assert tenant.calls == []
+
+
+def test_discover_when_the_probe_chose_no_template_says_to_write_the_source_as_m(catalog_root, tenant, capsys):
+    _as_m(tenant, capsys, SOURCES_AS_M[0])
+    code, result, err = drive(["connection", "probe", OTHER_CONNECTION, "--workspace", WS], tenant, capsys)
+    assert code == 0, err
+    assert result["probe"]["template"] is None
+    assert f"`spotultra connection discover {OTHER_CONNECTION} --workspace {WS} --template <name>`" in result["next"]
+    assert f"`spotultra connection discover {OTHER_CONNECTION} --workspace {WS} --source-file <file>`" in result["next"]
+    tenant.calls.clear()
+    code, _, err = drive(["connection", "discover", OTHER_CONNECTION], tenant, capsys)
+    assert code == 2 and "the probe chose no template: the probe found nothing it recognises" in err and "--source-file <file>" in err
+    assert tenant.calls == []

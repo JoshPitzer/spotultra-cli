@@ -125,7 +125,7 @@ def _optional(answer, files: dict, keys: tuple[str, str], notes: list, what: str
 
 def _profile(project: Project, source: dict, workspace: str, model, folder_work: Path) -> str:
     choices = layout.names()["decision"]["profile_choices"]
-    if _reusable(project, source):
+    if _reusable(project):
         return choices["reuse"]
     return choices["resume"] if _resumable(project, workspace, tmdl.write(model, folder_work)) else choices["fresh"]
 
@@ -153,7 +153,19 @@ def _write(project: Project, source: dict, work: Path, summary: dict, log: Calla
     }
 
 
-def _candidates(project: Project, source: dict):
+def _same_source(source: dict, profiled: dict) -> bool:
+    names = layout.names()
+    record, compared, params = names["connection_record"], names["profile_source"]["compared"], names["project_config"]["params"]
+    held, keys = (profiled[record["source"]], compared["source"]) if record["source"] in profiled else (profiled, compared["template"])
+
+    def plain(given: dict, key: str):
+        value = given.get(key)
+        return {k: str(v) for k, v in (value or {}).items()} if key == params else value
+
+    return isinstance(held, dict) and all(plain(source, key) == plain(held, key) for key in keys)
+
+
+def _candidates(project: Project):
     if not project.data_sources:
         return
     try:
@@ -162,7 +174,6 @@ def _candidates(project: Project, source: dict):
         tenant = catalog_roots.tenant()
     except SpotUltraError:
         return
-    wanted = {"template": source.get("template"), "params": {k: str(v) for k, v in (source.get("params") or {}).items()}}
     for ds in project.data_sources:
         for connection_id in catalog_mapping.usable_connections(root, ds, tenant, mapping):
             home = connection.home(root, connection_id)
@@ -170,17 +181,17 @@ def _candidates(project: Project, source: dict):
             if not record_file.is_file() or not saved.is_file():
                 continue
             profile_info = raw.read_json(record_file).get("profile") or {}
-            if profile_info.get("template") != wanted["template"] or {k: str(v) for k, v in (profile_info.get("params") or {}).items()} != wanted["params"]:
+            if not _same_source(project.source, profile_info):
                 continue
             yield connection_id, home, profile_info, saved
 
 
-def _reusable(project: Project, source: dict) -> bool:
-    return next(_candidates(project, source), None) is not None
+def _reusable(project: Project) -> bool:
+    return next(_candidates(project), None) is not None
 
 
 def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None]) -> dict | None:
-    for connection_id, home, profile_info, saved in _candidates(project, source):
+    for connection_id, home, profile_info, saved in _candidates(project):
         summary = json.loads(saved.read_text())
         names = layout.names()
         model_id = names["records"]["model_id"]

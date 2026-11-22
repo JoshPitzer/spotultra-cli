@@ -5,6 +5,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import yaml
+
 from ...core import project
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
@@ -58,6 +60,20 @@ def write_project_record(home: Path, guid: str, kind: str, directory: Path, held
 def recorded_directory(home: Path) -> Path | None:
     found = (project_record(home) or {}).get(_record_keys()["directory"])
     return Path(found) if isinstance(found, str) and found else None
+
+
+def source_file(path: str, values: dict) -> tuple[Path, dict]:
+    file = Path(path).expanduser().resolve()
+    try:
+        text = file.read_text()
+        given, held = yaml.safe_load(text), yaml.load(text, Loader=yaml.BaseLoader)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        raise ProjectError(instructions.text("source_file_unreadable", path=file, error=error)) from None
+    key = layout.names()["project_config"]["params"]
+    if not isinstance(given, dict) or not isinstance(given.get(key) or {}, dict):
+        raise ProjectError(instructions.text("source_file_not_mapping", path=file))
+    params = held[key] if isinstance(given.get(key), dict) else {}
+    return file, {**given, key: {**params, **values}}
 
 
 def _guid(value, where: Path, key: str, what: str) -> None:

@@ -66,6 +66,48 @@ pages:
 PLAIN_NAMES = 'semantic_model: "{name}"\nreport: "{name}"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
 
 
+SOURCES_AS_M = [
+    {
+        "type": "Sql",
+        "path": "srv.database.windows.net;Sales",
+        "data_source": {"datasourceType": "Sql", "connectionDetails": {"server": "srv.database.windows.net", "database": "Sales"}},
+        "source_m": "Sql.Database(Server, Database)",
+        "params": {"Server": "srv.database.windows.net", "Database": "Sales"},
+        "override": ("Database", "Finance"),
+        "text": textwrap.dedent(
+            """\
+            parameters:
+              Server: {about: the server}
+              Database: {about: the database}
+            params: {Server: srv.database.windows.net, Database: Sales}
+            source_m: Sql.Database(Server, Database)
+            list_m: 'Table.SelectColumns(Table.SelectRows(Source, each [Kind] = "Table"), {"Name"})'
+            table_m: 'Source{[Schema = "dbo", Item = "{{Name}}"]}[Data]'
+            """
+        ),
+    },
+    {
+        "type": "OData",
+        "path": "https://services.example/odata/v4",
+        "data_source": {"datasourceType": "OData", "connectionDetails": {"url": "https://services.example/odata/v4"}},
+        "source_m": 'OData.Feed(ServiceRoot, null, [Implementation = "2.0"])',
+        "params": {"ServiceRoot": "https://services.example/odata/v4", "Top": "0100"},
+        "override": ("Top", "250"),
+        "text": textwrap.dedent(
+            """\
+            parameters:
+              ServiceRoot: {about: the feed's service root}
+              Top: {about: rows read per entity set, type: Number, default: 1000}
+            params: {ServiceRoot: "https://services.example/odata/v4", Top: 0100}
+            source_m: 'OData.Feed(ServiceRoot, null, [Implementation = "2.0"])'
+            list_m: 'Table.SelectColumns(Source, {"Name"})'
+            table_m: 'Table.FirstN(Source{[Name = "{{Name}}"]}[Data], Top)'
+            """
+        ),
+    },
+]
+
+
 TENANT = "00000000-0000-4000-8000-0000000000cc"
 WORKSPACE = "00000000-0000-4000-8000-0000000000aa"
 BOUND_MODEL = "00000000-0000-4000-8000-0000000000bb"

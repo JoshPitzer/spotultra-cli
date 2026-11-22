@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import MODEL_PROJECT, WORKSPACE, drive, replay
+from conftest import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE, drive, replay
 
 from spotultra.commands.shared import session, state
 from spotultra.commands.sources import discover
@@ -191,7 +191,57 @@ def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_
     )
     assert any("profile reused from connection" in line for line in logged)
 
-    _settings(project_dir, "source: {template: adls-parquet, params: {SourceUrl: u}}", f"data_sources: [{crm}]\n")
-    (project_dir / MODEL_FILE).unlink()
-    result = _discover(tenant, project_dir)
-    assert "reused" not in result and _changes(tenant) == ["deploy_item", "refresh_model"]
+    for own in (
+        "source: {template: adls-csv, params: {SourceUrl: u}, source_m: 'Web.Contents(SourceUrl)'}",
+        "source: {template: adls-parquet, params: {SourceUrl: u}}",
+    ):
+        _settings(project_dir, own, f"data_sources: [{crm}]\n")
+        (project_dir / MODEL_FILE).unlink(missing_ok=True)
+        tenant.calls.clear()
+        result = _discover(tenant, project_dir)
+        assert "reused" not in result and _changes(tenant) == ["deploy_item", "refresh_model"]
+
+
+@pytest.mark.parametrize("given", SOURCES_AS_M, ids=[s["type"] for s in SOURCES_AS_M])
+def test_discover_reuses_a_profile_made_from_a_source_file_only_while_the_source_is_the_same(catalog_root, workbench, tenant, capsys, tmp_path, given):
+    import yaml
+
+    from spotultra.commands.develop import init as init_cmd
+    from spotultra.commands.requirements import datasource as datasource_cmd
+    from spotultra.core import connection
+    from spotultra.core.project import MODEL_FILE
+
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    cid = "33333333-3333-3333-3333-333333333333"
+    tenant.connections = [{"id": cid, "displayName": "reach", "connectionDetails": {"type": given["type"], "path": given["path"]}}]
+    tenant.data_sources = [given["data_source"]]
+    tenant.query = Source()
+    assert drive(["connection", "add", cid, "--data-source", "Halverson CRM"], tenant, capsys)[0] == 0
+    file = tmp_path / "source.yaml"
+    file.write_text(given["text"])
+    code, profiled, err = drive(["connection", "discover", cid, "--workspace", WORKSPACE, "--source-file", str(file)], tenant, capsys)
+    assert code == 0, err
+
+    folder = workbench / "p"
+    init_cmd.run(str(folder), False, None, [], WORKSPACE, None, "Shop", source_file=profiled["source_file"])
+    settings = folder / "spotultra.yaml"
+    settings.write_text(settings.read_text() + f"data_sources: [{crm}]\n")
+    tenant.calls.clear()
+    result = _discover(tenant, folder)
+    stored = json.loads((connection.home(catalog_root, cid) / connection.RECORD_FILE).read_text())["profile"]
+    assert result["reused"] == cid and result["model_id"] == stored["model_id"] and tenant.calls == [] and (folder / MODEL_FILE).is_file()
+
+    held = yaml.safe_load(settings.read_text())
+    for changed in (
+        {"table_m": held["source"]["table_m"].replace("Source", "Source ", 1)},
+        {"params": {**held["source"]["params"], given["override"][0]: given["override"][1]}},
+    ):
+        settings.write_text(yaml.safe_dump({**held, "source": {**held["source"], **changed}}, sort_keys=False))
+        (folder / MODEL_FILE).unlink()
+        tenant.calls.clear()
+        result = _discover(tenant, folder)
+        assert "reused" not in result and _changes(tenant) == ["deploy_item", "refresh_model"]
+
+    settings.write_text(yaml.safe_dump({**held, "source": {"template": "sql", "params": {"Server": "srv.database.windows.net", "Database": "Sales"}}}))
+    tenant.calls.clear()
+    assert "reused" not in _discover(tenant, folder) and _changes(tenant) == ["deploy_item", "refresh_model"]
