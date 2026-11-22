@@ -2,12 +2,14 @@ from copy import deepcopy
 
 import pytest
 
+from spotultra import config
 from spotultra.commands.design.example import layout as example_layout
 from spotultra.core.report import slots
 
 SPECS = {"canvas-header": {"slot": "header", "names": ["title", "subtitle"]}, "canvas-navigation": {"slot": "navigation"}}
 TITLE = [20, 10, 180, 32]
 SUBTITLE = [20, 39, 220, 53]
+OVERLAY_FILE = config.data("example", "records.yaml")["stage_files"]["text_layout"]
 
 
 def _record():
@@ -40,7 +42,7 @@ def test_staging_resolves_disjoint_shared_text_rooms_without_mutating_inputs():
 
     assert title["element"] == TITLE and subtitle["element"] == SUBTITLE
     assert title["box"][3] == subtitle["box"][1]
-    assert layout["file"] == example_layout.OVERLAY_FILE
+    assert layout["file"] == OVERLAY_FILE
     assert record == original
     record["text_layout"] = layout
     assert example_layout.problems(record, SPECS) == []
@@ -127,7 +129,7 @@ def test_neighbor_bounds_and_page_edges_limit_the_estimated_line_height():
         None,
         {},
         {"inputs_sha256": "wrong", "rooms": {}, "file": None},
-        {"inputs_sha256": "wrong", "rooms": [], "file": example_layout.OVERLAY_FILE},
+        {"inputs_sha256": "wrong", "rooms": [], "file": OVERLAY_FILE},
     ],
 )
 def test_missing_or_malformed_saved_geometry_is_refused(replace):

@@ -10,7 +10,7 @@ from ....core.design.framing import loading as framing_loading
 from ....core.design.framing import rounding as framing_rounding
 from ....core.design.margins import background as margins_background
 from ....core.design.margins import surfaces as margins_surfaces
-from . import layers, layout, navigation, staging, texts, transaction
+from . import layers, navigation, staging, texts, transaction
 
 RECORDS_FILE = "records.yaml"
 MESSAGES_DIR = "messages"
@@ -52,14 +52,17 @@ def capture(raw: Path, stage: Path, box: str | None, radius: int | None = None) 
         depths = {side: finding[undecided["depth"]] for side, finding in candidate[diagnostics["sides"]].items()}
         inner = [depths[sides["left"]], depths[sides["top"]], image.size[0] - depths[sides["right"]], image.size[1] - depths[sides["bottom"]]]
         detail[keys["frame_candidate"]] = {diagnostics["box"]: inner, diagnostics["rejection"]: candidate[diagnostics["rejection"]]}
-    normalization = image.info.get("input_normalization")
+    normalization = image.info.get(keys["input_normalization"])
+    cleanup_keys, normalization_keys = records["frame_cleanup"], records["input_normalization"]
     if normalization:
         detail[keys["input_normalization"]] = normalization
-        alpha_corners = normalization.get("alpha_corners")
+        alpha_corners = normalization.get(normalization_keys["alpha_corners"])
         if alpha_corners and list(chosen) == [0, 0, *image.size] and radius is None:
-            cleanup = {**cleanup, "matte": normalization["alpha_matte"], "alpha_corners": alpha_corners}
-            cleanup["corners"] = {name: max(cleanup.get("corners", {}).get(name, 0), value) for name, value in alpha_corners.items()}
-    if cleanup.get("explicit_frame") or any(cleanup.get("corners", {}).values()):
+            cleanup = {**cleanup, cleanup_keys["matte"]: normalization[normalization_keys["alpha_matte"]], cleanup_keys["alpha_corners"]: alpha_corners}
+            cleanup[cleanup_keys["corners"]] = {
+                name: max(cleanup.get(cleanup_keys["corners"], {}).get(name, 0), value) for name, value in alpha_corners.items()
+            }
+    if cleanup.get(cleanup_keys["explicit_frame"]) or any(cleanup.get(cleanup_keys["corners"], {}).values()):
         detail[keys["frame_cleanup"]] = cleanup
     record[records["stage"]["targets"]]["canvas-content"] = staging.captured(constants.CANVAS_FILE, detail)
     staging.write(stage, record)
@@ -75,7 +78,7 @@ def background(stage: Path, context: visual_vocabulary.DesignCatalog, colour: st
     base_colour = shades.hex_colour(shades.parse_colour(colour)) if colour is not None else None
     record = staging.manifest(stage)
     cleanup = record[targets]["canvas-content"].get(keys["frame_cleanup"], {})
-    image, finding = margins_background.background(canvas, cleanup.get("corners"), cleanup, colour=base_colour, surfaces=choices)
+    image, finding = margins_background.background(canvas, cleanup.get(records["frame_cleanup"]["corners"]), cleanup, colour=base_colour, surfaces=choices)
     finding[keys["coverage"]] = measure.coverage(canvas, image)
     finding[keys["chosen"]] = colour is not None or bool(choices)
     transaction.begin(stage, record, actions["background"], colour=base_colour, surfaces=[transaction.surface_argument(choice) for choice in choices])
@@ -101,7 +104,7 @@ def _reset(stage: Path, record: dict, steps: tuple[str, ...]) -> None:
     held, keys = records["stage"], records["target"]
     if records["actions"]["layers"] in steps:
         record.pop(held["text_layout"], None)
-        staging.discard(stage, layout.OVERLAY_FILE, *navigation.FILES)
+        staging.discard(stage, records["stage_files"]["text_layout"], *navigation.FILES)
         record.pop(held["layers_run"], None)
         record.pop(held["warnings"], None)
         record.pop(held["resolved_warnings"], None)

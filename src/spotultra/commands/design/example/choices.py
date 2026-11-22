@@ -107,11 +107,12 @@ def navigation_samples(entry: dict) -> list[list[int]]:
 
 
 def _look(item: dict) -> dict:
+    keys = _records()["element"]
     return {
-        "fill": item["fill"],
-        "plain": shades.colour_distance(shades.parse_colour(item["fill"]), shades.parse_colour(item["around"])) <= constants.BLOCK_TOLERANCE,
-        "ink": item.get("ink"),
-        "outline": item.get("outline"),
+        "fill": item[keys["fill"]],
+        "plain": shades.colour_distance(shades.parse_colour(item[keys["fill"]]), shades.parse_colour(item[keys["around"]])) <= constants.BLOCK_TOLERANCE,
+        "ink": item.get(keys["ink"]),
+        "outline": item.get(keys["outline"]),
     }
 
 
@@ -159,9 +160,9 @@ def _suggest_navigation(entry: dict) -> dict:
     found = measured[0].get(parts_key, []) if len(measured) == 1 and len(measured[0].get(parts_key, [])) > 1 else measured
     value = {states["normal"]: None, states["selected"]: None}
     if found:
-        grouped = _groups(found, "fill")
+        grouped = _groups(found, records["element"]["fill"])
         if len(grouped) == 1:
-            grouped = _groups(found, "ink")
+            grouped = _groups(found, records["element"]["ink"])
         if len(grouped) == 1 and len(found) > 1:
             value[states["normal"]] = list(grouped[0][0][box_key])
         elif len(grouped) == 2 and len(grouped[1]) == 1 < len(grouped[0]):

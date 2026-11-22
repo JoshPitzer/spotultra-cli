@@ -6,11 +6,11 @@ from .... import config
 from ....core.report import slots, text_metrics
 from ....core.report.template import text_runs as template_text_runs
 
-OVERLAY_FILE = "canvas-text-layout.png"
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 RECORDS_DIR = "example"
 RECORDS_FILE = "records.yaml"
+OVERLAY_FILE = config.data(RECORDS_DIR, RECORDS_FILE)["stage_files"]["text_layout"]
 
 
 def _records() -> dict:
@@ -115,7 +115,11 @@ def resolve(record: dict, specs: dict) -> dict:
     size = _size(record)
     if size:
         _fit_named(rooms, record, every, size[1])
-    return {layout_keys["inputs_sha256"]: _fingerprint(record, specs), layout_keys["rooms"]: rooms, layout_keys["file"]: OVERLAY_FILE if rooms else None}
+    return {
+        layout_keys["inputs_sha256"]: _fingerprint(record, specs),
+        layout_keys["rooms"]: rooms,
+        layout_keys["file"]: records["stage_files"]["text_layout"] if rooms else None,
+    }
 
 
 def placed(room: dict, alignment: str | None = None) -> tuple[int, int, int, int]:
@@ -271,7 +275,7 @@ def problems(record: dict, specs: dict) -> list[str]:
     out = []
     if layout[layout_keys["inputs_sha256"]] != _fingerprint(record, specs):
         out.append(messages["stale"])
-    expected_file = OVERLAY_FILE if named else None
+    expected_file = records["stage_files"]["text_layout"] if named else None
     if layout[layout_keys["file"]] != expected_file:
         out.append(messages["overlay"])
     rooms = layout[layout_keys["rooms"]]

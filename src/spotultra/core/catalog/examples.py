@@ -33,16 +33,17 @@ def add_example(root: Path, source: str | Path) -> dict:
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     home = examples_home(root)
+    keys = layout.exchange_names()["example_manifest"]
     with storage.lock(home / layout.EXAMPLES_LOCKS_DIR / "manifest.lock"):
         listed = examples(root)
-        same = next((e for e in listed if e.get("sha256") == digest), None)
+        same = next((e for e in listed if e.get(keys["sha256"]) == digest), None)
         if same:
             raw = example_raw(root, same)
             restored = not raw.is_file()
             if restored:
                 storage.atomic_write(raw, data)
             return {**same, "already_stored": True, "raw_restored": restored, "examples": listed}
-        entry = {"example": str(uuid.uuid4()), "extension": path.suffix.lower(), "sha256": digest, "shared_utc": layout.now()}
+        entry = {keys["example"]: str(uuid.uuid4()), "extension": path.suffix.lower(), keys["sha256"]: digest, "shared_utc": layout.now()}
         raw = example_raw(root, entry)
         try:
             storage.atomic_write(raw, data)
@@ -50,7 +51,7 @@ def add_example(root: Path, source: str | Path) -> dict:
             storage.atomic_json(home / layout.EXAMPLES_MANIFEST, {"images": listed})
         except BaseException:
             try:
-                committed = any(e.get("example") == entry["example"] for e in examples(root))
+                committed = any(e.get(keys["example"]) == entry[keys["example"]] for e in examples(root))
             except (OSError, ProjectError):
                 committed = True
             if not committed:
@@ -60,7 +61,8 @@ def add_example(root: Path, source: str | Path) -> dict:
 
 
 def example_raw(root: Path, entry: dict) -> Path:
-    return examples_home(root) / layout.EXAMPLES_RAW_DIR / f"{entry['example']}{entry['extension']}"
+    example = entry[layout.exchange_names()["example_manifest"]["example"]]
+    return examples_home(root) / layout.EXAMPLES_RAW_DIR / f"{example}{entry['extension']}"
 
 
 def example_stage(root: Path, example: str) -> Path:

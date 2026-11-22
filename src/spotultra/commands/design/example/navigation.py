@@ -12,15 +12,11 @@ from ....core.report import navigation, slots
 from ....core.report.template import text_runs as template_text_runs
 from ....errors import ProjectError
 
-FIRST_VIEW = "navigation-state-first.png"
-NEXT_VIEW = "navigation-state-next.png"
-NEUTRAL = "navigation-neutral-background.png"
-MARKER = "navigation-selected-surface.png"
-FILES = (FIRST_VIEW, NEXT_VIEW, NEUTRAL, MARKER)
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 RECORDS_DIR = "example"
 RECORDS_FILE = "records.yaml"
+FILES = tuple(config.data(RECORDS_DIR, RECORDS_FILE)["stage_files"]["navigation"].values())
 
 
 def _messages() -> dict:
@@ -192,7 +188,7 @@ def compiled(design):
                 "label": item[item_keys["label"]],
                 "icon": item[item_keys["icon"]],
                 "states": design[keys["states"]],
-                **({"selected_asset": MARKER} if design[keys["surface"]] else {}),
+                **({"selected_asset": records["stage_files"]["navigation"]["marker"]} if design[keys["surface"]] else {}),
             },
         }
         for item in design[keys["items"]]
@@ -217,7 +213,8 @@ def assets(design, background):
     marker.putalpha(alpha)
     neutral = background.copy()
     neutral.paste(replacement, source)
-    return {NEUTRAL: neutral, MARKER: marker}
+    views = records["stage_files"]["navigation"]
+    return {views["neutral"]: neutral, views["marker"]: marker}
 
 
 def _distance(first, second):
@@ -245,19 +242,20 @@ def preview_images(design, canvas, background):
     )
     box_key = item_keys["box"]
     children = ((item_keys["label"], records["navigation_label"]), (item_keys["icon"], records["navigation_icon"]))
+    views = records["stage_files"]["navigation"]
     files = assets(design, background)
     items = design[keys["items"]]
     area = (min(i[box_key][0] for i in items), min(i[box_key][1] for i in items), max(i[box_key][2] for i in items), max(i[box_key][3] for i in items))
     current = next((i for i, item in enumerate(items) if item[item_keys["state"]] == state_names["selected"]), 0)
-    for filename, chosen in ((FIRST_VIEW, current), (NEXT_VIEW, (current + 1) % len(items) if len(items) > 1 else None)):
-        view = files.get(NEUTRAL, background).copy().convert("RGBA")
+    for filename, chosen in ((views["first_view"], current), (views["next_view"], (current + 1) % len(items) if len(items) > 1 else None)):
+        view = files.get(views["neutral"], background).copy().convert("RGBA")
         for index, item in enumerate(items):
             was = design[keys["states"]][item[item_keys["state"]]]
             state = design[keys["states"]][state_names["selected"] if index == chosen else state_names["normal"]]
             left, top, right, bottom = item[box_key]
             fill = state[state_keys["fill"]]
-            if index == chosen and MARKER in files:
-                view.alpha_composite(files[MARKER].resize((right - left, bottom - top)), (left, top))
+            if index == chosen and views["marker"] in files:
+                view.alpha_composite(files[views["marker"]].resize((right - left, bottom - top)), (left, top))
                 fill = None
             if fill or state[state_keys["outline"]]:
                 ImageDraw.Draw(view).rounded_rectangle(
@@ -284,7 +282,8 @@ def review_problems(stage: Path, entry: dict):
     if not detailed(design):
         return []
     files = entry.get(keys["navigation_files"], {})
-    names = {FIRST_VIEW, NEXT_VIEW} | ({NEUTRAL, MARKER} if design[records["navigation_design"]["surface"]] else set())
+    views = records["stage_files"]["navigation"]
+    names = {views["first_view"], views["next_view"]} | ({views["neutral"], views["marker"]} if design[records["navigation_design"]["surface"]] else set())
     if not isinstance(files, dict) or set(files) != names or entry.get(keys["navigation_source"]) != digest(design):
         return [messages["views"]]
     for name in names:

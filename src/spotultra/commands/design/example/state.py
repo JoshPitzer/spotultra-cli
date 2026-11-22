@@ -10,37 +10,54 @@ from ....core.report.template import options as template_options
 from . import choices, palette, readiness, staging, texts, transaction, warning
 from .visuals import design as visual_design
 
+RECORDS_FILE = "records.yaml"
+LAYOUT_PATH = ("exchange", "layout.yaml")
+
+
+def _records() -> dict:
+    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+
+
+def _example(entry: dict) -> str:
+    return entry[config.data(*LAYOUT_PATH)["example_manifest"]["example"]]
+
 
 def state(root: Path, example: str) -> dict:
     return locked(root, staging.entry(root, example), visual_vocabulary.read(root))
 
 
 def locked(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -> dict:
-    with staging.lock(root, entry["example"]):
+    with staging.lock(root, _example(entry)):
         return current(root, entry, context)
 
 
 def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -> dict:
-    example = entry["example"]
+    records = _records()
+    held, keys, result, designs = records["stage"], records["target"], records["result"], records["designs"]
+    example = _example(entry)
     stage = catalog_examples.example_stage(root, example)
     record = staging.manifest(stage)
     specs = staging.targets()
-    status = {name: target["status"] for name, target in record["targets"].items()}
+    status = {name: target[keys["status"]] for name, target in record[held["targets"]].items()}
     by_step = {step: [n for n, t in specs.items() if t["step"] == step] for step in staging.ACTIONS}
     pending = [n for n, s in status.items() if s == staging.PENDING]
-    unmeasured = [name for name, spec in specs.items() if spec.get("slot") and status[name] == staging.CAPTURED and not record["targets"][name].get("elements")]
+    unmeasured = [
+        name
+        for name, spec in specs.items()
+        if spec.get("slot") and status[name] == staging.CAPTURED and not record[held["targets"]][name].get(keys["elements"])
+    ]
     unnamed = readiness.unnamed(record, specs)
     untyped = readiness.untyped(record, specs)
     undecided = readiness.undecided(record, specs, context, stage)
     layout_problems = readiness.text_layout_problems(stage, record, specs)
     guidance = yaml.safe_load((config.data_root() / texts.TEXT_DIR / texts.DESIGN_FILE).read_text())
-    designs = {
+    designs_chosen = {
         spec["layer"]: {
-            "recorded": record["targets"][name].get("design"),
-            **_design_suggestion(record["targets"][name], spec["design"], context.modes, guidance, context.registry, context.authoring),
+            records["design_choice"]["recorded"]: record[held["targets"]][name].get(keys["design"]),
+            **_design_suggestion(record[held["targets"]][name], spec["design"], context.modes, guidance, context.registry, context.authoring),
         }
         for name, spec in specs.items()
-        if spec.get("design") and record["targets"][name]["status"] == staging.CAPTURED
+        if spec.get("design") and record[held["targets"]][name][keys["status"]] == staging.CAPTURED
     }
     warning_state = warning.projection(record)
     key = (
@@ -57,50 +74,43 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
         else "staged"
         if record.get(staging.REVIEWED)
         else "review_warnings"
-        if warning_state["warnings"]
+        if warning_state[held["warnings"]]
         else "review"
     )
     for step, names in by_step.items():
         if any(n in pending for n in names):
-            key = "unconfirmed" if step == "layers" and record.get("layers_run") else f"no_{step}"
+            key = "unconfirmed" if step == records["actions"]["layers"] and record.get(held["layers_run"]) else f"no_{step}"
             break
     generation = transaction.pending(stage)
-    font_stacks = (
-        context.fonts
-        if untyped
-        or any(
-            spec.get("design") in ("header", "figure", "slicer", "visual", "control", "navigation") and spec.get("layer") in undecided
-            for spec in specs.values()
-        )
-        else {}
-    )
+    font_stacks = context.fonts if untyped or any(spec.get("design") in designs.values() and spec.get("layer") in undecided for spec in specs.values()) else {}
+    kinds = records["visual_kind"]
     return {
         **entry,
-        "stage": str(stage),
-        "targets": status,
-        "captured": [n for n, s in status.items() if s == staging.CAPTURED],
-        "absent": [n for n, s in status.items() if s == staging.ABSENT],
-        "pending": pending,
-        "unmeasured": unmeasured,
-        "unnamed": unnamed,
-        "untyped": untyped,
-        "undecided": undecided,
-        "design_choices": designs,
-        "control_icons": list(report_controls.ICON_SHAPES),
-        "control_bindings": list(report_controls.BINDING_TYPES),
-        "text_layout": record.get("text_layout"),
-        "text_layout_problems": layout_problems,
-        "slicer_modes": list(context.modes),
-        "visual_kinds": {
-            name: {"kind": visual["style"], "visual": visual["visual"], "options": sorted(template_options.visual_options(visual))}
+        result["stage"]: str(stage),
+        result["targets"]: status,
+        result["captured"]: [n for n, s in status.items() if s == staging.CAPTURED],
+        result["absent"]: [n for n, s in status.items() if s == staging.ABSENT],
+        result["pending"]: pending,
+        result["unmeasured"]: unmeasured,
+        result["unnamed"]: unnamed,
+        result["untyped"]: untyped,
+        result["undecided"]: undecided,
+        result["design_choices"]: designs_chosen,
+        result["control_icons"]: list(report_controls.ICON_SHAPES),
+        result["control_bindings"]: list(report_controls.BINDING_TYPES),
+        result["text_layout"]: record.get(held["text_layout"]),
+        result["text_layout_problems"]: layout_problems,
+        result["slicer_modes"]: list(context.modes),
+        result["visual_kinds"]: {
+            name: {kinds["kind"]: visual["style"], kinds["visual"]: visual["visual"], kinds["options"]: sorted(template_options.visual_options(visual))}
             for name, visual in context.vocabulary.items()
         },
-        "palette": palette.chosen(record, specs),
-        **({"font_stacks": font_stacks} if font_stacks else {}),
-        "reviewed": None if generation or unmeasured or unnamed or untyped or undecided or layout_problems else record.get(staging.REVIEWED),
-        **({"generation_incomplete": generation} if generation else {}),
+        result["palette"]: palette.chosen(record, specs),
+        **({result["font_stacks"]: font_stacks} if font_stacks else {}),
+        result["reviewed"]: None if generation or unmeasured or unnamed or untyped or undecided or layout_problems else record.get(staging.REVIEWED),
+        **({result["generation_incomplete"]: generation} if generation else {}),
         **warning_state,
-        "next": texts.following(
+        result["next"]: texts.following(
             "incomplete_generation" if generation else key,
             example,
             str(stage),
@@ -114,17 +124,20 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
 
 
 def _design_suggestion(entry: dict, kind: str, modes: dict, guidance: dict, registry: dict, authoring: dict) -> dict:
+    records = _records()
+    designs, choice = records["designs"], records["design_choice"]
+    panel_visual = records["visual_panel"]["visual"]
     suggested = choices.suggest(entry, kind, modes, registry)
-    if kind == "visual":
+    if kind == designs["visual"]:
         chosen = {
-            panel["visual"]
-            for panel in entry.get("design") or []
-            if isinstance(panel, dict) and isinstance(panel.get("visual"), str) and panel["visual"] in registry
+            panel[panel_visual]
+            for panel in entry.get(records["target"]["design"]) or []
+            if isinstance(panel, dict) and isinstance(panel.get(panel_visual), str) and panel[panel_visual] in registry
         }
-        suggested["observations"] = {
+        suggested[choice["observations"]] = {
             name: visual_design.observations(authoring.get(registry[name]["visual"], {}), guidance["chart_evidence"]) for name in sorted(chosen)
         }
-    if kind == "navigation" and suggested["item_design"]["items"]:
-        suggested["state_samples"] = suggested["value"]
-        suggested["value"] = suggested.pop("item_design")
-    return {**suggested, "uncertainties": [guidance[key] for key in suggested["uncertainties"]]}
+    if kind == designs["navigation"] and suggested[choice["item_design"]][records["navigation_design"]["items"]]:
+        suggested[choice["state_samples"]] = suggested[choice["value"]]
+        suggested[choice["value"]] = suggested.pop(choice["item_design"])
+    return {**suggested, choice["uncertainties"]: [guidance[key] for key in suggested[choice["uncertainties"]]]}

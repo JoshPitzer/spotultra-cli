@@ -1,118 +1,164 @@
+from .... import config
 from ....core.report import slots
 from . import cutouts, layout, staging, texts
 from .figures import design as figure_design
 
+RECORDS_FILE = "records.yaml"
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+FRAMING_PATH = ("design", "framing.yaml")
+CHART_AREA_TARGET = "canvas-chart-area"
+FIGURES_TARGET = "canvas-figures"
+
+
+def _records() -> dict:
+    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["warning"]
+
 
 def projection(record: dict) -> dict:
+    records, messages = _records(), _messages()
+    held, keys, detail = records["stage"], records["target"], records["warning"]
+    codes, ids, statuses, sources = records["warning_codes"], records["warning_ids"], records["warning_statuses"], records["warning_sources"]
+    cleanup_keys, sides = records["frame_cleanup"], config.data(*FRAMING_PATH)["sides"]
+    candidate_keys = config.data(*FRAMING_PATH)["diagnostics"]
     active, details = [], []
-    canvas = record["targets"].get("canvas-content", {})
-    cleanup = canvas.get("frame_cleanup", {})
-    for uncertainty in cleanup.get("uncertain", []):
-        corner = uncertainty["corner"]
-        box = canvas["box"]
+    canvas = record[held["targets"]].get("canvas-content", {})
+    cleanup = canvas.get(keys["frame_cleanup"], {})
+    for uncertainty in cleanup.get(cleanup_keys["uncertain"], []):
+        corner = uncertainty[records["cleanup_uncertain"]["corner"]]
+        box = canvas[keys["box"]]
         width, height = box[2] - box[0], box[3] - box[1]
-        reach = min(width, height, max(cleanup.get("corners", {}).get(corner, 0), min(width, height) // 2))
-        left = width - reach if corner.endswith("right") else 0
-        top = height - reach if corner.startswith("bottom") else 0
-        message = f"canvas frame corner {corner} remains unchanged because its boundary could not be separated from content."
+        reach = min(width, height, max(cleanup.get(cleanup_keys["corners"], {}).get(corner, 0), min(width, height) // 2))
+        left = width - reach if corner.endswith(sides["right"]) else 0
+        top = height - reach if corner.startswith(sides["bottom"]) else 0
+        message = messages["frame_corner"].format(corner=corner)
         active.append(message)
         details.append(
             {
-                "id": f"frame-{corner}",
-                "code": "ambiguous-frame-corner",
-                "status": "active",
-                "message": message,
-                "regions": [[left, top, left + reach, top + reach]],
+                detail["id"]: ids["frame_corner"].format(corner=corner),
+                detail["code"]: codes["ambiguous_frame_corner"],
+                detail["status"]: statuses["active"],
+                detail["message"]: message,
+                detail["regions"]: [[left, top, left + reach, top + reach]],
             }
         )
-    frame = canvas.get("frame_candidate")
-    if frame and not canvas.get("chosen"):
-        message = texts.guidance()["frame_candidate"][frame["rejection"]]["message"].format(box=frame["box"])
+    frame = canvas.get(keys["frame_candidate"])
+    if frame and not canvas.get(keys["chosen"]):
+        message = texts.guidance()["frame_candidate"][frame[candidate_keys["rejection"]]]["message"].format(box=frame[candidate_keys["box"]])
         active.append(message)
-        details.append({"id": "frame-candidate", "code": "ambiguous-frame", "status": "active", "message": message, "regions": [frame["box"]]})
-    size = record.get("canvas_size") or canvas.get("size")
-    if not size and canvas.get("box"):
-        box = canvas["box"]
+        details.append(
+            {
+                detail["id"]: ids["frame_candidate"],
+                detail["code"]: codes["ambiguous_frame"],
+                detail["status"]: statuses["active"],
+                detail["message"]: message,
+                detail["regions"]: [frame[candidate_keys["box"]]],
+            }
+        )
+    size = record.get(held["canvas_size"]) or canvas.get(keys["size"])
+    if not size and canvas.get(keys["box"]):
+        box = canvas[keys["box"]]
         size = [box[2] - box[0], box[3] - box[1]]
-    background = record["targets"].get("canvas-background", {})
-    if not background.get("chosen"):
-        for index, span in enumerate(background.get("side_disagreement", []), 1):
-            top, bottom = span["rows"]
-            message = (
-                f"Background rows {top} to {bottom}: the left margin is {span['left']} and the right margin {span['right']}, "
-                "so the estimate there is one row colour "
-                "where the backing may vary across or hold a side surface. Measure empty gaps in those rows and supply --colour or --surface if they differ."
-            )
+    background = record[held["targets"]].get("canvas-background", {})
+    if not background.get(keys["chosen"]):
+        span_keys = records["side_disagreement"]
+        for index, span in enumerate(background.get(keys["side_disagreement"], []), 1):
+            top, bottom = span[span_keys["rows"]]
+            message = messages["background_sides"].format(top=top, bottom=bottom, left=span[span_keys["left"]], right=span[span_keys["right"]])
             active.append(message)
             details.append(
                 {
-                    "id": f"background-sides-{index}",
-                    "code": "ambiguous-background-sides",
-                    "status": "active",
-                    "source": "current-background-sampling",
-                    "message": message,
-                    "regions": [[0, top, size[0], bottom]] if size else None,
+                    detail["id"]: ids["background_sides"].format(index=index),
+                    detail["code"]: codes["ambiguous_background_sides"],
+                    detail["status"]: statuses["active"],
+                    detail["source"]: sources["background_sampling"],
+                    detail["message"]: message,
+                    detail["regions"]: [[0, top, size[0], bottom]] if size else None,
                 }
             )
-    for index, uncertainty in enumerate(background.get("sampling_uncertainty", []), 1):
-        top, bottom = uncertainty["rows"]
-        message = f"Background reconstruction is uncertain in canvas rows {top} to {bottom}: unmasked margin samples were insufficient."
+    for index, uncertainty in enumerate(background.get(keys["sampling_uncertainty"], []), 1):
+        top, bottom = uncertainty[records["sampling_uncertainty"]["rows"]]
+        message = messages["background_samples"].format(top=top, bottom=bottom)
         active.append(message)
         details.append(
             {
-                "id": f"background-samples-{index}",
-                "code": "ambiguous-background-samples",
-                "status": "active",
-                "source": "current-background-sampling",
-                "message": message,
-                "regions": [[0, top, size[0], bottom]] if size else None,
+                detail["id"]: ids["background_samples"].format(index=index),
+                detail["code"]: codes["ambiguous_background_samples"],
+                detail["status"]: statuses["active"],
+                detail["source"]: sources["background_sampling"],
+                detail["message"]: message,
+                detail["regions"]: [[0, top, size[0], bottom]] if size else None,
             }
         )
-    captures = {spec["layer"]: record["targets"][name] for name, spec in staging.targets().items() if spec["step"] == "layers" and name in record["targets"]}
-    for panel_index, panel in enumerate(captures.get("chart-area", {}).get("design") or [], 1):
-        if not isinstance(panel, dict) or not panel.get("visual") or slots.appearance_gaps(panel.get("unrepresented", []), "chart"):
+    specs = staging.targets()
+    captures = {
+        spec["layer"]: record[held["targets"]][name]
+        for name, spec in specs.items()
+        if spec["step"] == records["actions"]["layers"] and name in record[held["targets"]]
+    }
+    panel_keys, gap_keys = records["visual_panel"], records["unrepresented"]
+    for panel_index, panel in enumerate(captures.get(specs[CHART_AREA_TARGET]["layer"], {}).get(keys["design"]) or [], 1):
+        if not isinstance(panel, dict) or not panel.get(panel_keys["visual"]) or slots.appearance_gaps(panel.get(panel_keys["unrepresented"], []), "chart"):
             continue
-        for gap_index, gap in enumerate(panel.get("unrepresented", []), 1):
-            message = f"{panel['visual']}: unrepresented source feature {gap['feature']!r} at {gap['box']}"
+        for gap_index, gap in enumerate(panel.get(panel_keys["unrepresented"], []), 1):
+            message = messages["unrepresented"].format(visual=panel[panel_keys["visual"]], feature=gap[gap_keys["feature"]], box=gap[gap_keys["box"]])
             active.append(message)
             details.append(
                 {
-                    "id": f"visual-{panel_index}-gap-{gap_index}",
-                    "code": "unrepresented-chart-feature",
-                    "status": "active",
-                    "message": message,
-                    "regions": [gap["box"]],
+                    detail["id"]: ids["visual_gap"].format(panel=panel_index, gap=gap_index),
+                    detail["code"]: codes["unrepresented_chart_feature"],
+                    detail["status"]: statuses["active"],
+                    detail["message"]: message,
+                    detail["regions"]: [gap[gap_keys["box"]]],
                 }
             )
-    cards = captures.get("figures", {})
-    if cards.get("design"):
+    cards = captures.get(specs[FIGURES_TARGET]["layer"], {})
+    if cards.get(keys["design"]):
+        card_keys, component_keys, card_box = records["figure_card"], records["figure_component"], records["element"]["box"]
         for index, card in enumerate(figure_design.coverage(cards), 1):
-            if card["unassigned"]:
-                message = f"Figure {index} has {len(card['unassigned'])} detected parts without a role. Inspect them with measure --layer figures --crop."
+            if card[card_keys["unassigned"]]:
+                message = messages["unassigned_parts"].format(index=index, count=len(card[card_keys["unassigned"]]))
                 active.append(message)
                 details.append(
-                    {"code": "unassigned-figure-parts", "status": "active", "message": message, "regions": [card["box"]], "parts": card["unassigned"]}
+                    {
+                        detail["code"]: codes["unassigned_figure_parts"],
+                        detail["status"]: statuses["active"],
+                        detail["message"]: message,
+                        detail["regions"]: [card[card_box]],
+                        detail["parts"]: card[card_keys["unassigned"]],
+                    }
                 )
-            for child in card["unsupported_components"]:
-                message = f"Figure {index} includes an unsupported component: {child['reason']}"
+            for child in card[card_keys["unsupported_components"]]:
+                message = messages["unsupported_component"].format(index=index, reason=child[component_keys["reason"]])
                 active.append(message)
-                details.append({"code": "unsupported-figure-component", "status": "active", "message": message, "regions": [child["box"]]})
+                details.append(
+                    {
+                        detail["code"]: codes["unsupported_figure_component"],
+                        detail["status"]: statuses["active"],
+                        detail["message"]: message,
+                        detail["regions"]: [child[component_keys["box"]]],
+                    }
+                )
     for overlap in cutouts.role_overlaps(captures, (0, 0, *size) if size else None):
-        first, second = overlap["roles"]
-        message = f"Current captured {first} and {second} regions share {overlap['overlap_pixels']} source pixels in a substantial cross-role overlap."
+        first, second = overlap[detail["roles"]]
+        message = messages["role_overlap"].format(first=first, second=second, pixels=overlap[detail["overlap_pixels"]])
         active.append(message)
         details.append(
             {
-                "id": f"role-{first}-{second}",
-                "code": "role-overlap",
-                "status": "active",
-                "source": "current-capture-geometry",
-                "message": message,
+                detail["id"]: ids["role_overlap"].format(first=first, second=second),
+                detail["code"]: codes["role_overlap"],
+                detail["status"]: statuses["active"],
+                detail["source"]: sources["capture_geometry"],
+                detail["message"]: message,
                 **overlap,
             }
         )
     sizes = texts.guidance()["text_size"]
     for warning in (*layout.fit_warnings(record), *layout.size_warnings(record, sizes)):
-        active.append(warning["message"])
+        active.append(warning[detail["message"]])
         details.append(warning)
-    return {"warnings": active, "resolved_warnings": [], "warning_details": details}
+    return {held["warnings"]: active, held["resolved_warnings"]: [], held["warning_details"]: details}

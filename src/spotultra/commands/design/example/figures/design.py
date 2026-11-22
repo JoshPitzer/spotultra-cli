@@ -6,6 +6,8 @@ from . import components, samples
 CHOICE_KEYS = {"box", "radius", "shadow", "padding", "spacing", "vertical_alignment", "label_position", "value", "label"}
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
 
 
 def _messages() -> dict:
@@ -13,6 +15,9 @@ def _messages() -> dict:
 
 
 def coverage(entry: dict) -> list[dict]:
+    records = config.data(RECORDS_DIR, RECORDS_FILE)
+    element_keys, part_keys, card_keys, child_keys = records["element"], records["figure_part"], records["figure_card"], records["figure_component"]
+    unsupported = records["component_roles"]["unsupported"]
     try:
         valid = validate(entry, entry["design"]) if entry.get("design") else []
     except ProjectError:
@@ -20,20 +25,27 @@ def coverage(entry: dict) -> list[dict]:
     designs = {tuple(item["box"]): item for item in valid}
     result = []
     for element in samples.layer_elements(entry):
-        design = designs.get(tuple(element["box"]), {})
-        claimed = {part: child["role"] for child in design.get("components", []) for part in child["parts"]}
-        records = [
-            {"id": part, "short_id": str(index), "box": list(box), "assignment": claimed.get(part) or samples.primary_role(box, design)}
+        design = designs.get(tuple(element[element_keys["box"]]), {})
+        claimed = {part: child[child_keys["role"]] for child in design.get("components", []) for part in child[child_keys["parts"]]}
+        parts = [
+            {
+                part_keys["id"]: part,
+                part_keys["short_id"]: str(index),
+                element_keys["box"]: list(box),
+                part_keys["assignment"]: claimed.get(part) or samples.primary_role(box, design),
+            }
             for index, (part, box) in enumerate(samples.part_boxes(element).items(), 1)
         ]
         result.append(
             {
-                "box": list(element["box"]),
-                "parts": records,
-                "unassigned": [record["id"] for record in records if record["assignment"] is None],
-                "unsupported": [record["id"] for record in records if record["assignment"] == "unsupported"],
-                "unsupported_components": [
-                    {key: child[key] for key in ("id", "box", "reason")} for child in design.get("components", []) if child["role"] == "unsupported"
+                element_keys["box"]: list(element[element_keys["box"]]),
+                element_keys["parts"]: parts,
+                card_keys["unassigned"]: [part[part_keys["id"]] for part in parts if part[part_keys["assignment"]] is None],
+                card_keys["unsupported"]: [part[part_keys["id"]] for part in parts if part[part_keys["assignment"]] == unsupported],
+                card_keys["unsupported_components"]: [
+                    {key: child[key] for key in (child_keys["id"], child_keys["box"], child_keys["reason"])}
+                    for child in design.get("components", [])
+                    if child[child_keys["role"]] == unsupported
                 ],
             }
         )

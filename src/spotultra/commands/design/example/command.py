@@ -11,6 +11,7 @@ MESSAGES_FILE = "design.yaml"
 HELP_DIR = "help"
 HELP_COMMANDS_DIR = "commands"
 HELP_FILE = "example.yaml"
+LAYOUT_PATH = ("exchange", "layout.yaml")
 CHART_AREA = "canvas-chart-area"
 
 
@@ -65,6 +66,7 @@ def run(
 ):
     records = _records()
     actions, keys = records["actions"], records["result"]
+    example_key = config.data(*LAYOUT_PATH)["example_manifest"]["example"]
     if colour is not None and (action != actions["background"] or not example or file or steps):
         raise ProjectError(_messages()["colour"])
     if surfaces and (action != actions["background"] or not example or file or steps):
@@ -90,7 +92,7 @@ def run(
     root = catalog_roots.catalog_root()
     if file:
         added = catalog_examples.add_example(root, file)
-        return {**({keys["already_stored"]: True} if added.get("already_stored") else {}), **state.state(root, added["example"])}
+        return {**({keys["already_stored"]: True} if added.get("already_stored") else {}), **state.state(root, added[example_key])}
     if example is None:
         listed = catalog_examples.examples(root)
         if not listed:
@@ -114,10 +116,10 @@ def run(
         )
         return {keys["examples"]: summaries, keys["next"]: unfinished[keys["next"]] if unfinished else texts.following("all_staged", "", "")}
     entry = staging.entry(root, example)
-    with staging.lock(root, entry["example"]):
+    with staging.lock(root, entry[example_key]):
         if action is None:
             return state.current(root, entry, visual_vocabulary.read(root))
-        stage = catalog_examples.example_stage(root, entry["example"])
+        stage = catalog_examples.example_stage(root, entry[example_key])
         stage.mkdir(parents=True, exist_ok=True)
         raw = catalog_examples.example_raw(root, entry)
         if action == actions["measure"]:
@@ -138,7 +140,7 @@ def run(
             any((layer, box, exclude, add)) or any(value is not None for value in (regions, chosen_elements, names, typography, design, palette))
         ):
             return {
-                keys["example"]: entry["example"],
+                keys["example"]: entry[example_key],
                 keys["stage"]: current[keys["stage"]],
                 **result,
                 **{name: current[name] for name in _output()["refined"]},
@@ -162,7 +164,7 @@ def run(
                     else "refined_warnings"
                     if current[keys["warnings"]]
                     else "refined_review",
-                    entry["example"],
+                    entry[example_key],
                     current[keys["stage"]],
                     current[keys["pending"]],
                     unnamed=current[keys["unnamed"]],
@@ -201,7 +203,7 @@ def register(command) -> None:
     flag("radius", type=int, metavar=metavars["radius"])
     flag("row", type=int, metavar=metavars["row"])
     flag("column", type=int, metavar=metavars["column"])
-    flag("profile", choices=("rows", "columns"))
+    flag("profile", choices=tuple(_records()["profile_axes"].values()))
     flag("steps", nargs="?", const=found["defaults"]["steps"], metavar=metavars["steps"])
     flag("full", action="store_true")
 

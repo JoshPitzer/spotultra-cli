@@ -54,6 +54,7 @@ target:
   slicer_styles_source: slicer_styles_source
   visual_styles_source: visual_styles_source
   palette: palette
+  at: at
 statuses:
   captured: captured
 element_group:
@@ -98,6 +99,8 @@ warning:
   code: code
   status: status
   message: message
+  source: source
+  parts: parts
 actions:
   canvas: canvas
   background: background
@@ -144,12 +147,51 @@ result:
   text_layout: text_layout
   warning_details: warning_details
   warnings_at_review: warnings_at_review
+  captured: captured
+  absent: absent
+  design_choices: design_choices
+  text_layout_problems: text_layout_problems
+  slicer_modes: slicer_modes
+  visual_kinds: visual_kinds
+  palette: palette
+  generation_incomplete: generation_incomplete
+  image: image
+  size: size
+  input_normalization: input_normalization
+  line: line
+  region: region
+  frame: frame
+  canvas_box: canvas_box
+  dominant_colour: dominant_colour
+  canvas_colour: canvas_colour
+  background: background
+  note: note
+  coverage: coverage
+  parts_overlay: parts_overlay
+  target: target
+  file: file
+  sha256: sha256
+  design_samples: design_samples
+  navigation_files: navigation_files
+  navigation_bounds: navigation_bounds
+  figure_styles: figure_styles
+  slicer_styles: slicer_styles
+  visual_styles: visual_styles
+  control_visuals: control_visuals
+  header_visuals: header_visuals
+  header_assets: header_assets
+  inspection: inspection
+  look: look
+  look_box: look_box
 design_choice:
   value: value
   item_design: item_design
   state_views: state_views
   candidates: candidates
   uncertainties: uncertainties
+  recorded: recorded
+  observations: observations
+  state_samples: state_samples
 palette:
   value: value
   source: source
@@ -190,6 +232,7 @@ frame_cleanup:
   uncertain: uncertain
   outer_box: outer_box
   outer_corners: outer_corners
+  alpha_corners: alpha_corners
 cleanup_region:
   corner: corner
   box: box
@@ -253,6 +296,7 @@ text_room:
 figure_part:
   short_id: short_id
   assignment: assignment
+  id: id
 component_roles:
   unsupported: unsupported
 profile_axes:
@@ -268,11 +312,25 @@ warning_statuses:
 warning_codes:
   text_size_mismatch: text-size-mismatch
   text_line_overflow: text-line-overflow
+  ambiguous_frame_corner: ambiguous-frame-corner
+  ambiguous_frame: ambiguous-frame
+  ambiguous_background_sides: ambiguous-background-sides
+  ambiguous_background_samples: ambiguous-background-samples
+  unrepresented_chart_feature: unrepresented-chart-feature
+  unassigned_figure_parts: unassigned-figure-parts
+  unsupported_figure_component: unsupported-figure-component
+  role_overlap: role-overlap
 warning_ids:
   text_size: "text-size-{where}"
   text_fit: "text-fit-{name}-{role}"
   record_path: "{name}.{path}"
   path_separator: "."
+  frame_corner: "frame-{corner}"
+  frame_candidate: frame-candidate
+  background_sides: "background-sides-{index}"
+  background_samples: "background-samples-{index}"
+  visual_gap: "visual-{panel}-gap-{gap}"
+  role_overlap: "role-{first}-{second}"
 target_suffixes:
   excludes: _excludes
 design_node:
@@ -301,3 +359,48 @@ navigation_state:
 navigation_surface:
   box: box
   sample: sample
+stage_files:
+  text_layout: canvas-text-layout.png
+  generation: generation.json
+  navigation:
+    first_view: navigation-state-first.png
+    next_view: navigation-state-next.png
+    neutral: navigation-neutral-background.png
+    marker: navigation-selected-surface.png
+look_files:
+  figure_parts: figure-parts.png
+  crop: "{image}-{bounds}.png"
+  crop_separator: "-"
+measured_images:
+  raw: raw
+  canvas: canvas
+warning_sources:
+  background_sampling: current-background-sampling
+  capture_geometry: current-capture-geometry
+generation:
+  action: action
+  started_utc: started_utc
+  box: box
+  colour: colour
+  surfaces: surfaces
+  radius: radius
+visual_kind:
+  kind: kind
+  visual: visual
+  options: options
+figure_card:
+  unassigned: unassigned
+  unsupported: unsupported
+  unsupported_components: unsupported_components
+figure_component:
+  id: id
+  box: box
+  reason: reason
+  role: role
+  parts: parts
+visual_panel:
+  visual: visual
+  unrepresented: unrepresented
+unrepresented:
+  feature: feature
+  box: box

@@ -19,6 +19,7 @@ MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 FORMATS_DIR = "formats"
 PBIR_FILE = "pbir.yaml"
+LAYOUT_PATH = ("exchange", "layout.yaml")
 
 
 def _pbir_page() -> dict:
@@ -34,22 +35,25 @@ def _rect(position: dict) -> list:
 
 
 def _review(root: Path, origin: dict | None, source: str | None):
-    identity = source or (origin or {}).get("example")
+    exchange = config.data(*LAYOUT_PATH)
+    manifest, recorded = exchange["example_manifest"], exchange["example_source"]
+    identity = source or (origin or {}).get(recorded["example"])
     if not identity:
         raise ProjectError("this template has no recorded source example; use --example <id> to compare an existing reviewed example")
     entry = staging.entry(root, identity)
-    if origin and entry["example"] != origin["example"]:
-        raise ProjectError(f"the template was promoted from example {origin['example']}; choose its recorded source")
-    stage = catalog_examples.example_stage(root, entry["example"])
-    with staging.lock(root, entry["example"]):
+    example = entry[manifest["example"]]
+    if origin and example != origin[recorded["example"]]:
+        raise ProjectError(f"the template was promoted from example {origin[recorded['example']]}; choose its recorded source")
+    stage = catalog_examples.example_stage(root, example)
+    with staging.lock(root, example):
         record = staging.manifest(stage)
         if transaction.pending(stage) or not record.get(staging.REVIEWED):
-            raise ProjectError(f"example {entry['example']} needs a completed stage and review")
+            raise ProjectError(f"example {example} needs a completed stage and review")
         digest = hashlib.sha256((stage / staging.STAGE_FILE).read_bytes()).hexdigest()
         raw = catalog_examples.example_raw(root, entry)
-        if raw.resolve() != raw or hashlib.sha256(raw.read_bytes()).hexdigest() != entry["sha256"]:
+        if raw.resolve() != raw or hashlib.sha256(raw.read_bytes()).hexdigest() != entry[manifest["sha256"]]:
             raise ProjectError("the source image no longer matches the catalog intake")
-        if origin and (origin.get("stage_sha256") != digest or origin.get("raw_sha256") != entry["sha256"]):
+        if origin and (origin.get(recorded["stage_sha256"]) != digest or origin.get(recorded["raw_sha256"]) != entry[manifest["sha256"]]):
             raise ProjectError("the reviewed stage differs from the promoted version; promote the reviewed example and deploy its preview again")
         image = framing_loading.load(raw)
         left, top, right, bottom = record["targets"]["canvas-content"]["box"]
@@ -213,8 +217,9 @@ def load(root: Path, reference: str | None, source: str | None = None, page: str
         warnings.append("The source association was supplied with --example. This template has no recorded promotion fingerprint.")
     if mapping is None:
         warnings.append("This deployment predates component receipts. Native visuals are matched only by geometry and the build is unverified.")
+    manifest = config.data(*LAYOUT_PATH)["example_manifest"]
     return {
-        "example": entry["example"],
+        "example": entry[manifest["example"]],
         "report_template": folder.name,
         "name": record["name"],
         "source_canvas": canvas,
@@ -224,7 +229,7 @@ def load(root: Path, reference: str | None, source: str | None = None, page: str
         "provenance": {
             **provenance,
             "stage": "verified" if origin is not None else "unverified",
-            "raw_sha256": entry["sha256"],
+            "raw_sha256": entry[manifest["sha256"]],
             "stage_sha256": stage_sha,
             "template_sha256": template_sha,
         },
