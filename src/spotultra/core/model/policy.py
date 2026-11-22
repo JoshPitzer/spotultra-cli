@@ -7,10 +7,11 @@ FORMAT_PATH = ("formats", "tmdl.yaml")
 LANGUAGE_PATH = ("languages", "m.yaml")
 RANGE_PATH = ("model", "refresh.yaml")
 PARAMETER_PATH = ("project", "spec-keys.yaml")
+KEY = "refresh_policy"
 
 
 def _words() -> dict:
-    return config.data(*FORMAT_PATH)["refresh_policy"]
+    return config.data(*FORMAT_PATH)[KEY]
 
 
 def _range() -> dict:

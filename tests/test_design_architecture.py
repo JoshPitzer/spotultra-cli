@@ -56,8 +56,9 @@ PACKAGES = {
         "shape": {"declare", "semantic"},
         "edit": {"editing.changes", "editing.relationships", "editing.renames", "parsing.terms"},
         "editing.renames": {"declare", "editing.lookup", "editing.references", "parsing.terms"},
-        "parsing.table_spec": {"declare", "parsing.column_spec", "parsing.member_spec", "parsing.terms", "semantic"},
-        "spec": {"declare", "parsing.member_spec", "parsing.model_checks", "parsing.table_spec", "parsing.terms", "semantic"},
+        "parsing.policy_spec": {"declare", "parsing.terms", "policy", "semantic"},
+        "parsing.table_spec": {"declare", "parsing.column_spec", "parsing.member_spec", "parsing.policy_spec", "parsing.terms", "semantic"},
+        "spec": {"declare", "parsing.member_spec", "parsing.model_checks", "parsing.policy_spec", "parsing.table_spec", "parsing.terms", "semantic"},
     },
     "core.report": {
         "controls": set(),

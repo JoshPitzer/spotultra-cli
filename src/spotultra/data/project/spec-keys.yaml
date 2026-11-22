@@ -238,9 +238,21 @@ model.yaml:
   table_keys: [columns, measures, hidden, desc, mode]
   texts: [mode, entity, schema, expression]
   forms:
-    m: {keys: [], columns: []}
-    source: {keys: [], columns: [from, culture, strict, m]}
+    m: {keys: [refresh_policy], columns: []}
+    source: {keys: [refresh_policy], columns: [from, culture, strict, m]}
     entity: {keys: [schema, expression], columns: [from], modes: [direct_lake, direct_query], kind: entity, needs_columns: true}
   with_labels: [from]
   mode_forms: {direct_lake: [entity]}
   no_measures_table: [direct_lake]
+  refresh_policy:
+    key: refresh_policy
+    m: m
+    expressions: expressions
+    rolling: rolling_window
+    incremental: incremental
+    granularity: granularity
+    periods: periods
+    offset: offset
+    filter: filter
+    polling: polling
+    hybrid: hybrid

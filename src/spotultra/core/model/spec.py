@@ -3,7 +3,7 @@ from pathlib import Path
 from ...errors import SpecError
 from .. import specyaml
 from . import declare
-from .parsing import member_spec, model_checks, table_spec, terms
+from .parsing import member_spec, model_checks, policy_spec, table_spec, terms
 from .semantic import Column, Model, Table
 
 
@@ -67,7 +67,8 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
     relationships = [
         r for i, text in enumerate(spec.get("relationships") or []) if (r := member_spec.parsed_relationship(text, errors, spec["relationships"], i))
     ]
-    model = Model(str(specyaml.raw(spec, "name")), tables, _expressions(spec, source, warnings), relationships, culture)
+    expressions = policy_spec.checked_range(spec, source, tables, _expressions(spec, source, warnings), errors, warnings)
+    model = Model(str(specyaml.raw(spec, "name")), tables, expressions, relationships, culture)
     if not errors.messages:
         model_checks.check_model(model, spec, measures_table, errors)
     return model, warnings, errors.messages, _locations(path, spec)

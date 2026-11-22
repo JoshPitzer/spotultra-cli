@@ -1,8 +1,8 @@
 from ....errors import SpotUltraError
 from ... import specyaml
 from .. import declare
-from ..semantic import Column, Table
-from . import column_spec, member_spec, terms
+from ..semantic import Column, RefreshPolicy, Table
+from . import column_spec, member_spec, policy_spec, terms
 
 
 def parsed_table(table_name: str, spec, context: dict, parent) -> Table | None:
@@ -135,15 +135,18 @@ def _parsed(table_name: str, spec: dict, context: dict, parent, form: str) -> Ta
         return None
     measure_specs = spec.get("measures") or []
     measures = [m for i, s in enumerate(measure_specs) if (m := member_spec.parsed_measure(s, context["names"], context["warnings"], errors, measure_specs, i))]
+    refresh = policy_spec.parsed_policy(table_name, spec, declared, context)
     m = spec.get("m")
     if declared:
-        m = _navigate(table_name, spec, plain, context, parent, derived)
+        m = _navigate(table_name, spec, plain, context, parent, derived, refresh)
         if m is None:
             return None
-    return Table(table_name, m, columns, measures, bool(spec.get("hidden")), spec.get("desc"))
+    return Table(table_name, m, columns, measures, bool(spec.get("hidden")), spec.get("desc"), policy=refresh)
 
 
-def _navigate(table_name: str, spec: dict, plain: list[dict], context: dict, parent, derived: list[dict] | None = None) -> str | None:
+def _navigate(
+    table_name: str, spec: dict, plain: list[dict], context: dict, parent, derived: list[dict] | None = None, refresh: RefreshPolicy | None = None
+) -> str | None:
     errors: specyaml.Errors = context["errors"]
     source = context["source"] or {}
     if not source.get("navigate"):
@@ -160,7 +163,10 @@ def _navigate(table_name: str, spec: dict, plain: list[dict], context: dict, par
     if not plain:
         errors.add(parent, table_name, f"table {table_name}: a `source:` table needs at least one column")
         return None
-    return declare.table_m(navigation, plain, derived)
+    if refresh is None:
+        return declare.table_m(navigation, plain, derived)
+    bounds = policy_spec.bounds(table_name, spec, refresh, plain, errors)
+    return None if bounds is None else declare.table_m(navigation, plain, derived, refresh.filter, bounds)
 
 
 def _labels(
