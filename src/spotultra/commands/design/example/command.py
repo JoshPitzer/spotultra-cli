@@ -1,8 +1,42 @@
+from .... import config
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import roots as catalog_roots
 from ....errors import ProjectError
 from . import canvas, layers, review, ruler, staging, state, texts
+
+RECORDS_FILE = "records.yaml"
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+HELP_DIR = "help"
+HELP_COMMANDS_DIR = "commands"
+HELP_FILE = "example.yaml"
+CHART_AREA = "canvas-chart-area"
+
+
+def _records() -> dict:
+    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["command"]
+
+
+def _output() -> dict:
+    return config.data(texts.TEXT_DIR, texts.OUTPUT_FILE)
+
+
+def _help() -> dict:
+    return config.data(HELP_DIR, HELP_COMMANDS_DIR, HELP_FILE)
+
+
+def _chart_area() -> tuple[str, str]:
+    return staging.targets()[CHART_AREA]["layer"], CHART_AREA
+
+
+def _layers() -> list[str]:
+    actions = _records()["actions"]
+    return [name for target, spec in staging.targets().items() if spec["step"] == actions["layers"] for name in (spec["layer"], target)]
 
 
 def run(
@@ -29,55 +63,56 @@ def run(
     design: str | None = None,
     palette: str | None = None,
 ):
-    if colour is not None and (action != "background" or not example or file or steps):
-        raise ProjectError("--colour requires `example <example> background`")
-    if surfaces and (action != "background" or not example or file or steps):
-        raise ProjectError("--surface requires `example <example> background`")
-    if radius is not None and (action != "canvas" or not example or not box or file or steps):
-        raise ProjectError("--radius requires `example <example> canvas --box left,top,right,bottom`")
-    if regions is not None and (action != "layers" or not example or not layer or file or steps):
-        raise ProjectError("--regions requires `example <example> layers --layer <name>`")
-    if chosen_elements is not None and (action != "layers" or not example or not layer or file or steps):
-        raise ProjectError("--elements requires `example <example> layers --layer <name>`")
-    if names is not None and (action != "layers" or not example or not layer or file or steps):
-        raise ProjectError("--names requires `example <example> layers --layer <name>`")
-    if typography is not None and (action != "layers" or not example or not layer or file or steps):
-        raise ProjectError("--typography requires `example <example> layers --layer <name>`")
-    if design is not None and (action != "layers" or not example or not layer or file or steps):
-        raise ProjectError("--design requires `example <example> layers --layer header|navigation|slicers|figures|chart-area|controls`")
-    if palette is not None and (action != "layers" or not example or layer not in ("chart-area", "canvas-chart-area") or file or steps):
-        raise ProjectError("--palette requires `example <example> layers --layer chart-area`")
-    if action == "measure" and layer and any(value is not None for value in (exclude, add)):
-        raise ProjectError("measure --layer cannot combine with layer edits")
+    records = _records()
+    actions, keys = records["actions"], records["result"]
+    if colour is not None and (action != actions["background"] or not example or file or steps):
+        raise ProjectError(_messages()["colour"])
+    if surfaces and (action != actions["background"] or not example or file or steps):
+        raise ProjectError(_messages()["surface"])
+    if radius is not None and (action != actions["canvas"] or not example or not box or file or steps):
+        raise ProjectError(_messages()["radius"])
+    if regions is not None and (action != actions["layers"] or not example or not layer or file or steps):
+        raise ProjectError(_messages()["regions"])
+    if chosen_elements is not None and (action != actions["layers"] or not example or not layer or file or steps):
+        raise ProjectError(_messages()["elements"])
+    if names is not None and (action != actions["layers"] or not example or not layer or file or steps):
+        raise ProjectError(_messages()["names"])
+    if typography is not None and (action != actions["layers"] or not example or not layer or file or steps):
+        raise ProjectError(_messages()["typography"])
+    if design is not None and (action != actions["layers"] or not example or not layer or file or steps):
+        raise ProjectError(_messages()["design"])
+    if palette is not None and (action != actions["layers"] or not example or layer not in _chart_area() or file or steps):
+        raise ProjectError(_messages()["palette"])
+    if action == actions["measure"] and layer and any(value is not None for value in (exclude, add)):
+        raise ProjectError(_messages()["measure_layer"])
     if steps is not None:
         return texts.steps(steps)
     root = catalog_roots.catalog_root()
     if file:
         added = catalog_examples.add_example(root, file)
-        return {**({"already_stored": True} if added.get("already_stored") else {}), **state.state(root, added["example"])}
+        return {**({keys["already_stored"]: True} if added.get("already_stored") else {}), **state.state(root, added["example"])}
     if example is None:
         listed = catalog_examples.examples(root)
         if not listed:
-            return {"examples": [], "next": texts.following("no_examples", "", "")}
+            return {keys["examples"]: [], keys["next"]: texts.following("no_examples", "", "")}
         context = visual_vocabulary.read(root)
         states = [state.locked(root, entry, context) for entry in listed]
-        summaries = [
-            {
-                key: value
-                for key, value in item.items()
-                if key in ("example", "extension", "shared_utc", "stage", "pending", "unmeasured", "unnamed", "untyped", "undecided", "absent", "reviewed")
-            }
-            for item in states
-        ]
+        shown = _output()["summary"]
+        summaries = [{key: value for key, value in item.items() if key in shown} for item in states]
         unfinished = next(
             (
                 item
                 for item in states
-                if item["pending"] or item["unmeasured"] or item["unnamed"] or item["untyped"] or item["undecided"] or not item["reviewed"]
+                if item[keys["pending"]]
+                or item[keys["unmeasured"]]
+                or item[keys["unnamed"]]
+                or item[keys["untyped"]]
+                or item[keys["undecided"]]
+                or not item[keys["reviewed"]]
             ),
             None,
         )
-        return {"examples": summaries, "next": unfinished["next"] if unfinished else texts.following("all_staged", "", "")}
+        return {keys["examples"]: summaries, keys["next"]: unfinished[keys["next"]] if unfinished else texts.following("all_staged", "", "")}
     entry = staging.entry(root, example)
     with staging.lock(root, entry["example"]):
         if action is None:
@@ -85,69 +120,54 @@ def run(
         stage = catalog_examples.example_stage(root, entry["example"])
         stage.mkdir(parents=True, exist_ok=True)
         raw = catalog_examples.example_raw(root, entry)
-        if action == "measure":
+        if action == actions["measure"]:
             return ruler.run(raw, stage, box, crop, raw_image, row, column, layer, profile)
         context = visual_vocabulary.read(root)
-        if action == "review":
+        if action == actions["review"]:
             result = review.run(stage, context)
-        elif action == "render":
+        elif action == actions["render"]:
             result = layers.render(stage, context)
-        elif action == "canvas":
+        elif action == actions["canvas"]:
             result = canvas.capture(raw, stage, box, radius)
-        elif action == "background":
+        elif action == actions["background"]:
             result = canvas.background(stage, context, colour, surfaces)
         else:
             result = layers.run(stage, context, layer, box, exclude, add, regions, chosen_elements, names, typography, design, palette)
         current = state.current(root, entry, context)
-        if action == "layers" and (
+        if action == actions["layers"] and (
             any((layer, box, exclude, add)) or any(value is not None for value in (regions, chosen_elements, names, typography, design, palette))
         ):
             return {
-                "example": entry["example"],
-                "stage": current["stage"],
+                keys["example"]: entry["example"],
+                keys["stage"]: current[keys["stage"]],
                 **result,
-                **{
-                    name: current[name]
-                    for name in (
-                        "pending",
-                        "unmeasured",
-                        "unnamed",
-                        "untyped",
-                        "undecided",
-                        "design_choices",
-                        "text_layout",
-                        "text_layout_problems",
-                        "palette",
-                        "slicer_modes",
-                        "visual_kinds",
-                        "absent",
-                        "reviewed",
-                        "warnings",
-                        "resolved_warnings",
-                    )
-                },
-                **({"font_stacks": current["font_stacks"]} if current.get("font_stacks") else {}),
-                **({"control_icons": current["control_icons"], "control_bindings": current["control_bindings"]} if current.get("control_icons") else {}),
-                "next": texts.following(
+                **{name: current[name] for name in _output()["refined"]},
+                **({keys["font_stacks"]: current[keys["font_stacks"]]} if current.get(keys["font_stacks"]) else {}),
+                **(
+                    {keys["control_icons"]: current[keys["control_icons"]], keys["control_bindings"]: current[keys["control_bindings"]]}
+                    if current.get(keys["control_icons"])
+                    else {}
+                ),
+                keys["next"]: texts.following(
                     "refined_pending"
-                    if current["pending"]
+                    if current[keys["pending"]]
                     else "unmeasured"
-                    if current["unmeasured"]
+                    if current[keys["unmeasured"]]
                     else "unnamed"
-                    if current["unnamed"]
+                    if current[keys["unnamed"]]
                     else "untyped"
-                    if current["untyped"]
+                    if current[keys["untyped"]]
                     else "undecided"
-                    if current["undecided"]
+                    if current[keys["undecided"]]
                     else "refined_warnings"
-                    if current["warnings"]
+                    if current[keys["warnings"]]
                     else "refined_review",
                     entry["example"],
-                    current["stage"],
-                    current["pending"],
-                    unnamed=current["unnamed"],
-                    untyped=current["untyped"],
-                    undecided=current["undecided"],
+                    current[keys["stage"]],
+                    current[keys["pending"]],
+                    unnamed=current[keys["unnamed"]],
+                    untyped=current[keys["untyped"]],
+                    undecided=current[keys["undecided"]],
                 ),
             }
         return {**result, **current}
@@ -155,36 +175,42 @@ def run(
 
 def register(command) -> None:
     c = command("example", project=False)
-    c.arg("example", nargs="?")
-    c.arg("action", nargs="?", choices=list(staging.ACTIONS))
-    c.arg("--file")
-    c.arg("--box", metavar="L,T,R,B")
-    c.arg("--regions", metavar="JSON")
-    c.arg("--elements", metavar="JSON")
-    c.arg("--names", metavar="JSON")
-    c.arg("--typography", metavar="JSON")
-    c.arg("--design", metavar="JSON")
-    c.arg("--palette", metavar="JSON")
-    named = ("header", "navigation", "figures", "slicers", "chart-area", "controls")
-    c.arg("--layer", choices=[n for name in named for n in (name, f"canvas-{name}")], metavar="NAME")
-    c.arg("--add", metavar="L,T,R,B")
-    c.arg("--exclude", metavar="L,T,R,B")
-    c.arg("--crop", action="store_true")
-    c.arg("--raw", action="store_true")
-    c.arg("--colour", metavar="#RRGGBB")
-    c.arg("--surface", action="append", metavar="JSON")
-    c.arg("--radius", type=int, metavar="PIXELS")
-    c.arg("--row", type=int, metavar="Y")
-    c.arg("--column", type=int, metavar="X")
-    c.arg("--profile", choices=("rows", "columns"))
-    c.arg("--steps", nargs="?", const="overview", metavar="TOPIC")
-    c.arg("--full", action="store_true")
+    found = _help()
+    options, metavars = found["options"], found["metavars"]
+
+    def flag(name: str, **kwargs) -> None:
+        c.arg(options[name], dest=name, **kwargs)
+
+    c.arg(options["example"], nargs="?")
+    c.arg(options["action"], nargs="?", choices=list(staging.ACTIONS))
+    flag("file")
+    flag("box", metavar=metavars["box"])
+    flag("regions", metavar=metavars["regions"])
+    flag("elements", metavar=metavars["elements"])
+    flag("names", metavar=metavars["names"])
+    flag("typography", metavar=metavars["typography"])
+    flag("design", metavar=metavars["design"])
+    flag("palette", metavar=metavars["palette"])
+    flag("layer", choices=_layers(), metavar=metavars["layer"])
+    flag("add", metavar=metavars["add"])
+    flag("exclude", metavar=metavars["exclude"])
+    flag("crop", action="store_true")
+    flag("raw", action="store_true")
+    flag("colour", metavar=metavars["colour"])
+    flag("surface", action="append", metavar=metavars["surface"])
+    flag("radius", type=int, metavar=metavars["radius"])
+    flag("row", type=int, metavar=metavars["row"])
+    flag("column", type=int, metavar=metavars["column"])
+    flag("profile", choices=("rows", "columns"))
+    flag("steps", nargs="?", const=found["defaults"]["steps"], metavar=metavars["steps"])
+    flag("full", action="store_true")
 
 
 def invoke(args):
+    options = _help()["options"]
     result = run(
-        args.example,
-        args.action,
+        getattr(args, options["example"]),
+        getattr(args, options["action"]),
         args.file,
         args.box,
         args.layer,
@@ -206,4 +232,4 @@ def invoke(args):
         args.design,
         args.palette,
     )
-    return result if args.full else texts.brief(result, args.action, args.layer)
+    return result if args.full else texts.brief(result, getattr(args, options["action"]), args.layer)

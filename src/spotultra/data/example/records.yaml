@@ -1,0 +1,96 @@
+stage:
+  targets: targets
+  text_layout: text_layout
+  layers_run: layers_run
+  warnings: warnings
+  resolved_warnings: resolved_warnings
+  warning_details: warning_details
+target:
+  status: status
+  file: file
+  box: box
+  raw_size: raw_size
+  chosen: chosen
+  frame_candidate: frame_candidate
+  input_normalization: input_normalization
+  frame_cleanup: frame_cleanup
+  coverage: coverage
+  regions: regions
+  excludes: excludes
+  elements: elements
+  names: names
+  typography: typography
+  design: design
+  design_samples: design_samples
+  navigation_files: navigation_files
+  header_assets: header_assets
+  header_visuals: header_visuals
+  slicer_styles: slicer_styles
+  visual_styles: visual_styles
+  figure_styles: figure_styles
+  control_visuals: control_visuals
+statuses:
+  captured: captured
+element_group:
+  items: items
+element:
+  box: box
+  parts: parts
+design_sample:
+  box: box
+  parent: parent
+text_layout:
+  rooms: rooms
+navigation_states:
+  normal: normal
+  selected: selected
+navigation_design:
+  items: items
+  surface: surface
+navigation_item:
+  box: box
+warning:
+  roles: roles
+  regions: regions
+  overlap_pixels: overlap_pixels
+actions:
+  canvas: canvas
+  background: background
+  layers: layers
+  render: render
+  review: review
+  measure: measure
+designs:
+  header: header
+  navigation: navigation
+  slicer: slicer
+  figure: figure
+  visual: visual
+  control: control
+result:
+  example: example
+  examples: examples
+  stage: stage
+  next: next
+  already_stored: already_stored
+  wrote: wrote
+  layers_kept: layers_kept
+  layers_wrote: layers_wrote
+  pending: pending
+  unmeasured: unmeasured
+  unnamed: unnamed
+  untyped: untyped
+  undecided: undecided
+  reviewed: reviewed
+  warnings: warnings
+  font_stacks: font_stacks
+  control_icons: control_icons
+  control_bindings: control_bindings
+design_choice:
+  value: value
+  item_design: item_design
+  state_views: state_views
+  candidates: candidates
+  uncertainties: uncertainties
+palette:
+  value: value

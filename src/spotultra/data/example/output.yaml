@@ -36,4 +36,32 @@ layer:
   - typography
   - design
   - design_choices
+summary:
+  - example
+  - extension
+  - shared_utc
+  - stage
+  - pending
+  - unmeasured
+  - unnamed
+  - untyped
+  - undecided
+  - absent
+  - reviewed
+refined:
+  - pending
+  - unmeasured
+  - unnamed
+  - untyped
+  - undecided
+  - design_choices
+  - text_layout
+  - text_layout_problems
+  - palette
+  - slicer_modes
+  - visual_kinds
+  - absent
+  - reviewed
+  - warnings
+  - resolved_warnings
 note: "Left out of this step's output: {omitted}. `spotultra example {example}` prints the whole state; --full prints this step's whole result."

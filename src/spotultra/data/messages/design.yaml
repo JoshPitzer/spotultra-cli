@@ -1,0 +1,29 @@
+example:
+  arrangement:
+    not_reviewed: "example {example} is not staged and reviewed; `spotultra example {example}` gives its next step"
+    unmeasured: "example {example} records no elements for {layers}; run `spotultra example {example} render`, check each layer's elements against its image and review again"
+    unnamed: "example {example} has not named the elements of {layers}; `spotultra example {example}` gives its next step"
+    untyped: "example {example} has no reviewed typography for {layers}; record it with `layers --layer <layer> --typography '<JSON>'`"
+    undecided: "example {example} has no reviewed design choices for {layers}; record them with `layers --layer <layer> --design '<JSON>'`"
+    text_layout: "example {example} has no current staged text layout: {problems}; run `spotultra example {example} render`, inspect its text layout and review again"
+    assets: "could not read reviewed example assets: {error}"
+  canvas:
+    canvas_image: "canvas image"
+    background_image: "background image"
+  choices:
+    not_captured: "--design requires a captured layer; set its regions and elements first"
+    no_design: "--design: the {kind} layer takes no design choices"
+    navigation_states: "--design for navigation states normal and selected, each a measured element or part box, or null when unobserved"
+    navigation_state: "--design: navigation {state} must name a measured element or part box, or null when unobserved"
+    same_state: "--design: one navigation candidate cannot represent both normal and selected states"
+  command:
+    colour: "--colour requires `example <example> background`"
+    surface: "--surface requires `example <example> background`"
+    radius: "--radius requires `example <example> canvas --box left,top,right,bottom`"
+    regions: "--regions requires `example <example> layers --layer <name>`"
+    elements: "--elements requires `example <example> layers --layer <name>`"
+    names: "--names requires `example <example> layers --layer <name>`"
+    typography: "--typography requires `example <example> layers --layer <name>`"
+    design: "--design requires `example <example> layers --layer header|navigation|slicers|figures|chart-area|controls`"
+    palette: "--palette requires `example <example> layers --layer chart-area`"
+    measure_layer: "measure --layer cannot combine with layer edits"

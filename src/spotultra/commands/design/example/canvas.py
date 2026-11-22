@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from .... import config
 from ....core import visual_vocabulary
 from ....core.design import constants, measure, shades
 from ....core.design.framing import boxes as framing_boxes
@@ -11,8 +12,29 @@ from ....core.design.margins import background as margins_background
 from ....core.design.margins import surfaces as margins_surfaces
 from . import layers, layout, navigation, staging, texts, transaction
 
+RECORDS_FILE = "records.yaml"
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+DESIGN_DIR = "design"
+FRAMING_FILE = "framing.yaml"
+
+
+def _records() -> dict:
+    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["canvas"]
+
+
+def _framing() -> dict:
+    return config.data(DESIGN_DIR, FRAMING_FILE)
+
 
 def capture(raw: Path, stage: Path, box: str | None, radius: int | None = None) -> dict:
+    records, framing = _records(), _framing()
+    actions, keys = records["actions"], records["target"]
+    diagnostics, depth_keys, sides = framing["diagnostics"], framing["finding"], framing["sides"]
     image = framing_loading.load(raw)
     candidate: dict = {}
     chosen = framing_boxes.parse_box(box, image.size) if box else framing_canvas.canvas_box(image, candidate)
@@ -21,64 +43,74 @@ def capture(raw: Path, stage: Path, box: str | None, radius: int | None = None) 
     else:
         canvas, cleanup = (framing_boxes.crop(image, chosen), {}) if box else framing_cleanup.clean_frame_corners(image, chosen, candidate)
     record = staging.manifest(stage)
-    transaction.begin(stage, record, "canvas", list(chosen) if box else None, radius=radius)
-    staging.publish_png(canvas, stage / constants.CANVAS_FILE, "canvas image")
-    _reset(stage, record, ("background", "layers"))
-    detail = {"box": list(chosen), "raw_size": list(image.size), "chosen": bool(box)}
-    undecided = texts.guidance()["frame_candidate"].get(candidate.get("rejection"))
-    if not box and undecided and all(side["outer_depth"] for side in candidate["sides"].values()):
-        depths = {side: finding[undecided["depth"]] for side, finding in candidate["sides"].items()}
-        inner = [depths["left"], depths["top"], image.size[0] - depths["right"], image.size[1] - depths["bottom"]]
-        detail["frame_candidate"] = {"box": inner, "rejection": candidate["rejection"]}
+    transaction.begin(stage, record, actions["canvas"], list(chosen) if box else None, radius=radius)
+    staging.publish_png(canvas, stage / constants.CANVAS_FILE, _messages()["canvas_image"])
+    _reset(stage, record, (actions["background"], actions["layers"]))
+    detail = {keys["box"]: list(chosen), keys["raw_size"]: list(image.size), keys["chosen"]: bool(box)}
+    undecided = texts.guidance()["frame_candidate"].get(candidate.get(diagnostics["rejection"]))
+    if not box and undecided and all(side[depth_keys["outer_depth"]] for side in candidate[diagnostics["sides"]].values()):
+        depths = {side: finding[undecided["depth"]] for side, finding in candidate[diagnostics["sides"]].items()}
+        inner = [depths[sides["left"]], depths[sides["top"]], image.size[0] - depths[sides["right"]], image.size[1] - depths[sides["bottom"]]]
+        detail[keys["frame_candidate"]] = {diagnostics["box"]: inner, diagnostics["rejection"]: candidate[diagnostics["rejection"]]}
     normalization = image.info.get("input_normalization")
     if normalization:
-        detail["input_normalization"] = normalization
+        detail[keys["input_normalization"]] = normalization
         alpha_corners = normalization.get("alpha_corners")
         if alpha_corners and list(chosen) == [0, 0, *image.size] and radius is None:
             cleanup = {**cleanup, "matte": normalization["alpha_matte"], "alpha_corners": alpha_corners}
             cleanup["corners"] = {name: max(cleanup.get("corners", {}).get(name, 0), value) for name, value in alpha_corners.items()}
     if cleanup.get("explicit_frame") or any(cleanup.get("corners", {}).values()):
-        detail["frame_cleanup"] = cleanup
-    record["targets"]["canvas-content"] = staging.captured(constants.CANVAS_FILE, detail)
+        detail[keys["frame_cleanup"]] = cleanup
+    record[records["stage"]["targets"]]["canvas-content"] = staging.captured(constants.CANVAS_FILE, detail)
     staging.write(stage, record)
     transaction.finish(stage)
-    return {"wrote": constants.CANVAS_FILE, **detail}
+    return {records["result"]["wrote"]: constants.CANVAS_FILE, **detail}
 
 
 def background(stage: Path, context: visual_vocabulary.DesignCatalog, colour: str | None = None, surfaces: list[str] | None = None) -> dict:
+    records = _records()
+    actions, targets, keys, result = records["actions"], records["stage"]["targets"], records["target"], records["result"]
     canvas = transaction.canvas_image(stage)
     choices = [margins_surfaces.parse_surface(value, canvas.size) for value in surfaces or []]
     base_colour = shades.hex_colour(shades.parse_colour(colour)) if colour is not None else None
     record = staging.manifest(stage)
-    cleanup = record["targets"]["canvas-content"].get("frame_cleanup", {})
+    cleanup = record[targets]["canvas-content"].get(keys["frame_cleanup"], {})
     image, finding = margins_background.background(canvas, cleanup.get("corners"), cleanup, colour=base_colour, surfaces=choices)
-    finding["coverage"] = measure.coverage(canvas, image)
-    finding["chosen"] = colour is not None or bool(choices)
-    transaction.begin(stage, record, "background", colour=base_colour, surfaces=[transaction.surface_argument(choice) for choice in choices])
-    staging.publish_png(image, stage / constants.BACKGROUND_FILE, "background image")
-    kept = sorted(name for name, spec in staging.targets().items() if spec["step"] == "layers" and record["targets"][name]["status"] == staging.CAPTURED)
+    finding[keys["coverage"]] = measure.coverage(canvas, image)
+    finding[keys["chosen"]] = colour is not None or bool(choices)
+    transaction.begin(stage, record, actions["background"], colour=base_colour, surfaces=[transaction.surface_argument(choice) for choice in choices])
+    staging.publish_png(image, stage / constants.BACKGROUND_FILE, _messages()["background_image"])
+    kept = sorted(
+        name for name, spec in staging.targets().items() if spec["step"] == actions["layers"] and record[targets][name][keys["status"]] == staging.CAPTURED
+    )
     if not kept:
-        _reset(stage, record, ("layers",))
-    record["targets"]["canvas-background"] = staging.captured(constants.BACKGROUND_FILE, finding)
+        _reset(stage, record, (actions["layers"],))
+    record[targets]["canvas-background"] = staging.captured(constants.BACKGROUND_FILE, finding)
     staging.write(stage, record)
     transaction.finish(stage)
     rendered = layers.render(stage, context) if kept else {}
-    return {"wrote": constants.BACKGROUND_FILE, **finding, **({"layers_kept": kept, "layers_wrote": rendered.get("wrote", [])} if kept else {})}
+    return {
+        result["wrote"]: constants.BACKGROUND_FILE,
+        **finding,
+        **({result["layers_kept"]: kept, result["layers_wrote"]: rendered.get(result["wrote"], [])} if kept else {}),
+    }
 
 
 def _reset(stage: Path, record: dict, steps: tuple[str, ...]) -> None:
-    if "layers" in steps:
-        record.pop("text_layout", None)
+    records = _records()
+    held, keys = records["stage"], records["target"]
+    if records["actions"]["layers"] in steps:
+        record.pop(held["text_layout"], None)
         staging.discard(stage, layout.OVERLAY_FILE, *navigation.FILES)
-        record.pop("layers_run", None)
-        record.pop("warnings", None)
-        record.pop("resolved_warnings", None)
-        record.pop("warning_details", None)
+        record.pop(held["layers_run"], None)
+        record.pop(held["warnings"], None)
+        record.pop(held["resolved_warnings"], None)
+        record.pop(held["warning_details"], None)
     for name, target in staging.targets().items():
         if target["step"] in steps:
-            for asset in record["targets"][name].get("header_assets", {}):
+            for asset in record[held["targets"]][name].get(keys["header_assets"], {}):
                 staging.discard(stage, asset)
-            file = record["targets"][name].get("file")
+            file = record[held["targets"]][name].get(keys["file"])
             if file:
                 staging.discard(stage, file)
-            record["targets"][name] = {"status": staging.PENDING}
+            record[held["targets"]][name] = {keys["status"]: staging.PENDING}

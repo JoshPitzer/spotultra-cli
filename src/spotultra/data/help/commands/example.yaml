@@ -44,3 +44,46 @@ arguments:
   --profile: "measure with --box: rows or columns; lists where content starts and ends on every row or column of the box, joining consecutive lines with the same extent, so a curved or slanted edge is traced in one call"
   --steps: "show the workflow and topics; pass a topic for its instructions (e.g. `example --steps databars` or `example --steps compare`), or `all` for the complete walkthrough"
   --full: "with a step that changes the stage: print its whole result. Without it the step prints a summary (what it wrote, each status list, warnings and the next step) and, when --layer is given, that layer's regions, measured elements and design proposal; `spotultra example <example>` always prints the whole state"
+options:
+  example: example
+  action: action
+  file: "--file"
+  box: "--box"
+  regions: "--regions"
+  elements: "--elements"
+  names: "--names"
+  typography: "--typography"
+  design: "--design"
+  palette: "--palette"
+  layer: "--layer"
+  add: "--add"
+  exclude: "--exclude"
+  crop: "--crop"
+  raw: "--raw"
+  colour: "--colour"
+  surface: "--surface"
+  radius: "--radius"
+  row: "--row"
+  column: "--column"
+  profile: "--profile"
+  steps: "--steps"
+  full: "--full"
+metavars:
+  box: "L,T,R,B"
+  regions: JSON
+  elements: JSON
+  names: JSON
+  typography: JSON
+  design: JSON
+  palette: JSON
+  layer: NAME
+  add: "L,T,R,B"
+  exclude: "L,T,R,B"
+  colour: "#RRGGBB"
+  surface: JSON
+  radius: PIXELS
+  row: "Y"
+  column: "X"
+  steps: TOPIC
+defaults:
+  steps: overview

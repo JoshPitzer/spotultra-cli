@@ -1,10 +1,20 @@
 from itertools import combinations, pairwise
 
+from .... import config
 from ....core.design import constants
 from . import staging
 
-ROLE_OVERLAP_SHARE = 0.25
-ROLE_OVERLAP_INSET = 0.03
+EXAMPLE_DIR = "example"
+RECORDS_FILE = "records.yaml"
+DESIGN_FILE = "design.yaml"
+
+
+def _records() -> dict:
+    return config.data(EXAMPLE_DIR, RECORDS_FILE)
+
+
+def _role_overlap() -> dict:
+    return config.data(EXAMPLE_DIR, DESIGN_FILE)["role_overlap"]
 
 
 def overlaps(box, other) -> bool:
@@ -69,10 +79,12 @@ def covered(box: list[int], areas: list[tuple[list, list]]) -> bool:
 
 
 def visible_excludes(entry: dict) -> list:
-    return [box for key in ("excludes", *staging.CHILD_EXCLUDES.values()) for box in entry.get(key, [])]
+    return [box for key in (_records()["target"]["excludes"], *staging.CHILD_EXCLUDES.values()) for box in entry.get(key, [])]
 
 
 def derived_excludes(record: dict, specs: dict) -> list[str]:
+    records = _records()
+    targets, keys = records["stage"]["targets"], records["target"]
     changed = []
     settled = set()
 
@@ -82,15 +94,15 @@ def derived_excludes(record: dict, specs: dict) -> list[str]:
         spec = specs[target]
         for child in spec.get("cutouts", []):
             derive(child)
-        entry = record["targets"][target]
+        entry = record[targets][target]
         previous = visible_excludes(entry)
         for key in staging.CHILD_EXCLUDES.values():
             entry.pop(key, None)
         for child in spec.get("cutouts", []):
-            child_entry = record["targets"][child]
-            if entry["status"] == staging.CAPTURED and child_entry["status"] == staging.CAPTURED:
-                visible = uncovered(child_entry["regions"], [(visible_excludes(child_entry), [])])
-                regions = [shared for region in visible for body in entry["regions"] if (shared := intersection(region, body)) is not None]
+            child_entry = record[targets][child]
+            if entry[keys["status"]] == staging.CAPTURED and child_entry[keys["status"]] == staging.CAPTURED:
+                visible = uncovered(child_entry[keys["regions"]], [(visible_excludes(child_entry), [])])
+                regions = [shared for region in visible for body in entry[keys["regions"]] if (shared := intersection(region, body)) is not None]
                 if regions:
                     entry[staging.CHILD_EXCLUDES[specs[child]["layer"]]] = [list(region) for region in sorted(set(regions))]
         current = visible_excludes(entry)
@@ -99,18 +111,20 @@ def derived_excludes(record: dict, specs: dict) -> list[str]:
         settled.add(target)
 
     for target, spec in specs.items():
-        if spec["step"] == "layers":
+        if spec["step"] == records["actions"]["layers"]:
             derive(target)
     return changed
 
 
 def role_overlaps(captures: dict, bounds=None) -> list[dict]:
+    records, limits = _records(), _role_overlap()
+    keys, warning = records["target"], records["warning"]
     visible = {}
     for role, entry in captures.items():
-        if role not in constants.LAYERS or entry["status"] != staging.CAPTURED:
+        if role not in constants.LAYERS or entry[keys["status"]] != staging.CAPTURED:
             continue
         regions = []
-        for region in entry.get("regions", []):
+        for region in entry.get(keys["regions"], []):
             original = intersection(region, bounds) if bounds is not None else tuple(region)
             if original is None:
                 continue
@@ -124,14 +138,16 @@ def role_overlaps(captures: dict, bounds=None) -> list[dict]:
         conflicts = []
         for (one, one_pieces, one_area), (two, two_pieces, two_area) in ((one, two) for one in left for two in right):
             shared = [overlap for a in one_pieces for b in two_pieces if (overlap := intersection(a, b)) is not None]
-            if sum(rectangle_area(piece) for piece in shared) < ROLE_OVERLAP_SHARE * min(one_area, two_area):
+            if sum(rectangle_area(piece) for piece in shared) < limits["share"] * min(one_area, two_area):
                 continue
-            dx = max(2, ROLE_OVERLAP_INSET * min(one[2] - one[0], two[2] - two[0]))
-            dy = max(2, ROLE_OVERLAP_INSET * min(one[3] - one[1], two[3] - two[1]))
+            dx = max(limits["min_inset"], limits["inset"] * min(one[2] - one[0], two[2] - two[0]))
+            dy = max(limits["min_inset"], limits["inset"] * min(one[3] - one[1], two[3] - two[1]))
             core = intersection((one[0] + dx, one[1] + dy, one[2] - dx, one[3] - dy), (two[0] + dx, two[1] + dy, two[2] - dx, two[3] - dy))
             if core is not None and any(overlaps(piece, core) for piece in shared):
                 conflicts.extend(shared)
         if conflicts:
             regions = uncovered(conflicts, [])
-            out.append({"roles": [first, second], "regions": regions, "overlap_pixels": sum(rectangle_area(region) for region in regions)})
+            out.append(
+                {warning["roles"]: [first, second], warning["regions"]: regions, warning["overlap_pixels"]: sum(rectangle_area(region) for region in regions)}
+            )
     return out

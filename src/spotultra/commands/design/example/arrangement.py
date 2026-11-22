@@ -1,12 +1,32 @@
 import hashlib
 from pathlib import Path
 
+from .... import config
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.design import constants
 from ....errors import ProjectError
 from . import choices, layout, navigation, palette, readiness, staging, transaction
 from .headers import styles as header_styles
+
+EXAMPLE_DIR = "example"
+RECORDS_FILE = "records.yaml"
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+FORMATS_DIR = "formats"
+PBIR_FILE = "pbir.yaml"
+
+
+def _records() -> dict:
+    return config.data(EXAMPLE_DIR, RECORDS_FILE)
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["arrangement"]
+
+
+def _pbir() -> dict:
+    return config.data(FORMATS_DIR, PBIR_FILE)
 
 
 def arrangement(root: Path, example: str) -> dict:
@@ -17,66 +37,61 @@ def arrangement(root: Path, example: str) -> dict:
 
 
 def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
+    records, messages = _records(), _messages()
+    keys, element_box, designs = records["target"], records["element"]["box"], records["designs"]
     record = staging.manifest(stage)
     if transaction.pending(stage) or not record.get(staging.REVIEWED):
-        raise ProjectError(f"example {entry['example']} is not staged and reviewed; `spotultra example {entry['example']}` gives its next step")
-    left, top, right, bottom = record["targets"]["canvas-content"]["box"]
+        raise ProjectError(messages["not_reviewed"].format(example=entry["example"]))
+    targets = record[records["stage"]["targets"]]
+    left, top, right, bottom = targets["canvas-content"][keys["box"]]
     specs = staging.targets()
-    placed = {name: record["targets"][name] for name, spec in specs.items() if spec.get("slot") and record["targets"][name]["status"] == staging.CAPTURED}
-    unmeasured = [name for name, target in placed.items() if not target.get("elements")]
+    placed = {name: targets[name] for name, spec in specs.items() if spec.get("slot") and targets[name][keys["status"]] == staging.CAPTURED}
+    unmeasured = [name for name, target in placed.items() if not target.get(keys["elements"])]
     if unmeasured:
-        raise ProjectError(
-            f"example {entry['example']} records no elements for {', '.join(unmeasured)}; run `spotultra example {entry['example']} render`, "
-            "check each layer's elements against its image and review again"
-        )
+        raise ProjectError(messages["unmeasured"].format(example=entry["example"], layers=", ".join(unmeasured)))
     unnamed = readiness.unnamed(record, specs)
     if unnamed:
-        raise ProjectError(
-            f"example {entry['example']} has not named the elements of {'; '.join(unnamed)}; `spotultra example {entry['example']}` gives its next step"
-        )
+        raise ProjectError(messages["unnamed"].format(example=entry["example"], layers="; ".join(unnamed)))
     untyped = readiness.untyped(record, specs)
     if untyped:
-        raise ProjectError(
-            f"example {entry['example']} has no reviewed typography for {'; '.join(untyped)}; record it with `layers --layer <layer> --typography '<JSON>'`"
-        )
+        raise ProjectError(messages["untyped"].format(example=entry["example"], layers="; ".join(untyped)))
     context = visual_vocabulary.read(root)
     undecided = readiness.undecided(record, specs, context, stage)
     if undecided:
-        raise ProjectError(
-            f"example {entry['example']} has no reviewed design choices for {', '.join(undecided)}; record them with `layers --layer <layer> --design '<JSON>'`"
-        )
+        raise ProjectError(messages["undecided"].format(example=entry["example"], layers=", ".join(undecided)))
     layout_problems = readiness.text_layout_problems(stage, record, specs)
     if layout_problems:
-        raise ProjectError(
-            f"example {entry['example']} has no current staged text layout: {'; '.join(layout_problems)}; "
-            f"run `spotultra example {entry['example']} render`, inspect its text layout and review again"
-        )
-    held = {name: [element for item in target["elements"] for element in item["items"]] for name, target in placed.items()}
-    roles = {name: {tuple(box): label for label, box in target.get("names", {}).items() if box} for name, target in placed.items()}
+        raise ProjectError(messages["text_layout"].format(example=entry["example"], problems="; ".join(layout_problems)))
+    items = records["element_group"]["items"]
+    held = {name: [element for item in target[keys["elements"]] for element in item[items]] for name, target in placed.items()}
+    roles = {name: {tuple(box): label for label, box in target.get(keys["names"], {}).items() if box} for name, target in placed.items()}
+    rooms = records["text_layout"]["rooms"]
     regions: dict[str, list] = {}
     for name, target in placed.items():
-        for item in target["elements"]:
-            for element in item["items"]:
-                box = tuple(element["box"])
+        for item in target[keys["elements"]]:
+            for element in item[items]:
+                box = tuple(element[element_box])
                 role = roles[name].get(box)
-                placed_box = layout.placed(record["text_layout"]["rooms"][name][role], layout.alignment(target, role)) if role else box
+                placed_box = layout.placed(record[records["stage"]["text_layout"]][rooms][name][role], layout.alignment(target, role)) if role else box
                 held_regions = regions.setdefault(role or specs[name]["slot"], [])
                 if placed_box not in held_regions:
                     held_regions.append(placed_box)
+    color = _pbir()["text_style"]["color"]
     text_runs = {
-        run: {**placed[name]["typography"][label], **({"color": element["ink"]} if element.get("ink") else {})}
+        run: {**placed[name][keys["typography"]][label], **({color: element["ink"]} if element.get("ink") else {})}
         for name, found in held.items()
         for element in found
         for label, run in specs[name].get("text_runs", {}).items()
-        if roles[name].get(tuple(element["box"])) == label
+        if roles[name].get(tuple(element[element_box])) == label
     }
-    nav_entry = next((target for key, target in placed.items() if specs[key].get("design") == "navigation"), {})
-    nav_design = nav_entry.get("design")
+    nav_keys = records["navigation_design"]
+    nav_entry = next((target for key, target in placed.items() if specs[key].get("design") == designs["navigation"]), {})
+    nav_design = nav_entry.get(keys["design"])
     if navigation.detailed(nav_design):
-        regions["navigation"] = [tuple(item["box"]) for item in nav_design["items"]]
-    background = constants.BACKGROUND_FILE if record["targets"]["canvas-background"].get("kind") == "image" else None
-    asset_names = [name for key, target in placed.items() if specs[key].get("design") == "header" for name in target.get("header_assets", {})]
-    if navigation.detailed(nav_design) and nav_design["surface"]:
+        regions[designs["navigation"]] = [tuple(item[records["navigation_item"]["box"]]) for item in nav_design[nav_keys["items"]]]
+    background = constants.BACKGROUND_FILE if targets["canvas-background"].get("kind") == constants.constants_data()["margins"]["kinds"]["image"] else None
+    asset_names = [name for key, target in placed.items() if specs[key].get("design") == designs["header"] for name in target.get(keys["header_assets"], {})]
+    if navigation.detailed(nav_design) and nav_design[nav_keys["surface"]]:
         background = navigation.NEUTRAL
         asset_names.append(navigation.MARKER)
     if background:
@@ -84,7 +99,7 @@ def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
     try:
         assets = {name: staging.staged_asset(stage, name).read_bytes() for name in asset_names}
     except OSError as error:
-        raise ProjectError(f"could not read reviewed example assets: {error}") from None
+        raise ProjectError(messages["assets"].format(error=error)) from None
     return {
         "example": entry["example"],
         "example_source": {
@@ -93,18 +108,20 @@ def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
             "stage_sha256": hashlib.sha256((stage / staging.STAGE_FILE).read_bytes()).hexdigest(),
         },
         "size": (right - left, bottom - top),
-        "colour": record["targets"]["canvas-background"].get("colour"),
+        "colour": targets["canvas-background"].get("colour"),
         "background": background,
         "assets": assets,
-        "logo_assets": [name for key, target in placed.items() if specs[key].get("design") == "header" for name in header_styles.logo_assets(target)],
+        "logo_assets": [name for key, target in placed.items() if specs[key].get("design") == designs["header"] for name in header_styles.logo_assets(target)],
         "regions": regions,
-        "slicers": [style for name, target in placed.items() if specs[name].get("design") == "slicer" for style in target["slicer_styles"]],
-        "visuals": [style for name, target in placed.items() if specs[name].get("design") == "visual" for style in target["visual_styles"]],
-        "figures": [style for name, target in placed.items() if specs[name].get("design") == "figure" for style in target["figure_styles"]],
-        "headers": [item for name, target in placed.items() if specs[name].get("design") == "header" for item in target.get("header_visuals", [])],
-        "controls": [item for name, target in placed.items() if specs[name].get("design") == "control" for item in target["control_visuals"]],
-        "navigation": next((choices.navigation(placed[name]) for name in placed if specs[name].get("design") == "navigation"), None),
-        "navigation_samples": next((choices.navigation_samples(placed[name]) for name in placed if specs[name].get("design") == "navigation"), []),
+        "slicers": [style for name, target in placed.items() if specs[name].get("design") == designs["slicer"] for style in target[keys["slicer_styles"]]],
+        "visuals": [style for name, target in placed.items() if specs[name].get("design") == designs["visual"] for style in target[keys["visual_styles"]]],
+        "figures": [style for name, target in placed.items() if specs[name].get("design") == designs["figure"] for style in target[keys["figure_styles"]]],
+        "headers": [
+            item for name, target in placed.items() if specs[name].get("design") == designs["header"] for item in target.get(keys["header_visuals"], [])
+        ],
+        "controls": [item for name, target in placed.items() if specs[name].get("design") == designs["control"] for item in target[keys["control_visuals"]]],
+        "navigation": next((choices.navigation(placed[name]) for name in placed if specs[name].get("design") == designs["navigation"]), None),
+        "navigation_samples": next((choices.navigation_samples(placed[name]) for name in placed if specs[name].get("design") == designs["navigation"]), []),
         "text_runs": text_runs,
-        "palette": palette.chosen(record, specs)["value"],
+        "palette": palette.chosen(record, specs)[records["palette"]["value"]],
     }

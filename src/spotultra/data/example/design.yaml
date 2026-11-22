@@ -97,3 +97,8 @@ frame_candidate:
     message: >-
       one margin runs inward from every edge of the raw image to {box}, but the band inside it is uneven from side to side,
       so the canvas was not cropped; open the raw image and, if that margin is not part of the report, rerun canvas --box with that box in raw pixels.
+
+role_overlap:
+  share: 0.25
+  inset: 0.03
+  min_inset: 2
