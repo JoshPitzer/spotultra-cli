@@ -47,6 +47,8 @@ shades:
     length: 7
     digits: "0123456789abcdefABCDEF"
   sample_stride: 6
+  tint_spread: 0.1
+  shade_steps: 64
 backing:
   kept_ratio: 4
   singular_tolerance: 1.0e-09

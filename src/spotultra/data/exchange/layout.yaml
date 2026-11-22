@@ -275,6 +275,15 @@ preview_state:
 template_record:
   report_template: report_template
   name: name
+  example_source: example_source
+template_result:
+  example: example
+  assets: assets
+  logos: logos
+  ok: ok
+template_values:
+  separator: "="
+  path_separator: "."
 result:
   files: files
   model: model
@@ -509,6 +518,12 @@ actions:
   check: check
   init: init
   status: status
+  set: set
+  default: default
+  preview: preview
+  asset: asset
+  logo: logo
+  compare: compare
 work_files:
   discovery: discovery
   probe: probe

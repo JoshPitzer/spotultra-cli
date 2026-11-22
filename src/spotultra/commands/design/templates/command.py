@@ -1,5 +1,6 @@
 from .... import config
 from ....errors import SpotUltraError
+from ....exchange import instructions, layout
 from . import preview_compare, report_template
 
 MESSAGES_DIR = "messages"
@@ -12,10 +13,11 @@ def _messages() -> dict:
 
 def register(command) -> None:
     c = command("report-template", project=False, exchange=True)
-    c.arg("action", nargs="?", choices=[*report_template.ACTIONS, "compare"])
+    names = layout.names()
+    c.arg(names["arguments"]["action"], nargs="?", choices=[*report_template.ACTIONS, names["actions"]["compare"]])
     c.arg("report_template", nargs="?", metavar="report-template", key="report-template")
-    c.arg("--name")
-    c.arg("--from", dest="source")
+    c.arg(instructions.option("name"))
+    c.arg(instructions.option("from"), dest="source")
     c.arg("--example", metavar="ID")
     c.arg("--screenshot", metavar="IMAGE")
     c.arg("--canvas-box", metavar="L,T,R,B")
@@ -23,29 +25,34 @@ def register(command) -> None:
     c.arg("--slot", metavar="ROLE[:N]")
     c.arg("--default", action="store_true")
     c.arg("--value", action="append", default=[], metavar="FILE.PATH=VALUE")
-    c.arg("-f", "--file")
+    c.arg(*layout.texts()["options"]["file"])
     c.arg("--remove", metavar="NAME")
     c.arg("--logo", metavar="NAME")
-    c.arg("--workspace")
+    c.arg(instructions.option("workspace"))
     c.replace(flag=True)
 
 
 def invoke(args):
-    if args.action == "compare":
-        if any((args.name, args.source, args.default, args.value, args.file, args.workspace, args.replace, args.remove)):
+    names = layout.names()
+    action = getattr(args, names["arguments"]["action"])
+    name = getattr(args, instructions.dest("name"))
+    file = getattr(args, instructions.dest("file"))
+    workspace = getattr(args, instructions.dest("workspace"))
+    if action == names["actions"]["compare"]:
+        if any((name, args.source, args.default, args.value, file, workspace, args.replace, args.remove)):
             raise SpotUltraError(_messages()["compare_options"])
         return preview_compare.run(args.report_template, args.screenshot, args.example, args.canvas_box, args.page, args.slot)
     if any((args.screenshot, args.canvas_box, args.page, args.slot)):
         raise SpotUltraError(_messages()["compare_only"])
     return report_template.run(
-        args.action,
+        action,
         args.report_template,
-        args.name,
+        name,
         args.source,
         args.default,
         args.value,
-        args.file,
-        args.workspace,
+        file,
+        workspace,
         args.replace,
         args.remove,
         args.example,

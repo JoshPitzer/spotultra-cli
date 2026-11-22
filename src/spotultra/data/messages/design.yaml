@@ -214,15 +214,37 @@ templates:
   report_template:
     invalid_source: "{name} ({folder}) cannot be copied until it is valid:\n{problems}"
     check_failed: "{name} ({template}): {problem}"
+    logo_needs_example: "--logo gives one of the catalog's logos to a template made from an example: use it on `new` or `set` with `--example <id>`"
+    example_alone: "report-template set takes `--example <id>` alone: it takes the page arrangement from the staged example again"
+    unnamed: "report-template {action} names the template: its id or name; `spotultra report-template` lists them"
+    logo_unnamed: "report-template logo --default names the logo; `spotultra report-template logo` lists the catalog's logos"
+    logo_alone: "report-template logo <name> takes `--file <image>` to add that logo or `--default` to make it the default"
+    asset_both: "report-template asset adds `--file <image>` or removes `--remove <name>`, not both"
+    used:
+      logo: "theme.brand.logo"
+      background: "layout.canvas.background.image"
+      header: "layout.slots[{index}].header.{item}.asset"
+      navigation: "layout.slots[{index}].navigation.selected_asset"
   from_example:
     slicer_mode: "example slicer mode {mode!r} is not supported by the selected template; with `example layers --design` choose one of:\n{modes}"
     logo_type: "{file}: a logo slot made from an example takes one of these logo types:\npng\njpg\ngif"
+    header_undefined: "a captured header element has no reviewed component definition; refine the header design before template creation"
+    asset_name: "invalid reviewed image asset name: {name!r}"
+    visual_identity: "the staged visual identity is not supported by this template; refine the chart-area design using the selected catalog vocabulary"
   library:
     authoring_incomplete: "the visual authoring definitions are incomplete:\n{natives}"
     visuals_incomplete: "the prebound visual catalog is incomplete:\n{natives}"
     slicers_incomplete: "the prebound slicer catalog is incomplete:\n{modes}"
     preview_mappings: "these preview entries must be mappings:\npages\nviews\ntooltips"
     composite: "composite figures require these bindings:\nprimary\ncomparison\nstatus\ncommentary\nprogress"
+  assignments:
+    values_or_file: "report-template set takes `--value <file>.<path>=<value>` (repeatable) or `-f <values.yaml>`, not both and not neither"
+    not_found: "{path} not found"
+    not_yaml: "{path}: not readable as YAML: {error}"
+    not_mapping: "{path}: expected a mapping of template files to the values to set, such as theme: {{colors: {{accent: '#1B8CF5'}}}}"
+    value_form: "{item!r}: a value is written <file>.<path>=<value>, such as theme.colors.accent=#1B8CF5"
+    under_value: "{item!r}: {path} is already set to a value by an earlier --value"
+    given_twice: "{item!r}: {key} is already set by an earlier --value; give each path once"
 visuals:
   visual_catalog:
     action: "visual-catalog action must be one of:\n{actions}"

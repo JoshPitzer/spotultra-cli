@@ -367,6 +367,7 @@ stage_files:
     next_view: navigation-state-next.png
     neutral: navigation-neutral-background.png
     marker: navigation-selected-surface.png
+  image_format: PNG
 look_files:
   figure_parts: figure-parts.png
   crop: "{image}-{bounds}.png"
@@ -404,3 +405,8 @@ visual_panel:
 unrepresented:
   feature: feature
   box: box
+style_record:
+  box: box
+  style: style
+  items: items
+  surface: surface

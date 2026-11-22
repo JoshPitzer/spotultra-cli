@@ -15,9 +15,11 @@ from ..example import texts as example_texts
 from . import assignments, from_example
 from .preview import deploy
 
-ACTIONS = ("new", "set", "default", "check", "preview", "asset", "logo")
+ACTIONS = tuple(layout.names()["actions"][action] for action in ("new", "set", "default", "check", "preview", "asset", "logo"))
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+REPORT_DIR = "report"
+HEADERS_FILE = "headers.yaml"
 
 
 def _messages() -> dict:
@@ -40,43 +42,45 @@ def run(
     args=None,
 ):
     root = catalog_roots.catalog_root()
-    if logo_name and not (staged and action in ("new", "set")):
-        raise ProjectError("--logo gives one of the catalog's logos to a template made from an example: use it on `new` or `set` with `--example <id>`")
-    if action == "preview":
+    names = layout.names()
+    named, record, result = names["actions"], names["template_record"], names["result"]
+    if logo_name and not (staged and action in (named["new"], named["set"])):
+        raise ProjectError(_messages()["logo_needs_example"])
+    if action == named["preview"]:
         return deploy.preview(root, reference, workspace, _keyed(replace), args=args)
-    if action == "set" and staged and (values or file):
-        raise ProjectError("report-template set takes `--example <id>` alone: it takes the page arrangement from the staged example again")
-    found = example_arrangement.arrangement(root, staged) if staged and action in ("new", "set") else None
+    if action == named["set"] and staged and (values or file):
+        raise ProjectError(_messages()["example_alone"])
+    found = example_arrangement.arrangement(root, staged) if staged and action in (named["new"], named["set"]) else None
     with catalog_templates.template_lock(root):
         if action is None:
             return catalog_records.report_templates(root)
-        if action == "check":
+        if action == named["check"]:
             return check(root, reference)
-        if action == "logo":
+        if action == named["logo"]:
             return logo(root, reference, file, default, bool(replace))
-        if action == "new":
+        if action == named["new"]:
             copied = catalog_templates.locate_report_template(root, source)
             current = catalog_content.read_report_template(copied)
             problems = settings.problems_in(copied, current)
             if problems:
-                copied_name = catalog_records.template_record(copied)[layout.names()["template_record"]["name"]]
+                copied_name = catalog_records.template_record(copied)[record["name"]]
                 raise SpecError(_messages()["invalid_source"].format(name=copied_name, folder=copied.name, problems=config.listed(problems)))
             prepare = (
                 partial(from_example.transfer, folder=copied, current=current, found=found, logo=from_example.logo_png(root, logo_name)) if found else None
             )
             made = catalog_templates.new_report_template(root, name, copied, default, prepare)
-            made["next"] = example_texts.next_step("template_from_image" if found else "template_copy", template=made["report_template"])
+            made[result["next"]] = example_texts.next_step("template_from_image" if found else "template_copy", template=made[record["report_template"]])
             return made
         if not (reference or "").strip():
-            raise ProjectError(f"report-template {action} names the template: its id or name; `spotultra report-template` lists them")
+            raise ProjectError(_messages()["unnamed"].format(action=action))
         folder = catalog_templates.locate_report_template(root, reference)
-        if action == "default":
-            return {**catalog_templates.set_default_report_template(root, folder), "name": catalog_records.template_record(folder)["name"]}
-        if action == "asset":
+        if action == named["default"]:
+            return {**catalog_templates.set_default_report_template(root, folder), result["name"]: catalog_records.template_record(folder)[record["name"]]}
+        if action == named["asset"]:
             return asset(folder, file, remove, bool(replace))
         if found:
             chosen = from_example.logo_png(root, logo_name) if logo_name else None
-            return {**from_example.arrange(folder, found, chosen), "next": example_texts.next_step("template_from_image", template=folder.name)}
+            return {**from_example.arrange(folder, found, chosen), result["next"]: example_texts.next_step("template_from_image", template=folder.name)}
         return settings.set_values(folder, assignments.parse(values or [], file))
 
 
@@ -87,66 +91,70 @@ def _keyed(values: list | None) -> list[str]:
 def logo(root: Path, name: str | None, file: str | None, default: bool, replace: bool) -> dict | list[dict]:
     name = (name or "").strip() or None
     if file:
+        names = layout.names()
         added = catalog_logos.add_logo(root, file, name, replace)
         if default:
-            added.update(catalog_logos.set_default_logo(root, added["logo"]))
-            added["logos"] = catalog_logos.logos(root)
+            added.update(catalog_logos.set_default_logo(root, added[names["logo_listing"]["logo"]]))
+            added[names["template_result"]["logos"]] = catalog_logos.logos(root)
         else:
-            added["next"] = (
+            added[names["result"]["next"]] = (
                 f"`spotultra report-template logo {added['logo']} --default` makes it the logo a new template takes; "
                 f"`--logo {added['logo']}` on `report-template new` or `set` with `--example` gives it to one template"
             )
         return added
     if default:
         if not name:
-            raise ProjectError("report-template logo --default names the logo; `spotultra report-template logo` lists the catalog's logos")
+            raise ProjectError(_messages()["logo_unnamed"])
         return catalog_logos.set_default_logo(root, name)
     if name:
-        raise ProjectError("report-template logo <name> takes `--file <image>` to add that logo or `--default` to make it the default")
+        raise ProjectError(_messages()["logo_alone"])
     return catalog_logos.logos(root)
 
 
 def asset(folder: Path, file: str | None, remove: str | None, replace: bool) -> dict:
     if file and remove:
-        raise ProjectError("report-template asset adds `--file <image>` or removes `--remove <name>`, not both")
+        raise ProjectError(_messages()["asset_both"])
     if file:
         added = catalog_content.add_asset(folder, file, replace)
-        added["next"] = (
+        added[layout.names()["result"]["next"]] = (
             f"name it: `spotultra report-template set {folder.name} --value theme.brand.logo={added['asset']}` for the logo the header or footer shows, "
             f"or `--value layout.canvas.background.image={added['asset']}` for the page background"
         )
         return added
     if remove:
         template = catalog_content.read_report_template(folder)
+        places, image = _messages()["used"], config.data(REPORT_DIR, HEADERS_FILE)["item_kinds"]["image"]
         used = [
             where
             for where, name in (
-                ("theme.brand.logo", template["theme"].get("brand", {}).get("logo")),
-                ("layout.canvas.background.image", template["layout"].get("canvas", {}).get("background", {}).get("image")),
+                (places["logo"], template["theme"].get("brand", {}).get("logo")),
+                (places["background"], template["layout"].get("canvas", {}).get("background", {}).get("image")),
             )
             if name == remove
         ]
         used += [
-            f"layout.slots[{index}].header.{child['id']}.asset"
+            places["header"].format(index=index, item=child["id"])
             for index, slot in enumerate(template["layout"].get("slots") or [])
             for child in slot.get("header", {}).get("items", [])
-            if child.get("kind") == "image" and child.get("asset") == remove
+            if child.get("kind") == image and child.get("asset") == remove
         ]
         used += [
-            f"layout.slots[{index}].navigation.selected_asset"
+            places["navigation"].format(index=index)
             for index, slot in enumerate(template["layout"].get("slots") or [])
             if slot.get("navigation", {}).get("selected_asset") == remove
         ]
         return catalog_content.remove_asset(folder, remove, used)
-    return {**catalog_records.template_record(folder), "assets": sorted(catalog_content.read_assets(folder))}
+    return {**catalog_records.template_record(folder), layout.names()["template_result"]["assets"]: sorted(catalog_content.read_assets(folder))}
 
 
 def check(root: Path, reference: str | None) -> list[dict]:
+    names = layout.names()
+    record, problems_key = names["template_record"], names["result"]["problems"]
     templates = catalog_records.report_templates_index(root).parent
     homes = (
         [catalog_templates.locate_report_template(root, reference)]
         if reference
-        else [templates / t["report_template"] for t in catalog_records.report_templates(root)]
+        else [templates / t[record["report_template"]] for t in catalog_records.report_templates(root)]
     )
     results = []
     for home in homes:
@@ -154,11 +162,11 @@ def check(root: Path, reference: str | None) -> list[dict]:
             problems = settings.problems_in(home)
         except ProjectError as e:
             problems = [str(e)]
-        results.append({**catalog_records.template_record(home), "problems": problems})
-    failed = [r for r in results if r["problems"]]
+        results.append({**catalog_records.template_record(home), problems_key: problems})
+    failed = [r for r in results if r[problems_key]]
     if failed:
-        keys, problems_key, text = layout.names()["template_record"], layout.names()["result"]["problems"], _messages()["check_failed"]
+        text = _messages()["check_failed"]
         raise SpecError(
-            config.listed(text.format(name=r[keys["name"]], template=r[keys["report_template"]], problem=p) for r in failed for p in r[problems_key])
+            config.listed(text.format(name=r[record["name"]], template=r[record["report_template"]], problem=p) for r in failed for p in r[problems_key])
         )
-    return [{**r, "ok": True} for r in results]
+    return [{**r, names["template_result"]["ok"]: True} for r in results]

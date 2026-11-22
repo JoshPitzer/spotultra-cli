@@ -1,16 +1,24 @@
-TINT_SPREAD = 0.1
-SHADE_STEPS = 64
+from .... import config
+
+DESIGN_DIR = "design"
+CONSTANTS_FILE = "constants.yaml"
+
+
+def _shades() -> dict:
+    return config.data(DESIGN_DIR, CONSTANTS_FILE)["shades"]
 
 
 def mixed(colour: str, old: str, new: str) -> str:
     seen, before, after = (tuple(bytes.fromhex(value[1:])) for value in (colour, old, new))
     if seen == before:
         return new.upper()
+    shades = _shades()
     for end in (255, 0):
         shares = [(c - b) / (end - b) for c, b in zip(seen, before, strict=True) if b != end]
-        if shares and min(shares) > 0 and max(shares) < 1 and max(shares) - min(shares) <= TINT_SPREAD:
+        if shares and min(shares) > 0 and max(shares) < 1 and max(shares) - min(shares) <= shades["tint_spread"]:
             share = sum(shares) / len(shares)
-            return "#" + "".join(f"{round(a + share * (end - a)):02X}" for a in after)
+            form = shades["colour"]
+            return form["prefix"] + "".join(form["channel"].format(round(a + share * (end - a))) for a in after)
     return colour
 
 
@@ -18,8 +26,10 @@ def readable(colour: str, shipped: str, texts: list[str]) -> str:
     text = max(texts, key=lambda held: contrast(shipped, held))
     wanted = contrast(shipped, text)
     seen, end = tuple(bytes.fromhex(colour[1:])), 255 if _luminance(text) < _luminance(shipped) else 0
-    for step in range(SHADE_STEPS + 1):
-        shifted = "#" + "".join(f"{round(c + (end - c) * step / SHADE_STEPS):02X}" for c in seen)
+    shades = _shades()
+    form, steps = shades["colour"], shades["shade_steps"]
+    for step in range(steps + 1):
+        shifted = form["prefix"] + "".join(form["channel"].format(round(c + (end - c) * step / steps)) for c in seen)
         if contrast(shifted, text) >= wanted:
             return shifted
     return shifted
