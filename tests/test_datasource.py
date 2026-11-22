@@ -63,12 +63,28 @@ def test_new_registers_a_data_source_once(root):
         ProjectError, match=r"needs --name, what the user calls this data source.*Never name a source from a requirement or a connection yourself"
     ):
         datasource_cmd.run("new", None, "  ", "files", None, None, None, None)
-    with pytest.raises(ProjectError, match="needs --kind, the kind the user says it is: one of relational, files, api, static, streaming"):
-        datasource_cmd.run("new", None, "ERP", "database", None, None, None, None)
+    with pytest.raises(ProjectError, match=r"needs --kind, the kind the user says it is.*\(for example relational, files, api, static, streaming\)"):
+        datasource_cmd.run("new", None, "ERP", "  ", None, None, None, None)
     status = catalog_cmd.status()
     assert (
         status["counts"][catalog_layout.DATA_SOURCES_DIR] == 1 and status["counts"][f"{catalog_layout.DATA_SOURCES_DIR}/{catalog_layout.CONNECTIONS_DIR}"] == 0
     )
+
+
+def test_kind_is_the_users_label_with_the_known_kinds_as_suggestions(root, capsys):
+    entered = datasource_cmd.run("new", None, "Planning sheet", " entered in the model ", None, None, None, None)
+    assert entered["kind"] == "entered in the model"
+    assert json.loads((Path(entered["path"]) / datasource.RECORD_FILE).read_text())["kind"] == "entered in the model"
+    assert datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["kind"] == "relational"
+    assert sorted(s["kind"] for s in datasource_cmd.run(None, None, None, None, None, None, None, None)) == ["entered in the model", "relational"]
+    with pytest.raises(SystemExit) as exit_info:
+        cli_parser.build().parse_args(["data-source", "-h"])
+    assert exit_info.value.code == 0
+    shown = capsys.readouterr().out
+    suggestions = datasource_cmd.texts()["kinds"]
+    assert len(suggestions) > 1
+    for suggestion in suggestions:
+        assert suggestion in datasource_cmd.ask() and suggestion in shown
 
 
 def test_add_resolves_id_name_or_alias_and_refuses_unknown_names(root, tmp_path):
@@ -105,8 +121,9 @@ def test_cli_parses_data_source_commands_and_keeps_them_out_of_the_guide():
     args = cli_parser.build().parse_args(["data-source", "add", "CRM", "--file", "/tmp/x.md"])
     assert (args.action, args.data_source, args.file) == ("add", "CRM", "/tmp/x.md")
     assert cli_parser.build().parse_args(["data-source"]).action is None
-    with pytest.raises(SystemExit):
-        cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "database"])
+    assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "spreadsheet on a share"]).kind == "spreadsheet on a share"
+    assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static", "--no-connection"]).no_connection is True
+    assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static"]).no_connection is False
     assert "spotultra data-source" not in cli_reference.text()
 
 

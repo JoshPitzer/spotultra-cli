@@ -312,6 +312,7 @@ catalog_report:
   built: built
   model_name: model_name
 stages:
+  no_connection: no_connection
   shape: model shape
   check: check
   model: model

@@ -19,9 +19,10 @@ class Command:
         self.parser = parser
         self.name = name
 
-    def arg(self, *flags: str, **kwargs) -> None:
+    def arg(self, *flags: str, words: dict | None = None, **kwargs) -> None:
         key = kwargs.pop("key", None) or max(flags, key=len)
-        self.parser.add_argument(*flags, help=help.argument(self.name, key), **kwargs)
+        text = help.argument(self.name, key)
+        self.parser.add_argument(*flags, help=text.format(**words) if words else text, **kwargs)
 
     def replace(self, flag: bool = False) -> None:
         extra = {"nargs": "?", "const": True} if flag else {}

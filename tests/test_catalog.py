@@ -283,7 +283,9 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     (home / "extracted" / "sources" / "sources.yaml").write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
     requirement_cmd.run("check", rid, None, None)
     report = catalog_cmd.report(as_json=True)
-    assert report["state"]["requirements"][0]["data_sources"] == [{"data_source": crm, "name": "Halverson CRM", "connections": [], "documents": 0}]
+    assert report["state"]["requirements"][0]["data_sources"] == [
+        {"data_source": crm, "name": "Halverson CRM", "connections": [], "no_connection": False, "documents": 0}
+    ]
     assert "records no connection that reaches it" in report["next"] and 'connection add <connection-guid> --data-source "Halverson CRM"' in report["next"]
 
     tenant.connections = [
@@ -398,6 +400,51 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         "build",
         "built",
     }
+
+
+def test_a_source_without_a_connection_is_asked_neither_a_connection_nor_a_profile(data, capsys):
+    from spotultra.commands.requirements import datasource as datasource_cmd
+    from spotultra.commands.requirements import requirement as requirement_cmd
+    from spotultra.core.catalog import mapping as catalog_mapping
+
+    root = Path(catalog_cmd.init()["catalog"])
+    tenant = Tenant(data)
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    sha = requirement_cmd.run("add", rid, None, "Pipeline against the targets we enter by hand.")["sha256"]
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
+    (home / "extracted" / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: Pipeline Targets, sources: [{{sha256: {sha}}}]}}\n")
+    targets = datasource_cmd.run("new", None, "Sales targets", "static", None, None, None, None, True)["data_source"]
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    assert catalog_mapping.mapping(root)[targets] == {"name": "Sales targets", "connections": {}, "no_connection": True}
+    assert catalog_mapping.mapping(root)[crm] == {"name": "Halverson CRM", "connections": {}}
+    (home / "extracted" / "sources" / "sources.yaml").write_text(
+        f"- {{id: SRC1, data_source: {targets}, text: The targets., sources: [{{sha256: {sha}}}]}}\n"
+        f"- {{id: SRC2, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n"
+    )
+    requirement_cmd.run("check", rid, None, None)
+    found = catalog_cmd.state()
+    assert {d["name"]: d["no_connection"] for d in found["requirements"][0]["data_sources"]} == {"Sales targets": True, "Halverson CRM": False}
+    assert catalog_cmd.plan(found) == ("no_connection", {"requirement": rid, "title": "Pipeline Targets", "data_source": "Halverson CRM"})
+    assert "Sales targets" not in catalog_cmd.report(as_json=True)["next"]
+
+    tenant.connections = [
+        {
+            "id": CONNECTION,
+            "displayName": "HF-CRM",
+            "connectivityType": "ShareableCloud",
+            "connectionDetails": {"type": "SQL", "path": "server.database.windows.net,1433;CRM"},
+        }
+    ]
+    code, _, _ = drive(["connection", "add", CONNECTION, "--data-source", "Halverson CRM"], tenant, capsys)
+    assert code == 0
+    assert catalog_cmd.plan(catalog_cmd.state()) == (
+        "no_profile",
+        {"requirement": rid, "title": "Pipeline Targets", "data_source": "Halverson CRM", "connections": CONNECTION},
+    )
+    assert catalog_mapping.mapping(root)[targets]["no_connection"] is True
+    (connection.home(root, CONNECTION) / "profile.md").write_text("# Source profile\n")
+    key, context = catalog_cmd.plan(catalog_cmd.state())
+    assert key == "no_source_documentation" and context["undocumented"] == "Sales targets, Halverson CRM"
 
 
 def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tmp_path):

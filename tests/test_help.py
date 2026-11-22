@@ -1,4 +1,6 @@
 import argparse
+import re
+import string
 
 import pytest
 
@@ -14,6 +16,11 @@ SHARED = {"help", "project", "json"}
 def _subparsers():
     found = next(a for a in cli_parser.build()._actions if isinstance(a, argparse._SubParsersAction))
     return found.choices
+
+
+def _filled_from(template: str, text: str) -> bool:
+    pattern = "".join(re.escape(literal) + (".+" if field is not None else "") for literal, field, _, _ in string.Formatter().parse(template))
+    return re.fullmatch(pattern, text, re.DOTALL) is not None
 
 
 def test_every_command_has_a_help_file_and_every_file_a_command():
@@ -35,7 +42,7 @@ def test_every_argument_takes_its_help_from_data():
             ):
                 continue
             key = max(action.option_strings, key=len) if action.option_strings else (action.dest if action.dest in declared else action.metavar)
-            assert action.help == help.argument(name, key), (name, key)
+            assert _filled_from(help.argument(name, key), action.help), (name, key)
             declared.discard(key)
         assert not declared, (name, declared)
 

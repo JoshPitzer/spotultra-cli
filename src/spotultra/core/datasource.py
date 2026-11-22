@@ -8,25 +8,11 @@ from .catalog import mapping as catalog_mapping
 
 RECORD_FILE = "data-source.json"
 EXTRACTED_DIR = extracted.EXTRACTED_DIR
-KINDS = ("relational", "files", "api", "static", "streaming")
 EXTRACTED_KINDS = ("entities", "attributes", "relationships", "codes", "temporal", "metrics", "controls", "operations")
 
 
-ASK = (
-    "The user names the data source. Ask them what it is called and what kind it is (relational, files, api, static or streaming), "
-    "then run `spotultra data-source new --name <their name> --kind <their kind>`. Never name a source from a requirement or a connection yourself, "
-    "and never pick its kind: a source registered under a name the user did not give is a source nobody will find again."
-)
-
-
-def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, about: str | None = None) -> dict:
+def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, about: str | None = None, no_connection: bool = False) -> dict:
     name = (name or "").strip()
-    if not name and not kind:
-        raise ProjectError(f"data-source new needs the user's answers. {ASK}")
-    if not name:
-        raise ProjectError(f"data-source new needs --name, what the user calls this data source. {ASK}")
-    if kind not in KINDS:
-        raise ProjectError(f"data-source new needs --kind, the kind the user says it is: one of {', '.join(KINDS)}. {ASK}")
     aliases = [a.strip() for a in aliases or [] if a.strip()]
     taken = _names(root)
     for candidate in (name, *aliases):
@@ -42,6 +28,8 @@ def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, a
     raw.write_json(home / RECORD_FILE, record)
     mapping = catalog_mapping.mapping(root)
     mapping[data_source_id] = {"name": name, "connections": {}}
+    if no_connection:
+        mapping[data_source_id][catalog_mapping.no_connection_key()] = True
     catalog_mapping.write_mapping(root, mapping)
     return {**record, "path": str(home)}
 

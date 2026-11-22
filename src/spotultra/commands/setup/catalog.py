@@ -94,7 +94,15 @@ def _requirement_state(root: Path, listed: dict, tenant: str | None) -> dict:
             {report_keys["connection"]: cid, report_keys["profile"]: connection.profiled(root, cid)}
             for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)
         ]
-        sources.append({"data_source": ds, "name": record.get("name") or ds, "connections": connections, "documents": documents})
+        sources.append(
+            {
+                "data_source": ds,
+                "name": record.get("name") or ds,
+                "connections": connections,
+                report_keys["no_connection"]: catalog_mapping.no_connection(root, ds, mapping),
+                "documents": documents,
+            }
+        )
     projects = {
         kind: [
             {
@@ -122,10 +130,11 @@ def plan(found: dict) -> tuple[str, dict]:
             return "no_overview", context
         if not r["data_sources"]:
             return "no_data_source", context
-        unconnected = [d["name"] for d in r["data_sources"] if not d["connections"]]
+        needing = [d for d in r["data_sources"] if not d[layout.names()["catalog_report"]["no_connection"]]]
+        unconnected = [d["name"] for d in needing if not d["connections"]]
         if unconnected:
             return "no_connection", {**context, "data_source": ", ".join(unconnected)}
-        unprofiled = [d for d in r["data_sources"] if not any(c["profile"] for c in d["connections"])]
+        unprofiled = [d for d in needing if not any(c["profile"] for c in d["connections"])]
         if unprofiled:
             return "no_profile", {
                 **context,

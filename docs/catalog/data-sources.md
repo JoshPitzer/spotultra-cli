@@ -28,7 +28,7 @@ data-sources/
 
 ## Data sources
 
-- `data-source new --name <n> --kind relational|files|api|static|streaming [--alias <a>] [--about <line>]` registers a source the user named. A name or alias already registered is refused; a source is registered once, with aliases added to it.
+- `data-source new --name <n> --kind <k> [--no-connection] [--alias <a>] [--about <line>]` registers a source the user named, under the kind they give in their own words (relational, files, api, static and streaming are offered as suggestions). `--no-connection` marks a source whose data is entered in the model or computed by it: `mapping.json` records `no_connection: true` for it and the catalog asks it neither a connection nor a profile. A name or alias already registered is refused; a source is registered once, with aliases added to it.
 - `data-source add <id|name|alias> --file <path>` or `--text "<words>"` stores what the user handed over about it, same record as a requirement's raw. An unknown name is refused and lists the known sources, because a new source is a deliberate `new`, never a side effect of a typo.
 - `data-source check <id|name|alias>` validates the eight kinds. Items follow the requirement item shape plus an optional `object`, the table or column as the source names it; `codes` items add `labels`.
 
