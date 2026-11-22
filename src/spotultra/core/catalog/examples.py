@@ -3,6 +3,7 @@ import json
 import uuid
 from pathlib import Path
 
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout
@@ -28,7 +29,7 @@ def add_example(root: Path, source: str | Path) -> dict:
     if not path.is_file():
         raise ProjectError(f"{path} not found")
     if path.suffix.lower() not in layout.EXAMPLE_SUFFIXES:
-        raise ProjectError(f"{path.name}: an example is an image ({', '.join(layout.EXAMPLE_SUFFIXES)})")
+        raise ProjectError(layout.messages("examples")["not_image"].format(name=path.name, suffixes=config.listed(layout.EXAMPLE_SUFFIXES)))
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     home = examples_home(root)

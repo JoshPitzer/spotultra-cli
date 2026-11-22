@@ -1,8 +1,10 @@
+from .... import config
 from .. import regions
 from .. import theme as theming
 from . import objects as object_checks
 from . import scalars, text_runs
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 NULL_STRATEGIES = ("asZero", "asNull")
 SECTION_KEYS = {"heatmap": ("objects", "low", "high", "nulls"), "chart": ("objects", "container", "low", "high", "nulls"), "logo": ("container", "scaling")}
 WORDING = {
@@ -26,7 +28,11 @@ def style_key_problems(styles: object) -> list[str]:
         if kind in ("wording", "text_runs", "container") or not isinstance(section, dict):
             continue
         allowed = SECTION_KEYS.get(kind, ("objects", "container"))
-        out += [f"`{kind}.{key}` is not a key of a styles section ({', '.join(allowed)})" for key in section if key not in allowed]
+        out += [
+            config.data(*MESSAGES_PATH)["template"]["style_key"].format(kind=kind, key=key, keys=config.listed(allowed))
+            for key in section
+            if key not in allowed
+        ]
     out += [f"`wording.{key}` is not a wording the writer uses" for key in styles["wording"] if key not in WORDING]
     out += [f"`text_runs.{key}` is not a text run the writer uses" for key in styles["text_runs"] if key not in text_runs.TEXT_RUNS]
     if isinstance(styles.get("databars"), dict) and not (isinstance(styles["databars"].get("objects"), dict) and styles["databars"]["objects"]):
@@ -49,7 +55,7 @@ def style_key_problems(styles: object) -> list[str]:
             if value is not None and not (isinstance(value, str) and (theming.SLOT.match(value) or scalars.colour(value))):
                 out.append(f"`{section}.{key}` must be a colour or a slot")
     if isinstance(styles.get("logo"), dict) and styles["logo"].get("scaling") not in regions.SCALINGS:
-        out.append(f"`logo.scaling` must be one of {', '.join(regions.SCALINGS)}")
+        out.append(config.data(*MESSAGES_PATH)["template"]["logo_scaling"].format(scalings=config.listed(regions.SCALINGS)))
     for key, allowed in WORDING.items():
         out += [f"`wording.{key}`{p}" for p in object_checks.placeholder_problems(styles["wording"].get(key), allowed, missing=" is missing")]
     out += [f"`text_runs.{key}` must be a mapping of text style" for key in text_runs.TEXT_RUNS if not isinstance(styles["text_runs"].get(key), dict)]
@@ -57,5 +63,5 @@ def style_key_problems(styles: object) -> list[str]:
         if "low" in styles[section] or "high" in styles[section] or section == "heatmap":
             out += [f"`{section}.{key}` is missing" for key in ("low", "high", "nulls") if not styles[section].get(key)]
             if styles[section].get("nulls") and styles[section]["nulls"] not in NULL_STRATEGIES:
-                out.append(f"`{section}.nulls` must be one of {', '.join(NULL_STRATEGIES)}")
+                out.append(config.data(*MESSAGES_PATH)["template"]["nulls"].format(section=section, strategies=config.listed(NULL_STRATEGIES)))
     return out

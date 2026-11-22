@@ -110,7 +110,7 @@ def test_cli_refuses_unrepresented_header_content_and_exposes_ready_assets(catal
     before = (stage / example_staging.STAGE_FILE).read_bytes()
     with pytest.raises(SystemExit) as failed:
         app.main(["example", identity, "review", "--json"])
-    assert failed.value.code == 2 and "design choices: header" in capsys.readouterr().err
+    assert failed.value.code == 2 and "these are not yet stated; use `layers --layer <layer> --design '<JSON>'`:\nheader" in capsys.readouterr().err
     assert (stage / example_staging.STAGE_FILE).read_bytes() == before
     with pytest.raises(SystemExit) as failed:
         app.main(["example", identity, "layers", "--layer", "header", "--design", "[]", "--json"])
@@ -194,7 +194,7 @@ def test_cli_rejects_stale_header_assets_before_review_or_promotion(catalog_root
     assert state["reviewed"] is None and state["undecided"] == ["header"]
     with pytest.raises(SystemExit) as failed:
         app.main(["example", identity, "review", "--json"])
-    assert failed.value.code == 2 and "design choices: header" in capsys.readouterr().err
+    assert failed.value.code == 2 and "these are not yet stated; use `layers --layer <layer> --design '<JSON>'`:\nheader" in capsys.readouterr().err
     with pytest.raises(SystemExit) as failed:
         app.main(["report-template", "new", "--name", "Stale header", "--example", identity, "--json"])
     assert failed.value.code == 2 and "reviewed design choices" in capsys.readouterr().err

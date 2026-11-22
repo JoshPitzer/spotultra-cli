@@ -1,9 +1,11 @@
 import re
 
+from .... import config
 from .. import theme as theming
 from . import objects as object_checks
 from . import options, scalars
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 CULTURE = re.compile(r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$")
 FRESHNESS_KEYS = ("name", "format", "folder", "description")
 PRIOR_YEAR_WORDS = ("name", "description", "change_name", "change_description", "points_description")
@@ -87,7 +89,7 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     if not isinstance(rules["card_zero"]["suffix"], str) or not rules["card_zero"]["suffix"].strip():
         out.append("`card_zero.suffix` must be text")
     if rules["grid_cost"]["style"] not in options.VISUAL_STYLES:
-        out.append(f"`grid_cost.style` must be one of {', '.join(options.VISUAL_STYLES)}")
+        out.append(config.data(*MESSAGES_PATH)["template"]["grid_cost_style"].format(styles=config.listed(options.VISUAL_STYLES)))
     if not scalars.positive(rules["prior_year"]["points_scale"]):
         out.append("`prior_year.points_scale` must be a number above zero")
     if not scalars.positive(rules["verify"]["slow_seconds"]):
@@ -105,7 +107,7 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     out += [f"`draft.quarter_label`{p}" for p in object_checks.placeholder_problems(rules["draft"]["quarter_label"], {"year", "quarter"})]
     fresh = rules["draft"]["freshness"]
     if not isinstance(fresh, dict) or any(not isinstance(fresh.get(key), str) or not fresh[key] for key in FRESHNESS_KEYS):
-        out.append(f"`draft.freshness` must give text for {', '.join(FRESHNESS_KEYS)}")
+        out.append(config.data(*MESSAGES_PATH)["template"]["freshness"].format(keys=config.listed(FRESHNESS_KEYS)))
     out += [f"`prior_year.{key}`{p}" for key in PRIOR_YEAR_WORDS for p in object_checks.placeholder_problems(rules["prior_year"][key], {"measure"})]
     out += [
         f"`prior_year.{key}` must hold {{measure}}, or every compared measure gets the same name"
@@ -149,7 +151,7 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
                     theming.fill_value(chosen[part], values or {}, f"slicers.modes.{word}.{part}", missing)
                     out += missing
         out += [
-            f"`slicers.{key}` must be one of the modes: {', '.join(slicers['modes'])}"
+            config.data(*MESSAGES_PATH)["template"]["rule_slicer_mode"].format(key=key, modes=config.listed(slicers["modes"]))
             for key in ("default", "date")
             if not isinstance(slicers[key], str) or slicers[key] not in slicers["modes"]
         ]
@@ -161,8 +163,8 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     ]
     sync = behaviour["slicers_sync"]
     if not isinstance(sync, dict) or any(not isinstance(sync.get(key), bool) for key in SYNC_KEYS):
-        out.append(f"`behaviour.slicers_sync` must give true or false for {', '.join(SYNC_KEYS)}")
+        out.append(config.data(*MESSAGES_PATH)["template"]["slicers_sync"].format(keys=config.listed(SYNC_KEYS)))
     report = behaviour["report"]
     if not isinstance(report, dict) or any(not isinstance(report.get(key), bool) for key in REPORT_BEHAVIOURS):
-        out.append(f"`behaviour.report` must give true or false for {', '.join(REPORT_BEHAVIOURS)}")
+        out.append(config.data(*MESSAGES_PATH)["template"]["report_behaviour"].format(keys=config.listed(REPORT_BEHAVIOURS)))
     return out

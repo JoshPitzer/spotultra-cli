@@ -1,7 +1,9 @@
 import re
 
+from ... import config
 from . import pbir
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 
 
@@ -59,7 +61,7 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
             continue
         required = {"id", "kind", "box", "style", "content"} if item["kind"] == "text" else {"id", "kind", "box", "asset"}
         if set(item) != required:
-            out.append(f"{where} must contain {', '.join(sorted(required))}")
+            out.append(config.data(*MESSAGES_PATH)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(required))))
             continue
         identity = item["id"]
         if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):

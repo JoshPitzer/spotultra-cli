@@ -103,7 +103,7 @@ def test_add_resolves_id_name_or_alias_and_refuses_unknown_names(root, tmp_path)
     assert datasource_cmd.run(None, None, None, None, None, None, None, None)[0]["documents"] == 3
     with pytest.raises(ProjectError, match="identical content"):
         datasource_cmd.run("add", "CRM", None, None, None, None, str(doc), None)
-    with pytest.raises(ProjectError, match=r"no data source is called 'ERP'; known: Halverson CRM .*deliberate step"):
+    with pytest.raises(ProjectError, match=r"no data source is called 'ERP'; a new one is a deliberate step: .*; known:\nHalverson CRM "):
         datasource_cmd.run("add", "ERP", None, None, None, None, str(doc), None)
     with pytest.raises(ProjectError, match="name the data source"):
         datasource_cmd.run("add", None, None, None, None, None, str(doc), None)

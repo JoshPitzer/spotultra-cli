@@ -11,26 +11,26 @@ def _problems(layout: dict) -> list[str]:
 def test_the_layout_is_validated_by_name():
     shipped = catalog_packaged.shipped_report_template()
     assert template_validation.template_problems(shipped) == []
-    assert _problems({"regions": {"header": {"side": "sideways"}}}) == ["`regions.header.side` must be one of top, bottom"]
-    assert _problems({"regions": {"figures": {"style": "tiles"}}}) == ["`regions.figures.style` must be one of panels, strip"]
+    assert _problems({"regions": {"header": {"side": "sideways"}}}) == ["`regions.header.side` must be one of:\ntop\nbottom"]
+    assert _problems({"regions": {"figures": {"style": "tiles"}}}) == ["`regions.figures.style` must be one of:\npanels\nstrip"]
     assert _problems({"regions": {"slicers": {"overflow": "scroll", "fill": "yes"}}}) == [
-        "`regions.slicers.overflow` must be one of wrap, refuse",
+        "`regions.slicers.overflow` must be one of:\nwrap\nrefuse",
         "`regions.slicers.fill` must be true or false",
     ]
     assert _problems({"regions": {"header": {"right": ["slicers", "clock"]}}}) == [
-        "`regions.header.right`: `clock` is not a word the writer places (title, logo, company, navigation, slicers, banner, open, back)"
+        "`regions.header.right`: `clock` is not a word the writer places:\ntitle\nlogo\ncompany\nnavigation\nslicers\nbanner\nopen\nback"
     ]
     assert _problems({"regions": {"footer": {"left": ["banner", "title"]}}}) == [
         "`regions.footer.left`: `title` is already placed in header",
     ]
     assert _problems({"regions": {"header": {"left": ["title", "banner"]}, "footer": {"left": []}}}) == [
-        "`regions.header` holds two of title, banner, which both take the width the other items leave; keep one"
+        "`regions.header` holds two of these, which both take the width the other items leave; keep one:\ntitle\nbanner"
     ]
     assert _problems({"regions": {"header": {"capacity": 0}}}) == [
         "`regions.header.capacity` must be a whole number above zero: how many slicers the header holds"
     ]
     assert _problems({"order": ["header", "figures"]}) == [
-        "`order` must list each of header, headline, figures, slicers, footer once: the order the regions are carved from the canvas"
+        "`order` must list each once, the order the regions are carved from the canvas:\nheader\nheadline\nfigures\nslicers\nfooter"
     ]
     assert _problems({"regions": {"slicers": "none"}}) == [
         "`regions.header` lists slicers, which take their width and height from the slicers region, and it is none"

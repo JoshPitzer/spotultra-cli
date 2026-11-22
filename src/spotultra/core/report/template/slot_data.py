@@ -1,6 +1,9 @@
+from .... import config
 from .. import theme as theming
 from . import objects as object_checks
 from . import options, scalars
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
 def slicer_problems(layout: dict, rules: object, values: dict) -> list[str]:
@@ -15,7 +18,7 @@ def slicer_problems(layout: dict, rules: object, values: dict) -> list[str]:
             continue
         where, chosen = f"slots[{index}].slicer", entry["slicer"]
         if "mode" in chosen and (not isinstance(chosen["mode"], str) or chosen["mode"] not in modes):
-            out.append(f"`{where}.mode` must be one of the slicer modes: {', '.join(modes)}")
+            out.append(config.data(*MESSAGES_PATH)["template"]["slicer_mode"].format(where=where, modes=config.listed(modes)))
         mode = modes.get(chosen.get("mode")) if isinstance(chosen.get("mode"), str) else None
         native = mode.get("mode") if isinstance(mode, dict) else mode
         if str(native or "").lower() in ("between", "before", "after", "lessthan", "greaterthan") and chosen.get("field_type") == "text":

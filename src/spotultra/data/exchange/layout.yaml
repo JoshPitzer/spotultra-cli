@@ -305,6 +305,7 @@ result:
   remediation: remediation
   rebound: rebound
   folder: folder
+  problems: problems
   binding:
     type: type
     path: path
@@ -329,6 +330,7 @@ verify:
   source: source
   error_status: error
   pass_status: pass
+  fail_status: FAIL
   got: got
   expect: expect
   failed: failed
@@ -477,3 +479,12 @@ exit_codes:
 output:
   json_indent: 1
   yaml_width: 200
+sources_listing:
+  template: template
+  verified: verified
+  params: params
+  about: about
+logo_listing:
+  logo: logo
+example_manifest:
+  example: example

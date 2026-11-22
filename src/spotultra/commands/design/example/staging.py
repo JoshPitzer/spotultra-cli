@@ -23,6 +23,13 @@ REVIEWED = "reviewed_utc"
 NONE = "none"
 PENDING, CAPTURED, ABSENT = "pending", "captured", "absent"
 CHILD_EXCLUDES = {"controls": "control_excludes", "slicers": "slicer_excludes", "figures": "figure_excludes", "navigation": "navigation_excludes"}
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+LAYOUT_PATH = ("exchange", "layout.yaml")
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["staging"]
 
 
 def targets() -> dict:
@@ -33,10 +40,10 @@ def targets() -> dict:
         if not isinstance(target, dict) or target.get("step") not in ACTIONS or (target["step"] == "layers" and target.get("layer") not in constants.LAYERS):
             raise ProjectError(f"{TARGETS_FILE}: target {name} names a step or layer the writer does not have")
         if "slot" in target and target["slot"] not in slots.ROLES:
-            raise ProjectError(f"{TARGETS_FILE}: target {name} names a slot role no template holds; the roles are {', '.join(slots.ROLES)}")
+            raise ProjectError(_messages()["slot_role"].format(file=TARGETS_FILE, name=name, roles=config.listed(slots.ROLES)))
         labels = target.get("names", [])
         if not isinstance(labels, list) or any(label not in slots.ROLES for label in labels) or (labels and "slot" not in target):
-            raise ProjectError(f"{TARGETS_FILE}: target {name} names its elements by the slot roles a template holds: {', '.join(slots.ROLES)}")
+            raise ProjectError(_messages()["name_roles"].format(file=TARGETS_FILE, name=name, roles=config.listed(slots.ROLES)))
         text_runs = target.get("text_runs", {})
         if not isinstance(text_runs, dict) or any(label not in labels or run not in template_text_runs.TEXT_RUNS for label, run in text_runs.items()):
             raise ProjectError(f"{TARGETS_FILE}: target {name} maps named elements to text runs the report writer uses")
@@ -91,8 +98,8 @@ def entry(root: Path, example: str) -> dict:
     listed = catalog_examples.examples(root)
     found = [e for e in listed if e["example"] == example or e["example"].startswith(example)]
     if len(found) != 1:
-        known = ", ".join(e["example"] for e in listed) or "none"
-        raise ProjectError(f"no example {example!r} in the catalog; known: {known}")
+        known = config.listed(e[config.data(*LAYOUT_PATH)["example_manifest"]["example"]] for e in listed) or _messages()["none_known"]
+        raise ProjectError(_messages()["unknown"].format(example=example, known=known))
     return found[0]
 
 

@@ -1,6 +1,9 @@
+from ... import config
 from ...errors import SpecError
 from . import headers, pbir, slots, text_metrics
 from .layout import Box
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
 def _box(region):
@@ -112,7 +115,7 @@ def visuals(box, style, item, fields, notes):
     children = style["components"]
     dynamic = {child["id"] for child in children if child["role"] not in ("unsupported", "decoration")}
     if set(item["components"]) != dynamic:
-        raise SpecError(f"figure {field!r} requires bindings for its dynamic children: {', '.join(sorted(dynamic))}")
+        raise SpecError(config.data(*MESSAGES_PATH)["figure_render"]["dynamic"].format(field=field, children=config.listed(sorted(dynamic))))
     face = _props(style.get("container", {}), "background").get("color", {})
     if not isinstance(face, dict) or not isinstance(face.get("solid"), str):
         raise SpecError("a composite figure requires a reviewed solid surface color")

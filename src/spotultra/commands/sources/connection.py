@@ -3,6 +3,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from ... import config
 from ...core import connection, datasource, library, naming, raw
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
@@ -16,6 +17,7 @@ from . import discover as discover_cmd
 
 CONTENTS_FILE = "contents.json"
 PROBE_KIND, DISCOVERY_KIND = catalog_layout.NAMING_KINDS[3], catalog_layout.NAMING_KINDS[2]
+MESSAGES = ("messages", "sources.yaml")
 
 
 def run(args):
@@ -288,7 +290,9 @@ def probe(
     )
     summary = probe_model.summarize(rows)
     chosen, reason = probe_model.choose_template(connection_type, summary)
-    say(f"probe: {summary['entries']} entries, formats {summary['formats'] or 'none recognised'}; {reason}")
+    texts = config.data(*MESSAGES)["connection"]
+    formats = config.listed(texts["probe_format"].format(format=k, count=v) for k, v in summary["formats"].items())
+    say(texts["probe"].format(entries=summary["entries"], reason=reason, formats=formats or texts["no_formats"]))
     contents = project.work / PROBE_DIR / CONTENTS_FILE
     found = {
         "probed_utc": raw.now(),

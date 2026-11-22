@@ -74,7 +74,7 @@ def _model_shipped(project: Project) -> bool:
 def leaf(section: str, project: Project | None = None) -> str:
     found = leaves()
     if section not in found:
-        raise ProjectError(_texts()["unknown_section"].format(section=section, sections=exchange_layout.texts()["joins"]["list"].join(found)))
+        raise ProjectError(_texts()["unknown_section"].format(section=section, sections=config.listed(found)))
     parts = [_sections()[h] for h in found[section]]
     if section == section_name("model") and project is not None and project.workflow == WORKFLOWS[1]:
         parts.append(_sections()["## checks.yaml"])

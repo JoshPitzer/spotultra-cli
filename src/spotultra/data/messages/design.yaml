@@ -1,11 +1,11 @@
 example:
   arrangement:
     not_reviewed: "example {example} is not staged and reviewed; `spotultra example {example}` gives its next step"
-    unmeasured: "example {example} records no elements for {layers}; run `spotultra example {example} render`, check each layer's elements against its image and review again"
-    unnamed: "example {example} has not named the elements of {layers}; `spotultra example {example}` gives its next step"
-    untyped: "example {example} has no reviewed typography for {layers}; record it with `layers --layer <layer> --typography '<JSON>'`"
-    undecided: "example {example} has no reviewed design choices for {layers}; record them with `layers --layer <layer> --design '<JSON>'`"
-    text_layout: "example {example} has no current staged text layout: {problems}; run `spotultra example {example} render`, inspect its text layout and review again"
+    unmeasured: "example {example} records no elements for these layers; run `spotultra example {example} render`, check each layer's elements against its image and review again:\n{layers}"
+    unnamed: "example {example} has not named the elements of these layers; `spotultra example {example}` gives its next step:\n{layers}"
+    untyped: "example {example} has no reviewed typography for these layers; record it with `layers --layer <layer> --typography '<JSON>'`:\n{layers}"
+    undecided: "example {example} has no reviewed design choices for these layers; record them with `layers --layer <layer> --design '<JSON>'`:\n{layers}"
+    text_layout: "example {example} has no current staged text layout; run `spotultra example {example} render`, inspect its text layout and review again:\n{problems}"
     assets: "could not read reviewed example assets: {error}"
   canvas:
     canvas_image: "canvas image"
@@ -27,3 +27,63 @@ example:
     design: "--design requires `example <example> layers --layer header|navigation|slicers|figures|chart-area|controls`"
     palette: "--palette requires `example <example> layers --layer chart-area`"
     measure_layer: "measure --layer cannot combine with layer edits"
+  refine:
+    names: "--names states every name the {layer} layer takes, each an element box or null:\n{labels}"
+    typography: "--typography states every present named text element:\n{labels}"
+    typography_problems: "--typography:\n{problems}"
+  ruler:
+    unknown_layer: "unknown semantic layer {layer!r}: choose from:\n{layers}"
+  navigation:
+    problems: "--design: navigation:\n{problems}"
+  review:
+    pending: "review comes last: these are still pending; set each with --box or mark it absent with --box none:\n{layers}"
+    unmeasured: "review requires measured elements for these layers; run `example <example> render`, inspect and correct its elements:\n{layers}"
+    unnamed: "review comes after naming: these are not yet stated; `layers --layer <layer> --names '{{\"<name>\": [l,t,r,b], ...}}'` states every name, each one of that layer's element boxes or null:\n{layers}"
+    untyped: "review comes after typography: these are not yet stated; use `layers --layer <layer> --typography '<JSON>'`:\n{layers}"
+    undecided: "review comes after design choices: these are not yet stated; use `layers --layer <layer> --design '<JSON>'`:\n{layers}"
+    text_layout: "review requires current staged text layout; run `example <example> render`, inspect and review again:\n{problems}"
+    missing: "review requires every captured image file; these are missing:\n{files}"
+  staging:
+    slot_role: "{file}: target {name} names a slot role no template holds; the roles are:\n{roles}"
+    name_roles: "{file}: target {name} names its elements by the slot roles a template holds:\n{roles}"
+    unknown: "no example {example!r} in the catalog; known:\n{known}"
+    none_known: "none"
+  design:
+    problems: "--design:\n{problems}"
+  slicers:
+    mode: "--design: slicer mode must name one of these, or null to defer to the report:\n{modes}"
+    typography: "--design: slicer {name} typography:\n{problems}"
+    choice_keys: "--design: every slicer states these, plus layout only for a tile mode:\n{keys}"
+  controls:
+    label_typography: "--design: control label typography:\n{problems}"
+    icon: "--design: icon name must be one of:\n{shapes}"
+    item_keys: "--design: each control child states exactly:\n{keys}"
+  figures:
+    choice_keys: "--design: each figure states:\n{keys}"
+    component_role: "--design: figure component role must be one of:\n{roles}"
+    component_keys: "--design: figure component {role} accepts only:\n{keys}"
+    typography: "--design: figure {name} typography:\n{problems}"
+  headers:
+    child_keys: "--design: a header {kind} child states exactly:\n{keys}"
+    typography: "--design: header child typography:\n{problems}"
+  visuals:
+    choice_keys: "--design: each visual states these, with optional appearance:\n{keys}"
+    chart_role: "--design: chart {key} states box, alignment, typography and position from:\n{positions}"
+    legend_binding: "--design: legend binding must be one of:\n{bindings}"
+    role_keys: "--design: visual {name} states exactly:\n{keys}"
+    typography: "--design: visual {name} typography:\n{problems}"
+templates:
+  preview_compare:
+    no_component: "no component matched --slot {slot!r}; choose one of:\n{components}"
+  report_template:
+    invalid_source: "{name} ({folder}) cannot be copied until it is valid:\n{problems}"
+    check_failed: "{name} ({template}): {problem}"
+  from_example:
+    slicer_mode: "example slicer mode {mode!r} is not supported by the selected template; with `example layers --design` choose one of:\n{modes}"
+  library:
+    authoring_incomplete: "the visual authoring definitions are incomplete:\n{natives}"
+    visuals_incomplete: "the prebound visual catalog is incomplete:\n{natives}"
+    slicers_incomplete: "the prebound slicer catalog is incomplete:\n{modes}"
+visuals:
+  visual_catalog:
+    action: "visual-catalog action must be one of:\n{actions}"

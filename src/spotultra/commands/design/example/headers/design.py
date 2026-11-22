@@ -1,5 +1,6 @@
 import re
 
+from ..... import config
 from .....core.report import slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
@@ -9,6 +10,12 @@ SURFACE_KEYS = {"background", "border", "radius"}
 TEXT_KEYS = {"id", "kind", "box", "alignment", "typography", "content"}
 IMAGE_KEYS = {"id", "kind", "box", "logo"}
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["headers"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -74,7 +81,7 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
         raise ProjectError("--design: a header child kind is text or image")
     keys = TEXT_KEYS if value["kind"] == "text" else IMAGE_KEYS
     if set(value) != keys:
-        raise ProjectError(f"--design: a header {value['kind']} child states exactly {', '.join(sorted(keys))}")
+        raise ProjectError(_messages()["child_keys"].format(kind=value["kind"], keys=config.listed(sorted(keys))))
     identity = value["id"]
     if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity) or identity.casefold() in used:
         raise ProjectError("--design: header child ids must be unique identifiers starting with a letter")
@@ -92,7 +99,7 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
     style = value["typography"]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
-        raise ProjectError("--design: header child typography: " + "; ".join(problems))
+        raise ProjectError(_messages()["typography"].format(problems=config.listed(problems)))
     if "color" in style:
         raise ProjectError("--design: header text colour is measured from its source box")
     if style["fontWeight"] not in ("normal", "bold") or style.get("textDecoration", "none") not in ("none", "underline"):

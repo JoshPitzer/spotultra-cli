@@ -1,3 +1,4 @@
+from .... import config
 from .. import regions
 from .. import theme as theming
 from . import files as file_checks
@@ -5,16 +6,22 @@ from . import rules as rule_checks
 from . import slot_content, slot_data, text_runs
 from . import styles as style_checks
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
+
 
 def template_problems(template: dict, override: dict | None = None) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     theme, layout = template.get("theme"), template.get("layout")
     if not isinstance(theme, dict):
         return [("theme", "must be a mapping")]
-    found += [("theme", f"`{key}` is not a theme value; the theme holds {', '.join(theming.THEME_KEYS)}") for key in theme if key not in theming.THEME_KEYS]
+    found += [
+        ("theme", config.data(*MESSAGES_PATH)["template"]["theme_key"].format(key=key, keys=config.listed(theming.THEME_KEYS)))
+        for key in theme
+        if key not in theming.THEME_KEYS
+    ]
     if override:
         found += [
-            ("theme", f"the override names no theme value `{key}`; the theme holds {', '.join(theming.THEME_KEYS)}, and layout for layout.yaml")
+            ("theme", config.data(*MESSAGES_PATH)["template"]["override_key"].format(key=key, keys=config.listed(theming.THEME_KEYS)))
             for key in override
             if key not in theming.OVERRIDE_KEYS
         ]

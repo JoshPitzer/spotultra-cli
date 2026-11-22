@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from .... import config
 from ....core.design import constants, measure, rendering, shades
 from ....core.design.framing import boxes as framing_boxes
 from ....core.design.framing import canvas as framing_canvas
@@ -11,6 +12,13 @@ from ....core.design.framing import loading as framing_loading
 from ....errors import ProjectError
 from . import cutouts, readiness, staging, transaction, warning
 from .figures import design as figure_design
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["ruler"]
 
 
 def run(
@@ -77,7 +85,7 @@ def _layer(stage: Path, layer: str, crop: bool = False) -> dict:
     by_layer = {spec["layer"]: name for name, spec in specs.items() if spec["step"] == "layers"}
     name = layer.removeprefix("canvas-")
     if name not in by_layer:
-        raise ProjectError(f"unknown semantic layer {layer!r}: choose from {', '.join(by_layer)}")
+        raise ProjectError(_messages()["unknown_layer"].format(layer=layer, layers=config.listed(by_layer)))
     transaction.require(stage, semantic=True)
     canvas = transaction.canvas_image(stage)
     record = staging.manifest(stage)

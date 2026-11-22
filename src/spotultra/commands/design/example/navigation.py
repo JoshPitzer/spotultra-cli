@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
+from .... import config
 from ....core.design import constants, shades
 from ....core.report import navigation, slots
 from ....core.report.template import text_runs as template_text_runs
@@ -16,6 +17,12 @@ NEXT_VIEW = "navigation-state-next.png"
 NEUTRAL = "navigation-neutral-background.png"
 MARKER = "navigation-selected-surface.png"
 FILES = (FIRST_VIEW, NEXT_VIEW, NEUTRAL, MARKER)
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["navigation"]
 
 
 def _box(value):
@@ -129,7 +136,7 @@ def validate(entry: dict, design: dict) -> dict:
         if item["label"] is not None and isinstance(item["label"], dict):
             problems += template_text_runs.text_run_problems(item["label"].get("typography"), require_typography=True)
         if problems:
-            raise ProjectError("--design: navigation " + "; ".join(problems))
+            raise ProjectError(_messages()["problems"].format(problems=config.listed(problems)))
         occupied.append(box)
         items[source] = item
     if set(items) != set(elements):

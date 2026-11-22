@@ -1,9 +1,12 @@
 import math
 
+from .... import config
 from .. import headers
 from .. import theme as theming
 from . import objects as object_checks
 from . import scalars, text_runs
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
 def figure_problems(layout: dict, values: dict) -> list[str]:
@@ -58,7 +61,7 @@ def figure_problems(layout: dict, values: dict) -> list[str]:
                 out += [f"`{where}.label_text.{key}` is not a label text setting" for key in text if key not in ("transform", "character_spacing")]
                 out += [f"`{where}.label_text{problem}" for problem in text_runs.text_run_problems(text)]
                 if text.get("transform", "none") not in text_runs.TRANSFORMS:
-                    out.append(f"`{where}.label_text.transform` must be one of {', '.join(text_runs.TRANSFORMS)}")
+                    out.append(config.data(*MESSAGES_PATH)["template"]["label_transform"].format(where=where, transforms=config.listed(text_runs.TRANSFORMS)))
                 if text.get("character_spacing", "") not in ("", " ", "\u2009", "\u200a"):
                     out.append(f"`{where}.label_text.character_spacing` must be empty or one ordinary, thin or hair space")
     return out

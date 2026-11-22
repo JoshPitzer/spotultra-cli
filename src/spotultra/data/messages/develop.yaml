@@ -83,7 +83,7 @@ evidence:
   cell_pipe_escaped: "\\|"
 guide:
   template_needs_report: "use `spotultra guide report --report-template <id or name>` to inspect a catalog template"
-  unknown_section: "unknown guide section '{section}'; sections: {sections}"
+  unknown_section: "unknown guide section '{section}'; sections:\n{sections}"
   parts: "\n\n"
   default_measure: "default measure {binding}"
   required_measure: "required measure"
@@ -131,7 +131,7 @@ init:
     check {requirement}`; `spotultra data-source` lists the ids
   workflow: "workflow: {workflow}"
   no_data_sources: none
-  registered: "requirement: {requirement} ({name}); data sources: {names}; registered in {path}"
+  registered: "requirement: {requirement} ({name}); registered in {path}; data sources:\n{names}"
   report_project: >-
     report project: the report is named '{report}' and binds to the deployed semantic model '{model}' in workspace '{workspace}'; nothing
     here builds, deploys or refreshes that model

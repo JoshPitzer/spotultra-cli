@@ -1,0 +1,4 @@
+connection:
+  probe: "probe: {entries} entries; formats:\n{formats}\n{reason}"
+  probe_format: "{format}: {count}"
+  no_formats: none recognised

@@ -62,10 +62,15 @@ NO_DATA_ROOT = "no_data_root"
 NO_CATALOG = "no_catalog"
 NO_SCAFFOLD = "no_scaffold"
 NO_TENANT = "no_tenant"
+MESSAGES_PATH = ("messages", "core", "catalog.yaml")
 
 
 def exchange_names() -> dict:
     return config.data(*EXCHANGE_NAMES)
+
+
+def messages(section: str) -> dict:
+    return config.data(*MESSAGES_PATH)[section]
 
 
 def now() -> str:

@@ -16,6 +16,13 @@ from ....errors import ProjectError
 from ....exchange import instructions, layout
 from . import comparison_context, comparison_evidence
 
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["preview_compare"]
+
 
 def _within(inner, outer):
     return outer[0] <= inner[0] < inner[2] <= outer[2] and outer[1] <= inner[1] < inner[3] <= outer[3]
@@ -110,7 +117,7 @@ def run(reference: str | None, screenshot: str | None, source: str | None, canva
         raise ProjectError("the selected template has no reviewed components to compare")
     selected = [item for item in components if slot is None or slot in (item["id"], item["role"])]
     if not selected:
-        raise ProjectError(f"no component matched --slot {slot!r}; choose one of {', '.join(item['id'] for item in components)}")
+        raise ProjectError(_messages()["no_component"].format(slot=slot, components=config.listed(item["id"] for item in components)))
     shot = framing_loading.load(path)
     frame = _canvas_box(shot, canvas.size, canvas_box)
     screenshot_info = {

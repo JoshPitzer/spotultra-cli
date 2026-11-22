@@ -1,0 +1,20 @@
+empty:
+  none: "none"
+examples:
+  not_image: "{name}: an example is an image:\n{suffixes}"
+content:
+  not_image: "{name}: an asset is an image:\n{suffixes}"
+  no_asset: "{folder} holds no asset called {name}; it holds:\n{assets}"
+  named_by: "{name} is named by these; set those to none first:\n{users}"
+naming:
+  mapping: "{path}: expected a mapping to name patterns of:\n{kinds}"
+  unknown_kind: "{path}: unknown kind {kind!r}; the kinds are:\n{kinds}"
+  missing: "{path}: every kind needs a pattern; missing:\n{kinds}"
+logos:
+  not_image: "{name}: a logo is an image:\n{suffixes}"
+  unknown: "no logo is called {name!r}; `spotultra report-template logo --file <image>` adds one; known:\n{logos}"
+templates:
+  several: "{reference!r} begins several report template ids; give more of the id, or the name:\n{templates}"
+  several_item: "{name} ({id})"
+  unknown: "no report template is called {reference!r}; `spotultra report-template` lists them; known:\n{templates}"
+  known_item: "{name} ({id:.8}…)"

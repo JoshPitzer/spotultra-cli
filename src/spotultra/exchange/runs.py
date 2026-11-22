@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from .. import config
 from ..core import storage
 from ..errors import ProjectError, ServiceError, Uncertain
 from . import instructions, layout, outcomes, requests
@@ -181,7 +182,7 @@ class Run:
     def _permitted(self, fresh: list[Ask]) -> None:
         foreign = [a.foreign for a in fresh if a.foreign]
         if foreign and not self.given.approved:
-            raise ProjectError(instructions.text("approval_needed", items=str(layout.texts()["joins"]["items"]).join(foreign)))
+            raise ProjectError(instructions.text("approval_needed", items=config.listed(foreign)))
         changing = [a for a in fresh if layout.changes(a.tool)]
         if not changing or self.authorization is None:
             return

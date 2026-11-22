@@ -1,9 +1,11 @@
 import math
 import re
 
+from .... import config
 from .. import theme as theming
 from . import scalars
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 FONT_FALLBACKS = ("serif", "sans-serif", "monospace", "system-ui", "cursive", "fantasy")
 FONT_WEIGHTS = ("normal", "bold", "lighter", "bolder", *(str(weight) for weight in range(100, 1000, 100)))
 TEXT_ALIGNMENTS = ("left", "center", "right")
@@ -33,15 +35,15 @@ def text_run_problems(run: object, require_typography: bool = False) -> list[str
             elif require_typography:
                 families = [family.strip() for family in value.split(",")]
                 if not all(families) or families[-1].lower() not in FONT_FALLBACKS:
-                    out.append(f".{key}` must be a full font stack ending with a generic fallback ({', '.join(FONT_FALLBACKS)})")
+                    out.append(config.data(*MESSAGES_PATH)["template"]["font_stack"].format(key=key, fallbacks=config.listed(FONT_FALLBACKS)))
         elif key == "alignment" and value not in TEXT_ALIGNMENTS:
-            out.append(f".{key}` must be {', '.join(TEXT_ALIGNMENTS)}")
+            out.append(config.data(*MESSAGES_PATH)["template"]["alignment"].format(key=key, alignments=config.listed(TEXT_ALIGNMENTS)))
         elif key == "fontWeight" and value not in FONT_WEIGHTS:
             out.append(f".{key}` must be normal, bold, lighter, bolder or a string from 100 to 900 in steps of 100")
         elif key == "fontStyle" and value not in ("normal", "italic", "oblique"):
             out.append(f".{key}` must be normal, italic or oblique")
         elif key == "transform" and value not in TRANSFORMS:
-            out.append(f".{key}` must be one of {', '.join(TRANSFORMS)}")
+            out.append(config.data(*MESSAGES_PATH)["template"]["transform"].format(key=key, transforms=config.listed(TRANSFORMS)))
         elif key == "character_spacing" and (not isinstance(value, str) or any(char not in " \u2009\u200a" for char in value)):
             out.append(f".{key}` must be empty or contain only ordinary, thin or hair spaces")
         elif key == "color" and not scalars.colour(value):

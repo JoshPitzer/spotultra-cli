@@ -1,11 +1,19 @@
 import json
 
+from .... import config
 from ....core.design import elements, shades
 from ....core.design.framing import boxes as framing_boxes
 from ....core.report import slots
 from ....core.report.template import text_runs as template_text_runs
 from ....errors import ProjectError
 from . import choices, cutouts, staging
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["refine"]
 
 
 def apply(
@@ -83,7 +91,7 @@ def _named(entry: dict, spec: dict, value: str) -> dict:
     except (TypeError, ValueError, RecursionError) as error:
         raise ProjectError(f"--names must be a JSON object: {error}") from None
     if not isinstance(given, dict) or set(given) != set(labels):
-        raise ProjectError(f"--names states every name the {spec['layer']} layer takes, {', '.join(labels)}, each an element box or null")
+        raise ProjectError(_messages()["names"].format(layer=spec["layer"], labels=config.listed(labels)))
     boxes = [element["box"] for item in entry.get("elements", []) for element in item["items"]]
     for label in labels:
         if given[label] is not None and given[label] not in boxes:
@@ -105,10 +113,10 @@ def _typography(entry: dict, spec: dict, value: str) -> dict:
     except (TypeError, ValueError, RecursionError) as error:
         raise ProjectError(f"--typography must be a JSON object: {error}") from None
     if not isinstance(given, dict) or set(given) != set(labels):
-        raise ProjectError(f"--typography states every present named text element: {', '.join(labels)}")
+        raise ProjectError(_messages()["typography"].format(labels=config.listed(labels)))
     problems = [f"`{label}{problem}" for label in labels for problem in template_text_runs.text_run_problems(given[label], require_typography=True)]
     if problems:
-        raise ProjectError("--typography: " + "; ".join(problems))
+        raise ProjectError(_messages()["typography_problems"].format(problems=config.listed(problems)))
     return {label: {"fontStyle": "normal", "textDecoration": "none", **style} for label, style in given.items()}
 
 

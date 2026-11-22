@@ -63,7 +63,7 @@ def test_a_cloud_and_a_gateway_connection_both_matching_ask_for_the_guid():
     details = SOURCES[1]
     found = [_conn("cloud", details["type"], details["path"]), _conn("gateway", details["type"], details["path"], "OnPremisesGateway")]
     [m] = _match([details], found)
-    assert m.connection_id is None and "cloud, gateway" in m.reason and "`connections`" in m.reason
+    assert m.connection_id is None and "cloud\ngateway" in m.reason and "`connections`" in m.reason
 
 
 def test_a_data_source_with_no_matching_connection_asks_for_the_guid():

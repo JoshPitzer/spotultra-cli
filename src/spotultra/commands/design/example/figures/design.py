@@ -1,8 +1,15 @@
+from ..... import config
 from .....core.report import figure_components
 from .....errors import ProjectError
 from . import components, samples
 
 CHOICE_KEYS = {"box", "radius", "shadow", "padding", "spacing", "vertical_alignment", "label_position", "value", "label"}
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["figures"]
 
 
 def coverage(entry: dict) -> list[dict]:
@@ -42,7 +49,7 @@ def validate(entry: dict, given: object) -> list[dict]:
     chosen = {}
     for item in given:
         if not isinstance(item, dict) or set(item) - {"components"} != CHOICE_KEYS:
-            raise ProjectError(f"--design: each figure states {', '.join(sorted(CHOICE_KEYS))}")
+            raise ProjectError(_messages()["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
         box = figure_components.box(item["box"])
         if box is None or box not in cards:
             raise ProjectError("--design: each figure box must name a measured card")

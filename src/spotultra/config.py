@@ -12,6 +12,8 @@ from .errors import ConfigError
 INSTALL_SECTION = "auth"
 INSTALL_HOME = "home"
 INSTALL_FILE = "settings"
+LISTS_DIR = "messages"
+LISTS_FILE = "lists.yaml"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
 
@@ -73,6 +75,10 @@ def data(*parts: str) -> dict:
     if not isinstance(found, dict):
         raise ConfigError(f"{path}: expected a mapping")
     return found
+
+
+def listed(items) -> str:
+    return data(LISTS_DIR, LISTS_FILE)["item_separator"].join(items)
 
 
 def get(section: str, key: str) -> str:

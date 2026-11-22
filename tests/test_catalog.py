@@ -485,7 +485,7 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tm
         and settings["source"]["template"] == "adls-csv"
     )
     assert session.open_project(folder).name == "CRM Sales Analytics"
-    assert f"requirement: {rid} (CRM Sales Analytics); data sources: Halverson CRM; registered in {home / requirement_core.PROJECTS_FILE}" in text
+    assert f"requirement: {rid} (CRM Sales Analytics); registered in {home / requirement_core.PROJECTS_FILE}; data sources:\nHalverson CRM" in text
 
     elsewhere = tmp_path / "chosen"
     init_cmd.run(str(elsewhere), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref="CRM Sales Analytics")
@@ -650,7 +650,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
         ("- a list\n", "expected a mapping"),
         ("colour: x\n", "unknown kind 'colour'"),
         ("report: Fixed\n", "must be a text pattern containing {name}"),
-        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing report, discovery, probe"),
+        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing:\nreport\ndiscovery\nprobe"),
     ):
         catalog_naming.naming_path(root).write_text(bad)
         with pytest.raises(ProjectError, match=message):

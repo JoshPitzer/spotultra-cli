@@ -227,17 +227,17 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     expected = [
         ("theme", "`fonts.card_label` must be a number above zero (a visual property)"),
         ("layout", "`canvas.grid` is missing"),
-        ("layout", "`tooltip.row_heights` must give a whole number above zero for figures, visuals"),
-        ("visuals", "`bar.style` must be one of chart, grid, plain"),
+        ("layout", "`tooltip.row_heights` must give a whole number above zero for:\nfigures\nvisuals"),
+        ("visuals", "`bar.style` must be one of:\nchart\ngrid\nplain"),
         ("visuals", "`pie` must be a mapping"),
         ("rules", "`labels.series` must be true or false"),
-        ("rules", "`slicers.default` must be one of the modes: between, dropdown, list, tiles"),
+        ("rules", "`slicers.default` must be one of the modes:\nbetween\ndropdown\nlist\ntiles"),
         (
             "rules",
-            "`behaviour.report` must give true or false for use_stylable_visual_container_header, default_drill_filter_other_visuals, "
+            "`behaviour.report` must give true or false for:\nuse_stylable_visual_container_header\ndefault_drill_filter_other_visuals\n"
             "allow_change_filter_types",
         ),
-        ("styles", "`wording.open_button` may use only {name}"),
+        ("styles", "`wording.open_button` may use only:\n{name}"),
         ("styles", "`wording.back_button`: unbalanced braces"),
         ("styles", "`chart.nulls` is missing"),
         ("layout", "`slots[10].visual.visual` must belong to the reviewed chart family"),
@@ -275,7 +275,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
         ("layout", '`fit.units.other_scale` must be a whole number as text, such as "1000"'),
         ("rules", "`limits.strip_min` must not exceed `limits.strip_max`"),
         ("rules", "`card_zero.suffix` must be text"),
-        ("rules", "`grid_cost.style` must be one of chart, grid, plain"),
+        ("rules", "`grid_cost.style` must be one of:\nchart\ngrid\nplain"),
         ("rules", "`prior_year.name`: a placeholder takes no format or conversion"),
         ("rules", "`prior_year.name` must hold {measure}, or every compared measure gets the same name"),
         ("styles", "`card.objects.value` must be a list of entries, each with `properties`"),
@@ -283,7 +283,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
         ("styles", "`wording.view_button`: a placeholder takes no format or conversion"),
     ], found
     assert template_validation.template_problems(template, {"colours": {"ink": "#000000"}}) == [
-        ("theme", "the override names no theme value `colours`; the theme holds name, data_colors, colors, fonts, brand, and layout for layout.yaml")
+        ("theme", "the override names no theme value `colours`; layout for layout.yaml, and the theme holds:\nname\ndata_colors\ncolors\nfonts\nbrand")
     ]
     assert theme_mod.values_of(template["theme"], template["layout"], {"layout": {"canvas": {"width": 800}}})["layout"]["canvas"]["width"] == 800
 
@@ -401,14 +401,14 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
         ("layout", "`canvas.columns` must be at most 52, so a column is at least one grid step wide"),
         ("visuals", "`bar.roles.sort` collides with a key every visual takes, an option or a text-box key"),
         ("visuals", "`line.options`: `databars` applies to the grid style only"),
-        ("visuals", "`table.options`: `sparkles` is not an option the writer knows (heatmap, databars)"),
+        ("visuals", "`table.options`: `sparkles` is not an option the writer knows:\nheatmap\ndatabars"),
         ("rules", "`slicers.modes.tiles.objects.general` must be a list of entries, each with `properties`"),
         ("rules", "slicers.modes.chips.objects.general[0].properties.orientation: slot {{layout.nope}} names no theme value"),
-        ("styles", "`heatmap.bogus` is not a key of a styles section (objects, low, high, nulls)"),
+        ("styles", "`heatmap.bogus` is not a key of a styles section:\nobjects\nlow\nhigh\nnulls"),
         ("styles", "`wording.extra` is not a wording the writer uses"),
     ]
     assert template_validation.template_problems({**template, "layout": {**template["layout"], "corner": 4}}) == [
-        ("layout", "`corner` is not a layout value the writer reads; the layout holds canvas, order, regions, buttons, budgets, tooltip, fit, slots")
+        ("layout", "`corner` is not a layout value the writer reads; the layout holds:\ncanvas\norder\nregions\nbuttons\nbudgets\ntooltip\nfit\nslots")
     ]
     folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     styles = yaml.safe_load((folder / "styles.yaml").read_text())

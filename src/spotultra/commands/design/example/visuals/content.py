@@ -1,11 +1,18 @@
 import math
 
+from ..... import config
 from .....core.report import slots
 from .....errors import ProjectError
 from . import samples
 
 LEGEND_POSITIONS = ("Top", "TopCenter", "TopRight", "Left", "Right", "LeftCenter", "RightCenter", "Bottom", "BottomCenter", "BottomRight")
 LABEL_POSITIONS = ("Auto", "InsideEnd", "OutsideEnd", "InsideCenter", "InsideBase", "Above", "Under")
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["visuals"]
 
 
 def chart_appearance(value: object, parent: tuple) -> dict:
@@ -31,11 +38,11 @@ def chart_appearance(value: object, parent: tuple) -> dict:
         positions = LEGEND_POSITIONS if key == "legend" else LABEL_POSITIONS
         optional = {"binding"} if key == "legend" else set()
         if not isinstance(role, dict) or set(role) - optional != samples.ROLE_KEYS | {"position"} or role["position"] not in positions:
-            raise ProjectError(f"--design: chart {key} states box, alignment, typography and position from {', '.join(positions)}")
+            raise ProjectError(_messages()["chart_role"].format(key=key, positions=config.listed(positions)))
         found[key] = {**samples.text_role({name: role[name] for name in samples.ROLE_KEYS}, parent, key), "position": role["position"]}
         if "binding" in role:
             if role["binding"] not in slots.LEGEND_BINDINGS:
-                raise ProjectError(f"--design: legend binding must be one of {', '.join(slots.LEGEND_BINDINGS)}")
+                raise ProjectError(_messages()["legend_binding"].format(bindings=config.listed(slots.LEGEND_BINDINGS)))
             found[key]["binding"] = role["binding"]
     return found
 

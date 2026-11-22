@@ -1,9 +1,11 @@
 import math
 from dataclasses import dataclass
 
+from ... import config
 from . import slots
 from .layout import Box, Frame
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 LAYOUT_KEYS = ("canvas", "order", "regions", "buttons", "budgets", "tooltip", "fit", "slots")
 LAYOUT_SECTIONS = ("canvas", "regions", "buttons", "budgets", "tooltip", "fit")
 CANVAS_KEYS = ("width", "height", "margin", "top", "gap", "grid", "columns", "radius", "background")
@@ -136,10 +138,10 @@ def per_line(width: int, item_width: int, gap: int) -> int:
 def problems(layout: object) -> list[str]:
     if not isinstance(layout, dict):
         return ["must be a mapping"]
-    out = [f"`{key}` is not a layout value the writer reads; the layout holds {', '.join(LAYOUT_KEYS)}" for key in layout if key not in LAYOUT_KEYS]
+    out = [config.data(*MESSAGES_PATH)["regions"]["layout_key"].format(key=key, keys=config.listed(LAYOUT_KEYS)) for key in layout if key not in LAYOUT_KEYS]
     out += [f"`{key}` must be a mapping" for key in LAYOUT_SECTIONS if not isinstance(layout.get(key), dict)]
     if not (isinstance(layout.get("order"), list) and sorted(layout["order"]) == sorted(BANDS)):
-        out.append(f"`order` must list each of {', '.join(BANDS)} once: the order the regions are carved from the canvas")
+        out.append(config.data(*MESSAGES_PATH)["regions"]["order"].format(bands=config.listed(BANDS)))
     if out:
         return out
     out += _canvas_problems(layout["canvas"])
@@ -169,20 +171,26 @@ def _canvas_problems(canvas: dict) -> list[str]:
 
 def image_problems(where: str, background: object) -> list[str]:
     if not isinstance(background, dict):
-        return [f"`{where}` must be a mapping of {', '.join(BACKGROUND_KEYS)}"]
-    out = [f"`{where}.{key}` is not a background value the writer reads ({', '.join(BACKGROUND_KEYS)})" for key in background if key not in BACKGROUND_KEYS]
+        return [config.data(*MESSAGES_PATH)["regions"]["background_mapping"].format(where=where, keys=config.listed(BACKGROUND_KEYS))]
+    out = [
+        config.data(*MESSAGES_PATH)["regions"]["background_key"].format(where=where, key=key, keys=config.listed(BACKGROUND_KEYS))
+        for key in background
+        if key not in BACKGROUND_KEYS
+    ]
     image = background.get("image")
     if not (image == NONE or (isinstance(image, str) and image)):
         out.append(f"`{where}.image` must be none or the name of an image in the template's assets folder")
     if background.get("scaling") not in SCALINGS:
-        out.append(f"`{where}.scaling` must be one of {', '.join(SCALINGS)}")
+        out.append(config.data(*MESSAGES_PATH)["regions"]["scaling"].format(where=where, scalings=config.listed(SCALINGS)))
     if not (_whole(background.get("transparency")) and 0 <= background["transparency"] <= 100):
         out.append(f"`{where}.transparency` must be a whole number from 0 to 100")
     return out
 
 
 def _region_problems(regions: dict) -> list[str]:
-    out = [f"`regions.{name}` is not a region; the regions are {', '.join(REGION_NAMES)}" for name in regions if name not in REGION_NAMES]
+    out = [
+        config.data(*MESSAGES_PATH)["regions"]["region"].format(name=name, names=config.listed(REGION_NAMES)) for name in regions if name not in REGION_NAMES
+    ]
     out += [f"`regions.{name}` is missing" for name in REGION_NAMES if name not in regions]
     if out:
         return out
@@ -194,28 +202,28 @@ def _region_problems(regions: dict) -> list[str]:
             out.append(f"`regions.{name}` must be a mapping{'' if name == 'body' else ', or none'}")
             continue
         keys = REGION_KEYS[name]
-        out += [f"`regions.{name}.{key}` is not a key of the {name} region ({', '.join(keys)})" for key in region if key not in keys]
+        out += [config.data(*MESSAGES_PATH)["regions"]["region_key"].format(name=name, key=key, keys=config.listed(keys)) for key in region if key not in keys]
         required = tuple(k for k in keys if k != "capacity")
         out += _numbers(f"regions.{name}", region, required, REGION_POSITIVE[name], numeric=_numeric_keys(name))
         if name != "body":
             if region.get("side") not in SIDES:
-                out.append(f"`regions.{name}.side` must be one of {', '.join(SIDES)}")
+                out.append(config.data(*MESSAGES_PATH)["regions"]["side"].format(name=name, sides=config.listed(SIDES)))
             if not _background(region.get("background")):
                 out.append(f"`regions.{name}.background` must be none, a colour such as #E9EDF3 or a slot such as {{{{colors.band}}}}")
         if name in CHROME:
             out += _item_problems(name, region, placed)
         if name == "figures" and region.get("style") not in FIGURE_STYLES:
-            out.append(f"`regions.figures.style` must be one of {', '.join(FIGURE_STYLES)}")
+            out.append(config.data(*MESSAGES_PATH)["regions"]["figure_style"].format(styles=config.listed(FIGURE_STYLES)))
         if name == "slicers":
             if region.get("overflow") not in OVERFLOW:
-                out.append(f"`regions.slicers.overflow` must be one of {', '.join(OVERFLOW)}")
+                out.append(config.data(*MESSAGES_PATH)["regions"]["slicer_overflow"].format(overflows=config.listed(OVERFLOW)))
             if not isinstance(region.get("fill"), bool):
                 out.append("`regions.slicers.fill` must be true or false")
         if name == "body":
             if _number(region.get("row_fill_min")) and not 0 <= region["row_fill_min"] <= 1:
                 out.append("`regions.body.row_fill_min` must be between 0 and 1")
             if region.get("overflow") not in BODY_OVERFLOW:
-                out.append(f"`regions.body.overflow` must be one of {', '.join(BODY_OVERFLOW)}")
+                out.append(config.data(*MESSAGES_PATH)["regions"]["body_overflow"].format(overflows=config.listed(BODY_OVERFLOW)))
             if _whole(region.get("row_height")) and _whole(region.get("min_row_height")) and region["min_row_height"] > region["row_height"]:
                 out.append("`regions.body.min_row_height` must not exceed `regions.body.row_height`")
     return out
@@ -237,18 +245,18 @@ def _item_problems(name: str, region: dict, placed: dict[str, str]) -> list[str]
     for side in ("left", "right"):
         items = region.get(side)
         if not isinstance(items, list) or any(not isinstance(i, str) for i in items):
-            out.append(f"`regions.{name}.{side}` must be a list of words from {', '.join(ITEMS)}")
+            out.append(config.data(*MESSAGES_PATH)["regions"]["words"].format(name=name, side=side, items=config.listed(ITEMS)))
             continue
         for item in items:
             if item not in ITEMS:
-                out.append(f"`regions.{name}.{side}`: `{item}` is not a word the writer places ({', '.join(ITEMS)})")
+                out.append(config.data(*MESSAGES_PATH)["regions"]["word"].format(name=name, side=side, item=item, items=config.listed(ITEMS)))
             elif item in placed:
                 out.append(f"`regions.{name}.{side}`: `{item}` is already placed in {placed[item]}")
             else:
                 placed[item] = name
     words = [*(region.get("left") or []), *(region.get("right") or [])] if not out else []
     if sum(w in FLEXIBLE for w in words) > 1:
-        out.append(f"`regions.{name}` holds two of {', '.join(FLEXIBLE)}, which both take the width the other items leave; keep one")
+        out.append(config.data(*MESSAGES_PATH)["regions"]["flexible"].format(name=name, items=config.listed(FLEXIBLE)))
     if "slicers" in words and not (_whole(region.get("capacity")) and region["capacity"] > 0):
         out.append(f"`regions.{name}.capacity` must be a whole number above zero: how many slicers the {name} holds")
     return out
@@ -258,7 +266,7 @@ def _tooltip_problems(tooltip: dict) -> list[str]:
     out = _numbers("tooltip", tooltip, TOOLTIP_KEYS, TOOLTIP_POSITIVE, numeric=tuple(k for k in TOOLTIP_KEYS if k != "row_heights"))
     rows = tooltip.get("row_heights")
     if not isinstance(rows, dict) or any(not (_whole(rows.get(kind)) and rows[kind] > 0) for kind in ROW_KINDS):
-        out.append(f"`tooltip.row_heights` must give a whole number above zero for {', '.join(ROW_KINDS)}")
+        out.append(config.data(*MESSAGES_PATH)["regions"]["row_heights"].format(kinds=config.listed(ROW_KINDS)))
     return out
 
 
@@ -267,7 +275,7 @@ def _fit_problems(fit: dict) -> list[str]:
     out += [f"`fit.{key}` must be a number above zero" for key in FIT_NUMBERS if not _positive(fit.get(key))]
     samples, units = fit.get("samples"), fit.get("units")
     if not isinstance(samples, dict) or any(not samples.get(kind) for kind in SAMPLE_KINDS):
-        out.append(f"`fit.samples` must give a sample for {', '.join(SAMPLE_KINDS)}")
+        out.append(config.data(*MESSAGES_PATH)["regions"]["samples"].format(kinds=config.listed(SAMPLE_KINDS)))
     if not isinstance(units, dict):
         return [*out, "`fit.units` must be a mapping"]
     out += [f"`fit.units.{key}` is not a unit value the writer reads" for key in units if key not in ALL_UNIT_KEYS]

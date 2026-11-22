@@ -1,8 +1,15 @@
+from ..... import config
 from .....core.report import figure_components, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
 ROLE_KEYS = {"box", "alignment", "typography"}
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["figures"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -24,7 +31,7 @@ def text_role(given: object, card: tuple, name: str) -> dict:
     typography = given["typography"]
     problems = template_text_runs.text_run_problems(typography, require_typography=True)
     if problems:
-        raise ProjectError(f"--design: figure {name} typography: {'; '.join(problems)}")
+        raise ProjectError(_messages()["typography"].format(name=name, problems=config.listed(problems)))
     if "color" in typography:
         raise ProjectError(f"--design: figure {name} colour is measured from its box; typography does not set color")
     if typography["fontWeight"] not in ("normal", "bold"):

@@ -1,6 +1,9 @@
 import re
 from urllib.parse import urlsplit
 
+from ... import config
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 BINDING_TYPES = ("clear_slicers", "apply_slicers", "back", "page", "bookmark", "url")
 ICON_SHAPES = (
     "information",
@@ -24,7 +27,7 @@ def binding_problems(value: object) -> list[str]:
     if value is None:
         return []
     if not isinstance(value, dict) or value.get("type") not in BINDING_TYPES:
-        return [f"binding must be null or name a type from {', '.join(BINDING_TYPES)}"]
+        return [config.data(*MESSAGES_PATH)["controls"]["binding_type"].format(types=config.listed(BINDING_TYPES))]
     targeted = value["type"] in ("page", "bookmark", "url")
     if set(value) != ({"type", "target"} if targeted else {"type"}):
         return ["binding must contain its type and only the target that type requires"]
@@ -47,7 +50,7 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
     for index, item in enumerate(value["items"]):
         where = f"control.items[{index}]"
         if not isinstance(item, dict) or set(item) != ITEM_KEYS:
-            out.append(f"{where} must contain {', '.join(sorted(ITEM_KEYS))}")
+            out.append(config.data(*MESSAGES_PATH)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(ITEM_KEYS))))
             continue
         identity = item["id"]
         if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):

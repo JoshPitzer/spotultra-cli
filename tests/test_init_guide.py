@@ -34,9 +34,9 @@ def test_init_writes_a_resolvable_project_for_every_template(workbench, template
 
 
 def test_init_validates_params_and_existing_file(workbench):
-    with pytest.raises(ProjectError, match="needs --param for Server, Database"):
+    with pytest.raises(ProjectError, match="needs --param for:\nServer: the connector's server\nDatabase: the connector's database"):
         init_cmd.run(str(workbench), False, "sql", [], WORKSPACE)
-    with pytest.raises(ProjectError, match=r"has no parameters \['Port'\]"):
+    with pytest.raises(ProjectError, match="has no parameters:\nPort\nits parameters:\nServer\nDatabase"):
         init_cmd.run(str(workbench), False, "sql", ["Server=a", "Database=b", "Port=1"], WORKSPACE)
     with pytest.raises(ProjectError, match="NAME=VALUE"):
         init_cmd.run(str(workbench), False, "sql", ["Server"], WORKSPACE)

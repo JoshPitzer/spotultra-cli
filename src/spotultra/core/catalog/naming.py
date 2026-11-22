@@ -2,6 +2,7 @@ from pathlib import Path
 
 import yaml
 
+from ... import config
 from ...errors import ProjectError
 from . import layout, packaged
 
@@ -30,15 +31,15 @@ def naming_default() -> dict:
 
 def _naming(data, path: Path) -> dict:
     if not isinstance(data, dict):
-        raise ProjectError(f"{path}: expected a mapping of {', '.join(layout.NAMING_KINDS)} to name patterns")
+        raise ProjectError(layout.messages("naming")["mapping"].format(path=path, kinds=config.listed(layout.NAMING_KINDS)))
     out = {}
     for kind, pattern in data.items():
         if kind not in layout.NAMING_KINDS:
-            raise ProjectError(f"{path}: unknown kind {kind!r}; the kinds are {', '.join(layout.NAMING_KINDS)}")
+            raise ProjectError(layout.messages("naming")["unknown_kind"].format(path=path, kind=kind, kinds=config.listed(layout.NAMING_KINDS)))
         if not isinstance(pattern, str) or "{name}" not in pattern:
             raise ProjectError(f"{path}: {kind} must be a text pattern containing {{name}}, the project name")
         out[kind] = pattern
     missing = [kind for kind in layout.NAMING_KINDS if kind not in out]
     if missing:
-        raise ProjectError(f"{path}: every kind needs a pattern; missing {', '.join(missing)}")
+        raise ProjectError(layout.messages("naming")["missing"].format(path=path, kinds=config.listed(missing)))
     return out

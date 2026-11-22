@@ -1,9 +1,11 @@
 import re
 
+from .... import config
 from .. import regions
 from .. import theme as theming
 from . import options, scalars
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 BRAND_KEYS = ("company", "logo", "logo_width")
 FONT_NUMBERS = (
     "visual_title",
@@ -37,7 +39,9 @@ def theme_problems(theme: dict) -> list[str]:
             out.append(f"`{key}` must be a mapping")
     if out:
         return out
-    out += [f"`brand.{key}` is not a brand value the writer reads ({', '.join(BRAND_KEYS)})" for key in theme["brand"] if key not in BRAND_KEYS]
+    out += [
+        config.data(*MESSAGES_PATH)["template"]["brand_key"].format(key=key, keys=config.listed(BRAND_KEYS)) for key in theme["brand"] if key not in BRAND_KEYS
+    ]
     if not isinstance(theme["brand"].get("company"), str):
         out.append("`brand.company` must be text, empty for none")
     if not (isinstance(theme["brand"].get("logo"), str) and theme["brand"]["logo"]):
@@ -93,7 +97,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
         ]
         for option in entry.get("options") if isinstance(entry.get("options"), list) else []:
             if option not in options.KNOWN_OPTIONS:
-                out.append(f"`{name}.options`: `{option}` is not an option the writer knows ({', '.join(options.KNOWN_OPTIONS)})")
+                out.append(config.data(*MESSAGES_PATH)["template"]["option"].format(name=name, option=option, options=config.listed(options.KNOWN_OPTIONS)))
             elif entry.get("style") != "grid":
                 out.append(f"`{name}.options`: `{option}` applies to the grid style only")
             elif option in roles_here or option in COMMON_KEYS:
@@ -101,7 +105,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
         if not isinstance(entry.get("visual"), str) or not entry["visual"]:
             out.append(f"`{name}.visual` must be a Power BI visual type as text")
         if entry.get("style") not in options.VISUAL_STYLES:
-            out.append(f"`{name}.style` must be one of {', '.join(options.VISUAL_STYLES)}")
+            out.append(config.data(*MESSAGES_PATH)["template"]["visual_style"].format(name=name, styles=config.listed(options.VISUAL_STYLES)))
         roles = entry.get("roles")
         if not isinstance(roles, dict) or not roles or not scalars.texts(list(roles)) or not scalars.texts(list(roles.values())):
             out.append(f"`{name}.roles` must map report.yaml keys to Power BI roles, both text")
@@ -127,16 +131,9 @@ def asset_problems(values: dict, assets: dict) -> list[tuple[str, str]]:
             if child.get("kind") == "image"
         ),
     ]
-    known = ", ".join(sorted(assets)) or "none"
-    return [
-        (
-            kind,
-            f"`{where}`: {name} is not in the template's assets folder (it holds {known}); "
-            "`spotultra report-template asset <template> --file <image>` adds one",
-        )
-        for kind, where, name in named
-        if name != regions.NONE and name not in assets
-    ]
+    texts = config.data(*MESSAGES_PATH)["template"]
+    known = config.listed(sorted(assets)) or texts["no_assets"]
+    return [(kind, texts["asset"].format(where=where, name=name, known=known)) for kind, where, name in named if name != regions.NONE and name not in assets]
 
 
 def background_problems(values: dict) -> list[str]:

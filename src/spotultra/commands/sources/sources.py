@@ -1,9 +1,16 @@
 from ...core import library
+from ...exchange import layout
 
 
 def listing() -> list[dict]:
+    keys = layout.names()["sources_listing"]
     return [
-        {"template": name, "verified": bool(t.get("verified")), "params": ", ".join(t.get("parameters") or {}), "about": t.get("description", "")}
+        {
+            keys["template"]: name,
+            keys["verified"]: bool(t.get("verified")),
+            keys["params"]: layout.texts()["joins"]["list"].join(t.get("parameters") or {}),
+            keys["about"]: t.get("description", ""),
+        }
         for name, t in library.sources().items()
     ]
 

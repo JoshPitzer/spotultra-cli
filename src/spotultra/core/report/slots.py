@@ -1,8 +1,10 @@
 from dataclasses import dataclass, field
 
+from ... import config
 from . import controls, figure_components, headers, navigation
 from .layout import Box
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 ROLES = ("header", "title", "subtitle", "navigation", "slicer", "figure", "visual", "control")
 PANELS = ("figure", "visual")
 PAGE_KEYS = {"slicer": "slicers", "figure": "figures", "visual": "visuals"}
@@ -103,12 +105,10 @@ def problems(entries: object, canvas: dict) -> list[str]:
     for index, entry in enumerate(entries):
         where = f"`slots[{index}]`"
         if not isinstance(entry, dict) or not set(KEYS) <= set(entry) or set(entry) - {*KEYS, "slicer", "figure", "control", "visual", "header", "navigation"}:
-            out.append(
-                f"{where} must hold {', '.join(KEYS)}, with optional slicer, figure, visual, navigation, header or control settings on the matching role"
-            )
+            out.append(config.data(*MESSAGES_PATH)["slots"]["keys"].format(where=where, keys=config.listed(KEYS)))
             continue
         if entry["role"] not in ROLES:
-            out.append(f"{where}: `{entry['role']}` is not a role the writer fills ({', '.join(ROLES)})")
+            out.append(config.data(*MESSAGES_PATH)["slots"]["role"].format(where=where, role=entry["role"], roles=config.listed(ROLES)))
         if entry["role"] == "control" and "control" not in entry:
             out.append(f"{where}.control requires an interpreted staged control definition; record the controls design and regenerate the template")
         if entry["role"] == "header" and "header" not in entry:
@@ -132,9 +132,13 @@ def problems(entries: object, canvas: dict) -> list[str]:
             if entry["role"] != "slicer":
                 out.append(f"{where}.slicer belongs only to a slicer slot")
             if not isinstance(chosen, dict):
-                out.append(f"{where}.slicer must be a mapping of {', '.join(SLICER_KEYS)}")
+                out.append(config.data(*MESSAGES_PATH)["slots"]["slicer_mapping"].format(where=where, keys=config.listed(SLICER_KEYS)))
             else:
-                out += [f"{where}.slicer.{key} is not a slicer setting ({', '.join(SLICER_KEYS)})" for key in chosen if key not in SLICER_KEYS]
+                out += [
+                    config.data(*MESSAGES_PATH)["slots"]["slicer_setting"].format(where=where, key=key, keys=config.listed(SLICER_KEYS))
+                    for key in chosen
+                    if key not in SLICER_KEYS
+                ]
                 if "mode" in chosen and (not isinstance(chosen["mode"], str) or not chosen["mode"]):
                     out.append(f"{where}.slicer.mode must name a slicer mode")
                 if "field_type" in chosen and chosen["field_type"] not in ("date", "number", "text"):
@@ -146,15 +150,19 @@ def problems(entries: object, canvas: dict) -> list[str]:
                         isinstance(label.get(key), list) and len(label[key]) == 4 and all(type(v) is int for v in label[key]) for key in ("box", "input")
                     )
                     if not boxes or set(label) != set(SLICER_LABEL_KEYS) or not isinstance(label["style"], dict):
-                        out.append(f"{where}.slicer.label must hold {', '.join(SLICER_LABEL_KEYS)}: the label's box beside the input's box, and its text style")
+                        out.append(config.data(*MESSAGES_PATH)["slots"]["slicer_label"].format(where=where, keys=config.listed(SLICER_LABEL_KEYS)))
         if "visual" in entry:
             chosen = entry["visual"]
             if entry["role"] != "visual":
                 out.append(f"{where}.visual belongs only to a visual slot")
             if not isinstance(chosen, dict):
-                out.append(f"{where}.visual must be a mapping of {', '.join(VISUAL_KEYS)}")
+                out.append(config.data(*MESSAGES_PATH)["slots"]["visual_mapping"].format(where=where, keys=config.listed(VISUAL_KEYS)))
             else:
-                out += [f"{where}.visual.{key} is not a visual setting ({', '.join(VISUAL_KEYS)})" for key in chosen if key not in VISUAL_KEYS]
+                out += [
+                    config.data(*MESSAGES_PATH)["slots"]["visual_setting"].format(where=where, key=key, keys=config.listed(VISUAL_KEYS))
+                    for key in chosen
+                    if key not in VISUAL_KEYS
+                ]
                 if chosen.get("kind") not in ("chart", "grid", "plain"):
                     out.append(f"{where}.visual.kind must be chart, grid or plain")
                 if "visual" in chosen and (not isinstance(chosen["visual"], str) or not chosen["visual"]):
@@ -162,7 +170,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
                 if "preview_component" in chosen and (not isinstance(chosen["preview_component"], str) or not chosen["preview_component"].strip()):
                     out.append(f"{where}.visual.preview_component must name a fixed preview component")
                 if "legend_binding" in chosen and chosen["legend_binding"] not in LEGEND_BINDINGS:
-                    out.append(f"{where}.visual.legend_binding must be one of {', '.join(LEGEND_BINDINGS)}")
+                    out.append(config.data(*MESSAGES_PATH)["slots"]["legend_binding"].format(where=where, bindings=config.listed(LEGEND_BINDINGS)))
                 if "unrepresented" in chosen:
                     out += appearance_gaps(chosen["unrepresented"], where)
                 if "palette" in chosen and (not isinstance(chosen["palette"], list) or any(not isinstance(color, str) for color in chosen["palette"])):
@@ -176,10 +184,10 @@ def problems(entries: object, canvas: dict) -> list[str]:
             if entry["role"] != "figure":
                 out.append(f"{where}.figure belongs only to a figure slot")
             if not isinstance(chosen, dict):
-                out.append(f"{where}.figure must be a mapping of {', '.join(FIGURE_KEYS)}")
+                out.append(config.data(*MESSAGES_PATH)["slots"]["figure_mapping"].format(where=where, keys=config.listed(FIGURE_KEYS)))
             else:
                 out += [
-                    f"{where}.figure.{key} is not a figure setting ({', '.join(FIGURE_KEYS)})"
+                    config.data(*MESSAGES_PATH)["slots"]["figure_setting"].format(where=where, key=key, keys=config.listed(FIGURE_KEYS))
                     for key in chosen
                     if key not in (*FIGURE_KEYS, "components", "value_box", "label_box")
                 ]
@@ -198,7 +206,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
             )
             out += [f"{where}.{problem}" for problem in controls.definition_problems(entry["control"], outer)]
         if any(isinstance(entry[key], bool) or not isinstance(entry[key], int) for key in NUMBERS):
-            out.append(f"{where}: {', '.join(NUMBERS)} must be whole numbers")
+            out.append(config.data(*MESSAGES_PATH)["slots"]["numbers"].format(where=where, keys=config.listed(NUMBERS)))
             continue
         if entry["width"] <= 0 or entry["height"] <= 0:
             out.append(f"{where}: width and height must be above zero")
@@ -233,7 +241,7 @@ def _databar_problems(value: object, where: str) -> list[str]:
     out, seen = [], set()
     for entry in value:
         if not isinstance(entry, dict) or set(entry) != set(DATABAR_KEYS):
-            out.append(f"{where} entries state exactly {', '.join(DATABAR_KEYS)}")
+            out.append(config.data(*MESSAGES_PATH)["slots"]["databars"].format(where=where, keys=config.listed(DATABAR_KEYS)))
             continue
         index = entry["index"]
         if type(index) is not int or index < 0 or index in seen:

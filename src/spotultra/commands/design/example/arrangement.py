@@ -48,20 +48,20 @@ def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
     placed = {name: targets[name] for name, spec in specs.items() if spec.get("slot") and targets[name][keys["status"]] == staging.CAPTURED}
     unmeasured = [name for name, target in placed.items() if not target.get(keys["elements"])]
     if unmeasured:
-        raise ProjectError(messages["unmeasured"].format(example=entry["example"], layers=", ".join(unmeasured)))
+        raise ProjectError(messages["unmeasured"].format(example=entry["example"], layers=config.listed(unmeasured)))
     unnamed = readiness.unnamed(record, specs)
     if unnamed:
-        raise ProjectError(messages["unnamed"].format(example=entry["example"], layers="; ".join(unnamed)))
+        raise ProjectError(messages["unnamed"].format(example=entry["example"], layers=config.listed(unnamed)))
     untyped = readiness.untyped(record, specs)
     if untyped:
-        raise ProjectError(messages["untyped"].format(example=entry["example"], layers="; ".join(untyped)))
+        raise ProjectError(messages["untyped"].format(example=entry["example"], layers=config.listed(untyped)))
     context = visual_vocabulary.read(root)
     undecided = readiness.undecided(record, specs, context, stage)
     if undecided:
-        raise ProjectError(messages["undecided"].format(example=entry["example"], layers=", ".join(undecided)))
+        raise ProjectError(messages["undecided"].format(example=entry["example"], layers=config.listed(undecided)))
     layout_problems = readiness.text_layout_problems(stage, record, specs)
     if layout_problems:
-        raise ProjectError(messages["text_layout"].format(example=entry["example"], problems="; ".join(layout_problems)))
+        raise ProjectError(messages["text_layout"].format(example=entry["example"], problems=config.listed(layout_problems)))
     items = records["element_group"]["items"]
     held = {name: [element for item in target[keys["elements"]] for element in item[items]] for name, target in placed.items()}
     roles = {name: {tuple(box): label for label, box in target.get(keys["names"], {}).items() if box} for name, target in placed.items()}

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import yaml
 
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout, records
@@ -98,7 +99,7 @@ def add_asset(folder: Path, source: str | Path, replace: bool = False) -> dict:
     if not path.is_file():
         raise ProjectError(f"{path} not found")
     if path.suffix.lower() not in layout.IMAGE_SUFFIXES:
-        raise ProjectError(f"{path.name}: an asset is an image ({', '.join(layout.IMAGE_SUFFIXES)})")
+        raise ProjectError(layout.messages("content")["not_image"].format(name=path.name, suffixes=config.listed(layout.IMAGE_SUFFIXES)))
     home = records.template_path(folder / layout.ASSETS_DIR)
     home.mkdir(exist_ok=True)
     target = records.template_path(storage.child_path(home, path.name))
@@ -112,9 +113,10 @@ def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:
     home = records.template_path(folder / layout.ASSETS_DIR)
     target = records.template_path(storage.child_path(home, name))
     if not target.is_file():
-        raise ProjectError(f"{folder.name} holds no asset called {name}; it holds {', '.join(sorted(read_assets(folder))) or 'none'}")
+        held = config.listed(sorted(read_assets(folder))) or layout.messages("empty")["none"]
+        raise ProjectError(layout.messages("content")["no_asset"].format(folder=folder.name, name=name, assets=held))
     if used_by:
-        raise ProjectError(f"{name} is named by {', '.join(used_by)}; set those to none first")
+        raise ProjectError(layout.messages("content")["named_by"].format(name=name, users=config.listed(used_by)))
     target.unlink()
     return {**records.touch_report_template(folder), "removed": name, "assets": sorted(read_assets(folder))}
 

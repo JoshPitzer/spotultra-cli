@@ -2,6 +2,7 @@ import uuid
 from collections.abc import Mapping
 from pathlib import Path
 
+from .. import config
 from ..errors import ProjectError
 from . import datasource, extracted, raw, specyaml
 from .catalog import layout as catalog_layout
@@ -19,6 +20,7 @@ NAME_FIELD = "name"
 SUMMARY_FIELD = "summary"
 SINGLE_FIELDS = (NAME_FIELD, SUMMARY_FIELD)
 NAME_MAX = 100
+MESSAGES_PATH = ("messages", "core", "core.yaml")
 
 
 def create(root: Path) -> dict:
@@ -50,7 +52,7 @@ def find(root: Path, reference: str) -> Path:
         if len(found) == 1:
             return found[0]
         if len(found) > 1:
-            raise ProjectError(f"{reference!r} matches several requirements: {', '.join(h.name for h in found)}")
+            raise ProjectError(_texts()["several"].format(reference=reference, requirements=config.listed(h.name for h in found)))
     raise ProjectError(f"no requirement is {reference!r}; `spotultra requirement` lists them")
 
 
@@ -163,3 +165,7 @@ def _overview(path: Path, item: Mapping, kind: str, errors: list[str], seen_fiel
         )
         return False
     return True
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["requirement"]

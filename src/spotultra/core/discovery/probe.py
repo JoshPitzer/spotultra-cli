@@ -1,8 +1,10 @@
 from collections import Counter
 
+from ... import config
 from .. import library
 from ..model.semantic import Column, Model, Table
 
+MESSAGES_PATH = ("messages", "core", "discovery.yaml")
 COLUMNS = ("kind", "name", "path", "extension", "leaf", "depth")
 
 
@@ -58,14 +60,11 @@ def choose_template(connection_type: str | None, summary: dict) -> tuple[str | N
     matching = [name for name, t in candidates.items() if (t.get("connection") or {}).get("format") == fmt]
     if len(matching) == 1:
         others = (
-            f"; other formats present too ({', '.join(f for f in summary.get('formats', {}) if f != fmt)}), so pass --template to read one of those instead"
+            config.data(*MESSAGES_PATH)["probe"]["others"].format(formats=config.listed(f for f in summary.get("formats", {}) if f != fmt))
             if summary.get("mixed")
             else ""
         )
         return matching[0], f"{fmt} found: template {matching[0]}{others}"
     if not matching:
-        return (
-            None,
-            f"the probe found {fmt} data but no template for connection type {connection_type!r} reads {fmt}; templates for the type: {', '.join(candidates)}",
-        )
-    return None, f"several templates read {fmt} for {connection_type!r}: {', '.join(matching)}; pass --template"
+        return None, config.data(*MESSAGES_PATH)["probe"]["no_reader"].format(format=fmt, type=connection_type, templates=config.listed(candidates))
+    return None, config.data(*MESSAGES_PATH)["probe"]["several"].format(format=fmt, type=connection_type, templates=config.listed(matching))

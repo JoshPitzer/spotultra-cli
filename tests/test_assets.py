@@ -63,13 +63,17 @@ def test_asset_adds_lists_and_removes_images_and_refuses_what_is_in_use(at_catal
     with pytest.raises(ProjectError, match="adds `--file <image>` or removes `--remove <name>`, not both"):
         report_template.run("asset", name, file=str(_image(tmp_path)), remove="contoso.png")
     report_template.run("set", name, values=["theme.brand.logo=contoso.png", "theme.brand.company=Contoso"])
-    with pytest.raises(ProjectError, match=r"contoso\.png is named by theme\.brand\.logo; set those to none first"):
+    with pytest.raises(ProjectError, match=r"contoso\.png is named by these; set those to none first:\ntheme\.brand\.logo"):
         report_template.run("asset", name, remove="contoso.png")
     report_template.run("set", name, values=["theme.brand.logo=none"])
     assert report_template.run("asset", name, remove="contoso.png")["assets"] == []
-    with pytest.raises(ProjectError, match=r"holds no asset called contoso\.png; it holds none"):
+    with pytest.raises(ProjectError, match=r"holds no asset called contoso\.png; it holds:\nnone"):
         report_template.run("asset", name, remove="contoso.png")
-    with pytest.raises(SpecError, match=r"theme\.yaml: `brand\.logo`: contoso\.png is not in the template's assets folder \(it holds none\)"):
+    with pytest.raises(
+        SpecError,
+        match=r"theme\.yaml: `brand\.logo`: contoso\.png is not in the template's assets folder; "
+        r"`spotultra report-template asset <template> --file <image>` adds one; it holds:\nnone",
+    ):
         report_template.run("set", name, values=["theme.brand.logo=contoso.png"])
     with pytest.raises(SpecError, match=r"layout\.yaml: `canvas\.background\.image`: sky\.png is not in the template's assets folder"):
         report_template.run("set", name, values=["layout.canvas.background.image=sky.png"])
@@ -93,15 +97,15 @@ def test_new_copies_the_assets_and_the_brand_is_validated_by_name(at_catalog, tm
     assert problems(company=3) == ["`brand.company` must be text, empty for none"]
     assert problems(logo="") == ["`brand.logo` must be none or the name of an image in the template's assets folder"]
     assert problems(logo_width=0) == ["`brand.logo_width` must be a whole number above zero"]
-    assert problems(tagline="x") == ["`brand.tagline` is not a brand value the writer reads (company, logo, logo_width)"]
+    assert problems(tagline="x") == ["`brand.tagline` is not a brand value the writer reads:\ncompany\nlogo\nlogo_width"]
     broken = yaml.safe_load(yaml.safe_dump(shipped))
     broken["layout"]["canvas"]["background"] = {"image": "sky.png", "scaling": "Stretch", "transparency": 120, "blur": 1}
     broken["styles"]["logo"]["scaling"] = "Tile"
     assert template_validation.template_problems(broken) == [
-        ("layout", "`canvas.background.blur` is not a background value the writer reads (image, scaling, transparency)"),
-        ("layout", "`canvas.background.scaling` must be one of Fit, Fill, Normal"),
+        ("layout", "`canvas.background.blur` is not a background value the writer reads:\nimage\nscaling\ntransparency"),
+        ("layout", "`canvas.background.scaling` must be one of:\nFit\nFill\nNormal"),
         ("layout", "`canvas.background.transparency` must be a whole number from 0 to 100"),
-        ("styles", "`logo.scaling` must be one of Fit, Fill, Normal"),
+        ("styles", "`logo.scaling` must be one of:\nFit\nFill\nNormal"),
     ]
 
 

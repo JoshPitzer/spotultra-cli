@@ -1,6 +1,7 @@
 import uuid
 from pathlib import Path
 
+from .. import config
 from ..errors import ProjectError
 from . import extracted, raw
 from .catalog import layout as catalog_layout
@@ -9,6 +10,8 @@ from .catalog import mapping as catalog_mapping
 RECORD_FILE = "data-source.json"
 EXTRACTED_DIR = extracted.EXTRACTED_DIR
 EXTRACTED_KINDS = ("entities", "attributes", "relationships", "codes", "temporal", "metrics", "controls", "operations")
+MESSAGES_PATH = ("messages", "core", "core.yaml")
+RECORD_KEYS = ("exchange", "layout.yaml")
 
 
 def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, about: str | None = None, no_connection: bool = False) -> dict:
@@ -53,10 +56,9 @@ def locate(root: Path, reference: str) -> Path:
     found = _names(root).get(reference.casefold())
     if found:
         return root / catalog_layout.DATA_SOURCES_DIR / found
-    known = ", ".join(f"{record(h)['name']} ({h.name[:8]}…)" for h in homes(root)) or "none yet"
-    raise ProjectError(
-        f"no data source is called {reference!r}; known: {known}. A new one is a deliberate step: `spotultra data-source new --name <name> --kind <kind>`"
-    )
+    texts, name = _texts(), config.data(*RECORD_KEYS)["data_source_record"]["name"]
+    known = config.listed(texts["known_item"].format(name=record(h)[name], id=h.name) for h in homes(root)) or texts["none"]
+    raise ProjectError(texts["unknown"].format(reference=reference, known=known))
 
 
 def listing(root: Path, tenant: str | None) -> list[dict]:
@@ -94,3 +96,7 @@ def _names(root: Path) -> dict[str, str]:
             if isinstance(candidate, str) and candidate.strip():
                 out[candidate.strip().casefold()] = home.name
     return out
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["datasource"]

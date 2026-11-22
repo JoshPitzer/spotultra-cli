@@ -1,5 +1,6 @@
 import math
 
+from ..... import config
 from .....core.design import shades
 from .....core.report import slots
 from .....core.report.template import text_runs as template_text_runs
@@ -8,6 +9,12 @@ from .....errors import ProjectError
 ROLE_KEYS = {"box", "alignment", "typography"}
 SURFACE_KEYS = {"background", "border", "radius", "shadow", "padding"}
 SHADOW_KEYS = {"evidence", "position", "color", "angle", "blur", "distance", "spread", "transparency"}
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["visuals"]
 
 
 def panels(entry: dict) -> list[dict]:
@@ -54,7 +61,7 @@ def outlined(value: object, parent: tuple, name: str) -> dict | None:
 def text_role(value: object, parent: tuple, name: str, background: bool = False) -> dict:
     keys = ROLE_KEYS | ({"background", "outline"} if background else set())
     if not isinstance(value, dict) or set(value) != keys:
-        raise ProjectError(f"--design: visual {name} states exactly {', '.join(sorted(keys))}")
+        raise ProjectError(_messages()["role_keys"].format(name=name, keys=config.listed(sorted(keys))))
     box = sampled(value["box"], parent, name)
     if box is None:
         raise ProjectError(f"--design: visual {name} needs a text box")
@@ -63,7 +70,7 @@ def text_role(value: object, parent: tuple, name: str, background: bool = False)
     style = value["typography"]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
-        raise ProjectError(f"--design: visual {name} typography: {'; '.join(problems)}")
+        raise ProjectError(_messages()["typography"].format(name=name, problems=config.listed(problems)))
     if "color" in style:
         raise ProjectError(f"--design: visual {name} colour is measured from its text box")
     if style["fontWeight"] not in ("normal", "bold") or style.get("textDecoration", "none") not in ("none", "underline"):

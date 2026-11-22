@@ -1,7 +1,10 @@
+from .... import config
 from ....errors import SpecError
 from .. import headers, layout, slots, text_metrics
 from ..theme import fill
 from .base import Base
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
 class HeaderSlots(Base):
@@ -53,7 +56,7 @@ class HeaderSlots(Base):
                 binding = bindings.get(item["id"], content["binding"])
                 problems = headers.binding_problems(binding)
                 if problems:
-                    raise SpecError(f"header {item['id']!r}: {'; '.join(problems)}")
+                    raise SpecError(config.data(*MESSAGES_PATH)["page"]["header_binding"].format(id=item["id"], problems=config.listed(problems)))
                 if binding is None:
                     if not self.context.outline:
                         raise SpecError(f"header {item['id']!r} requires a report measure binding for {content['intent']!r}")

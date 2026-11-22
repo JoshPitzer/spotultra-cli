@@ -163,7 +163,7 @@ def test_background_generation_failure_is_not_recoverable_as_semantic_render(cat
 def test_review_rejects_a_missing_captured_file(catalog_root, tmp_path, monkeypatch):
     identity, stage = _settled(catalog_root, tmp_path, monkeypatch)
     (stage / "canvas-header.png").unlink()
-    with pytest.raises(ProjectError, match="review requires every captured image file: canvas-header missing"):
+    with pytest.raises(ProjectError, match="review requires every captured image file; these are missing:\ncanvas-header"):
         example.run(identity, "review", None, None, None)
     assert example_state.state(catalog_root, identity)["reviewed"] is None
 

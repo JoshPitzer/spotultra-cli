@@ -15,6 +15,13 @@ from ....core.report import regions, slots
 from ....errors import ProjectError
 from . import colours
 
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["from_example"]
+
 
 def arrange(folder: Path, found: dict, logo: bytes | None = None) -> dict:
     return catalog_templates.update_report_template(
@@ -112,9 +119,7 @@ def _slicer_overrides(found: dict, modes: dict) -> dict:
         style = chosen["style"]
         mode = style.get("mode")
         if mode is not None and mode not in modes:
-            raise ProjectError(
-                f"example slicer mode {mode!r} is not supported by the selected template; choose one of {', '.join(modes)} with `example layers --design`"
-            )
+            raise ProjectError(_messages()["slicer_mode"].format(mode=mode, modes=config.listed(modes)))
         out[tuple(chosen["box"])] = style
     return out
 

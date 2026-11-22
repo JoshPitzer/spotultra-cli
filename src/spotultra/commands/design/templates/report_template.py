@@ -1,6 +1,7 @@
 from functools import partial
 from pathlib import Path
 
+from .... import config
 from ....core import settings
 from ....core.catalog import content as catalog_content
 from ....core.catalog import logos as catalog_logos
@@ -8,12 +9,19 @@ from ....core.catalog import records as catalog_records
 from ....core.catalog import roots as catalog_roots
 from ....core.catalog import templates as catalog_templates
 from ....errors import ProjectError, SpecError
+from ....exchange import layout
 from ..example import arrangement as example_arrangement
 from ..example import texts as example_texts
 from . import assignments, from_example
 from .preview import deploy
 
 ACTIONS = ("new", "set", "default", "check", "preview", "asset", "logo")
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["report_template"]
 
 
 def run(
@@ -51,9 +59,8 @@ def run(
             current = catalog_content.read_report_template(copied)
             problems = settings.problems_in(copied, current)
             if problems:
-                raise SpecError(
-                    "\n".join([f"{catalog_records.template_record(copied)['name']} ({copied.name}) cannot be copied until it is valid:", *problems])
-                )
+                copied_name = catalog_records.template_record(copied)[layout.names()["template_record"]["name"]]
+                raise SpecError(_messages()["invalid_source"].format(name=copied_name, folder=copied.name, problems=config.listed(problems)))
             prepare = (
                 partial(from_example.transfer, folder=copied, current=current, found=found, logo=from_example.logo_png(root, logo_name)) if found else None
             )
@@ -150,5 +157,8 @@ def check(root: Path, reference: str | None) -> list[dict]:
         results.append({**catalog_records.template_record(home), "problems": problems})
     failed = [r for r in results if r["problems"]]
     if failed:
-        raise SpecError("\n".join(f"{r['name']} ({r['report_template']}): {p}" for r in failed for p in r["problems"]))
+        keys, problems_key, text = layout.names()["template_record"], layout.names()["result"]["problems"], _messages()["check_failed"]
+        raise SpecError(
+            config.listed(text.format(name=r[keys["name"]], template=r[keys["report_template"]], problem=p) for r in failed for p in r[problems_key])
+        )
     return [{**r, "ok": True} for r in results]

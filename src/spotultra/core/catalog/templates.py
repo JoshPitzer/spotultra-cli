@@ -5,6 +5,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import content, layout, records
@@ -23,11 +24,17 @@ def locate_report_template(root: Path, reference: str | None) -> Path:
     by_prefix = [t for t in templates if t["report_template"].startswith(reference)]
     if len(by_prefix) == 1:
         return records.report_templates_index(root).parent / by_prefix[0]["report_template"]
+    texts = layout.messages("templates")
     if by_prefix:
-        several = ", ".join(f"{t['name']} ({t['report_template']})" for t in by_prefix)
-        raise ProjectError(f"{reference!r} begins several report template ids: {several}. Give more of the id, or the name")
-    known = ", ".join(f"{t['name']} ({t['report_template'][:8]}…)" for t in templates) or "none"
-    raise ProjectError(f"no report template is called {reference!r}; known: {known}. `spotultra report-template` lists them")
+        several = config.listed(_shown(texts["several_item"], t) for t in by_prefix)
+        raise ProjectError(texts["several"].format(reference=reference, templates=several))
+    known = config.listed(_shown(texts["known_item"], t) for t in templates) or layout.messages("empty")["none"]
+    raise ProjectError(texts["unknown"].format(reference=reference, templates=known))
+
+
+def _shown(item: str, template: dict) -> str:
+    keys = layout.exchange_names()["template_record"]
+    return item.format(name=template[keys["name"]], id=template[keys["report_template"]])
 
 
 @contextmanager

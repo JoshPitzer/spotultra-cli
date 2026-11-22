@@ -116,20 +116,19 @@ def run(
 
 
 def _templated(template: str, values: dict) -> dict:
-    joins = layout.texts()["joins"]
     templates = library.sources()
     if template not in templates:
-        raise ProjectError(instructions.text("unknown_template", template=template, available=joins["list"].join(templates)))
+        raise ProjectError(instructions.text("unknown_template", template=template, available=config.listed(templates)))
     source_keys = config.data(*SPEC_KEYS)["source"]
     declared = templates[template].get(source_keys["parameters"]) or {}
     unknown = sorted(set(values) - set(declared))
     if unknown:
-        listed = joins["list"].join(declared) or instructions.text("no_parameters")
-        raise ProjectError(instructions.text("template_unknown_params", template=template, unknown=unknown, declared=listed))
+        listed = config.listed(declared) or instructions.text("no_parameters")
+        raise ProjectError(instructions.text("template_unknown_params", template=template, unknown=config.listed(unknown), declared=listed))
     missing = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and source_keys["parameter_default"] in v)]
     if missing:
-        about = joins["items"].join(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
-        raise ProjectError(instructions.text("template_missing_params", template=template, missing=joins["list"].join(missing), about=about))
+        about = config.listed(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
+        raise ProjectError(instructions.text("template_missing_params", template=template, about=about))
     keys = layout.names()["project_config"]
     return {keys["template"]: template, keys["params"]: values}
 
@@ -176,9 +175,7 @@ def _registered(link: dict | None, guid: str) -> str:
     requirement.register_project(link["home"], link["kind"], guid)
     named = layout.names()["data_source_record"]["name"]
     names = (
-        layout.texts()["joins"]["list"].join(
-            datasource.record(link["root"] / catalog_layout.DATA_SOURCES_DIR / ds).get(named) or ds for ds in link["data_sources"]
-        )
+        config.listed(datasource.record(link["root"] / catalog_layout.DATA_SOURCES_DIR / ds).get(named) or ds for ds in link["data_sources"])
         if link["data_sources"]
         else _texts()["no_data_sources"]
     )

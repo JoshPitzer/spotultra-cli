@@ -1,0 +1,4 @@
+probe:
+  others: "; other formats present too, so pass --template to read one of those instead:\n{formats}"
+  no_reader: "the probe found {format} data but no template for connection type {type!r} reads {format}; templates for the type:\n{templates}"
+  several: "several templates read {format} for {type!r}; pass --template:\n{templates}"

@@ -3,8 +3,10 @@ from functools import cache
 
 import yaml
 
-from ..config import data, data_root
+from ..config import data, data_root, listed
 from ..errors import ConfigError, ProjectError
+
+MESSAGES_PATH = ("messages", "core", "core.yaml")
 
 
 def _read(relative: str):
@@ -53,14 +55,11 @@ def templates_for(connection_type: str | None) -> dict[str, list[str]]:
 def connection_params(template_name: str, path: str) -> dict[str, str]:
     template = sources().get(template_name)
     if template is None:
-        raise ConfigError(f"unknown source template '{template_name}'; available: {', '.join(sources())}")
+        raise ConfigError(_texts()["unknown_template"].format(name=template_name, templates=listed(sources())))
     declared = template.get("connection") or {}
     shape, params = declared.get("path"), declared.get("params")
     if not shape or not params:
-        raise ConfigError(
-            f"template {template_name} does not say how a connection path fills its parameters; "
-            f"pass --param NAME=VALUE for {', '.join(template.get('parameters') or {})}"
-        )
+        raise ConfigError(_texts()["no_path_shape"].format(name=template_name, parameters=listed(template.get("parameters") or {})))
     names = re.findall(r"{(\w+)}", shape)
     pattern = "".join(
         re.escape(part) if i % 2 == 0 else (f"(?P<{part}>.+)" if part == names[-1] else f"(?P<{part}>.+?)")
@@ -80,3 +79,7 @@ def probe() -> dict:
 def template_for(connection_type: str | None) -> dict | None:
     wanted = (connection_type or "").lower()
     return next((t for t in sources().values() if ((t.get("connection") or {}).get("type") or "").lower() == wanted), None)
+
+
+def _texts() -> dict:
+    return data(*MESSAGES_PATH)["library"]

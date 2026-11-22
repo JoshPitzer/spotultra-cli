@@ -3,6 +3,7 @@ from pathlib import Path
 
 import yaml
 
+from .. import config
 from ..errors import SpecError
 from .catalog import content as catalog_content
 from .catalog import layout as catalog_layout
@@ -12,6 +13,8 @@ from .catalog import templates as catalog_templates
 from .report import theme
 from .report.template import scalars as template_scalars
 from .report.template import validation as template_validation
+
+MESSAGES_PATH = ("messages", "core", "core.yaml")
 
 
 def template_digest(template: dict) -> str:
@@ -78,14 +81,14 @@ def set_values(folder: Path, values: dict) -> dict:
 def write_values(folder: Path, values: dict, current: dict, destination: Path) -> dict:
     unknown = [str(kind) for kind in values if kind not in catalog_layout.TEMPLATE_FILES]
     if unknown:
-        raise SpecError(f"{', '.join(unknown)}: not a template file; a path starts with one of {', '.join(catalog_layout.TEMPLATE_FILES)}")
+        raise SpecError(_texts()["not_template"].format(unknown=config.listed(unknown), files=config.listed(catalog_layout.TEMPLATE_FILES)))
     bad = [kind for kind, value in values.items() if not isinstance(value, dict)]
     if bad:
-        raise SpecError(f"{', '.join(bad)}: a template file holds a mapping; give a path into it, such as {bad[0]}.<key>=<value>")
+        raise SpecError(_texts()["not_mapping"].format(first=bad[0], kinds=config.listed(bad)))
     merged = {**current, **{kind: theme.merged(current[kind], values.get(kind)) for kind in catalog_layout.TEMPLATE_FILES}}
     problems = problems_in(folder, merged)
     if problems:
-        raise SpecError("\n".join(["refused, nothing written:", *problems]))
+        raise SpecError(config.listed([_texts()["refused"], *problems]))
     changed = [kind for kind in catalog_layout.TEMPLATE_FILES if merged[kind] != current[kind]]
     for kind in changed:
         (destination / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
@@ -141,3 +144,7 @@ def visuals(project_dir: Path | None = None, requirement: str | None = None, cho
 
 def _root(project_dir: Path | None, requirement: str | None) -> Path:
     return catalog_roots.catalog_root()
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["settings"]

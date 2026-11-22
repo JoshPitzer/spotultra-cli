@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+from .. import config
 from ..errors import SpecError
 from . import dax, specyaml
 
@@ -14,12 +15,15 @@ SOURCE_HELP = (
 _NUMBER = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 _FIELD = re.compile(r"^\s*(?:'((?:[^']|'')+)'|([^\[\]']+?))\s*\[([^\[\]]+)\]\s*$")
 _SHOWN = 10
+MESSAGES_PATH = ("messages", "core", "core.yaml")
+RESULT_PATH = ("exchange", "layout.yaml")
+SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
 
 
 def load(path: Path) -> list[dict]:
     checks, messages = parse(path)
     if messages:
-        raise SpecError("\n".join(dict.fromkeys(messages)))
+        raise SpecError(config.listed(dict.fromkeys(messages)))
     return checks
 
 
@@ -118,8 +122,13 @@ def evaluate_rows(check: dict, rows: list[dict]) -> dict:
         offenders = [(next((v for k, v in r.items() if k != "v"), None), r.get("v")) for r in rows]
         if not offenders:
             return {"name": name, "status": "pass", "got": 0, "expect": f"values in {list(check['in'])}"}
-        shown = ", ".join(f"{_show(v)} ({n})" for v, n in offenders[:_SHOWN]) + (f", … +{len(offenders) - _SHOWN} more" if len(offenders) > _SHOWN else "")
-        return {"name": name, "status": "FAIL", "got": len(offenders), "expect": f"values in {list(check['in'])}", "detail": f"other values: {shown}"}
+        texts, keys, spec = _texts(), _result_keys(), _spec_keys()
+        shown = [texts["value_count"].format(value=_show(v), count=n) for v, n in offenders[:_SHOWN]]
+        expect, detail = (
+            texts["values_in"].format(values=list(check[spec["in"]])),
+            texts["other_values"].format(values=config.listed([*shown, *_more(len(offenders))])),
+        )
+        return {keys["name"]: name, keys["status"]: keys["fail_status"], keys["got"]: len(offenders), keys["expect"]: expect, keys["detail"]: detail}
     if kind(check) == "between":
         low, high = check["between"]
         row = rows[0] if rows else {}
@@ -140,9 +149,26 @@ def evaluate_rows(check: dict, rows: list[dict]) -> dict:
         return {"name": name, "status": "FAIL", "got": 0, "expect": expected, "detail": "no groups"}
     if not failed:
         return {"name": name, "status": "pass", "got": len(rows), "expect": expected, "detail": f"{len(rows)} groups"}
-    shown = ", ".join(f"{_show(g)} ({_show(v) if v is not None else 'BLANK'})" for g, v in failed[:_SHOWN])
-    more = f", … +{len(failed) - _SHOWN} more" if len(failed) > _SHOWN else ""
-    return {"name": name, "status": "FAIL", "got": len(failed), "expect": expected, "detail": f"{len(failed)} of {len(rows)} groups: {shown}{more}"}
+    texts, keys = _texts(), _result_keys()
+    shown = [texts["group_value"].format(group=_show(g), value=_show(v)) for g, v in failed[:_SHOWN]]
+    detail = texts["failed_groups"].format(failed=len(failed), rows=len(rows), groups=config.listed([*shown, *_more(len(failed))]))
+    return {keys["name"]: name, keys["status"]: keys["fail_status"], keys["got"]: len(failed), keys["expect"]: expected, keys["detail"]: detail}
+
+
+def _more(count: int) -> list[str]:
+    return [_texts()["more"].format(count=count - _SHOWN)] if count > _SHOWN else []
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["checks"]
+
+
+def _result_keys() -> dict:
+    return config.data(*RESULT_PATH)["verify"]
+
+
+def _spec_keys() -> dict:
+    return config.data(*SPEC_KEYS_PATH)["checks.yaml"]
 
 
 def _number(value):

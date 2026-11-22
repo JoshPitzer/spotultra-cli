@@ -251,7 +251,7 @@ def test_probe_summary_infers_formats_and_picks_the_template():
     assert summary["entries"] == 8 and summary["formats"] == {"parquet": 2, "delta": 1} and summary["format"] == "parquet" and summary["mixed"] is True
     assert [d["name"] for d in summary["datasets"]] == ["Account", "Lead", "Notes"]
     chosen, reason = probe.choose_template("AzureDataLakeStorage", summary)
-    assert chosen == "adls-parquet" and "other formats present too (delta)" in reason
+    assert chosen == "adls-parquet" and "other formats present too, so pass --template to read one of those instead:\ndelta" in reason
     tables = probe.summarize(
         [
             {"kind": "Table", "name": "Account", "path": "/dbo/Account", "extension": "", "leaf": True, "depth": 1},
@@ -396,5 +396,6 @@ def test_discover_when_the_probe_chose_no_template_says_to_write_the_source_as_m
     assert f"`spotultra connection discover {OTHER_CONNECTION} --workspace {WS} --source-file <file>`" in result["next"]
     tenant.calls.clear()
     code, _, err = drive(["connection", "discover", OTHER_CONNECTION], tenant, capsys)
-    assert code == 2 and "the probe chose no template: the probe found nothing it recognises" in err and "--source-file <file>" in err
+    assert code == 2 and "the probe chose no template. Pass --template <name>" in err and "--source-file <file>" in err
+    assert "\nthe probe found nothing it recognises" in err
     assert tenant.calls == []

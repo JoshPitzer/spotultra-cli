@@ -84,7 +84,7 @@ DEPENDS_ON = {
     },
 }
 SHIPPED_DATA_ONLY = {unit for unit in DEPENDS_ON if unit.startswith("core.") and unit not in ("core.catalog", "core.library")} | {"cli"}
-SHIPPED_DATA_READER = "data"
+SHIPPED_DATA_READERS = {"data", "listed"}
 FORMAT_IDENTIFIERS = {
     "https://developer.microsoft.com/json-schemas/fabric/item/report/definition",
     "00000000-0000-0000-0000-000000000000",
@@ -166,7 +166,7 @@ def test_core_and_cli_read_only_the_shipped_data_from_config():
     violations = []
     for path, parts in _modules():
         if _unit(parts) in SHIPPED_DATA_ONLY:
-            extra = _config_uses(path, parts) - {SHIPPED_DATA_READER}
+            extra = _config_uses(path, parts) - SHIPPED_DATA_READERS
             if extra:
                 violations.append(f"{path.relative_to(PACKAGE)} uses config.{sorted(extra)}")
     assert not violations, violations

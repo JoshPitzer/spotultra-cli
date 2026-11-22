@@ -187,7 +187,7 @@ def test_an_example_reviewed_without_elements_is_refused_for_a_template(catalog_
     del record["targets"]["canvas-controls"]["elements"]
     path.write_text(json.dumps(record))
 
-    with pytest.raises(ProjectError, match="records no elements for canvas-controls"):
+    with pytest.raises(ProjectError, match=r"records no elements for these layers; .* review again:\ncanvas-controls"):
         example_arrangement.arrangement(catalog_root, identity)
 
 
@@ -244,7 +244,7 @@ def test_the_header_names_its_title_and_subtitle_from_its_elements_before_review
     example.run(identity, "layers", None, None, "header", names=json.dumps({"title": BUTTONS[0], "subtitle": None}))
     typography = {"fontFamily": "Arial, sans-serif", "fontSize": "18pt", "fontWeight": "normal", "transform": "none", "character_spacing": ""}
     example.run(identity, "layers", None, None, "header", typography=json.dumps({"title": typography}))
-    with pytest.raises(ProjectError, match="design choices: header"):
+    with pytest.raises(ProjectError, match="design choices: these are not yet stated; use `layers --layer <layer> --design '<JSON>'`:\nheader"):
         example.run(identity, "review", None, None, None)
     artwork = [
         {

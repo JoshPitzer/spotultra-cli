@@ -71,7 +71,8 @@ def test_new_can_copy_another_template_and_become_the_default(at_catalog):
     assert _files(second_dir) == _files(first_dir) and "views: 5" in (second_dir / "rules.yaml").read_text()
     assert catalog_records.report_template_dir(root) == second_dir
     assert settings.report_template_here()["rules"]["limits"]["views"] == 5
-    with pytest.raises(ProjectError, match=r"no report template is called 'Third'; known: Second \(\w{8}…\)") as missing:
+    unknown = r"no report template is called 'Third'; `spotultra report-template` lists them; known:\nSecond \(\w{8}…\)"
+    with pytest.raises(ProjectError, match=unknown) as missing:
         catalog_templates.locate_report_template(root, "Third")
     assert f"First ({first['report_template'][:8]}…)" in str(missing.value)
     assert f"{catalog_layout.DEFAULT_TEMPLATE} (" in str(missing.value)
@@ -87,7 +88,7 @@ def test_a_unique_id_prefix_names_a_template_and_a_shared_prefix_is_refused(at_c
         catalog_templates.locate_report_template(root, "zzzzzzzz")
     shared = [{"report_template": "abcd1111", "name": "One"}, {"report_template": "abcd2222", "name": "Two"}]
     monkeypatch.setattr(catalog_records, "report_templates", lambda _root: shared)
-    with pytest.raises(ProjectError, match=r"'abcd' begins several report template ids: One \(abcd1111\), Two \(abcd2222\)"):
+    with pytest.raises(ProjectError, match=r"'abcd' begins several report template ids; give more of the id, or the name:\nOne \(abcd1111\)\nTwo \(abcd2222\)"):
         catalog_templates.locate_report_template(root, "abcd")
     assert catalog_templates.locate_report_template(root, "abcd1").name == "abcd1111"
     assert catalog_templates.locate_report_template(root, "two").name == "abcd2222"
@@ -185,9 +186,9 @@ def test_set_refuses_a_bad_value_and_writes_nothing(at_catalog):
     assert _files(folder) == before and _record(folder) == record
     with pytest.raises(SpecError, match=r"rules\.yaml: `limits\.nope` is not a key of `limits`"):
         report_template.run("set", name, values=["rules.limits.nope=1"])
-    with pytest.raises(SpecError, match=r"styles\.yaml: `wording\.open_button` may use only \{name\}"):
+    with pytest.raises(SpecError, match=r"styles\.yaml: `wording\.open_button` may use only:\n\{name\}"):
         report_template.run("set", name, values=["styles.wording.open_button=Open {page}"])
-    with pytest.raises(SpecError, match="colours: not a template file; a path starts with one of theme, layout, visuals, rules, power-bi-theme, styles"):
+    with pytest.raises(SpecError, match="not a template file:\ncolours\na path starts with one of:\ntheme\nlayout\nvisuals\nrules\npower-bi-theme\nstyles"):
         report_template.run("set", name, values=["colours.accent=#112233"])
     for path in (
         "layout.fit.inner=.inf",
@@ -240,7 +241,7 @@ def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
     with pytest.raises(ProjectError, match="expected a mapping of template files"):
         report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     values.write_text("theme: 1\n")
-    with pytest.raises(SpecError, match=r"theme: a template file holds a mapping; give a path into it, such as theme\.<key>=<value>"):
+    with pytest.raises(SpecError, match=r"a template file holds a mapping; give a path into it, such as theme\.<key>=<value>:\ntheme"):
         report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     values.write_bytes(b"\xff\xfe\x00theme")
     with pytest.raises(ProjectError, match="not readable as YAML"):

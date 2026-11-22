@@ -1,0 +1,22 @@
+checks:
+  values_in: "values in {values}"
+  value_count: "{value} ({count})"
+  group_value: "{group} ({value})"
+  more: "… +{count} more"
+  other_values: "other values:\n{values}"
+  failed_groups: "{failed} of {rows} groups:\n{groups}"
+settings:
+  not_template: "not a template file:\n{unknown}\na path starts with one of:\n{files}"
+  not_mapping: "a template file holds a mapping; give a path into it, such as {first}.<key>=<value>:\n{kinds}"
+  refused: "refused, nothing written:"
+datasource:
+  unknown: "no data source is called {reference!r}; a new one is a deliberate step: `spotultra data-source new --name <name> --kind <kind>`; known:\n{known}"
+  known_item: "{name} ({id:.8}…)"
+  none: "none yet"
+extracted:
+  unknown_source_keys: "{where}: unknown source keys:\n{keys}"
+requirement:
+  several: "{reference!r} matches several requirements:\n{requirements}"
+library:
+  unknown_template: "unknown source template '{name}'; available:\n{templates}"
+  no_path_shape: "template {name} does not say how a connection path fills its parameters; pass --param NAME=VALUE for:\n{parameters}"

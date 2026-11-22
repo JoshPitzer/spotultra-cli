@@ -3,9 +3,12 @@ import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
+from ... import config
 from ...errors import SpecError
 from . import pbir
 from .fields import Ref
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
 def key(ref: Ref) -> str:
@@ -22,7 +25,7 @@ def validate(profile: object) -> dict:
         "scoped": {"mode"},
     }[mode]
     if set(profile) != allowed:
-        raise SpecError(f"{mode} palette capabilities state exactly {', '.join(sorted(allowed))} in visual authoring YAML definitions")
+        raise SpecError(config.data(*MESSAGES_PATH)["palette"]["exactly"].format(mode=mode, keys=config.listed(sorted(allowed))))
     if mode == "members":
         if any(not isinstance(profile[name], str) or not profile[name] for name in ("object", "property")):
             raise SpecError("member palette object and property must be nonempty names in visual authoring YAML definitions")

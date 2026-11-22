@@ -23,6 +23,12 @@ MANAGED_FILES = (
     loading.EXTENSIONS_FILE,
     REPORT_FILE,
 )
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["visuals"]["visual_catalog"]
 
 
 def _summary(library) -> dict:
@@ -133,7 +139,7 @@ def run(action: str | None = None, component: str | None = None, slot: str | Non
     if slot and (chosen != "list" or not component):
         raise ProjectError("--slot requires a selected visual with `visual-catalog list --id <component-id>`")
     if chosen not in ACTIONS:
-        raise ProjectError(f"visual-catalog action must be one of {', '.join(ACTIONS)}")
+        raise ProjectError(_messages()["action"].format(actions=config.listed(ACTIONS)))
     if component and chosen != "list":
         raise ProjectError("--id selects a prebound component with `visual-catalog list` only")
     root = catalog_roots.catalog_root()

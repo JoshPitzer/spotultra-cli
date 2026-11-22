@@ -229,11 +229,11 @@ def test_shaped_checks_query_groups_sets_and_ranges(built, tenant):
     result = _verify(tenant, built, include_report=False, full=True, parts=("checks",))
     by_name = {c["name"]: c for c in result["checks"]}
     assert [c["name"] for c in result["checks"]] == ["segs", "ids", "rev", "total", "per seg"]
-    assert by_name["segs"]["status"] == "FAIL" and by_name["segs"]["detail"] == "other values: Z (3)"
+    assert by_name["segs"]["status"] == "FAIL" and by_name["segs"]["detail"] == "other values:\nZ (3)"
     assert by_name["ids"]["status"] == "FAIL" and by_name["ids"]["got"] == [0, 9]
-    assert by_name["rev"]["status"] == "FAIL" and by_name["rev"]["detail"] == "1 of 2 groups: B (BLANK)"
+    assert by_name["rev"]["status"] == "FAIL" and by_name["rev"]["detail"] == "1 of 2 groups:\nB (BLANK)"
     assert by_name["total"]["status"] == "pass"
-    assert by_name["per seg"]["status"] == "FAIL" and by_name["per seg"]["detail"] == "1 of 2 groups: B (BLANK)"
+    assert by_name["per seg"]["status"] == "FAIL" and by_name["per seg"]["detail"] == "1 of 2 groups:\nB (BLANK)"
     assert any("COUNTROWS('Customer')" in q for q in sent) and any(q.startswith('EVALUATE ROW("c0", [Revenue]') for q in sent)
 
 
@@ -272,7 +272,7 @@ def test_in_check_can_allow_blank(built, tenant):
     sent = _stub(tenant, rows=lambda q: [] if "NOT ISBLANK" in q else [{"Customer[Segment]": None, "v": 4}])
     result = _verify(tenant, built, include_report=False, full=True, parts=("checks",))
     assert [(c["name"], c["status"]) for c in result["checks"]] == [("strict", "FAIL"), ("lenient", "pass")]
-    assert result["checks"][0]["detail"] == "other values: BLANK (4)"
+    assert result["checks"][0]["detail"] == "other values:\nBLANK (4)"
     assert any("NOT ISBLANK('Customer'[Segment]) && NOT 'Customer'[Segment] IN" in q for q in sent)
 
 

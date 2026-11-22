@@ -1,6 +1,7 @@
 import re
 from copy import deepcopy
 
+from .... import config
 from ....errors import SpecError
 from ... import specyaml
 from .. import authoring, cost, palette, pbir, slots
@@ -10,6 +11,7 @@ from ..template.options import visual_effect_problems, visual_options
 from ..theme import fill
 from .base import Base
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 _SORT = re.compile(r"^(.*?)(?:\s+(asc|desc))?$", re.I)
 
 
@@ -55,7 +57,7 @@ class Data(Base):
         entry = self.registry[kind]
         problems = visual_effect_problems({**override, "visual": kind}, self.registry)
         if problems:
-            raise SpecError(f"{kind} '{spec[kind]}': {'; '.join(problems)}")
+            raise SpecError(config.data(*MESSAGES_PATH)["visuals"]["effects"].format(kind=kind, value=spec[kind], problems=config.listed(problems)))
         definition = self.visual_authoring.get(entry["visual"])
         override["objects"] = authoring.native_objects(definition, override.get("objects") or {})
         override["container"] = authoring.native_objects(definition, override.get("container") or {}, "visualContainerObjects")
@@ -70,13 +72,17 @@ class Data(Base):
         allowed = {kind, *entry["roles"], *COMMON_KEYS, *visual_options(entry)}
         unknown = specyaml.unknown_keys(spec, allowed)
         if unknown:
-            raise SpecError(f"{kind} '{spec[kind]}': {unknown[0]}; allowed {sorted(allowed - {kind})}")
+            raise SpecError(
+                config.data(*MESSAGES_PATH)["visuals"]["allowed"].format(
+                    kind=kind, value=spec[kind], unknown=unknown[0], allowed=config.listed(sorted(allowed - {kind}))
+                )
+            )
         refs: dict[str, list[tuple[Ref, str | None]]] = {}
         for key, role in entry["roles"].items():
             if key in spec:
                 refs.setdefault(role, []).extend(self.fields.labelled(v) for v in field_list(spec[key]))
         if not refs:
-            raise SpecError(f"{kind} '{spec[kind]}' has no fields; use {', '.join(entry['roles'])}")
+            raise SpecError(config.data(*MESSAGES_PATH)["visuals"]["no_fields"].format(kind=kind, value=spec[kind], roles=config.listed(entry["roles"])))
         for gap in gaps:
             note = f"{kind} {spec[kind]!r}: unrepresented source feature {gap['feature']!r} at {gap['box']}"
             if note not in self.notes:
@@ -164,7 +170,7 @@ class Data(Base):
     def _kind(self, spec: dict) -> str:
         kinds = [k for k in spec if k in self.kinds()]
         if len(kinds) != 1:
-            raise SpecError(f"visual {spec} needs exactly one type key: {', '.join(sorted(self.kinds()))}")
+            raise SpecError(config.data(*MESSAGES_PATH)["visuals"]["type_key"].format(spec=spec, kinds=config.listed(sorted(self.kinds()))))
         return kinds[0]
 
     def _sort(self, text: str) -> dict:

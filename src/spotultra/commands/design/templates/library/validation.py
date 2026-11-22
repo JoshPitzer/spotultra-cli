@@ -1,9 +1,17 @@
 import re
 from pathlib import Path
 
+from ..... import config
 from .....core.report.fields import field_list
 from .....errors import ProjectError
 from . import terms
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
 
 
 def visual(library, entry: dict) -> None:
@@ -119,10 +127,10 @@ def completeness(library) -> None:
     required = {entry["visual"] for entry in library._registry.values()}
     missing = required - {entry["native"] for entry in library._visuals}
     if missing:
-        raise ProjectError("the prebound visual catalog is incomplete: " + ", ".join(sorted(missing)))
+        raise ProjectError(_messages()["visuals_incomplete"].format(natives=config.listed(sorted(missing))))
     missing_modes = {terms.mode_identity(value) for value in library._modes.values()} - {library._slicer_identity(entry) for entry in library._slicers}
     if missing_modes:
-        raise ProjectError("the prebound slicer catalog is incomplete: " + ", ".join(str(value) for value in sorted(missing_modes, key=str)))
+        raise ProjectError(_messages()["slicers_incomplete"].format(modes=config.listed(str(value) for value in sorted(missing_modes, key=str))))
     for native in required:
         defaults = [entry for entry in library._visuals if entry["native"] == native and entry.get("default")]
         if len(defaults) != 1:

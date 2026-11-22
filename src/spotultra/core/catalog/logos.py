@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout, packaged
@@ -56,7 +57,7 @@ def add_logo(root: Path, source: str | Path, name: str | None = None, replace: b
     if not path.is_file():
         raise ProjectError(f"{path} not found")
     if path.suffix.lower() not in layout.IMAGE_SUFFIXES:
-        raise ProjectError(f"{path.name}: a logo is an image ({', '.join(layout.IMAGE_SUFFIXES)})")
+        raise ProjectError(layout.messages("logos")["not_image"].format(name=path.name, suffixes=config.listed(layout.IMAGE_SUFFIXES)))
     name = (name or path.stem).strip()
     home = logos_dir(root)
     home.mkdir(parents=True, exist_ok=True)
@@ -78,8 +79,8 @@ def logo(root: Path, name: str | None = None) -> Path:
         return default_logo(root)
     found = [entry for entry in logos(root) if entry["logo"] == name.strip()]
     if not found:
-        known = ", ".join(entry["logo"] for entry in logos(root)) or "none"
-        raise ProjectError(f"no logo is called {name!r}; known: {known}. `spotultra report-template logo --file <image>` adds one")
+        known = config.listed(entry[layout.exchange_names()["logo_listing"]["logo"]] for entry in logos(root)) or layout.messages("empty")["none"]
+        raise ProjectError(layout.messages("logos")["unknown"].format(name=name, logos=known))
     return logos_dir(root) / found[0]["file"]
 
 

@@ -1,5 +1,9 @@
 import string
 
+from .... import config
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
+
 
 def object_problems(where: str, objects: object) -> list[str]:
     if not isinstance(objects, dict):
@@ -25,5 +29,6 @@ def placeholder_problems(value: object, allowed: set[str], missing: str = " is m
     if any(spec or conv for _, spec, conv in parsed):
         return [": a placeholder takes no format or conversion"]
     if {f for f, _, _ in parsed} - allowed:
-        return [f" may use only {{{', '.join(sorted(allowed))}}}"]
+        texts = config.data(*MESSAGES_PATH)["template"]
+        return [texts["placeholders"].format(placeholders=config.listed(texts["placeholder"].format(name=name) for name in sorted(allowed)))]
     return []

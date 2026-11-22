@@ -1,12 +1,20 @@
 from copy import deepcopy
 from pathlib import Path
 
+from ..... import config
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
 from .....core.report import palette
 from .....core.report.fields import Fields, field_list
 from .....errors import ProjectError, SpecError
 from . import terms, validation
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
 
 
 class Catalog:
@@ -52,7 +60,7 @@ class Catalog:
         native_types.add("cardVisual")
         missing = native_types - set(result._authoring)
         if missing:
-            raise ProjectError("the visual authoring definitions are incomplete: " + ", ".join(sorted(missing)))
+            raise ProjectError(_messages()["authoring_incomplete"].format(natives=config.listed(sorted(missing))))
         result._assets = validation.assets(data, path.parent.resolve())
         return result
 

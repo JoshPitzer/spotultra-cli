@@ -1,0 +1,2 @@
+capabilities:
+  unknown_word: "nothing here is called {word!r}; `{here}` lists them:\n{entries}"

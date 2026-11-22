@@ -11,6 +11,7 @@ TOP_KEY = "categories"
 LEVEL_KEY = "subcategories"
 LEAF_KEYS = ("ask", "run", "more", "related")
 COMMAND = "spotultra capabilities"
+MESSAGES = ("messages", "setup.yaml")
 
 
 def home() -> Path:
@@ -53,7 +54,8 @@ def run(path: list[str] | None = None) -> dict:
     for position, word in enumerate(words):
         here = " ".join([COMMAND, *walked])
         if word not in entries:
-            raise ProjectError(f"nothing here is called {word!r}; `{here}` lists them: {', '.join(entries)}")
+            listed = config.listed(entries)
+            raise ProjectError(config.data(*MESSAGES)["capabilities"]["unknown_word"].format(word=word, here=here, entries=listed))
         entry = entries[word]
         walked.append(word)
         if (folder / word / INDEX_FILE).is_file():

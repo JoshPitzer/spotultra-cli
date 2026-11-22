@@ -69,7 +69,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
         summary[names["profile_record"]["recency"]] = recency
     state.record(project, DISCOVERY_KIND, **{records["profiled_refresh_id"]: refresh_key})
     keys = names["profile_record"]
-    unreadable = [instructions.text("discover_unreadable", name=u[keys["name"]], error=_short(render.failed(u))) for u in summary[keys["unreadable"]]]
+    unreadable = [instructions.text("discover_unreadable", name=u[keys["name"]], error=_failures(u, keys)) for u in summary[keys["unreadable"]]]
     for line in unreadable:
         log(line)
     result.update({records["model_id"]: model_id}, **_write(project, source, folder_work, summary, log))
@@ -295,6 +295,11 @@ def _known_refresh(known: dict):
 
 def _refresh_key(refreshed: dict):
     return refreshed.get("id") if refreshed.get("id") is not None else refreshed.get("requestId")
+
+
+def _failures(unreadable: dict, keys: dict) -> str:
+    shown = (instructions.text("discover_failed", contribution=f[keys["contribution"]], error=_short(f[keys["message"]])) for f in unreadable[keys["failed"]])
+    return config.listed(shown)
 
 
 def _short(error: Exception) -> str:

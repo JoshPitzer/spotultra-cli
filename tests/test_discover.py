@@ -335,8 +335,8 @@ def test_an_item_failing_in_one_contribution_or_in_all_is_listed_and_the_rest_ar
     result = _discover(tenant, project_dir)
     assert result["tables"] == 2
     assert result["unreadable"] == [
-        "B unreadable, left out of the profile and the model draft: values: The file B.csv could not be read: unexpected end of data",
-        "D unreadable, left out of the profile and the model draft: " + "; ".join(f"{k}: D {k} failed" for k in ("schema", "rows", "values", "times", "pairs")),
+        "B unreadable, left out of the profile and the model draft:\nvalues: The file B.csv could not be read: unexpected end of data",
+        "D unreadable, left out of the profile and the model draft:\n" + "\n".join(f"{k}: D {k} failed" for k in EVERY),
     ]
     work = session.open_project(project_dir).work / "discovery"
     saved = json.loads((work / "profile.json").read_text())

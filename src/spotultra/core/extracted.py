@@ -1,6 +1,7 @@
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from .. import config
 from ..errors import SpecError
 from . import raw, specyaml
 
@@ -8,6 +9,7 @@ EXTRACTED_DIR = "extracted"
 ITEM_KEYS = {"id", "text", "sources"}
 RESERVED_KEYS = {"kind"}
 SOURCE_KEYS = {"sha256", "where"}
+MESSAGES_PATH = ("messages", "core", "core.yaml")
 
 
 def create(home: Path, kinds: Sequence[str]) -> None:
@@ -46,7 +48,7 @@ def check(home: Path, kinds: Sequence[str], extra: Callable[[Path, Mapping, str,
                 items += _item(path, loaded, i, item, kind, known, seen, errors, extra)
         collected[kind] = items
     if errors:
-        raise SpecError("\n".join(errors))
+        raise SpecError(config.listed(errors))
     return collected
 
 
@@ -108,7 +110,7 @@ def _item(path: Path, parent, index: int, item, kind: str, known: set[str], seen
                 errors.append(f"{specyaml.where(path, source, 'sha256')}: sha256 {source['sha256'][:12]}… is not in {raw.RAW_DIR}/{raw.MANIFEST_FILE}")
                 ok = False
             elif unknown := sorted(set(source) - SOURCE_KEYS):
-                errors.append(f"{specyaml.where(path, sources, j)}: unknown source keys {unknown}")
+                errors.append(_texts()["unknown_source_keys"].format(where=specyaml.where(path, sources, j), keys=config.listed(map(str, unknown))))
                 ok = False
     if not ok:
         return []
@@ -129,3 +131,7 @@ def plain(value):
     if isinstance(value, Sequence) and not isinstance(value, str):
         return [plain(v) for v in value]
     return value
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["extracted"]

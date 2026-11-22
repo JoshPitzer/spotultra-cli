@@ -1,5 +1,6 @@
 from copy import deepcopy
 
+from ..... import config
 from .....core.report import authoring as native_authoring
 from .....core.report import slots
 from .....core.report.template import options as template_options
@@ -7,6 +8,16 @@ from .....errors import ProjectError, SpecError
 from . import content, samples
 
 CHOICE_KEYS = {"box", "kind", "visual", "palette", "surface", "title", "subtitle", "chart", "grid"}
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["visuals"]
+
+
+def _design_messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
 
 
 def authoring_definition(visual: str, registry: dict | None, authoring: dict | None) -> dict:
@@ -38,7 +49,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
     found = {}
     for item in given:
         if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - {"appearance", "preview_component", "unrepresented"}:
-            raise ProjectError(f"--design: each visual states {', '.join(sorted(CHOICE_KEYS))}, with optional appearance")
+            raise ProjectError(_messages()["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
         box = samples.boxed(item["box"])
         if box is None or box not in boxes or box in found:
             why = "named twice" if box in found else f"not one of {sorted(map(list, boxes))}"
@@ -83,7 +94,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
         if "unrepresented" in item:
             problems = slots.appearance_gaps(item["unrepresented"], "--design")
             if problems:
-                raise ProjectError("; ".join(problems))
+                raise ProjectError(config.listed(problems))
             found[box]["unrepresented"] = [
                 {"feature": gap["feature"].strip(), "box": samples.sampled(gap["box"], box, "unrepresented feature")} for gap in item["unrepresented"]
             ]
@@ -104,7 +115,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
             }
             problems = template_options.visual_effect_problems(effects, registry)
             if problems:
-                raise ProjectError("--design: " + "; ".join(problems))
+                raise ProjectError(_design_messages()["problems"].format(problems=config.listed(problems)))
     if set(found) != set(boxes):
         raise ProjectError("--design: state every current visual panel exactly once")
     return [found[box] for box in boxes]

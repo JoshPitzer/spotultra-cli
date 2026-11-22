@@ -19,6 +19,7 @@ checks.yaml:
   scalar_kind: scalar
   by: by
   column: column
+  in: in
 source:
   parameters: parameters
   table_m: table_m

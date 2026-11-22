@@ -1,8 +1,10 @@
 import re
 from dataclasses import dataclass, field
 
+from ... import config
 from ...errors import SpecError
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 SLOT = re.compile(r"^\{\{\s*([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\s*\}\}$")
 RULE_SECTIONS = ("card_zero", "grid_cost", "recency", "labels", "slicers", "limits", "behaviour", "prior_year", "formats", "model", "draft", "verify")
 STYLE_KINDS = (
@@ -94,7 +96,7 @@ def fill(structure: dict, values: dict) -> dict:
     missing: list[str] = []
     filled = fill_value(structure, values, "", missing)
     if missing:
-        raise SpecError("\n".join(missing))
+        raise SpecError(config.listed(missing))
     return filled
 
 

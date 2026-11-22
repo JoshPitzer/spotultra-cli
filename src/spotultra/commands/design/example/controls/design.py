@@ -1,6 +1,7 @@
 import math
 import re
 
+from ..... import config
 from .....core.report import controls, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
@@ -9,6 +10,16 @@ ITEM_KEYS = {"id", "kind", "box", "radius", "shadow", "state", "label", "icon", 
 LABEL_KEYS = {"text", "box", "alignment", "typography"}
 ICON_KEYS = {"name", "box", "size", "placement", "weight"}
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["controls"]
+
+
+def _design_messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -46,7 +57,7 @@ def _label(value: object, parent: tuple) -> dict | None:
     style = value["typography"]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
-        raise ProjectError("--design: control label typography: " + "; ".join(problems))
+        raise ProjectError(_messages()["label_typography"].format(problems=config.listed(problems)))
     if style["fontWeight"] not in ("normal", "bold") or style.get("textDecoration", "none") not in ("none", "underline"):
         raise ProjectError("--design: controls support normal or bold weight and none or underline decoration")
     return {
@@ -66,7 +77,7 @@ def _icon(value: object, parent: tuple) -> dict | None:
     if box is None or not _contains(parent, box):
         raise ProjectError(f"--design: the control icon box must lie within its child control: {value['box']} is not inside {list(parent)}")
     if value["name"] not in controls.ICON_SHAPES:
-        raise ProjectError(f"--design: icon name must be one of {', '.join(controls.ICON_SHAPES)}")
+        raise ProjectError(_messages()["icon"].format(shapes=config.listed(controls.ICON_SHAPES)))
     if not _number(value["size"], 0, above=True) or not _number(value["weight"], 0):
         raise ProjectError("--design: icon size must be positive and weight must be zero or above")
     if value["placement"] not in ("left", "right", "above", "below", "custom"):
@@ -76,7 +87,7 @@ def _icon(value: object, parent: tuple) -> dict | None:
 
 def _item(value: object, parent: tuple, used: set[str]) -> dict:
     if not isinstance(value, dict) or set(value) != ITEM_KEYS:
-        raise ProjectError(f"--design: each control child states exactly {', '.join(sorted(ITEM_KEYS))}")
+        raise ProjectError(_messages()["item_keys"].format(keys=config.listed(sorted(ITEM_KEYS))))
     identity = value["id"]
     if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity) or identity in used:
         raise ProjectError("--design: control child ids must be unique identifiers starting with a letter")
@@ -103,7 +114,7 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
             raise ProjectError("--design: button action states a descriptive intent and an explicit binding or null")
         problems = controls.binding_problems(action["binding"])
         if problems:
-            raise ProjectError("--design: " + "; ".join(problems))
+            raise ProjectError(_design_messages()["problems"].format(problems=config.listed(problems)))
         action = {"intent": action["intent"], "binding": dict(action["binding"]) if action["binding"] is not None else None}
     return {
         **{key: value[key] for key in ("id", "kind", "radius", "shadow", "state")},

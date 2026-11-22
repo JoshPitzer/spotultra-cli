@@ -1,6 +1,7 @@
 import statistics
 from itertools import pairwise
 
+from ..... import config
 from .....core.report import slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
@@ -10,6 +11,12 @@ ROLE_KEYS = {"box", "alignment", "typography"}
 SURFACE_KEYS = {"background", "border", "radius", "shadow", "padding"}
 RANGE_MODES = {"Between", "Before", "After"}
 DATE_MODES = {"Relative", "RelativeTime", "RelativeDatePicker"}
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["slicers"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -41,7 +48,7 @@ def _integer(value: object, name: str, maximum: int | None = None) -> int:
 
 def resolved_mode(mode: object, modes: dict) -> tuple[str | None, bool]:
     if mode is not None and (not isinstance(mode, str) or mode not in modes):
-        raise ProjectError(f"--design: slicer mode must name one of {', '.join(modes)}, or null to defer to the report")
+        raise ProjectError(_messages()["mode"].format(modes=config.listed(modes)))
     value = modes.get(mode)
     if isinstance(value, dict):
         return value.get("mode"), value.get("visual") == "advancedSlicerVisual"
@@ -59,7 +66,7 @@ def _role(value: object, parent: tuple, name: str, advanced: bool) -> dict:
     style = value["typography"]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
-        raise ProjectError(f"--design: slicer {name} typography: {'; '.join(problems)}")
+        raise ProjectError(_messages()["typography"].format(name=name, problems=config.listed(problems)))
     if "color" in style:
         raise ProjectError(f"--design: slicer {name} colour is measured from its glyph box; typography does not set color")
     if style["fontWeight"] not in ("normal", "bold") or style.get("textDecoration", "none") not in ("none", "underline"):
@@ -82,7 +89,7 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
     chosen = {}
     for item in given:
         if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - {"layout"}:
-            raise ProjectError(f"--design: every slicer states {', '.join(sorted(CHOICE_KEYS))}, plus layout only for a tile mode")
+            raise ProjectError(_messages()["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
         box = as_box(item["box"])
         if box is None or box not in boxes or box in chosen:
             why = "named twice" if box in chosen else f"not one of {sorted(map(list, boxes))}"

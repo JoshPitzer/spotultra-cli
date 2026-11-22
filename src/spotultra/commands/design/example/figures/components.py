@@ -1,6 +1,14 @@
+from ..... import config
 from .....core.report import controls, figure_components
 from .....errors import ProjectError
 from . import samples
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["figures"]
 
 
 def _component_sample(given: dict, name: str, box: tuple) -> list[int]:
@@ -18,7 +26,7 @@ def validated_components(given: object, element: dict, design: dict) -> list[dic
     found = {}
     for component in given:
         if not isinstance(component, dict) or component.get("role") not in figure_components.ROLES:
-            raise ProjectError(f"--design: figure component role must be one of {', '.join(figure_components.ROLES)}")
+            raise ProjectError(_messages()["component_role"].format(roles=config.listed(figure_components.ROLES)))
         role = component["role"]
         keys = {"role", "box", "parts", "id"}
         if role in figure_components.TEXT_ROLES:
@@ -32,7 +40,7 @@ def validated_components(given: object, element: dict, design: dict) -> list[dic
         if role == "unsupported":
             keys.add("reason")
         if set(component) - keys:
-            raise ProjectError(f"--design: figure component {role} accepts only {', '.join(sorted(keys))}")
+            raise ProjectError(_messages()["component_keys"].format(role=role, keys=config.listed(sorted(keys))))
         box = figure_components.box(component.get("box"))
         if box is None or not figure_components.contains(element["box"], box):
             raise ProjectError(f"--design: figure component {role} box must lie inside its card: {component.get('box')} is not inside {list(element['box'])}")

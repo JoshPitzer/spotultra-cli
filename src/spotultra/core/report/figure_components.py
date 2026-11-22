@@ -1,8 +1,10 @@
 import math
 import re
 
+from ... import config
 from . import controls
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 TEXT_ROLES = ("status", "comparison_label", "comparison_value", "commentary")
 ROLES = (*TEXT_ROLES, "progress", "decoration", "unsupported")
 TEXT_KEYS = {"fontFamily", "fontSize", "fontColor", "bold", "italic", "underline", "horizontalAlignment"}
@@ -87,7 +89,7 @@ def problems(style: dict, outer: tuple | list | None = None) -> list[str]:
             if type(radius) is not int or radius < 0 or (bounds and radius > min(bounds[2] - bounds[0], bounds[3] - bounds[1]) // 2):
                 out.append(f"{where}.radius must fit inside the status surface")
         if set(child) != keys:
-            out.append(f"{where} requires {', '.join(sorted(keys))}")
+            out.append(config.data(*MESSAGES_PATH)["figure_components"]["requires"].format(where=where, keys=config.listed(sorted(keys))))
         if not isinstance(identity, str) or not controls.IDENTIFIER.fullmatch(identity) or identity in ids:
             out.append(f"{where}.id must be a unique identifier within its card")
         else:

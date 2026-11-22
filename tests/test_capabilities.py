@@ -66,9 +66,9 @@ def test_a_level_lists_only_its_own_subcategories():
 
 
 def test_an_unknown_name_lists_what_that_level_holds():
-    with pytest.raises(ProjectError, match="`spotultra capabilities` lists them: setup, requirements"):
+    with pytest.raises(ProjectError, match="`spotultra capabilities` lists them:\nsetup\nrequirements"):
         capabilities.run(["convert"])
-    with pytest.raises(ProjectError, match="`spotultra capabilities design` lists them: templates, visuals"):
+    with pytest.raises(ProjectError, match="`spotultra capabilities design` lists them:\ntemplates\nvisuals"):
         capabilities.run(["design", "nope"])
     with pytest.raises(ProjectError, match="`spotultra capabilities operate query` is the last level"):
         capabilities.run(["operate", "query", "more"])

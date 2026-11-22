@@ -1,5 +1,6 @@
 import re
 
+from ... import config
 from ...core import dax
 from ...core.catalog.layout import NAMING_KINDS
 from ...core.discovery import models as discovery_models
@@ -38,7 +39,8 @@ def run(project: Project, work: target.Work, text: str, model: str | None = None
     if error is None:
         return answer.rows(file)
     if discovery:
-        raise ServiceError(instructions.text("query_discovery", error=error, tables=layout.texts()["joins"]["list"].join(discovery_models.PROFILE_TABLES)))
+        tables = config.listed(discovery_models.PROFILE_TABLES)
+        raise ServiceError(instructions.text("query_discovery", error=error, tables=tables))
     if _uses_info(text):
         raise ServiceError(instructions.text("query_info", error=error))
     if wrapped is text:

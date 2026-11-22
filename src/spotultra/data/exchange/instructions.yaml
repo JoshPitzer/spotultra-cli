@@ -119,8 +119,10 @@ refusals:
   answer_unreadable: "{path}: {error}"
   palette_rows: "panel palette query for {key} did not return typed value rows from the bound model"
   approval_needed: >-
-    this changes an item the subject did not author: {items}. Ask the human for their explicit approval to change it; with their yes, run the same
-    command again with --approved-by-user added.
+    this changes an item the subject did not author. Ask the human for their explicit approval to change it; with their yes, run the same
+    command again with --approved-by-user added:
+
+    {items}
   not_guid: >-
     {where}: `{key}` must hold a GUID, and {value!r} is not one. A name is a label, never an identifier: obtain the {what}'s GUID with the Spotultra
     MCP (the servers behind `spotultra_gateway` find workspaces, semantic models, reports and connections by name), then give the GUID.
@@ -159,9 +161,9 @@ refusals:
   init_kind: >-
     init needs exactly one of: --template <source template> or --source-file <YAML file holding the source written as M> for a model project, or
     --model <dataset GUID of the deployed semantic model> for a report project.
-  unknown_template: "unknown source template '{template}'; available: {available}"
-  template_unknown_params: "template {template} has no parameters {unknown}; its parameters: {declared}"
-  template_missing_params: "template {template} needs --param for {missing} ({about})"
+  unknown_template: "unknown source template '{template}'; available:\n{available}"
+  template_unknown_params: "template {template} has no parameters:\n{unknown}\nits parameters:\n{declared}"
+  template_missing_params: "template {template} needs --param for:\n{about}"
   template_param_about: "{name}: {about}"
   no_parameters: none
   source_params_reserved: >-
@@ -180,7 +182,9 @@ refusals:
     no shipped source template binds to connection type {type}, so the probe has no connector call to list it with. That limits the probe, not
     the source: {source}
   discover_no_template: >-
-    the probe chose no template: {reason}. Pass --template <name> when a shipped template reads this source; otherwise {source}
+    the probe chose no template. Pass --template <name> when a shipped template reads this source; otherwise {source}
+
+    {reason}
   template_or_source_file: >-
     connection discover takes --template <source template> or --source-file <YAML file holding the source written as M>, not both.
   source_file_unreadable: >-
@@ -209,7 +213,7 @@ refusals:
     service; store a connection created either way with `spotultra connection add <connection-guid> --data-source <data source>`, and name its
     GUID. The CLI never handles a credential.
   bind_no_match: "no connection in the tenant has this type and path; add the data source to `connections` with the GUID of the connection that reaches it"
-  bind_several_match: "several connections match ({names}); add the data source to `connections` with the GUID of the one to bind"
+  bind_several_match: "several connections match; add the data source to `connections` with the GUID of the one to bind:\n{names}"
   bind_named_unlisted: "the connection {connection} named for this data source is not in the tenant's connection list; name a listed connection's GUID"
   bind_missing_line: "- `type: {type}` `path: {path}`: {reason}"
   connections_invalid: >-
@@ -231,15 +235,17 @@ refusals:
   discover_joins: joins
   discover_resumed: "resumed from refresh {refresh}"
   discover_connection: "connection: {path} -> {connection}"
-  discover_unreadable: "{name} unreadable, left out of the profile and the model draft: {error}"
+  discover_unreadable: "{name} unreadable, left out of the profile and the model draft:\n{error}"
   discover_unreadable_heading: "## Unreadable items (left out of the profile and the model draft)"
   discover_unreadable_line: "- {name}: {error}"
   discover_failed: "{contribution}: {error}"
   query_discovery: >-
     {error}
 
-    the Discovery model holds only the profile tables ({tables}), not the source tables; read profile.md, or query the source tables after
-    `ship --until model` against the model itself
+    the Discovery model holds only the profile tables, not the source tables; read profile.md, or query the source tables after
+    `ship --until model` against the model itself. The profile tables:
+
+    {tables}
   query_info: >-
     INFO functions are not available on this model; read its shape with `read_model_shape`, or the model with `read_model`, on server
     spotultra/cli through `spotultra_gateway`, or use SUMMARIZECOLUMNS over the table, instead

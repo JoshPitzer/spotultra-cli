@@ -1,10 +1,12 @@
 import re
 
+from .... import config
 from ....errors import SpecError
 from .. import pbir
 from ..theme import fill
 from .base import Base
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 RANGE_MODES = ("between", "before", "after", "lessthan", "greaterthan")
 RELATIVE_MODES = ("relative", "relativetime", "relativedatepicker")
 
@@ -48,7 +50,7 @@ class Slicers(Base):
             override, held = {}, None
         mode = (match.group(2) or held or usual).lower()
         if mode not in rule["modes"]:
-            raise SpecError(f"slicer '{text}': mode '{mode}' is not one of {', '.join(rule['modes'])}")
+            raise SpecError(config.data(*MESSAGES_PATH)["visuals"]["slicer_mode"].format(text=text, mode=mode, modes=config.listed(rule["modes"])))
         if held and held != mode:
             override = {}
         chosen = rule["modes"][mode]

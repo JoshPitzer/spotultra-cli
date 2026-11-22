@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from .. import config
+
 
 @dataclass(frozen=True)
 class Match:
@@ -45,7 +47,7 @@ def match(
         elif not chosen:
             results.append(Match(kind, path, None, None, None, reasons["no_match"]))
         else:
-            names = ", ".join(f"{c.get(members['connection_name']) or c[members['connection_id']]}" for c in chosen)
+            names = config.listed(str(c.get(members["connection_name"]) or c[members["connection_id"]]) for c in chosen)
             results.append(Match(kind, path, None, None, None, reasons["several_match"].format(names=names)))
     return results
 
