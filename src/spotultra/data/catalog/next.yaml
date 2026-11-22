@@ -22,7 +22,7 @@ no_connection: >-
   requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. Call
   `read_connections` on server spotultra/cli through `spotultra_gateway`: it saves the tenant's connections as a file and gives its path. Ask the
   user which reach this source and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each. When none reaches
-  it, create the connection through the Spotultra MCP under the human's authorization, as its "Connections and workspaces" instructions state,
+  it, create the connection through the Spotultra MCP under the human's authorization as `spotultra capabilities sources connect` describes (the credential types the tenant supports, and what the source must grant the connection's identity),
   then run `connection add` for it. The CLI never handles a credential.
 no_profile: >-
   requirement {requirement} ({title}) names the data source {data_source}, reached by connection(s) {connections}, and none is profiled yet.
@@ -51,12 +51,11 @@ no_project: >-
   deploy into their personal workspace (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace, which connection the model
   reads from (its data sources, connections and their profiles are in State), and whether to develop the project in the Spotultra catalog
   or in another directory of their choosing. Obtain the workspace's GUID with the Spotultra MCP. Then run
-  `spotultra init --requirement {requirement} --template <the template its profile records>
-  --param <each of that template's parameters>=<its value from the connection's path> --workspace <workspace GUID>` with `--in-catalog`, or
-  `--directory <the folder they named>`; for a connection whose profile records a `source_file`, pass `--source-file <that file>` in place of
-  `--template` and `--param`. It creates the project's folder in the catalog, names the project after the requirement, records the
+  `spotultra init --requirement {requirement} --source-file <the source file its profile records> --workspace <workspace GUID>` with
+  `--in-catalog`, or `--directory <the folder they named>`; for a profile that records a template instead, pass `--template <that template>
+  --param <each of its parameters>=<its value from the connection's path>` in place of `--source-file`. It creates the project's folder in the catalog, names the project after the requirement, records the
   requirement and its data sources in spotultra.yaml and registers the project in the requirement's projects.json. A report-only requirement
-  takes `--model <dataset GUID of the deployed semantic model>` instead of a template. Then run `spotultra catalog` again.
+  takes `--model <dataset GUID of the deployed semantic model>` instead of a source. Then run `spotultra catalog` again.
 build: >-
   project {project} of requirement {requirement} ({title}) has no shipped evidence. Do not build it yourself: the build is a separate agent's job, with
   only the context it needs. The build creates, changes and refreshes items in the project's workspace through the Spotultra MCP, so first tell the

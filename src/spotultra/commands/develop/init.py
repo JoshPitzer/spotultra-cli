@@ -103,7 +103,7 @@ def run(
     told = layout.texts()["init"]
     lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
     lines.append(f"workflow: {loaded.workflow}")
-    lines.append("next: `spotultra discover`; it prints the model guide")
+    lines.append(told["next_requirement"] if link else told["next"])
     return "\n".join(line for line in lines if line) + "\n"
 
 

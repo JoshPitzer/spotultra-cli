@@ -189,7 +189,7 @@ refusals:
     Call `read_connections` on server spotultra/cli through `spotultra_gateway` to list the tenant's connections. For each data source above, add
     an entry to `connections` in spotultra.yaml with its `type` and `path` copied exactly as shown and `connection: <connection GUID>`, the GUID of
     the connection that reaches it; a model with a single data source may name that GUID as `connection: <connection GUID>` instead. When none
-    reaches it, create it through the Spotultra MCP under the human's authorization, as its "Connections and workspaces" instructions state, store it
+    reaches it, create it through the Spotultra MCP under the human's authorization as `spotultra capabilities sources connect` describes (the credential types the tenant supports, and what the source must grant the connection's identity), store it
     with `spotultra connection add <connection-guid> --data-source <data source>`, and name its GUID. The CLI never handles a credential.
   bind_no_match: "no connection in the tenant has this type and path; add the data source to `connections` with the GUID of the connection that reaches it"
   bind_several_match: "several connections match ({names}); add the data source to `connections` with the GUID of the one to bind"
@@ -262,6 +262,11 @@ run_log:
 init:
   wrote: "wrote {path}"
   table_m: "table_m (what an `m:` table uses to reach a source table):\n{table_m}"
+  next: "next: `spotultra discover`; it prints the model guide"
+  next_requirement: "next: `spotultra catalog`; it prints the Brief to give a fresh agent that builds this project"
+guide:
+  template_source: "## This project's source template: {template}\n\n```yaml\n{source}\n```"
+  own_source: "## This project's source: its own M, from spotultra.yaml `source`\n\n```yaml\n{source}\n```"
 connection_next:
   discover: "spotultra connection discover {connection} --workspace {workspace}"
   chosen: "`{command}` profiles it with template {template}"

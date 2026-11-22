@@ -64,10 +64,20 @@ def leaf(section: str, project: Project | None = None) -> str:
         parts.append(_sections()["## checks.yaml"])
     if section == "report":
         parts.insert(0, template_section(project))
-    template = (project.source or {}).get("template") if section == "model" and project else None
-    if template:
-        parts.append(f"## This project's source template: {template}\n\n```yaml\n{library.source_text(template).rstrip()}\n```")
+    if section == "model" and project and project.source:
+        parts.append(_source(project.source))
     return join(*parts)
+
+
+def _source(source: dict) -> str:
+    names, texts = exchange_layout.names(), exchange_layout.texts()["guide"]
+    key, laid = names["project_config"]["template"], names["profile_source"]
+    template = source.get(key)
+    if template and template != laid["laid_over"]:
+        return texts["template_source"].format(template=template, source=library.source_text(template).rstrip())
+    shipped = library.sources().get(template) or {}
+    own = {**{k: shipped[k] for k in laid["compared"]["source"] if k in shipped}, **{k: v for k, v in source.items() if k != key}}
+    return texts["own_source"].format(source=yaml.safe_dump(own, sort_keys=False, width=200).rstrip())
 
 
 def _body() -> str:

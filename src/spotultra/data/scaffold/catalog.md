@@ -68,7 +68,7 @@ projects/
   semantic-models/
     <project-id>/        one folder per semantic model project, named by its GUID, wherever its files are
       project.json       the project's GUID, its kind and the directory its files are in (this folder, or one the user chose)
-      spotultra.yaml     project (its GUID), name, requirement, source (documentation guid), connection (GUID), workspace (GUID), workflow
+      spotultra.yaml     project (its GUID), name, requirement, data_sources (GUIDs), source (the M: its own, from `--source-file`, or a template and params), connection (GUID) or connections (per data source), workspace (GUID), workflow
       model.yaml         the semantic model
       checks.yaml        reconciliation checks (production workflow)
       .spotultra/        state, evidence, run log and remediation, and the current run's record, request files and payloads, always here

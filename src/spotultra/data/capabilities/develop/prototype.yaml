@@ -1,4 +1,4 @@
 ask: [which workspace to deploy into, which connection the model reads from]
 run: ["spotultra catalog"]
-more: "`spotultra catalog` prints the next step and the brief for the build agent; `spotultra guide` is the authoring guide"
+more: "`spotultra catalog` prints the next step; once `init` has created a project with no shipped evidence, it also prints the Brief to give a fresh build agent. Run it after `init` rather than building yourself. `spotultra guide` is the authoring guide"
 related: [develop use-template]

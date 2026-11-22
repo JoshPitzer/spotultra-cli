@@ -225,6 +225,8 @@ def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_temp
     resolved = project.resolve_source(loaded)
     assert resolved["expressions"]["Source"] == given["source_m"] and resolved["table_m"].strip() in text
     assert set(resolved["expressions"]) == {*declared, "Source"}
+    model = guide_cmd.run(str(workbench / "p"), "model")
+    assert "This project's source: its own M" in model and given["source_m"] in model and "Web.Contents" not in model
     args = cli_parser.build().parse_args(["init", "--in-catalog", "--source-file", str(file), "--workspace", WORKSPACE])
     assert args.source_file == str(file) and args.template is None
     file.write_text(given["text"].replace("params:", "unused:", 1))

@@ -6,8 +6,8 @@ SpotUltra generates TMDL/PBIR from YAML, deploys and checks it. Run project comm
 
 `workflow` in spotultra.yaml defaults to `prototype` (`init --workflow` sets it). Confirm model and report deployment, binding, refresh and visuals, then stop for review. Use `query` to diagnose failures. After design approval, `spotultra workflow production` starts reconciliation. Schedule refresh when the requirement calls for it.
 
-1. Run `spotultra catalog` first for the next step. Start with the requirement and source documentation in the catalog.
-2. Read the extracted requirement. `spotultra init --requirement <id> --template <name> --param K=V --workspace <ws>` creates the model project. The source is M: start from a `spotultra sources` template (`custom` for any Power Query source) and set its parameters, or write `source_m`, `list_m` and `table_m`. Init prints `table_m` and same-named workspace items. For an intended overwrite, use `--replace` on discovery and each ship. For a distinct item, choose a different project name with `init --name`.
+1. Run `spotultra catalog` first: it gives the next step, from the requirement and source documentation.
+2. Read the extracted requirement. The source is M for whatever connector reaches it: put its `source` keys (below) in a file and run `spotultra init --requirement <id> --source-file <file> --workspace <ws>`. A `spotultra sources` template is a starting point (`--template <name> --param K=V`). Init prints `table_m` and same-named workspace items. To overwrite a same-named item, pass `--replace` to discovery and each ship; for a distinct one, give `init --name` another name.
 3. `spotultra discover` writes `profile.md` and a model draft. It tries project sources in order, then tenant connections in registration order. First saved profile of the same source wins (connection ID/date printed); otherwise it profiles live. `init --connection` selects the live binding. Read the profile, draft and printed model guide, then documented metrics, codes and controls. Open other source documents for requirement details or failed checks. Do not query the Discovery model.
 4. Rename, drop and label fields, activate one date per fact table and add measures. In production, write `checks.yaml`. Run `spotultra ship --until model` to check, deploy, bind, refresh and evaluate measures and checks. If none binds, name the connection's GUID as `connection`. Diagnose a failure with one `query "<DAX>"` (`EVALUATE` is added; use `ROW("v", <expr>)` for a scalar). Fix and ship again. Unchanged stages skip.
 5. Follow the model ship's `next` command to create a separate report project (`guide report-project`). In its folder, run `spotultra dictionary`, write `report.yaml`, then `spotultra ship` to deploy the bound report, verify its visuals and write evidence.
@@ -22,19 +22,22 @@ Errors identify `file:line:col`.
 
 ```yaml
 project: <project GUID>  # written by init
-name: Sales Analytics  # project name; the naming convention derives the model and report names
+name: Sales Analytics  # the naming convention derives item names from it
 workspace: <workspace GUID>
-source:
-  template: adls-delta  # spotultra sources
-  params: {SourceUrl: "https://acct.dfs.core.windows.net/container/path"}
+source:  # the M, from `--source-file`; or {template: <name>, params: {...}}
+  parameters: {Server: {about: the server}}
+  params: {Server: sql.example.com}
+  source_m: Sql.Database(Server, "Sales")  # e.g.; the `Source` expression
+  list_m: Table.SelectRows(Source, each [Kind] = "Table")
+  table_m: Source{[Name = "{{Name}}"]}[Data]
   sample_rows: 100000  # set if large
 connection: <connection GUID>  # binds a model's only source
 connections: [{type: <type>, path: <path>, connection: <GUID>}]  # per source, from `spotultra connections`
-workflow: prototype  # default; production adds checks, reconciliation and schedule
+workflow: prototype  # or production
 theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 ```
 
-Custom source: supply `parameters`, `source_m` (the `Source` expression), `list_m` (a table from `Source` with unique `Name` plus any `list_columns`) and `table_m` (one table from `Source`, with `{{Name}}` in text, `#"..."` or as a value).
+`list_m` is a table from `Source` with unique `Name` plus any `list_columns`; `table_m` is one table from `Source`, with `{{Name}}` in text, `#"..."` or as a value.
 
 ## model.yaml
 
@@ -151,7 +154,7 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 - Never end a measure with `+ 0` (tables then cross-join). A measure in a boolean CALCULATE filter must go in a VAR first.
 - Prefix DAX variables with `_` (`VAR _asOf`) to avoid names reserved at deployment (MINA, DATE, STATUS, ID).
 - State each metric’s required date in its description and visual title.
-- Never handle credentials. Create a missing connection through the Spotultra MCP under the human's authorization, then `connection add`.
+- Never handle credentials. Create a missing connection as `capabilities sources connect` says, then `connection add`.
 - Unmatched foreign keys add a blank row to `VALUES`/`COUNTROWS`. Use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
 - Slicers can only narrow page filters. To let readers widen a default scope, include an unfiltered page.
 - `labels:` can group several codes under one label and sort position.

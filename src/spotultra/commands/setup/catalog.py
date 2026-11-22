@@ -65,7 +65,7 @@ def state() -> dict:
         mapping = catalog_mapping.mapping(root)
         usable = {cid for ds in mapping for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)}
         found["connections"] = [
-            {k: c.get(k) for k in ("connection", "name", "type", "path", "templates", "probe", "profile", "data_source")}
+            {k: c.get(k) for k in ("connection", "name", "type", "path", "profile", "data_source")}
             for c in connection.listing(root)
             if c["connection"] in usable
         ]
