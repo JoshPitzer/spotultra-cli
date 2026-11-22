@@ -238,7 +238,7 @@ def test_flow_list_with_bracketed_fields_gets_a_hint(tmp_path):
 def test_scalar_dax_checks_take_between_and_in(check, got, status):
     result = checks.evaluate(check, got)
     assert result["status"] == status and result["got"] == got
-    assert result["expect"].startswith("between" if "between" in check else "in")
+    assert result["expect"].startswith("between [0.2, 0.6]" if "between" in check else "in:\n")
 
 
 @pytest.mark.parametrize(

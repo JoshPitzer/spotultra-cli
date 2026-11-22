@@ -33,10 +33,7 @@ def _canvas_box(screenshot, size, supplied):
     box = framing_boxes.parse_box(supplied, screenshot.size) if supplied else (0, 0, *screenshot.size)
     span_x, span_y = box[2] - box[0], box[3] - box[1]
     if abs(span_x * height - span_y * width) > max(width, height):
-        raise ProjectError(
-            f"rendered area is {span_x} × {span_y}; the report canvas is {width} × {height}. "
-            "Capture the entire page at fit-to-page or pass --canvas-box L,T,R,B in screenshot pixels, excluding toolbars, margins and panes"
-        )
+        raise ProjectError(_messages()["canvas_box"].format(span_x=span_x, span_y=span_y, width=width, height=height))
     return box
 
 

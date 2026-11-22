@@ -94,3 +94,6 @@ design_choice:
   uncertainties: uncertainties
 palette:
   value: value
+text_fit:
+  font_size: font_size
+  line_height: line_height

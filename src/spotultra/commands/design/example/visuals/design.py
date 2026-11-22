@@ -10,6 +10,12 @@ from . import content, samples
 CHOICE_KEYS = {"box", "kind", "visual", "palette", "surface", "title", "subtitle", "chart", "grid"}
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
+
+
+def _records() -> dict:
+    return config.data(RECORDS_DIR, RECORDS_FILE)
 
 
 def _messages() -> dict:
@@ -52,11 +58,15 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
             raise ProjectError(_messages()["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
         box = samples.boxed(item["box"])
         if box is None or box not in boxes or box in found:
-            why = "named twice" if box in found else f"not one of {sorted(map(list, boxes))}"
-            raise ProjectError(f"--design: each visual box must name one unique current measured panel: {item['box']} is {why}")
+            why = (
+                _design_messages()["named_twice"]
+                if box in found
+                else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
+            )
+            raise ProjectError(_messages()["panel_box"].format(box=item[_records()["element"]["box"]], why=why))
         kind = item["kind"]
         if kind not in ("chart", "grid", "plain"):
-            raise ProjectError("--design: visual kind is chart, grid or plain")
+            raise ProjectError(_messages()["kind"])
         visual = item["visual"]
         if not isinstance(visual, str) or not visual.strip():
             raise ProjectError("--design: visual names an exact kind from visual_kinds")

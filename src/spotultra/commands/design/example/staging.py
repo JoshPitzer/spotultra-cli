@@ -52,7 +52,7 @@ def targets() -> dict:
             or target["design"] not in ("header", "navigation", "slicer", "figure", "visual", "control")
             or target.get("slot") != target["design"]
         ):
-            raise ProjectError(f"{TARGETS_FILE}: target {name} design must match its header, navigation, slicer, figure, visual or control slot")
+            raise ProjectError(_messages()["design_slot"].format(file=TARGETS_FILE, name=name))
         for measured in ("parts", "marks"):
             if not isinstance(target.get(measured, False), bool):
                 raise ProjectError(

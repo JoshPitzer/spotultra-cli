@@ -13,10 +13,20 @@ RANGE_MODES = {"Between", "Before", "After"}
 DATE_MODES = {"Relative", "RelativeTime", "RelativeDatePicker"}
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
+
+
+def _records() -> dict:
+    return config.data(RECORDS_DIR, RECORDS_FILE)
 
 
 def _messages() -> dict:
     return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["slicers"]
+
+
+def _design_messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -57,10 +67,10 @@ def resolved_mode(mode: object, modes: dict) -> tuple[str | None, bool]:
 
 def _role(value: object, parent: tuple, name: str, advanced: bool) -> dict:
     if not isinstance(value, dict) or set(value) != ROLE_KEYS:
-        raise ProjectError(f"--design: slicer {name} states exactly box, alignment and typography")
+        raise ProjectError(_messages()["role_keys"].format(name=name))
     box = _sample(value["box"], parent, name)
     if value["alignment"] not in ("left", "center", "right"):
-        raise ProjectError(f"--design: slicer {name} alignment must be left, center or right")
+        raise ProjectError(_messages()["alignment"].format(name=name))
     if not advanced and value["alignment"] != "left":
         raise ProjectError(f"--design: native slicer {name} supports left alignment only")
     style = value["typography"]
@@ -92,19 +102,23 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
             raise ProjectError(_messages()["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
         box = as_box(item["box"])
         if box is None or box not in boxes or box in chosen:
-            why = "named twice" if box in chosen else f"not one of {sorted(map(list, boxes))}"
-            raise ProjectError(f"--design: each slicer box must name one unique current measured element: {item['box']} is {why}")
+            why = (
+                _design_messages()["named_twice"]
+                if box in chosen
+                else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
+            )
+            raise ProjectError(_messages()["box"].format(box=item[_records()["element"]["box"]], why=why))
         native, advanced = resolved_mode(item["mode"], modes)
         field_type = item["field_type"]
         if field_type not in (None, "date", "number", "text"):
-            raise ProjectError("--design: slicer field_type must be date, number, text, or null to defer to the report")
+            raise ProjectError(_messages()["field_type"])
         if native in RANGE_MODES and field_type not in ("date", "number"):
             raise ProjectError("--design: range slicers require an interpreted date or number field_type")
         if native in DATE_MODES and field_type != "date":
             raise ProjectError("--design: relative and calendar slicers require an interpreted date field_type")
         surface = item["surface"]
         if not isinstance(surface, dict) or set(surface) != SURFACE_KEYS:
-            raise ProjectError("--design: slicer surface states background and border sample boxes or null, radius, shadow and padding")
+            raise ProjectError(_messages()["surface"])
         if type(surface["shadow"]) is not bool:
             raise ProjectError("--design: slicer surface shadow must be true or false")
         surface = {
@@ -116,7 +130,7 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
         header = _role(item["header"], box, "header", advanced) if item["header"] is not None else None
         items = item["items"]
         if not isinstance(items, dict) or set(items) != {"box", "text", "radius"}:
-            raise ProjectError("--design: slicer items states its input box, text role and radius")
+            raise ProjectError(_messages()["items"])
         input_box = _sample(items["box"], box, "items")
         radius = _integer(items["radius"], "input radius", min(input_box[2] - input_box[0], input_box[3] - input_box[1]) // 2)
         if not advanced and native != "Dropdown" and radius:
@@ -130,7 +144,7 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
         layout = item.get("layout")
         if advanced:
             if not isinstance(layout, dict) or set(layout) != {"rows", "columns", "gap"}:
-                raise ProjectError("--design: a tile slicer needs layout with rows, columns and gap")
+                raise ProjectError(_messages()["tile_layout"])
             for key in ("rows", "columns", "gap"):
                 _integer(layout[key], f"tile {key}")
             if not layout["rows"] or not layout["columns"]:

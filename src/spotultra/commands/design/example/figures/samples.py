@@ -22,12 +22,12 @@ def layer_elements(entry: dict) -> list[dict]:
 
 def text_role(given: object, card: tuple, name: str) -> dict:
     if not isinstance(given, dict) or set(given) != ROLE_KEYS:
-        raise ProjectError(f"--design: figure {name} states exactly box, alignment and typography")
+        raise ProjectError(_messages()["role_keys"].format(name=name))
     box = figure_components.box(given["box"])
     if box is None or not figure_components.contains(card, box):
         raise ProjectError(f"--design: figure {name} box must lie inside its measured card: {given['box']} is not inside {list(card)}")
     if given["alignment"] not in ("left", "center", "right"):
-        raise ProjectError(f"--design: figure {name} alignment must be left, center or right")
+        raise ProjectError(_messages()["alignment"].format(name=name))
     typography = given["typography"]
     problems = template_text_runs.text_run_problems(typography, require_typography=True)
     if problems:

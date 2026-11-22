@@ -12,6 +12,12 @@ ICON_KEYS = {"name", "box", "size", "placement", "weight"}
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
+
+
+def _records() -> dict:
+    return config.data(RECORDS_DIR, RECORDS_FILE)
 
 
 def _messages() -> dict:
@@ -48,12 +54,12 @@ def _label(value: object, parent: tuple) -> dict | None:
     if value is None:
         return None
     if not isinstance(value, dict) or set(value) != LABEL_KEYS or not isinstance(value["text"], str) or not value["text"].strip():
-        raise ProjectError("--design: a control label states text, box, alignment and typography")
+        raise ProjectError(_messages()["label_keys"])
     box = as_box(value["box"])
     if box is None or not _contains(parent, box):
         raise ProjectError(f"--design: the control label box must lie within its child control: {value['box']} is not inside {list(parent)}")
     if value["alignment"] not in ("left", "center", "right"):
-        raise ProjectError("--design: control label alignment must be left, center or right")
+        raise ProjectError(_messages()["label_alignment"])
     style = value["typography"]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
@@ -72,7 +78,7 @@ def _icon(value: object, parent: tuple) -> dict | None:
     if value is None:
         return None
     if not isinstance(value, dict) or set(value) != ICON_KEYS:
-        raise ProjectError("--design: a control icon states name, box, size, placement and weight")
+        raise ProjectError(_messages()["icon_keys"])
     box = as_box(value["box"])
     if box is None or not _contains(parent, box):
         raise ProjectError(f"--design: the control icon box must lie within its child control: {value['box']} is not inside {list(parent)}")
@@ -81,7 +87,7 @@ def _icon(value: object, parent: tuple) -> dict | None:
     if not _number(value["size"], 0, above=True) or not _number(value["weight"], 0):
         raise ProjectError("--design: icon size must be positive and weight must be zero or above")
     if value["placement"] not in ("left", "right", "above", "below", "custom"):
-        raise ProjectError("--design: icon placement must be left, right, above, below or custom")
+        raise ProjectError(_messages()["placement"])
     return {**value, "box": list(box)}
 
 
@@ -106,7 +112,7 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
     action = value["action"]
     if value["kind"] == "text":
         if label is None or icon is not None or action is not None or radius or value["shadow"] or value["state"] != "normal":
-            raise ProjectError("--design: text controls have a label, no icon/action, square shape, no shadow and normal state")
+            raise ProjectError(_messages()["text_control"])
     else:
         if label is None and icon is None:
             raise ProjectError("--design: a button must show a label or an icon")
@@ -137,8 +143,12 @@ def validate(entry: dict, given: object) -> list[dict]:
             raise ProjectError("--design: each outer control states exactly box and items")
         box = as_box(group["box"])
         if box is None or box not in boxes or box in found:
-            why = "named twice" if box in found else f"not one of {sorted(map(list, boxes))}"
-            raise ProjectError(f"--design: each outer box must name one unique current measured control: {group['box']} is {why}")
+            why = (
+                _design_messages()["named_twice"]
+                if box in found
+                else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
+            )
+            raise ProjectError(_messages()["outer_box"].format(box=group[_records()["element"]["box"]], why=why))
         if not isinstance(group["items"], list) or not group["items"]:
             raise ProjectError("--design: every outer control needs at least one interpreted child item")
         found[box] = {"box": list(box), "items": [_item(item, box, used) for item in group["items"]]}

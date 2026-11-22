@@ -56,7 +56,7 @@ def read_visual_authoring(folder: Path) -> dict:
             )
         entry = _authoring_mapping(source)
         if entry.get("native") != native or not isinstance(entry.get("slots"), dict) or not isinstance(entry.get("palette"), dict):
-            raise ProjectError(f"{source}: each visual needs its native identity, named authoring slots and a palette capability")
+            raise ProjectError(layout.messages("content")["visual_entry"].format(source=source))
         slots = {**data["shared_slots"], **entry["slots"]}
         if any(
             not isinstance(name, str)
@@ -66,7 +66,7 @@ def read_visual_authoring(folder: Path) -> dict:
             or not isinstance(slot.get("properties"), dict)
             for name, slot in slots.items()
         ):
-            raise ProjectError(f"{source}: each authoring slot needs a label, target and properties mapping")
+            raise ProjectError(layout.messages("content")["authoring_slot"].format(source=source))
         result[native] = {**entry, "slots": slots}
     return deepcopy(result)
 

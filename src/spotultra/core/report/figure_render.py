@@ -22,7 +22,7 @@ def _props(entries, name):
 def _style(properties):
     color = properties.get("fontColor")
     if not isinstance(color, dict) or "solid" not in color or not all(key in properties for key in ("fontFamily", "fontSize")):
-        raise SpecError("composite figure text requires a font family, size and solid color")
+        raise SpecError(config.data(*MESSAGES_PATH)["figure_render"]["font"])
     return {
         "fontFamily": properties["fontFamily"],
         "fontSize": f"{properties['fontSize']}pt",

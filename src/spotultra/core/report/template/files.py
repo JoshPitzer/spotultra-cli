@@ -49,7 +49,7 @@ def theme_problems(theme: dict) -> list[str]:
     if not (scalars.whole(theme["brand"].get("logo_width")) and theme["brand"]["logo_width"] > 0):
         out.append("`brand.logo_width` must be a whole number above zero")
     if not isinstance(theme.get("name"), str) or not re.match(r"^[A-Za-z0-9 _-]+$", theme["name"]):
-        out.append("`name` must be letters, digits, spaces, _ or - (it names the theme file)")
+        out.append(config.data(*MESSAGES_PATH)["template"]["name"])
     for key in ("family", "family_semibold"):
         if not isinstance(theme["fonts"].get(key), str) or not theme["fonts"][key]:
             out.append(f"`fonts.{key}` must be a font family as text")
@@ -83,7 +83,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
             out.append("every visual kind needs a name")
             continue
         if name in COMMON_KEYS or name in RESERVED_KINDS or name in role_keys or name in option_names:
-            out.append(f"`{name}` cannot name a visual kind: it is a key a visual takes, a field key or an option")
+            out.append(config.data(*MESSAGES_PATH)["template"]["visual_kind"].format(name=name))
             continue
         if not isinstance(entry, dict):
             out.append(f"`{name}` must be a mapping")
@@ -91,7 +91,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
         out += [f"`{name}.{key}` is not a key a visual kind takes" for key in entry if key not in VISUAL_ENTRY_KEYS]
         roles_here = set(entry["roles"]) if isinstance(entry.get("roles"), dict) else set()
         out += [
-            f"`{name}.roles.{key}` collides with a key every visual takes, an option or a text-box key"
+            config.data(*MESSAGES_PATH)["template"]["role_key"].format(name=name, key=key)
             for key in roles_here
             if key in COMMON_KEYS or key in option_names or key in ("text", "body")
         ]

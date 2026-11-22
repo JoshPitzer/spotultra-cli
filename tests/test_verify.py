@@ -230,6 +230,7 @@ def test_shaped_checks_query_groups_sets_and_ranges(built, tenant):
     by_name = {c["name"]: c for c in result["checks"]}
     assert [c["name"] for c in result["checks"]] == ["segs", "ids", "rev", "total", "per seg"]
     assert by_name["segs"]["status"] == "FAIL" and by_name["segs"]["detail"] == "other values:\nZ (3)"
+    assert by_name["segs"]["expect"] == "values in:\nA\nB"
     assert by_name["ids"]["status"] == "FAIL" and by_name["ids"]["got"] == [0, 9]
     assert by_name["rev"]["status"] == "FAIL" and by_name["rev"]["detail"] == "1 of 2 groups:\nB (BLANK)"
     assert by_name["total"]["status"] == "pass"
@@ -253,6 +254,7 @@ def test_shaped_checks_pass_and_in_uses_typed_literals(built, tenant):
     sent = _stub(tenant, rows=lambda q: [] if " IN {" in q else [{"Customer[Segment]": "A", "v": 5}])
     result = _verify(tenant, built, include_report=False, full=True, parts=("checks",))
     assert [c["status"] for c in result["checks"]] == ["pass", "pass"] and result["checks"][1]["detail"] == "1 groups"
+    assert result["checks"][0]["expect"] == "values in:\n1\n2"
     assert any("NOT 'Customer'[Id] IN {1, 2}" in q for q in sent)
 
 

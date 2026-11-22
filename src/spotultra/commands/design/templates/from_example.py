@@ -34,7 +34,7 @@ def logo_png(root: Path, name: str | None) -> bytes:
     if path.suffix.lower() == ".png":
         return path.read_bytes()
     if path.suffix.lower() == ".svg":
-        raise ProjectError(f"{path.name}: a logo slot made from an example takes a png, jpg or gif logo")
+        raise ProjectError(_messages()["logo_type"].format(file=path.name))
     out = io.BytesIO()
     with Image.open(path) as image:
         image.convert("RGBA").save(out, format="PNG")

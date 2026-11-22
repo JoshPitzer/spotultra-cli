@@ -120,14 +120,12 @@ def evaluate_rows(check: dict, rows: list[dict]) -> dict:
     name = check["name"]
     if kind(check) == "in":
         offenders = [(next((v for k, v in r.items() if k != "v"), None), r.get("v")) for r in rows]
+        keys, expect = _result_keys(), _listed("values_in", check[_spec_keys()["in"]])
         if not offenders:
-            return {"name": name, "status": "pass", "got": 0, "expect": f"values in {list(check['in'])}"}
-        texts, keys, spec = _texts(), _result_keys(), _spec_keys()
+            return {keys["name"]: name, keys["status"]: keys["pass_status"], keys["got"]: 0, keys["expect"]: expect}
+        texts = _texts()
         shown = [texts["value_count"].format(value=_show(v), count=n) for v, n in offenders[:_SHOWN]]
-        expect, detail = (
-            texts["values_in"].format(values=list(check[spec["in"]])),
-            texts["other_values"].format(values=config.listed([*shown, *_more(len(offenders))])),
-        )
+        detail = texts["other_values"].format(values=config.listed([*shown, *_more(len(offenders))]))
         return {keys["name"]: name, keys["status"]: keys["fail_status"], keys["got"]: len(offenders), keys["expect"]: expect, keys["detail"]: detail}
     if kind(check) == "between":
         low, high = check["between"]
@@ -153,6 +151,10 @@ def evaluate_rows(check: dict, rows: list[dict]) -> dict:
     shown = [texts["group_value"].format(group=_show(g), value=_show(v)) for g, v in failed[:_SHOWN]]
     detail = texts["failed_groups"].format(failed=len(failed), rows=len(rows), groups=config.listed([*shown, *_more(len(failed))]))
     return {keys["name"]: name, keys["status"]: keys["fail_status"], keys["got"]: len(failed), keys["expect"]: expected, keys["detail"]: detail}
+
+
+def _listed(template: str, values) -> str:
+    return _texts()[template].format(values=config.listed(map(str, values)))
 
 
 def _more(count: int) -> list[str]:
@@ -222,13 +224,17 @@ def evaluate(check: dict, got) -> dict:
 
 def _ranged(check: dict, got) -> dict:
     name = check["name"]
+    texts, keys = _texts(), _result_keys()
     if got is None:
-        expect = f"between {list(check['between'])}" if "between" in check else f"in {list(check['in'])}"
+        between = _spec_keys()["between"]
+        expect = texts["between"].format(range=list(check[between])) if between in check else _listed("in_values", check[_spec_keys()["in"]])
         return {"name": name, "status": "FAIL", "got": None, "expect": expect, "detail": "got: BLANK"}
     if "between" in check:
         low, high = check["between"]
         passed = _number(low) <= _number(got) <= _number(high)
-        return {"name": name, "status": "pass" if passed else "FAIL", "got": got, "expect": f"between {[low, high]}"}
+        status = keys["pass_status"] if passed else keys["fail_status"]
+        return {keys["name"]: name, keys["status"]: status, keys["got"]: got, keys["expect"]: texts["between"].format(range=[low, high])}
     allowed = list(check["in"])
     passed = any(str(got) == str(v) or (isinstance(got, (int, float)) and _number(v) == got) for v in allowed)
-    return {"name": name, "status": "pass" if passed else "FAIL", "got": got, "expect": f"in {allowed}"}
+    status = keys["pass_status"] if passed else keys["fail_status"]
+    return {keys["name"]: name, keys["status"]: status, keys["got"]: got, keys["expect"]: _listed("in_values", allowed)}

@@ -209,7 +209,7 @@ def _region_problems(regions: dict) -> list[str]:
             if region.get("side") not in SIDES:
                 out.append(config.data(*MESSAGES_PATH)["regions"]["side"].format(name=name, sides=config.listed(SIDES)))
             if not _background(region.get("background")):
-                out.append(f"`regions.{name}.background` must be none, a colour such as #E9EDF3 or a slot such as {{{{colors.band}}}}")
+                out.append(config.data(*MESSAGES_PATH)["regions"]["background"].format(name=name))
         if name in CHROME:
             out += _item_problems(name, region, placed)
         if name == "figures" and region.get("style") not in FIGURE_STYLES:

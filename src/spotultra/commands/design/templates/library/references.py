@@ -1,7 +1,15 @@
 from copy import deepcopy
 
+from ..... import config
 from .....errors import ProjectError
 from .catalog import Catalog
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
 
 
 def report(spec: dict, catalog: Catalog) -> dict:
@@ -27,7 +35,7 @@ def _report_hook(value, name: str, catalog: Catalog):
 
 def _report_page(page: dict, catalog: Catalog) -> dict:
     if not isinstance(page, dict):
-        raise ProjectError("preview pages, views and tooltips must be mappings")
+        raise ProjectError(_messages()["preview_mappings"])
     result = deepcopy(page)
     if "headline" in result:
         result["headline"] = _report_hook(result["headline"], "headline", catalog)

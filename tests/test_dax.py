@@ -249,9 +249,9 @@ def test_query_error_on_info_function_explains_and_keeps_service_text(project_di
     with pytest.raises(query_cmd.ServiceError) as e:
         _query(tenant, project_dir, text)
     message = str(e.value)
-    assert message.startswith("INFO functions are not available on this model; read its shape with `read_model_shape`")
-    assert "or use SUMMARIZECOLUMNS over the table, instead" in message
-    assert message.endswith("\nFailed to execute the DAX query.") and "wrapped as" not in message
+    assert message.startswith("Failed to execute the DAX query.\nINFO functions are not available on this model; instead, do one of:\n")
+    assert "\nread its shape with `read_model_shape` on server spotultra/cli" in message
+    assert message.endswith("\nuse SUMMARIZECOLUMNS over the table") and "wrapped as" not in message
 
 
 def test_query_error_mentioning_info_in_a_string_is_not_rewritten(project_dir, tenant):

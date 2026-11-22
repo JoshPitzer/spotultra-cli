@@ -39,15 +39,15 @@ def text_run_problems(run: object, require_typography: bool = False) -> list[str
         elif key == "alignment" and value not in TEXT_ALIGNMENTS:
             out.append(config.data(*MESSAGES_PATH)["template"]["alignment"].format(key=key, alignments=config.listed(TEXT_ALIGNMENTS)))
         elif key == "fontWeight" and value not in FONT_WEIGHTS:
-            out.append(f".{key}` must be normal, bold, lighter, bolder or a string from 100 to 900 in steps of 100")
+            out.append(config.data(*MESSAGES_PATH)["template"]["font_weight"].format(key=key))
         elif key == "fontStyle" and value not in ("normal", "italic", "oblique"):
-            out.append(f".{key}` must be normal, italic or oblique")
+            out.append(config.data(*MESSAGES_PATH)["template"]["font_style"].format(key=key))
         elif key == "transform" and value not in TRANSFORMS:
             out.append(config.data(*MESSAGES_PATH)["template"]["transform"].format(key=key, transforms=config.listed(TRANSFORMS)))
         elif key == "character_spacing" and (not isinstance(value, str) or any(char not in " \u2009\u200a" for char in value)):
-            out.append(f".{key}` must be empty or contain only ordinary, thin or hair spaces")
+            out.append(config.data(*MESSAGES_PATH)["template"]["spacing"].format(key=key))
         elif key == "color" and not scalars.colour(value):
             out.append(f".{key}` must be a colour or a slot")
         elif key == "textDecoration" and value not in ("none", "underline", "overline", "line-through"):
-            out.append(f".{key}` must be none, underline, overline or line-through")
+            out.append(config.data(*MESSAGES_PATH)["template"]["decoration"].format(key=key))
     return out

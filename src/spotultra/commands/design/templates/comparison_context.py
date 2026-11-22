@@ -3,6 +3,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from .... import config
 from ....core import pbip, settings, storage
 from ....core.catalog import content as catalog_content
 from ....core.catalog import examples as catalog_examples
@@ -13,6 +14,19 @@ from ....errors import ProjectError
 from ..example import layout as example_layout
 from ..example import staging, transaction
 from .preview import stored
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+FORMATS_DIR = "formats"
+PBIR_FILE = "pbir.yaml"
+
+
+def _pbir_page() -> dict:
+    return config.data(FORMATS_DIR, PBIR_FILE)["page"]
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["comparison_context"]
 
 
 def _rect(position: dict) -> list:
@@ -119,7 +133,8 @@ def _built_page(root: Path, template_id: str, template_sha: str, page: str | Non
         which = page or metadata["activePageName"]
         hits = [p for p in available if which in (p["name"], p["displayName"])]
         if len(hits) != 1:
-            raise ProjectError(f"choose a page by its unique name or id from {[(p['displayName'], p['name']) for p in available]}")
+            page = _pbir_page()
+            raise ProjectError(_messages()["page"].format(pages=config.listed(str((p[page["display_name"]], p[page["name"]])) for p in available)))
         selected = hits[0]
         native = []
         visuals_dir = storage.child_path(pages, selected["name"]) / "visuals"
@@ -193,9 +208,7 @@ def load(root: Path, reference: str | None, source: str | None = None, page: str
     unmatched_emitted = [item for item in native if item["name"] not in matched]
     warnings = []
     if unmatched or unmatched_emitted or any(c["mapping"] == "unmapped" for c in components):
-        warnings.append(
-            "Some source regions, slots or emitted visuals have no matching counterpart. Inspect unmatched entries before judging their appearance."
-        )
+        warnings.append(_messages()["unmatched"])
     if origin is None:
         warnings.append("The source association was supplied with --example. This template has no recorded promotion fingerprint.")
     if mapping is None:

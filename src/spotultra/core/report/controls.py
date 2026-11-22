@@ -54,7 +54,7 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
             continue
         identity = item["id"]
         if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):
-            out.append(f"{where}.id must start with a letter and contain only letters, numbers, underscores or hyphens")
+            out.append(config.data(*MESSAGES_PATH)["items"]["id"].format(where=where))
         elif identity in seen:
             out.append(f"{where}.id must be unique")
         else:

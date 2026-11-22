@@ -95,9 +95,7 @@ def _named(entry: dict, spec: dict, value: str) -> dict:
     boxes = [element["box"] for item in entry.get("elements", []) for element in item["items"]]
     for label in labels:
         if given[label] is not None and given[label] not in boxes:
-            raise ProjectError(
-                f"--names: {label} {given[label]} is not one of the {spec['layer']} layer's elements {boxes}; correct them with --elements first"
-            )
+            raise ProjectError(_messages()["not_element"].format(label=label, box=given[label], layer=spec["layer"], boxes=config.listed(map(str, boxes))))
     chosen = [tuple(given[label]) for label in labels if given[label] is not None]
     if len(chosen) != len(set(chosen)):
         raise ProjectError("--names: one element takes one name")
@@ -132,8 +130,8 @@ def _chosen_elements(regions: list, boxes: list) -> list[dict]:
     for box in boxes:
         home = next((region for region in regions if cutouts.within(box, region)), None)
         if home is None:
-            inside = [list(region) for region in regions]
-            raise ProjectError(f"--elements: {list(box)} lies outside this layer's regions {inside}; an element sits inside one region")
+            inside = config.listed(str(list(region)) for region in regions)
+            raise ProjectError(_messages()["outside_regions"].format(box=list(box), regions=inside))
         held[home].append(box)
     return [{"region": list(region), "chosen": True, "items": [{"box": list(box)} for box in slots.reading_order(found)]} for region, found in held.items()]
 

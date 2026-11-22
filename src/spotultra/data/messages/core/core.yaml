@@ -1,5 +1,7 @@
 checks:
-  values_in: "values in {values}"
+  values_in: "values in:\n{values}"
+  in_values: "in:\n{values}"
+  between: "between {range}"
   value_count: "{value} ({count})"
   group_value: "{group} ({value})"
   more: "… +{count} more"
@@ -13,10 +15,13 @@ datasource:
   unknown: "no data source is called {reference!r}; a new one is a deliberate step: `spotultra data-source new --name <name> --kind <kind>`; known:\n{known}"
   known_item: "{name} ({id:.8}…)"
   none: "none yet"
+  unnamed: "name the data source (`spotultra data-source` lists them) by one of its:\nid\nname\nalias"
 extracted:
   unknown_source_keys: "{where}: unknown source keys:\n{keys}"
+  not_mapping: "{where}: each {kind} item is a mapping with:\nid\ntext\nsources"
 requirement:
   several: "{reference!r} matches several requirements:\n{requirements}"
+  field: "{where}: {kind} item needs `{key}`, what the item states:\n{name}\n{summary}\nanother high-level fact"
 library:
   unknown_template: "unknown source template '{name}'; available:\n{templates}"
   no_path_shape: "template {name} does not say how a connection path fills its parameters; pass --param NAME=VALUE for:\n{parameters}"

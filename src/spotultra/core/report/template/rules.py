@@ -137,10 +137,7 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
         or not scalars.texts(list(slicers["modes"]))
         or any(not scalars.mode(v) for v in slicers["modes"].values())
     ):
-        out.append(
-            "`slicers.modes` must map slicer words to Power BI modes: text, {mode: text, objects: mapping}, "
-            "or {visual: text, objects: mapping, container: mapping} for a slicer visual of its own"
-        )
+        out.append(config.data(*MESSAGES_PATH)["template"]["slicer_modes"])
     else:
         out += [f"`slicers.modes` keys must be lower case: `{w}`" for w in slicers["modes"] if w != w.lower()]
         for word, chosen in slicers["modes"].items():

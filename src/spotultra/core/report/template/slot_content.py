@@ -63,7 +63,7 @@ def figure_problems(layout: dict, values: dict) -> list[str]:
                 if text.get("transform", "none") not in text_runs.TRANSFORMS:
                     out.append(config.data(*MESSAGES_PATH)["template"]["label_transform"].format(where=where, transforms=config.listed(text_runs.TRANSFORMS)))
                 if text.get("character_spacing", "") not in ("", " ", "\u2009", "\u200a"):
-                    out.append(f"`{where}.label_text.character_spacing` must be empty or one ordinary, thin or hair space")
+                    out.append(config.data(*MESSAGES_PATH)["template"]["label_spacing"].format(where=where))
     return out
 
 
@@ -107,7 +107,7 @@ def control_problems(layout: dict, values: dict) -> list[str]:
             typography = {key: value for key, value in label.items() if key != "alignment"} if isinstance(label, dict) else label
             out += [f"`{where}.label_style{problem}" for problem in text_runs.text_run_problems(typography, require_typography=item.get("label") is not None)]
             if isinstance(label, dict) and "alignment" in label and label["alignment"] not in ("left", "center", "right"):
-                out.append(f"`{where}.label_style.alignment` must be left, center or right")
+                out.append(config.data(*MESSAGES_PATH)["template"]["label_alignment"].format(where=where))
     return out
 
 
@@ -134,7 +134,7 @@ def header_problems(layout: dict, values: dict) -> list[str]:
                 for problem in text_runs.text_run_problems({key: value for key, value in style.items() if key != "alignment"}, require_typography=True)
             ]
             if style.get("alignment") not in ("left", "center", "right"):
-                out.append(f"{where}.alignment must be left, center or right")
+                out.append(config.data(*MESSAGES_PATH)["template"]["item_alignment"].format(where=where))
             if (
                 isinstance(child.get("content"), dict)
                 and "intent" in child["content"]

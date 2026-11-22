@@ -151,7 +151,7 @@ def _overview(path: Path, item: Mapping, kind: str, errors: list[str], seen_fiel
     where = specyaml.where(path, item, FIELD_KEY) if FIELD_KEY in item else specyaml.where(path, item, "id")
     field = item.get(FIELD_KEY)
     if not isinstance(field, str) or not field.strip():
-        errors.append(f"{where}: {OVERVIEW_KIND} item needs `{FIELD_KEY}`, what the item states: {NAME_FIELD}, {SUMMARY_FIELD}, or another high-level fact")
+        errors.append(_texts()["field"].format(where=where, kind=OVERVIEW_KIND, key=FIELD_KEY, name=NAME_FIELD, summary=SUMMARY_FIELD))
         return False
     if field in SINGLE_FIELDS and field in seen_fields:
         errors.append(f"{where}: `{FIELD_KEY}: {field}` is already given in {seen_fields[field]}; a requirement has one {field}")

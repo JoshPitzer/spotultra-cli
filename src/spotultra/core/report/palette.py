@@ -17,7 +17,7 @@ def key(ref: Ref) -> str:
 
 def validate(profile: object) -> dict:
     if not isinstance(profile, dict) or profile.get("mode") not in ("members", "properties", "scoped"):
-        raise SpecError("visual palette capabilities must be declared in visual authoring YAML definitions with a members, properties or scoped mode")
+        raise SpecError(config.data(*MESSAGES_PATH)["palette"]["mode"])
     mode = profile["mode"]
     allowed = {
         "members": {"mode", "object", "property", "defaults", "groups", "measures", "series_roles"},
@@ -42,7 +42,7 @@ def validate(profile: object) -> dict:
         seen = set()
         for target in targets:
             if not isinstance(target, dict) or set(target) - {"object", "property", "flags"} or not {"object", "property"} <= set(target):
-                raise SpecError("palette targets state object, property and optional flags in visual authoring YAML definitions")
+                raise SpecError(config.data(*MESSAGES_PATH)["palette"]["targets"])
             if any(not isinstance(target[name], str) or not target[name] for name in ("object", "property")):
                 raise SpecError("palette target object and property must be nonempty names")
             identity = target["object"], target["property"]
@@ -144,7 +144,7 @@ def entries(colours: list[str], refs: dict[str, list[Ref]], members: dict[str, l
                 index += 1
         return found
     if not measures:
-        raise SpecError("panel palette has no category, series or measure binding; choose a visual with a supported colour field")
+        raise SpecError(config.data(*MESSAGES_PATH)["palette"]["panel"])
     for index, ref in enumerate(measures):
         found.append({"properties": {profile["property"]: pbir.solid(colours[index % len(colours)])}, "selector": {"metadata": f"{ref.entity}.{ref.prop}"}})
     return found

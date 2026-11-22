@@ -44,11 +44,11 @@ def outlined(value: object, parent: tuple, name: str) -> dict | None:
     if value is None:
         return None
     if not isinstance(value, dict) or set(value) != {"edges", "color", "width"}:
-        raise ProjectError(f"--design: {name} outline states edges, color sample and width, or null when absent")
+        raise ProjectError(_messages()["outline"].format(name=name))
     edges = value["edges"]
     supported = ("top", "bottom", "left", "right")
     if not isinstance(edges, list) or not edges or any(edge not in supported for edge in edges) or len(set(edges)) != len(edges):
-        raise ProjectError("--design: outline edges are a nonempty unique list of top, bottom, left and right")
+        raise ProjectError(_messages()["edges"])
     width = value["width"]
     if type(width) not in (int, float) or not math.isfinite(width) or width <= 0:
         raise ProjectError("--design: a visible outline width is a finite number above zero")
@@ -66,7 +66,7 @@ def text_role(value: object, parent: tuple, name: str, background: bool = False)
     if box is None:
         raise ProjectError(f"--design: visual {name} needs a text box")
     if value["alignment"] not in ("left", "center", "right"):
-        raise ProjectError(f"--design: visual {name} alignment is left, center or right")
+        raise ProjectError(_messages()["alignment"].format(name=name))
     style = value["typography"]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
@@ -93,10 +93,7 @@ def shadowed(value: object, size=None):
     if value is False:
         return False
     if not isinstance(value, dict) or set(value) != SHADOW_KEYS:
-        raise ProjectError(
-            "--design: visual shadow is false when absent or uncertain; a visible shadow requires "
-            "evidence, position, color, angle, blur, distance, spread and transparency"
-        )
+        raise ProjectError(_messages()["shadow"])
     evidence = boxed(value["evidence"])
     if evidence is None or min(evidence) < 0 or (size and (evidence[2] > size[0] or evidence[3] > size[1])):
         raise ProjectError("--design: shadow evidence must be a measured source box within the canvas")
@@ -119,7 +116,7 @@ def shadowed(value: object, size=None):
 
 def panel_surface(value: object, parent: tuple, size=None) -> dict:
     if not isinstance(value, dict) or set(value) != SURFACE_KEYS:
-        raise ProjectError("--design: visual surface states background, border, radius, shadow and padding")
+        raise ProjectError(_messages()["surface"])
     if any(type(value[key]) is not int or value[key] < 0 for key in ("radius", "padding")):
         raise ProjectError("--design: visual radius and padding are whole numbers zero or above")
     if value["radius"] > min(parent[2] - parent[0], parent[3] - parent[1]) // 2:

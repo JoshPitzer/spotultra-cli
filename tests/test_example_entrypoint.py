@@ -21,7 +21,7 @@ def test_walkthrough_topics_fit_client_output_and_keep_complete_reference(capsys
     app.main(["example", "--steps"])
     overview = capsys.readouterr().out
     assert len(overview.encode()) <= 2048 and "--steps all" in overview
-    topics = overview.split("Topics: ")[-1].strip().split(", ")
+    topics = overview.split("Topics:\n")[-1].strip().splitlines()
     assert {"canvas", "layers", "controls", "databars", "review", "compare"} <= set(topics)
     app.main(["example", "--steps", "all"])
     full = capsys.readouterr().out

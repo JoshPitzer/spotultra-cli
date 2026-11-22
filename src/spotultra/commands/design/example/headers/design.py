@@ -12,10 +12,20 @@ IMAGE_KEYS = {"id", "kind", "box", "logo"}
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
+
+
+def _records() -> dict:
+    return config.data(RECORDS_DIR, RECORDS_FILE)
 
 
 def _messages() -> dict:
     return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["headers"]
+
+
+def _design_messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -53,7 +63,7 @@ def _sample(value: object, parent: tuple, name: str) -> list | None:
 
 def _surface(value: object, parent: tuple) -> dict:
     if not isinstance(value, dict) or set(value) != SURFACE_KEYS:
-        raise ProjectError("--design: header surface states background and border sample boxes or null, and radius")
+        raise ProjectError(_messages()["surface"])
     radius = value["radius"]
     if type(radius) is not int or not 0 <= radius <= min(parent[2] - parent[0], parent[3] - parent[1]) // 2:
         raise ProjectError("--design: header radius must be a whole number fitting within its group")
@@ -62,7 +72,7 @@ def _surface(value: object, parent: tuple) -> dict:
 
 def _content(value: object) -> dict:
     if not isinstance(value, dict):
-        raise ProjectError("--design: header content states literal text or dynamic intent, binding and preview")
+        raise ProjectError(_messages()["content"])
     if set(value) == {"text"}:
         if not isinstance(value["text"], str) or not value["text"].strip():
             raise ProjectError("--design: literal header text must be nonempty")
@@ -72,7 +82,7 @@ def _content(value: object) -> dict:
         if value["binding"] is not None and (not isinstance(value["binding"], str) or not value["binding"].strip()):
             raise ProjectError("--design: header binding is a measure name or null when unresolved")
     else:
-        raise ProjectError("--design: header content states exactly text, or intent, binding and preview")
+        raise ProjectError(_messages()["content_keys"])
     return dict(value)
 
 
@@ -95,7 +105,7 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
             raise ProjectError("--design: a header image child states logo true for a company or product logo, or false for other artwork")
         return {**found, "logo": value["logo"]}
     if value["alignment"] not in ("left", "center", "right"):
-        raise ProjectError("--design: header text alignment is left, center or right")
+        raise ProjectError(_messages()["alignment"])
     style = value["typography"]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
@@ -126,11 +136,15 @@ def validate(entry: dict, given: object) -> list[dict]:
     found, used = {}, set()
     for group in given:
         if not isinstance(group, dict) or set(group) != GROUP_KEYS:
-            raise ProjectError("--design: each header group states exactly box, surface and items")
+            raise ProjectError(_messages()["group_keys"])
         box = as_box(group["box"])
         if box is None or box not in boxes or box in found:
-            why = "named twice" if box in found else f"not one of {sorted(map(list, boxes))}"
-            raise ProjectError(f"--design: every header group must name one unique current unnamed element: {group['box']} is {why}")
+            why = (
+                _design_messages()["named_twice"]
+                if box in found
+                else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
+            )
+            raise ProjectError(_messages()["group_box"].format(box=group[_records()["element"]["box"]], why=why))
         if not isinstance(group["items"], list) or not group["items"]:
             raise ProjectError("--design: every header group needs interpreted text or image children")
         found[box] = {"box": list(box), "surface": _surface(group["surface"], box), "items": [_item(item, box, used) for item in group["items"]]}

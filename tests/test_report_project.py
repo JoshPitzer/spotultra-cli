@@ -133,9 +133,9 @@ def test_init_model_writes_a_report_project(catalog_root, tmp_path, monkeypatch)
     )
     assert found.report_only and found.home == catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / found.guid
     assert f"binds to the deployed semantic model '{BOUND_MODEL}' in workspace '{ANALYTICS}'" in text and "next: `spotultra dictionary`" in text
-    with pytest.raises(ProjectError, match=r"--template .* or --model"):
+    with pytest.raises(ProjectError, match=r"--source-file .*\n--model"):
         init_cmd.run(str(folder / "x"), False, None, [], REPORTS)
-    with pytest.raises(ProjectError, match=r"--template .* or --model"):
+    with pytest.raises(ProjectError, match=r"--source-file .*\n--model"):
         init_cmd.run(str(folder / "x"), False, "adls-csv", [], REPORTS, model=BOUND_MODEL)
     monkeypatch.chdir(catalog_root)
     house = report_template.run("new", None, name="House")

@@ -1,4 +1,7 @@
+from ... import config
 from ...errors import SpecError
+
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
 def grid_warning(kind: str, title: str, entry: dict, state: dict, rules: dict | None) -> str | None:
@@ -6,7 +9,7 @@ def grid_warning(kind: str, title: str, entry: dict, state: dict, rules: dict | 
         return None
     settings = rules.get("grid_cost")
     if not isinstance(settings, dict) or any(settings.get(k) is None for k in ("style", "min_columns", "min_tables")):
-        raise SpecError("the report template's rules.yaml needs `grid_cost` with `style`, `min_columns` and `min_tables`")
+        raise SpecError(config.data(*MESSAGES_PATH)["cost"]["grid_cost"])
     if entry.get("style") != settings["style"]:
         return None
     projections = [p for role in state.values() for p in role["projections"]]

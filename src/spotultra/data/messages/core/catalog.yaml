@@ -6,6 +6,8 @@ content:
   not_image: "{name}: an asset is an image:\n{suffixes}"
   no_asset: "{folder} holds no asset called {name}; it holds:\n{assets}"
   named_by: "{name} is named by these; set those to none first:\n{users}"
+  visual_entry: "{source}: each visual needs:\nits native identity\nnamed authoring slots\na palette capability"
+  authoring_slot: "{source}: each authoring slot needs:\na label\na target\na properties mapping"
 naming:
   mapping: "{path}: expected a mapping to name patterns of:\n{kinds}"
   unknown_kind: "{path}: unknown kind {kind!r}; the kinds are:\n{kinds}"

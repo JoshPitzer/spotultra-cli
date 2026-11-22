@@ -149,7 +149,7 @@ def composites(library) -> list:
         raise ProjectError("composite_figures must be a list of prebound figure definitions")
     for entry in found:
         if not isinstance(entry, dict) or set(entry) != {"primary", "comparison", "status", "commentary", "progress"}:
-            raise ProjectError("composite figures require primary, comparison, status, commentary and progress bindings")
+            raise ProjectError(_messages()["composite"])
         progress = entry["progress"]
         if not isinstance(progress, dict) or set(progress) != {"value", "remaining"}:
             raise ProjectError("composite figure progress must contain value and remaining measures")

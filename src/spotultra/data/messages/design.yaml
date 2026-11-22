@@ -13,8 +13,8 @@ example:
   choices:
     not_captured: "--design requires a captured layer; set its regions and elements first"
     no_design: "--design: the {kind} layer takes no design choices"
-    navigation_states: "--design for navigation states normal and selected, each a measured element or part box, or null when unobserved"
-    navigation_state: "--design: navigation {state} must name a measured element or part box, or null when unobserved"
+    navigation_states: "--design for navigation states normal and selected, each one of:\na measured element\na part box\nnull when unobserved"
+    navigation_state: "--design: navigation {state} must name one of:\na measured element\na part box\nnull when unobserved"
     same_state: "--design: one navigation candidate cannot represent both normal and selected states"
   command:
     colour: "--colour requires `example <example> background`"
@@ -27,14 +27,27 @@ example:
     design: "--design requires `example <example> layers --layer header|navigation|slicers|figures|chart-area|controls`"
     palette: "--palette requires `example <example> layers --layer chart-area`"
     measure_layer: "measure --layer cannot combine with layer edits"
+  layers:
+    refine_one: "refine one layer: `--layer <{layers}>` with one of:\n`--box left,top,right,bottom` (or `--box none`)\n`--regions '[[left,top,right,bottom],...]'`\n`--add left,top,right,bottom`\n`--exclude left,top,right,bottom`\n`--elements '[[left,top,right,bottom],...]'`\n`--names '{{\"<name>\": [left,top,right,bottom], ...}}'`\n`--typography '<JSON>'`\n`--design '<JSON>'`\n`--palette '<JSON>'`"
+  layout:
+    fit: "{name}.{role} has {height} px of clear room. The reviewed {font_size} font needs an estimated {line_height} px for one Power BI text line. Inspect the text-layout overlay and correct one of:\nthe header region\nneighbouring elements\ntypography"
+    layout_keys: "text layout must contain its:\ngeometry fingerprint\nrooms\noverlay file"
+  texts:
+    topics: "{overview}\n\nTopics:\n{topics}"
   refine:
     names: "--names states every name the {layer} layer takes, each an element box or null:\n{labels}"
     typography: "--typography states every present named text element:\n{labels}"
     typography_problems: "--typography:\n{problems}"
+    not_element: "--names: {label} {box} is not one of the {layer} layer's elements; correct them with --elements first:\n{boxes}"
+    outside_regions: "--elements: {box} lies outside this layer's regions; an element sits inside one of them:\n{regions}"
   ruler:
     unknown_layer: "unknown semantic layer {layer!r}: choose from:\n{layers}"
+    layer_omit: "measure --layer inspects a complete saved layer; omit:\n--box\n--crop\n--raw\n--row\n--column\n--profile"
   navigation:
     problems: "--design: navigation:\n{problems}"
+    keys: "--design: navigation requires:\nitems\nnormal and selected states\nsurface"
+    item_keys: "--design: every navigation item states its:\nmeasured element\nhit box\nstate\nlabel\nicon"
+    surface: "--design: a selected surface requires:\na selected item\nits box\na matching neutral background sample"
   review:
     pending: "review comes last: these are still pending; set each with --box or mark it absent with --box none:\n{layers}"
     unmeasured: "review requires measured elements for these layers; run `example <example> render`, inspect and correct its elements:\n{layers}"
@@ -48,42 +61,93 @@ example:
     name_roles: "{file}: target {name} names its elements by the slot roles a template holds:\n{roles}"
     unknown: "no example {example!r} in the catalog; known:\n{known}"
     none_known: "none"
+    design_slot: "{file}: target {name} design must match its slot and be one of:\nheader\nnavigation\nslicer\nfigure\nvisual\ncontrol"
   design:
     problems: "--design:\n{problems}"
+    named_twice: "named twice"
+    not_one_of: "not one of:\n{boxes}"
   slicers:
     mode: "--design: slicer mode must name one of these, or null to defer to the report:\n{modes}"
     typography: "--design: slicer {name} typography:\n{problems}"
     choice_keys: "--design: every slicer states these, plus layout only for a tile mode:\n{keys}"
+    role_keys: "--design: slicer {name} states exactly:\nbox\nalignment\ntypography"
+    alignment: "--design: slicer {name} alignment must be one of:\nleft\ncenter\nright"
+    box: "--design: each slicer box must name one unique current measured element: {box} is {why}"
+    field_type: "--design: slicer field_type must be one of:\ndate\nnumber\ntext\nnull to defer to the report"
+    surface: "--design: slicer surface states:\nbackground sample box or null\nborder sample box or null\nradius\nshadow\npadding"
+    items: "--design: slicer items states its:\ninput box\ntext role\nradius"
+    tile_layout: "--design: a tile slicer needs layout with:\nrows\ncolumns\ngap"
   controls:
     label_typography: "--design: control label typography:\n{problems}"
     icon: "--design: icon name must be one of:\n{shapes}"
     item_keys: "--design: each control child states exactly:\n{keys}"
+    label_keys: "--design: a control label states:\ntext\nbox\nalignment\ntypography"
+    label_alignment: "--design: control label alignment must be one of:\nleft\ncenter\nright"
+    icon_keys: "--design: a control icon states:\nname\nbox\nsize\nplacement\nweight"
+    placement: "--design: icon placement must be one of:\nleft\nright\nabove\nbelow\ncustom"
+    text_control: "--design: text controls have:\na label\nno icon/action\nsquare shape\nno shadow\nnormal state"
+    outer_box: "--design: each outer box must name one unique current measured control: {box} is {why}"
   figures:
     choice_keys: "--design: each figure states:\n{keys}"
     component_role: "--design: figure component role must be one of:\n{roles}"
     component_keys: "--design: figure component {role} accepts only:\n{keys}"
     typography: "--design: figure {name} typography:\n{problems}"
+    sizes: "--design: these figure values must be whole numbers zero or above:\nradius\npadding\nspacing"
+    vertical_alignment: "--design: figure vertical_alignment must be one of:\ntop\nmiddle\nbottom"
+    role_keys: "--design: figure {name} states exactly:\nbox\nalignment\ntypography"
+    alignment: "--design: figure {name} alignment must be one of:\nleft\ncenter\nright"
   headers:
     child_keys: "--design: a header {kind} child states exactly:\n{keys}"
     typography: "--design: header child typography:\n{problems}"
+    surface: "--design: header surface states:\nbackground sample box or null\nborder sample box or null\nradius"
+    content: "--design: header content states literal text or dynamic content with:\nintent\nbinding\npreview"
+    content_keys: "--design: header content states exactly text or exactly:\nintent\nbinding\npreview"
+    alignment: "--design: header text alignment is one of:\nleft\ncenter\nright"
+    group_keys: "--design: each header group states exactly:\nbox\nsurface\nitems"
+    group_box: "--design: every header group must name one unique current unnamed element: {box} is {why}"
   visuals:
     choice_keys: "--design: each visual states these, with optional appearance:\n{keys}"
-    chart_role: "--design: chart {key} states box, alignment, typography and position from:\n{positions}"
+    chart_role: "--design: chart {key} states:\nbox\nalignment\ntypography\nposition\nposition is one of:\n{positions}"
     legend_binding: "--design: legend binding must be one of:\n{bindings}"
     role_keys: "--design: visual {name} states exactly:\n{keys}"
     typography: "--design: visual {name} typography:\n{problems}"
+    panel_box: "--design: each visual box must name one unique current measured panel: {box} is {why}"
+    kind: "--design: visual kind must be one of:\nchart\ngrid\nplain"
+    chart_keys: "--design: chart appearance states:\nmarks\naxis\nlegend\nlabels"
+    marks: "--design: chart marks state:\ntransparency\nborder\ngradient"
+    columns: "--design: grid columns is a list of displayed fields with their:\nindexes\ntypes\noptional data bars"
+    column_keys: "--design: each grid column states:\nindex\ntype\ndatabars"
+    column_type: "--design: grid column type is one of:\ntext\nnumber\ndate"
+    databars: "--design: column data bars state:\npositive sample\nnegative sample\naxis sample\nhide_text\nreverse"
+    grid_keys: "--design: grid appearance states:\nheader\nvalues\nalternate\ntotal\nlines\nheatmap\ncolumns"
+    lines: "--design: grid lines state:\nhorizontal sample box or null\nvertical sample box or null\nwidth"
+    outline: "--design: {name} outline is null when absent or states:\nedges\ncolor sample\nwidth"
+    edges: "--design: outline edges are a nonempty unique list of:\ntop\nbottom\nleft\nright"
+    alignment: "--design: visual {name} alignment is one of:\nleft\ncenter\nright"
+    shadow: "--design: visual shadow is false when absent or uncertain; a visible shadow requires:\nevidence\nposition\ncolor\nangle\nblur\ndistance\nspread\ntransparency"
+    surface: "--design: visual surface states:\nbackground\nborder\nradius\nshadow\npadding"
 templates:
+  command:
+    compare_options: "report-template compare accepts a template and optionally:\n--screenshot\n--example\n--canvas-box\n--page\n--slot"
+    compare_only: "these require report-template compare:\n--screenshot\n--canvas-box\n--page\n--slot"
+  comparison_context:
+    page: "choose a page by its unique name or id from:\n{pages}"
+    unmatched: "Inspect unmatched entries before judging their appearance. Some of these have no matching counterpart:\nsource regions\nslots\nemitted visuals"
   preview_compare:
     no_component: "no component matched --slot {slot!r}; choose one of:\n{components}"
+    canvas_box: "rendered area is {span_x} × {span_y}; the report canvas is {width} × {height}. Capture the entire page at fit-to-page or pass --canvas-box L,T,R,B in screenshot pixels, excluding:\ntoolbars\nmargins\npanes"
   report_template:
     invalid_source: "{name} ({folder}) cannot be copied until it is valid:\n{problems}"
     check_failed: "{name} ({template}): {problem}"
   from_example:
     slicer_mode: "example slicer mode {mode!r} is not supported by the selected template; with `example layers --design` choose one of:\n{modes}"
+    logo_type: "{file}: a logo slot made from an example takes one of these logo types:\npng\njpg\ngif"
   library:
     authoring_incomplete: "the visual authoring definitions are incomplete:\n{natives}"
     visuals_incomplete: "the prebound visual catalog is incomplete:\n{natives}"
     slicers_incomplete: "the prebound slicer catalog is incomplete:\n{modes}"
+    preview_mappings: "these preview entries must be mappings:\npages\nviews\ntooltips"
+    composite: "composite figures require these bindings:\nprimary\ncomparison\nstatus\ncommentary\nprogress"
 visuals:
   visual_catalog:
     action: "visual-catalog action must be one of:\n{actions}"

@@ -1,8 +1,10 @@
 import re
 
+from ... import config
 from . import controls, pbir, text_metrics
 from .layout import Box
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 _COLOUR = re.compile(r"#[a-fA-F0-9]{6}")
 _BUTTON_STATES = ("default", "hover", "press", "disabled")
 
@@ -16,7 +18,7 @@ def _box(value: object, outer: tuple | None) -> bool:
 
 def problems(value: object, outer: tuple | None) -> list[str]:
     if not isinstance(value, dict) or set(value) - {"label", "icon", "states", "selected_asset"} or not {"label", "icon", "states"} <= value.keys():
-        return ["navigation needs label, icon and states, with optional selected_asset"]
+        return [config.data(*MESSAGES_PATH)["navigation"]["keys"]]
     errors = []
     label, icon, states = value["label"], value["icon"], value["states"]
     if label is None and icon is None:
@@ -28,7 +30,7 @@ def problems(value: object, outer: tuple | None) -> list[str]:
         or not _box(label["box"], outer)
         or not isinstance(label["typography"], dict)
     ):
-        errors.append("navigation.label needs an alignment, typography and a glyph box inside its item")
+        errors.append(config.data(*MESSAGES_PATH)["navigation"]["label"])
     if icon is not None and (
         not isinstance(icon, dict) or set(icon) != {"name", "box"} or icon["name"] not in controls.ICON_SHAPES or not _box(icon["box"], outer)
     ):
@@ -38,7 +40,7 @@ def problems(value: object, outer: tuple | None) -> list[str]:
     else:
         for name, state in states.items():
             if not isinstance(state, dict) or set(state) != {"fill", "ink", "outline", "radius"}:
-                errors.append(f"navigation.states.{name} needs fill, ink, outline and radius")
+                errors.append(config.data(*MESSAGES_PATH)["navigation"]["state"].format(name=name))
                 continue
             for key in ("fill", "ink", "outline"):
                 colour = state[key]

@@ -49,7 +49,7 @@ def record(home: Path) -> dict:
 def locate(root: Path, reference: str) -> Path:
     reference = (reference or "").strip()
     if not reference:
-        raise ProjectError("name the data source: its id, name or alias; `spotultra data-source` lists them")
+        raise ProjectError(_texts()["unnamed"])
     direct = root / catalog_layout.DATA_SOURCES_DIR / reference
     if (direct / RECORD_FILE).is_file():
         return direct

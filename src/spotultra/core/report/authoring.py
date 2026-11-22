@@ -3,9 +3,11 @@ import re
 from copy import deepcopy
 from datetime import datetime
 
+from ... import config
 from ...errors import SpecError
 from . import pbir
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 _BINDING_KEYS = {"expr", "Expression", "Column", "Measure", "SourceRef", "SelectRef", "Aggregation", "Hierarchy", "HierarchyLevel", "query", "queryState"}
 
 
@@ -244,7 +246,7 @@ def _staging(slot: dict, controls: dict, context: dict | None, name: str) -> Non
         return
     rule = slot["staging"]
     if not isinstance(rule, dict) or set(rule) != {"when", "requires", "message"}:
-        raise SpecError(f"appearance {name}: YAML staging rules state when, requires and message")
+        raise SpecError(config.data(*MESSAGES_PATH)["authoring"]["staging"].format(name=name))
     when, requires = rule["when"], rule["requires"]
     if not isinstance(when, dict) or set(when) != {"control", "equals"} or not isinstance(when["control"], str):
         raise SpecError(f"appearance {name}: YAML staging conditions name a control and its comparison value")

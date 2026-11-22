@@ -2,10 +2,23 @@ import hashlib
 import json
 import math
 
+from .... import config
 from ....core.report import slots, text_metrics
 from ....core.report.template import text_runs as template_text_runs
 
 OVERLAY_FILE = "canvas-text-layout.png"
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
+
+
+def _records() -> dict:
+    return config.data(RECORDS_DIR, RECORDS_FILE)
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["layout"]
 
 
 def _font_size(target: dict, role: str) -> str | None:
@@ -194,6 +207,7 @@ def fit_warnings(record: dict) -> list[dict]:
             if not isinstance(room, dict) or not _box(room.get("box")):
                 continue
             fit = room.get("fit")
+            fit_keys = _records()["text_fit"]
             if not isinstance(fit, dict) or type(fit.get("line_height")) is not int or not isinstance(fit.get("font_size"), str):
                 continue
             box = room["box"]
@@ -205,9 +219,8 @@ def fit_warnings(record: dict) -> list[dict]:
                         "code": "text-line-overflow",
                         "status": "active",
                         "regions": [box],
-                        "message": (
-                            f"{name}.{role} has {height} px of clear room. The reviewed {fit['font_size']} font needs an estimated {fit['line_height']} px "
-                            "for one Power BI text line. Inspect the text-layout overlay and correct the header region, neighbouring elements or typography."
+                        "message": _messages()["fit"].format(
+                            name=name, role=role, height=height, font_size=fit[fit_keys["font_size"]], line_height=fit[fit_keys["line_height"]]
                         ),
                     }
                 )
@@ -227,7 +240,7 @@ def problems(record: dict, specs: dict) -> list[str]:
     if layout is None and not named:
         return []
     if not isinstance(layout, dict) or set(layout) != {"inputs_sha256", "rooms", "file"}:
-        return ["text layout must contain its geometry fingerprint, rooms and overlay file"]
+        return [_messages()["layout_keys"]]
     out = []
     if layout["inputs_sha256"] != _fingerprint(record, specs):
         out.append("text layout is stale for the current staged geometry")

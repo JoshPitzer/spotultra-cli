@@ -1,10 +1,12 @@
 import re
 from dataclasses import dataclass
 
+from ... import config
 from ...errors import SpecError
 from ..model.semantic import Model
 from . import pbir
 
+MESSAGES_PATH = ("messages", "core", "report.yaml")
 _FIELD = re.compile(r"^\s*'?(.+?)'?\[(.+?)\]\s*$")
 _FILTER = re.compile(r"^\s*(.+?\[.+?\])\s+(=|in|not in)\s+(.+)$", re.I)
 _TOP_LEVEL_COMMA = re.compile(r",(?![^\[]*\])")
@@ -86,7 +88,7 @@ class Fields:
     def filter(self, text: str, name: str) -> dict:
         match = _FILTER.match(str(text))
         if not match:
-            raise SpecError(f"filter '{text}': use 'Table[Column] = value', 'in a, b' or 'not in a, b'")
+            raise SpecError(config.data(*MESSAGES_PATH)["fields"]["filter"].format(text=text))
         ref = self.ref(match.group(1))
         operator = match.group(2).lower()
         raw = [match.group(3).strip()] if operator == "=" else [v.strip() for v in match.group(3).split(",")]

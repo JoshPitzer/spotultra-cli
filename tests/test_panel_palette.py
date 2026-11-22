@@ -169,7 +169,7 @@ def test_ambiguous_or_missing_colour_bindings_are_refused():
         palette.requirements({"Series": [GROUP, other]}, _profile())
     with pytest.raises(SpecError, match="one category or series"):
         palette.requirements({"Category": [FIRST]}, _profile())
-    with pytest.raises(SpecError, match="no category, series or measure"):
+    with pytest.raises(SpecError, match="choose a visual with a supported colour field:\ncategory\nseries\nmeasure"):
         palette.entries(COLOURS, {}, profile=_profile())
 
 

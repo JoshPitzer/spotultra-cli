@@ -17,10 +17,10 @@ def _messages() -> dict:
 
 def chart_appearance(value: object, parent: tuple) -> dict:
     if not isinstance(value, dict) or set(value) != {"marks", "axis", "legend", "labels"}:
-        raise ProjectError("--design: chart appearance states marks, axis, legend and labels")
+        raise ProjectError(_messages()["chart_keys"])
     marks = value["marks"]
     if not isinstance(marks, dict) or set(marks) != {"transparency", "border", "gradient"}:
-        raise ProjectError("--design: chart marks state transparency, border and gradient")
+        raise ProjectError(_messages()["marks"])
     transparency = marks["transparency"]
     if type(transparency) not in (int, float) or not math.isfinite(transparency) or not 0 <= transparency <= 100:
         raise ProjectError("--design: chart mark transparency must be a number from zero to 100")
@@ -49,22 +49,22 @@ def chart_appearance(value: object, parent: tuple) -> dict:
 
 def _columns(value: object, parent: tuple) -> list[dict]:
     if not isinstance(value, list):
-        raise ProjectError("--design: grid columns is a list of displayed field indexes, types and optional data bars")
+        raise ProjectError(_messages()["columns"])
     found = {}
     for item in value:
         if not isinstance(item, dict) or set(item) != {"index", "type", "databars"}:
-            raise ProjectError("--design: each grid column states index, type and databars")
+            raise ProjectError(_messages()["column_keys"])
         index, kind = item["index"], item["type"]
         if type(index) is not int or index < 0 or index in found:
             raise ProjectError("--design: grid column indexes are unique whole numbers zero or above in displayed field order")
         if kind not in ("text", "number", "date"):
-            raise ProjectError("--design: grid column type is text, number or date")
+            raise ProjectError(_messages()["column_type"])
         bars = item["databars"]
         if bars is not None:
             if kind != "number":
                 raise ProjectError("--design: data bars require a numeric grid column")
             if not isinstance(bars, dict) or set(bars) != {"positive", "negative", "axis", "hide_text", "reverse"}:
-                raise ProjectError("--design: column data bars state positive, negative and axis samples, hide_text and reverse")
+                raise ProjectError(_messages()["databars"])
             if any(type(bars[key]) is not bool for key in ("hide_text", "reverse")):
                 raise ProjectError("--design: column data-bar hide_text and reverse are true or false")
             positive = samples.sampled(bars["positive"], parent, "positive data bar")
@@ -81,12 +81,12 @@ def _columns(value: object, parent: tuple) -> list[dict]:
 
 def grid_appearance(value: object, parent: tuple) -> dict:
     if not isinstance(value, dict) or set(value) != {"header", "values", "alternate", "total", "lines", "heatmap", "columns"}:
-        raise ProjectError("--design: grid appearance states header, values, alternate, total, lines, heatmap and columns")
+        raise ProjectError(_messages()["grid_keys"])
     if type(value["heatmap"]) is not bool:
         raise ProjectError("--design: grid heatmap is true or false")
     lines = value["lines"]
     if not isinstance(lines, dict) or set(lines) != {"horizontal", "vertical", "width"}:
-        raise ProjectError("--design: grid lines state horizontal and vertical sample boxes or null, and width")
+        raise ProjectError(_messages()["lines"])
     width = lines["width"]
     if type(width) not in (int, float) or not math.isfinite(width) or width < 0:
         raise ProjectError("--design: grid line width must be a number zero or above")

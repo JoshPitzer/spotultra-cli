@@ -1,5 +1,13 @@
+from .... import config
 from ....errors import SpotUltraError
 from . import preview_compare, report_template
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["command"]
 
 
 def register(command) -> None:
@@ -25,10 +33,10 @@ def register(command) -> None:
 def invoke(args):
     if args.action == "compare":
         if any((args.name, args.source, args.default, args.value, args.file, args.workspace, args.replace, args.remove)):
-            raise SpotUltraError("report-template compare accepts a template and optional --screenshot, --example, --canvas-box, --page or --slot")
+            raise SpotUltraError(_messages()["compare_options"])
         return preview_compare.run(args.report_template, args.screenshot, args.example, args.canvas_box, args.page, args.slot)
     if any((args.screenshot, args.canvas_box, args.page, args.slot)):
-        raise SpotUltraError("--screenshot, --canvas-box, --page and --slot require report-template compare")
+        raise SpotUltraError(_messages()["compare_only"])
     return report_template.run(
         args.action,
         args.report_template,

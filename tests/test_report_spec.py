@@ -267,7 +267,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     broken["styles"]["chart"]["low"] = "not-a-colour"
     found = template_validation.template_problems(broken)
     assert found == [
-        ("theme", "`name` must be letters, digits, spaces, _ or - (it names the theme file)"),
+        ("theme", "`name` (it names the theme file) must be:\nletters\ndigits\nspaces\n_\n-"),
         ("theme", "`fonts.axis` must be a number above zero (a visual property)"),
         ("theme", "`colors.ink` must be a colour such as #1B8CF5"),
         ("theme", "`data_colors` must be colours such as #1B8CF5"),
@@ -399,7 +399,7 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
     broken["rules"]["slicers"]["modes"]["chips"] = {"mode": "Basic", "objects": {"general": [{"properties": {"orientation": "{{layout.nope}}"}}]}}
     assert template_validation.template_problems(broken) == [
         ("layout", "`canvas.columns` must be at most 52, so a column is at least one grid step wide"),
-        ("visuals", "`bar.roles.sort` collides with a key every visual takes, an option or a text-box key"),
+        ("visuals", "`bar.roles.sort` collides with one of:\na key every visual takes\nan option\na text-box key"),
         ("visuals", "`line.options`: `databars` applies to the grid style only"),
         ("visuals", "`table.options`: `sparkles` is not an option the writer knows:\nheatmap\ndatabars"),
         ("rules", "`slicers.modes.tiles.objects.general` must be a list of entries, each with `properties`"),

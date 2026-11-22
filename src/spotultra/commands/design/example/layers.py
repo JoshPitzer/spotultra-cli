@@ -3,6 +3,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from .... import config
 from ....core import visual_vocabulary
 from ....core.catalog import logos as catalog_logos
 from ....core.catalog import roots as catalog_roots
@@ -20,6 +21,13 @@ from .slicers import checks as slicer_checks
 from .slicers import styles as slicer_styles
 from .visuals import checks as visual_checks
 from .visuals import styles as visual_styles
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["layers"]
 
 
 def run(
@@ -58,12 +66,7 @@ def run(
     layer = layer.removeprefix("canvas-") if layer else layer
     if layer or edits:
         if layer not in by_layer or len(edits) != 1:
-            raise ProjectError(
-                f"refine one layer: `--layer <{'|'.join(by_layer)}>` with one of `--box left,top,right,bottom` (or `--box none`), "
-                "`--regions '[[left,top,right,bottom],...]'`, `--add left,top,right,bottom`, `--exclude left,top,right,bottom`, "
-                "`--elements '[[left,top,right,bottom],...]'`, `--names '{\"<name>\": [left,top,right,bottom], ...}'`, "
-                "`--typography '<JSON>'`, `--design '<JSON>'` or `--palette '<JSON>'`"
-            )
+            raise ProjectError(_messages()["refine_one"].format(layers="|".join(by_layer)))
         record.setdefault("layers_run", staging.now())
         target = by_layer[layer]
         touched = refine.apply(

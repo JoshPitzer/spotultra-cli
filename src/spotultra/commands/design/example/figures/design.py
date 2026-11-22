@@ -56,13 +56,13 @@ def validate(entry: dict, given: object) -> list[dict]:
         if box in chosen:
             raise ProjectError("--design: each figure card is stated once; duplicate box")
         if any(type(item[key]) is not int or item[key] < 0 for key in ("radius", "padding", "spacing")):
-            raise ProjectError("--design: figure radius, padding and spacing must be whole numbers zero or above")
+            raise ProjectError(_messages()["sizes"])
         if item["radius"] > min(box[2] - box[0], box[3] - box[1]) // 2:
             raise ProjectError("--design: figure radius must fit inside its card")
         if type(item["shadow"]) is not bool:
             raise ProjectError("--design: figure shadow must be true or false")
         if item["vertical_alignment"] not in ("top", "middle", "bottom"):
-            raise ProjectError("--design: figure vertical_alignment must be top, middle or bottom")
+            raise ProjectError(_messages()["vertical_alignment"])
         if item["label_position"] not in ("belowValue", "aboveValue"):
             raise ProjectError("--design: figure label_position must be belowValue or aboveValue")
         value = samples.text_role(item["value"], box, "value")

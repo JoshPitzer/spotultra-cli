@@ -99,7 +99,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
     if entries is None:
         return []
     if not isinstance(entries, list) or not entries:
-        return ["`slots` must be a list of slots, each a role with its x, y, width and height; leave it out for a page carved into regions"]
+        return [config.data(*MESSAGES_PATH)["slots"]["list"].format(keys=config.listed(NUMBERS))]
     out: list[str] = []
     margin, right, bottom = int(canvas["margin"]), int(canvas["width"]) - int(canvas["margin"]), int(canvas["height"])
     for index, entry in enumerate(entries):
@@ -142,7 +142,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
                 if "mode" in chosen and (not isinstance(chosen["mode"], str) or not chosen["mode"]):
                     out.append(f"{where}.slicer.mode must name a slicer mode")
                 if "field_type" in chosen and chosen["field_type"] not in ("date", "number", "text"):
-                    out.append(f"{where}.slicer.field_type must be date, number or text")
+                    out.append(config.data(*MESSAGES_PATH)["slots"]["field_type"].format(where=where))
                 out += [f"{where}.slicer.{key} must be a mapping" for key in ("objects", "container") if key in chosen and not isinstance(chosen[key], dict)]
                 if "label" in chosen:
                     label = chosen["label"]
@@ -164,7 +164,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
                     if key not in VISUAL_KEYS
                 ]
                 if chosen.get("kind") not in ("chart", "grid", "plain"):
-                    out.append(f"{where}.visual.kind must be chart, grid or plain")
+                    out.append(config.data(*MESSAGES_PATH)["slots"]["visual_kind"].format(where=where))
                 if "visual" in chosen and (not isinstance(chosen["visual"], str) or not chosen["visual"]):
                     out.append(f"{where}.visual.visual must name a catalog visual kind")
                 if "preview_component" in chosen and (not isinstance(chosen["preview_component"], str) or not chosen["preview_component"].strip()):

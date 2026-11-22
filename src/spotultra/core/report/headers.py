@@ -13,11 +13,11 @@ def binding_problems(value: object) -> list[str]:
 
 def content_problems(value: object) -> list[str]:
     if not isinstance(value, dict):
-        return ["content must contain literal text or intent, binding and preview"]
+        return [config.data(*MESSAGES_PATH)["headers"]["content"]]
     if set(value) == {"text"}:
         return [] if isinstance(value["text"], str) else ["literal text must be a string"]
     if set(value) != {"intent", "binding", "preview"}:
-        return ["dynamic content must contain intent, binding and preview"]
+        return [config.data(*MESSAGES_PATH)["headers"]["dynamic"]]
     out = binding_problems(value["binding"])
     if not isinstance(value["intent"], str) or not value["intent"].strip():
         out.append("dynamic intent must be descriptive text")
@@ -65,7 +65,7 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
             continue
         identity = item["id"]
         if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):
-            out.append(f"{where}.id must start with a letter and contain only letters, numbers, underscores or hyphens")
+            out.append(config.data(*MESSAGES_PATH)["items"]["id"].format(where=where))
         elif identity in seen:
             out.append(f"{where}.id must be unique")
         else:
@@ -79,7 +79,7 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
             if not isinstance(item["style"], dict):
                 out.append(f"{where}.style must be a text style mapping")
             elif item["style"].get("alignment") not in ("left", "center", "right"):
-                out.append(f"{where}.style.alignment must be left, center or right")
+                out.append(config.data(*MESSAGES_PATH)["headers"]["alignment"].format(where=where))
             out += [f"{where}.{problem}" for problem in content_problems(item["content"])]
             if (
                 isinstance(item["content"], dict)

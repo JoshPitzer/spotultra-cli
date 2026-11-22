@@ -38,7 +38,7 @@ def test_the_layout_is_validated_by_name():
     assert _problems({"regions": {"header": {"right": []}, "slicers": "none", "footer": "none", "headline": "none", "figures": "none"}}) == []
     assert _problems({"regions": {"body": "none"}}) == ["`regions.body` must be a mapping"]
     assert _problems({"regions": {"header": {"background": "grey"}}}) == [
-        "`regions.header.background` must be none, a colour such as #E9EDF3 or a slot such as {{colors.band}}"
+        "`regions.header.background` must be one of:\nnone\na colour such as #E9EDF3\na slot such as {{colors.band}}"
     ]
     assert _problems({"regions": {"header": {"background": "{{colors.nope}}"}}}) == ["regions.header.background: slot {{colors.nope}} names no theme value"]
     assert _problems({"regions": {"header": {"background": "{{fonts.grid}}"}}}) == ["regions.header.background: `{{fonts.grid}}` is not a colour"]

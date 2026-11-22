@@ -26,7 +26,7 @@ def run(
 ) -> dict:
     if layer:
         if box is not None or (crop and layer.removeprefix("canvas-") != "figures") or raw_image or row is not None or column is not None or profile:
-            raise ProjectError("measure --layer inspects a complete saved layer; omit --box, --crop, --raw, --row, --column and --profile")
+            raise ProjectError(_messages()["layer_omit"])
         return _layer(stage, layer, crop)
     if profile and (not box or row is not None or column is not None):
         raise ProjectError("measure --profile lists the content extent of every row or column of --box; give --box and omit --row and --column")

@@ -107,7 +107,7 @@ def proposal(entry: dict, samples: dict) -> dict:
 
 def validate(entry: dict, design: dict) -> dict:
     if set(design) != {"items", "states", "surface"} or not isinstance(design["items"], list) or not design["items"]:
-        raise ProjectError("--design: navigation requires items, normal and selected states, and surface")
+        raise ProjectError(_messages()["keys"])
     size = entry.get("size")
     if not size:
         raise ProjectError("--design: render the measured navigation layer before choosing its items")
@@ -118,7 +118,7 @@ def validate(entry: dict, design: dict) -> dict:
     selected = None
     for item in design["items"]:
         if not isinstance(item, dict) or set(item) != {"element", "box", "state", "label", "icon"}:
-            raise ProjectError("--design: every navigation item states its measured element, hit box, state, label and icon")
+            raise ProjectError(_messages()["item_keys"])
         source, box = _box(item["element"]), _box(item["box"])
         if source not in elements or source in items:
             raise ProjectError("--design: each navigation element must be measured and interpreted once")
@@ -144,7 +144,7 @@ def validate(entry: dict, design: dict) -> dict:
     surface = design["surface"]
     if surface is not None:
         if not isinstance(surface, dict) or set(surface) != {"box", "sample"} or selected is None:
-            raise ProjectError("--design: a selected surface requires a selected item, its box and a matching neutral background sample")
+            raise ProjectError(_messages()["surface"])
         source, sample = _box(surface["box"]), _box(surface["sample"])
         if source != selected or not _within(sample, bounds) or _intersect(source, sample):
             raise ProjectError("--design: match surface.box to the selected hit box and use a separate sample on the canvas")

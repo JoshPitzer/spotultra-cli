@@ -8,6 +8,12 @@ STEPS_FILE = "steps.md"
 NEXT_FILE = "next.yaml"
 OUTPUT_FILE = "output.yaml"
 DESIGN_FILE = "design.yaml"
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["texts"]
 
 
 def guidance() -> dict:
@@ -21,7 +27,7 @@ def steps(topic: str) -> str:
     overview, *sections = walkthrough.split("\n## ")
     topics = dict(section.split("\n", 1) for section in sections)
     if topic == "overview":
-        return f"{overview.rstrip()}\n\nTopics: {', '.join(topics)}"
+        return _messages()["topics"].format(overview=overview.rstrip(), topics=config.listed(topics))
     if topic not in topics:
         raise ProjectError(f"unknown walkthrough topic {topic!r}; `spotultra example --steps` lists the topics")
     return f"## {topic}\n{topics[topic].strip()}"

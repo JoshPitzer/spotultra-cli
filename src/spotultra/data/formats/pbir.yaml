@@ -1,2 +1,5 @@
 text_style:
   color: color
+page:
+  name: name
+  display_name: displayName

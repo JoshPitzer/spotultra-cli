@@ -243,6 +243,6 @@ def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp
     file = tmp_path / "source.yaml"
     file.write_text(SOURCES_AS_M[0]["text"])
     for template, source_file, model in (("sql", str(file), None), (None, None, None), (None, str(file), WORKSPACE), ("sql", None, WORKSPACE)):
-        with pytest.raises(ProjectError, match="init needs exactly one of: --template <source template> or --source-file"):
+        with pytest.raises(ProjectError, match="init needs exactly one of:\n--template <source template> for a model project\n--source-file"):
             init_cmd.run(str(workbench / "p"), False, template, [], WORKSPACE, model=model, source_file=source_file)
     assert not (workbench / "p").exists()

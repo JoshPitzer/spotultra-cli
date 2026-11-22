@@ -75,7 +75,7 @@ def _files(folder: Path, kind: str) -> list[Path]:
 def _item(path: Path, parent, index: int, item, kind: str, known: set[str], seen: dict, errors: list[str], extra) -> list[dict]:
     where = specyaml.where(path, parent, index)
     if not isinstance(item, Mapping):
-        errors.append(f"{where}: each {kind} item is a mapping with id, text and sources")
+        errors.append(_texts()["not_mapping"].format(where=where, kind=kind))
         return []
     ok = True
     for key in ("id", "text"):
