@@ -1,0 +1,25 @@
+database: "database\n\tcompatibilityLevel: {level}\n"
+partition: "partition {name} = {kind}"
+mode: mode
+modes:
+  import: import
+  direct_query: directQuery
+  dual: dual
+  direct_lake: directLake
+kinds:
+  m:
+    keyword: m
+    mode: import
+    source: "source ="
+  entity:
+    keyword: entity
+    mode: direct_lake
+    source: source
+entity_source:
+  entity: entityName
+  schema: schemaName
+  expression: expressionSource
+source_column: sourceColumn
+compatibility_levels:
+  base: 1567
+  direct_lake_table: 1604

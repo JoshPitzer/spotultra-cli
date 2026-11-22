@@ -13,6 +13,7 @@ class Column:
     summarize: str = "none"
     sort_by: str | None = None
     desc: str | None = None
+    source: str | None = None
 
 
 @dataclass
@@ -34,6 +35,10 @@ class Table:
     measures: list[Measure] = field(default_factory=list)
     hidden: bool = False
     desc: str | None = None
+    mode: str | None = None
+    entity: str | None = None
+    schema: str | None = None
+    expression: str | None = None
 
 
 @dataclass

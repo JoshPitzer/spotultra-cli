@@ -16,7 +16,7 @@ def _project(project_dir, model: str, project: str = SQL_PROJECT, profile: list[
     (project_dir / "model.yaml").write_text(textwrap.dedent(model))
     if profile is not None:
         folder = project_dir / ".spotultra" / "discovery"
-        folder.mkdir(parents=True)
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / "profile.json").write_text(json.dumps({"tables": profile}))
     return load(project_dir)
 
@@ -38,6 +38,27 @@ tables:
       Status: {from: Status, labels: {NO: Norway, ON: Ontario, "010": Ten, 1: One, null: Nothing}, else: Other}
 """
 PROFILE = [{"name": "dbo.Orders", "source": {"Name": "dbo.Orders", "Schema": "dbo", "Item": "Orders"}}]
+CSV_PROJECT = "name: Shop\nworkspace: W\nsource: {template: adls-csv, params: {SourceUrl: u}}\n"
+EXCEL_PROJECT = "name: Shop\nworkspace: W\nsource: {template: excel-online, params: {Url: u}}\n"
+NAVIGATIONS = {
+    "sql": (SQL_PROJECT, "dbo.Orders", PROFILE, ['Raw = Source{[Schema = "dbo", Item = "Orders"]}[Data],']),
+    "csv": (CSV_PROJECT, "Orders", None, ["Raw = let", 'Source{[Name = "Orders"]}[Content]', "Csv.Document("]),
+    "excel": (EXCEL_PROJECT, "{Name: Orders, Kind: Sheet}", None, ['Raw = Source{[Name = "Orders", Kind = "Sheet"]}[Data],']),
+}
+ON_EVERY_NAVIGATION = pytest.mark.parametrize("navigation", list(NAVIGATIONS))
+
+
+def _navigated(project_dir, navigation: str, model: str):
+    project, source, profile, raw = NAVIGATIONS[navigation]
+    built, warnings = publish.load_model(_project(project_dir, model.replace("source: dbo.Orders", f"source: {source}"), project, profile))
+    m = built.table("Orders").m
+    assert all(fragment in m for fragment in raw), m
+    return built, warnings
+
+
+def _steps(m: str) -> dict[str, str]:
+    body = m.split("let\n", 1)[1].rsplit("\nin\n", 1)[0]
+    return dict(line.strip().rstrip(",").split(" = ", 1) for line in body.split("\n") if line.startswith("    ") and not line.startswith("     "))
 
 
 def test_source_table_resolves_list_columns_from_profile_and_injects_expressions(project_dir):
@@ -48,16 +69,30 @@ def test_source_table_resolves_list_columns_from_profile_and_injects_expressions
     assert warnings == []
 
 
-def test_generated_m_selects_renames_types_and_cleans(project_dir):
-    model, _ = publish.load_model(_project(project_dir, ORDERS, profile=PROFILE))
+@ON_EVERY_NAVIGATION
+def test_generated_m_selects_renames_and_types_in_folding_steps(project_dir, navigation):
+    model, _ = _navigated(project_dir, navigation, ORDERS)
     m = model.table("Orders").m
-    assert 'Table.SelectColumns(Raw, {"OrderID", "Customer", "OrderDate", "CreatedAt", "ShippedAt", "Amount", "Paid", "Status"}, MissingField.Error)' in m
-    assert '"Ordered", each' in m and 'Date.FromText(v, [Format = "dd/MM/yyyy", Culture = "en-GB"])' in m
-    assert "DateTime.Date(if v is datetimezone" in m and 'DateTime.FromText(v, [Format = "yyyy-MM-dd HH:mm:ss", Culture = "en-US"])' in m
-    assert "DateTimeZone.RemoveZone(DateTimeZone.ToUtc(v))" in m
-    assert 'if x is text and Text.Trim(x) = "" then null else x' in m
-    assert '"Amount", each' in m and "Currency.From(Number.FromText(v, " in m and m.count("Currency.Type") == 1
-    assert "Table.ReplaceErrorValues(Selected, {" in m and '{"Shipped At", null}' not in m and '{"Ordered", null}' in m
+    steps = _steps(m)
+    assert list(steps) == ["Raw", "Kept", "Named", "Renamed", "Typed0", "Converted", "Selected"] and m.endswith("\nin\n    Selected")
+    assert (
+        steps["Kept"]
+        == 'Table.SelectColumns(Raw, {"OrderID", "Customer", "OrderDate", "CreatedAt", "ShippedAt", "Amount", "Paid", "Status"}, MissingField.Error)'
+    )
+    assert steps["Named"].startswith('Table.RenameColumns(Kept, {{"OrderID", "__s0"}, {"Customer", "__s1"}, ') and '{"Status", "__s7"}})' in steps["Named"]
+    assert steps["Renamed"] == (
+        'Table.RenameColumns(Named, {{"__s0", "Order ID"}, {"__s1", "Customer"}, {"__s2", "Ordered"}, {"__s3", "Created"}, {"__s4", "Shipped At"}, '
+        '{"__s5", "Amount"}, {"__s6", "Paid"}, {"__s7", "Status Code"}})'
+    )
+    assert steps["Typed0"] == (
+        'Table.TransformColumnTypes(Renamed, {{"Order ID", Int64.Type}, {"Customer", type text}, {"Shipped At", type datetime}, '
+        '{"Amount", Currency.Type}, {"Paid", type logical}, {"Status Code", type text}}, "en-US")'
+    )
+    ordered = declare.converter("date", "en-GB", "dd/MM/yyyy")
+    created = declare.converter("date", "en-US", "yyyy-MM-dd HH:mm:ss")
+    assert steps["Converted"] == f'Table.TransformColumns(Typed0, {{{{"Ordered", {ordered}, type date}}, {{"Created", {created}, type date}}}})'
+    assert 'Date.FromText(v, [Format = "dd/MM/yyyy", Culture = "en-GB"])' in ordered and 'DateTime.FromText(v, [Format = "yyyy-MM-dd HH:mm:ss"' in created
+    assert "Table.AddColumn" not in m and "ReplaceErrorValues" not in m and "Number.FromText" not in m and "List.Contains" not in m
     columns = {c.name: c for c in model.table("Orders").columns}
     assert columns["Amount"].format == "\\$#,0.00" and columns["Ordered"].format == "yyyy-mm-dd"
     assert columns["Order ID"].type == "int64" and columns["Order ID"].hidden
@@ -97,20 +132,23 @@ def test_label_key_types_and_else_sort(project_dir):
     assert columns["Active Label Sort"].expr.endswith('IF(ISBLANK(k), BLANK(), SWITCH(k, TRUE(), 1, FALSE(), 2, SWITCH("" & k, "Yes", 1, "No", 2, 3)))')
 
 
-def test_label_without_plain_column_adds_hidden_text_key(project_dir):
+@ON_EVERY_NAVIGATION
+def test_label_without_plain_column_adds_hidden_text_key(project_dir, navigation):
     model = """
     name: Shop
     tables:
-      Opp:
-        source: Opp
+      Orders:
+        source: dbo.Orders
         columns:
           Outcome: {from: IsWon, labels: {1: Won, 0: Lost}, else: Open}
     """
-    built, _ = publish.load_model(_project(project_dir, model, "name: Shop\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: u}}\n"))
-    columns = {c.name: c for c in built.table("Opp").columns}
+    built, _ = _navigated(project_dir, navigation, model)
+    columns = {c.name: c for c in built.table("Orders").columns}
     assert columns["IsWon"].hidden and columns["IsWon"].type == "string"
     assert 'SWITCH(k, "1", "Won", "0", "Lost", "Open")' in columns["Outcome"].expr
-    assert '"IsWon", each' in built.table("Opp").m
+    steps = _steps(built.table("Orders").m)
+    assert steps["Renamed"] == 'Table.RenameColumns(Named, {{"__s0", "IsWon"}})'
+    assert steps["Typed0"] == 'Table.TransformColumnTypes(Renamed, {{"IsWon", type text}}, "en-US")'
 
 
 def test_labels_in_m_table_use_an_existing_column(project_dir):
@@ -151,12 +189,15 @@ def test_model_source_wins_with_warning(project_dir):
     assert warnings == ["model.yaml defines its own Source expression, so spotultra.yaml's source is not injected"]
 
 
-def test_model_culture_reaches_tmdl(project_dir):
+@ON_EVERY_NAVIGATION
+def test_model_culture_reaches_tmdl(project_dir, navigation):
     model = ORDERS.replace("name: Shop\n", "name: Shop\nculture: de-DE\n", 1)
-    built, _ = publish.load_model(_project(project_dir, model, profile=PROFILE))
+    built, _ = _navigated(project_dir, navigation, model)
     text = (tmdl.write(built, project_dir / "out") / "definition" / "model.tmdl").read_text()
     assert "\tculture: de-DE" in text and "\tsourceQueryCulture: de-DE" in text
-    assert 'Culture = "de-DE"' in built.table("Orders").m
+    steps = _steps(built.table("Orders").m)
+    assert "Typed1" not in steps and steps["Typed0"].endswith('{"Status Code", type text}}, "de-DE")')
+    assert declare.converter("date", "de-DE", "yyyy-MM-dd HH:mm:ss") in steps["Converted"] and 'Culture = "en-GB"' in steps["Converted"]
 
 
 @pytest.mark.parametrize(
@@ -216,14 +257,38 @@ def test_source_without_project_source_is_an_error(project_dir):
         publish.load_model(load(project_dir))
 
 
-def test_converters_cover_every_type():
-    for kind in declare.M_TYPES:
-        text = declare.converter(kind, "en-US", None)
-        assert text.startswith("(x) => let ") and "if v = null then null else" in text
-    assert "DateTimeZone.FromText(v, [Format" in declare.converter("datetime", "en-US", "yyyy-MM-dd'T'HH:mm:sszzz")
+@pytest.mark.parametrize(
+    ("kind", "culture", "fmt", "parse"),
+    [
+        ("date", "en-GB", "dd/MM/yyyy", 'DateTime.From(Date.FromText(v, [Format = "dd/MM/yyyy", Culture = "en-GB"]))'),
+        ("date", "en-US", "yyyy-MM-dd HH:mm:ss", 'DateTime.FromText(v, [Format = "yyyy-MM-dd HH:mm:ss", Culture = "en-US"])'),
+        ("datetime", "fr-FR", "dd/MM/yyyy HH:mm", 'DateTime.FromText(v, [Format = "dd/MM/yyyy HH:mm", Culture = "fr-FR"])'),
+        (
+            "datetime",
+            "en-US",
+            "yyyy-MM-dd'T'HH:mm:sszzz",
+            "DateTimeZone.RemoveZone(DateTimeZone.ToUtc(DateTimeZone.FromText(v, [Format = \"yyyy-MM-dd'T'HH:mm:sszzz\"",
+        ),
+    ],
+)
+def test_converter_parses_formatted_dates_and_datetimes(kind, culture, fmt, parse):
+    text = declare.converter(kind, culture, fmt)
+    assert text.startswith("(x) => let ") and "if v = null then null else" in text and parse in text
+    assert ("if v is date then v else DateTime.Date(" in text) == (kind == "date")
 
 
-def test_p1_sample_shape_builds_and_writes_tmdl(project_dir):
+@pytest.mark.parametrize(
+    ("project", "profile", "parameter"),
+    [
+        ("name: Logistics\nworkspace: W\nsource: {template: adls-parquet, params: {SourceUrl: u}}\n", None, "SourceUrl"),
+        (
+            "name: Logistics\nworkspace: W\nsource: {template: sql, params: {Server: srv, Database: db}}\n",
+            [{"name": "Shipment", "source": {"Name": "Shipment", "Schema": "ops", "Item": "Shipment"}}],
+            "Server",
+        ),
+    ],
+)
+def test_p1_sample_shape_builds_and_writes_tmdl(project_dir, project, profile, parameter):
     model = """
     name: Logistics
     tables:
@@ -242,13 +307,13 @@ def test_p1_sample_shape_builds_and_writes_tmdl(project_dir):
     measures:
       - {name: Pending Shipment Count, expr: "CALCULATE(COUNTROWS(Shipment), Shipment[Outcome] = \\"Pending\\")"}
     """
-    project = _project(project_dir, model, "name: Logistics\nworkspace: W\nsource: {template: adls-parquet, params: {SourceUrl: u}}\n")
-    built = publish.build_model(project)
+    built = publish.build_model(_project(project_dir, model, project, profile))
     table = (project_dir / "build" / "Logistics.SemanticModel" / "definition" / "tables" / "Shipment.tmdl").read_text()
     assert built["tables"] == 2 and "sortByColumn: 'Status Sort'" in table and "column 'Outcome Sort'" in table
-    assert "partition Shipment = m" in table and "Table.ReplaceErrorValues" in table
+    assert "partition Shipment = m" in table and "Table.ReplaceErrorValues" not in table
+    assert 'Typed0 = Table.TransformColumnTypes(Renamed, {{"Shipment ID", Int64.Type}, ' in table and "Converted = Table.TransformColumns(Typed0, " in table
     expressions = (project_dir / "build" / "Logistics.SemanticModel" / "definition" / "expressions.tmdl").read_text()
-    assert "expression SourceUrl =" in expressions and "expression Source =" in expressions
+    assert f"expression {parameter} =" in expressions and "expression Source =" in expressions
 
 
 DELTA_PROJECT = "name: Shop\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: u}}\n"
@@ -321,13 +386,35 @@ def test_m_table_label_chains_are_valid(project_dir):
     assert "'T'[Group]" in {c.name: c for c in built.table("T").columns}["Band"].expr
 
 
-@pytest.mark.parametrize("kind", ["int64", "double", "decimal", "date", "datetime", "boolean"])
-def test_conversions_trim_text_before_parsing(kind):
-    assert "Text.Trim(x) else x" in declare.converter(kind, "en-US", None)
+EVERY_TYPE = """
+name: Shop
+tables:
+  Orders:
+    source: dbo.Orders
+    columns:
+      Name: {}
+      Count: {type: int64}
+      Rate: {type: double}
+      Price: {type: decimal}
+      Day: {type: date}
+      Moment: {type: datetime}
+      Flag: {type: boolean, strict: true}
+"""
 
 
-def test_text_columns_keep_their_spaces():
-    assert "else Text.From(v, " in declare.converter("string", "en-US", None) and "Text.Trim(x) else x" not in declare.converter("string", "en-US", None)
+@ON_EVERY_NAVIGATION
+def test_columns_without_format_are_typed_without_cleaning(project_dir, navigation):
+    built, _ = _navigated(project_dir, navigation, EVERY_TYPE)
+    m = built.table("Orders").m
+    steps = _steps(m)
+    assert list(steps) == ["Raw", "Kept", "Named", "Renamed", "Typed0", "Selected"]
+    assert steps["Typed0"] == (
+        'Table.TransformColumnTypes(Renamed, {{"Name", type text}, {"Count", Int64.Type}, {"Rate", type number}, {"Price", Currency.Type}, '
+        '{"Day", type date}, {"Moment", type datetime}, {"Flag", type logical}}, "en-US")'
+    )
+    assert steps["Selected"] == 'Table.SelectColumns(Typed0, {"Name", "Count", "Rate", "Price", "Day", "Moment", "Flag"})'
+    after_navigation = m.split("\n    Kept = ", 1)[1]
+    assert not any(f in after_navigation for f in ("Text.Trim", "Text.Lower", "List.Contains", "null", "ToUtc", "Table.AddColumn", "ReplaceErrorValues"))
 
 
 DERIVED = (
@@ -338,12 +425,16 @@ DERIVED = (
 )
 
 
-def test_derived_m_columns_follow_the_typed_columns_and_clean_unless_strict(project_dir):
-    model, warnings = publish.load_model(_project(project_dir, DERIVED, profile=PROFILE))
+@ON_EVERY_NAVIGATION
+def test_derived_m_columns_follow_the_typing_and_conversion_steps(project_dir, navigation):
+    model, warnings = _navigated(project_dir, navigation, DERIVED)
     m = model.table("Orders").m
-    assert 'D0 = Table.AddColumn(C7, "Big", each [Amount] > 100, type logical)' in m
-    assert 'D1 = Table.AddColumn(D0, "Day", each Date.DayOfWeek([Ordered]), Int64.Type)' in m
-    assert '"Status Code", "Big", "Day"})' in m and '{"Big", null}' in m and '{"Day", null}' not in m
+    steps = _steps(m)
+    assert list(steps)[-5:] == ["Typed0", "Converted", "D0", "D1", "Selected"] and m.endswith("\nin\n    Selected")
+    assert steps["D0"] == 'Table.AddColumn(Converted, "Big", each [Amount] > 100, type logical)'
+    assert steps["D1"] == 'Table.AddColumn(D0, "Day", each Date.DayOfWeek([Ordered]), Int64.Type)'
+    assert steps["Selected"].startswith("Table.SelectColumns(D1, {") and steps["Selected"].endswith('"Status Code", "Big", "Day"})')
+    assert "ReplaceErrorValues" not in m and "null}" not in m
     names = [c.name for c in model.table("Orders").columns]
     assert names.index("Big") < names.index("Day")
     assert not any(c.expr for c in model.table("Orders").columns if c.name in ("Big", "Day"))
@@ -367,3 +458,110 @@ def test_m_column_only_in_source_tables(project_dir):
     spec = "name: Shop\ntables:\n  T:\n    m: '#table({\"A\"}, {{1}})'\n    columns:\n      A: int64\n      B: {m: '[A] + 1', type: int64}\n"
     with pytest.raises(SpecError, match=r"\['m'\] apply only in tables with `source:`"):
         publish.load_model(_project(project_dir, spec))
+
+
+def _orders(columns: str, model: str = "") -> str:
+    return f"name: Shop\n{model}tables:\n  Orders:\n    source: dbo.Orders\n    columns:\n{textwrap.indent(textwrap.dedent(columns).strip(), ' ' * 6)}\n"
+
+
+@ON_EVERY_NAVIGATION
+def test_source_column_feeding_several_model_columns_is_copied(project_dir, navigation):
+    columns = """
+    Order Date: {from: OrderDate, type: date}
+    Amount: {type: double}
+    Order Date Text: {from: OrderDate}
+    Amount Exact: {from: Amount, type: decimal}
+    Order Stamp: {from: OrderDate, type: datetime}
+    """
+    built, _ = _navigated(project_dir, navigation, _orders(columns))
+    steps = _steps(built.table("Orders").m)
+    assert list(steps) == ["Raw", "Kept", "Named", "Copied0", "Copied1", "Copied2", "Renamed", "Typed0", "Selected"]
+    assert steps["Kept"] == 'Table.SelectColumns(Raw, {"OrderDate", "Amount"}, MissingField.Error)'
+    assert steps["Named"] == 'Table.RenameColumns(Kept, {{"OrderDate", "__s0"}, {"Amount", "__s1"}})'
+    assert steps["Copied0"] == 'Table.DuplicateColumn(Named, "__s0", "__s0_1")'
+    assert steps["Copied1"] == 'Table.DuplicateColumn(Copied0, "__s0", "__s0_2")'
+    assert steps["Copied2"] == 'Table.DuplicateColumn(Copied1, "__s1", "__s1_1")'
+    assert steps["Renamed"] == (
+        'Table.RenameColumns(Copied2, {{"__s0", "Order Date"}, {"__s1", "Amount"}, {"__s0_1", "Order Date Text"}, '
+        '{"__s1_1", "Amount Exact"}, {"__s0_2", "Order Stamp"}})'
+    )
+    assert steps["Typed0"] == (
+        'Table.TransformColumnTypes(Renamed, {{"Order Date", type date}, {"Amount", type number}, {"Order Date Text", type text}, '
+        '{"Amount Exact", Currency.Type}, {"Order Stamp", type datetime}}, "en-US")'
+    )
+    assert steps["Selected"] == 'Table.SelectColumns(Typed0, {"Order Date", "Amount", "Order Date Text", "Amount Exact", "Order Stamp"})'
+
+
+@ON_EVERY_NAVIGATION
+def test_columns_in_two_cultures_get_one_typing_step_per_culture(project_dir, navigation):
+    columns = """
+    Amount: {type: decimal, culture: de-DE}
+    Quantity: {type: int64}
+    Price: {type: double, culture: de-DE}
+    Region: {}
+    Shipped: {type: date}
+    """
+    built, _ = _navigated(project_dir, navigation, _orders(columns, "culture: fr-FR\n"))
+    steps = _steps(built.table("Orders").m)
+    assert list(steps) == ["Raw", "Kept", "Named", "Renamed", "Typed0", "Typed1", "Selected"]
+    assert steps["Typed0"] == 'Table.TransformColumnTypes(Renamed, {{"Amount", Currency.Type}, {"Price", type number}}, "de-DE")'
+    assert steps["Typed1"] == 'Table.TransformColumnTypes(Typed0, {{"Quantity", Int64.Type}, {"Region", type text}, {"Shipped", type date}}, "fr-FR")'
+    assert steps["Selected"] == 'Table.SelectColumns(Typed1, {"Amount", "Quantity", "Price", "Region", "Shipped"})'
+
+
+@ON_EVERY_NAVIGATION
+def test_format_column_keeps_its_conversion_after_the_typing_steps(project_dir, navigation):
+    columns = """
+    Order ID: {from: OrderID, type: int64}
+    Ordered: {from: OrderDate, type: date, culture: en-GB, format: dd/MM/yyyy}
+    Customer: {culture: nl-NL}
+    Stamped: {from: StampedAt, type: datetime, format: "yyyy-MM-dd'T'HH:mm:sszzz"}
+    Ordered On: {from: OrderDate, type: datetime}
+    """
+    built, _ = _navigated(project_dir, navigation, _orders(columns))
+    steps = _steps(built.table("Orders").m)
+    assert list(steps) == ["Raw", "Kept", "Named", "Copied0", "Renamed", "Typed0", "Typed1", "Converted", "Selected"]
+    assert steps["Typed0"] == 'Table.TransformColumnTypes(Renamed, {{"Order ID", Int64.Type}, {"Ordered On", type datetime}}, "en-US")'
+    assert steps["Typed1"] == 'Table.TransformColumnTypes(Typed0, {{"Customer", type text}}, "nl-NL")'
+    ordered = declare.converter("date", "en-GB", "dd/MM/yyyy")
+    stamped = declare.converter("datetime", "en-US", "yyyy-MM-dd'T'HH:mm:sszzz")
+    assert steps["Converted"] == f'Table.TransformColumns(Typed1, {{{{"Ordered", {ordered}, type date}}, {{"Stamped", {stamped}, type datetime}}}})'
+    assert steps["Selected"] == 'Table.SelectColumns(Converted, {"Order ID", "Ordered", "Customer", "Stamped", "Ordered On"})'
+    assert '"Ordered", ' not in steps["Typed0"] + steps["Typed1"] and '"Stamped", ' not in steps["Typed0"] + steps["Typed1"]
+
+
+@ON_EVERY_NAVIGATION
+def test_derived_m_column_follows_the_typing_step(project_dir, navigation):
+    columns = """
+    Amount: {type: decimal}
+    Quantity: {type: int64, culture: de-DE}
+    Line Total: {m: '[Amount] * [Quantity]', type: decimal}
+    Large: {m: '[Line Total] > 1000', type: boolean, strict: true}
+    """
+    built, _ = _navigated(project_dir, navigation, _orders(columns))
+    steps = _steps(built.table("Orders").m)
+    assert list(steps) == ["Raw", "Kept", "Named", "Renamed", "Typed0", "Typed1", "D0", "D1", "Selected"]
+    assert steps["Kept"] == 'Table.SelectColumns(Raw, {"Amount", "Quantity"}, MissingField.Error)'
+    assert steps["D0"] == 'Table.AddColumn(Typed1, "Line Total", each [Amount] * [Quantity], Currency.Type)'
+    assert steps["D1"] == 'Table.AddColumn(D0, "Large", each [Line Total] > 1000, type logical)'
+    assert steps["Selected"] == 'Table.SelectColumns(D1, {"Amount", "Quantity", "Line Total", "Large"})'
+
+
+@ON_EVERY_NAVIGATION
+def test_no_error_replacement_anywhere(project_dir, navigation):
+    columns = """
+    Order ID: {from: OrderID, type: int64, strict: true}
+    Ordered: {from: OrderDate, type: date, culture: en-GB, format: dd/MM/yyyy}
+    Ordered Strict: {from: OrderDate, type: date, format: dd/MM/yyyy, strict: true}
+    Amount: {type: decimal, culture: de-DE}
+    Status: {from: Status, labels: {A: Active, C: Closed}, else: Other}
+    Big: {m: '[Amount] > 100', type: boolean}
+    Day: {m: 'Date.DayOfWeek([Ordered])', type: int64, strict: true}
+    """
+    built, _ = _navigated(project_dir, navigation, _orders(columns))
+    lenient, _ = _navigated(project_dir, navigation, _orders(columns.replace(", strict: true", "")))
+    assert built.table("Orders").m == lenient.table("Orders").m
+    assert list(_steps(built.table("Orders").m))[-1] == "Selected" and built.table("Orders").m.endswith("\nin\n    Selected")
+    written = tmdl.write(built, project_dir / "out")
+    assert not [p.name for p in written.rglob("*.tmdl") if "ReplaceErrorValues" in p.read_text()]
+    assert all("ReplaceErrorValues" not in t.m for t in built.tables)

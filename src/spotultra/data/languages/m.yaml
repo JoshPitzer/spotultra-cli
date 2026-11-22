@@ -1,0 +1,38 @@
+list:
+  open: "{"
+  close: "}"
+  separator: ", "
+steps:
+  raw: Raw
+  kept: Kept
+  named: Named
+  copied: "Copied{index}"
+  renamed: Renamed
+  typed: "Typed{index}"
+  converted: Converted
+  derived: "D{index}"
+  selected: Selected
+temporary:
+  source: "__s{index}"
+  copy: "{source}_{index}"
+forms:
+  kept: "Table.SelectColumns({previous}, {columns}, MissingField.Error)"
+  rename: "Table.RenameColumns({previous}, {pairs})"
+  copied: "Table.DuplicateColumn({previous}, {column}, {copy})"
+  typed: "Table.TransformColumnTypes({previous}, {pairs}, {culture})"
+  converted: "Table.TransformColumns({previous}, {transforms})"
+  derived: "Table.AddColumn({previous}, {name}, each {expression}, {type})"
+  selected: "Table.SelectColumns({previous}, {columns})"
+converter:
+  function: '(x) => let t = if x is text then Text.Trim(x) else x, v = if t = "" then null else t in if v = null then null else {body}'
+  kinds:
+    date:
+      body: "if v is date then v else DateTime.Date({moment})"
+      untimed: "DateTime.From(Date.FromText(v, {options}))"
+    datetime:
+      body: "{moment}"
+  moment: "if v is datetimezone then DateTimeZone.RemoveZone(DateTimeZone.ToUtc(v)) else if v is text then {parsed} else DateTime.From(v)"
+  zoned: "DateTimeZone.RemoveZone(DateTimeZone.ToUtc(DateTimeZone.FromText(v, {options})))"
+  timed: "DateTime.FromText(v, {options})"
+  options: "[Format = {format}, Culture = {culture}]"
+  zone_specifier: z

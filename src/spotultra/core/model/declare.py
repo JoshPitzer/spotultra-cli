@@ -2,6 +2,7 @@ import math
 import re
 from decimal import Decimal
 
+from ... import config
 from ...errors import SpecError
 from .. import dax, mcode
 from .semantic import Measure
@@ -20,77 +21,77 @@ _ZERO_VARIABLE = "_v"
 _ZERO_DISPLAY = re.compile(r"^\s*VAR\s+(_\w*)\s*=\s*\[((?:[^\]]|\]\])+)\]\s+RETURN\s+IF\s*\(\s*ISBLANK\s*\(\s*\1\s*\)\s*,\s*0\s*,\s*\1\s*\)\s*$", re.I | re.S)
 _TRUE = {"true", "yes", "y", "1", "t"}
 _FALSE = {"false", "no", "n", "0", "f"}
+LANGUAGE = ("languages", "m.yaml")
 
 
 def m_text(value: str) -> str:
     return mcode.text(value)
 
 
-def _options(fmt: str | None, culture: str) -> str:
-    return f"[Format = {m_text(fmt)}, Culture = {m_text(culture)}]" if fmt else f"[Culture = {m_text(culture)}]"
-
-
-def converter(kind: str, culture: str, fmt: str | None) -> str:
-    utc = "DateTimeZone.RemoveZone(DateTimeZone.ToUtc(v))"
-    if kind == "string":
-        body = f"Text.From(v, {m_text(culture)})"
-    elif kind == "int64":
-        body = f"if v is text then Int64.From(Number.FromText(v, {m_text(culture)})) else Int64.From(v)"
-    elif kind in ("double", "decimal"):
-        wrap = "Currency.From" if kind == "decimal" else "Number.From"
-        body = f"if v is text then {wrap}(Number.FromText(v, {m_text(culture)})) else {wrap}(v)"
-    elif kind == "boolean":
-        body = (
-            'if v is logical then v else if v is text then (if List.Contains({"true", "yes", "y", "1", "t"}, Text.Lower(Text.Trim(v))) then true '
-            'else if List.Contains({"false", "no", "n", "0", "f"}, Text.Lower(Text.Trim(v))) then false else error "not a boolean: " & v) '
-            "else Logical.From(v)"
-        )
+def converter(kind: str, culture: str, fmt: str) -> str:
+    words = config.data(*LANGUAGE)["converter"]
+    shape = words["kinds"][kind]
+    options = words["options"].format(format=m_text(fmt), culture=m_text(culture))
+    if words["zone_specifier"] in fmt:
+        parsed = words["zoned"]
+    elif "untimed" in shape and not _TIME_PART.search(fmt):
+        parsed = shape["untimed"]
     else:
-        if fmt and "z" in fmt:
-            parsed = f"DateTimeZone.RemoveZone(DateTimeZone.ToUtc(DateTimeZone.FromText(v, {_options(fmt, culture)})))"
-        elif fmt and kind == "date" and not _TIME_PART.search(fmt):
-            parsed = f"DateTime.From(Date.FromText(v, {_options(fmt, culture)}))"
-        elif fmt:
-            parsed = f"DateTime.FromText(v, {_options(fmt, culture)})"
-        else:
-            parsed = f"DateTime.From(v, {m_text(culture)})"
-        moment = f"if v is datetimezone then {utc} else if v is text then {parsed} else DateTime.From(v)"
-        body = f"if v is date then v else DateTime.Date({moment})" if kind == "date" else moment
-    if kind == "string":
-        return f'(x) => let v = if x is text and Text.Trim(x) = "" then null else x in if v = null then null else {body}'
-    return f'(x) => let t = if x is text then Text.Trim(x) else x, v = if t = "" then null else t in if v = null then null else {body}'
+        parsed = words["timed"]
+    moment = words["moment"].format(parsed=parsed.format(options=options))
+    return words["function"].format(body=shape["body"].format(moment=moment))
 
 
 def table_m(navigation: str, columns: list[dict], derived: list[dict] | None = None) -> str:
     derived = derived or []
+    language = config.data(*LANGUAGE)
+    step, form, temporary = language["steps"], language["forms"], language["temporary"]
     sources = list(dict.fromkeys(c["from"] for c in columns))
-    temp = {s: f"__s{i}" for i, s in enumerate(sources)}
-    steps = [
-        ("Raw", navigation.strip()),
-        ("Kept", f"Table.SelectColumns(Raw, {{{', '.join(m_text(s) for s in sources)}}}, MissingField.Error)"),
-        ("Named", f"Table.RenameColumns(Kept, {{{', '.join('{' + m_text(s) + ', ' + m_text(temp[s]) + '}' for s in sources)}}})"),
-    ]
-    previous = "Named"
-    for i, c in enumerate(columns):
-        step = f"C{i}"
-        convert = converter(c["kind"], c["culture"], c.get("format"))
-        steps.append(
-            (step, f"Table.AddColumn({previous}, {m_text(c['name'])}, each ({convert})(Record.Field(_, {m_text(temp[c['from']])})), {M_TYPES[c['kind']]})")
-        )
-        previous = step
-    for i, c in enumerate(derived):
-        step = f"D{i}"
-        steps.append((step, f"Table.AddColumn({previous}, {m_text(c['name'])}, each {c['m'].strip()}, {M_TYPES[c['kind']]})"))
-        previous = step
+    temp = {s: temporary["source"].format(index=i) for i, s in enumerate(sources)}
+    held: dict[int, str] = {}
+    copies: list[tuple[str, str]] = []
+    for s in sources:
+        for j, position in enumerate(p for p, c in enumerate(columns) if c["from"] == s):
+            held[position] = temporary["copy"].format(source=temp[s], index=j) if j else temp[s]
+            if j:
+                copies.append((temp[s], held[position]))
+    steps: list[tuple[str, str]] = []
+    previous = _step(steps, step["raw"], navigation.strip())
+    previous = _step(steps, step["kept"], form["kept"].format(previous=previous, columns=_list(language, [m_text(s) for s in sources])))
+    previous = _step(steps, step["named"], form["rename"].format(previous=previous, pairs=_pairs(language, [(s, temp[s]) for s in sources])))
+    for k, (original, copy) in enumerate(copies):
+        previous = _step(steps, step["copied"].format(index=k), form["copied"].format(previous=previous, column=m_text(original), copy=m_text(copy)))
+    renames = [(held[i], c["name"]) for i, c in enumerate(columns)]
+    previous = _step(steps, step["renamed"], form["rename"].format(previous=previous, pairs=_pairs(language, renames)))
+    typed = [c for c in columns if not c.get("format")]
+    for k, culture in enumerate(dict.fromkeys(c["culture"] for c in typed)):
+        pairs = _list(language, [_list(language, [m_text(c["name"]), M_TYPES[c["kind"]]]) for c in typed if c["culture"] == culture])
+        previous = _step(steps, step["typed"].format(index=k), form["typed"].format(previous=previous, pairs=pairs, culture=m_text(culture)))
+    formatted = [c for c in columns if c.get("format")]
+    if formatted:
+        transforms = [_list(language, [m_text(c["name"]), converter(c["kind"], c["culture"], c["format"]), M_TYPES[c["kind"]]]) for c in formatted]
+        previous = _step(steps, step["converted"], form["converted"].format(previous=previous, transforms=_list(language, transforms)))
+    for k, c in enumerate(derived):
+        expression = form["derived"].format(previous=previous, name=m_text(c["name"]), expression=c["m"].strip(), type=M_TYPES[c["kind"]])
+        previous = _step(steps, step["derived"].format(index=k), expression)
     ordered = [c["name"] for c in columns] + [c["name"] for c in derived]
-    steps.append(("Selected", f"Table.SelectColumns({previous}, {{{', '.join(m_text(n) for n in ordered)}}})"))
-    lenient = [c["name"] for c in [*columns, *derived] if not c.get("strict")]
-    result = "Selected"
-    if lenient:
-        steps.append(("Clean", f"Table.ReplaceErrorValues(Selected, {{{', '.join('{' + m_text(n) + ', null}' for n in lenient)}}})"))
-        result = "Clean"
+    result = _step(steps, step["selected"], form["selected"].format(previous=previous, columns=_list(language, [m_text(n) for n in ordered])))
     body = ",\n".join(f"    {name} = {_indent(expr)}" for name, expr in steps)
     return f"let\n{body}\nin\n    {result}"
+
+
+def _step(steps: list[tuple[str, str]], name: str, expression: str) -> str:
+    steps.append((name, expression))
+    return name
+
+
+def _list(language: dict, items: list[str]) -> str:
+    shape = language["list"]
+    return f"{shape['open']}{shape['separator'].join(items)}{shape['close']}"
+
+
+def _pairs(language: dict, pairs: list[tuple[str, str]]) -> str:
+    return _list(language, [_list(language, [m_text(a), m_text(b)]) for a, b in pairs])
 
 
 def renamed(m: str, old: str, new: str) -> str:
