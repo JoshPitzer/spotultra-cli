@@ -215,7 +215,7 @@ def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, r
                     else None
                 ),
             )
-            matches = connect.plan(sources, connections, project.connection)
+            matches = connect.plan(sources, connections, connect.named(project))
             if _binding_changed(project, matches, binding):
                 result["rebound"] = "the project's connection differs from the one bound"
                 rebind = refresh = True
@@ -282,7 +282,7 @@ def _binding_changed(project: Project, matches: list, binding: dict | None) -> b
     if binding is None:
         return False
     records = layout.names()["records"]
-    if binding.get(records["connection_setting"]) != project.connection:
+    if binding.get(records["connection_setting"]) != connect.named(project):
         return True
     planned = sorted(m.connection_id or "" for m in matches)
     return planned != binding[records["connection_ids"]]

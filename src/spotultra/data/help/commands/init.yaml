@@ -8,7 +8,7 @@ arguments:
   --model-workspace: "report project: the GUID of the model's workspace when it differs from --workspace"
   --param: template parameter NAME=VALUE, set from the chosen connection's path; repeat for each the template declares
   --workspace: "required: the GUID of the workspace to deploy into; ask the human which workspace, and obtain its GUID with the Spotultra MCP"
-  --connection: selects the live binding by connection GUID when several connections match; saved profiles are tried in project source order, then tenant connection registration order
+  --connection: the GUID of the connection that reaches the source, bound as named with no matching by path; saved profiles are tried in project source order, then tenant connection registration order
   --name: "project name: the naming convention makes every deployed name from it, by default `<name> Semantic Model` and `<name> Report` (default: the requirement's overview name, else the folder name)"
   --force: "overwrite an existing spotultra.yaml; with --directory, a project already recorded for that folder keeps its GUID"
   --workflow: "prototype (default): stop for user review; production: checks too"

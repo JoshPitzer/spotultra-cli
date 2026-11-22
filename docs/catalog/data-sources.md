@@ -36,7 +36,7 @@ The schema of a source comes from the connection's profile, not from documents. 
 
 ## Connections
 
-A connection is a Power BI shared connection in the user's tenant. SpotUltra never creates one and never enters credentials.
+A connection is a Power BI shared connection in the user's tenant. The CLI never creates one and never enters credentials: when none reaches a data source, the client LLM creates it through the Spotultra MCP under the human's authorization, then stores it with `connection add`.
 
 - `connections [--name <text>] [--type <type>] [--details <text>]` searches the tenant's shared connections.
 - `connection add <connection-id> --data-source <ref>` stores the connection verbatim under `connections/<id>/` and adds its id to the data source's list in `mapping.json`. A connection reaches one data source.

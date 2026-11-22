@@ -45,6 +45,10 @@ def test_new_source_and_settings_are_data_only(project_dir, tmp_path, monkeypatc
 
 def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch):
     from spotultra.core import connections as matcher
+    from spotultra.exchange import layout
+
+    members = layout.names()["members"]
+    reasons = {key: layout.texts()["refusals"][name] for key, name in layout.texts()["bind_reasons"].items()}
 
     root = tmp_path / "data"
     (root / "library" / "sources").mkdir(parents=True)
@@ -68,10 +72,12 @@ def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch)
                 "connectionDetails": {"type": "Snowflake", "path": "acme.snowflakecomputing.com/WH"},
             }
         ]
-        [found] = matcher.match(datasources, connections, formats, [], id_member="id")
+        [found] = matcher.match(datasources, connections, formats, [], members=members, reasons=reasons)
         assert found.connection_id == "c1" and found.path == "acme.snowflakecomputing.com/WH"
-        [missing] = matcher.match([{"datasourceType": "Oracle", "connectionDetails": {"server": "db1"}}], connections, formats, [], id_member="id")
-        assert missing.connection_id is None and "add `connection: {type: Oracle, path: <format over {server}>}`" in missing.reason
+        [missing] = matcher.match(
+            [{"datasourceType": "Oracle", "connectionDetails": {"server": "db1"}}], connections, formats, [], members=members, reasons=reasons
+        )
+        assert missing.connection_id is None and "Oracle" in missing.reason and "GUID" in missing.reason
     finally:
         config.clear()
         library.sources.cache_clear()

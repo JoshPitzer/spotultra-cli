@@ -68,6 +68,11 @@ needs_user:
     bind: "bind the data sources of the semantic model {item} to the connections listed for them"
     refresh: "refresh the semantic model {item}"
     delete: "delete the semantic model {item}"
+bind_reasons:
+  no_format: bind_no_format
+  no_match: bind_no_match
+  several_match: bind_several_match
+  named_unlisted: bind_named_unlisted
 refusals:
   not_set_up: >-
     the SpotUltra CLI is not set up: {detail}. The CLI keeps its catalog inside the Spotultra MCP's data folder and learns where that is when it is
@@ -146,12 +151,18 @@ refusals:
   foreign_item: "the {kind} {item}, which this subject did not author"
   remove_model_needs: "remove-model needs --model with the dataset GUID of the semantic model to delete."
   bind_missing: >-
-    model data sources must use an existing connection; nothing was bound or refreshed:
+    model data sources must each be bound to a connection in the tenant; nothing was bound or refreshed:
 
     {lines}
 
-    Use a source path equal to an existing connection (`read_connections` on server spotultra/cli, through `spotultra_gateway`, lists the
-    tenant's connections), or ask an admin to create the connection.
+    Call `read_connections` on server spotultra/cli through `spotultra_gateway` to list the tenant's connections, and name the GUID of the one that
+    reaches the source as `connection: <connection GUID>` in spotultra.yaml. When none reaches it, create it through the Spotultra MCP under the
+    human's authorization, as its "Connections and workspaces" instructions state, store it with `spotultra connection add <connection-guid>
+    --data-source <data source>`, and name its GUID. The CLI never handles a credential.
+  bind_no_format: "the CLI matches no connection to a {type} data source by its path; name the connection's GUID"
+  bind_no_match: "no connection in the tenant has this type and path; name the GUID of the connection that reaches it"
+  bind_several_match: "several connections match ({names}); name the GUID of the one to bind"
+  bind_named_unlisted: "the connection {connection} named in spotultra.yaml is not in the tenant's connection list; name a listed connection's GUID"
   bind_missing_line: "- {type} {path}: {reason}"
   palette_unbound: "panel palettes need actual members from the deployed model; deploy and refresh the semantic model first"
   shape_unreadable: >-

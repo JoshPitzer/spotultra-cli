@@ -3,7 +3,7 @@ import json
 import re
 
 import pytest
-from conftest import MODEL_PROJECT, WORKSPACE, drive, replay
+from conftest import MODEL_PROJECT, TENANT, WORKSPACE, drive, replay
 
 from spotultra.cli import app
 from spotultra.commands.develop import check, evidence, ship
@@ -487,3 +487,44 @@ def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir
     (project_dir / "report.yaml").write_text("name: Shop\npages: []\n")
     with pytest.raises(ProjectError, match=r"report\.yaml does not belong in a semantic model project"):
         session.open_project(project_dir)
+
+
+DATA_SOURCE = "00000000-0000-4000-8000-0000000000e1"
+UNFORMATTED = [
+    ({"datasourceType": "Extension", "connectionDetails": {"kind": "Vendor", "path": "a/b"}}, {"type": "Vendor", "path": "a/b"}),
+    ({"datasourceType": "Web", "connectionDetails": {"url": "https://api.example/v1"}}, {"type": "Web", "path": "https://api.example/v1"}),
+    ({"datasourceType": "Oracle", "connectionDetails": {"server": "db1:1521/orcl"}}, {"type": "Oracle", "path": "db1:1521/orcl"}),
+]
+
+
+def _unformatted_source(served, source, details):
+    served.data_sources = [source]
+    served.connections = [
+        {"id": CONNECTION, "displayName": "c", "connectivityType": "ShareableCloud", "connectionDetails": SQL},
+        {"id": OTHER_CONNECTION, "displayName": "named", "connectivityType": "ShareableCloud", "connectionDetails": details},
+    ]
+
+
+@pytest.mark.parametrize(("source", "details"), UNFORMATTED)
+def test_a_source_with_no_path_format_binds_the_connection_the_project_names(project_dir, served, source, details):
+    _unformatted_source(served, source, details)
+    _settings(project_dir, f"connection: {OTHER_CONNECTION}\n")
+    result = _ship(served, project_dir)
+    assert result["model"]["connections"] == [{**details, "connection": "named", "connection_id": OTHER_CONNECTION}]
+
+
+@pytest.mark.parametrize(("source", "details"), UNFORMATTED)
+def test_a_source_with_no_path_format_binds_the_connection_the_catalog_records(project_dir, served, catalog_root, source, details):
+    _unformatted_source(served, source, details)
+    _settings(project_dir, f"data_sources: [{DATA_SOURCE}]\n")
+    (catalog_root / "data-sources" / "mapping.json").write_text(json.dumps({DATA_SOURCE: {"connections": {TENANT: [OTHER_CONNECTION]}}}))
+    result = _ship(served, project_dir)
+    assert result["model"]["connections"] == [{**details, "connection": "named", "connection_id": OTHER_CONNECTION}]
+
+
+@pytest.mark.parametrize(("source", "details"), UNFORMATTED)
+def test_a_source_no_connection_is_named_for_asks_for_the_guid(project_dir, served, source, details):
+    _unformatted_source(served, source, details)
+    with pytest.raises(ServiceError, match="name the connection's GUID") as stopped:
+        _ship(served, project_dir)
+    assert source["datasourceType"] in str(stopped.value) and "connection add" in str(stopped.value)

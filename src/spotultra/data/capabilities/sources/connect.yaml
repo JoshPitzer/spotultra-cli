@@ -1,4 +1,4 @@
 ask: [which tenant connection reaches the data source]
 run: ["spotultra connection add <connection-guid> --data-source <id|name>"]
-more: "`read_connections` on the Spotultra MCP's spotultra/cli server lists the tenant connections visible to the signed-in user. `spotultra connection` lists all locally stored records. Catalog State lists those mapped to the Spotultra MCP's saved tenant."
+more: "`read_connections` on the Spotultra MCP's spotultra/cli server lists the tenant connections visible to the signed-in user. `spotultra connection` lists all locally stored records. Catalog State lists those mapped to the Spotultra MCP's saved tenant. When none reaches the source, create it through the Spotultra MCP under the human's authorization, as its \"Connections and workspaces\" instructions state; the CLI never handles a credential."
 related: [sources profile]

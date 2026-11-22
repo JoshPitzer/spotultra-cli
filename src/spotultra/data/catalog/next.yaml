@@ -21,8 +21,9 @@ no_data_source: >-
 no_connection: >-
   requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. Call
   `read_connections` on server spotultra/cli through `spotultra_gateway`: it saves the tenant's connections as a file and gives its path. Ask the
-  user which reach this source and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each. Never create a
-  connection or enter credentials.
+  user which reach this source and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each. When none reaches
+  it, create the connection through the Spotultra MCP under the human's authorization, as its "Connections and workspaces" instructions state,
+  then run `connection add` for it. The CLI never handles a credential.
 no_profile: >-
   requirement {requirement} ({title}) names the data source {data_source}, reached by connection(s) {connections}, and none is profiled yet.
   Ask which connection the model reads from and which workspace may hold temporary models: their personal workspace

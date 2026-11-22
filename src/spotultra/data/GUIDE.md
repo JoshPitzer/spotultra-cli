@@ -7,9 +7,9 @@ SpotUltra generates TMDL/PBIR from YAML, deploys and checks it. Run project comm
 `workflow` in spotultra.yaml defaults to `prototype` (`init --workflow` sets it). Confirm model and report deployment, binding, refresh and visuals, then stop for review. Use `query` to diagnose failures. After design approval, `spotultra workflow production` starts reconciliation. Schedule refresh when the requirement calls for it.
 
 1. Run `spotultra catalog` first for the next step. Start with the requirement and source documentation in the catalog.
-2. Read the extracted requirement. `spotultra init --requirement <id> --template <name> --param K=V --workspace <ws>` creates the model project. Choose the template from `spotultra sources` and set its parameters from the existing connection path. Init prints `table_m` and same-named workspace items. For an intended overwrite, use `--replace` on discovery and each ship. For a distinct item, choose a different project name with `init --name`.
+2. Read the extracted requirement. `spotultra init --requirement <id> --template <name> --param K=V --workspace <ws>` creates the model project. The source is M: start from a `spotultra sources` template (`custom` for any Power Query source) and set its parameters, or write `source_m`, `list_m` and `table_m`. Init prints `table_m` and same-named workspace items. For an intended overwrite, use `--replace` on discovery and each ship. For a distinct item, choose a different project name with `init --name`.
 3. `spotultra discover` writes `profile.md` and a model draft. It tries project sources in order, then tenant connections in registration order. First saved template/parameter match wins (connection ID/date printed); otherwise it profiles live. `init --connection` selects the live binding. Read the profile, draft and printed model guide, then documented metrics, codes and controls. Open other source documents for requirement details or failed checks. Do not query the Discovery model.
-4. Rename, drop and label fields, activate one date per fact table and add measures. In production, write `checks.yaml`. Run `spotultra ship --until model` to check, deploy, bind, refresh and evaluate measures and checks. If no connection matches, fix the path or ask the user. Diagnose a failure with one `query "<DAX>"` (`EVALUATE` is added; use `ROW("v", <expr>)` for a scalar). Fix and ship again. Unchanged stages skip.
+4. Rename, drop and label fields, activate one date per fact table and add measures. In production, write `checks.yaml`. Run `spotultra ship --until model` to check, deploy, bind, refresh and evaluate measures and checks. If none binds, name the connection's GUID as `connection`. Diagnose a failure with one `query "<DAX>"` (`EVALUATE` is added; use `ROW("v", <expr>)` for a scalar). Fix and ship again. Unchanged stages skip.
 5. Follow the model ship's `next` command to create a separate report project (`guide report-project`). In its folder, run `spotultra dictionary`, write `report.yaml`, then `spotultra ship` to deploy the bound report, verify its visuals and write evidence.
 6. Verify prints counts and failures. Fix and ship again (`--from report|verify` resumes). Finish with no column, measure or visual errors and every check passing.
 7. At prototype review (`guide review`), give the user the URL, IDs, pages and decisions. Wait for their review.
@@ -28,7 +28,7 @@ source:
   template: adls-delta  # spotultra sources
   params: {SourceUrl: "https://acct.dfs.core.windows.net/container/path"}
   sample_rows: 100000  # optional
-connection: <connection GUID>  # optional, when several connections match
+connection: <connection GUID>  # the connection that reaches the source; bound as named
 workflow: prototype  # default; production adds checks, reconciliation and schedule
 theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 ```
@@ -150,7 +150,7 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 - Never end a measure with `+ 0` (tables then cross-join). A measure in a boolean CALCULATE filter must go in a VAR first.
 - Prefix DAX variables with `_` (`VAR _asOf`) to avoid names reserved at deployment (MINA, DATE, STATUS, ID).
 - State each metric’s required date in its description and visual title.
-- Never handle credentials; models bind to existing connections.
+- Never handle credentials. Create a missing connection through the Spotultra MCP under the human's authorization, then `connection add`.
 - Unmatched foreign keys add a blank row to `VALUES`/`COUNTROWS`. Use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
 - Slicers can only narrow page filters. To let readers widen a default scope, include an unfiltered page.
 - `labels:` can group several codes under one label and sort position.

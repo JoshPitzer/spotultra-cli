@@ -1,7 +1,10 @@
 from ... import config
 from ...core import connections as matcher
 from ...core import library
-from ...errors import ServiceError
+from ...core.catalog import mapping as catalog_mapping
+from ...core.catalog import roots as catalog_roots
+from ...core.project import Project
+from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, outcomes, runs
 from .target import ModelTarget
 
@@ -11,7 +14,19 @@ def plan(data_sources: outcomes.Answers, connections: outcomes.Answers, preferre
     formats = {**(settings.get("paths") or {}), **matcher.template_formats(library.sources())}
     listed = data_sources.answer(*layout.item_place("data_sources")) or []
     tenant = connections.answer(layout.names()["downloads"]["connection_list"]) or []
-    return matcher.match(listed, tenant, formats, settings.get("ignore") or [], preferred, id_member=layout.names()["members"]["connection_id"])
+    reasons = {key: layout.texts()["refusals"][name] for key, name in layout.texts()["bind_reasons"].items()}
+    return matcher.match(listed, tenant, formats, settings.get("ignore") or [], preferred, members=layout.names()["members"], reasons=reasons)
+
+
+def named(project: Project) -> str | None:
+    if project.connection or not project.data_sources:
+        return project.connection
+    try:
+        root, tenant = catalog_roots.catalog_root(), catalog_roots.tenant()
+        held = {cid for ds in project.data_sources for cid in catalog_mapping.usable_connections(root, ds, tenant)}
+    except SpotUltraError:
+        return None
+    return next(iter(held)) if len(held) == 1 else None
 
 
 def reads(found: ModelTarget | runs.Later, workspace: str, own: str | None = None) -> list[runs.Ask]:

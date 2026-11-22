@@ -118,6 +118,12 @@ members:
   error_description: errorDescription
   error_code: errorCode
   connection_id: id
+  connection_name: displayName
+  connectivity: connectivityType
+  connectivity_shared: ShareableCloud
+  details_type: type
+  details_path: path
+  datasource_unknown: unknown
   freshness_name: Name
   freshness_modified: LastModifiedUtc
 records:

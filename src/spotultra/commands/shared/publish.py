@@ -228,7 +228,7 @@ def deploy_model(project: Project, work: target.Work, refresh: bool = True, repl
     }
     result.update(
         bind_and_refresh(
-            project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, project.connection), True, refresh
+            project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, connect.named(project)), True, refresh
         )
     )
     return result
@@ -247,7 +247,7 @@ def bind_and_refresh(
         answers[0].ok()
         result[keys["connections"]] = connect.bound(matches)
         ids = connect.bound_ids(result[keys["connections"]])
-        recorded = {records["connection_setting"]: project.connection, records["connection_ids"]: ids}
+        recorded = {records["connection_setting"]: connect.named(project), records["connection_ids"]: ids}
         work.apply(answers[0], lambda: state.record(project, kind, **recorded))
     if refresh:
         result[keys["refresh"]] = refreshed(answers[-1])
@@ -296,7 +296,7 @@ def deploy_all(project: Project, work: target.Work, replace: dict | None = None)
 def connection_plan(project: Project, work: target.Work, model: str | None = None) -> list[dict]:
     found = target.resolve(project, model)
     sources, connections = work.round(connect.reads(found, found.workspace_id, found.own))
-    return [vars(m) for m in connect.plan(sources, connections, project.connection)]
+    return [vars(m) for m in connect.plan(sources, connections, connect.named(project))]
 
 
 def replacements(given: list[str] | None, allowed: tuple[str, ...] = NAMING_KINDS) -> dict:

@@ -33,7 +33,7 @@ Content the SpotUltra CLI reads at run time, from this folder in the installed p
 | `freshness_m` | optional Power Query from `Source` returning `Name`, `LastModifiedUtc` |
 | `connection` | `{type, path}`: the Power BI data source type the connector produces and its connection path as a format over the data source's `connectionDetails` fields (`"https://{server}{path}"`), so `ship` can bind the model to an existing connection of that type; `params` maps each template parameter to a format over the fields that path captures, so `connection discover` and `catalog` can fill the parameters from a stored connection; `format` names what the template reads (parquet, delta, csv, table), so the probe can pick the template from what it finds; `spotultra connections --model` prints the fields when a type has no format yet |
 
-Add a connector by adding a file; no code change is needed. Mark it `verified: true` only after `discover`, `ship` and the connection binding have run against a live source.
+A template is a starting point: a project may write its own `source_m`, `list_m` and `table_m` for any source Power Query reads. Add a template by adding a file; no code change is needed. Mark it `verified: true` only after `discover`, `ship` and the connection binding have run against a live source.
 
 ## Visual registry format
 
