@@ -17,6 +17,14 @@ from ..library import appearance, loading, references
 from . import assembly, stored
 
 MODEL_KEY, REPORT_KEY = stored.ITEM_KEYS
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+REPORT_DIR = "report"
+SLOTS_FILE = "slots.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["preview"]
 
 
 def preview(root: Path, reference: str | None, workspace: str | None, replace: list, gallery: bool = False, component: str | None = None, args=None) -> dict:
@@ -24,7 +32,7 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: l
     home = catalog_content.preview_dir(root.resolve())
     build = home / stored.WORK_DIR / stored.BUILD_DIR
     if build.resolve() != build:
-        raise ProjectError(f"{build}: the preview build directory must stay inside the catalog without symbolic links")
+        raise ProjectError(_messages()["build_escapes"].format(path=build))
     with catalog_templates.template_lock(root):
         folder = catalog_templates.locate_report_template(root, reference)
         record = catalog_records.template_record(folder)
@@ -33,24 +41,25 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: l
     held = slots.read(template["layout"].get("slots"))
     for name in ("model.yaml", assembly.STAND_INS_FILE if held and not gallery else "report.yaml"):
         if not (home / name).is_file():
-            raise ProjectError(f"{home / name} is missing: `spotultra catalog init` writes the template preview; nothing else does")
+            raise ProjectError(_messages()["preview_missing"].format(path=home / name))
     model, bound = loading.load(root, template["visuals"], template["rules"]["slicers"]["modes"])
     library = assembly.template_library(template, bound)
     if gallery:
         library["layout"].pop("slots", None)
         spec = assembly.gallery(model, bound, library, component)
     elif held:
+        roles = config.data(REPORT_DIR, SLOTS_FILE)["roles"]
         spec = assembly.composed(assembly.stand_ins(home / assembly.STAND_INS_FILE), held, bound, library["rules"], library["visuals"])
-        visual_slots = [slot for slot in library["layout"]["slots"] if slot["role"] == "visual"]
-        for slot, definition in zip(visual_slots, spec["pages"][0]["visuals"], strict=True):
+        visual_slots = [slot for slot in library["layout"]["slots"] if slot["role"] == roles["visual"]]
+        for slot, definition in zip(visual_slots, spec["pages"][0][slots.PAGE_KEYS[roles["visual"]]], strict=True):
             slot["visual"] = appearance.normalized_style(bound, slot.get("visual") or {}, definition, library["visuals"])
-        slicer_slots = [slot for slot in library["layout"]["slots"] if slot["role"] == "slicer"]
-        for slot, definition in zip(slicer_slots, spec["pages"][0]["slicers"], strict=True):
+        slicer_slots = [slot for slot in library["layout"]["slots"] if slot["role"] == roles["slicer"]]
+        for slot, definition in zip(slicer_slots, spec["pages"][0][slots.PAGE_KEYS[roles["slicer"]]], strict=True):
             style = assembly.slicer_style(slot.get("slicer") or {}, library["rules"])
             slot["slicer"] = appearance.normalized_slicer(bound, style, definition, bound.modes)
     else:
         spec = references.report(writer.load(home / "report.yaml"), bound)
-    with storage.lock(home / stored.WORK_DIR / "deploy.lock"):
+    with storage.lock(home / stored.WORK_DIR / layout.names()["template_preview"]["deploy_lock"]):
         return _deploy_preview(home, record, spec, model, library, workspace, replace, args)
 
 
@@ -95,7 +104,7 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
                     error=refresh.get(target.member("refresh_error")) or instructions.text("no_detail"),
                 )
             )
-        deployed["refreshed"] = True
+        deployed[names["template_result"]["refreshed"]] = True
 
         def settled() -> None:
             known[saved["model_sha256"]] = known.pop(saved["model_pending_sha256"], digest)
@@ -110,11 +119,11 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
     answers = work.round(asks)
     members = report_members.values({key: answers[1].rows(file) for key, file in files}) if files else {}
     data_source = names["xmla_source"].format(endpoint=config.get("cloud", "powerbi_xmla"), workspace=target.workspace_name(answers[0]))
-    built = writer.write(spec, model, build, library, data_source, deployed["id"], outline=True, palette_members=members)
-    report_parts = pbip.bind_for_service(pbip.parts(built["folder"]), deployed["id"])
-    report_name = pbip.identify(built["folder"])[1]
+    built = writer.write(spec, model, build, library, data_source, deployed[result["id"]], outline=True, palette_members=members)
+    report_parts = pbip.bind_for_service(pbip.parts(built[result["folder"]]), deployed[result["id"]])
+    report_name = pbip.identify(built[result["folder"]])[1]
     report_choice = work.decide(keys["preview_report"], lambda: _report_choice(known, replace))
-    [made] = work.round([_deploy_ask(built["folder"], report_parts, workspace_id, report_choice, REPORT_KEY)])
+    [made] = work.round([_deploy_ask(built[result["folder"]], report_parts, workspace_id, report_choice, REPORT_KEY)])
     report_id = str(made.value("item_id"))
 
     def placed() -> None:
@@ -124,29 +133,35 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
                 saved["report_template"]: record[names["template_record"]["report_template"]],
                 saved["report_deployed_at"]: state.now(),
                 saved["report_build"]: {
-                    saved["folder"]: built["folder"].name,
+                    saved["folder"]: built[result["folder"]].name,
                     saved["sha256"]: pbip.digest(report_parts),
                     saved["template_sha256"]: record[saved["template_sha256"]],
-                    saved["slot_visuals"]: built["slot_visuals"],
+                    saved["slot_visuals"]: built[result["slot_visuals"]],
                 },
             }
         )
         stored.write(home, known)
 
     work.apply(made, placed)
+    template_record = names["template_record"]
     return {
-        "report_template": record["report_template"],
-        "name": record["name"],
+        result["report_template"]: record[template_record["report_template"]],
+        result["name"]: record[template_record["name"]],
         result["tenant_id"]: catalog_roots.tenant(),
-        "workspace_id": workspace_id,
-        "model": deployed,
-        result["report"]: {result["name"]: report_name, result["id"]: report_id, result["pages"]: built["pages"], result["visuals"]: built["visuals"]},
-        "warnings": built["warnings"],
+        records["workspace_id"]: workspace_id,
+        result["model"]: deployed,
+        result["report"]: {
+            result["name"]: report_name,
+            result["id"]: report_id,
+            result["pages"]: built[result["pages"]],
+            result["visuals"]: built[result["visuals"]],
+        },
+        result["warnings"]: built[result["warnings"]],
         result["url"]: made.value("url"),
-        "next": example_texts.next_step(
+        result["next"]: example_texts.next_step(
             "preview_from_image" if library["layout"].get("slots") else "preview_from_template",
-            template=record["report_template"],
-            source="" if record.get("example_source") else " --example <reviewed-example-id>",
+            template=record[template_record["report_template"]],
+            source="" if record.get(template_record["example_source"]) else " --example <reviewed-example-id>",
         ),
     }
 
@@ -210,10 +225,10 @@ def _deploy_ask(folder: Path, parts: list[dict], workspace_id: str, choice: dict
     item_type, name = pbip.identify(Path(folder))
     decision = layout.names()["decision"]
     item = choice.get(decision["item"])
-    request = layout.tools()["requests"]["deploy"]
+    request, arguments = layout.tools()["requests"]["deploy"], layout.tools()["arguments"]
     return runs.Ask(
         "deploy",
-        {"workspace": workspace_id, "type": item_type, "item": item},
+        {arguments["workspace"]: workspace_id, arguments["type"]: item_type, arguments["item"]: item},
         request={request["display_name"]: name, request["payload"]: Path(folder).name},
         payload=(Path(folder).name, parts),
         own=key if item and not choice.get(decision["replaced"]) else None,

@@ -5,6 +5,7 @@ slots:
   separator: "."
   index: "{where}[{index}]"
 rule_sections: [card_zero, grid_cost, recency, labels, slicers, limits, behaviour, prior_year, formats, model, draft, verify]
+model_rule_sections: [card_zero, prior_year, formats, model, draft]
 style_kinds:
   - wording
   - text_runs

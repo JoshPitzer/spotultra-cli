@@ -161,12 +161,12 @@ def _built_page(root: Path, template_id: str, template_sha: str, page: str | Non
         visuals_dir = storage.child_path(pages, selected[page_keys["name"]]) / files["visuals_folder"]
         for path in sorted(visuals_dir.glob(f"*/{files['visual']}")):
             data = _json(path)
-            visual = data.get("visual", {})
+            visual = data.get(pbir["visual"]["visual"], {})
             native.append(
                 {
                     names["result"]["name"]: data[pbir["visual"]["name"]],
                     own["type"]: visual.get(visual_keys["visual_type"]),
-                    own["box"]: _rect(data["position"]),
+                    own["box"]: _rect(data[pbir["visual"]["position"]]),
                     own["objects"]: visual.get(visual_keys["objects"], {}),
                     own["container"]: visual.get(visual_keys["container_objects"], {}),
                     own["query_roles"]: list(visual.get(visual_keys["query"], {}).get(pbir["visual_query"]["query_state"], {})),

@@ -281,12 +281,21 @@ template_result:
   assets: assets
   logos: logos
   ok: ok
+  refreshed: refreshed
 template_values:
   separator: "="
   path_separator: "."
 template_preview:
   work_folder: ".spotultra"
   deploy_lock: deploy.lock
+  state_file: state.json
+  build_folder: build
+  lock_suffix: ".lock"
+  tenants: tenants
+  page_number: "{base} {suffix}"
+  gallery_report: "SpotUltra Template Preview Report"
+  gallery_page: "{section}: {identity}"
+  gallery_card_width: 1000
 template_comparison:
   files:
     folder: comparisons
@@ -393,6 +402,26 @@ template_library:
   statuses:
     ready: ready
     conditional: conditional
+  inventory_section: inventory
+  listing:
+    catalog: catalog
+    model_file: model_file
+    selected: selected
+    authoring: authoring
+    inventory: inventory
+    inventory_counts: inventory_counts
+    total: total
+    installed: installed
+    ok: ok
+  authoring:
+    slot: slot
+    preview_variants: preview_variants
+    observations: observations
+    label: label
+    palette: palette
+    slots: slots
+    target: target
+    controls: controls
 result:
   files: files
   model: model
@@ -633,6 +662,8 @@ actions:
   asset: asset
   logo: logo
   compare: compare
+  list: list
+  install: install
 work_files:
   discovery: discovery
   probe: probe

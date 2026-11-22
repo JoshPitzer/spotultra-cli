@@ -38,6 +38,8 @@ options:
   alias: --alias
   about: --about
   text: --text
+  id: --id
+  slot: --slot
 metavars:
   replace: KIND=GUID
   run_id: ID
