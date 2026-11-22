@@ -284,6 +284,97 @@ template_result:
 template_values:
   separator: "="
   path_separator: "."
+template_preview:
+  work_folder: ".spotultra"
+  deploy_lock: deploy.lock
+template_comparison:
+  files:
+    folder: comparisons
+    overview: page.png
+    evidence: evidence.json
+    sheet: "{component}.png"
+    sheet_separator: "-"
+  record:
+    size: size
+    page: page
+    page_id: page_id
+    provenance: provenance
+    components: components
+    unmatched_source: unmatched_source
+    unmatched_emitted: unmatched_emitted
+    screenshot: screenshot
+    legend: legend
+    overview: overview
+  provenance:
+    build_sha256: build_sha256
+    deployment: deployment
+    stage: stage
+  component:
+    role: role
+    box: box
+    layer: layer
+    source_box: source_box
+    region: region
+    design: design
+    parts: parts
+    slot: slot
+    emitted: emitted
+    mapping: mapping
+    annotations: annotations
+    observations: observations
+    unrepresented: unrepresented
+    source_crop: source_crop
+    screenshot_crop: screenshot_crop
+    image: image
+    inspect: inspect
+    correction: correction
+    findings: findings
+  native:
+    type: type
+    box: box
+    objects: objects
+    container: container
+    query_roles: query_roles
+  annotations:
+    slot: slot
+    reviewed: reviewed
+    other_measured_parts: other_measured_parts
+    other_native_bounds: other_native_bounds
+    source_element: "source element"
+  screenshot:
+    file: file
+    pixels_sha256: pixels_sha256
+    size: size
+    canvas_box: canvas_box
+    page: page
+  observation:
+    corners: corners
+    text_fit: text_fit
+    recorded_radius_px: recorded_radius_px
+    units: units
+    measurements: measurements
+    source_inset: source_inset
+    rendered_inset: rendered_inset
+    source_mark: source_mark
+    rendered_mark: rendered_mark
+    status: status
+    reason: reason
+    finding: finding
+  mark:
+    box: box
+    colour: colour
+  mappings:
+    exact: exact
+    geometry_only: geometry_only
+    unmapped: unmapped
+  verification:
+    verified: verified
+    unverified: unverified
+  statuses:
+    unavailable: unavailable
+    different: different
+    measured: measured
+    inspect: inspect
 result:
   files: files
   model: model

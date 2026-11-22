@@ -68,10 +68,11 @@ def publish_report_template(source: Path, folder: Path, record: dict, prepare: C
             for name, data in content.read_assets(source).items():
                 (staged / layout.ASSETS_DIR / name).write_bytes(data)
         changes = prepare(staged) if prepare else {}
-        if "example_source" in changes:
-            record = {**record, "example_source": changes["example_source"]}
-        elif source != folder and (origin := records.template_record(source).get("example_source")):
-            record = {**record, "example_source": origin}
+        example_source = layout.exchange_names()["template_record"]["example_source"]
+        if example_source in changes:
+            record = {**record, example_source: changes[example_source]}
+        elif source != folder and (origin := records.template_record(source).get(example_source)):
+            record = {**record, example_source: origin}
         (staged / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
     return {**record, **changes}
 

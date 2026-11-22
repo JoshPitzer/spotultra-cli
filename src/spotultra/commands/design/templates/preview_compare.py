@@ -18,10 +18,15 @@ from . import comparison_context, comparison_evidence
 
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_PATH = ("example", "records.yaml")
 
 
 def _messages() -> dict:
     return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["preview_compare"]
+
+
+def _comparison() -> dict:
+    return layout.names()["template_comparison"]
 
 
 def _within(inner, outer):
@@ -38,7 +43,9 @@ def _canvas_box(screenshot, size, supplied):
 
 
 def _crop_bounds(component, size, margin):
-    boxes = [component["box"], component.get("source_box") or component["box"], *(item["box"] for item in component["emitted"])]
+    comparison = _comparison()
+    keys, native_box = comparison["component"], comparison["native"]["box"]
+    boxes = [component[keys["box"]], component.get(keys["source_box"]) or component[keys["box"]], *(item[native_box] for item in component[keys["emitted"]])]
     return (
         max(0, min(box[0] for box in boxes) - margin),
         max(0, min(box[1] for box in boxes) - margin),
@@ -53,26 +60,31 @@ def _reviewed_boxes(design, path=()):
             yield from _reviewed_boxes(child, (*path, key))
     elif isinstance(design, list):
         if len(design) == 4 and all(type(v) is int for v in design):
-            if path and (path[-1] in ("box", "normal", "selected") or "palette" in path):
-                yield ".".join(map(str, path)), design
+            records = config.data(*RECORDS_PATH)
+            states = records["navigation_states"]
+            if path and (path[-1] in (records["design_node"]["box"], states["normal"], states["selected"]) or "palette" in path):
+                yield records["warning_ids"]["path_separator"].join(map(str, path)), design
         else:
             for i, child in enumerate(design):
                 yield from _reviewed_boxes(child, (*path, i))
 
 
 def _annotations(component):
-    outer = component["box"]
-    reviewed = {path: box for path, box in _reviewed_boxes(component.get("design") or {}) if box != outer}
-    element = component.get("source_box")
+    comparison = _comparison()
+    keys, native_box, notes = comparison["component"], comparison["native"]["box"], comparison["annotations"]
+    part_box, name = config.data(*RECORDS_PATH)["element"]["box"], layout.names()["result"]["name"]
+    outer = component[keys["box"]]
+    reviewed = {path: box for path, box in _reviewed_boxes(component.get(keys["design"]) or {}) if box != outer}
+    element = component.get(keys["source_box"])
     if element and element != outer:
-        reviewed["source element"] = element
+        reviewed[notes["source_element"]] = element
     parts = []
-    for item in component.get("parts") or []:
-        box = item["box"]
+    for item in component.get(keys["parts"]) or []:
+        box = item[part_box]
         if not any(_within(box, chosen) for chosen in reviewed.values()):
             parts.append(box)
-    distinct = {item["name"]: item["box"] for item in component["emitted"] if item["box"] != outer and item["box"] not in reviewed.values()}
-    return {"slot": outer, "reviewed": reviewed, "other_measured_parts": parts, "other_native_bounds": distinct}
+    distinct = {item[name]: item[native_box] for item in component[keys["emitted"]] if item[native_box] != outer and item[native_box] not in reviewed.values()}
+    return {notes["slot"]: outer, notes["reviewed"]: reviewed, notes["other_measured_parts"]: parts, notes["other_native_bounds"]: distinct}
 
 
 def _draw_boxes(image, boxes, colour, width=1):
@@ -92,14 +104,15 @@ def _sheet(panels, labels, guide, maximum=None):
     draw = ImageDraw.Draw(out)
     for index, (panel, label) in enumerate(zip(panels, labels, strict=True)):
         x = index * (column + gap)
-        draw.text((x + gap, 3), label, fill=guide["caption_color"])
+        draw.text((x + gap, guide["caption_top"]), label, fill=guide["caption_color"])
         out.paste(panel.resize(cell, Image.Resampling.LANCZOS) if cell != panel.size else panel, (x, text_height))
     return out
 
 
 def run(reference: str | None, screenshot: str | None, source: str | None, canvas_box: str | None, page: str | None, slot: str | None):
+    messages = _messages()
     if not reference:
-        raise ProjectError("report-template compare needs a template")
+        raise ProjectError(messages["no_template"])
     root = catalog_roots.catalog_root().resolve()
     guide = yaml.safe_load((config.data_root() / "example" / "comparison.yaml").read_text())
     if not screenshot:
@@ -107,90 +120,105 @@ def run(reference: str | None, screenshot: str | None, source: str | None, canva
     path = Path(screenshot).expanduser()
     if not path.is_file():
         raise ProjectError(instructions.text("screenshot_missing", path=path))
+    names = layout.names()
+    comparison, result = names["template_comparison"], names["result"]
+    files, own, keys, notes, shown = comparison["files"], comparison["record"], comparison["component"], comparison["annotations"], comparison["screenshot"]
+    identity_key, width = result["id"], guide["emphasis_width"]
     context = comparison_context.load(root, reference, source, page)
     canvas = context.pop("source_canvas")
-    components = context.pop("components")
+    components = context.pop(own["components"])
     if not components:
-        raise ProjectError("the selected template has no reviewed components to compare")
-    selected = [item for item in components if slot is None or slot in (item["id"], item["role"])]
+        raise ProjectError(messages["no_components"])
+    selected = [item for item in components if slot is None or slot in (item[identity_key], item[keys["role"]])]
     if not selected:
-        raise ProjectError(_messages()["no_component"].format(slot=slot, components=config.listed(item["id"] for item in components)))
+        raise ProjectError(messages["no_component"].format(slot=slot, components=config.listed(item[identity_key] for item in components)))
     shot = framing_loading.load(path)
     frame = _canvas_box(shot, canvas.size, canvas_box)
     screenshot_info = {
-        "file": str(path.resolve()),
-        "pixels_sha256": hashlib.sha256(shot.tobytes()).hexdigest(),
-        "size": list(shot.size),
-        "canvas_box": list(frame),
-        "page": context["page"],
-        layout.names()["result"]["association"]: guide["association"],
+        shown["file"]: str(path.resolve()),
+        shown["pixels_sha256"]: hashlib.sha256(shot.tobytes()).hexdigest(),
+        shown["size"]: list(shot.size),
+        shown["canvas_box"]: list(frame),
+        shown["page"]: context[own["page"]],
+        result["association"]: guide["association"],
     }
     overview = canvas.copy()
     draw = ImageDraw.Draw(overview)
     for component in selected:
-        x, y, _, _ = component["box"]
-        _draw_boxes(overview, [component["box"]], guide["colours"]["slot"], 2)
-        draw.text((x + 2, y + 1), component["id"], fill=guide["colours"]["slot"], stroke_width=1, stroke_fill=guide["caption_color"])
-    fingerprint = hashlib.sha256(json.dumps([context, screenshot_info, selected], sort_keys=True).encode()).hexdigest()[:20]
-    output = catalog_content.preview_dir(root).resolve() / ".spotultra" / "comparisons" / context["report_template"] / fingerprint
+        x, y, _, _ = component[keys["box"]]
+        _draw_boxes(overview, [component[keys["box"]]], guide["colours"]["slot"], width)
+        draw.text(
+            (x + guide["label_offset"], y + 1), component[identity_key], fill=guide["colours"]["slot"], stroke_width=1, stroke_fill=guide["caption_color"]
+        )
+    fingerprint = hashlib.sha256(json.dumps([context, screenshot_info, selected], sort_keys=True).encode()).hexdigest()[: guide["fingerprint_chars"]]
+    comparisons = catalog_content.preview_dir(root).resolve() / names["template_preview"]["work_folder"] / files["folder"]
+    output = comparisons / context[result["report_template"]] / fingerprint
     if not output.resolve().is_relative_to(root.resolve()) or output.resolve() != output:
-        raise ProjectError("comparison output must stay inside the catalog without symbolic links")
+        raise ProjectError(messages["output_outside"])
     detail = []
     with storage.staged_directory(output) as staging:
         page_panels = (canvas, overview, shot.crop(frame).resize(canvas.size, Image.Resampling.LANCZOS))
-        _sheet(page_panels, guide["page_labels"], guide, guide["page_panel_width"]).save(staging / "page.png")
+        _sheet(page_panels, guide["page_labels"], guide, guide["page_panel_width"]).save(staging / files["overview"])
         for item in selected:
+            identity = item[identity_key]
             bounds = _crop_bounds(item, canvas.size, guide["context_pixels"])
             mapped = comparison_evidence.map_box(bounds, canvas.size, frame)
             if mapped[2] <= mapped[0] or mapped[3] <= mapped[1]:
-                raise ProjectError(f"rendered screenshot is too small for component {item['id']}; capture the complete page at a larger scale")
+                raise ProjectError(messages["too_small"].format(component=identity))
             annotation = _annotations(item)
             annotated = canvas.copy()
-            _draw_boxes(annotated, annotation["other_measured_parts"], guide["colours"]["measured"])
-            _draw_boxes(annotated, annotation["reviewed"].values(), guide["colours"]["reviewed"], 2)
-            _draw_boxes(annotated, annotation["other_native_bounds"].values(), guide["colours"]["native"])
-            _draw_boxes(annotated, [annotation["slot"]], guide["colours"]["slot"], 2)
+            _draw_boxes(annotated, annotation[notes["other_measured_parts"]], guide["colours"]["measured"])
+            _draw_boxes(annotated, annotation[notes["reviewed"]].values(), guide["colours"]["reviewed"], width)
+            _draw_boxes(annotated, annotation[notes["other_native_bounds"]].values(), guide["colours"]["native"])
+            _draw_boxes(annotated, [annotation[notes["slot"]]], guide["colours"]["slot"], width)
             original = canvas.crop(bounds)
             displayed = shot.crop(mapped).resize(original.size, Image.Resampling.LANCZOS)
-            filename = item["id"].replace(":", "-") + ".png"
-            labels = [f"{item['id']}   {label}" for label in guide["component_labels"]]
+            filename = files["sheet"].format(component=identity.replace(":", files["sheet_separator"]))
+            labels = [guide["component_caption"].format(component=identity, label=label) for label in guide["component_labels"]]
             _sheet((original, annotated.crop(bounds), displayed), labels, guide).save(storage.child_path(staging, filename))
             detail.append(
                 {
                     **item,
-                    "annotations": annotation,
-                    "observations": comparison_evidence.inspect(item, canvas, shot, frame),
-                    "unrepresented": item["slot"].get("visual", {}).get("unrepresented", []),
-                    "source_crop": list(bounds),
-                    "screenshot_crop": list(mapped),
-                    "image": str(output / filename),
-                    "inspect": guide["inspect"][item["role"]],
-                    "correction": guide["corrections"][item["role"]].format(example=context["example"], layer=item["layer"]),
+                    keys["annotations"]: annotation,
+                    keys["observations"]: comparison_evidence.inspect(item, canvas, shot, frame),
+                    keys["unrepresented"]: item[keys["slot"]].get("visual", {}).get("unrepresented", []),
+                    keys["source_crop"]: list(bounds),
+                    keys["screenshot_crop"]: list(mapped),
+                    keys["image"]: str(output / filename),
+                    keys["inspect"]: guide["inspect"][item[keys["role"]]],
+                    keys["correction"]: guide["corrections"][item[keys["role"]]].format(
+                        example=context[names["template_result"]["example"]], layer=item[keys["layer"]]
+                    ),
                 }
             )
         evidence = {
             **context,
-            "screenshot": screenshot_info,
-            "legend": guide["legend"],
-            "components": detail,
-            "overview": str(output / "page.png"),
-            "next": guide["next"],
+            own["screenshot"]: screenshot_info,
+            own["legend"]: guide["legend"],
+            own["components"]: detail,
+            own["overview"]: str(output / files["overview"]),
+            result["next"]: guide["next"],
         }
-        storage.atomic_json(staging / "evidence.json", evidence)
+        storage.atomic_json(staging / files["evidence"], evidence)
+    observed, statuses = comparison["observation"], comparison["statuses"]
+    shown_keys = (identity_key, keys["mapping"], keys["image"], keys["inspect"], keys["correction"])
+    flagged = (statuses["different"], statuses["inspect"])
     return {
         **context,
-        "screenshot": screenshot_info,
-        "overview": evidence["overview"],
-        "evidence": str(output / "evidence.json"),
-        "components": [
+        own["screenshot"]: screenshot_info,
+        own["overview"]: evidence[own["overview"]],
+        result["evidence"]: str(output / files["evidence"]),
+        own["components"]: [
             {
-                **{key: item[key] for key in ("id", "mapping", "image", "inspect", "correction")},
-                **({"unrepresented": item["unrepresented"]} if item["unrepresented"] else {}),
-                "findings": [
-                    value["finding"] for value in item["observations"].values() if value.get("status") in ("different", "inspect") and value.get("finding")
+                **{key: item[key] for key in shown_keys},
+                **({keys["unrepresented"]: item[keys["unrepresented"]]} if item[keys["unrepresented"]] else {}),
+                keys["findings"]: [
+                    value[observed["finding"]]
+                    for value in item[keys["observations"]].values()
+                    if value.get(observed["status"]) in flagged and value.get(observed["finding"])
                 ],
             }
             for item in detail
         ],
-        "next": guide["next"],
+        result["next"]: guide["next"],
     }

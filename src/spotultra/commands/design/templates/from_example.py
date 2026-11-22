@@ -157,22 +157,25 @@ def _visual_overrides(found: dict, registry: dict) -> dict:
 
 def _navigation_look(held: dict, states: dict) -> dict:
     pbir, state_names = _pbir(), _records()["navigation_states"]
-    outline, font_color, show, solid = pbir["objects"]["outline"], pbir["properties"]["font_color"], pbir["properties"]["show"], pbir["fill"]["solid"]
+    objects, properties = pbir["objects"], pbir["properties"]
+    outline, filled, font_color, show, solid = objects["outline"], objects["fill"], properties["font_color"], properties["show"], pbir["fill"]["solid"]
     normal, selected = states[state_names["normal"]], states[state_names["selected"]]
     by_state = {
         **({pbir["selector_values"]["default"]: normal, "hover": normal} if normal else {}),
         **({"selected": selected} if selected else {}),
     }
     text = {name: {font_color: {solid: state["ink"]}} for name, state in by_state.items() if state["ink"]}
-    fill = {name: {"fillColor": {solid: state["fill"]}, "transparency": 100 if state["plain"] else 0} for name, state in by_state.items()}
+    fill = {
+        name: {properties["fill_color"]: {solid: state["fill"]}, properties["transparency"]: 100 if state["plain"] else 0} for name, state in by_state.items()
+    }
     lined = {
-        name: {show: bool(state["outline"]), **({"lineColor": {solid: state["outline"]}, "weight": 1} if state["outline"] else {})}
+        name: {show: bool(state["outline"]), **({properties["line_color"]: {solid: state["outline"]}, properties["weight"]: 1} if state["outline"] else {})}
         for name, state in by_state.items()
     }
     return {
         **held,
         "text": _stated(held.get("text"), text),
-        "fill": _stated(held.get("fill"), fill),
+        filled: _stated(held.get(filled), fill),
         outline: _stated(held.get(outline), lined),
     }
 
