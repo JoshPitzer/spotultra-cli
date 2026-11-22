@@ -14,6 +14,10 @@ from .constants import (
     RUN_MIN,
     UNCOVERED_LIMIT,
     Box,
+    constants_data,
+    framing_data,
+    measure_data,
+    messages,
 )
 from .framing.cleanup import clean_frame_corners
 from .framing.frames import _edge_lines, framed_box
@@ -23,37 +27,41 @@ from .shades import _far, _median, canvas_colour, hex_colour, near_mask
 
 
 def frame(image: Image.Image, canvas: Box, candidate: dict | None = None) -> dict:
+    keys = measure_data()["keys"]
     w, h = image.size
     depths = (canvas[0], w - canvas[2], canvas[1], h - canvas[3])
     out = {}
-    for side, (line, limit), depth in zip(("left", "right", "top", "bottom"), _edge_lines(image), depths, strict=True):
-        out[side] = {"runs": runs([line(d) for d in range(max(depth, limit // 2))]), "canvas_at": depth}
+    for side, (line, limit), depth in zip(framing_data()["sides"].values(), _edge_lines(image), depths, strict=True):
+        out[side] = {keys["runs"]: runs([line(d) for d in range(max(depth, limit // 2))]), keys["canvas_at"]: depth}
     if candidate is None:
         candidate = {}
         framed_box(image, canvas_colour(image, (0, 0, w, h)), candidate)
-    out["frame_candidate"] = candidate
+    out[keys["frame_candidate"]] = candidate
     cleaned, cleanup = clean_frame_corners(image, canvas, candidate)
-    out["corner_cleanup"] = cleanup
+    out[keys["corner_cleanup"]] = cleanup
     if cleanup.get("explicit_frame"):
-        out["background_preview"] = background(cleaned, cleanup.get("corners"), cleanup)[1]
+        out[keys["background_preview"]] = background(cleaned, cleanup.get("corners"), cleanup)[1]
     return out
 
 
 def line(image: Image.Image, row: int | None, column: int | None, box: Box) -> dict:
+    keys = measure_data()["keys"]
+    texts = messages()["measure"]
     px = image.load()
     if row is not None:
         if not box[1] <= row < box[3]:
-            within = " within --box" if box[3] - box[1] < image.size[1] else ""
-            raise ProjectError(f"--row {row}: outside the image's rows 0 to {image.size[1] - 1}{within}")
+            within = texts["within"] if box[3] - box[1] < image.size[1] else ""
+            raise ProjectError(texts["row"].format(row=row, last=image.size[1] - 1, within=within))
         start, colours = box[0], [px[x, row] for x in range(box[0], box[2])]
-        along = {"row": row, "from": box[0], "to": box[2]}
+        along = {keys["row"]: row, keys["from"]: box[0], keys["to"]: box[2]}
     else:
         if not box[0] <= column < box[2]:
-            within = " within --box" if box[2] - box[0] < image.size[0] else ""
-            raise ProjectError(f"--column {column}: outside the image's columns 0 to {image.size[0] - 1}{within}")
+            within = texts["within"] if box[2] - box[0] < image.size[0] else ""
+            raise ProjectError(texts["column"].format(column=column, last=image.size[0] - 1, within=within))
         start, colours = box[1], [px[column, y] for y in range(box[1], box[3])]
-        along = {"column": column, "from": box[1], "to": box[3]}
-    return {**along, "tolerance": QUANTUM, "runs": [{**run, "from": run["from"] + start, "to": run["to"] + start} for run in runs(colours)]}
+        along = {keys["column"]: column, keys["from"]: box[1], keys["to"]: box[3]}
+    found = [{**run, keys["from"]: run[keys["from"]] + start, keys["to"]: run[keys["to"]] + start} for run in runs(colours)]
+    return {**along, keys["tolerance"]: QUANTUM, keys["runs"]: found}
 
 
 def runs(colours: list[tuple]) -> list[dict]:
@@ -74,14 +82,21 @@ def runs(colours: list[tuple]) -> list[dict]:
             last["points"] += run["points"]
         else:
             out.append({"from": run["from"], "to": run["to"], "points": run["points"], "mixed": short})
-    return [{"from": r["from"], "to": r["to"], **({"mixed": True} if r["mixed"] else {}), "colour": hex_colour(_median(r["points"]))} for r in out]
+    keys = measure_data()["keys"]
+    return [
+        {keys["from"]: r["from"], keys["to"]: r["to"], **({keys["mixed"]: True} if r["mixed"] else {}), keys["colour"]: hex_colour(_median(r["points"]))}
+        for r in out
+    ]
 
 
 def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_background: bool = False, profile_axis: str | None = None) -> dict:
+    keys, limits = measure_data()["keys"], measure_data()["limits"]
+    share = constants_data()["precision"]["share"]
     px = image.load()
     bp = back.load() if back is not None else None
     x0, y0, x1, y1 = box
-    points = [(x, y) for y in range(y0, y1, 2) for x in range(x0, x1, 2)]
+    stride = limits["region_stride"]
+    points = [(x, y) for y in range(y0, y1, stride) for x in range(x0, x1, stride)]
     buckets: dict[tuple, list] = {}
     estimates: dict[tuple, list] = {}
     different = difference_total = 0
@@ -97,8 +112,8 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
                 difference_total += difference
             else:
                 different += _far(pixel, estimate, CONTENT_TOLERANCE)
-    top = sorted(buckets.values(), key=len, reverse=True)[:3]
-    colours = [{"colour": hex_colour(_median(group)), "share": round(len(group) / len(points), 3)} for group in top]
+    top = sorted(buckets.values(), key=len, reverse=True)[: limits["colours_listed"]]
+    colours = [{keys["colour"]: hex_colour(_median(group)), keys["share"]: round(len(group) / len(points), share)} for group in top]
     patch = image.crop(box).convert("RGB")
     source = Image.new("RGB", patch.size, _median(top[0]))
     red, green, blue = ImageChops.difference(patch, source).split()
@@ -107,42 +122,44 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
     mask = content_mask(patch, reference)
     foreign = mask.getbbox()
     content_box = [foreign[0] + x0, foreign[1] + y0, foreign[2] + x0, foreign[3] + y0] if foreign else None
-    edges = {"left": 0, "top": 0, "right": patch.width, "bottom": patch.height}
+    sides = framing_data()["sides"]
+    edges = {sides["left"]: 0, sides["top"]: 0, sides["right"]: patch.width, sides["bottom"]: patch.height}
     touches = [side for index, (side, edge) in enumerate(edges.items()) if foreign and foreign[index] == edge]
     gap = block_gap(image.size)
     blocks = content_blocks(mask, (x0, y0), gap)
-    threshold = contrast.getextrema()[1] / 4
+    threshold = contrast.getextrema()[1] / limits["contrast_divisor"]
     samples = contrast.load()
     activity = [any(samples[x, y] > 0 and samples[x, y] >= threshold for x in range(patch.width)) for y in range(patch.height)]
     band_height = max((last - first + 1 for first, last in _spans(activity, 1)), default=0)
+    references = measure_data()["references"]
     out = {
-        "box": list(box),
-        "width": x1 - x0,
-        "height": y1 - y0,
-        "colours": colours,
-        "content_box": content_box,
-        "content_touches": touches,
-        "content_blocks": blocks[:BLOCK_LIMIT],
-        "content_block_count": len(blocks),
-        "content_block_gap": gap,
-        "content_tolerance": BLOCK_TOLERANCE,
-        "content_reference": "background" if back is not None else "dominant-colour",
-        "contrast_band_height": band_height,
-        "contrast_band_threshold": threshold,
+        keys["box"]: list(box),
+        keys["width"]: x1 - x0,
+        keys["height"]: y1 - y0,
+        keys["colours"]: colours,
+        keys["content_box"]: content_box,
+        keys["content_touches"]: touches,
+        keys["content_blocks"]: blocks[:BLOCK_LIMIT],
+        keys["content_block_count"]: len(blocks),
+        keys["content_block_gap"]: gap,
+        keys["content_tolerance"]: BLOCK_TOLERANCE,
+        keys["content_reference"]: references["background"] if back is not None else references["dominant_colour"],
+        keys["contrast_band_height"]: band_height,
+        keys["contrast_band_threshold"]: threshold,
     }
     if profile_axis:
-        out["content_profile"] = profile(mask, (x0, y0), profile_axis)
+        out[keys["content_profile"]] = profile(mask, (x0, y0), profile_axis)
     if back is not None:
         held = surface(patch, reference, _median(top[0]), (x0, y0), gap, profile_axis)
         if held:
-            out["surface"] = held
+            out[keys["surface"]] = held
     if bp is not None:
-        out["content_share"] = round(different / len(points), 3)
+        out[keys["content_share"]] = round(different / len(points), share)
         if compare_background:
-            out["background_comparison"] = {
-                "source_colour": colours[0]["colour"],
-                "estimated_colour": hex_colour(_median(max(estimates.values(), key=len))),
-                "mean_max_channel_difference": round(difference_total / len(points), 2),
+            out[keys["background_comparison"]] = {
+                keys["source_colour"]: colours[0][keys["colour"]],
+                keys["estimated_colour"]: hex_colour(_median(max(estimates.values(), key=len))),
+                keys["mean_max_channel_difference"]: round(difference_total / len(points), measure_data()["precision"]["difference"]),
             }
     return out
 
@@ -159,16 +176,18 @@ def surface(patch: Image.Image, reference: Image.Image, colour: tuple, origin: t
     found = mask.getbbox()
     blocks = content_blocks(mask, origin, gap)
     varies = bool(fitted and fitted["varies"])
+    names = measure_data()
+    keys, references = names["keys"], names["references"]
     out = {
-        "colour": hex_colour(fitted["colour"] if fitted else colour),
-        "content_reference": "linear-gradient" if varies else "dominant-colour",
-        **({"corners": dict(zip(("top_left", "top_right", "bottom_left", "bottom_right"), map(hex_colour, fitted["corners"]), strict=True))} if varies else {}),
-        "content_box": [found[0] + origin[0], found[1] + origin[1], found[2] + origin[0], found[3] + origin[1]] if found else None,
-        "content_blocks": blocks[:BLOCK_LIMIT],
-        "content_block_count": len(blocks),
+        keys["colour"]: hex_colour(fitted["colour"] if fitted else colour),
+        keys["content_reference"]: references["linear_gradient"] if varies else references["dominant_colour"],
+        **({keys["corners"]: dict(zip(names["corner_names"], map(hex_colour, fitted["corners"]), strict=True))} if varies else {}),
+        keys["content_box"]: [found[0] + origin[0], found[1] + origin[1], found[2] + origin[0], found[3] + origin[1]] if found else None,
+        keys["content_blocks"]: blocks[:BLOCK_LIMIT],
+        keys["content_block_count"]: len(blocks),
     }
     if profile_axis:
-        out["content_profile"] = profile(mask, origin, profile_axis)
+        out[keys["content_profile"]] = profile(mask, origin, profile_axis)
     return out
 
 
@@ -182,11 +201,12 @@ def content_mask(image: Image.Image, reference: Image.Image) -> Image.Image:
 
 
 def block_gap(size: tuple[int, int]) -> int:
-    return max(3, round(min(size) * BLOCK_GAP_SHARE)) | 1
+    return max(measure_data()["limits"]["block_gap_min"], round(min(size) * BLOCK_GAP_SHARE)) | 1
 
 
 def profile(mask: Image.Image, origin: tuple[int, int], axis: str) -> list[dict]:
-    rows = axis == "rows"
+    keys = measure_data()["keys"]
+    rows = axis == measure_data()["profile_axes"]["rows"]
     out: list[dict] = []
     for index in range(mask.height if rows else mask.width):
         strip = mask.crop((0, index, mask.width, index + 1) if rows else (index, 0, index + 1, mask.height))
@@ -197,17 +217,21 @@ def profile(mask: Image.Image, origin: tuple[int, int], axis: str) -> list[dict]
             out[-1][axis][1] = at + 1
         else:
             out.append({axis: [at, at + 1], "extent": extent})
-    return [{axis: entry[axis], **({"from": entry["extent"][0], "to": entry["extent"][1]} if entry["extent"] else {"empty": True})} for entry in out]
+    return [
+        {axis: entry[axis], **({keys["from"]: entry["extent"][0], keys["to"]: entry["extent"][1]} if entry["extent"] else {keys["empty"]: True})}
+        for entry in out
+    ]
 
 
 def _accompanied(mask: Image.Image) -> Image.Image:
-    second_highest = RUN_MIN * RUN_MIN - 2
+    second_highest = RUN_MIN * RUN_MIN - measure_data()["limits"]["accompany_rank_offset"]
     return ImageChops.multiply(mask, mask.filter(ImageFilter.RankFilter(RUN_MIN, second_highest)))
 
 
 def coverage(image: Image.Image, back: Image.Image) -> dict:
+    share = constants_data()["precision"]["share"]
     far = far_mask(image, back, CONTENT_TOLERANCE)
-    out = {"share": round(1 - far.histogram()[255] / (image.width * image.height), 3), "tolerance": CONTENT_TOLERANCE}
+    out = {"share": round(1 - far.histogram()[255] / (image.width * image.height), share), "tolerance": CONTENT_TOLERANCE}
     px, missing = image.convert("RGB").load(), far.load()
     points = [(x, y) for y in range(0, image.height, GRID) for x in range(0, image.width, GRID)]
     buckets: dict[tuple, list] = {}
@@ -218,14 +242,14 @@ def coverage(image: Image.Image, back: Image.Image) -> dict:
     for group in sorted(buckets.values(), key=len, reverse=True)[:UNCOVERED_LIMIT]:
         colour = _median(group)
         box = ImageChops.multiply(near_mask(image, colour, QUANTUM), far).getbbox()
-        uncovered.append({"colour": hex_colour(colour), "share": round(len(group) / len(points), 3), "box": list(box) if box else None})
+        uncovered.append({"colour": hex_colour(colour), "share": round(len(group) / len(points), share), "box": list(box) if box else None})
     out["uncovered"] = uncovered
     return out
 
 
 def content_blocks(mask: Image.Image, origin: tuple[int, int], gap: int) -> list[list[int]]:
     joined = mask.filter(ImageFilter.MaxFilter(gap))
-    step = max(1, gap // 4)
+    step = max(1, gap // measure_data()["limits"]["block_step_divisor"])
     grid = joined.resize((max(1, joined.width // step), max(1, joined.height // step)), Image.Resampling.BOX).point(lambda value: 255 if value == 255 else 0)
     cells = grid.load()
     seen = set()

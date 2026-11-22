@@ -1,0 +1,37 @@
+text_layout:
+  stroke_divisor: 500
+  scale_divisor: 600
+  room: [0, 160, 220]
+  short_room: [200, 45, 65]
+  room_alpha: 24
+  element: [255, 140, 0, 255]
+  caption: "{role} {font_size} ({line_height}px line)"
+label:
+  size_pad: 4
+  text_offset: 2
+  background: [0, 35, 50, 230]
+  text: [255, 255, 255, 255]
+figure_parts:
+  unassigned: orange
+  unsupported: red
+  assigned: deepskyblue
+  caption: "{index}.{short_id}"
+inspection:
+  size: size
+  canvas_size: canvas_size
+  mode: mode
+  size_matches: size_matches
+  mode_matches: mode_matches
+  matches_geometry: matches_geometry
+  matches_source_pixels: matches_source_pixels
+  matches: matches
+  expected_opaque_pixels: expected_opaque_pixels
+  actual_opaque_pixels: actual_opaque_pixels
+  missing_pixels: missing_pixels
+  unexpected_pixels: unexpected_pixels
+  changed_source_pixels: changed_source_pixels
+  mismatch_box: mismatch_box
+  issues: issues
+issues:
+  unexpected_size: unexpected-size
+  unexpected_mode: unexpected-mode

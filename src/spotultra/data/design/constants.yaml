@@ -1,0 +1,67 @@
+limits:
+  margin: 12
+  frame_tolerance: 14
+  canvas_tolerance: 3
+  quantum: 4
+  canvas_level: 0.02
+  ring_ratio: 3
+  centre: 0.25
+  canvas_min_share: 0.6
+  canvas_edges: 3
+  border_tolerance: 6
+  look_target: 800
+  look_max_scale: 8
+  block_gap_share: 0.01
+  block_limit: 40
+  block_tolerance: 10
+  backing_samples: 4000
+  backing_grid: 8
+  surround_share: 0.0075
+  backing_share: 0.5
+  outline_cover: 0.75
+  stroke_share: 0.25
+  mark_size_share: 0.015
+  mark_share: 0.05
+  mark_limit: 6
+  uncovered_limit: 3
+  run_min: 3
+  content_level: 0.05
+  content_gap_share: 0.4
+  min_span_share: 0.02
+  canvas_gap_share: 0.3
+  content_tolerance: 18
+  band_tolerance: 8
+  across_share: 0.1
+  white: 250
+  grid: 4
+  ink: 110
+  small_text: 5
+  control_pad: 2
+  covered_area_share: 0.5
+precision:
+  share: 3
+shades:
+  colour:
+    prefix: "#"
+    channel: "{:02X}"
+    length: 7
+    digits: "0123456789abcdefABCDEF"
+  sample_stride: 6
+backing:
+  kept_ratio: 4
+  singular_tolerance: 1.0e-09
+elements:
+  mark_filter_min: 3
+  references:
+    background: background
+    surround: surround
+margins:
+  kinds:
+    colour: colour
+    image: image
+  reasons:
+    insufficient_unmasked_margin_samples: insufficient_unmasked_margin_samples
+  limits:
+    margin_pad: 2
+    smoothing_reach: 3
+    across_stride: 4

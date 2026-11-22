@@ -2,7 +2,7 @@ import math
 
 from PIL import Image
 
-from .constants import BACKING_GRID, BACKING_SAMPLES, BLOCK_TOLERANCE
+from .constants import BACKING_GRID, BACKING_SAMPLES, BLOCK_TOLERANCE, constants_data
 from .shades import colour_distance, dominant
 
 
@@ -26,7 +26,7 @@ def fit(patch: Image.Image) -> dict | None:
         if len(kept) < 3:
             return None
         plane = _plane(kept)
-    if 4 * len(kept) < len(points):
+    if constants_data()["backing"]["kept_ratio"] * len(kept) < len(points):
         return None
     corners = [_at(plane, x, y) for y in (0, height - 1) for x in (0, width - 1)]
     varies = max(colour_distance(first, second) for first in corners for second in corners) > BLOCK_TOLERANCE
@@ -40,12 +40,13 @@ def _plane(points: list[tuple]) -> list[tuple[float, float, float]]:
     yy = sum((point[1] - mean_y) ** 2 for point in points)
     xy = sum((point[0] - mean_x) * (point[1] - mean_y) for point in points)
     det = xx * yy - xy * xy
+    singular = constants_data()["backing"]["singular_tolerance"]
     out = []
     for channel in range(3):
         mean = sum(point[2][channel] for point in points) / n
         xv = sum((point[0] - mean_x) * (point[2][channel] - mean) for point in points)
         yv = sum((point[1] - mean_y) * (point[2][channel] - mean) for point in points)
-        if det > 1e-9 * max(1.0, xx * yy):
+        if det > singular * max(1.0, xx * yy):
             across, down = (xv * yy - yv * xy) / det, (yv * xx - xv * xy) / det
         else:
             across, down = (xv / xx if xx else 0.0), (yv / yy if yy and not xx else 0.0)

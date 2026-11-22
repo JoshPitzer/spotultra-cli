@@ -36,28 +36,28 @@ DEPENDS_ON = {
     "errors": set(),
     "config": {"errors"},
     "help": {"config", "errors"},
-    "core.dax": {"errors"},
-    "core.pbip": set(),
-    "core.specyaml": {"errors"},
-    "core.mcode": {"errors"},
-    "core.checks": {"errors", "core.specyaml", "core.dax"},
-    "core.connections": set(),
+    "core.dax": {"config", "errors"},
+    "core.pbip": {"config"},
+    "core.specyaml": {"config", "errors"},
+    "core.mcode": {"config", "errors"},
+    "core.checks": {"config", "errors", "core.specyaml", "core.dax"},
+    "core.connections": {"config"},
     "core.library": {"config", "errors"},
-    "core.visual_vocabulary": {"errors", "core.catalog"},
+    "core.visual_vocabulary": {"config", "errors", "core.catalog"},
     "core.catalog": {"config", "errors", "core.storage"},
-    "core.storage": {"errors"},
-    "core.design": {"errors"},
-    "core.raw": {"errors"},
-    "core.extracted": {"errors", "core.raw", "core.specyaml"},
-    "core.datasource": {"errors", "core.catalog", "core.raw", "core.extracted"},
-    "core.connection": {"errors", "core.catalog", "core.raw"},
-    "core.naming": {"errors", "core.catalog"},
-    "core.settings": {"errors", "core.catalog", "core.report"},
-    "core.requirement": {"errors", "core.catalog", "core.specyaml", "core.raw", "core.datasource", "core.extracted"},
-    "core.project": {"errors", "core.library", "core.mcode"},
-    "core.model": {"errors", "core.dax", "core.specyaml", "core.mcode", "core.storage"},
-    "core.report": {"errors", "core.dax", "core.model", "core.specyaml", "core.storage"},
-    "core.discovery": {"core.library", "core.dax", "core.model", "core.project", "core.mcode"},
+    "core.storage": {"config", "errors"},
+    "core.design": {"config", "errors"},
+    "core.raw": {"config", "errors"},
+    "core.extracted": {"config", "errors", "core.raw", "core.specyaml"},
+    "core.datasource": {"config", "errors", "core.catalog", "core.raw", "core.extracted"},
+    "core.connection": {"config", "errors", "core.catalog", "core.raw"},
+    "core.naming": {"config", "errors", "core.catalog"},
+    "core.settings": {"config", "errors", "core.catalog", "core.report"},
+    "core.requirement": {"config", "errors", "core.catalog", "core.specyaml", "core.raw", "core.datasource", "core.extracted"},
+    "core.project": {"config", "errors", "core.library", "core.mcode"},
+    "core.model": {"config", "errors", "core.dax", "core.specyaml", "core.mcode", "core.storage"},
+    "core.report": {"config", "errors", "core.dax", "core.model", "core.specyaml", "core.storage"},
+    "core.discovery": {"config", "core.library", "core.dax", "core.model", "core.project", "core.mcode"},
     "exchange": {"config", "errors", "core.catalog", "core.project", "core.pbip", "core.storage"},
     "commands.shared": COMMANDS_MAY,
     "commands.requirements": COMMANDS_MAY,
@@ -69,6 +69,7 @@ DEPENDS_ON = {
     "commands.design.templates": COMMANDS_MAY | {"commands.shared", "commands.design.example"},
     "commands.design.visuals": COMMANDS_MAY | {"commands.design.example", "commands.design.templates"},
     "cli": {
+        "config",
         "errors",
         "help",
         "commands.shared",
@@ -82,6 +83,8 @@ DEPENDS_ON = {
         "commands.design.visuals",
     },
 }
+SHIPPED_DATA_ONLY = {unit for unit in DEPENDS_ON if unit.startswith("core.") and unit not in ("core.catalog", "core.library")} | {"cli"}
+SHIPPED_DATA_READER = "data"
 FORMAT_IDENTIFIERS = {
     "https://developer.microsoft.com/json-schemas/fabric/item/report/definition",
     "00000000-0000-0000-0000-000000000000",
@@ -133,6 +136,39 @@ def test_units_depend_only_on_declared_units():
         extra = _imported_units(path, parts) - DEPENDS_ON[unit] - {unit}
         if extra:
             violations.append(f"{path.relative_to(PACKAGE)} ({unit}) imports {sorted(extra)}")
+    assert not violations, violations
+
+
+def _config_uses(path: Path, parts: list[str]) -> set[str]:
+    package = parts[:-1]
+    tree = ast.parse(path.read_text())
+    aliases, used = set(), set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if node.level:
+            module = package[: len(package) - (node.level - 1)] + (node.module.split(".") if node.module else [])
+        elif node.module and (node.module == "spotultra" or node.module.startswith("spotultra.")):
+            module = node.module.split(".")[1:]
+        else:
+            continue
+        if module == []:
+            aliases |= {alias.asname or alias.name for alias in node.names if alias.name == "config"}
+        elif module == ["config"]:
+            used |= {alias.name for alias in node.names}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in aliases:
+            used.add(node.attr)
+    return used
+
+
+def test_core_and_cli_read_only_the_shipped_data_from_config():
+    violations = []
+    for path, parts in _modules():
+        if _unit(parts) in SHIPPED_DATA_ONLY:
+            extra = _config_uses(path, parts) - {SHIPPED_DATA_READER}
+            if extra:
+                violations.append(f"{path.relative_to(PACKAGE)} uses config.{sorted(extra)}")
     assert not violations, violations
 
 

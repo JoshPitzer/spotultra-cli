@@ -2,12 +2,18 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from .... import config
 from ....errors import ProjectError
+
+MESSAGES_PATH = ("messages", "core", "design.yaml")
+FRAMING_PATH = ("design", "framing.yaml")
 
 
 def load(path: Path) -> Image.Image:
+    texts = config.data(*MESSAGES_PATH)["loading"]
     if not path.is_file():
-        raise ProjectError(f"{path}: the stored image is missing; share it again with `spotultra example --file <image>`")
+        raise ProjectError(texts["missing"].format(path=path))
+    matte = config.data(*FRAMING_PATH)["matte"]
     try:
         with Image.open(path) as source:
             encoded_size, encoded_mode = list(source.size), source.mode
@@ -36,12 +42,12 @@ def load(path: Path) -> Image.Image:
                 "exif_orientation": orientation,
                 "orientation_applied": orientation in range(2, 9) if orientation is not None else False,
                 "alpha_composited": composited,
-                "alpha_matte": "#FFFFFF" if composited else None,
+                "alpha_matte": matte if composited else None,
                 "alpha_corners": alpha_corners,
             }
             return image
     except (OSError, ValueError) as e:
-        raise ProjectError(f"{path}: not an image Pillow can read: {e}") from None
+        raise ProjectError(texts["unreadable"].format(path=path, error=e)) from None
 
 
 def _alpha_corners(alpha: Image.Image) -> dict[str, int]:

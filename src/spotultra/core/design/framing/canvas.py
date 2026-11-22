@@ -12,6 +12,7 @@ from ..constants import (
     FRAME_TOLERANCE,
     MARGIN,
     Box,
+    framing_data,
 )
 from ..geometry import _outer
 from ..shades import _median, _share, _white, canvas_colour, line_shares, near_mask, tone
@@ -58,7 +59,7 @@ def _canvas_bounds(image: Image.Image, colour: tuple[int, int, int]) -> Box:
         return 0, 0, w, h
     near = near_mask(image, colour, CANVAS_TOLERANCE)
     box = (int(w * CENTRE), int(h * CENTRE), int(w * (1 - CENTRE)), int(h * (1 - CENTRE)))
-    for _ in range(2):
+    for _ in range(framing_data()["limits"]["bounds_passes"]):
         rows = line_shares(near.crop((box[0], 0, box[2], h)), True)
         cols = line_shares(near.crop((0, box[1], w, box[3])), False)
         top, bottom = _outer(rows, CANVAS_LEVEL, int(h * CANVAS_GAP_SHARE))

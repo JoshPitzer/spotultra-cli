@@ -8,6 +8,7 @@ from ..constants import (
     BORDER_TOLERANCE,
     MARGIN,
     Box,
+    constants_data,
 )
 from ..geometry import _spans
 from ..shades import _far, _median, canvas_colour, hex_colour, parse_colour
@@ -84,6 +85,8 @@ def _surface_paint(surface: dict, bounds: Box) -> Image.Image:
 
 
 def background_overlays(image: Image.Image, finding: dict, surfaces: list[dict], canvas: Image.Image) -> tuple[Image.Image, dict]:
+    held = constants_data()
+    kinds, share = held["margins"]["kinds"], held["precision"]["share"]
     painted = Image.new("L", image.size)
     for surface in surfaces:
         bounds, mask = _surface_mask(surface)
@@ -95,15 +98,15 @@ def background_overlays(image: Image.Image, finding: dict, surfaces: list[dict],
     finding["varies_down"] = ImageChops.difference(image, image.crop((0, 0, w, 1)).resize((w, h), Image.Resampling.NEAREST)).getbbox() is not None
     if surfaces:
         finding["varies_across"] = ImageChops.difference(image, image.crop((0, 0, 1, h)).resize((w, h), Image.Resampling.NEAREST)).getbbox() is not None
-        finding["kind"] = "image" if any(low != high for low, high in image.getextrema()) else "colour"
+        finding["kind"] = kinds["image"] if any(low != high for low, high in image.getextrema()) else kinds["colour"]
         colour = canvas_colour(image, (0, 0, w, h))
         finding["colour"] = hex_colour(colour)
         rows = [image.crop((0, y, w, y + 1)) for y in range(h)]
         horizontal = [all(low == high for low, high in row.getextrema()) and _far(row.getpixel((0, 0)), colour, BAND_TOLERANCE) for row in rows]
         finding["bands"] = [
             {
-                "from": round(start / h, 3),
-                "to": round((end + 1) / h, 3),
+                "from": round(start / h, share),
+                "to": round((end + 1) / h, share),
                 "colour": hex_colour(_median([rows[y].getpixel((0, 0)) for y in range(start, end + 1)])),
             }
             for start, end in _spans(horizontal, 1)
@@ -118,10 +121,10 @@ def background_overlays(image: Image.Image, finding: dict, surfaces: list[dict],
             uncertain = {y for entry in finding["sampling_uncertainty"] for y in range(*entry["rows"])}
             remaining = [y in uncertain and painted.crop((0, y, w, y + 1)).getextrema() != (255, 255) for y in range(h)]
             finding["sampling_uncertainty"] = [
-                {"rows": [start, end + 1], "reason": "insufficient_unmasked_margin_samples"} for start, end in _spans(remaining, 1)
+                {"rows": [start, end + 1], "reason": held["margins"]["reasons"]["insufficient_unmasked_margin_samples"]} for start, end in _spans(remaining, 1)
             ]
     if any(low != high for low, high in image.getextrema()):
-        finding["kind"] = "image"
+        finding["kind"] = kinds["image"]
     if "side_surfaces" in finding:
         visible = _rounded_side_surfaces(canvas, image, _visible_side_surfaces(image, finding.pop("side_surfaces")))
         if visible:

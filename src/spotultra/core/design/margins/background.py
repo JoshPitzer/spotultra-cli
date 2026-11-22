@@ -11,6 +11,8 @@ from ..constants import (
     GRID,
     MARGIN,
     RUN_MIN,
+    constants_data,
+    messages,
 )
 from ..framing.boxes import inset_box as _inset
 from ..framing.rounding import corners
@@ -28,6 +30,8 @@ def background(
     colour: str | None = None,
     surfaces: list[dict] | None = None,
 ) -> tuple[Image.Image, dict]:
+    held = constants_data()
+    kinds, limits, share = held["margins"]["kinds"], held["margins"]["limits"], held["precision"]["share"]
     w, h = canvas.size
     px = canvas.load()
     radius = corners(canvas) if corner_radii is None else corner_radii
@@ -35,7 +39,7 @@ def background(
     chosen_surfaces = _background_choices(surfaces, canvas.size)
     if colour is not None:
         rgb = parse_colour(colour)
-        finding = {"kind": "colour", "colour": hex_colour(rgb), "chosen_colour": hex_colour(rgb), "bands": [], "varies_across": False, "corners": radius}
+        finding = {"kind": kinds["colour"], "colour": hex_colour(rgb), "chosen_colour": hex_colour(rgb), "bands": [], "varies_across": False, "corners": radius}
         image, finding = surface_painting.background_overlays(Image.new("RGB", canvas.size, rgb), finding, chosen_surfaces, canvas)
         return _matted(image, radius, matte), finding
     excludes = [tuple(box) for box in (frame_cleanup or {}).get("sample_excludes", [])]
@@ -43,9 +47,11 @@ def background(
     def excluded(x: int, y: int) -> bool:
         return any(left <= x < right and top <= y < bottom for left, top, right, bottom in excludes)
 
+    pad = limits["margin_pad"]
+
     def margins(y: int, start: int = 0, end: int = w) -> tuple[list, list]:
-        left = min(end - 1, max(start, 2 + max(_inset(radius["top_left"], y), _inset(radius["bottom_left"], h - 1 - y))))
-        right = max(left + 1, min(end, w - 2 - max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))))
+        left = min(end - 1, max(start, pad + max(_inset(radius["top_left"], y), _inset(radius["bottom_left"], h - 1 - y))))
+        right = max(left + 1, min(end, w - pad - max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))))
         if excludes:
             first = list(islice((px[x, y] for x in range(left, end) if not excluded(x, y)), MARGIN))
             last = list(islice((px[x, y] for x in range(right - 1, start - 1, -1) if not excluded(x, y)), MARGIN))
@@ -77,8 +83,9 @@ def background(
         else:
             rows.append(base_colour)
     smooth = []
+    reach = limits["smoothing_reach"]
     for y in range(h):
-        values = [rows[at] for at in range(max(0, y - 3), min(h, y + 4)) if not unknown[at]]
+        values = [rows[at] for at in range(max(0, y - reach), min(h, y + reach + 1)) if not unknown[at]]
         smooth.append(_median(values) if values else rows[y])
     sides = []
     disagreeing = []
@@ -87,7 +94,7 @@ def background(
         if first and last:
             differs = _far(_median(first), _median(last), BAND_TOLERANCE)
             disagreeing.append(differs)
-            if y % 4 == 0:
+            if y % limits["across_stride"] == 0:
                 sides.append(differs)
         else:
             disagreeing.append(False)
@@ -97,7 +104,7 @@ def background(
     colour = _median(trusted or smooth)
     bands = []
     for start, end in _spans([not unknown[y] and abs(v - base) > BAND_TOLERANCE for y, v in enumerate(light)], 1):
-        bands.append({"from": round(start / h, 3), "to": round((end + 1) / h, 3), "colour": hex_colour(_median(smooth[start : end + 1]))})
+        bands.append({"from": round(start / h, share), "to": round((end + 1) / h, share), "colour": hex_colour(_median(smooth[start : end + 1]))})
     varies_across = bool(surfaces) or sum(sides) / max(len(sides), 1) > ACROSS_SHARE
     out = Image.new("RGB", (w, h))
     for y in range(h):
@@ -107,7 +114,7 @@ def background(
         for y, (first, last) in enumerate(native_samples):
             if first and last and not _far(_median(first), _median(last), BORDER_TOLERANCE) and not _far(_median(first), smooth[y], BORDER_TOLERANCE):
                 out.paste(smooth[y], (surface["box"][0], y, surface["box"][2], y + 1))
-    kind = "image" if bands or varies_across or any(unknown) else "colour"
+    kind = kinds["image"] if bands or varies_across or any(unknown) else kinds["colour"]
     finding = {"kind": kind, "colour": hex_colour(colour), "bands": bands, "varies_across": varies_across, "corners": radius}
     finding["side_disagreement"] = [
         {
@@ -122,7 +129,9 @@ def background(
         finding["side_surfaces"] = surfaces
     if excludes:
         finding["sample_excludes"] = [list(box) for box in excludes]
-        finding["sampling_uncertainty"] = [{"rows": [start, end + 1], "reason": "insufficient_unmasked_margin_samples"} for start, end in _spans(unknown, 1)]
+        finding["sampling_uncertainty"] = [
+            {"rows": [start, end + 1], "reason": held["margins"]["reasons"]["insufficient_unmasked_margin_samples"]} for start, end in _spans(unknown, 1)
+        ]
     image, finding = surface_painting.background_overlays(out, finding, chosen_surfaces, canvas)
     return _matted(image, radius, matte), finding
 
@@ -147,5 +156,5 @@ def _background_choices(surfaces: list[dict] | None, size: tuple[int, int]) -> l
     if surfaces is None:
         return []
     if not isinstance(surfaces, list):
-        raise ProjectError("background surfaces must be a list of shape and paint mappings")
+        raise ProjectError(messages()["background"]["surfaces"])
     return [surface_parsing.surface_choice(surface, size) for surface in surfaces]

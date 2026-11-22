@@ -3,16 +3,18 @@ import statistics
 from PIL import Image, ImageChops
 
 from ...errors import ProjectError
-from .constants import QUANTUM, WHITE, Box
+from .constants import QUANTUM, WHITE, Box, constants_data, messages
 
 
 def hex_colour(colour: tuple[int, int, int]) -> str:
-    return "#" + "".join(f"{c:02X}" for c in colour)
+    form = constants_data()["shades"]["colour"]
+    return form["prefix"] + "".join(form["channel"].format(c) for c in colour)
 
 
 def parse_colour(text: str) -> tuple[int, int, int]:
-    if not isinstance(text, str) or len(text) != 7 or text[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in text[1:]):
-        raise ProjectError("background colour must be a full #RRGGBB hexadecimal colour")
+    form = constants_data()["shades"]["colour"]
+    if not isinstance(text, str) or len(text) != form["length"] or text[0] != form["prefix"] or any(c not in form["digits"] for c in text[1:]):
+        raise ProjectError(messages()["shades"]["colour"])
     return tuple(bytes.fromhex(text[1:]))
 
 
@@ -33,14 +35,16 @@ def dominant(points: list[tuple]) -> tuple[int, int, int]:
 
 def _dominant(image: Image.Image, box: Box, white: bool) -> tuple[int, int, int]:
     px = image.load()
-    points = [px[x, y] for y in range(box[1], box[3], 6) for x in range(box[0], box[2], 6)]
+    stride = constants_data()["shades"]["sample_stride"]
+    points = [px[x, y] for y in range(box[1], box[3], stride) for x in range(box[0], box[2], stride)]
     kept = points if white else [point for point in points if not _white(point)]
     return dominant(kept) if kept else _median(points)
 
 
 def _share(image: Image.Image, box: Box, colour: tuple, tolerance: int) -> float:
     px = image.load()
-    points = [(x, y) for y in range(box[1], box[3], 6) for x in range(box[0], box[2], 6)]
+    stride = constants_data()["shades"]["sample_stride"]
+    points = [(x, y) for y in range(box[1], box[3], stride) for x in range(box[0], box[2], stride)]
     return sum(not _far(px[x, y], colour, tolerance) for x, y in points) / max(len(points), 1)
 
 

@@ -14,6 +14,7 @@ from .constants import (
     STROKE_SHARE,
     SURROUND_SHARE,
     Box,
+    constants_data,
 )
 from .geometry import inside
 from .measure import block_gap, content_blocks, content_mask, far_mask
@@ -72,7 +73,7 @@ def parts(canvas: Image.Image, layer: Image.Image, box: Box) -> list[list[int]]:
 
 def marks(canvas: Image.Image, layer: Image.Image, box: Box) -> list[dict]:
     patch = canvas.crop(box).convert("RGB")
-    size = max(3, round(min(patch.size) * MARK_SIZE_SHARE)) | 1
+    size = max(constants_data()["elements"]["mark_filter_min"], round(min(patch.size) * MARK_SIZE_SHARE)) | 1
     solid = _content(canvas, layer, box, Image.new("RGB", patch.size, dominant(_points(patch)))).filter(ImageFilter.MinFilter(size))
     points = [point for point, kept in zip(_points(patch), solid.tobytes(), strict=True) if kept]
     buckets: dict[tuple, list] = {}
@@ -87,7 +88,8 @@ def marks(canvas: Image.Image, layer: Image.Image, box: Box) -> list[dict]:
         else:
             home[1] += len(held)
     ranked = sorted(shades, key=lambda shade: shade[1], reverse=True)[:MARK_LIMIT]
-    return [{"colour": hex_colour(colour), "share": round(count / len(points), 3)} for colour, count in ranked if count >= MARK_SHARE * len(points)]
+    share = constants_data()["precision"]["share"]
+    return [{"colour": hex_colour(colour), "share": round(count / len(points), share)} for colour, count in ranked if count >= MARK_SHARE * len(points)]
 
 
 def _outline(patch: Image.Image, fill: tuple, beyond: tuple) -> tuple | None:
@@ -123,10 +125,11 @@ def _reference(canvas: Image.Image, back: Image.Image, region: Box) -> tuple[Ima
         seen = canvas.crop(strip).convert("RGB")
         points += _points(seen)
         matched += far_mask(seen, back.crop(strip), BLOCK_TOLERANCE).histogram()[0]
+    references = constants_data()["elements"]["references"]
     if not points or matched >= BACKING_SHARE * len(points):
-        return back.crop(region).convert("RGB"), {"reference": "background"}
+        return back.crop(region).convert("RGB"), {"reference": references["background"]}
     colour = dominant(points)
-    return Image.new("RGB", (region[2] - region[0], region[3] - region[1]), colour), {"reference": "surround", "colour": hex_colour(colour)}
+    return Image.new("RGB", (region[2] - region[0], region[3] - region[1]), colour), {"reference": references["surround"], "colour": hex_colour(colour)}
 
 
 def _strips(canvas: Image.Image, box: Box) -> list[Box]:

@@ -9,6 +9,8 @@ from ..constants import (
     MARGIN,
     RING_RATIO,
     Box,
+    framing_data,
+    messages,
 )
 from ..shades import _far, _median
 from . import boxes as box_parsing
@@ -16,7 +18,7 @@ from . import boxes as box_parsing
 
 def validate_radius(radius: int, size: tuple[int, int]) -> int:
     if type(radius) is not int or not 0 <= radius <= min(size) // 2:
-        raise ProjectError(f"--radius must be a whole number from 0 to {min(size) // 2} for this canvas")
+        raise ProjectError(messages()["rounding"]["radius"].format(limit=min(size) // 2))
     return radius
 
 
@@ -36,7 +38,7 @@ def rounded_canvas(image: Image.Image, box: Box, radius: int) -> tuple[Image.Ima
         "chosen": True,
         "radius": radius,
         "corners": dict.fromkeys(starts, radius),
-        "matte": "#FFFFFF",
+        "matte": framing_data()["matte"],
         "removed_pixels": 0,
         "regions": [],
         "sample_excludes": [],

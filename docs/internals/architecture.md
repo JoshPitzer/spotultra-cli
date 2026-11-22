@@ -54,28 +54,28 @@ spotultra/
 |---|---|
 | `errors` | nothing |
 | `config` | errors |
-| `core.dax` | errors |
-| `core.pbip` | nothing |
-| `core.specyaml` | errors |
-| `core.mcode` | errors |
-| `core.checks` | errors, core.specyaml, core.dax |
-| `core.connections` | nothing |
+| `core.dax` | config, errors |
+| `core.pbip` | config |
+| `core.specyaml` | config, errors |
+| `core.mcode` | config, errors |
+| `core.checks` | config, errors, core.specyaml, core.dax |
+| `core.connections` | config |
 | `core.library` | config, errors |
 | `core.catalog` | config, errors, core.storage |
-| `core.storage` | errors |
-| `core.raw` | errors |
-| `core.extracted` | errors, core.raw, core.specyaml |
-| `core.datasource` | errors, core.catalog, core.raw, core.extracted |
-| `core.connection` | errors, core.catalog, core.raw |
-| `core.naming` | errors, core.catalog |
-| `core.design` | errors |
-| `core.visual_vocabulary` | errors, core.catalog |
-| `core.settings` | errors, core.catalog, core.report |
-| `core.requirement` | errors, core.catalog, core.specyaml, core.raw, core.datasource, core.extracted |
-| `core.project` | errors, core.library, core.mcode |
-| `core.model` | errors, core.dax, core.specyaml, core.mcode, core.storage |
-| `core.report` | errors, core.dax, core.model, core.specyaml, core.storage |
-| `core.discovery` | core.library, core.dax, core.model, core.project, core.mcode |
+| `core.storage` | config, errors |
+| `core.raw` | config, errors |
+| `core.extracted` | config, errors, core.raw, core.specyaml |
+| `core.datasource` | config, errors, core.catalog, core.raw, core.extracted |
+| `core.connection` | config, errors, core.catalog, core.raw |
+| `core.naming` | config, errors, core.catalog |
+| `core.design` | config, errors |
+| `core.visual_vocabulary` | config, errors, core.catalog |
+| `core.settings` | config, errors, core.catalog, core.report |
+| `core.requirement` | config, errors, core.catalog, core.specyaml, core.raw, core.datasource, core.extracted |
+| `core.project` | config, errors, core.library, core.mcode |
+| `core.model` | config, errors, core.dax, core.specyaml, core.mcode, core.storage |
+| `core.report` | config, errors, core.dax, core.model, core.specyaml, core.storage |
+| `core.discovery` | config, core.library, core.dax, core.model, core.project, core.mcode |
 | `exchange` | config, errors, core.catalog, core.project, core.pbip, core.storage |
 | `commands.shared` | config, errors, exchange, core.* |
 | `commands.requirements` | config, errors, exchange, core.* |
@@ -86,13 +86,13 @@ spotultra/
 | `commands.design.example` | config, errors, exchange, core.* |
 | `commands.design.templates` | the same, and commands.shared, commands.design.example |
 | `commands.design.visuals` | the same, and commands.design.example, commands.design.templates |
-| `cli` | errors, help, commands.* |
+| `cli` | config, errors, help, commands.* |
 
 The command units form a hierarchy without cycles, `commands/` and `commands/design/` hold only packages, package initialisers are empty, and `cli/registry.py` lists every command module under the capability category whose folder it sits in; the same test checks each.
 
-No unit touches the network or signs in: tenant work is asked of the Spotultra MCP through `exchange` ([tenant work](tenant-work.md)). `core.model` and `core.report` read no files outside their inputs; library data is passed in by commands.
+No unit touches the network or signs in: tenant work is asked of the Spotultra MCP through `exchange` ([tenant work](tenant-work.md)). From `config`, every `core` unit apart from `core.catalog` and `core.library`, and `cli`, use `config.data` alone: the package's own shipped data under `src/spotultra/data/` (or the copy `SPOTULTRA_DATA_ROOT` names), apart from `data/settings/`. They do not read the user's settings, the environment, the catalog (its `_settings/` included) or the Spotultra MCP's data folder; those, and the library data, are passed in by commands. `tests/test_architecture.py` checks that these units use nothing from `config` but `data`.
 
-Visual authoring follows the same boundary. `core.catalog` reads the catalog's `visual-authoring/index.yaml` and indexed per-visual YAML files. The index supplies shared appearance slots; each visual supplies its named native slots, typed controls and palette capability. Commands expose those definitions and pass them to the report library. `core.report.authoring` validates literal named-slot values against those supplied definitions and lowers them to ordinary native objects and container properties; it reads no files, measures no images and creates no model bindings. The example command reads the catalog vocabulary, template modes and authoring definitions once per command through `core.visual_vocabulary`. Staging can inspect and promote images independently of the preview model and its bindings. The example command records those choices and compiled properties in the existing staged visual interpretation. `core.report.palette` validates and applies the supplied profile generically; native visual names, palette roles and property targets are data rather than Python maps. The prebound visual catalog supplies model references independently, and appearance overrides do not rewrite its query.
+Visual authoring follows the same boundary. `core.catalog` reads the catalog's `visual-authoring/index.yaml` and indexed per-visual YAML files. The index supplies shared appearance slots; each visual supplies its named native slots, typed controls and palette capability. Commands expose those definitions and pass them to the report library. `core.report.authoring` validates literal named-slot values against those supplied definitions and lowers them to ordinary native objects and container properties; it reads no files beyond the shipped data named above, measures no images and creates no model bindings. The example command reads the catalog vocabulary, template modes and authoring definitions once per command through `core.visual_vocabulary`. Staging can inspect and promote images independently of the preview model and its bindings. The example command records those choices and compiled properties in the existing staged visual interpretation. `core.report.palette` validates and applies the supplied profile generically; native visual names, palette roles and property targets are data rather than Python maps. The prebound visual catalog supplies model references independently, and appearance overrides do not rewrite its query.
 
 Also enforced: no comments or docstrings in code, no IDs or service URLs in code.
 
