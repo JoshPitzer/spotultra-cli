@@ -13,6 +13,7 @@ from ..constants import (
     RUN_MIN,
     constants_data,
     messages,
+    records,
 )
 from ..framing.boxes import inset_box as _inset
 from ..framing.rounding import corners
@@ -32,17 +33,26 @@ def background(
 ) -> tuple[Image.Image, dict]:
     held = constants_data()
     kinds, limits, share = held["margins"]["kinds"], held["margins"]["limits"], held["precision"]["share"]
+    names = records()
+    keys, cleanup_keys, corner_names, surface_keys = names["target"], names["frame_cleanup"], names["corner_names"], names["surface"]
     w, h = canvas.size
     px = canvas.load()
     radius = corners(canvas) if corner_radii is None else corner_radii
-    matte = (frame_cleanup or {}).get("matte")
+    matte = (frame_cleanup or {}).get(cleanup_keys["matte"])
     chosen_surfaces = _background_choices(surfaces, canvas.size)
     if colour is not None:
         rgb = parse_colour(colour)
-        finding = {"kind": kinds["colour"], "colour": hex_colour(rgb), "chosen_colour": hex_colour(rgb), "bands": [], "varies_across": False, "corners": radius}
+        finding = {
+            keys["kind"]: kinds["colour"],
+            keys["colour"]: hex_colour(rgb),
+            keys["chosen_colour"]: hex_colour(rgb),
+            keys["bands"]: [],
+            keys["varies_across"]: False,
+            keys["corners"]: radius,
+        }
         image, finding = surface_painting.background_overlays(Image.new("RGB", canvas.size, rgb), finding, chosen_surfaces, canvas)
         return _matted(image, radius, matte), finding
-    excludes = [tuple(box) for box in (frame_cleanup or {}).get("sample_excludes", [])]
+    excludes = [tuple(box) for box in (frame_cleanup or {}).get(cleanup_keys["sample_excludes"], [])]
 
     def excluded(x: int, y: int) -> bool:
         return any(left <= x < right and top <= y < bottom for left, top, right, bottom in excludes)
@@ -50,8 +60,8 @@ def background(
     pad = limits["margin_pad"]
 
     def margins(y: int, start: int = 0, end: int = w) -> tuple[list, list]:
-        left = min(end - 1, max(start, pad + max(_inset(radius["top_left"], y), _inset(radius["bottom_left"], h - 1 - y))))
-        right = max(left + 1, min(end, w - pad - max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))))
+        left = min(end - 1, max(start, pad + max(_inset(radius[corner_names["top_left"]], y), _inset(radius[corner_names["bottom_left"]], h - 1 - y))))
+        right = max(left + 1, min(end, w - pad - max(_inset(radius[corner_names["top_right"]], y), _inset(radius[corner_names["bottom_right"]], h - 1 - y))))
         if excludes:
             first = list(islice((px[x, y] for x in range(left, end) if not excluded(x, y)), MARGIN))
             last = list(islice((px[x, y] for x in range(right - 1, start - 1, -1) if not excluded(x, y)), MARGIN))
@@ -61,8 +71,9 @@ def background(
     samples = [margins(y) for y in range(h)]
     native_samples = [tuple([px[x, y] for x in span if not excluded(x, y)] for span in (range(min(MARGIN, w)), range(max(0, w - MARGIN), w))) for y in range(h)]
     surfaces = side_reading.background_sides(canvas, native_samples, excluded)
-    left = max((surface["box"][2] for surface in surfaces if surface["box"][0] == 0), default=0)
-    right = min((surface["box"][0] for surface in surfaces if surface["box"][2] == w), default=w)
+    box_key = surface_keys["box"]
+    left = max((surface[box_key][2] for surface in surfaces if surface[box_key][0] == 0), default=0)
+    right = min((surface[box_key][0] for surface in surfaces if surface[box_key][2] == w), default=w)
     if surfaces:
         samples = [margins(y, left, right) for y in range(h)]
     unknown = [not first or not last for first, last in samples]
@@ -103,34 +114,40 @@ def background(
     base = statistics.median(sum(colour) / 3 for colour in trusted or smooth)
     colour = _median(trusted or smooth)
     bands = []
+    band = names["band"]
     for start, end in _spans([not unknown[y] and abs(v - base) > BAND_TOLERANCE for y, v in enumerate(light)], 1):
-        bands.append({"from": round(start / h, share), "to": round((end + 1) / h, share), "colour": hex_colour(_median(smooth[start : end + 1]))})
+        bands.append(
+            {band["from"]: round(start / h, share), band["to"]: round((end + 1) / h, share), band["colour"]: hex_colour(_median(smooth[start : end + 1]))}
+        )
     varies_across = bool(surfaces) or sum(sides) / max(len(sides), 1) > ACROSS_SHARE
     out = Image.new("RGB", (w, h))
     for y in range(h):
         out.paste(smooth[y], (0, y, w, y + 1))
     for surface in surfaces:
-        out.paste(tuple(bytes.fromhex(surface["colour"][1:])), tuple(surface["box"]))
+        out.paste(tuple(bytes.fromhex(surface[surface_keys["colour"]][1:])), tuple(surface[box_key]))
         for y, (first, last) in enumerate(native_samples):
             if first and last and not _far(_median(first), _median(last), BORDER_TOLERANCE) and not _far(_median(first), smooth[y], BORDER_TOLERANCE):
-                out.paste(smooth[y], (surface["box"][0], y, surface["box"][2], y + 1))
+                out.paste(smooth[y], (surface[box_key][0], y, surface[box_key][2], y + 1))
     kind = kinds["image"] if bands or varies_across or any(unknown) else kinds["colour"]
-    finding = {"kind": kind, "colour": hex_colour(colour), "bands": bands, "varies_across": varies_across, "corners": radius}
-    finding["side_disagreement"] = [
+    finding = {keys["kind"]: kind, keys["colour"]: hex_colour(colour), keys["bands"]: bands, keys["varies_across"]: varies_across, keys["corners"]: radius}
+    disagreement = names["side_disagreement"]
+    finding[keys["side_disagreement"]] = [
         {
-            "rows": [start, end + 1],
-            "left": hex_colour(_median([_median(samples[y][0]) for y in range(start, end + 1) if samples[y][0]])),
-            "right": hex_colour(_median([_median(samples[y][1]) for y in range(start, end + 1) if samples[y][1]])),
+            disagreement["rows"]: [start, end + 1],
+            disagreement["left"]: hex_colour(_median([_median(samples[y][0]) for y in range(start, end + 1) if samples[y][0]])),
+            disagreement["right"]: hex_colour(_median([_median(samples[y][1]) for y in range(start, end + 1) if samples[y][1]])),
         }
         for start, end in _spans(disagreeing, RUN_MIN)
         if end - start + 1 >= RUN_MIN
     ]
     if surfaces:
-        finding["side_surfaces"] = surfaces
+        finding[keys["side_surfaces"]] = surfaces
     if excludes:
-        finding["sample_excludes"] = [list(box) for box in excludes]
-        finding["sampling_uncertainty"] = [
-            {"rows": [start, end + 1], "reason": held["margins"]["reasons"]["insufficient_unmasked_margin_samples"]} for start, end in _spans(unknown, 1)
+        uncertainty = names["sampling_uncertainty"]
+        finding[keys["sample_excludes"]] = [list(box) for box in excludes]
+        finding[keys["sampling_uncertainty"]] = [
+            {uncertainty["rows"]: [start, end + 1], uncertainty["reason"]: held["margins"]["reasons"]["insufficient_unmasked_margin_samples"]}
+            for start, end in _spans(unknown, 1)
         ]
     image, finding = surface_painting.background_overlays(out, finding, chosen_surfaces, canvas)
     return _matted(image, radius, matte), finding
@@ -140,11 +157,12 @@ def _matted(image: Image.Image, radius: dict[str, int], matte: str | None) -> Im
     if not matte or not any(radius.values()):
         return image
     colour = parse_colour(matte)
+    names = records()["corner_names"]
     w, h = image.size
     px = image.load()
     for y in range(h):
-        left = max(_inset(radius["top_left"], y), _inset(radius["bottom_left"], h - 1 - y))
-        right = max(_inset(radius["top_right"], y), _inset(radius["bottom_right"], h - 1 - y))
+        left = max(_inset(radius[names["top_left"]], y), _inset(radius[names["bottom_left"]], h - 1 - y))
+        right = max(_inset(radius[names["top_right"]], y), _inset(radius[names["bottom_right"]], h - 1 - y))
         for x in range(min(left, w)):
             px[x, y] = colour
         for x in range(max(0, w - right), w):

@@ -5,6 +5,8 @@ stage:
   warnings: warnings
   resolved_warnings: resolved_warnings
   warning_details: warning_details
+  canvas_size: canvas_size
+  warnings_at_review: warnings_at_review
 target:
   status: status
   file: file
@@ -29,30 +31,73 @@ target:
   visual_styles: visual_styles
   figure_styles: figure_styles
   control_visuals: control_visuals
+  kind: kind
+  colour: colour
+  chosen_colour: chosen_colour
+  bands: bands
+  varies_across: varies_across
+  varies_down: varies_down
+  corners: corners
+  side_disagreement: side_disagreement
+  side_surfaces: side_surfaces
+  sample_excludes: sample_excludes
+  sampling_uncertainty: sampling_uncertainty
+  chosen_surfaces: chosen_surfaces
+  mode: mode
+  size: size
+  rendered_utc: rendered_utc
+  navigation_bounds: navigation_bounds
+  navigation_source: navigation_source
+  header_visuals_source: header_visuals_source
+  figure_styles_source: figure_styles_source
+  control_visuals_source: control_visuals_source
+  slicer_styles_source: slicer_styles_source
+  visual_styles_source: visual_styles_source
+  palette: palette
 statuses:
   captured: captured
 element_group:
   items: items
+  region: region
+  chosen: chosen
+  backing: backing
+  found: found
 element:
   box: box
   parts: parts
+  fill: fill
+  around: around
+  outline: outline
+  ink: ink
+  marks: marks
 design_sample:
   box: box
   parent: parent
 text_layout:
   rooms: rooms
+  inputs_sha256: inputs_sha256
+  file: file
 navigation_states:
   normal: normal
   selected: selected
 navigation_design:
   items: items
   surface: surface
+  states: states
 navigation_item:
   box: box
+  element: element
+  state: state
+  label: label
+  icon: icon
 warning:
   roles: roles
   regions: regions
   overlap_pixels: overlap_pixels
+  id: id
+  code: code
+  status: status
+  message: message
 actions:
   canvas: canvas
   background: background
@@ -86,6 +131,19 @@ result:
   font_stacks: font_stacks
   control_icons: control_icons
   control_bindings: control_bindings
+  geometry_source: geometry_source
+  canvas_size: canvas_size
+  mode: mode
+  targets: targets
+  regions: regions
+  excludes: excludes
+  elements: elements
+  names: names
+  typography: typography
+  design: design
+  text_layout: text_layout
+  warning_details: warning_details
+  warnings_at_review: warnings_at_review
 design_choice:
   value: value
   item_design: item_design
@@ -94,6 +152,152 @@ design_choice:
   uncertainties: uncertainties
 palette:
   value: value
+  source: source
 text_fit:
   font_size: font_size
   line_height: line_height
+  source_room: source_room
+mark:
+  colour: colour
+  share: share
+backing:
+  reference: reference
+  colour: colour
+corner_names:
+  top_left: top_left
+  top_right: top_right
+  bottom_left: bottom_left
+  bottom_right: bottom_right
+input_normalization:
+  encoded_size: encoded_size
+  encoded_mode: encoded_mode
+  exif_orientation: exif_orientation
+  orientation_applied: orientation_applied
+  alpha_composited: alpha_composited
+  alpha_matte: alpha_matte
+  alpha_corners: alpha_corners
+frame_cleanup:
+  explicit_frame: explicit_frame
+  chosen: chosen
+  radius: radius
+  source_corners: source_corners
+  corners: corners
+  matte: matte
+  removed_pixels: removed_pixels
+  regions: regions
+  sample_excludes: sample_excludes
+  corner_evidence: corner_evidence
+  uncertain: uncertain
+  outer_box: outer_box
+  outer_corners: outer_corners
+cleanup_region:
+  corner: corner
+  box: box
+  removed_pixels: removed_pixels
+cleanup_uncertain:
+  corner: corner
+  reason: reason
+corner_evidence:
+  accepted: accepted
+  outer_supported: outer_supported
+  palette_envelope: palette_envelope
+  inner_surface: inner_surface
+  proof: proof
+  corroborating_corners: corroborating_corners
+palette_envelope:
+  supported: supported
+  arc_error: arc_error
+  line_error: line_error
+inner_surface:
+  supported: supported
+  reason: reason
+  frontiers: frontiers
+frontier:
+  extent: extent
+  first: first
+  median_bow: median_bow
+  minimum_bow: minimum_bow
+band:
+  from: from
+  to: to
+  colour: colour
+side_disagreement:
+  rows: rows
+  left: left
+  right: right
+sampling_uncertainty:
+  rows: rows
+  reason: reason
+surface:
+  box: box
+  points: points
+  radius: radius
+  colour: colour
+  gradient: gradient
+gradient:
+  from: from
+  to: to
+  stops: stops
+coverage:
+  share: share
+  tolerance: tolerance
+  uncovered: uncovered
+uncovered:
+  colour: colour
+  share: share
+  box: box
+text_room:
+  box: box
+  element: element
+  fit: fit
+figure_part:
+  short_id: short_id
+  assignment: assignment
+component_roles:
+  unsupported: unsupported
+profile_axes:
+  rows: rows
+  columns: columns
+geometry_sources:
+  stored_regions: stored_regions
+palette_sources:
+  chosen: chosen
+  measured: measured
+warning_statuses:
+  active: active
+warning_codes:
+  text_size_mismatch: text-size-mismatch
+  text_line_overflow: text-line-overflow
+warning_ids:
+  text_size: "text-size-{where}"
+  text_fit: "text-fit-{name}-{role}"
+  record_path: "{name}.{path}"
+  path_separator: "."
+target_suffixes:
+  excludes: _excludes
+design_node:
+  box: box
+  typography: typography
+navigation_bounds:
+  orientation: orientation
+  items: items
+navigation_bounds_item:
+  element: element
+  box: box
+orientations:
+  vertical: vertical
+  horizontal: horizontal
+navigation_label:
+  box: box
+  alignment: alignment
+  typography: typography
+navigation_icon:
+  box: box
+navigation_state:
+  fill: fill
+  ink: ink
+  outline: outline
+  radius: radius
+navigation_surface:
+  box: box
+  sample: sample

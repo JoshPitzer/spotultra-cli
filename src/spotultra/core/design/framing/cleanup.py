@@ -17,6 +17,7 @@ from ..constants import (
     SMALL_TEXT,
     Box,
     framing_data,
+    records,
 )
 from ..shades import _far, _median, canvas_colour
 from . import boxes as box_parsing
@@ -28,25 +29,28 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
     names = framing_data()
     keys, side_keys, sides = names["diagnostics"], names["finding"], names["sides"]
     reasons, proofs, limits = names["cleanup"]["reasons"], names["cleanup"]["proofs"], names["limits"]
+    held = records()
+    cleanup_keys, corner_names, evidence_keys, inner_keys = held["frame_cleanup"], held["corner_names"], held["corner_evidence"], held["inner_surface"]
+    region_keys, uncertain_keys = held["cleanup_region"], held["cleanup_uncertain"]
     canvas = box_parsing.crop(image, box).convert("RGB")
     radius = rounding.corners(canvas)
     metadata = {
-        "explicit_frame": False,
-        "source_corners": radius,
-        "corners": dict(radius),
-        "matte": names["matte"],
-        "removed_pixels": 0,
-        "regions": [],
-        "sample_excludes": [],
-        "corner_evidence": {},
-        "uncertain": [],
+        cleanup_keys["explicit_frame"]: False,
+        cleanup_keys["source_corners"]: radius,
+        cleanup_keys["corners"]: dict(radius),
+        cleanup_keys["matte"]: names["matte"],
+        cleanup_keys["removed_pixels"]: 0,
+        cleanup_keys["regions"]: [],
+        cleanup_keys["sample_excludes"]: [],
+        cleanup_keys["corner_evidence"]: {},
+        cleanup_keys["uncertain"]: [],
     }
     if finding is None:
         finding = {}
         frame_finding.framed_box(image, canvas_colour(image, (0, 0, *image.size)), finding)
     if not finding.get(keys["accepted"]) or list(finding.get(keys["box"], [])) != list(box):
         return canvas, metadata
-    metadata["explicit_frame"] = True
+    metadata[cleanup_keys["explicit_frame"]] = True
     framed = finding[keys["sides"]]
     thickness = max(side[side_keys["inner_depth"]] - side[side_keys["outer_depth"]] for side in framed.values())
     outer = (
@@ -56,16 +60,16 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
         image.height - framed[sides["bottom"]][side_keys["outer_depth"]],
     )
     outer_corners = rounding.corners(box_parsing.crop(image, outer))
-    metadata["outer_box"] = list(outer)
-    metadata["outer_corners"] = outer_corners
+    metadata[cleanup_keys["outer_box"]] = list(outer)
+    metadata[cleanup_keys["outer_corners"]] = outer_corners
     raw = image.load()
     width, height = canvas.size
     px = canvas.load()
     starts = {
-        "top_left": (0, 0, 1, 1),
-        "top_right": (width - 1, 0, -1, 1),
-        "bottom_left": (0, height - 1, 1, -1),
-        "bottom_right": (width - 1, height - 1, -1, -1),
+        corner_names["top_left"]: (0, 0, 1, 1),
+        corner_names["top_right"]: (width - 1, 0, -1, 1),
+        corner_names["bottom_left"]: (0, height - 1, 1, -1),
+        corner_names["bottom_right"]: (width - 1, height - 1, -1, -1),
     }
     proposed = []
     for name, (x0, y0, sx, sy) in starts.items():
@@ -99,7 +103,7 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
             edge_points = {point for island in edge_islands for point in island}
             actual_edge = [(x0 + u * sx, y0 + v * sy) for u, v in edge_points]
             padding = MARGIN if any(max(u, v) == reach - 1 for u, v in edge_points) else CONTROL_PAD
-            metadata["sample_excludes"].append(
+            metadata[cleanup_keys["sample_excludes"]].append(
                 [
                     max(0, min(x for x, _ in actual_edge) - padding),
                     max(0, min(y for _, y in actual_edge) - padding),
@@ -113,7 +117,7 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
         outside = any(not _far(raw[outer_point], colour, FRAME_TOLERANCE) for colour in exterior)
         outer_supported = outside and all(_far(raw[outer_point], colour, CONTENT_TOLERANCE) for colour in palette)
         if len(islands) != 1:
-            metadata["uncertain"].append({"corner": name, "reason": reasons["corner_geometry_unresolved"]})
+            metadata[cleanup_keys["uncertain"]].append({uncertain_keys["corner"]: name, uncertain_keys["reason"]: reasons["corner_geometry_unresolved"]})
             continue
         island = islands[0]
         extent = max(max(u for u, _ in island), max(v for _, v in island))
@@ -125,11 +129,11 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
         arc = _corner_arc(horizontal, vertical)
         inside = [tuple(bytes.fromhex(framed[side][side_keys["inside_colour"]][1:])) for side in adjoining]
         surface = _corner_surface(px, x0, y0, sx, sy, reach, inside)
-        metadata["corner_evidence"][name] = {
-            "accepted": False,
-            "outer_supported": outer_supported,
-            "palette_envelope": arc,
-            "inner_surface": {key: value for key, value in surface.items() if key not in ("horizontal", "vertical")},
+        metadata[cleanup_keys["corner_evidence"]][name] = {
+            evidence_keys["accepted"]: False,
+            evidence_keys["outer_supported"]: outer_supported,
+            evidence_keys["palette_envelope"]: arc,
+            evidence_keys["inner_surface"]: {key: value for key, value in surface.items() if key not in ("horizontal", "vertical")},
         }
         curved = all(
             sum(after < before for before, after in pairwise(profile)) >= limits["curve_min_steps"]
@@ -142,17 +146,20 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
             and not (outer_corners[name] and extent > outer_corners[name] + CONTROL_PAD)
             and not any(value > min(profile[: index + 1]) + CONTROL_PAD for profile in (horizontal, vertical) for index, value in enumerate(profile))
         )
-        outside_surface = surface["supported"] and all(
+        outside_surface = surface[inner_keys["supported"]] and all(
             v < len(surface["horizontal"]) and u < surface["horizontal"][v] and u < len(surface["vertical"]) and v < surface["vertical"][u] for u, v in island
         )
         if (
             extent >= reach - 1
             or not (palette_shape or outside_surface)
-            or (surface["supported"] and not outside_surface)
-            or surface.get("reason") == reasons["inner_frontier_nonconvex"]
-            or (surface.get("reason") == reasons["inner_frontier_curvature_unresolved"] and extent > limits["curvature_pad_factor"] * CONTROL_PAD + 1)
+            or (surface[inner_keys["supported"]] and not outside_surface)
+            or surface.get(inner_keys["reason"]) == reasons["inner_frontier_nonconvex"]
+            or (
+                surface.get(inner_keys["reason"]) == reasons["inner_frontier_curvature_unresolved"]
+                and extent > limits["curvature_pad_factor"] * CONTROL_PAD + 1
+            )
         ):
-            metadata["uncertain"].append({"corner": name, "reason": reasons["frame_connected_content"]})
+            metadata[cleanup_keys["uncertain"]].append({uncertain_keys["corner"]: name, uncertain_keys["reason"]: reasons["frame_connected_content"]})
             continue
         actual = [(x0 + u * sx, y0 + v * sy) for u, v in island]
         proposed.append(
@@ -174,16 +181,18 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
         ]
         corroborated = candidate["outside_surface"] and bool(peers)
         if not candidate["outer_supported"] and not corroborated:
-            metadata["uncertain"].append({"corner": name, "reason": reasons["outer_corner_geometry_unresolved"]})
+            metadata[cleanup_keys["uncertain"]].append({uncertain_keys["corner"]: name, uncertain_keys["reason"]: reasons["outer_corner_geometry_unresolved"]})
             continue
-        metadata["corner_evidence"][name].update(
-            accepted=True,
-            proof=proofs["outer_corner"] if candidate["outer_supported"] else proofs["corroborated_inner_surface"],
-            corroborating_corners=peers if corroborated else [],
+        metadata[cleanup_keys["corner_evidence"]][name].update(
+            {
+                evidence_keys["accepted"]: True,
+                evidence_keys["proof"]: proofs["outer_corner"] if candidate["outer_supported"] else proofs["corroborated_inner_surface"],
+                evidence_keys["corroborating_corners"]: peers if corroborated else [],
+            }
         )
         for point in actual:
             px[point] = (255, 255, 255)
-        metadata["removed_pixels"] += len(actual)
+        metadata[cleanup_keys["removed_pixels"]] += len(actual)
         surface_radius = (
             max(
                 candidate["surface"]["horizontal"][0],
@@ -191,15 +200,15 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
                 len(candidate["surface"]["horizontal"]) - 1,
                 len(candidate["surface"]["vertical"]) - 1,
             )
-            if candidate["surface"]["supported"]
+            if candidate["surface"][inner_keys["supported"]]
             else 0
         )
-        metadata["corners"][name] = max(radius[name], extent + 1, surface_radius)
-        metadata["regions"].append(
+        metadata[cleanup_keys["corners"]][name] = max(radius[name], extent + 1, surface_radius)
+        metadata[cleanup_keys["regions"]].append(
             {
-                "corner": name,
-                "box": [min(x for x, _ in actual), min(y for _, y in actual), max(x for x, _ in actual) + 1, max(y for _, y in actual) + 1],
-                "removed_pixels": len(actual),
+                region_keys["corner"]: name,
+                region_keys["box"]: [min(x for x, _ in actual), min(y for _, y in actual), max(x for x, _ in actual) + 1, max(y for _, y in actual) + 1],
+                region_keys["removed_pixels"]: len(actual),
             }
         )
     return canvas, metadata
@@ -208,9 +217,10 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
 def _corner_surface(px, x0: int, y0: int, sx: int, sy: int, reach: int, colours: list[tuple]) -> dict:
     names = framing_data()
     reasons, limits, digits = names["cleanup"]["reasons"], names["limits"], names["precision"]["bow"]
-    unsupported = {"supported": False}
+    keys, frontier_keys = records()["inner_surface"], records()["frontier"]
+    unsupported = {keys["supported"]: False}
     if _far(colours[0], colours[1], CONTENT_TOLERANCE):
-        return {**unsupported, "reason": reasons["inner_surfaces_differ"]}
+        return {**unsupported, keys["reason"]: reasons["inner_surfaces_differ"]}
     colour = _median(colours)
     surface = {(u, v) for v in range(reach) for u in range(reach) if not _far(px[x0 + u * sx, y0 + v * sy], colour, CONTENT_TOLERANCE)}
     connected = {(u, v) for u, v in surface if u == reach - 1 or v == reach - 1}
@@ -222,7 +232,7 @@ def _corner_surface(px, x0: int, y0: int, sx: int, sy: int, reach: int, colours:
                 connected.add(other)
                 stack.append(other)
     if len(connected) < CANVAS_MIN_SHARE * reach * reach:
-        return {**unsupported, "reason": reasons["insufficient_inner_surface"]}
+        return {**unsupported, keys["reason"]: reasons["insufficient_inner_surface"]}
     minima = [[reach] * reach, [reach] * reach]
     for u, v in connected:
         minima[0][v] = min(minima[0][v], u)
@@ -233,25 +243,30 @@ def _corner_surface(px, x0: int, y0: int, sx: int, sy: int, reach: int, colours:
         profile = []
         for first in frontier:
             if first == reach:
-                return {**unsupported, "reason": reasons["inner_surface_incomplete"]}
+                return {**unsupported, keys["reason"]: reasons["inner_surface_incomplete"]}
             profile.append(first)
             if not first:
                 break
         if len(profile) < SMALL_TEXT or profile[-1] or profile[0] < SMALL_TEXT:
-            return {**unsupported, "reason": reasons["no_bounded_inner_frontier"]}
+            return {**unsupported, keys["reason"]: reasons["no_bounded_inner_frontier"]}
         bows = [profile[0] * (1 - index / (len(profile) - 1)) - value for index, value in enumerate(profile)]
         parts = limits["bow_middle_parts"]
         middle = bows[len(profile) // parts : limits["bow_middle_last"] * len(profile) // parts + 1]
         monotone = not any(value > min(profile[: index + 1]) + CONTROL_PAD for index, value in enumerate(profile))
         proof.append(
-            {"extent": len(profile), "first": profile[0], "median_bow": round(statistics.median(middle), digits), "minimum_bow": round(min(bows), digits)}
+            {
+                frontier_keys["extent"]: len(profile),
+                frontier_keys["first"]: profile[0],
+                frontier_keys["median_bow"]: round(statistics.median(middle), digits),
+                frontier_keys["minimum_bow"]: round(min(bows), digits),
+            }
         )
         profiles.append(profile)
         if not monotone or min(bows) < -CONTROL_PAD:
-            return {**unsupported, "reason": reasons["inner_frontier_nonconvex"], "frontiers": proof}
+            return {**unsupported, keys["reason"]: reasons["inner_frontier_nonconvex"], keys["frontiers"]: proof}
         if statistics.median(middle) < CONTROL_PAD:
-            return {**unsupported, "reason": reasons["inner_frontier_curvature_unresolved"], "frontiers": proof}
-    return {"supported": True, "frontiers": proof, "horizontal": profiles[0], "vertical": profiles[1]}
+            return {**unsupported, keys["reason"]: reasons["inner_frontier_curvature_unresolved"], keys["frontiers"]: proof}
+    return {keys["supported"]: True, keys["frontiers"]: proof, "horizontal": profiles[0], "vertical": profiles[1]}
 
 
 def _corner_arc(horizontal: list[int], vertical: list[int]) -> dict:
@@ -267,8 +282,12 @@ def _corner_arc(horizontal: list[int], vertical: list[int]) -> dict:
             line_error += abs(actual - (1 - at))
             count += 1
     arc_error, line_error = arc_error / count, line_error / count
-    digits = framing_data()["precision"]["error"]
-    return {"supported": arc_error + CONTROL_PAD / scale < line_error, "arc_error": round(arc_error, digits), "line_error": round(line_error, digits)}
+    digits, keys = framing_data()["precision"]["error"], records()["palette_envelope"]
+    return {
+        keys["supported"]: arc_error + CONTROL_PAD / scale < line_error,
+        keys["arc_error"]: round(arc_error, digits),
+        keys["line_error"]: round(line_error, digits),
+    }
 
 
 def _frame_pixel(pixel: tuple[int, int, int], palette: list[tuple]) -> bool:

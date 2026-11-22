@@ -1,6 +1,6 @@
 from PIL import Image, ImageChops, ImageDraw
 
-from .constants import TRANSPARENT, Box, rendering_data
+from .constants import TRANSPARENT, Box, records, rendering_data
 
 
 def render(canvas: Image.Image, regions: list[Box], excludes: list[Box]) -> Image.Image:
@@ -14,14 +14,15 @@ def render(canvas: Image.Image, regions: list[Box], excludes: list[Box]) -> Imag
 
 def text_layout(canvas: Image.Image, rooms: dict[str, dict]) -> Image.Image:
     look = rendering_data()["text_layout"]
+    keys, fit_keys = records()["text_room"], records()["text_fit"]
     out = canvas.convert("RGBA")
     overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     stroke, scale = max(1, min(canvas.size) // look["stroke_divisor"]), max(1, round(min(canvas.size) / look["scale_divisor"]))
     for role, room in rooms.items():
-        left, top, right, bottom = room["box"]
-        fit = room.get("fit", {})
-        short = fit.get("line_height", 0) > bottom - top
+        left, top, right, bottom = room[keys["box"]]
+        fit = room.get(keys["fit"], {})
+        short = fit.get(fit_keys["line_height"], 0) > bottom - top
         colour = tuple(look["short_room"]) if short else tuple(look["room"])
         draw.rectangle(
             (left, top, right - 1, bottom - 1),
@@ -29,12 +30,12 @@ def text_layout(canvas: Image.Image, rooms: dict[str, dict]) -> Image.Image:
             outline=(*colour, 255),
             width=min(stroke, right - left, bottom - top),
         )
-        left, top, right, bottom = room["element"]
+        left, top, right, bottom = room[keys["element"]]
         draw.rectangle((left, top, right - 1, bottom - 1), outline=tuple(look["element"]), width=min(stroke, right - left, bottom - top))
-        caption = look["caption"].format(role=role, font_size=fit["font_size"], line_height=fit["line_height"]) if fit else str(role)
+        caption = look["caption"].format(role=role, font_size=fit[fit_keys["font_size"]], line_height=fit[fit_keys["line_height"]]) if fit else str(role)
         label = _text_layout_label(caption, scale)
-        x = max(0, min(room["box"][0], canvas.width - label.width))
-        y = max(0, min(room["box"][1] - label.height, canvas.height - label.height))
+        x = max(0, min(room[keys["box"]][0], canvas.width - label.width))
+        y = max(0, min(room[keys["box"]][1] - label.height, canvas.height - label.height))
         overlay.alpha_composite(label, (x, y))
     return Image.alpha_composite(out, overlay)
 
@@ -51,14 +52,16 @@ def _text_layout_label(text: str, scale: int) -> Image.Image:
 
 def figure_parts(canvas: Image.Image, cards: list[dict]) -> Image.Image:
     look = rendering_data()["figure_parts"]
+    held = records()
+    element, keys, unsupported = held["element"], held["figure_part"], held["component_roles"]["unsupported"]
     image = canvas.convert("RGBA")
     draw = ImageDraw.Draw(image)
     for index, card in enumerate(cards, 1):
-        for part in card["parts"]:
-            left, top, right, bottom = part["box"]
-            color = look["unassigned"] if not part["assignment"] else look["unsupported"] if part["assignment"] == "unsupported" else look["assigned"]
+        for part in card[element["parts"]]:
+            left, top, right, bottom = part[element["box"]]
+            color = look["unassigned"] if not part[keys["assignment"]] else look["unsupported"] if part[keys["assignment"]] == unsupported else look["assigned"]
             draw.rectangle((left, top, right - 1, bottom - 1), outline=color)
-            label = _text_layout_label(look["caption"].format(index=index, short_id=part["short_id"]), 1)
+            label = _text_layout_label(look["caption"].format(index=index, short_id=part[keys["short_id"]]), 1)
             image.alpha_composite(label, (left, max(0, top - label.height)))
     return image
 

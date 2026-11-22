@@ -15,6 +15,7 @@ from .constants import (
     SURROUND_SHARE,
     Box,
     constants_data,
+    records,
 )
 from .geometry import inside
 from .measure import block_gap, content_blocks, content_mask, far_mask
@@ -28,6 +29,7 @@ def measured(canvas: Image.Image, back: Image.Image, layer: Image.Image, region:
 
 
 def look(canvas: Image.Image, box: Box) -> dict:
+    keys = records()["element"]
     patch = canvas.crop(box).convert("RGB")
     points = _points(patch)
     fill = dominant(points)
@@ -35,15 +37,15 @@ def look(canvas: Image.Image, box: Box) -> dict:
     around = dominant(outside) if outside else fill
     if _cover(patch, around) > _cover(patch, fill):
         fill = around
-    found = {"fill": hex_colour(fill), "around": hex_colour(around)}
+    found = {keys["fill"]: hex_colour(fill), keys["around"]: hex_colour(around)}
     marked = far_mask(patch, Image.new("RGB", patch.size, fill), BLOCK_TOLERANCE)
     outline = _outline(patch, fill, around)
     if outline:
-        found["outline"] = hex_colour(outline)
+        found[keys["outline"]] = hex_colour(outline)
         marked = ImageChops.multiply(marked, far_mask(patch, Image.new("RGB", patch.size, outline), BLOCK_TOLERANCE))
     marks = [point for point, far in zip(points, marked.tobytes(), strict=True) if far]
     if marks:
-        found["ink"] = hex_colour(_stroke(marks, fill))
+        found[keys["ink"]] = hex_colour(_stroke(marks, fill))
     return found
 
 
@@ -88,8 +90,10 @@ def marks(canvas: Image.Image, layer: Image.Image, box: Box) -> list[dict]:
         else:
             home[1] += len(held)
     ranked = sorted(shades, key=lambda shade: shade[1], reverse=True)[:MARK_LIMIT]
-    share = constants_data()["precision"]["share"]
-    return [{"colour": hex_colour(colour), "share": round(count / len(points), share)} for colour, count in ranked if count >= MARK_SHARE * len(points)]
+    share, keys = constants_data()["precision"]["share"], records()["mark"]
+    return [
+        {keys["colour"]: hex_colour(colour), keys["share"]: round(count / len(points), share)} for colour, count in ranked if count >= MARK_SHARE * len(points)
+    ]
 
 
 def _outline(patch: Image.Image, fill: tuple, beyond: tuple) -> tuple | None:
@@ -125,11 +129,14 @@ def _reference(canvas: Image.Image, back: Image.Image, region: Box) -> tuple[Ima
         seen = canvas.crop(strip).convert("RGB")
         points += _points(seen)
         matched += far_mask(seen, back.crop(strip), BLOCK_TOLERANCE).histogram()[0]
-    references = constants_data()["elements"]["references"]
+    references, keys = constants_data()["elements"]["references"], records()["backing"]
     if not points or matched >= BACKING_SHARE * len(points):
-        return back.crop(region).convert("RGB"), {"reference": references["background"]}
+        return back.crop(region).convert("RGB"), {keys["reference"]: references["background"]}
     colour = dominant(points)
-    return Image.new("RGB", (region[2] - region[0], region[3] - region[1]), colour), {"reference": references["surround"], "colour": hex_colour(colour)}
+    return Image.new("RGB", (region[2] - region[0], region[3] - region[1]), colour), {
+        keys["reference"]: references["surround"],
+        keys["colour"]: hex_colour(colour),
+    }
 
 
 def _strips(canvas: Image.Image, box: Box) -> list[Box]:

@@ -7,7 +7,11 @@ MEASURE_FILE = "measure.yaml"
 RENDERING_FILE = "rendering.yaml"
 MESSAGES_PATH = ("messages", "core", "design.yaml")
 TARGETS_PATH = ("example", "targets.yaml")
+RECORDS_PATH = ("example", "records.yaml")
 TARGET_LAYER = "layer"
+TARGET_FILE = "file"
+CANVAS_TARGET = "canvas-content"
+BACKGROUND_TARGET = "canvas-background"
 
 
 def constants_data() -> dict:
@@ -30,12 +34,20 @@ def messages() -> dict:
     return config.data(*MESSAGES_PATH)
 
 
+def records() -> dict:
+    return config.data(*RECORDS_PATH)
+
+
 def _limit(name: str) -> int | float:
     return constants_data()["limits"][name]
 
 
-CANVAS_FILE = "canvas-content.png"
-BACKGROUND_FILE = "canvas-background.png"
+def _target_file(target: str) -> str:
+    return config.data(*TARGETS_PATH)[target][TARGET_FILE]
+
+
+CANVAS_FILE = _target_file(CANVAS_TARGET)
+BACKGROUND_FILE = _target_file(BACKGROUND_TARGET)
 LAYERS = tuple(target[TARGET_LAYER] for target in config.data(*TARGETS_PATH).values() if TARGET_LAYER in target)
 MARGIN = _limit("margin")
 DIAGONAL = 1 - 2**-0.5

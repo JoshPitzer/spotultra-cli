@@ -16,12 +16,14 @@ from ....errors import ProjectError
 from . import texts
 
 TARGETS_FILE = "targets.yaml"
+RECORDS_FILE = "records.yaml"
 STAGE_FILE = "stage.json"
 ACTIONS = ("canvas", "background", "layers", "render", "review", "measure")
 LOOK_DIR = "_look"
 REVIEWED = "reviewed_utc"
 NONE = "none"
-PENDING, CAPTURED, ABSENT = "pending", "captured", "absent"
+PENDING, ABSENT = "pending", "absent"
+CAPTURED = config.data(texts.TEXT_DIR, RECORDS_FILE)["statuses"]["captured"]
 CHILD_EXCLUDES = {"controls": "control_excludes", "slicers": "slicer_excludes", "figures": "figure_excludes", "navigation": "navigation_excludes"}
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"

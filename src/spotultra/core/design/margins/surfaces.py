@@ -10,6 +10,7 @@ from ..shades import hex_colour, parse_colour
 
 MESSAGES_PATH = ("messages", "core", "design.yaml")
 FRAMING_PATH = ("design", "framing.yaml")
+RECORDS_PATH = ("example", "records.yaml")
 
 
 def _texts() -> dict:
@@ -35,40 +36,42 @@ def _surface_object(pairs: list[tuple]) -> dict:
 
 def surface_choice(surface: dict, size: tuple[int, int] | None) -> dict:
     texts = _texts()
-    if not isinstance(surface, dict) or set(surface) - {"box", "points", "radius", "colour", "gradient"}:
+    held = config.data(*RECORDS_PATH)
+    keys, gradient_keys = held["surface"], held["gradient"]
+    if not isinstance(surface, dict) or set(surface) - set(keys.values()):
         raise ProjectError(texts["shape_and_paint"])
-    if ("box" in surface) == ("points" in surface) or ("colour" in surface) == ("gradient" in surface):
+    if (keys["box"] in surface) == (keys["points"] in surface) or (keys["colour"] in surface) == (keys["gradient"] in surface):
         raise ProjectError(texts["exactly_one"])
-    if "box" in surface:
-        box = surface["box"]
+    if keys["box"] in surface:
+        box = surface[keys["box"]]
         if not isinstance(box, list) or len(box) != 4 or any(type(value) is not int for value in box):
             raise ProjectError(texts["box"])
         bounds = parse_box(config.data(*FRAMING_PATH)["box"]["separator"].join(map(str, box)), size or (box[2], box[3]))
-        radius = surface.get("radius", 0)
+        radius = surface.get(keys["radius"], 0)
         radii = [radius] * 4 if type(radius) is int else radius
         if not isinstance(radii, list) or len(radii) != 4:
             raise ProjectError(texts["radius"])
-        found = {"box": list(bounds), "radius": [validate_radius(value, (bounds[2] - bounds[0], bounds[3] - bounds[1])) for value in radii]}
+        found = {keys["box"]: list(bounds), keys["radius"]: [validate_radius(value, (bounds[2] - bounds[0], bounds[3] - bounds[1])) for value in radii]}
     else:
-        if "radius" in surface:
+        if keys["radius"] in surface:
             raise ProjectError(texts["polygon_radius"])
-        points = surface["points"]
+        points = surface[keys["points"]]
         if not isinstance(points, list) or len(points) < 3:
             raise ProjectError(texts["polygon_vertices"])
         points = [_surface_point(point, size, integer=True) for point in points]
         _surface_polygon(points)
-        found = {"points": points}
-    if "colour" in surface:
-        found["colour"] = hex_colour(parse_colour(surface["colour"]))
+        found = {keys["points"]: points}
+    if keys["colour"] in surface:
+        found[keys["colour"]] = hex_colour(parse_colour(surface[keys["colour"]]))
     else:
-        gradient = surface["gradient"]
-        if not isinstance(gradient, dict) or set(gradient) != {"from", "to", "stops"}:
+        gradient = surface[keys["gradient"]]
+        if not isinstance(gradient, dict) or set(gradient) != set(gradient_keys.values()):
             raise ProjectError(texts["gradient"])
-        first, last = (_surface_point(gradient[key], size, bounded=False) for key in ("from", "to"))
+        first, last = (_surface_point(gradient[key], size, bounded=False) for key in (gradient_keys["from"], gradient_keys["to"]))
         distance = math.hypot(last[0] - first[0], last[1] - first[1])
         if not distance or not math.isfinite(distance):
             raise ProjectError(texts["gradient_direction"])
-        stops = gradient["stops"]
+        stops = gradient[gradient_keys["stops"]]
         if not isinstance(stops, list) or len(stops) < 2:
             raise ProjectError(texts["gradient_stops"])
         normalized = []
@@ -81,7 +84,7 @@ def surface_choice(surface: dict, size: tuple[int, int] | None) -> dict:
             normalized.append([position, hex_colour(parse_colour(stop[1]))])
         if normalized[0][0] != 0 or normalized[-1][0] != 1:
             raise ProjectError(texts["stops_endpoints"])
-        found["gradient"] = {"from": first, "to": last, "stops": normalized}
+        found[keys["gradient"]] = {gradient_keys["from"]: first, gradient_keys["to"]: last, gradient_keys["stops"]: normalized}
     return found
 
 

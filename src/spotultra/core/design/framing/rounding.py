@@ -11,6 +11,7 @@ from ..constants import (
     Box,
     framing_data,
     messages,
+    records,
 )
 from ..shades import _far, _median
 from . import boxes as box_parsing
@@ -27,22 +28,24 @@ def rounded_canvas(image: Image.Image, box: Box, radius: int) -> tuple[Image.Ima
     validate_radius(radius, (width, height))
     canvas = box_parsing.crop(image, box).convert("RGB")
     px = canvas.load()
+    held = records()
+    keys, corner_names, region_keys = held["frame_cleanup"], held["corner_names"], held["cleanup_region"]
     starts = {
-        "top_left": (0, 0, 1, 1),
-        "top_right": (width - 1, 0, -1, 1),
-        "bottom_left": (0, height - 1, 1, -1),
-        "bottom_right": (width - 1, height - 1, -1, -1),
+        corner_names["top_left"]: (0, 0, 1, 1),
+        corner_names["top_right"]: (width - 1, 0, -1, 1),
+        corner_names["bottom_left"]: (0, height - 1, 1, -1),
+        corner_names["bottom_right"]: (width - 1, height - 1, -1, -1),
     }
     metadata = {
-        "explicit_frame": True,
-        "chosen": True,
-        "radius": radius,
-        "corners": dict.fromkeys(starts, radius),
-        "matte": framing_data()["matte"],
-        "removed_pixels": 0,
-        "regions": [],
-        "sample_excludes": [],
-        "uncertain": [],
+        keys["explicit_frame"]: True,
+        keys["chosen"]: True,
+        keys["radius"]: radius,
+        keys["corners"]: dict.fromkeys(starts, radius),
+        keys["matte"]: framing_data()["matte"],
+        keys["removed_pixels"]: 0,
+        keys["regions"]: [],
+        keys["sample_excludes"]: [],
+        keys["uncertain"]: [],
     }
     for name, (x0, y0, sx, sy) in starts.items():
         masked, changed = [], 0
@@ -55,16 +58,22 @@ def rounded_canvas(image: Image.Image, box: Box, radius: int) -> tuple[Image.Ima
                 masked.append(point)
         if masked:
             bounds = [min(x for x, _ in masked), min(y for _, y in masked), max(x for x, _ in masked) + 1, max(y for _, y in masked) + 1]
-            metadata["regions"].append({"corner": name, "box": bounds, "removed_pixels": changed})
-            metadata["sample_excludes"].append(bounds)
-            metadata["removed_pixels"] += changed
+            metadata[keys["regions"]].append({region_keys["corner"]: name, region_keys["box"]: bounds, region_keys["removed_pixels"]: changed})
+            metadata[keys["sample_excludes"]].append(bounds)
+            metadata[keys["removed_pixels"]] += changed
     return canvas, metadata
 
 
 def corners(canvas: Image.Image) -> dict[str, int]:
     w, h = canvas.size
     px = canvas.load()
-    starts = {"top_left": (0, 0, 1, 1), "top_right": (w - 1, 0, -1, 1), "bottom_left": (0, h - 1, 1, -1), "bottom_right": (w - 1, h - 1, -1, -1)}
+    names = records()["corner_names"]
+    starts = {
+        names["top_left"]: (0, 0, 1, 1),
+        names["top_right"]: (w - 1, 0, -1, 1),
+        names["bottom_left"]: (0, h - 1, 1, -1),
+        names["bottom_right"]: (w - 1, h - 1, -1, -1),
+    }
     out = {}
     for name, (x0, y0, sx, sy) in starts.items():
         base = px[x0, y0]

@@ -24,10 +24,17 @@ from .visuals import styles as visual_styles
 
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
+NAVIGATION_TARGET = "canvas-navigation"
 
 
 def _messages() -> dict:
     return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["layers"]
+
+
+def _records() -> dict:
+    return config.data(RECORDS_DIR, RECORDS_FILE)
 
 
 def run(
@@ -44,13 +51,15 @@ def run(
     design: str | None = None,
     palette: str | None = None,
 ) -> dict:
+    records = _records()
+    stage_keys, keys = records["stage"], records["target"]
     transaction.require(stage)
     canvas = transaction.canvas_image(stage)
     back = transaction.background_image(stage)
     record = staging.manifest(stage)
     record.pop(staging.REVIEWED, None)
     specs = staging.targets()
-    by_layer = {t["layer"]: name for name, t in specs.items() if t["step"] == "layers"}
+    by_layer = {t["layer"]: name for name, t in specs.items() if t["step"] == records["actions"]["layers"]}
     given = {
         "box": box,
         "add": add,
@@ -63,11 +72,11 @@ def run(
         "palette": palette,
     }
     edits = [name for name, value in given.items() if value is not None]
-    layer = layer.removeprefix("canvas-") if layer else layer
+    layer = {name: short for short, name in by_layer.items()}.get(layer, layer) if layer else layer
     if layer or edits:
         if layer not in by_layer or len(edits) != 1:
             raise ProjectError(_messages()["refine_one"].format(layers="|".join(by_layer)))
-        record.setdefault("layers_run", staging.now())
+        record.setdefault(stage_keys["layers_run"], staging.now())
         target = by_layer[layer]
         touched = refine.apply(
             record,
@@ -81,20 +90,20 @@ def run(
             context.authoring,
         )
     else:
-        record["layers_run"] = staging.now()
+        record[stage_keys["layers_run"]] = staging.now()
         for target in by_layer.values():
-            for name in record["targets"][target].get("header_assets", {}):
+            for name in record[stage_keys["targets"]][target].get(keys["header_assets"], {}):
                 staging.discard(stage, name)
-            record["targets"][target] = {"status": staging.PENDING}
+            record[stage_keys["targets"]][target] = {keys["status"]: staging.PENDING}
         touched = list(by_layer.values())
-    if design and layer == "navigation":
-        reviewed = record["targets"][by_layer[layer]].get("design")
+    if design and layer == specs[NAVIGATION_TARGET]["layer"]:
+        reviewed = record[stage_keys["targets"]][by_layer[layer]].get(keys["design"])
         if navigation.detailed(reviewed):
             navigation.assets(reviewed, back)
     for target in cutouts.derived_excludes(record, specs):
         if target not in touched:
             touched.append(target)
-    transaction.begin(stage, record, "layers")
+    transaction.begin(stage, record, records["actions"]["layers"])
     wrote = render_files(stage, canvas, back, record, touched, specs, context)
     wrote += _stage_text_layout(stage, canvas, record, specs)
     record.update(warning.projection(record))
@@ -104,190 +113,214 @@ def run(
 
 
 def render(stage: Path, context: visual_vocabulary.DesignCatalog) -> dict:
+    records = _records()
+    targets, status = records["stage"]["targets"], records["target"]["status"]
     recovering = transaction.pending(stage) is not None
     transaction.require(stage, semantic=True)
     canvas = transaction.canvas_image(stage)
     back = transaction.background_image(stage)
     record = staging.manifest(stage)
     specs = staging.targets()
-    by_layer = {t["layer"]: name for name, t in specs.items() if t["step"] == "layers"}
-    if not recovering and not any(record["targets"][name]["status"] == staging.CAPTURED for name in by_layer.values()):
-        raise ProjectError("no captured layers to render: run `layers` first")
+    by_layer = {t["layer"]: name for name, t in specs.items() if t["step"] == records["actions"]["layers"]}
+    if not recovering and not any(record[targets][name][status] == staging.CAPTURED for name in by_layer.values()):
+        raise ProjectError(_messages()["no_captured"])
     cutouts.derived_excludes(record, specs)
-    transaction.begin(stage, record, "render")
+    transaction.begin(stage, record, records["actions"]["render"])
     wrote = render_files(stage, canvas, back, record, list(by_layer.values()), specs, context)
     wrote += _stage_text_layout(stage, canvas, record, specs)
     record.update(warning.projection(record))
     staging.write(stage, record)
     transaction.finish(stage)
-    return {"geometry_source": "stored_regions", **_layer_result(record, by_layer, wrote, canvas.size)}
+    return {records["result"]["geometry_source"]: records["geometry_sources"]["stored_regions"], **_layer_result(record, by_layer, wrote, canvas.size)}
 
 
 def _stage_text_layout(stage: Path, canvas, record: dict, specs: dict) -> list[str]:
+    records, messages = _records(), _messages()
+    layout_keys = records["text_layout"]
     resolved = layout.resolve(record, specs)
     wrote = []
-    if resolved["file"]:
-        rooms = {f"{specs[target]['layer']}.{role}": room for target, named in resolved["rooms"].items() for role, room in named.items()}
-        staging.publish_png(rendering.text_layout(canvas, rooms), stage / layout.OVERLAY_FILE, "text layout image")
+    if resolved[layout_keys["file"]]:
+        rooms = {
+            messages["room_label"].format(layer=specs[target]["layer"], role=role): room
+            for target, named in resolved[layout_keys["rooms"]].items()
+            for role, room in named.items()
+        }
+        staging.publish_png(rendering.text_layout(canvas, rooms), stage / layout.OVERLAY_FILE, messages["text_layout_image"])
         wrote.append(layout.OVERLAY_FILE)
     else:
         staging.discard(stage, layout.OVERLAY_FILE)
-    record["text_layout"] = resolved
+    record[records["stage"]["text_layout"]] = resolved
     return wrote
 
 
 def render_files(stage: Path, canvas, back, record: dict, touched: list[str], specs: dict, context: visual_vocabulary.DesignCatalog) -> list[str]:
+    records, messages = _records(), _messages()
+    keys, designs, sample_keys = records["target"], records["designs"], records["design_sample"]
+    element_box, items_key = records["element"]["box"], records["element_group"]["items"]
     wrote = []
-    record["canvas_size"] = list(canvas.size)
+    record[records["stage"]["canvas_size"]] = list(canvas.size)
     for target in touched:
-        entry = record["targets"][target]
-        file = f"{target}.png"
-        if entry["status"] == staging.CAPTURED:
-            regions = [tuple(r) for r in entry["regions"]]
+        entry = record[records["stage"]["targets"]][target]
+        file = specs[target]["file"]
+        if entry[keys["status"]] == staging.CAPTURED:
+            regions = [tuple(r) for r in entry[keys["regions"]]]
             excludes = [tuple(r) for r in cutouts.visible_excludes(entry)]
             layer = rendering.render(canvas, regions, excludes)
-            staging.publish_png(layer, stage / file, "layer image")
-            entry["elements"] = _layer_elements(canvas, back, layer, regions, entry.get("elements", []), specs[target])
-            if "names" in entry:
-                boxes = [element["box"] for item in entry["elements"] for element in item["items"]]
-                entry["names"] = {label: box for label, box in entry["names"].items() if box is None or box in boxes}
-            if "typography" in entry:
-                entry["typography"] = {label: style for label, style in entry["typography"].items() if entry.get("names", {}).get(label) is not None}
-            if "design_samples" in entry:
-                entry["design_samples"] = [
-                    {"box": sample["box"], "parent": sample["parent"], **elements.look(canvas, tuple(sample["box"]))}
+            staging.publish_png(layer, stage / file, messages["layer_image"])
+            entry[keys["elements"]] = _layer_elements(canvas, back, layer, regions, entry.get(keys["elements"], []), specs[target])
+            if keys["names"] in entry:
+                boxes = [element[element_box] for item in entry[keys["elements"]] for element in item[items_key]]
+                entry[keys["names"]] = {label: box for label, box in entry[keys["names"]].items() if box is None or box in boxes}
+            if keys["typography"] in entry:
+                entry[keys["typography"]] = {
+                    label: style for label, style in entry[keys["typography"]].items() if entry.get(keys["names"], {}).get(label) is not None
+                }
+            if keys["design_samples"] in entry:
+                entry[keys["design_samples"]] = [
+                    {
+                        sample_keys["box"]: sample[sample_keys["box"]],
+                        sample_keys["parent"]: sample[sample_keys["parent"]],
+                        **elements.look(canvas, tuple(sample[sample_keys["box"]])),
+                    }
                     for sample in choices.candidates(entry)
-                    if "parent" in sample
+                    if sample_keys["parent"] in sample
                 ]
-            if "design" in entry:
+            if keys["design"] in entry:
                 modes, registry, authoring = context.modes, context.registry, context.authoring
                 kind = specs[target].get("design")
                 images = {}
                 try:
-                    entry["design"] = choices.validate(entry, kind, entry["design"], modes, registry, authoring)
-                    if kind == "header":
+                    entry[keys["design"]] = choices.validate(entry, kind, entry[keys["design"]], modes, registry, authoring)
+                    if kind == designs["header"]:
                         with Image.open(catalog_logos.default_logo(catalog_roots.catalog_root())) as default:
                             images = header_styles.assets(entry, layer, default.convert("RGBA"))
-                        entry["header_visuals"] = header_styles.materialize(entry, layer)
-                        entry["header_visuals_source"] = header_checks.fingerprint(entry)
-                    elif kind == "figure":
-                        entry["figure_styles"] = figure_styles.materialize(entry, layer)
-                        entry["figure_styles_source"] = figure_checks.fingerprint(entry)
-                    elif kind == "control":
-                        entry["control_visuals"] = control_styles.materialize(entry, layer)
-                        entry["control_visuals_source"] = control_checks.fingerprint(entry)
-                    elif kind == "slicer":
-                        entry["slicer_styles"] = slicer_styles.materialize(entry, layer, modes)
-                        entry["slicer_styles_source"] = slicer_checks.fingerprint(entry)
-                    elif kind == "visual":
-                        entry["visual_styles"] = visual_styles.materialize(entry, layer, registry, authoring)
-                        entry["visual_styles_source"] = visual_checks.fingerprint(entry, registry, authoring)
+                        entry[keys["header_visuals"]] = header_styles.materialize(entry, layer)
+                        entry[keys["header_visuals_source"]] = header_checks.fingerprint(entry)
+                    elif kind == designs["figure"]:
+                        entry[keys["figure_styles"]] = figure_styles.materialize(entry, layer)
+                        entry[keys["figure_styles_source"]] = figure_checks.fingerprint(entry)
+                    elif kind == designs["control"]:
+                        entry[keys["control_visuals"]] = control_styles.materialize(entry, layer)
+                        entry[keys["control_visuals_source"]] = control_checks.fingerprint(entry)
+                    elif kind == designs["slicer"]:
+                        entry[keys["slicer_styles"]] = slicer_styles.materialize(entry, layer, modes)
+                        entry[keys["slicer_styles_source"]] = slicer_checks.fingerprint(entry)
+                    elif kind == designs["visual"]:
+                        entry[keys["visual_styles"]] = visual_styles.materialize(entry, layer, registry, authoring)
+                        entry[keys["visual_styles_source"]] = visual_checks.fingerprint(entry, registry, authoring)
                 except ProjectError:
-                    entry.pop("design")
-                    for name in entry.pop("header_assets", {}):
+                    entry.pop(keys["design"])
+                    for name in entry.pop(keys["header_assets"], {}):
                         staging.discard(stage, name)
-                    entry.pop("header_visuals", None)
-                    entry.pop("header_visuals_source", None)
-                    entry.pop("figure_styles", None)
-                    entry.pop("figure_styles_source", None)
-                    entry.pop("control_visuals", None)
-                    entry.pop("control_visuals_source", None)
-                    entry.pop("slicer_styles", None)
-                    entry.pop("slicer_styles_source", None)
-                    entry.pop("visual_styles", None)
-                    entry.pop("visual_styles_source", None)
+                    entry.pop(keys["header_visuals"], None)
+                    entry.pop(keys["header_visuals_source"], None)
+                    entry.pop(keys["figure_styles"], None)
+                    entry.pop(keys["figure_styles_source"], None)
+                    entry.pop(keys["control_visuals"], None)
+                    entry.pop(keys["control_visuals_source"], None)
+                    entry.pop(keys["slicer_styles"], None)
+                    entry.pop(keys["slicer_styles_source"], None)
+                    entry.pop(keys["visual_styles"], None)
+                    entry.pop(keys["visual_styles_source"], None)
                 else:
-                    if kind == "header":
+                    if kind == designs["header"]:
                         for name, image in images.items():
-                            staging.publish_png(image, stage / name, "header image asset")
-                        for name in set(entry.get("header_assets", {})) - set(images):
+                            staging.publish_png(image, stage / name, messages["header_asset"])
+                        for name in set(entry.get(keys["header_assets"], {})) - set(images):
                             staging.discard(stage, name)
-                        entry["header_assets"] = {name: hashlib.sha256((stage / name).read_bytes()).hexdigest() for name in images}
-            if specs[target].get("design") == "navigation":
+                        entry[keys["header_assets"]] = {name: hashlib.sha256((stage / name).read_bytes()).hexdigest() for name in images}
+            if specs[target].get("design") == designs["navigation"]:
                 _navigation_views(stage, entry, canvas, back, wrote)
-            entry["file"] = file
-            entry["mode"] = "RGBA"
-            entry["size"] = list(canvas.size)
-            entry["rendered_utc"] = staging.now()
+            entry[keys["file"]] = file
+            entry[keys["mode"]] = "RGBA"
+            entry[keys["size"]] = list(canvas.size)
+            entry[keys["rendered_utc"]] = staging.now()
             wrote.append(file)
         else:
-            for name in entry.pop("header_assets", {}):
+            for name in entry.pop(keys["header_assets"], {}):
                 staging.discard(stage, name)
-            if specs[target].get("design") == "navigation":
+            if specs[target].get("design") == designs["navigation"]:
                 _navigation_views(stage, entry, canvas, back, wrote)
             staging.discard(stage, file)
     return wrote
 
 
 def _navigation_views(stage: Path, entry: dict, canvas, background, wrote: list[str]) -> None:
-    if entry.get("status") == staging.CAPTURED:
-        entry["navigation_bounds"] = navigation.measured_bounds(entry, background)
-    design = entry.get("design")
+    keys = _records()["target"]
+    if entry.get(keys["status"]) == staging.CAPTURED:
+        entry[keys["navigation_bounds"]] = navigation.measured_bounds(entry, background)
+    design = entry.get(keys["design"])
     files = navigation.preview_images(design, canvas, background) if navigation.detailed(design) else {}
     hashes = {}
     for name in navigation.FILES:
         if name in files:
             path = stage / name
-            staging.publish_png(files[name], path, "navigation review")
+            staging.publish_png(files[name], path, _messages()["navigation_review"])
             hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
             wrote.append(name)
         else:
             staging.discard(stage, name)
     if hashes:
-        entry["navigation_files"] = hashes
-        entry["navigation_source"] = navigation.digest(design)
+        entry[keys["navigation_files"]] = hashes
+        entry[keys["navigation_source"]] = navigation.digest(design)
     else:
-        entry.pop("navigation_files", None)
-        entry.pop("navigation_source", None)
+        entry.pop(keys["navigation_files"], None)
+        entry.pop(keys["navigation_source"], None)
 
 
 def _layer_result(record: dict, by_layer: dict, wrote: list[str], size: tuple[int, int]) -> dict:
+    records = _records()
+    stage_keys, keys, result = records["stage"], records["target"], records["result"]
+    targets = stage_keys["targets"]
     selected = list(by_layer.values())
-    regions = {t: staging.ABSENT if record["targets"][t]["status"] == staging.ABSENT else record["targets"][t].get("regions") for t in selected}
-    excludes = {t: record["targets"][t].get("excludes", []) for t in selected if record["targets"][t].get("excludes")}
-    found = {t: record["targets"][t]["elements"] for t in selected if record["targets"][t].get("elements")}
-    named = {t: record["targets"][t]["names"] for t in selected if "names" in record["targets"][t]}
-    typography = {t: record["targets"][t]["typography"] for t in selected if "typography" in record["targets"][t]}
-    design = {t: record["targets"][t]["design"] for t in selected if "design" in record["targets"][t]}
-    children = {key: {t: record["targets"][t][key] for t in selected if record["targets"][t].get(key)} for key in staging.CHILD_EXCLUDES.values()}
+    regions = {t: staging.ABSENT if record[targets][t][keys["status"]] == staging.ABSENT else record[targets][t].get(keys["regions"]) for t in selected}
+    excludes = {t: record[targets][t].get(keys["excludes"], []) for t in selected if record[targets][t].get(keys["excludes"])}
+    found = {t: record[targets][t][keys["elements"]] for t in selected if record[targets][t].get(keys["elements"])}
+    named = {t: record[targets][t][keys["names"]] for t in selected if keys["names"] in record[targets][t]}
+    typography = {t: record[targets][t][keys["typography"]] for t in selected if keys["typography"] in record[targets][t]}
+    design = {t: record[targets][t][keys["design"]] for t in selected if keys["design"] in record[targets][t]}
+    children = {key: {t: record[targets][t][key] for t in selected if record[targets][t].get(key)} for key in staging.CHILD_EXCLUDES.values()}
     return {
-        "wrote": wrote,
-        "canvas_size": list(size),
-        "mode": "RGBA",
-        "targets": {t: record["targets"][t]["status"] for t in selected},
-        "regions": regions,
-        "excludes": excludes,
-        "elements": found,
-        "names": named,
-        "typography": typography,
-        "design": design,
-        "text_layout": record.get("text_layout"),
+        result["wrote"]: wrote,
+        result["canvas_size"]: list(size),
+        result["mode"]: "RGBA",
+        result["targets"]: {t: record[targets][t][keys["status"]] for t in selected},
+        result["regions"]: regions,
+        result["excludes"]: excludes,
+        result["elements"]: found,
+        result["names"]: named,
+        result["typography"]: typography,
+        result["design"]: design,
+        result["text_layout"]: record.get(stage_keys["text_layout"]),
         **children,
-        "warnings": record.get("warnings", []),
-        "warning_details": record.get("warning_details", []),
+        result["warnings"]: record.get(stage_keys["warnings"], []),
+        result["warning_details"]: record.get(stage_keys["warning_details"], []),
     }
 
 
 def _layer_elements(canvas, back, layer, regions: list, held: list, spec: dict) -> list[dict]:
-    chosen = {tuple(item["region"]): item for item in held if item.get("chosen")}
+    records = _records()
+    group, element_box = records["element_group"], records["element"]["box"]
+    chosen = {tuple(item[group["region"]]): item for item in held if item.get(group["chosen"])}
     found = []
     for region in regions:
         if region in chosen:
-            record = {"region": list(region), "chosen": True}
-            boxes = [tuple(element["box"]) for element in chosen[region]["items"]]
+            record = {group["region"]: list(region), group["chosen"]: True}
+            boxes = [tuple(element[element_box]) for element in chosen[region][group["items"]]]
         else:
             measured = elements.measured(canvas, back, layer, region)
-            record = {"region": list(region), "chosen": False, "backing": measured["backing"], "found": measured["found"]}
+            record = {group["region"]: list(region), group["chosen"]: False, group["backing"]: measured["backing"], group["found"]: measured["found"]}
             boxes = slots.reading_order([tuple(box) for box in measured["boxes"]])
-        found.append({**record, "items": [_element(canvas, layer, box, spec) for box in boxes]})
+        found.append({**record, group["items"]: [_element(canvas, layer, box, spec) for box in boxes]})
     return found
 
 
 def _element(canvas, layer, box, spec: dict) -> dict:
-    found = {"box": list(box), **elements.look(canvas, box)}
+    keys = _records()["element"]
+    found = {keys["box"]: list(box), **elements.look(canvas, box)}
     if spec.get("marks"):
-        found["marks"] = elements.marks(canvas, layer, box)
+        found[keys["marks"]] = elements.marks(canvas, layer, box)
     if spec.get("parts"):
         inner = slots.reading_order([tuple(part) for part in elements.parts(canvas, layer, box)])
-        found["parts"] = [{"box": list(part), **elements.look(canvas, part)} for part in inner]
+        found[keys["parts"]] = [{keys["box"]: list(part), **elements.look(canvas, part)} for part in inner]
     return found

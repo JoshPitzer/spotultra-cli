@@ -7,6 +7,7 @@ from ..constants import (
     MARGIN,
     QUANTUM,
     RUN_MIN,
+    records,
 )
 from ..shades import _far, _median, hex_colour
 
@@ -21,6 +22,7 @@ def background_mode(colours: list[tuple]) -> tuple:
 def background_sides(canvas: Image.Image, samples: list[tuple], excluded) -> list[dict]:
     w, h = canvas.size
     px = canvas.load()
+    keys = records()["surface"]
     tones = [[_median(pair[side]) for pair in samples if pair[side]] for side in (0, 1)]
     if not all(tones):
         return []
@@ -54,7 +56,7 @@ def background_sides(canvas: Image.Image, samples: list[tuple], excluded) -> lis
         if not all(transition) or not _far(_median(transition[0]), _median(transition[1]), BORDER_TOLERANCE):
             continue
         box = [0, 0, edge, h] if side == 0 else [w - edge, 0, w, h]
-        found.append({"box": box, "colour": hex_colour(colour)})
-    if len(found) == 2 and found[0]["box"][2] >= found[1]["box"][0]:
-        return [min(found, key=lambda surface: surface["box"][2] - surface["box"][0])]
+        found.append({keys["box"]: box, keys["colour"]: hex_colour(colour)})
+    if len(found) == 2 and found[0][keys["box"]][2] >= found[1][keys["box"]][0]:
+        return [min(found, key=lambda surface: surface[keys["box"]][2] - surface[keys["box"]][0])]
     return found

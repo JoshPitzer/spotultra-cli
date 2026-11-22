@@ -19,10 +19,16 @@ MARKER = "navigation-selected-surface.png"
 FILES = (FIRST_VIEW, NEXT_VIEW, NEUTRAL, MARKER)
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+RECORDS_DIR = "example"
+RECORDS_FILE = "records.yaml"
 
 
 def _messages() -> dict:
     return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["navigation"]
+
+
+def _records() -> dict:
+    return config.data(RECORDS_DIR, RECORDS_FILE)
 
 
 def _box(value):
@@ -40,11 +46,13 @@ def _intersect(a, b):
 
 
 def _elements(entry):
-    return {tuple(item["box"]): item for region in entry.get("elements", []) for item in region["items"]}
+    records = _records()
+    box_key = records["element"]["box"]
+    return {tuple(item[box_key]): item for region in entry.get(records["target"]["elements"], []) for item in region[records["element_group"]["items"]]}
 
 
 def detailed(design):
-    return isinstance(design, dict) and "items" in design
+    return isinstance(design, dict) and _records()["navigation_design"]["items"] in design
 
 
 def measured_bounds(entry: dict, background) -> dict:
@@ -79,105 +87,132 @@ def measured_bounds(entry: dict, background) -> dict:
     candidates = [[left, near, right, far] if vertical else [near, left, far, right] for near, far in pairwise(edges)]
     if not all(_within(b, candidate) for b, candidate in zip(boxes, candidates, strict=True)):
         return {}
-    return {"orientation": "vertical" if vertical else "horizontal", "items": [{"element": list(b), "box": c} for b, c in zip(boxes, candidates, strict=True)]}
+    records = _records()
+    keys, item_keys, orientations = records["navigation_bounds"], records["navigation_bounds_item"], records["orientations"]
+    return {
+        keys["orientation"]: orientations["vertical"] if vertical else orientations["horizontal"],
+        keys["items"]: [{item_keys["element"]: list(b), item_keys["box"]: c} for b, c in zip(boxes, candidates, strict=True)],
+    }
 
 
 def proposal(entry: dict, samples: dict) -> dict:
+    records = _records()
+    keys, item_keys, label_keys, state_keys = records["navigation_design"], records["navigation_item"], records["navigation_label"], records["navigation_state"]
+    bound_keys, group_keys, element_keys = records["navigation_bounds_item"], records["element_group"], records["element"]
+    state_names = records["navigation_states"]
     items = []
     elements = _elements(entry)
-    measured = {tuple(item["element"]): item["box"] for item in entry.get("navigation_bounds", {}).get("items", [])}
+    measured = {
+        tuple(item[bound_keys["element"]]): item[bound_keys["box"]]
+        for item in entry.get(records["target"]["navigation_bounds"], {}).get(records["navigation_bounds"]["items"], [])
+    }
     for element in elements.values():
-        box = element["box"]
-        region = next((group["region"] for group in entry["elements"] if "region" in group and element in group["items"]), box)
+        box = element[element_keys["box"]]
+        region = next(
+            (
+                group[group_keys["region"]]
+                for group in entry[records["target"]["elements"]]
+                if group_keys["region"] in group and element in group[group_keys["items"]]
+            ),
+            box,
+        )
         items.append(
             {
-                "element": box,
-                "box": measured.get(tuple(box), list(region) if sum(_within(b, region) for b in elements) == 1 else None),
-                "label": {"box": box, "alignment": None, "typography": None},
-                "icon": None,
-                "state": "selected" if samples["selected"] == box else None,
+                item_keys["element"]: box,
+                item_keys["box"]: measured.get(tuple(box), list(region) if sum(_within(b, region) for b in elements) == 1 else None),
+                item_keys["label"]: {label_keys["box"]: box, label_keys["alignment"]: None, label_keys["typography"]: None},
+                item_keys["icon"]: None,
+                item_keys["state"]: state_names["selected"] if samples[state_names["selected"]] == box else None,
             }
         )
     states = {}
-    for state in ("normal", "selected"):
+    for state in (state_names["normal"], state_names["selected"]):
         sample = elements.get(tuple(samples[state] or ()), {})
-        states[state] = {"fill": None, "ink": sample.get("ink"), "outline": None, "radius": 0}
-    return {"items": items, "states": states, "surface": None}
+        states[state] = {state_keys["fill"]: None, state_keys["ink"]: sample.get(element_keys["ink"]), state_keys["outline"]: None, state_keys["radius"]: 0}
+    return {keys["items"]: items, keys["states"]: states, keys["surface"]: None}
 
 
 def validate(entry: dict, design: dict) -> dict:
-    if set(design) != {"items", "states", "surface"} or not isinstance(design["items"], list) or not design["items"]:
-        raise ProjectError(_messages()["keys"])
-    size = entry.get("size")
+    records, messages = _records(), _messages()
+    keys, item_keys, label_keys = records["navigation_design"], records["navigation_item"], records["navigation_label"]
+    surface_keys, state_names = records["navigation_surface"], records["navigation_states"]
+    if set(design) != {keys["items"], keys["states"], keys["surface"]} or not isinstance(design[keys["items"]], list) or not design[keys["items"]]:
+        raise ProjectError(messages["keys"])
+    size = entry.get(records["target"]["size"])
     if not size:
-        raise ProjectError("--design: render the measured navigation layer before choosing its items")
+        raise ProjectError(messages["unrendered"])
     bounds = (0, 0, *size)
     items = {}
     elements = _elements(entry)
     occupied = []
     selected = None
-    for item in design["items"]:
-        if not isinstance(item, dict) or set(item) != {"element", "box", "state", "label", "icon"}:
-            raise ProjectError(_messages()["item_keys"])
-        source, box = _box(item["element"]), _box(item["box"])
+    for item in design[keys["items"]]:
+        if not isinstance(item, dict) or set(item) != {item_keys["element"], item_keys["box"], item_keys["state"], item_keys["label"], item_keys["icon"]}:
+            raise ProjectError(messages["item_keys"])
+        source, box = _box(item[item_keys["element"]]), _box(item[item_keys["box"]])
         if source not in elements or source in items:
-            raise ProjectError("--design: each navigation element must be measured and interpreted once")
+            raise ProjectError(messages["once"])
         if not _within(box, bounds) or not _within(source, box):
-            where = f"hit box {item['box']} does not contain element {item['element']}"
-            raise ProjectError(f"--design: each navigation hit box must be on the canvas and contain its measured element: {where}")
+            raise ProjectError(messages["hit_box"].format(box=item[item_keys["box"]], element=item[item_keys["element"]]))
         if any(_intersect(box, other) for other in occupied):
-            raise ProjectError("--design: navigation hit boxes overlap; measure separate clickable areas")
-        if item["state"] not in ("normal", "selected") or (item["state"] == "selected" and selected is not None):
-            raise ProjectError("--design: navigation items state normal or selected, with at most one selected item")
-        if item["state"] == "selected":
+            raise ProjectError(messages["overlap"])
+        if item[item_keys["state"]] not in (state_names["normal"], state_names["selected"]) or (
+            item[item_keys["state"]] == state_names["selected"] and selected is not None
+        ):
+            raise ProjectError(messages["state"])
+        if item[item_keys["state"]] == state_names["selected"]:
             selected = box
-        style = {key: item[key] for key in ("label", "icon")} | {"states": design["states"]}
+        style = {"label": item[item_keys["label"]], "icon": item[item_keys["icon"]], "states": design[keys["states"]]}
         problems = navigation.problems(style, box)
-        if item["label"] is not None and isinstance(item["label"], dict):
-            problems += template_text_runs.text_run_problems(item["label"].get("typography"), require_typography=True)
+        if item[item_keys["label"]] is not None and isinstance(item[item_keys["label"]], dict):
+            problems += template_text_runs.text_run_problems(item[item_keys["label"]].get(label_keys["typography"]), require_typography=True)
         if problems:
-            raise ProjectError(_messages()["problems"].format(problems=config.listed(problems)))
+            raise ProjectError(messages["problems"].format(problems=config.listed(problems)))
         occupied.append(box)
         items[source] = item
     if set(items) != set(elements):
-        raise ProjectError("--design: include every measured navigation item exactly once")
-    surface = design["surface"]
+        raise ProjectError(messages["every_item"])
+    surface = design[keys["surface"]]
     if surface is not None:
-        if not isinstance(surface, dict) or set(surface) != {"box", "sample"} or selected is None:
-            raise ProjectError(_messages()["surface"])
-        source, sample = _box(surface["box"]), _box(surface["sample"])
+        if not isinstance(surface, dict) or set(surface) != {surface_keys["box"], surface_keys["sample"]} or selected is None:
+            raise ProjectError(messages["surface"])
+        source, sample = _box(surface[surface_keys["box"]]), _box(surface[surface_keys["sample"]])
         if source != selected or not _within(sample, bounds) or _intersect(source, sample):
-            raise ProjectError("--design: match surface.box to the selected hit box and use a separate sample on the canvas")
-    return deepcopy({**design, "items": [items[box] for box in slots.reading_order(list(items))]})
+            raise ProjectError(messages["surface_box"])
+    return deepcopy({**design, keys["items"]: [items[box] for box in slots.reading_order(list(items))]})
 
 
 def compiled(design):
+    records = _records()
+    keys, item_keys = records["navigation_design"], records["navigation_item"]
     return [
         {
-            "box": item["box"],
+            "box": item[item_keys["box"]],
             "style": {
-                "label": item["label"],
-                "icon": item["icon"],
-                "states": design["states"],
-                **({"selected_asset": MARKER} if design["surface"] else {}),
+                "label": item[item_keys["label"]],
+                "icon": item[item_keys["icon"]],
+                "states": design[keys["states"]],
+                **({"selected_asset": MARKER} if design[keys["surface"]] else {}),
             },
         }
-        for item in design["items"]
+        for item in design[keys["items"]]
     ]
 
 
 def assets(design, background):
-    if not design["surface"]:
+    records = _records()
+    surface, surface_keys = records["navigation_design"]["surface"], records["navigation_surface"]
+    if not design[surface]:
         return {}
-    source, sample = (tuple(design["surface"][name]) for name in ("box", "sample"))
+    source, sample = (tuple(design[surface][name]) for name in (surface_keys["box"], surface_keys["sample"]))
     patch, replacement = background.crop(source).convert("RGB"), background.crop(sample).convert("RGB")
     if replacement.size != patch.size:
         if any(high - low > constants.CONTENT_TOLERANCE for low, high in replacement.getextrema()):
-            raise ProjectError("--design: choose a uniform neutral background sample or a same-size sample to retain its texture")
+            raise ProjectError(_messages()["uniform_sample"])
         replacement = Image.new("RGB", patch.size, tuple(ImageStat.Stat(replacement).median))
     alpha = _distance(patch, replacement).point(lambda value: 255 if value else 0)
     if not alpha.getbbox():
-        raise ProjectError("--design: the selected and neutral background crops are identical; use surface null and the selected state fill")
+        raise ProjectError(_messages()["identical"])
     marker = patch.convert("RGBA")
     marker.putalpha(alpha)
     neutral = background.copy()
@@ -191,37 +226,49 @@ def _distance(first, second):
 
 
 def _ink_mask(canvas, background, box, state):
+    keys = _records()["navigation_state"]
     crop = canvas.crop(box).convert("RGB")
-    backing = Image.new("RGB", crop.size, state["fill"]) if state["fill"] else background.crop(box).convert("RGB")
+    backing = Image.new("RGB", crop.size, state[keys["fill"]]) if state[keys["fill"]] else background.crop(box).convert("RGB")
     difference = _distance(crop, backing).tobytes()
-    contrast = _distance(Image.new("RGB", crop.size, state["ink"]), backing).tobytes()
+    contrast = _distance(Image.new("RGB", crop.size, state[keys["ink"]]), backing).tobytes()
     coverage = bytes(min(255, round(255 * delta / max(span, 1))) for delta, span in zip(difference, contrast, strict=True))
     return Image.frombytes("L", crop.size, coverage)
 
 
 def preview_images(design, canvas, background):
+    records = _records()
+    keys, item_keys, state_keys, state_names = (
+        records["navigation_design"],
+        records["navigation_item"],
+        records["navigation_state"],
+        records["navigation_states"],
+    )
+    box_key = item_keys["box"]
+    children = ((item_keys["label"], records["navigation_label"]), (item_keys["icon"], records["navigation_icon"]))
     files = assets(design, background)
-    items = design["items"]
-    area = (min(i["box"][0] for i in items), min(i["box"][1] for i in items), max(i["box"][2] for i in items), max(i["box"][3] for i in items))
-    current = next((i for i, item in enumerate(items) if item["state"] == "selected"), 0)
+    items = design[keys["items"]]
+    area = (min(i[box_key][0] for i in items), min(i[box_key][1] for i in items), max(i[box_key][2] for i in items), max(i[box_key][3] for i in items))
+    current = next((i for i, item in enumerate(items) if item[item_keys["state"]] == state_names["selected"]), 0)
     for filename, chosen in ((FIRST_VIEW, current), (NEXT_VIEW, (current + 1) % len(items) if len(items) > 1 else None)):
         view = files.get(NEUTRAL, background).copy().convert("RGBA")
         for index, item in enumerate(items):
-            was = design["states"][item["state"]]
-            state = design["states"]["selected" if index == chosen else "normal"]
-            left, top, right, bottom = item["box"]
-            fill = state["fill"]
+            was = design[keys["states"]][item[item_keys["state"]]]
+            state = design[keys["states"]][state_names["selected"] if index == chosen else state_names["normal"]]
+            left, top, right, bottom = item[box_key]
+            fill = state[state_keys["fill"]]
             if index == chosen and MARKER in files:
                 view.alpha_composite(files[MARKER].resize((right - left, bottom - top)), (left, top))
                 fill = None
-            if fill or state["outline"]:
-                ImageDraw.Draw(view).rounded_rectangle([left, top, right - 1, bottom - 1], radius=state["radius"], fill=fill, outline=state["outline"])
-            for role in ("label", "icon"):
+            if fill or state[state_keys["outline"]]:
+                ImageDraw.Draw(view).rounded_rectangle(
+                    [left, top, right - 1, bottom - 1], radius=state[state_keys["radius"]], fill=fill, outline=state[state_keys["outline"]]
+                )
+            for role, child_keys in children:
                 child = item[role]
                 if child:
-                    box = tuple(child["box"])
+                    box = tuple(child[child_keys["box"]])
                     mask = _ink_mask(canvas, background, box, was)
-                    view.paste(Image.new("RGBA", mask.size, state["ink"]), box[:2], mask)
+                    view.paste(Image.new("RGBA", mask.size, state[state_keys["ink"]]), box[:2], mask)
         files[filename] = view.crop(area)
     return files
 
@@ -231,15 +278,17 @@ def digest(design):
 
 
 def review_problems(stage: Path, entry: dict):
-    design = entry.get("design")
+    records, messages = _records(), _messages()
+    keys = records["target"]
+    design = entry.get(keys["design"])
     if not detailed(design):
         return []
-    files = entry.get("navigation_files", {})
-    names = {FIRST_VIEW, NEXT_VIEW} | ({NEUTRAL, MARKER} if design["surface"] else set())
-    if not isinstance(files, dict) or set(files) != names or entry.get("navigation_source") != digest(design):
-        return ["navigation state views are missing or stale"]
+    files = entry.get(keys["navigation_files"], {})
+    names = {FIRST_VIEW, NEXT_VIEW} | ({NEUTRAL, MARKER} if design[records["navigation_design"]["surface"]] else set())
+    if not isinstance(files, dict) or set(files) != names or entry.get(keys["navigation_source"]) != digest(design):
+        return [messages["views"]]
     for name in names:
         path = stage / name
         if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != files[name]:
-            return [f"navigation state file {name} is missing or stale"]
+            return [messages["view_file"].format(name=name)]
     return []

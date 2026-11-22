@@ -7,6 +7,7 @@ from ....errors import ProjectError
 
 MESSAGES_PATH = ("messages", "core", "design.yaml")
 FRAMING_PATH = ("design", "framing.yaml")
+RECORDS_PATH = ("example", "records.yaml")
 
 
 def load(path: Path) -> Image.Image:
@@ -14,6 +15,8 @@ def load(path: Path) -> Image.Image:
     if not path.is_file():
         raise ProjectError(texts["missing"].format(path=path))
     matte = config.data(*FRAMING_PATH)["matte"]
+    records = config.data(*RECORDS_PATH)
+    keys = records["input_normalization"]
     try:
         with Image.open(path) as source:
             encoded_size, encoded_mode = list(source.size), source.mode
@@ -36,14 +39,14 @@ def load(path: Path) -> Image.Image:
                 image.info.pop("transparency", None)
             else:
                 image = upright.convert("RGB")
-            image.info["input_normalization"] = {
-                "encoded_size": encoded_size,
-                "encoded_mode": encoded_mode,
-                "exif_orientation": orientation,
-                "orientation_applied": orientation in range(2, 9) if orientation is not None else False,
-                "alpha_composited": composited,
-                "alpha_matte": matte if composited else None,
-                "alpha_corners": alpha_corners,
+            image.info[records["target"]["input_normalization"]] = {
+                keys["encoded_size"]: encoded_size,
+                keys["encoded_mode"]: encoded_mode,
+                keys["exif_orientation"]: orientation,
+                keys["orientation_applied"]: orientation in range(2, 9) if orientation is not None else False,
+                keys["alpha_composited"]: composited,
+                keys["alpha_matte"]: matte if composited else None,
+                keys["alpha_corners"]: alpha_corners,
             }
             return image
     except (OSError, ValueError) as e:
@@ -53,7 +56,13 @@ def load(path: Path) -> Image.Image:
 def _alpha_corners(alpha: Image.Image) -> dict[str, int]:
     w, h = alpha.size
     px = alpha.load()
-    starts = {"top_left": (0, 0, 1, 1), "top_right": (w - 1, 0, -1, 1), "bottom_left": (0, h - 1, 1, -1), "bottom_right": (w - 1, h - 1, -1, -1)}
+    names = config.data(*RECORDS_PATH)["corner_names"]
+    starts = {
+        names["top_left"]: (0, 0, 1, 1),
+        names["top_right"]: (w - 1, 0, -1, 1),
+        names["bottom_left"]: (0, h - 1, 1, -1),
+        names["bottom_right"]: (w - 1, h - 1, -1, -1),
+    }
     out = {}
     limit = max(1, min(w, h) // 2 + 1)
     for name, (x0, y0, sx, sy) in starts.items():

@@ -29,9 +29,26 @@ example:
     measure_layer: "measure --layer cannot combine with layer edits"
   layers:
     refine_one: "refine one layer: `--layer <{layers}>` with one of:\n`--box left,top,right,bottom` (or `--box none`)\n`--regions '[[left,top,right,bottom],...]'`\n`--add left,top,right,bottom`\n`--exclude left,top,right,bottom`\n`--elements '[[left,top,right,bottom],...]'`\n`--names '{{\"<name>\": [left,top,right,bottom], ...}}'`\n`--typography '<JSON>'`\n`--design '<JSON>'`\n`--palette '<JSON>'`"
+    no_captured: "no captured layers to render: run `layers` first"
+    room_label: "{layer}.{role}"
+    text_layout_image: "text layout image"
+    layer_image: "layer image"
+    header_asset: "header image asset"
+    navigation_review: "navigation review"
   layout:
     fit: "{name}.{role} has {height} px of clear room. The reviewed {font_size} font needs an estimated {line_height} px for one Power BI text line. Inspect the text-layout overlay and correct one of:\nthe header region\nneighbouring elements\ntypography"
     layout_keys: "text layout must contain its:\ngeometry fingerprint\nrooms\noverlay file"
+    stale: "text layout is stale for the current staged geometry"
+    overlay: "text layout overlay file does not match its named text"
+    rooms: "text layout rooms must be a mapping of targets and named roles"
+    targets: "text layout must cover exactly the targets with named text"
+    roles: "text layout {name} must cover exactly its present named roles"
+    where: "text layout {name}.{role}"
+    element: "{where} must reference its current measured element and resolved box"
+    box: "{where} needs a positive box with four whole pixel coordinates"
+    line_height: "{where} needs a current line-height estimate for its reviewed typography"
+    contain: "{where} must contain its measured element inside its source region"
+    canvas: "{where} must lie inside the canvas"
   texts:
     topics: "{overview}\n\nTopics:\n{topics}"
   refine:
@@ -48,6 +65,17 @@ example:
     keys: "--design: navigation requires:\nitems\nnormal and selected states\nsurface"
     item_keys: "--design: every navigation item states its:\nmeasured element\nhit box\nstate\nlabel\nicon"
     surface: "--design: a selected surface requires:\na selected item\nits box\na matching neutral background sample"
+    unrendered: "--design: render the measured navigation layer before choosing its items"
+    once: "--design: each navigation element must be measured and interpreted once"
+    hit_box: "--design: each navigation hit box must be on the canvas and contain its measured element: hit box {box} does not contain element {element}"
+    overlap: "--design: navigation hit boxes overlap; measure separate clickable areas"
+    state: "--design: navigation items state normal or selected, with at most one selected item"
+    every_item: "--design: include every measured navigation item exactly once"
+    surface_box: "--design: match surface.box to the selected hit box and use a separate sample on the canvas"
+    uniform_sample: "--design: choose a uniform neutral background sample or a same-size sample to retain its texture"
+    identical: "--design: the selected and neutral background crops are identical; use surface null and the selected state fill"
+    views: "navigation state views are missing or stale"
+    view_file: "navigation state file {name} is missing or stale"
   review:
     pending: "review comes last: these are still pending; set each with --box or mark it absent with --box none:\n{layers}"
     unmeasured: "review requires measured elements for these layers; run `example <example> render`, inspect and correct its elements:\n{layers}"
@@ -126,6 +154,11 @@ example:
     alignment: "--design: visual {name} alignment is one of:\nleft\ncenter\nright"
     shadow: "--design: visual shadow is false when absent or uncertain; a visible shadow requires:\nevidence\nposition\ncolor\nangle\nblur\ndistance\nspread\ntransparency"
     surface: "--design: visual surface states:\nbackground\nborder\nradius\nshadow\npadding"
+  readiness:
+    missing: "{layer} ({names})"
+    header_assets: "header image assets are missing or stale"
+    header_asset: "header image asset {name} is missing or stale"
+    text_layout_image: "the staged text layout image is missing"
 templates:
   command:
     compare_options: "report-template compare accepts a template and optionally:\n--screenshot\n--example\n--canvas-box\n--page\n--slot"
