@@ -72,7 +72,7 @@ def _ship(project, work, active, refresh, rebind, force, replace, log, result, t
             result[keys["model"]] = timed(named["model"], _model, project, work, workspace, loaded, refresh, rebind, force, replace)
             log(texts["model_line"].format(state=texts["skipped"] if result[keys["model"]].get(keys["skipped"]) else texts["deployed"]))
             status = result[keys["model"]].get(keys["refresh"], {}).get(target.member("refresh_status"))
-            if status not in (None, target.member("refresh_completed")):
+            if status is not None and not publish.refresh_succeeded(status):
                 result[keys["stopped"]] = texts["refresh_incomplete"]
                 return _finish(project, work, result, verified, timed)
         if named["checks"] in active:
@@ -209,37 +209,48 @@ def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, r
     )
     if unchanged and not force:
         existing = target.ModelTarget(workspace, str(known.get(records["item_id"])), publish.MODEL_KIND)
-        history, sources, connections = work.round(
-            [runs.Ask("history", existing.arguments(), own=existing.own), *connect.reads(existing, workspace, existing.own)]
-        )
-        latest = _latest(history)
-        while latest.get(target.member("refresh_status")) == target.member("refresh_pending"):
-            [history] = work.round([runs.Ask("history", existing.arguments(), own=existing.own)], wait="repeat_read")
-            latest = _latest(history)
         recorded = work.decide(
             keys["refresh_recorded"],
             lambda: {
                 records["refresh_id"]: known.get(records["refresh_id"]),
                 records["refresh_request_id"]: known.get(records["refresh_request_id"]),
+                records["refresh_status"]: known.get(records["refresh_status"]),
             },
         )
+        reads = connect.reads(existing, workspace, existing.own)
+        if recorded.get(records["refresh_status"]) == target.member("refresh_not_refreshable"):
+            sources, connections = work.round(reads)
+            return _skipped(project, work, known, existing, name, sources, connections, rebind, refresh)
+        history, sources, connections = work.round([runs.Ask("history", existing.arguments(), own=existing.own), *reads])
+        latest = _latest(history)
+        while latest.get(target.member("refresh_status")) == target.member("refresh_pending"):
+            [history] = work.round([runs.Ask("history", existing.arguments(), own=existing.own)], wait="repeat_read")
+            latest = _latest(history)
         if latest.get(target.member("refresh_status")) == target.member("refresh_completed") and _covers(latest, recorded):
-            result = {shown["model"]: name, shown["id"]: existing.model_id, shown["skipped"]: layout.texts()["skipped"]["model"]}
-            binding = work.decide(
-                keys["binding_recorded"],
-                lambda: (
-                    {records["connection_setting"]: known.get(records["connection_setting"]), records["connection_ids"]: known[records["connection_ids"]]}
-                    if records["connection_ids"] in known
-                    else None
-                ),
-            )
-            matches = connect.plan(sources, connections, project)
-            if _binding_changed(project, matches, binding):
-                result[shown["rebound"]] = _texts()["rebound"]
-                rebind = refresh = True
-            result.update(publish.bind_and_refresh(project, work, existing, matches, rebind, refresh))
-            return result
+            return _skipped(project, work, known, existing, name, sources, connections, rebind, refresh)
     return publish.deploy_model(project, work, refresh=True, replace=replace, built=built)
+
+
+def _skipped(
+    project: Project, work: target.Work, known: dict, existing: target.ModelTarget, name: str, sources, connections, rebind: bool, refresh: bool
+) -> dict:
+    names = layout.names()
+    keys, records, shown = names["decisions"], names["records"], names["result"]
+    result = {shown["model"]: name, shown["id"]: existing.model_id, shown["skipped"]: layout.texts()["skipped"]["model"]}
+    binding = work.decide(
+        keys["binding_recorded"],
+        lambda: (
+            {records["connection_setting"]: known.get(records["connection_setting"]), records["connection_ids"]: known[records["connection_ids"]]}
+            if records["connection_ids"] in known
+            else None
+        ),
+    )
+    matches = connect.plan(sources, connections, project)
+    if _binding_changed(project, matches, binding):
+        result[shown["rebound"]] = _texts()["rebound"]
+        rebind = refresh = True
+    result.update(publish.bind_and_refresh(project, work, existing, matches, rebind, refresh, bind_empty=False))
+    return result
 
 
 def _latest(history) -> dict:

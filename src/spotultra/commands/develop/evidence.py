@@ -25,7 +25,7 @@ def _texts() -> dict:
 
 def gather(project: Project, work: target.Work) -> dict:
     names = layout.names()
-    records, members, evidence = names["records"], names["members"], names["evidence"]
+    records, evidence = names["records"], names["evidence"]
     arguments = layout.tools()["arguments"]
     found = target.resolve(project)
     report = state.item(project, publish.REPORT_KIND) if project.report_only else {}
@@ -48,10 +48,7 @@ def gather(project: Project, work: target.Work) -> dict:
         records["workspace_id"]: found.workspace_id,
         records["model_id"]: found.model_id,
         evidence["model"]: _pick(model, _MODEL_KEYS),
-        evidence["datasources"]: [
-            {evidence["type"]: d.get(members["datasource_type"]), **(d.get(members["connection_details"]) or {})}
-            for d in answers[1].answer(*layout.item_place("data_sources")) or []
-        ],
+        evidence["datasources"]: _datasources(answers[1]),
         evidence["refresh_history"]: _history(answers[2].answer(*layout.item_place("history")) or []),
         evidence["refresh_schedule"]: {
             k: evidence["list_separator"].join(v) if isinstance(v, list) else v
@@ -74,6 +71,15 @@ def gather(project: Project, work: target.Work) -> dict:
     else:
         binding = [vars(m) for m in connect.plan(answers[1], answers[4], project)]
     return {"inspected": inspected, "binding": binding}
+
+
+def _datasources(answer) -> list[dict] | dict:
+    names = layout.names()
+    members, evidence, filed = names["members"], names["evidence"], names["answer"]
+    found = answer.document(*layout.item_place("data_sources"))
+    if filed["error"] in found:
+        return {evidence["error"]: str(found[filed["error"]])}
+    return [{evidence["type"]: d.get(members["datasource_type"]), **(d.get(members["connection_details"]) or {})} for d in found.get(filed["answer"]) or []]
 
 
 def _pick(data, keys: tuple[str, ...]):

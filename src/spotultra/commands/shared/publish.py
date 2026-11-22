@@ -204,7 +204,7 @@ def recorded_deploy(project: Project, work: target.Work, answer: outcomes.Answer
         **more,
     }
     if layout.item_type(kind) == layout.item_type(MODEL_KIND):
-        recorded.update({keys["refresh_id"]: None, keys["refresh_request_id"]: None})
+        recorded.update({keys["refresh_id"]: None, keys["refresh_request_id"]: None, keys["refresh_status"]: None})
     work.apply(answer, lambda: state.record(project, kind, **recorded))
     return item_id
 
@@ -244,39 +244,57 @@ def deploy_model(project: Project, work: target.Work, refresh: bool = True, repl
         "warnings": built["warnings"],
     }
     result.update(
-        bind_and_refresh(project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, project), True, refresh)
+        bind_and_refresh(
+            project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, project), True, refresh, bind_empty=False
+        )
     )
     return result
 
 
 def bind_and_refresh(
-    project: Project, work: target.Work, found: target.ModelTarget, matches: list, rebind: bool, refresh: bool, kind: str = MODEL_KIND
+    project: Project,
+    work: target.Work,
+    found: target.ModelTarget,
+    matches: list,
+    rebind: bool,
+    refresh: bool,
+    kind: str = MODEL_KIND,
+    bind_empty: bool = True,
 ) -> dict:
-    asks = ([connect.bind_ask(found, matches)] if rebind else []) + ([refresh_ask(found)] if refresh else [])
-    if not asks:
+    if not (rebind or refresh):
         return {}
-    answers = work.round(asks)
+    binds = rebind and (bind_empty or bool(matches))
+    asks = ([connect.bind_ask(found, matches)] if binds else []) + ([refresh_ask(found)] if refresh else [])
+    answers = work.round(asks) if asks else []
     result = {}
     keys, records = layout.names()["result"], layout.names()["records"]
     if rebind:
-        answers[0].ok()
         result[keys["connections"]] = connect.bound(matches)
         ids = connect.bound_ids(result[keys["connections"]])
         recorded = {records["connection_setting"]: connect.named(project), records["connection_ids"]: ids}
-        work.apply(answers[0], lambda: state.record(project, kind, **recorded))
+        if binds:
+            work.apply(answers[0].ok(), lambda: state.record(project, kind, **recorded))
+        else:
+            state.record(project, kind, **recorded)
     if refresh:
         result[keys["refresh"]] = refreshed(answers[-1])
         work.apply(answers[-1], lambda: record_refresh(project, result[keys["refresh"]], kind))
     return result
 
 
+def refresh_succeeded(status) -> bool:
+    return status in layout.names()["members"]["refresh_succeeded"]
+
+
 def record_refresh(project: Project, refresh: dict, kind: str = MODEL_KIND) -> None:
-    if refresh.get(target.member("refresh_status")) == target.member("refresh_completed"):
+    status = refresh.get(target.member("refresh_status"))
+    if refresh_succeeded(status):
         keys = layout.names()["records"]
         recorded = {
             keys["refreshed_at"]: state.now(),
             keys["refresh_id"]: refresh.get(target.member("refresh_id")),
             keys["refresh_request_id"]: refresh.get(target.member("refresh_request")),
+            keys["refresh_status"]: status,
         }
         state.record(project, kind, **recorded)
 
