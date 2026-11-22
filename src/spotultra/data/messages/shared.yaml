@@ -1,0 +1,6 @@
+state:
+  not_json: "{path} is not valid JSON ({error}); fix it or delete it to start over (deploys then need --replace)"
+  not_object: "{path} must hold a JSON object; fix it or delete it to start over (deploys then need --replace)"
+target:
+  model_place: "{workspace} / {model}"
+  not_managed: "report project: the semantic model is {where} and is not managed here; {what} belongs to the model's own project"

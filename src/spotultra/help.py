@@ -16,8 +16,12 @@ def _read(path: Path) -> dict:
         raise ConfigError(f"help text missing: {path} (set SPOTULTRA_DATA_ROOT)")
     data = yaml.safe_load(path.read_text()) or {}
     if not isinstance(data, dict):
-        raise ConfigError(f"{path}: expected a mapping")
+        raise ConfigError(_texts()["not_mapping"].format(path=path))
     return data
+
+
+def _texts() -> dict:
+    return config.data(config.MESSAGES_DIR, config.MESSAGES_FILE)["help"]
 
 
 @cache
@@ -38,14 +42,14 @@ def commands() -> list[str]:
 def option(name: str) -> str:
     text = (root().get("options") or {}).get(name)
     if not text:
-        raise ConfigError(f"{HELP_DIR}/{ROOT_FILE}: no help for option {name}")
+        raise ConfigError(_texts()["no_option"].format(path=f"{HELP_DIR}/{ROOT_FILE}", name=name))
     return str(text)
 
 
 def argument(name: str, flag: str) -> str:
     text = (command(name).get("arguments") or {}).get(flag)
     if not text:
-        raise ConfigError(f"{HELP_DIR}/{COMMANDS_DIR}/{name}.yaml: no help for argument {flag}")
+        raise ConfigError(_texts()["no_argument"].format(path=f"{HELP_DIR}/{COMMANDS_DIR}/{name}.yaml", flag=flag))
     return str(text)
 
 

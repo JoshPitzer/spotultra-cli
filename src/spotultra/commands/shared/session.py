@@ -144,9 +144,7 @@ def project_authorization(found: project.Project) -> Authorized:
 
 
 def arguments(args) -> dict:
-    left_out = {
-        flag.lstrip("-").replace("-", "_") for flag in (instructions.option("run_id"), instructions.option("authorized"), instructions.option("approved"))
-    }
+    left_out = {instructions.dest(role) for role in ("run_id", "authorized", "approved")}
     return {k: v for k, v in vars(args).items() if not callable(v) and k not in left_out and k not in (instructions.ARGV, instructions.JSON)}
 
 
@@ -160,7 +158,6 @@ def progress(line: str) -> None:
     print(line, file=sys.stderr)
 
 
-RUN_LOG = "runlog.jsonl"
 _current: dict = {}
 
 
@@ -196,15 +193,15 @@ def record_run(project_dir: str | Path | None, command: str, argv: list[str], st
     }
     if isinstance(result, dict) and isinstance(result.get(keys["stages"]), dict):
         entry[keys["stages"]] = result[keys["stages"]]
-    path = work / RUN_LOG
+    path = work / keys["file"]
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as f:
+    with path.open(keys["file_mode"]) as f:
         f.write(json.dumps(entry, default=str) + "\n")
     _current.clear()
 
 
 def run_log(found: project.Project, now: str | None = None, seconds: float | None = None, stages: dict | None = None) -> list[dict]:
-    path = found.work / RUN_LOG
+    path = found.work / layout.names()["run_log"]["file"]
     runs_logged = [run for line in path.read_text().splitlines() if line.strip() for run in [_entry(line)] if run] if path.exists() else []
     if _current.get("dir") == str(found.dir) and now:
         current = {k: v for k, v in _current.items() if k != "dir"}
@@ -242,7 +239,8 @@ def _entry(line: str) -> dict | None:
 
 def _aware(text) -> bool:
     try:
-        return isinstance(text, str) and datetime.fromisoformat(text.replace("Z", "+00:00")).tzinfo is not None
+        times = layout.names()["time_format"]
+        return isinstance(text, str) and datetime.fromisoformat(text.replace(times["utc_suffix"], times["utc_offset"])).tzinfo is not None
     except ValueError:
         return False
 
@@ -252,13 +250,15 @@ def _number(value) -> bool:
 
 
 def _ids(result, prefix: str = "", depth: int = 0) -> dict:
+    names = layout.names()
+    keys = names["run_log"]
     found = {}
-    if isinstance(result, dict) and depth < 3:
+    if isinstance(result, dict) and depth < names["limits"]["run_log_id_depth"]:
         for k, v in result.items():
-            if isinstance(v, str) and (k == "id" or k.endswith("_id")):
-                found[f"{prefix}{k}"] = v
+            if isinstance(v, str) and (k == names["result"]["id"] or k.endswith(keys["id_suffix"])):
+                found[keys["id_path"].format(prefix=prefix, key=k)] = v
             elif isinstance(v, dict):
-                found.update(_ids(v, f"{prefix}{k}.", depth + 1))
+                found.update(_ids(v, keys["id_prefix"].format(prefix=prefix, key=k), depth + 1))
     return found
 
 

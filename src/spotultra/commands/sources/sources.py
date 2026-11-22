@@ -21,8 +21,8 @@ def run(name: str | None = None):
 
 def register(command) -> None:
     c = command("sources", project=False)
-    c.arg("name", nargs="?")
+    c.arg(layout.names()["arguments"]["name"], nargs="?")
 
 
 def invoke(args):
-    return run(args.name)
+    return run(getattr(args, layout.names()["arguments"]["name"]))

@@ -2,9 +2,11 @@ from ... import config
 from ...core import datasource, raw, requirement
 from ...core.catalog import roots as catalog_roots
 from ...errors import ProjectError
+from ...exchange import instructions, layout
 
 NAME = "data-source"
 TEXTS = ("help", "commands", "data-source.yaml")
+MESSAGES = ("messages", "requirements.yaml")
 
 
 def texts() -> dict:
@@ -41,31 +43,47 @@ def run(
     root = catalog_roots.catalog_root()
     if action is None:
         return datasource.listing(root, catalog_roots.tenant(required=False))
-    if action == "new":
+    actions = layout.names()["actions"]
+    if action == actions["new"]:
         result = datasource.create(root, *_answers((name or "").strip(), (kind or "").strip()), aliases, about, no_connection)
-        result["next"] = f'add what the user handed over about it with `spotultra data-source add "{result["name"]}" --file <path>` or `--text "<their words>"`'
+        result[layout.names()["result"]["next"]] = (
+            f'add what the user handed over about it with `spotultra data-source add "{result["name"]}" --file <path>` or `--text "<their words>"`'
+        )
         return result
     home = datasource.locate(root, reference or "")
-    if action == "check":
+    if action == actions["check"]:
         return datasource.check(home)
+    texts = config.data(*MESSAGES)
     if bool(file) == bool(text):
-        raise ProjectError("data-source add takes exactly one of --file <path> (a document) or --text <words> (what the user said)")
-    others = {**datasource.elsewhere(root), **{f"requirement {h.name}": h for h in requirement.homes(root)}}
+        raise ProjectError(texts["data_source"]["file_or_text"])
+    others = {**datasource.elsewhere(root), **{texts["requirement"]["label"].format(name=h.name): h for h in requirement.homes(root)}}
     return raw.add_document(home, file, others) if file else raw.add_transcript(home, text, others)
 
 
 def register(command) -> None:
+    names = layout.names()
+    actions = names["actions"]
     c = command(NAME, project=False)
-    c.arg("action", nargs="?", choices=["new", "add", "check"])
+    c.arg(names["arguments"]["action"], nargs="?", choices=[actions["new"], actions["add"], actions["check"]])
     c.arg("data_source", nargs="?", metavar="data-source", key="data-source")
-    c.arg("--name")
-    c.arg("--kind", words=suggestions())
-    c.arg("--no-connection", action="store_true")
-    c.arg("--alias", action="append")
-    c.arg("--about")
-    c.arg("--file")
-    c.arg("--text")
+    c.arg(instructions.option("name"))
+    c.arg(instructions.option("kind"), words=suggestions())
+    c.arg(instructions.option("no_connection"), action="store_true")
+    c.arg(instructions.option("alias"), action="append")
+    c.arg(instructions.option("about"))
+    c.arg(instructions.long_option("file"))
+    c.arg(instructions.option("text"))
 
 
 def invoke(args):
-    return run(args.action, args.data_source, args.name, args.kind, args.alias, args.about, args.file, args.text, args.no_connection)
+    return run(
+        getattr(args, layout.names()["arguments"]["action"]),
+        args.data_source,
+        getattr(args, instructions.dest("name")),
+        getattr(args, instructions.dest("kind")),
+        getattr(args, instructions.dest("alias")),
+        getattr(args, instructions.dest("about")),
+        getattr(args, instructions.dest("file")),
+        getattr(args, instructions.dest("text")),
+        getattr(args, instructions.dest("no_connection")),
+    )

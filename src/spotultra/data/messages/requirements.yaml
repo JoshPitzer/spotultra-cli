@@ -1,0 +1,6 @@
+data_source:
+  file_or_text: "data-source add takes exactly one of --file <path> (a document) or --text <words> (what the user said)"
+requirement:
+  needs_id: "requirement {action} needs the requirement id; `spotultra requirement` lists them"
+  file_or_text: "requirement add takes exactly one of --file <path> (a document) or --text <words> (what the user said)"
+  label: "requirement {name}"

@@ -12,8 +12,9 @@ from .errors import ConfigError
 INSTALL_SECTION = "auth"
 INSTALL_HOME = "home"
 INSTALL_FILE = "settings"
-LISTS_DIR = "messages"
+MESSAGES_DIR = "messages"
 LISTS_FILE = "lists.yaml"
+MESSAGES_FILE = "cli.yaml"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
 
@@ -78,7 +79,11 @@ def data(*parts: str) -> dict:
 
 
 def listed(items) -> str:
-    return data(LISTS_DIR, LISTS_FILE)["item_separator"].join(items)
+    return data(MESSAGES_DIR, LISTS_FILE)["item_separator"].join(items)
+
+
+def _texts() -> dict:
+    return data(MESSAGES_DIR, MESSAGES_FILE)["config"]
 
 
 def get(section: str, key: str) -> str:
@@ -86,14 +91,14 @@ def get(section: str, key: str) -> str:
     if key in scoped:
         value = scoped[key]
         if value in (None, ""):
-            raise ConfigError(f"setting {section}.{key} is not configured")
+            raise ConfigError(_texts()["not_configured"].format(section=section, key=key))
         return str(value)
     env = os.environ.get(_env(section, key))
     if env:
         return env
     value = (settings().get(section) or {}).get(key)
     if value in (None, ""):
-        raise ConfigError(f"setting {section}.{key} is not configured")
+        raise ConfigError(_texts()["not_configured"].format(section=section, key=key))
     return str(value)
 
 
@@ -104,7 +109,7 @@ def section(name: str) -> dict:
 @contextmanager
 def scope(values: dict):
     if not isinstance(values, dict) or any(not isinstance(name, str) or not isinstance(items, dict) for name, items in values.items()):
-        raise ConfigError("scoped settings must map section names to mappings")
+        raise ConfigError(_texts()["scope_not_mapping"])
     current = deepcopy(_scoped.get() or {})
     for name, items in values.items():
         current.setdefault(name, {}).update(deepcopy(items))

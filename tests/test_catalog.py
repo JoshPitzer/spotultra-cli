@@ -337,7 +337,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     assert "spotultra guide -p" in brief and "Do not set a refresh schedule" in brief and f"`{connection.home(root, CONNECTION) / 'profile.md'}`" in brief
     text = catalog_cmd.report()
     assert text.rstrip().endswith(brief.rstrip()) and "## Brief" in text
-    (folder / catalog_cmd.EVIDENCE).mkdir(parents=True)
+    (folder / catalog_cmd.evidence()).mkdir(parents=True)
     model_project = session.open_project(folder)
     state.record(model_project, "semantic_model", name="Pipeline Model", workspace_id=WORKSPACE, item_id=MODEL_ITEM)
     state.record(model_project, "discovery", name="X Discovery", workspace_id=WORKSPACE, item_id=DISCOVERY_ITEM)
@@ -377,7 +377,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         and "{" not in brief
     )
     assert "spotultra dictionary" in brief and "Nothing here builds, deploys or refreshes the model" in brief
-    (report_folder / catalog_cmd.EVIDENCE).mkdir(parents=True)
+    (report_folder / catalog_cmd.evidence()).mkdir(parents=True)
     report = catalog_cmd.report(as_json=True)
     assert report["next"] == catalog_cmd.next_texts()["built"] and "brief" not in report and "build" not in report["state"]
     (root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "22222222-2222-2222-2222-222222222222").mkdir()

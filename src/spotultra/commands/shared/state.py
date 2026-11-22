@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ... import config
 from ...core.catalog import inventory as catalog_inventory
 from ...core.catalog import roots as catalog_roots
 from ...core.project import Project
@@ -9,10 +10,12 @@ from ...errors import ProjectError
 from ...exchange import layout
 
 STATE_FILE = "state.json"
+MESSAGES = ("messages", "shared.yaml")
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    times = layout.names()["time_format"]
+    return datetime.now(timezone.utc).isoformat(timespec=times["record_timespec"]).replace(times["utc_offset"], times["utc_suffix"])
 
 
 def _path(project: Project):
@@ -26,9 +29,9 @@ def read(project: Project) -> dict:
     try:
         data = json.loads(path.read_text())
     except ValueError as e:
-        raise ProjectError(f"{path} is not valid JSON ({e}); fix it or delete it to start over (deploys then need --replace)") from None
+        raise ProjectError(config.data(*MESSAGES)["state"]["not_json"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
-        raise ProjectError(f"{path} must hold a JSON object; fix it or delete it to start over (deploys then need --replace)")
+        raise ProjectError(config.data(*MESSAGES)["state"]["not_object"].format(path=path))
     return data
 
 
@@ -56,9 +59,10 @@ def forget_kind(project: Project, kind: str) -> None:
 
 def forget(project: Project, workspace_id: str, item_id: str) -> int:
     data = read(project)
-    gone = [k for k, v in data.items() if isinstance(v, dict) and v.get("workspace_id") == workspace_id and v.get("item_id") == item_id]
+    keys = layout.names()["records"]
+    gone = [k for k, v in data.items() if isinstance(v, dict) and v.get(keys["workspace_id"]) == workspace_id and v.get(keys["item_id"]) == item_id]
     for kind in gone:
-        data[kind].pop(layout.names()["records"]["item_id"], None)
+        data[kind].pop(keys["item_id"], None)
     if gone:
         _write(project, data)
     root = catalog_root(project)
@@ -78,4 +82,4 @@ def _inventory(project: Project, kind: str, entry: dict) -> None:
 def _write(project: Project, data: dict) -> None:
     path = _path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
+    path.write_text(json.dumps(data, indent=layout.names()["output"]["json_indent"], sort_keys=True) + "\n")

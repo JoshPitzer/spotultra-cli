@@ -1,6 +1,7 @@
 import json
 
 from .. import config
+from ..commands.shared import session
 
 MESSAGES = ("messages", "cli.yaml")
 
@@ -8,23 +9,25 @@ MESSAGES = ("messages", "cli.yaml")
 def render(result, args) -> str:
     if isinstance(result, str):
         return result
-    if args.json:
-        return json.dumps(result, indent=1, default=str)
+    if getattr(args, session.dest("json")):
+        return json.dumps(result, indent=session.exchange_names()["output"]["json_indent"], default=str)
     text = getattr(args, "text", None)
     if text:
         return text(result, args)
-    return "\n".join(_lines(result))
+    return config.listed(_lines(result))
 
 
 def _lines(value, pad: str = "", seconds: bool = False) -> list[str]:
     if isinstance(value, list):
         return [line for x in value for line in _item(x, pad)]
+    marks = config.data(*MESSAGES)["render"]
+    stages = session.exchange_names()["result"]["stages"]
     out = []
     for k, v in value.items():
         if isinstance(v, (dict, list)) and v:
-            out += [f"{pad}{k}:", *_lines(v, pad + "  ", k == "stages")]
+            out += [marks["heading"].format(pad=pad, key=k), *_lines(v, pad + marks["indent"], k == stages)]
         else:
-            out.append(f"{pad}{k}: {v:.1f}" if seconds and isinstance(v, float) else f"{pad}{k}: {v}")
+            out.append(marks["seconds"].format(pad=pad, key=k, value=v) if seconds and isinstance(v, float) else marks["line"].format(pad=pad, key=k, value=v))
     return out
 
 

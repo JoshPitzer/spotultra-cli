@@ -30,6 +30,14 @@ options:
   name: --name
   workflow: --workflow
   report_template: --report-template
+  help: [-h, --help]
+  max_rows: --max-rows
+  data_source: --data-source
+  kind: --kind
+  no_connection: --no-connection
+  alias: --alias
+  about: --about
+  text: --text
 metavars:
   replace: KIND=GUID
   run_id: ID

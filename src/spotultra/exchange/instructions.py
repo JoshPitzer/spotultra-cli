@@ -3,6 +3,7 @@ import shlex
 import sys
 from pathlib import Path
 
+from .. import config
 from ..errors import NeedsMcp, NeedsUser
 from . import layout
 
@@ -81,7 +82,7 @@ def needs_mcp(subject: layout.Subject, run_id: str | None, start_token: str, ste
         server=server,
         subject=json.dumps(subject.value, sort_keys=True),
         calls=calls,
-        steps="\n".join(lines),
+        steps=config.listed(lines),
         then=_shown(command),
     )
     content = {
@@ -102,7 +103,7 @@ def needs_user(subject: layout.Subject, workspace: str, changes: list[str], comm
     filled = words["text"].format(
         subject=json.dumps(subject.value, sort_keys=True),
         workspace=workspace,
-        changes="\n".join(words["change_line"].format(change=c) for c in changes),
+        changes=config.listed(words["change_line"].format(change=c) for c in changes),
         then=shlex.join(command),
     )
     content = {keys["subject"]: subject.value, keys["workspace"]: workspace, keys["then"]: command, keys["text"]: filled.strip() + "\n"}
@@ -120,10 +121,13 @@ def option(role: str) -> str:
     return str(_flags()[role])
 
 
-def dest(role: str) -> str:
+def long_option(role: str) -> str:
     flag = _flags()[role]
-    flag = flag[-1] if isinstance(flag, list) else flag
-    return str(flag).lstrip("-").replace("-", "_")
+    return str(flag[-1] if isinstance(flag, list) else flag)
+
+
+def dest(role: str) -> str:
+    return long_option(role).lstrip("-").replace("-", "_")
 
 
 JSON = dest("json")

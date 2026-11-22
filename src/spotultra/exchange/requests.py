@@ -19,10 +19,11 @@ def write(subject: layout.Subject, step: int, tool: str, request: dict | None, p
         folder = layout.payload_root(subject) / payload[0]
         if folder.exists():
             shutil.rmtree(folder)
+        keys = layout.names()["definition_part"]
         for part in payload[1]:
-            target = folder / part["path"]
+            target = folder / part[keys["path"]]
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(base64.b64decode(part["payload"]))
+            target.write_bytes(base64.b64decode(part[keys["payload"]]))
     if request is None:
         return None
     path = layout.request_file(subject, step, tool)

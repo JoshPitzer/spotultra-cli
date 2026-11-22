@@ -1,5 +1,6 @@
-from ...core import dax
+from ...core import dax, library
 from ...core.model.semantic import Model
+from ...core.project import REPORT_FILE
 from ...core.report import palette, slots
 from ...core.report.fields import Fields, Ref, field_list
 from ...errors import ServiceError
@@ -9,13 +10,14 @@ from ...exchange import instructions, layout
 def required(spec: dict, model: Model, template: dict) -> list[Ref]:
     held = slots.of(slots.read(template.get("layout", {}).get("slots")), "visual")
     registry = template.get("visuals") or {}
+    keys, least = library.spec_keys()[REPORT_FILE], layout.names()["limits"]["palette_min_colours"]
     fields, found = Fields(model), []
-    for page in spec.get("pages") or []:
+    for page in spec.get(keys["pages"]) or []:
         if not isinstance(page, dict):
             continue
-        for item, slot in zip(page.get("visuals") or [], held, strict=False):
+        for item, slot in zip(page.get(keys["visuals"]) or [], held, strict=False):
             colours = slot.visual.get("palette")
-            if not isinstance(colours, list) or len(colours) < 2 or not isinstance(item, dict):
+            if not isinstance(colours, list) or len(colours) < least or not isinstance(item, dict):
                 continue
             kinds = [name for name in item if name in registry]
             if len(kinds) != 1:

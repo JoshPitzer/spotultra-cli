@@ -184,6 +184,15 @@ run_log:
   outcome: outcome
   ids: ids
   stages: stages
+  file: runlog.jsonl
+  file_mode: a
+  id_suffix: "_id"
+  id_path: "{prefix}{key}"
+  id_prefix: "{prefix}{key}."
+  outcomes:
+    ok: ok
+    failed: failed
+    stopped: "stopped: {stopped}"
 project_config:
   project: project
   name: name
@@ -209,6 +218,15 @@ connection_record:
   params: params
   source: source
   source_file: source_file
+  connection: connection
+  data_source: data_source
+  model_id: model_id
+  deleted: deleted
+  tables: tables
+  entries: entries
+  formats: formats
+  format: format
+  datasets: datasets
 profile_source:
   laid_over: custom
   compared:
@@ -314,6 +332,17 @@ result:
     path: path
     connection: connection
     connection_id: connection_id
+  connection: connection
+  data_source: data_source
+  workspace: workspace
+  profile: profile
+  joins: joins
+  spotultra: spotultra
+  start: start
+  capability: capability
+  does: does
+  about: about
+  datasets: datasets
 verify:
   model: model
   measures: measures
@@ -402,6 +431,8 @@ data_source_record:
 requirement_listing:
   requirement: requirement
   name: name
+  documents: documents
+  projects: projects
 guide_sections:
   model: model
   report_project: report-project
@@ -414,6 +445,7 @@ time_format:
   timespec: milliseconds
   utc_offset: "+00:00"
   utc_suffix: Z
+  record_timespec: seconds
 catalog_report:
   catalog: catalog
   requirements: requirements
@@ -429,6 +461,24 @@ catalog_report:
   built: built
   model_name: model_name
   no_connection: no_connection
+  name: name
+  path: path
+  data_source: data_source
+  documents: documents
+  projects: projects
+  unregistered_projects: unregistered_projects
+  deployed: deployed
+  naming: naming
+  naming_file: file
+  next_project: next_project
+  requirement: requirement
+  kind: kind
+  model: model
+  workspace: workspace
+  build: build
+  instructions: instructions
+  state: state
+  brief: brief
 stages:
   shape: model shape
   check: check
@@ -444,14 +494,25 @@ arguments:
   action: action
   section: section
   name: name
+  dax: dax
+  id: id
+  path: path
 actions:
   build: build
   deploy: deploy
+  add: add
+  probe: probe
+  discover: discover
+  new: new
+  check: check
+  init: init
+  status: status
 work_files:
   discovery: discovery
   probe: probe
   profile_json: profile.json
   model_draft: model.draft.yaml
+  probe_contents: contents.json
 item_folder: "{name}.{type}"
 result_pointer: "#/{key}"
 connection_project_name: "{source} {connection}"
@@ -477,8 +538,12 @@ limits:
   evidence_argv_chars: 80
   query_chunk: 12
   short_id_chars: 8
+  query_rows: 50
+  run_log_id_depth: 3
+  palette_min_colours: 2
 exit_codes:
   uncertain: 2
+  error: 2
 output:
   json_indent: 1
   yaml_width: 200
@@ -491,3 +556,16 @@ logo_listing:
   logo: logo
 example_manifest:
   example: example
+  sha256: sha256
+raw_manifest:
+  documents: documents
+probe_dataset:
+  name: name
+  format: format
+definition_part:
+  path: path
+  payload: payload
+example_source:
+  example: example
+  raw_sha256: raw_sha256
+  stage_sha256: stage_sha256

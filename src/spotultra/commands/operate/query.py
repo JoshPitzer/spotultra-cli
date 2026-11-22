@@ -16,8 +16,8 @@ _SCALAR_START = re.compile(
     re.I,
 )
 _INFO_FAMILY = "INFO."
-TEXT_ESCAPES = {"\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r"}
 DISCOVERY_KIND = NAMING_KINDS[2]
+MESSAGES = ("messages", "operate.yaml")
 
 
 def run(project: Project, work: target.Work, text: str, model: str | None = None) -> list[dict]:
@@ -52,8 +52,13 @@ def _uses_info(text: str) -> bool:
     return any(kind == "word" and word.upper().startswith(_INFO_FAMILY) for kind, _, word in dax.tokens(text))
 
 
+def _texts() -> dict:
+    return config.data(*MESSAGES)["query"]
+
+
 def cell(value) -> str:
-    return "" if value is None else "".join(TEXT_ESCAPES.get(ch, ch) for ch in str(value))
+    escapes = _texts()["escapes"]
+    return "" if value is None else "".join(escapes.get(ch, ch) for ch in str(value))
 
 
 def _table_names(project: Project, work: target.Work, found: target.ModelTarget, model: str | None, discovery: bool) -> list[str]:
@@ -69,19 +74,22 @@ def _table_names(project: Project, work: target.Work, found: target.ModelTarget,
 
 
 def table(rows: list[dict], args) -> str:
+    texts, shown = _texts(), getattr(args, instructions.dest("max_rows"))
     if not rows:
-        return "(no rows)"
+        return texts["no_rows"]
     columns = list(rows[0])
-    out = ["\t".join(cell(c) for c in columns)] + ["\t".join(cell(r[c]) for c in columns) for r in rows[: args.max_rows]]
-    return "\n".join(out + ([f"... {len(rows) - args.max_rows} more rows"] if len(rows) > args.max_rows else []))
+    joined = texts["cell_separator"]
+    out = [joined.join(cell(c) for c in columns)] + [joined.join(cell(r[c]) for c in columns) for r in rows[:shown]]
+    return config.listed(out + ([texts["more_rows"].format(count=len(rows) - shown)] if len(rows) > shown else []))
 
 
 def register(command) -> None:
+    names = layout.names()
     c = command("query", model=True, text=table, exchange=True)
-    c.arg("dax")
-    c.arg("--max-rows", type=int, default=50)
+    c.arg(names["arguments"]["dax"])
+    c.arg(instructions.option("max_rows"), type=int, default=names["limits"]["query_rows"])
 
 
 def invoke(args):
     project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only), args.dax, args.model)
+    return run(project, target.Work(session.project_run(project, args), project.report_only), getattr(args, layout.names()["arguments"]["dax"]), args.model)

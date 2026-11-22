@@ -1,6 +1,6 @@
 import argparse
 
-from .. import help
+from .. import config, help
 from ..commands.shared import session
 from . import parser
 
@@ -43,4 +43,4 @@ def text() -> str:
         for name, (command, help_text) in _subcommands(parser.build()).items()
         if name not in CATALOG_COMMANDS
     ]
-    return "\n".join(lines) + "\n"
+    return config.listed([*lines, ""])

@@ -4,13 +4,13 @@ import yaml
 
 from ... import config
 from ...errors import ConfigError, ProjectError
+from ...exchange import layout
 
 FOLDER = "capabilities"
 INDEX_FILE = "index.yaml"
 TOP_KEY = "categories"
 LEVEL_KEY = "subcategories"
 LEAF_KEYS = ("ask", "run", "more", "related")
-COMMAND = "spotultra capabilities"
 MESSAGES = ("messages", "setup.yaml")
 
 
@@ -18,13 +18,17 @@ def home() -> Path:
     return config.data_root() / FOLDER
 
 
+def _texts() -> dict:
+    return config.data(*MESSAGES)["capabilities"]
+
+
 def _read(path: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as e:
-        raise ConfigError(f"{path}: cannot read the capabilities: {e}") from None
+        raise ConfigError(_texts()["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
-        raise ConfigError(f"{path}: expected a mapping")
+        raise ConfigError(_texts()["not_mapping"].format(path=path))
     return data
 
 
@@ -32,12 +36,12 @@ def _index(folder: Path, key: str) -> tuple[dict, dict]:
     data = _read(folder / INDEX_FILE)
     entries = data.get(key)
     if not isinstance(entries, dict) or not entries:
-        raise ConfigError(f"{folder / INDEX_FILE}: expected a {key} mapping")
+        raise ConfigError(_texts()["no_entries"].format(path=folder / INDEX_FILE, key=key))
     return data, entries
 
 
 def _listing(entries: dict) -> list[dict]:
-    return [{"name": name, **{key: entry[key] for key in ("title", "does") if key in entry}} for name, entry in entries.items()]
+    return [{layout.names()["result"]["name"]: name, **{key: entry[key] for key in ("title", "does") if key in entry}} for name, entry in entries.items()]
 
 
 def names() -> list[str]:
@@ -48,14 +52,17 @@ def run(path: list[str] | None = None) -> dict:
     words = [word for part in path or [] for word in part.split()]
     folder = home()
     top, entries = _index(folder, TOP_KEY)
+    shown = layout.names()["result"]
     if not words:
-        return {"spotultra": top["intro"], TOP_KEY: _listing(entries), "start": top["start"], "next": top["next"]["top"]}
+        return {shown["spotultra"]: top["intro"], TOP_KEY: _listing(entries), shown["start"]: top["start"], shown["next"]: top["next"]["top"]}
+    texts = _texts()
+    joined = texts["path_separator"]
     level, entry, walked = top, {}, []
     for position, word in enumerate(words):
-        here = " ".join([COMMAND, *walked])
+        here = joined.join([texts["command"], *walked])
         if word not in entries:
             listed = config.listed(entries)
-            raise ProjectError(config.data(*MESSAGES)["capabilities"]["unknown_word"].format(word=word, here=here, entries=listed))
+            raise ProjectError(texts["unknown_word"].format(word=word, here=here, entries=listed))
         entry = entries[word]
         walked.append(word)
         if (folder / word / INDEX_FILE).is_file():
@@ -63,22 +70,22 @@ def run(path: list[str] | None = None) -> dict:
             level, entries = _index(folder, LEVEL_KEY)
             continue
         if position < len(words) - 1:
-            raise ProjectError(f"`{here} {word}` is the last level; nothing follows it")
+            raise ProjectError(texts["last_level"].format(here=here, word=word))
         leaf = _read(folder / f"{word}.yaml")
-        return {"capability": " ".join(walked), "does": entry["does"], **{key: leaf[key] for key in LEAF_KEYS if key in leaf}}
+        return {shown["capability"]: joined.join(walked), shown["does"]: entry["does"], **{key: leaf[key] for key in LEAF_KEYS if key in leaf}}
     return {
-        "capability": " ".join(walked),
+        shown["capability"]: joined.join(walked),
         **{key: entry[key] for key in ("title", "does") if key in entry},
-        **({"about": level["about"]} if level.get("about") else {}),
+        **({shown["about"]: level["about"]} if level.get("about") else {}),
         LEVEL_KEY: _listing(entries),
-        "next": top["next"]["level"].format(path=" ".join(walked)),
+        shown["next"]: top["next"]["level"].format(path=joined.join(walked)),
     }
 
 
 def register(command) -> None:
     c = command("capabilities", project=False)
-    c.arg("path", nargs="*")
+    c.arg(layout.names()["arguments"]["path"], nargs="*")
 
 
 def invoke(args):
-    return run(args.path)
+    return run(getattr(args, layout.names()["arguments"]["path"]))

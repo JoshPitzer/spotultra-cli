@@ -27,9 +27,9 @@ def run(project: Project, work: target.Work, model: str) -> dict:
 
 def register(command) -> None:
     c = command("remove-model", exchange=True)
-    c.arg("--model", required=True)
+    c.arg(instructions.option("model"), required=True)
 
 
 def invoke(args):
     project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only), args.model)
+    return run(project, target.Work(session.project_run(project, args), project.report_only), getattr(args, instructions.dest("model")))
