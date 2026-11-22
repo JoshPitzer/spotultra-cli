@@ -36,7 +36,7 @@ The schema of a source comes from the connection's profile, not from documents. 
 
 ## Connections
 
-A connection is a Power BI shared connection in the user's tenant. The CLI never creates one and never enters credentials: when none reaches a data source, the client LLM creates it through the Spotultra MCP under the human's authorization, then stores it with `connection add`.
+A connection is a Power BI shared connection in the user's tenant. The CLI never creates one and never enters credentials: when none reaches a data source, the connection's credential decides the route (`spotultra capabilities sources connect`): a credential that needs nothing secret typed is created through the Spotultra MCP under the human's authorization; the user's own sign-in is not a created connection but is set on the item's existing data source through the MCP, as the MCP's guidance on connections describes; otherwise the user creates and names the connection in the Power BI service and the client LLM finds it among the tenant's connections. A connection created either way is stored with `connection add`.
 
 - `connections [--name <text>] [--type <type>] [--details <text>]` searches the tenant's shared connections.
 - `connection add <connection-id> --data-source <ref>` stores the connection verbatim under `connections/<id>/` and adds its id to the data source's list in `mapping.json`. A connection reaches one data source.

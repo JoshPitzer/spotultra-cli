@@ -154,7 +154,7 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 - Never end a measure with `+ 0` (tables then cross-join). A measure in a boolean CALCULATE filter must go in a VAR first.
 - Prefix DAX variables with `_` (`VAR _asOf`) to avoid names reserved at deployment (MINA, DATE, STATUS, ID).
 - State each metric’s required date in its description and visual title.
-- Never handle credentials. Create a missing connection as `capabilities sources connect` says, then `connection add`.
+- Never handle credentials. For a missing connection, follow `capabilities sources connect`, then `connection add`.
 - Unmatched foreign keys add a blank row to `VALUES`/`COUNTROWS`. Use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
 - Slicers can only narrow page filters. To let readers widen a default scope, include an unfiltered page.
 - `labels:` can group several codes under one label and sort position.

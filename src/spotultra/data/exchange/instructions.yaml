@@ -189,8 +189,10 @@ refusals:
     Call `read_connections` on server spotultra/cli through `spotultra_gateway` to list the tenant's connections. For each data source above, add
     an entry to `connections` in spotultra.yaml with its `type` and `path` copied exactly as shown and `connection: <connection GUID>`, the GUID of
     the connection that reaches it; a model with a single data source may name that GUID as `connection: <connection GUID>` instead. When none
-    reaches it, create it through the Spotultra MCP under the human's authorization as `spotultra capabilities sources connect` describes (the credential types the tenant supports, and what the source must grant the connection's identity), store it
-    with `spotultra connection add <connection-guid> --data-source <data source>`, and name its GUID. The CLI never handles a credential.
+    reaches it, take the route for its credential that `spotultra capabilities sources connect` describes: created through the Spotultra MCP when
+    nothing secret is typed, the user's own sign-in set on the item's data source through the MCP, or created and named by the user in the Power BI
+    service; store a connection created either way with `spotultra connection add <connection-guid> --data-source <data source>`, and name its
+    GUID. The CLI never handles a credential.
   bind_no_match: "no connection in the tenant has this type and path; add the data source to `connections` with the GUID of the connection that reaches it"
   bind_several_match: "several connections match ({names}); add the data source to `connections` with the GUID of the one to bind"
   bind_named_unlisted: "the connection {connection} named for this data source is not in the tenant's connection list; name a listed connection's GUID"
