@@ -3,6 +3,7 @@ from pathlib import Path
 
 import yaml
 
+from ... import config
 from ...core import datasource, library, naming, requirement, settings
 from ...core import project as project_spec
 from ...core.catalog import inventory as catalog_inventory
@@ -14,6 +15,14 @@ from ...core.project import PROJECT_FILE, WORKFLOWS, is_guid
 from ...errors import ProjectError
 from ...exchange import instructions, layout
 from ..shared import session
+
+MESSAGES = ("messages", "develop.yaml")
+SPEC_KEYS = ("project", "spec-keys.yaml")
+HELP = ("help", "commands", "init.yaml")
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES)["init"]
 
 
 def run(
@@ -54,32 +63,31 @@ def run(
     name = name or (link["name"] if link else None)
     if link and not name:
         raise ProjectError(
-            f"requirement {link['requirement']} has no project name: "
-            f"its extracted/{requirement.OVERVIEW_KIND} has no `{requirement.FIELD_KEY}: {requirement.NAME_FIELD}` item. "
-            f"Add one (what the deliverable will be called; ask the user when the material does not say) to "
-            f"{link['home'] / requirement.EXTRACTED_DIR / requirement.OVERVIEW_KIND / f'{requirement.OVERVIEW_KIND}.yaml'}, "
-            f"run `spotultra requirement check {link['requirement']}`, then init again"
+            _texts()["no_project_name"].format(
+                requirement=link["requirement"],
+                kind=requirement.OVERVIEW_KIND,
+                field=requirement.FIELD_KEY,
+                name=requirement.NAME_FIELD,
+                path=link["home"] / requirement.EXTRACTED_DIR / requirement.OVERVIEW_KIND / f"{requirement.OVERVIEW_KIND}.yaml",
+            )
         )
     chosen = _chosen_template(report_template)
     if model:
         return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
     values = {}
     for item in params or []:
-        key, sep, value = item.partition("=")
+        key, sep, value = item.partition(layout.names()["param_separator"])
         if not sep or not key.strip():
-            raise ProjectError(f"--param {item}: use NAME=VALUE")
+            raise ProjectError(_texts()["param_form"].format(item=item))
         values[key.strip()] = value
     source = _given(source_file, values) if source_file else _templated(template, values)
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
     if path.exists() and not force:
-        raise ProjectError(f"{path} already exists; pass --force to overwrite it")
+        raise ProjectError(_texts()["exists"].format(path=path))
     if link and not link["data_sources"]:
-        raise ProjectError(
-            f"requirement {link['requirement']} names no data source: add `data_source: <id>` to its extracted/sources items "
-            f"and run `spotultra requirement check {link['requirement']}`; `spotultra data-source` lists the ids"
-        )
-    keys = layout.names()["project_config"]
+        raise ProjectError(_texts()["no_data_source"].format(requirement=link["requirement"]))
+    keys, spec = layout.names()["project_config"], config.data(*SPEC_KEYS)[PROJECT_FILE]
     config_data = {
         keys["project"]: guid,
         keys["name"]: name or root.name,
@@ -87,22 +95,22 @@ def run(
         keys["source"]: source,
     }
     if link:
-        config_data["requirement"] = link["requirement"]
-        config_data["data_sources"] = link["data_sources"]
+        config_data[spec["requirement"]] = link["requirement"]
+        config_data[spec["data_sources"]] = link["data_sources"]
     if connection:
-        config_data["connection"] = connection
+        config_data[keys["connection"]] = connection
     if chosen:
-        config_data["report_template"] = chosen
+        config_data[spec["report_template"]] = chosen
     if workflow != WORKFLOWS[0]:
-        config_data["workflow"] = workflow
+        config_data[spec["workflow"]] = workflow
     root.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=200, allow_unicode=True))
+    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     session.write_project_record(home, guid, kind, root, session.project_record(home))
     loaded = project_spec.load(root)
-    table_m = project_spec.resolve_source(loaded)["table_m"].strip()
+    table_m = project_spec.resolve_source(loaded)[config.data(*SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
     lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
-    lines.append(f"workflow: {loaded.workflow}")
+    lines.append(_texts()["workflow"].format(workflow=loaded.workflow))
     lines.append(told["next_requirement"] if link else told["next"])
     return "\n".join(line for line in lines if line) + "\n"
 
@@ -112,12 +120,13 @@ def _templated(template: str, values: dict) -> dict:
     templates = library.sources()
     if template not in templates:
         raise ProjectError(instructions.text("unknown_template", template=template, available=joins["list"].join(templates)))
-    declared = templates[template].get("parameters") or {}
+    source_keys = config.data(*SPEC_KEYS)["source"]
+    declared = templates[template].get(source_keys["parameters"]) or {}
     unknown = sorted(set(values) - set(declared))
     if unknown:
         listed = joins["list"].join(declared) or instructions.text("no_parameters")
         raise ProjectError(instructions.text("template_unknown_params", template=template, unknown=unknown, declared=listed))
-    missing = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and "default" in v)]
+    missing = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and source_keys["parameter_default"] in v)]
     if missing:
         about = joins["items"].join(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
         raise ProjectError(instructions.text("template_missing_params", template=template, missing=joins["list"].join(missing), about=about))
@@ -148,13 +157,14 @@ def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | No
 
 def _link(reference: str, kind: str, root: Path) -> dict:
     home = requirement.find(root, reference)
-    listed = {r["requirement"]: r for r in requirement.listing(root)}
+    listing = layout.names()["requirement_listing"]
+    listed = {r[listing["requirement"]]: r for r in requirement.listing(root)}
     sources = [datasource.locate(root, ds).name for ds in requirement.named_sources(home)]
     return {
         "root": root,
         "home": home,
         "requirement": home.name,
-        "name": (listed.get(home.name) or {}).get("name"),
+        "name": (listed.get(home.name) or {}).get(listing["name"]),
         "data_sources": sources,
         "kind": kind,
     }
@@ -164,12 +174,15 @@ def _registered(link: dict | None, guid: str) -> str:
     if not link:
         return ""
     requirement.register_project(link["home"], link["kind"], guid)
+    named = layout.names()["data_source_record"]["name"]
     names = (
-        ", ".join(datasource.record(link["root"] / catalog_layout.DATA_SOURCES_DIR / ds).get("name") or ds for ds in link["data_sources"])
+        layout.texts()["joins"]["list"].join(
+            datasource.record(link["root"] / catalog_layout.DATA_SOURCES_DIR / ds).get(named) or ds for ds in link["data_sources"]
+        )
         if link["data_sources"]
-        else "none"
+        else _texts()["no_data_sources"]
     )
-    return f"requirement: {link['requirement']} ({link['name']}); data sources: {names}; registered in {link['home'] / requirement.PROJECTS_FILE}"
+    return _texts()["registered"].format(requirement=link["requirement"], name=link["name"], names=names, path=link["home"] / requirement.PROJECTS_FILE)
 
 
 def _model_project(link: dict, model: str) -> str | None:
@@ -201,68 +214,73 @@ def _init_report(
 ) -> str:
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
+    texts = _texts()
     if path.exists() and not force:
-        raise ProjectError(f"{path} already exists; pass --force to overwrite it")
-    keys = layout.names()["project_config"]
+        raise ProjectError(texts["exists"].format(path=path))
+    keys, spec = layout.names()["project_config"], config.data(*SPEC_KEYS)[PROJECT_FILE]
     config_data = {keys["project"]: guid, keys["name"]: name or root.name, keys["workspace"]: workspace, keys["model"]: model}
     if chosen:
-        config_data["report_template"] = chosen
+        config_data[spec["report_template"]] = chosen
     if link:
-        config_data["requirement"] = link["requirement"]
+        config_data[spec["requirement"]] = link["requirement"]
         model_project = _model_project(link, model)
         if model_project:
-            config_data["model_project"] = model_project
+            config_data[spec["model_project"]] = model_project
     if model_workspace and model_workspace != workspace:
-        config_data["model_workspace"] = model_workspace
+        config_data[keys["model_workspace"]] = model_workspace
     root.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=200, allow_unicode=True))
+    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     session.write_project_record(home, guid, kind, root, session.project_record(home))
     loaded = project_spec.load(root)
     lines = [
-        f"wrote {path}",
+        layout.texts()["init"]["wrote"].format(path=path),
         _registered(link, guid),
-        f"report project: the report is named '{naming.item('report', loaded.dir, loaded.name, loaded.requirement)}' "
-        f"and binds to the deployed semantic model '{model}' in workspace "
-        f"'{model_workspace or workspace}'; nothing here builds, deploys or refreshes that model",
-        f"report template: {catalog_records.template_record(settings.template_dir(loaded.dir, loaded.requirement, loaded.report_template))['name']}",
-        "next: `spotultra dictionary` (reads the deployed model into dictionary.md), write report.yaml, `spotultra check`, `spotultra ship`",
+        texts["report_project"].format(
+            report=naming.item("report", loaded.dir, loaded.name, loaded.requirement), model=model, workspace=model_workspace or workspace
+        ),
+        texts["report_template"].format(
+            name=catalog_records.template_record(settings.template_dir(loaded.dir, loaded.requirement, loaded.report_template))[
+                layout.names()["template_record"]["name"]
+            ]
+        ),
+        texts["next_report"],
     ]
     return "\n".join(line for line in lines if line) + "\n"
 
 
 def register(command) -> None:
     c = command("init", project=False)
-    metavars = layout.texts()["metavars"]
+    metavars, own = layout.texts()["metavars"], config.data(*HELP)["metavars"]
     c.arg(instructions.option("in_catalog"), action="store_true")
     c.arg(instructions.option("directory"), metavar=metavars["directory"])
-    c.arg("--requirement", metavar="ID")
-    c.arg("--template")
+    c.arg(instructions.option("requirement"), metavar=own["requirement"])
+    c.arg(instructions.option("template"))
     c.arg(instructions.option("source_file"), metavar=metavars["source_file"])
-    c.arg("--model")
-    c.arg("--model-workspace")
-    c.arg("--param", action="append", default=[], metavar="NAME=VALUE")
+    c.arg(instructions.option("model"))
+    c.arg(instructions.option("model_workspace"))
+    c.arg(instructions.option("param"), action="append", default=[], metavar=own["param"])
     c.arg(instructions.option("workspace"), required=True, metavar=metavars["guid"])
-    c.arg("--connection")
-    c.arg("--name")
-    c.arg("--force", action="store_true")
-    c.arg("--workflow", choices=list(WORKFLOWS), default=WORKFLOWS[0])
-    c.arg("--report-template", metavar="ID|NAME")
+    c.arg(instructions.option("connection"))
+    c.arg(instructions.option("name"))
+    c.arg(instructions.option("force"), action="store_true")
+    c.arg(instructions.option("workflow"), choices=list(WORKFLOWS), default=WORKFLOWS[0])
+    c.arg(instructions.option("report_template"), metavar=own["report_template"])
 
 
 def invoke(args):
     return run(
         getattr(args, instructions.dest("directory")),
         getattr(args, instructions.dest("in_catalog")),
-        args.template,
-        args.param,
+        getattr(args, instructions.dest("template")),
+        getattr(args, instructions.dest("param")),
         args.workspace,
         args.connection,
-        args.name,
-        args.force,
+        getattr(args, instructions.dest("name")),
+        getattr(args, instructions.dest("force")),
         args.model,
         args.model_workspace,
-        args.workflow,
-        args.requirement,
-        args.report_template,
+        getattr(args, instructions.dest("workflow")),
+        getattr(args, instructions.dest("requirement")),
+        getattr(args, instructions.dest("report_template")),
         getattr(args, instructions.dest("source_file")),
     )

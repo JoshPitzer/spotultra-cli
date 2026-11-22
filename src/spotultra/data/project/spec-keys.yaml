@@ -7,13 +7,21 @@ spotultra.yaml:
   connection_type: type
   connection_path: path
   connection_guid: connection
+  requirement: requirement
+  data_sources: data_sources
+  report_template: report_template
+  workflow: workflow
+  model_project: model_project
 checks.yaml:
   name: name
   dax: dax
   source: source
   scalar_kind: scalar
+  by: by
+  column: column
 source:
   parameters: parameters
+  table_m: table_m
   parameter_type: type
   parameter_default: default
   expression: Source

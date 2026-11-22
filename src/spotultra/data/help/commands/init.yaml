@@ -14,3 +14,7 @@ arguments:
   --force: "overwrite an existing spotultra.yaml; with --directory, a project already recorded for that folder keeps its GUID"
   --workflow: "prototype (default): stop for user review; production: checks too"
   --report-template: "the report template this project builds with, by id or name (`spotultra report-template` lists them; default: the catalog's default template); written as `report_template` in spotultra.yaml, by id, only when given: a project without it follows the catalog's default, including a later change of default"
+metavars:
+  requirement: ID
+  param: "NAME=VALUE"
+  report_template: "ID|NAME"

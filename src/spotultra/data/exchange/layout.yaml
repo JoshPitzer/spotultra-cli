@@ -112,10 +112,14 @@ members:
   refresh_error: error
   refresh_completed: Completed
   refresh_pending: Unknown
+  refresh_start: &refresh_start startTime
+  refresh_end: &refresh_end endTime
+  report_id: &report_member_id id
+  report_name: &report_member_name name
   model_evidence: [*model_name, configuredBy, isRefreshable, createdDate, targetStorageMode]
-  refresh_evidence: [*refresh_status, refreshType, startTime, endTime]
+  refresh_evidence: [*refresh_status, refreshType, *refresh_start, *refresh_end]
   schedule_evidence: [enabled, days, times, localTimeZoneId]
-  report_evidence: [id, name, *report_url, deployed]
+  report_evidence: [*report_member_id, *report_member_name, *report_url, deployed]
   datasource_type: datasourceType
   connection_details: connectionDetails
   refresh_exception: serviceExceptionJson
@@ -286,6 +290,21 @@ result:
   params: params
   source: source
   source_file: source_file
+  dictionary: dictionary
+  tables: tables
+  measures: measures
+  chars: chars
+  path: path
+  changes: changes
+  errors: errors
+  written: written
+  stopped: stopped
+  workflow: workflow
+  failed: failed
+  verify: verify
+  remediation: remediation
+  rebound: rebound
+  folder: folder
   binding:
     type: type
     path: path
@@ -309,8 +328,46 @@ verify:
   detail: detail
   source: source
   error_status: error
+  pass_status: pass
+  got: got
+  expect: expect
+  failed: failed
+  queried: queried
+  not_queried: not_queried
+  empty_means: empty_means
+  slow_means: slow_means
+  details: details
+  checks_ref: checks_ref
+  visual: visual
+  visual_entry:
+    page: page
+    type: type
+    title: title
+    name: name
+    fields: fields
+    measures: measures
+remediation:
+  file: remediation.json
+  failures: failures
+  kinds: kinds
+  kind: kind
+  ref: ref
+  detail: detail
+  source: source
+  summary_file: file
+  codes:
+    refresh: refresh
+    column: column
+    measure: measure
+    visual: visual
+    check: check
+    check_error: check-error
 evidence:
   readme: README.md
+  folder: evidence
+  inspect: inspect.json
+  binding: binding.json
+  ship: ship.json
   model: model
   datasources: datasources
   type: type
@@ -322,6 +379,36 @@ evidence:
   deployed: deployed
   error: error
   list_separator: ", "
+binding_record:
+  type: type
+  path: path
+  connection_name: connection_name
+  connection_id: connection_id
+  reason: reason
+  connectivity: connectivity
+  referenced_model: referenced_model
+  model_workspace: model_workspace
+  managed_here: managed_here
+  note: note
+project_files:
+  dictionary: dictionary.md
+data_source_record:
+  name: name
+requirement_listing:
+  requirement: requirement
+  name: name
+guide_sections:
+  model: model
+  report_project: report-project
+  report: report
+  review: review
+  hardening: hardening
+check_status:
+  ok: ok
+time_format:
+  timespec: milliseconds
+  utc_offset: "+00:00"
+  utc_suffix: Z
 catalog_report:
   catalog: catalog
   requirements: requirements
@@ -340,13 +427,18 @@ catalog_report:
 stages:
   shape: model shape
   check: check
-  model: model
-  checks: checks
-  report: report
-  verify: verify
+  build: build
+  model: &stage_model model
+  checks: &stage_checks checks
+  report: &stage_report report
+  verify: &stage_verify verify
+  verify_save: verify save
   evidence: evidence
+stage_order: [*stage_model, *stage_checks, *stage_report, *stage_verify]
 arguments:
   action: action
+  section: section
+  name: name
 actions:
   build: build
   deploy: deploy
@@ -356,9 +448,11 @@ work_files:
   profile_json: profile.json
   model_draft: model.draft.yaml
 item_folder: "{name}.{type}"
+result_pointer: "#/{key}"
 connection_project_name: "{source} {connection}"
 xmla_source: "{endpoint}/{workspace}"
 replace_separator: "="
+param_separator: "="
 dax:
   evaluate_table: "EVALUATE '{table}'"
   row: "EVALUATE ROW({pairs})"
@@ -375,8 +469,11 @@ limits:
   outcome_chars: 200
   error_chars: 300
   evidence_error_chars: 100
+  evidence_argv_chars: 80
+  query_chunk: 12
   short_id_chars: 8
 exit_codes:
   uncertain: 2
 output:
   json_indent: 1
+  yaml_width: 200

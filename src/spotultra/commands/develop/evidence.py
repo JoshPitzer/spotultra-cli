@@ -11,20 +11,22 @@ from ...exchange import layout, runs
 from ..shared import connect, publish, session, state, target
 from .verify import VERIFY_FILE
 
-EVIDENCE_DIR = "evidence"
-WORKFLOW_NOTES = {
-    "prototype": "prototype: deployed, bound and refreshed for the user's review; not hardened (no checks or schedule)",
-    "production": "production: checks, reconciliation and schedule are in scope",
-}
+MESSAGES = ("messages", "develop.yaml")
+SPEC_KEYS = ("project", "spec-keys.yaml")
 _MODEL_KEYS = tuple(layout.names()["members"]["model_evidence"])
 _REFRESH_KEYS = tuple(layout.names()["members"]["refresh_evidence"])
 _SCHEDULE_KEYS = tuple(layout.names()["members"]["schedule_evidence"])
 _REPORT_KEYS = tuple(layout.names()["members"]["report_evidence"])
 
 
+def _texts() -> dict:
+    return config.data(*MESSAGES)["evidence"]
+
+
 def gather(project: Project, work: target.Work) -> dict:
     names = layout.names()
     records, members, evidence = names["records"], names["members"], names["evidence"]
+    arguments = layout.tools()["arguments"]
     found = target.resolve(project)
     report = state.item(project, publish.REPORT_KIND) if project.report_only else {}
     asks = [runs.Ask(role, found.arguments(), own=found.own) for role in ("model", "data_sources", "history", "schedule")]
@@ -34,7 +36,7 @@ def gather(project: Project, work: target.Work) -> dict:
         asks.append(
             runs.Ask(
                 "report",
-                {"workspace": report.get(records["workspace_id"]) or project.workspace, "item": report[records["item_id"]]},
+                {arguments["workspace"]: report.get(records["workspace_id"]) or project.workspace, arguments["item"]: report[records["item_id"]]},
                 own=publish.REPORT_KIND,
             )
         )
@@ -65,7 +67,7 @@ def gather(project: Project, work: target.Work) -> dict:
             default_name = naming.item(publish.REPORT_KIND, project.dir, project.name, project.requirement)
             spec = yaml.safe_load(project.path(REPORT_FILE).read_text()) or {}
             inspected[evidence["report"]] = {
-                evidence["name"]: spec.get(config.data("project", "spec-keys.yaml")["report.yaml"]["name"], default_name),
+                evidence["name"]: spec.get(config.data(*SPEC_KEYS)[REPORT_FILE]["name"], default_name),
                 evidence["deployed"]: False,
             }
         binding = _referenced(project)
@@ -99,109 +101,148 @@ def _error(raw: str) -> str:
             data = json.loads(raw)
         except ValueError:
             data = {described: str(raw)}
-        description = " ".join(str(data.get(described) or data.get(coded) or "").split())
+        description = _texts()["space"].join(str(data.get(described) or data.get(coded) or "").split())
         more = texts["more"] if len(description) > limit else ""
         return texts["error"].format(code=data.get(coded, texts["no_code"]), description=description[:limit], more=more)
     return ""
 
 
 def run(project: Project, work: target.Work, ship_result: dict | None = None, gathered: dict | None = None) -> dict:
+    names, texts = layout.names(), _texts()
+    laid, times = names["evidence"], names["time_format"]
     gathered = gathered or gather(project, work)
     inspected, binding = gathered["inspected"], gathered["binding"]
-    folder = project.work / EVIDENCE_DIR
+    folder = project.work / laid["folder"]
     folder.mkdir(parents=True, exist_ok=True)
     verify_file = project.work / VERIFY_FILE
     verified = json.loads(verify_file.read_text()) if verify_file.exists() else None
-    files = {"inspect.json": inspected, "binding.json": binding, "state.json": state.read(project)}
+    files = {laid["inspect"]: inspected, laid["binding"]: binding, state.STATE_FILE: state.read(project)}
     if verified is not None:
-        files["verify.json"] = verified
+        files[VERIFY_FILE] = verified
     for name, data in files.items():
-        (folder / name).write_text(json.dumps(data, indent=1, default=str) + "\n")
+        (folder / name).write_text(json.dumps(data, indent=names["output"]["json_indent"], default=str) + "\n")
     if ship_result is not None:
-        files["ship.json"] = save_ship(folder, ship_result)
-    kept = ["ship.json (kept from the last ship)"] if ship_result is None and (folder / "ship.json").exists() else []
+        files[laid["ship"]] = save_ship(folder, ship_result)
+    kept = [texts["kept"].format(file=laid["ship"])] if ship_result is None and (folder / laid["ship"]).exists() else []
     now = datetime.now(timezone.utc)
     started = session.current_start()
     elapsed = (now - _time(started)).total_seconds() if started else None
-    stages = (ship_result or {}).get("stages")
-    runs_logged = session.run_log(project, now.isoformat(timespec="milliseconds").replace("+00:00", "Z"), elapsed, stages)
-    readme = layout.names()["evidence"]["readme"]
+    stages = (ship_result or {}).get(names["result"]["stages"])
+    runs_logged = session.run_log(project, now.isoformat(timespec=times["timespec"]).replace(times["utc_offset"], times["utc_suffix"]), elapsed, stages)
+    readme = laid["readme"]
     (folder / readme).write_text(_readme(project, inspected, binding, verified, runs_logged))
-    return {layout.names()["result"]["evidence"]: str(folder), layout.names()["result"]["files"]: sorted([*files, readme]) + kept}
+    return {names["result"]["evidence"]: str(folder), names["result"]["files"]: sorted([*files, readme]) + kept}
 
 
 def _referenced(project: Project) -> dict:
+    keys = layout.names()["binding_record"]
     return {
-        "referenced_model": project.model,
-        "model_workspace": project.model_workspace or project.workspace,
-        "managed_here": False,
-        "note": "this report project binds to a deployed semantic model; the model's data source bindings are recorded by the model's own project",
+        keys["referenced_model"]: project.model,
+        keys["model_workspace"]: project.model_workspace or project.workspace,
+        keys["managed_here"]: False,
+        keys["note"]: _texts()["referenced_note"],
     }
 
 
 def save_ship(folder: str | Path, ship_result: dict) -> dict:
-    (Path(folder) / "ship.json").write_text(json.dumps(ship_result, indent=1, default=str) + "\n")
+    names = layout.names()
+    (Path(folder) / names["evidence"]["ship"]).write_text(json.dumps(ship_result, indent=names["output"]["json_indent"], default=str) + "\n")
     return ship_result
 
 
 def _readme(project: Project, inspected: dict, binding, verified: dict | None, runs: list[dict]) -> str:
-    lines = [f"# Evidence: {project.name}", "", "## Deployed items", ""]
-    lines.append(f"- Workspace: `{inspected['workspace_id']}`")
-    lines.append(f"- Semantic model: `{inspected['model_id']}` ({inspected['model'].get('name', '')})")
-    report = inspected.get("report") or {}
-    if report.get("id"):
-        lines.append(f"- Report: `{report['id']}` ({report.get('name', '')}), bound to the model: {inspected.get('report_bound_to_intended_model')}")
-        if report.get("webUrl"):
-            lines.append(f"- Report URL: {report['webUrl']}")
-    refreshes = inspected.get("refresh_history") or []
+    texts, names = _texts(), layout.names()
+    records, members, evidence, bound, checked, log = (
+        names["records"],
+        names["members"],
+        names["evidence"],
+        names["binding_record"],
+        names["verify"],
+        names["run_log"],
+    )
+    lines = [texts["title"].format(name=project.name), "", texts["deployed"], ""]
+    lines.append(texts["workspace"].format(workspace=inspected[records["workspace_id"]]))
+    lines.append(texts["model"].format(model=inspected[records["model_id"]], name=inspected[evidence["model"]].get(members["model_name"], "")))
+    report = inspected.get(evidence["report"]) or {}
+    if report.get(members["report_id"]):
+        lines.append(
+            texts["report"].format(
+                report=report[members["report_id"]],
+                name=report.get(members["report_name"], ""),
+                bound=inspected.get(evidence["report_bound_to_intended_model"]),
+            )
+        )
+        if report.get(members["report_url"]):
+            lines.append(texts["report_url"].format(url=report[members["report_url"]]))
+    refreshes = inspected.get(evidence["refresh_history"]) or []
     if refreshes:
         last = refreshes[0]
-        lines.append(f"- Last refresh: {last.get('status')} ({last.get('startTime', '')} → {last.get('endTime', '')})")
+        lines.append(
+            texts["last_refresh"].format(
+                status=last.get(members["refresh_status"]), start=last.get(members["refresh_start"], ""), end=last.get(members["refresh_end"], "")
+            )
+        )
     if project.report_only:
-        lines.append(f"- The semantic model is referenced ({project.model_workspace or project.workspace} / {project.model}); this project does not manage it")
+        lines.append(texts["referenced"].format(workspace=project.model_workspace or project.workspace, model=project.model))
     else:
-        lines.append(f"- Workflow: {WORKFLOW_NOTES[project.workflow]}")
-        lines += ["", "## Data source binding", "", "| type | path | connection | connectivity |", "|---|---|---|---|"]
+        lines.append(texts["workflow"].format(note=texts["workflow_notes"][project.workflow]))
+        lines += ["", texts["binding"], "", texts["binding_table"]]
         lines += [
-            f"| {b.get('type')} | {b.get('path')} | {b.get('connection_name') or b.get('connection_id') or b.get('reason')} | {b.get('connectivity')} |"
+            texts["binding_row"].format(
+                type=b.get(bound["type"]),
+                path=b.get(bound["path"]),
+                connection=b.get(bound["connection_name"]) or b.get(bound["connection_id"]) or b.get(bound["reason"]),
+                connectivity=b.get(bound["connectivity"]),
+            )
             for b in binding
         ]
     if verified is not None:
-        checks = verified.get("checks") or []
-        failed = [c for c in checks if c.get("status") != "pass"]
-        visuals = verified.get("visuals") or {}
-        lines += ["", "## Verification", ""]
+        checks = verified.get(checked["checks"]) or []
+        failed = [c for c in checks if c.get(checked["status"]) != checked["pass_status"]]
+        visuals = verified.get(checked["visuals"]) or {}
+        lines += ["", texts["verification"], ""]
         if not project.report_only:
-            lines.append(f"- Measures: {verified.get('measures')}, errors: {len(verified.get('measure_errors') or {})}")
-            lines.append(f"- Calculated column errors: {len(verified.get('column_errors') or {})}")
-        lines.append(f"- Checks: {len(checks) - len(failed)} passed, {len(failed)} failed or errored")
-        lines += [f"  - {c['name']}: {c.get('status')} (got {c.get('got')}, expect {c.get('expect')}) {c.get('detail', '')}".rstrip() for c in failed]
+            lines.append(texts["measures"].format(measures=verified.get(checked["measures"]), errors=len(verified.get(checked["measure_errors"]) or {})))
+            lines.append(texts["column_errors"].format(errors=len(verified.get(checked["column_errors"]) or {})))
+        lines.append(texts["checks"].format(passed=len(checks) - len(failed), failed=len(failed)))
+        lines += [
+            texts["failed_check"]
+            .format(
+                name=c[checked["name"]],
+                status=c.get(checked["status"]),
+                got=c.get(checked["got"]),
+                expect=c.get(checked["expect"]),
+                detail=c.get(checked["detail"], ""),
+            )
+            .rstrip()
+            for c in failed
+        ]
         if visuals:
-            lines.append(f"- Visuals: {visuals.get('ok', 0)} ok, {len(visuals.get('empty') or [])} empty, {len(visuals.get('errors') or [])} errors")
+            lines.append(
+                texts["visuals"].format(
+                    ok=visuals.get(checked["ok"], 0), empty=len(visuals.get(checked["empty"]) or []), errors=len(visuals.get(checked["errors"]) or [])
+                )
+            )
     if runs:
+        lines += ["", texts["elapsed"], "", texts["runs_table"]]
         lines += [
-            "",
-            "## Elapsed time (from .spotultra/runlog.jsonl)",
-            "",
-            "| command | start (UTC) | end (UTC) | seconds | outcome |",
-            "|---|---|---|---:|---|",
+            texts["run_row"].format(
+                command=_cell(_argv(r)), start=r[log["start"]], end=r[log["end"]], seconds=round(r[log["seconds"]], 1), outcome=_cell(r[log["outcome"]])
+            )
+            for r in runs
         ]
-        lines += [f"| {_cell(_argv(r))} | {r['start']} | {r['end']} | {round(r['seconds'], 1)} | {_cell(r['outcome'])} |" for r in runs]
-        total = (max(_time(r["end"]) for r in runs) - min(_time(r["start"]) for r in runs)).total_seconds()
-        lines += [
-            "",
-            f"Wall time from the first to the last command: {round(total)} s; time inside spotultra commands: {round(sum(r['seconds'] for r in runs))} s.",
-        ]
-        lines.append("Token usage is not visible to spotultra; the run log covers time only.")
-        shipped = next((r for r in reversed(runs) if r.get("stages")), None)
+        total = (max(_time(r[log["end"]]) for r in runs) - min(_time(r[log["start"]]) for r in runs)).total_seconds()
+        lines += ["", texts["wall_time"].format(total=round(total), inside=round(sum(r[log["seconds"]] for r in runs)))]
+        lines.append(texts["tokens"])
+        shipped = next((r for r in reversed(runs) if r.get(log["stages"])), None)
         if shipped:
-            shipped = {**shipped, layout.names()["run_log"]["seconds"]: _spent(runs, shipped)}
-            outside = max(shipped["seconds"] - sum(shipped["stages"].values()), 0.0)
-            lines += ["", f"## Ship stages ({_cell(_argv(shipped))}, {shipped['start']})", "", "| stage | seconds |", "|---|---:|"]
-            lines += [f"| {_cell(name)} | {seconds:.1f} |" for name, seconds in shipped["stages"].items()]
-            lines += [f"| outside stages | {outside:.1f} |", f"| total | {shipped['seconds']:.1f} |"]
-            if "evidence" not in shipped["stages"]:
-                lines += ["", "This README is written during the evidence stage, so that stage's time is counted under outside stages here; ship.json has it."]
+            shipped = {**shipped, log["seconds"]: _spent(runs, shipped)}
+            outside = max(shipped[log["seconds"]] - sum(shipped[log["stages"]].values()), 0.0)
+            lines += ["", texts["stages"].format(command=_cell(_argv(shipped)), start=shipped[log["start"]]), "", texts["stages_table"]]
+            lines += [texts["stage_row"].format(name=_cell(name), seconds=seconds) for name, seconds in shipped[log["stages"]].items()]
+            lines += [texts["outside_stages"].format(seconds=outside), texts["total"].format(seconds=shipped[log["seconds"]])]
+            if names["stages"]["evidence"] not in shipped[log["stages"]]:
+                lines += ["", texts["evidence_stage"]]
     return "\n".join(lines) + "\n"
 
 
@@ -217,16 +258,19 @@ def _spent(runs: list[dict], shipped: dict) -> float:
 
 
 def _argv(run: dict) -> str:
-    text = " ".join(run.get("argv") or [run["command"]])
-    return text if len(text) <= 80 else text[:79] + "…"
+    log, limit, more = layout.names()["run_log"], int(layout.names()["limits"]["evidence_argv_chars"]), layout.texts()["evidence"]["more"]
+    text = _texts()["space"].join(run.get(log["argv"]) or [run[log["command"]]])
+    return text if len(text) <= limit else text[: limit - len(more)] + more
 
 
 def _cell(text) -> str:
-    return " ".join(str(text).split()).replace("|", "\\|")
+    texts = _texts()
+    return texts["space"].join(str(text).split()).replace(texts["cell_pipe"], texts["cell_pipe_escaped"])
 
 
 def _time(text: str) -> datetime:
-    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    times = layout.names()["time_format"]
+    return datetime.fromisoformat(text.replace(times["utc_suffix"], times["utc_offset"]))
 
 
 def register(command) -> None:

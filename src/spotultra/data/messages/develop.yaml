@@ -1,0 +1,184 @@
+check:
+  report_missing: "{path} not found: a report project needs report.yaml (see `spotultra guide -p .`)"
+  check_owner: "check '{name}'"
+  field_owner: "check '{name}' {key}"
+  budget: >-
+    checks.yaml holds {count} checks and every ship runs all of them; keep the documented control totals, one row-count check per table and
+    the requirement's decisions (about 50)
+  no_checks: "workflow production without checks.yaml: write the documented control totals (`spotultra guide hardening`)"
+  measure_owner: "measure '{name}'"
+  column_owner: "{table}[{column}]"
+  located: "{where}: {owner}"
+  unparsed: "{prefix}: {error}"
+  reserved_variable: "{prefix}: VAR {name} is named after a DAX function or reserved word and fails at deploy; rename it (for example _{name})"
+  unknown_table: "{prefix}: unknown table '{table}' in {table}[{name}]"
+  unknown_column: "{prefix}: unknown column {table}[{name}]"
+  unknown_reference: "{prefix}: [{name}] is not a measure or column in the model"
+dictionary:
+  title: "# Model dictionary: {name}"
+  intro: Visible tables, columns and measures with their descriptions, for report authoring. Hidden objects and expressions are omitted.
+  table: "## {name}"
+  table_about: ": {about}"
+  columns: "| column | type | description |\n|---|---|---|"
+  column: "| {name} | {type} | {about} |"
+  measures: "## Measures"
+  formatted_measures: "| measure | format | folder | description |\n|---|---|---|---|"
+  formatted_measure: "| {name} | {format} | {folder} | {about} |"
+  plain_measures: "| measure | folder | description |\n|---|---|---|"
+  plain_measure: "| {name} | {folder} | {about} |"
+  relationships: "## Relationships"
+  relationship: "- {from_table}[{from_column}] -> {to_table}[{to_column}]{inactive}"
+  inactive: " (inactive)"
+edit:
+  header: "# maintained by `spotultra edit -p <folder> -f edits.yaml`: change it with edit operations, do not retype it"
+  location: '^\S+?:\d+:\d+: '
+  not_found: "{path} not found: write it by hand, then edit it"
+  not_written: "{path} not written"
+  check: "check: {check}"
+  warning: "warning: {warning}"
+  file_or_op: "give -f <edits.yaml> or --op '<one operation>', not both"
+  no_edits_file: "edits file not found: {file}"
+  invalid_yaml: "{name}: invalid YAML: {error}"
+  operation: "operation {number} ({operation}): {error}"
+  before_edit: "before the edit: {error}"
+  outside: "{count} errors outside model.yaml; fix them:\n{lines}"
+  outside_line: "  {line}"
+evidence:
+  title: "# Evidence: {name}"
+  deployed: "## Deployed items"
+  workspace: "- Workspace: `{workspace}`"
+  model: "- Semantic model: `{model}` ({name})"
+  report: "- Report: `{report}` ({name}), bound to the model: {bound}"
+  report_url: "- Report URL: {url}"
+  last_refresh: "- Last refresh: {status} ({start} → {end})"
+  referenced: "- The semantic model is referenced ({workspace} / {model}); this project does not manage it"
+  workflow: "- Workflow: {note}"
+  workflow_notes:
+    prototype: "prototype: deployed, bound and refreshed for the user's review; not hardened (no checks or schedule)"
+    production: "production: checks, reconciliation and schedule are in scope"
+  binding: "## Data source binding"
+  binding_table: "| type | path | connection | connectivity |\n|---|---|---|---|"
+  binding_row: "| {type} | {path} | {connection} | {connectivity} |"
+  referenced_note: "this report project binds to a deployed semantic model; the model's data source bindings are recorded by the model's own project"
+  verification: "## Verification"
+  measures: "- Measures: {measures}, errors: {errors}"
+  column_errors: "- Calculated column errors: {errors}"
+  checks: "- Checks: {passed} passed, {failed} failed or errored"
+  failed_check: "  - {name}: {status} (got {got}, expect {expect}) {detail}"
+  visuals: "- Visuals: {ok} ok, {empty} empty, {errors} errors"
+  elapsed: "## Elapsed time (from .spotultra/runlog.jsonl)"
+  runs_table: "| command | start (UTC) | end (UTC) | seconds | outcome |\n|---|---|---|---:|---|"
+  run_row: "| {command} | {start} | {end} | {seconds} | {outcome} |"
+  wall_time: "Wall time from the first to the last command: {total} s; time inside spotultra commands: {inside} s."
+  tokens: "Token usage is not visible to spotultra; the run log covers time only."
+  stages: "## Ship stages ({command}, {start})"
+  stages_table: "| stage | seconds |\n|---|---:|"
+  stage_row: "| {name} | {seconds:.1f} |"
+  outside_stages: "| outside stages | {seconds:.1f} |"
+  total: "| total | {seconds:.1f} |"
+  evidence_stage: "This README is written during the evidence stage, so that stage's time is counted under outside stages here; ship.json has it."
+  kept: "{file} (kept from the last ship)"
+  space: " "
+  cell_pipe: "|"
+  cell_pipe_escaped: "\\|"
+guide:
+  template_needs_report: "use `spotultra guide report --report-template <id or name>` to inspect a catalog template"
+  unknown_section: "unknown guide section '{section}'; sections: {sections}"
+  parts: "\n\n"
+  default_measure: "default measure {binding}"
+  required_measure: "required measure"
+  header_binding: "headers.{id}: {intent}; {bound}"
+  default_action: "default {binding}"
+  required_action: "required action"
+  control_binding: "controls.{id}: {label}; {bound}"
+  control_label: button
+  progress_bound: value and remaining measures
+  component_bound: measure
+  component_binding: "Figure {figure} components.{id}: {role}; required {bound}"
+  lookup: 'Project: `spotultra guide report -p "<project>"`. Other template: `spotultra guide report --report-template "<name or id>"`.'
+  no_catalog: "Select a catalog for template details. {lookup}"
+  slicer_modes: "Slicer modes: {modes} (dates: {date}, else {default})."
+  named_template: named template
+  project_selection: project selection
+  catalog_default: catalog default
+  heading: "## The report template: {name} ({selection})"
+  page_slots: "Page slots: {figures} figures, {visuals} visuals, {slicers} slicers."
+  no_bindings: "Page bindings: none."
+  any_kind: any
+  slot_style: "{family}/{visual}"
+  slot_styles: "Visual slot styles in order: {styles}."
+  overflow: Move overflow to another page. Slotted pages omit headline, strip, views and open.
+  page_limits: >-
+    Page limits: {page} figures and visuals combined, {visuals} charts and tables, {views} views. Available body space can reduce fit.
+    Overflow policy: {overflow}.
+  visual_options: "; also {options} as a key of the visual"
+  visual_option: "`{option}: true`"
+  visual_name: "`{name}`"
+  visual_roles: "{roles}{options}"
+  visual_line: "- {names}: {roles}"
+  tooltips: "- `tooltips` (hover fields): every kind{except_kinds}; `rows` is small multiples"
+  tooltips_except: " except {names}"
+  text_box: "- `text`: a text box (`text: Title`, `body:` lines: `# heading`, `**Label:** text`)"
+  every_visual: "Every visual takes sort (`Field asc|desc`), filters, width, subtitle; charts also labels (true/false)."
+init:
+  no_project_name: >-
+    requirement {requirement} has no project name: its extracted/{kind} has no `{field}: {name}` item. Add one (what the deliverable will be
+    called; ask the user when the material does not say) to {path}, run `spotultra requirement check {requirement}`, then init again
+  param_form: "--param {item}: use NAME=VALUE"
+  exists: "{path} already exists; pass --force to overwrite it"
+  no_data_source: >-
+    requirement {requirement} names no data source: add `data_source: <id>` to its extracted/sources items and run `spotultra requirement
+    check {requirement}`; `spotultra data-source` lists the ids
+  workflow: "workflow: {workflow}"
+  no_data_sources: none
+  registered: "requirement: {requirement} ({name}); data sources: {names}; registered in {path}"
+  report_project: >-
+    report project: the report is named '{report}' and binds to the deployed semantic model '{model}' in workspace '{workspace}'; nothing
+    here builds, deploys or refreshes that model
+  report_template: "report template: {name}"
+  next_report: "next: `spotultra dictionary` (reads the deployed model into dictionary.md), write report.yaml, `spotultra check`, `spotultra ship`"
+workflow:
+  chosen: "workflow: {workflow} ({path})"
+ship:
+  order: "--from {start} comes after --until {until}"
+  model_stage: the model stage
+  no_report_stage: "--from {start}: a semantic model project has no report stage; the interactive report is its own project (`spotultra guide report-project`)"
+  model_line: "model: {state}"
+  skipped: skipped (unchanged)
+  deployed: deployed
+  refresh_incomplete: model refresh did not complete
+  error_counts: "{columns} column errors, {measures} measure errors"
+  checks_line: "checks: {passed} passed, {failed} failed, {counts}"
+  report_line: "report: {state}, {built} visuals built (verify queries data visuals only)"
+  failed: "{stage}: {error}"
+  not_written: "not written: {error}"
+  ids: "report {report}, model {model}"
+  production_complete: "production ship complete: {url} ({ids}); {problems} errors; evidence: {evidence}"
+  prototype_ready: >-
+    prototype ready for review: {url} ({ids}); {problems} errors. STOP: give the user the URL, the ids, what was built and the decisions taken,
+    then wait for their review. Revise by editing the files and shipping again. No checks, reconciliation or schedule until the user asks for
+    production hardening: `spotultra workflow production`
+  column_error: "calculated column {name}: {error}"
+  failed_checks: checks or measures failed; fix them and run ship again
+  fix_them: fix them and run ship again
+  rebound: the project's connection differs from the one bound
+verify:
+  not_queried: "slicers, titles, banners and text boxes have no data query, so `report.visuals` (built) exceeds `queried`"
+  empty_means: "no rows or BLANK under the page and visual filters; not a failure, confirm each is empty for a data reason and say so"
+  slow_means: >-
+    the service took this long to answer the visual, so readers wait as long: use fewer columns from fewer tables, or a measure, and ship
+    again
+  seconds: "{seconds:.0f} s"
+  blank: BLANK
+  no_rows: no rows
+  label_title: ' "{title}"'
+  label: "{page} / {type}{title} [{fields}]: {detail}"
+remediation:
+  kinds:
+    refresh: "the model did not refresh: a Power Query or data source error"
+    column: a calculated column failed to evaluate
+    measure: a measure failed to evaluate
+    visual: a visual's query failed
+    check: a check evaluated to a value other than expected
+    check_error: "a check could not be evaluated: its DAX or a measure it uses failed"
+  expected: "got {got!r}, expected {expect!r}"

@@ -5,20 +5,29 @@ from ... import config
 from ...core import checks as checks_spec
 from ...core import dax, naming, settings, specyaml
 from ...core.model.semantic import Model
-from ...core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, Project
+from ...core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, WORKFLOWS, Project
 from ...core.report import writer as report_writer
 from ...errors import ServiceError, SpecError
+from ...exchange import layout
 from ..shared import session, target
 from ..shared.publish import parse_model, report_palette_members
 
+MESSAGES = ("messages", "develop.yaml")
+SPEC_KEYS = ("project", "spec-keys.yaml")
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES)["check"]
+
 
 def run(project: Project, work: target.Work, shape: Model | None = None) -> dict:
+    texts, keys = _texts(), layout.names()["result"]
     errors: list[str] = []
     warnings: list[str] = []
     model = None
     if project.report_only:
         if not project.path(REPORT_FILE).exists():
-            raise SpecError(f"{project.path(REPORT_FILE)} not found: a report project needs report.yaml (see `spotultra guide -p .`)")
+            raise SpecError(texts["report_missing"].format(path=project.path(REPORT_FILE)))
         model = shape or work.shape(target.resolve(project))[0]
     else:
         try:
@@ -26,10 +35,10 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
             errors += messages
         except SpecError as e:
             errors += str(e).splitlines()
-    result = {"model": model.name if model else None}
+    result = {keys["model"]: model.name if model else None}
     governing = naming.governed(project.dir, project.requirement)
     if model is not None and not project.report_only:
-        result.update({"tables": len(model.tables), **model.counts()})
+        result.update({keys["tables"]: len(model.tables), **model.counts()})
         resolve(model, locations, errors, warnings)
         expected = naming.item("semantic_model", project.dir, project.name, project.requirement)
         if model.name != expected:
@@ -37,9 +46,10 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
     if model is not None and project.path(REPORT_FILE).exists():
         try:
             spec = report_writer.load(project.path(REPORT_FILE))
+            report_name = config.data(*SPEC_KEYS)[REPORT_FILE]["name"]
             expected = naming.item("report", project.dir, project.name, project.requirement)
-            if project.report_only and (spec.get("name") or expected) != expected:
-                errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get("name")), expected))
+            if project.report_only and (spec.get(report_name) or expected) != expected:
+                errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get(report_name)), expected))
             template = settings.report_template(project.dir, project.requirement, chosen=project.report_template)
             problems = settings.template_problems(project.dir, project.requirement, project.theme, template, project.report_template)
             errors += problems
@@ -57,7 +67,7 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
                         project.theme,
                         palette_members=members,
                     )
-                result["report"] = {"pages": built["pages"], "visuals": built["visuals"]}
+                result[keys["report"]] = {keys["pages"]: built["pages"], keys["visuals"]: built["visuals"]}
                 warnings += built["warnings"]
         except (SpecError, ServiceError) as e:
             errors += str(e).splitlines()
@@ -66,28 +76,27 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
             loaded, messages = checks_spec.parse(project.path(CHECKS_FILE))
             errors += messages
             if model is not None:
+                check_keys = config.data(*SPEC_KEYS)[CHECKS_FILE]
+                name_key, dax_key, column_key = check_keys["name"], check_keys["dax"], check_keys["column"]
                 for i, c in enumerate(loaded):
-                    if not isinstance(c, dict) or "name" not in c or ("dax" not in c and "column" not in c):
+                    if not isinstance(c, dict) or name_key not in c or (dax_key not in c and column_key not in c):
                         continue
                     where = specyaml.where(project.path(CHECKS_FILE), loaded, i)
-                    if "dax" in c:
-                        _resolve(model, where, f"check '{c['name']}'", str(c["dax"]), errors, warnings)
-                    for key in ("by", "column"):
+                    if dax_key in c:
+                        _resolve(model, where, texts["check_owner"].format(name=c[name_key]), str(c[dax_key]), errors, warnings)
+                    for key in (check_keys["by"], column_key):
                         if key in c and (found := checks_spec.field(str(c[key]))):
-                            _resolve(model, where, f"check '{c['name']}' {key}", dax.column(*found), errors, warnings)
-            result["checks"] = len(loaded)
+                            _resolve(model, where, texts["field_owner"].format(name=c[name_key], key=key), dax.column(*found), errors, warnings)
+            result[keys["checks"]] = len(loaded)
             if len(loaded) > checks_spec.BUDGET:
-                warnings.append(
-                    f"checks.yaml holds {len(loaded)} checks and every ship runs all of them; keep the documented control totals, "
-                    f"one row-count check per table and the requirement's decisions (about 50)"
-                )
+                warnings.append(texts["budget"].format(count=len(loaded)))
         except SpecError as e:
             errors += str(e).splitlines()
-    elif project.workflow == "production" and not project.report_only:
-        warnings.append("workflow production without checks.yaml: write the documented control totals (`spotultra guide hardening`)")
+    elif project.workflow == WORKFLOWS[1] and not project.report_only:
+        warnings.append(texts["no_checks"])
     if errors:
         raise SpecError("\n".join(dict.fromkeys(errors)))
-    result["warnings"] = warnings
+    result[keys["warnings"]] = warnings
     return result
 
 
@@ -97,16 +106,18 @@ def resolve(model: Model, locations: dict, errors: list[str], warnings: list[str
 
 
 def _expressions(model: Model):
+    texts = _texts()
     for t in model.tables:
         for m in t.measures:
-            yield ("measure", m.name), f"measure '{m.name}'", m.expr
+            yield ("measure", m.name), texts["measure_owner"].format(name=m.name), m.expr
         for c in t.columns:
             if c.expr:
-                yield (t.name, c.name), f"{t.name}[{c.name}]", c.expr
+                yield (t.name, c.name), texts["column_owner"].format(table=t.name, column=c.name), c.expr
 
 
 def _resolve(model: Model, where: str, owner: str, expr: str, errors: list[str], warnings: list[str]) -> None:
-    prefix = f"{where}: {owner}" if where else owner
+    texts = _texts()
+    prefix = texts["located"].format(where=where, owner=owner) if where else owner
     names = [t.name for t in model.tables]
     by_lower = {n.lower(): n for n in names}
     columns = {(t.lower(), c.lower()) for t, c in model.columns()}
@@ -115,20 +126,20 @@ def _resolve(model: Model, where: str, owner: str, expr: str, errors: list[str],
     try:
         found = dax.references(expr, names)
     except SpecError as e:
-        errors.append(f"{prefix}: {e}")
+        errors.append(texts["unparsed"].format(prefix=prefix, error=e))
         return
     for name in dax.reserved_variables(expr):
-        errors.append(f"{prefix}: VAR {name} is named after a DAX function or reserved word and fails at deploy; rename it (for example _{name})")
+        errors.append(texts["reserved_variable"].format(prefix=prefix, name=name))
     for table_name, name in found["qualified"]:
         key = table_name.lower()
         if key not in by_lower:
-            errors.append(f"{prefix}: unknown table '{table_name}' in {table_name}[{name}]")
+            errors.append(texts["unknown_table"].format(prefix=prefix, table=table_name, name=name))
         elif (key, name.lower()) not in columns and measures.get(name.lower()) != key:
-            errors.append(f"{prefix}: unknown column {by_lower[key]}[{name}]")
+            errors.append(texts["unknown_column"].format(prefix=prefix, table=by_lower[key], name=name))
     strings = {s.lower() for s in found["strings"]}
     for name in found["bare"]:
         if name.lower() not in measures and name.lower() not in column_names and name.lower() not in strings:
-            warnings.append(f"{prefix}: [{name}] is not a measure or column in the model")
+            warnings.append(texts["unknown_reference"].format(prefix=prefix, name=name))
 
 
 def register(command) -> None:

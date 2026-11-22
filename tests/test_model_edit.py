@@ -4,6 +4,7 @@ import json
 import pytest
 from conftest import template_rules
 
+from spotultra import config
 from spotultra.cli import app
 from spotultra.commands.develop import edit as edit_flow
 from spotultra.commands.shared import session
@@ -240,13 +241,13 @@ def test_the_workflow_writes_the_valid_result_in_the_edit_layout(project_dir):
         "check: ok",
     ]
     written = (project_dir / "model.yaml").read_text()
-    assert written.startswith(edit_flow.HEADER + "\nname: Shop\n")
+    assert written.startswith(config.data(*edit_flow.MESSAGES)["edit"]["header"] + "\nname: Shop\n")
     assert "      Customer Segment: {type: string, sort_by: SegmentSort}\n" in written and "- Sales Order[CustomerId] -> Customer[Id]\n" in written
     assert "- {name: Revenue, expr: 'SUM(''Sales Order''[Amount])', format: '\\$#,0', folder: Sales}\n" in written
     model, warnings = spec.load(project_dir / "model.yaml", rules=template_rules())
     assert warnings == [] and [t.name for t in model.tables][:2] == ["Customer", "Sales Order"]
     assert edit_flow.run(found, op="{set: {culture: en-GB}}").endswith("check: ok")
-    assert (project_dir / "model.yaml").read_text().startswith(edit_flow.HEADER + "\nname: Shop\nculture: en-GB\n")
+    assert (project_dir / "model.yaml").read_text().startswith(config.data(*edit_flow.MESSAGES)["edit"]["header"] + "\nname: Shop\nculture: en-GB\n")
 
 
 def test_an_invalid_result_is_not_written_and_errors_name_the_operation(project_dir):

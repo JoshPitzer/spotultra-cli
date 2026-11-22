@@ -8,18 +8,24 @@ from ...core.project import BUILD_DIR, CHECKS_FILE, Project
 from ...core.report import query as report_query
 from ...exchange import instructions, layout, requests, runs
 from ..shared import session, target
-from ..shared.publish import load_model
+from ..shared.publish import REPORT_KIND, load_model
 
 VERIFY_FILE = "verify.json"
-NOT_QUERIED = "slicers, titles, banners and text boxes have no data query, so `report.visuals` (built) exceeds `queried`"
-EMPTY_MEANS = "no rows or BLANK under the page and visual filters; not a failure, confirm each is empty for a data reason and say so"
-_CHUNK = 12
-SLOW_MEANS = "the service took this long to answer the visual, so readers wait as long: use fewer columns from fewer tables, or a measure, and ship again"
 PARTS = ("columns", "measures", "checks", "visuals")
+MESSAGES = ("messages", "develop.yaml")
+LANGUAGE = ("languages", "dax.yaml")
 
 
 def _check_keys() -> dict:
     return config.data("project", "spec-keys.yaml")["checks.yaml"]
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES)["verify"]
+
+
+def _chunk() -> int:
+    return int(layout.names()["limits"]["query_chunk"])
 
 
 def run(project: Project, work: target.Work, include_report: bool = True, full: bool = False, parts: tuple[str, ...] = PARTS) -> dict:
@@ -39,10 +45,12 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
         planned["measures"] = _chunked(queries, "measures", names, _measures, _measure)
     if "checks" in parts and project.path(CHECKS_FILE).exists():
         tables = [t.name for t in model.tables]
-        loaded = [{**c, **({"dax": dax.quote_tables(str(c["dax"]), tables)} if "dax" in c else {})} for c in checks_spec.load(project.path(CHECKS_FILE))]
+        written = _check_keys()["dax"]
+        loaded = [{**c, **({written: dax.quote_tables(str(c[written]), tables)} if written in c else {})} for c in checks_spec.load(project.path(CHECKS_FILE))]
         types = {(t.name.lower(), c.name.lower()): c.type for t in model.tables for c in t.columns}
         planned["checks"] = _plan_checks(queries, loaded, types)
-    report_dir = next(project.path(BUILD_DIR).glob("*.Report"), None) if include_report and "visuals" in parts else None
+    report_glob = layout.names()["item_folder"].format(name="*", type=layout.item_type(REPORT_KIND))
+    report_dir = next(project.path(BUILD_DIR).glob(report_glob), None) if include_report and "visuals" in parts else None
     if report_dir:
         planned["visuals"] = _plan_visuals(queries, report_dir)
     ask = [runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)] if queries.entries else []
@@ -68,31 +76,37 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
 def save(project: Project, result: dict):
     details = project.work / VERIFY_FILE
     details.parent.mkdir(parents=True, exist_ok=True)
-    details.write_text(json.dumps(result, indent=1, default=str))
+    details.write_text(json.dumps(result, indent=layout.names()["output"]["json_indent"], default=str))
     return details
 
 
 def merge(first: dict, second: dict) -> dict:
-    return {**first, **second, "queries": first.get("queries", 0) + second.get("queries", 0)}
+    queries = layout.names()["verify"]["queries"]
+    return {**first, **second, queries: first.get(queries, 0) + second.get(queries, 0)}
 
 
 def summary(result: dict, details: str) -> dict:
-    out = {"model": result["model"], "measures": result["measures"], "measure_errors": result.get("measure_errors", {})}
-    out |= {"column_errors": result.get("column_errors", {}), "queries": result["queries"]}
-    if "checks" in result:
-        failed = [c for c in result["checks"] if c["status"] != "pass"]
-        out["checks"] = {"passed": len(result["checks"]) - len(failed), "failed": failed}
-    if "visuals" in result:
-        visuals = result["visuals"]
-        out["visuals"] = {"ok": visuals["ok"], "empty": [_label(e) for e in visuals["empty"]], "errors": [_label(e) for e in visuals["errors"]]}
-        out["visuals"]["queried"] = visuals["ok"] + len(visuals["empty"]) + len(visuals["errors"])
-        out["visuals"]["not_queried"] = NOT_QUERIED
-        if visuals["empty"]:
-            out["visuals"]["empty_means"] = EMPTY_MEANS
-        if visuals.get("slow"):
-            out["visuals"]["slow"] = [_label(e) for e in visuals["slow"]]
-            out["visuals"]["slow_means"] = SLOW_MEANS
-    out["details"] = details
+    keys, texts = layout.names()["verify"], _texts()
+    out = {keys["model"]: result[keys["model"]], keys["measures"]: result[keys["measures"]], keys["measure_errors"]: result.get(keys["measure_errors"], {})}
+    out |= {keys["column_errors"]: result.get(keys["column_errors"], {}), keys["queries"]: result[keys["queries"]]}
+    if keys["checks"] in result:
+        failed = [c for c in result[keys["checks"]] if c[keys["status"]] != keys["pass_status"]]
+        out[keys["checks"]] = {keys["passed"]: len(result[keys["checks"]]) - len(failed), keys["failed"]: failed}
+    if keys["visuals"] in result:
+        visuals = result[keys["visuals"]]
+        out[keys["visuals"]] = {
+            keys["ok"]: visuals[keys["ok"]],
+            keys["empty"]: [_label(e) for e in visuals[keys["empty"]]],
+            keys["errors"]: [_label(e) for e in visuals[keys["errors"]]],
+        }
+        out[keys["visuals"]][keys["queried"]] = visuals[keys["ok"]] + len(visuals[keys["empty"]]) + len(visuals[keys["errors"]])
+        out[keys["visuals"]][keys["not_queried"]] = texts["not_queried"]
+        if visuals[keys["empty"]]:
+            out[keys["visuals"]][keys["empty_means"]] = texts["empty_means"]
+        if visuals.get(keys["slow"]):
+            out[keys["visuals"]][keys["slow"]] = [_label(e) for e in visuals[keys["slow"]]]
+            out[keys["visuals"]][keys["slow_means"]] = texts["slow_means"]
+    out[keys["details"]] = details
     return out
 
 
@@ -104,8 +118,9 @@ def _sent(answer, queries: requests.Queries) -> int:
 
 def _chunked(queries: requests.Queries, place: str, members: list, whole, single) -> list:
     planned = []
-    for i in range(0, len(members), _CHUNK):
-        chunk = members[i : i + _CHUNK]
+    size = _chunk()
+    for i in range(0, len(members), size):
+        chunk = members[i : i + size]
         main, spare = queries.add(place, whole(chunk), [_about(m) for m in chunk], [(single(m), _about(m)) for m in chunk])
         planned.append((chunk, main, spare))
     return planned
@@ -130,13 +145,13 @@ def _errors(answer, planned: list) -> dict:
 
 def _measures(chunk: list[str]) -> str:
     query = layout.names()["dax"]
-    pairs = query["pair_separator"].join(query["measure_pair"].format(name=_name(n), reference=_ref(n)) for n in chunk)
+    pairs = query["pair_separator"].join(query["measure_pair"].format(name=dax.string(n), reference=_ref(n)) for n in chunk)
     return query["row"].format(pairs=pairs)
 
 
 def _measure(name: str) -> str:
     query = layout.names()["dax"]
-    return query["row"].format(pairs=query["measure_pair"].format(name=_name(name), reference=_ref(name)))
+    return query["row"].format(pairs=query["measure_pair"].format(name=dax.string(name), reference=_ref(name)))
 
 
 def _columns(chunk: list[tuple[str, str]]) -> str:
@@ -153,19 +168,20 @@ def _column(member: tuple[str, str]) -> str:
 
 
 def _probe(table: str, column: str) -> str:
-    return f"COUNTROWS(FILTER(VALUES({dax.column(table, column)}), TRUE()))"
+    return config.data(*LANGUAGE)["verify"]["column_probe"].format(column=dax.column(table, column))
 
 
 def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | None) -> dict:
-    scalar = [c for c in checks if checks_spec.kind(c) == "scalar"]
+    scalar = [c for c in checks if checks_spec.kind(c) == _check_keys()["scalar_kind"]]
     shaped = [
         (c, queries.add("checks", checks_spec.query(c, types), c[_check_keys()["name"]])[0])
         for c in checks
         if checks_spec.kind(c) != _check_keys()["scalar_kind"]
     ]
     chunks, query = [], layout.names()["dax"]
-    for i in range(0, len(scalar), _CHUNK):
-        chunk = scalar[i : i + _CHUNK]
+    size = _chunk()
+    for i in range(0, len(scalar), size):
+        chunk = scalar[i : i + size]
         pairs = query["pair_separator"].join(
             query["check_pair"].format(alias=query["column_alias"].format(index=j), expression=c[_check_keys()["dax"]]) for j, c in enumerate(chunk)
         )
@@ -199,12 +215,9 @@ def _shaped(answer, check: dict, file) -> dict:
     return checks_spec.evaluate_rows(check, answer.rows(file))
 
 
-def _name(measure: str) -> str:
-    return '"' + measure.replace('"', '""') + '"'
-
-
 def _ref(measure: str) -> str:
-    return "[" + measure.replace("]", "]]") + "]"
+    reference = config.data(*LANGUAGE)["references"]
+    return reference["measure"].format(name=measure.replace(reference["close"], reference["close_escaped"]))
 
 
 def _check(answer, check: dict, file) -> dict:
@@ -224,7 +237,7 @@ def _failed(check: dict, error: str) -> dict:
 def _plan_visuals(queries: requests.Queries, report_dir) -> list:
     planned = []
     for unit in report_query.grouped_queries(report_dir):
-        about = [_label({**asdict(v["visual"]), layout.names()["verify"]["detail"]: ""}) for v in unit["visuals"]]
+        about = [_label({**_record(v["visual"]), layout.names()["verify"]["detail"]: ""}) for v in unit["visuals"]]
         fallbacks = [(v["query"], label) for v, label in zip(unit["visuals"], about, strict=True)] if len(unit["visuals"]) > 1 else None
         main, spare = queries.add("visuals", unit["query"], about, fallbacks)
         planned.append((unit, main, spare))
@@ -256,7 +269,7 @@ def _visuals(answer, planned: list, slow: float) -> dict:
 def _slow(result: dict, unit: dict, seconds: float, limit: float) -> None:
     if seconds >= limit:
         for v in unit["visuals"]:
-            result["slow"].append(_entry(v["visual"], f"{seconds:.0f} s"))
+            result[layout.names()["verify"]["slow"]].append(_entry(v["visual"], _texts()["seconds"].format(seconds=seconds)))
 
 
 def _attempt(answer, file, result: dict, visual: report_query.Visual) -> list[dict] | None:
@@ -270,26 +283,37 @@ def _attempt(answer, file, result: dict, visual: report_query.Visual) -> list[di
 def _tally(result: dict, visual: report_query.Visual, rows: list[dict] | None) -> None:
     if rows is None:
         return
+    keys, texts = layout.names()["verify"], _texts()
     if any(v is not None for r in rows for v in r.values()):
-        result["ok"] += 1
+        result[keys["ok"]] += 1
     else:
-        result["empty"].append(_entry(visual, "BLANK" if visual.fields == visual.measures else "no rows"))
+        result[keys["empty"]].append(_entry(visual, texts["blank"] if visual.fields == visual.measures else texts["no_rows"]))
+
+
+def _record(visual: report_query.Visual) -> dict:
+    keys = layout.names()["verify"]["visual_entry"]
+    return {keys[field]: value for field, value in asdict(visual).items()}
 
 
 def _entry(visual: report_query.Visual, detail: str) -> dict:
-    return {**asdict(visual), "detail": detail[:300]}
+    names = layout.names()
+    return {**_record(visual), names["verify"]["detail"]: detail[: int(names["limits"]["error_chars"])]}
 
 
 def _label(entry: dict) -> str:
-    title = f' "{entry["title"]}"' if entry["title"] else ""
-    return f"{entry['page']} / {entry['type']}{title} [{', '.join(entry['fields'])}]: {entry['detail']}"
+    keys, texts = layout.names()["verify"], _texts()
+    shown = keys["visual_entry"]
+    title = texts["label_title"].format(title=entry[shown["title"]]) if entry[shown["title"]] else ""
+    fields = layout.texts()["joins"]["list"].join(entry[shown["fields"]])
+    return texts["label"].format(page=entry[shown["page"]], type=entry[shown["type"]], title=title, fields=fields, detail=entry[keys["detail"]])
 
 
 def register(command) -> None:
     c = command("verify", exchange=True)
-    c.arg("--no-report", action="store_true")
+    c.arg(instructions.option("no_report"), action="store_true")
 
 
 def invoke(args):
     project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only), not args.no_report, getattr(args, instructions.dest("json")))
+    work = target.Work(session.project_run(project, args), project.report_only)
+    return run(project, work, not getattr(args, instructions.dest("no_report")), getattr(args, instructions.dest("json")))

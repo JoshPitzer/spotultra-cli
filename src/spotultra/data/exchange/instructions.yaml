@@ -15,6 +15,21 @@ options:
   directory: --directory
   replace: --replace
   source_file: --source-file
+  from: --from
+  until: --until
+  refresh: --refresh
+  rebind: --rebind
+  force: --force
+  no_report: --no-report
+  no_refresh: --no-refresh
+  op: --op
+  file: [-f, --file]
+  requirement: --requirement
+  template: --template
+  param: --param
+  name: --name
+  workflow: --workflow
+  report_template: --report-template
 metavars:
   replace: KIND=GUID
   run_id: ID

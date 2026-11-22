@@ -1,56 +1,63 @@
 import json
 from pathlib import Path
 
+from ... import config
 from ...core.project import Project
+from ...exchange import layout
 
-REMEDIATION_FILE = "remediation.json"
-KINDS = {
-    "refresh": "the model did not refresh: a Power Query or data source error",
-    "column": "a calculated column failed to evaluate",
-    "measure": "a measure failed to evaluate",
-    "visual": "a visual's query failed",
-    "check": "a check evaluated to a value other than expected",
-    "check-error": "a check could not be evaluated: its DAX or a measure it uses failed",
-}
+MESSAGES = ("messages", "develop.yaml")
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES)
 
 
 def build(result: dict) -> dict:
+    names, texts = layout.names(), _texts()["remediation"]
+    keys, shown, checked, members = names["remediation"], names["result"], names["verify"], names["members"]
+    codes = keys["codes"]
     failures = []
-    model = result.get("model") or {}
-    refresh = model.get("refresh") or {}
-    if refresh and refresh.get("status") not in (None, "Completed"):
-        failures.append(_failure("refresh", model.get("model", ""), refresh.get("error") or refresh.get("status", "")))
-    checks = result.get("checks") or {}
-    for ref, error in (checks.get("column_errors") or {}).items():
-        failures.append(_failure("column", ref, error))
-    for ref, error in (checks.get("measure_errors") or {}).items():
-        failures.append(_failure("measure", ref, error))
-    for c in checks.get("failed") or []:
-        detail = c.get("detail") or f"got {c.get('got')!r}, expected {c.get('expect')!r}"
-        if c.get("status") == "error":
-            failures.append({**_failure("check-error", c["name"], detail), "source": c.get("source")})
+    model = result.get(shown["model"]) or {}
+    refresh = model.get(shown["refresh"]) or {}
+    if refresh and refresh.get(members["refresh_status"]) not in (None, members["refresh_completed"]):
+        error = refresh.get(members["refresh_error"]) or refresh.get(members["refresh_status"], "")
+        failures.append(_failure(codes["refresh"], model.get(shown["model"], ""), error))
+    checks = result.get(shown["checks"]) or {}
+    for ref, error in (checks.get(checked["column_errors"]) or {}).items():
+        failures.append(_failure(codes["column"], ref, error))
+    for ref, error in (checks.get(checked["measure_errors"]) or {}).items():
+        failures.append(_failure(codes["measure"], ref, error))
+    for c in checks.get(checked["failed"]) or []:
+        detail = c.get(checked["detail"]) or texts["expected"].format(got=c.get(checked["got"]), expect=c.get(checked["expect"]))
+        if c.get(checked["status"]) == checked["error_status"]:
+            failures.append({**_failure(codes["check_error"], c[checked["name"]], detail), keys["source"]: c.get(checked["source"])})
         else:
-            failures.append({**_failure("check", c["name"], detail), "source": c.get("source")})
-    verify = result.get("verify") or {}
-    visuals = verify.get("visuals") or {}
-    for entry in visuals.get("errors") or []:
+            failures.append({**_failure(codes["check"], c[checked["name"]], detail), keys["source"]: c.get(checked["source"])})
+    verify = result.get(shown["verify"]) or {}
+    visuals = verify.get(checked["visuals"]) or {}
+    for entry in visuals.get(checked["errors"]) or []:
         failures.append(
             _failure(
-                "visual",
-                entry if isinstance(entry, str) else entry.get("visual", ""),
-                "" if isinstance(entry, str) else entry.get("detail", ""),
+                codes["visual"],
+                entry if isinstance(entry, str) else entry.get(checked["visual"], ""),
+                "" if isinstance(entry, str) else entry.get(checked["detail"], ""),
             )
         )
-    return {"failures": failures, "kinds": KINDS}
+    return {keys["failures"]: failures, keys["kinds"]: {codes[k]: text for k, text in texts["kinds"].items()}}
 
 
 def save(project: Project, folder: str | Path | None, summary: dict) -> Path:
-    targets = [project.work / REMEDIATION_FILE] + ([Path(folder) / REMEDIATION_FILE] if folder else [])
+    names = layout.names()
+    name = names["remediation"]["file"]
+    targets = [project.work / name] + ([Path(folder) / name] if folder else [])
     for target in targets:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(summary, indent=1, default=str) + "\n")
+        target.write_text(json.dumps(summary, indent=names["output"]["json_indent"], default=str) + "\n")
     return targets[-1]
 
 
 def _failure(kind: str, ref: str, detail: str) -> dict:
-    return {"kind": kind, "ref": ref, "detail": " ".join(str(detail).split())[:300]}
+    names = layout.names()
+    keys = names["remediation"]
+    space = _texts()["evidence"]["space"]
+    return {keys["kind"]: kind, keys["ref"]: ref, keys["detail"]: space.join(str(detail).split())[: int(names["limits"]["error_chars"])]}

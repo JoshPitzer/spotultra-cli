@@ -5,3 +5,4 @@ description: |
 arguments:
   --file: "edits.yaml: a list of operations"
   --op: one operation as inline YAML or JSON
+form_line: "  {name}: {form}"

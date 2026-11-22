@@ -1,0 +1,6 @@
+references:
+  measure: "[{name}]"
+  close: "]"
+  close_escaped: "]]"
+verify:
+  column_probe: "COUNTROWS(FILTER(VALUES({column}), TRUE()))"
