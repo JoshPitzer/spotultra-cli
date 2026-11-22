@@ -103,3 +103,14 @@ visuals:
   allowed: "{kind} '{value}': {unknown}; allowed:\n{allowed}"
   no_fields: "{kind} '{value}' has no fields; use:\n{roles}"
   type_key: "visual {spec} needs exactly one type key:\n{kinds}"
+pbir:
+  datetime: "dateTime appearance values must be valid ISO date/time literals"
+writer:
+  pages: "{path}: needs `pages`"
+  report_key: "unknown report key {key}; report keys are {keys}"
+  page_name: "each page needs `name`"
+  bookmark: "control {identity!r} targets unknown bookmark {target!r}"
+  tooltip: "page '{name}': `tooltip` holds `figures` and `visuals`, the hover page's content"
+  tooltip_key: "page '{name}': `tooltip` holds `figures` and `visuals`, not {key}"
+  asset: "the template references missing image asset {name!r}"
+  resource_type: "catalog resource {name!r} has unsupported type {resource_type!r}"

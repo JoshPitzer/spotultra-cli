@@ -3,93 +3,139 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
+from ... import config
 from ...errors import SpecError
 
-SCHEMA = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition"
+FORMATS_DIR = "formats"
+PBIR_FILE = "pbir.yaml"
+VALUES_PATH = ("report", "pbir.yaml")
+MESSAGES_PATH = ("messages", "core", "report.yaml")
+
+
+def names() -> dict:
+    return config.data(FORMATS_DIR, PBIR_FILE)
+
+
+def _values() -> dict:
+    return config.data(*VALUES_PATH)
+
+
+SCHEMA = names()["schema"]["root"]
+
+
+def schema_url(name: str) -> str:
+    schema = names()["schema"]
+    return schema["urls"][name].format(root=schema["root"])
 
 
 def literal(value) -> dict:
+    forms, query = names()["literals"], names()["query"]
     if value is None:
-        return {"expr": {"Literal": {"Value": "null"}}}
-    if isinstance(value, bool):
-        return {"expr": {"Literal": {"Value": "true" if value else "false"}}}
-    if isinstance(value, (int, float)):
-        return {"expr": {"Literal": {"Value": f"{value}D"}}}
-    return {"expr": {"Literal": {"Value": "'" + str(value).replace("'", "''") + "'"}}}
+        text = forms["null_value"]
+    elif isinstance(value, bool):
+        text = forms["true_value"] if value else forms["false_value"]
+    elif isinstance(value, (int, float)):
+        text = forms["number"].format(value=value)
+    else:
+        text = forms["text"].format(value=str(value).replace(forms["quote"], forms["quote_escaped"]))
+    return {query["expr"]: {query["literal"]: {query["value"]: text}}}
 
 
 def solid(hex_color: str) -> dict:
-    return {"solid": {"color": literal(hex_color)}}
+    fill = names()["fill"]
+    return {fill["solid"]: {fill["color"]: literal(hex_color)}}
 
 
 def datetime_literal(value) -> dict:
+    forms, query, written = names()["literals"], names()["query"], _values()["datetime"]
     try:
         if not isinstance(value, (str, datetime)):
             raise ValueError
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+        parsed = datetime.fromisoformat(value.replace(written["utc_designator"], written["utc_offset"])) if isinstance(value, str) else value
         if parsed.tzinfo is not None:
             parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
-        encoded = parsed.isoformat(timespec="microseconds")
+        encoded = parsed.isoformat(timespec=written["timespec"])
     except ValueError:
-        raise SpecError("dateTime appearance values must be valid ISO date/time literals") from None
-    return {"expr": {"Literal": {"Value": f"datetime'{encoded}'"}}}
+        raise SpecError(config.data(*MESSAGES_PATH)["pbir"]["datetime"]) from None
+    return {query["expr"]: {query["literal"]: {query["value"]: forms["datetime"].format(value=encoded)}}}
 
 
 def resource(name: str) -> dict:
-    return {"expr": {"ResourcePackageItem": {"PackageName": "RegisteredResources", "PackageType": 1, "ItemName": name}}}
+    query = names()["query"]
+    return {query["expr"]: {query["resource"]: {query["package_name"]: names()["resources"]["package"], query["package_type"]: 1, query["item_name"]: name}}}
 
 
 def measure_color(measure_field: dict) -> dict:
-    return {"solid": {"color": {"expr": measure_field}}}
+    fill, query = names()["fill"], names()["query"]
+    return {fill["solid"]: {fill["color"]: {query["expr"]: measure_field}}}
 
 
 def field(kind: str, entity: str, prop: str) -> dict:
-    return {kind: {"Expression": {"SourceRef": {"Entity": entity}}, "Property": prop}}
+    query = names()["query"]
+    return {kind: {query["expression"]: {query["source_ref"]: {query["entity"]: entity}}, query["property"]: prop}}
 
 
 def projection(kind: str, entity: str, prop: str, label: str | None = None) -> dict:
-    p = {"field": field(kind, entity, prop), "queryRef": f"{entity}.{prop}", "nativeQueryRef": prop}
+    keys = names()["projection"]
+    p = {
+        keys["field"]: field(kind, entity, prop),
+        keys["query_ref"]: names()["projection_values"]["query_ref"].format(entity=entity, prop=prop),
+        keys["native_query_ref"]: prop,
+    }
     if label:
-        p["displayName"] = label
+        p[keys["display_name"]] = label
     return p
 
 
 def categorical_filter(name: str, entity: str, prop: str, values: list[str], negate: bool = False) -> dict:
-    condition = {
-        "In": {
-            "Expressions": [{"Column": {"Expression": {"SourceRef": {"Source": "t"}}, "Property": prop}}],
-            "Values": [[{"Literal": {"Value": v}}] for v in values],
-        }
-    }
+    vocab = names()
+    query, sources, codes, keys, kinds = vocab["query"], vocab["query_sources"], vocab["query_values"], vocab["filter"], vocab["filter_values"]
+    column = {query["column"]: {query["expression"]: {query["source_ref"]: {query["source"]: sources["table"]}}, query["property"]: prop}}
+    condition = {query["in"]: {query["expressions"]: [column], query["values"]: [[{query["literal"]: {query["value"]: v}}] for v in values]}}
     if negate:
-        condition = {"Not": {"Expression": condition}}
+        condition = {query["not"]: {query["expression"]: condition}}
     return {
-        "name": name,
-        "field": field("Column", entity, prop),
-        "type": "Categorical",
-        "howCreated": "User",
-        "filter": {"Version": 2, "From": [{"Name": "t", "Entity": entity, "Type": 0}], "Where": [{"Condition": condition}]},
+        keys["name"]: name,
+        keys["field"]: field(query["column"], entity, prop),
+        keys["type"]: kinds["categorical"],
+        keys["how_created"]: kinds["how_created"],
+        keys["filter"]: {
+            query["version"]: codes["version"],
+            query["from"]: [{query["name"]: sources["table"], query["entity"]: entity, query["type"]: 0}],
+            query["where"]: [{query["condition"]: condition}],
+        },
     }
 
 
 def topn_filter(name: str, entity: str, prop: str, n: int, measure_entity: str, measure: str) -> dict:
-    column = {"Column": {"Expression": {"SourceRef": {"Source": "d"}}, "Property": prop}}
+    vocab = names()
+    query, sources, codes, keys, kinds = vocab["query"], vocab["query_sources"], vocab["query_values"], vocab["filter"], vocab["filter_values"]
+    column = {query["column"]: {query["expression"]: {query["source_ref"]: {query["source"]: sources["dimension"]}}, query["property"]: prop}}
+    ordered = {query["measure"]: {query["expression"]: {query["source_ref"]: {query["source"]: sources["fact"]}}, query["property"]: measure}}
     subquery = {
-        "Version": 2,
-        "From": [{"Name": "d", "Entity": entity, "Type": 0}, {"Name": "f", "Entity": measure_entity, "Type": 0}],
-        "Select": [column | {"Name": "field"}],
-        "OrderBy": [{"Direction": 2, "Expression": {"Measure": {"Expression": {"SourceRef": {"Source": "f"}}, "Property": measure}}}],
-        "Top": n,
+        query["version"]: codes["version"],
+        query["from"]: [
+            {query["name"]: sources["dimension"], query["entity"]: entity, query["type"]: 0},
+            {query["name"]: sources["fact"], query["entity"]: measure_entity, query["type"]: 0},
+        ],
+        query["select"]: [column | {query["name"]: codes["select_name"]}],
+        query["order_by"]: [{query["direction"]: codes["descending"], query["expression"]: ordered}],
+        query["top"]: n,
     }
+    nested = {query["subquery"]: {query["query"]: subquery}}
+    within = {query["in"]: {query["expressions"]: [column], query["table"]: {query["source_ref"]: {query["source"]: sources["subquery"]}}}}
     return {
-        "name": name,
-        "field": field("Column", entity, prop),
-        "type": "TopN",
-        "howCreated": "User",
-        "filter": {
-            "Version": 2,
-            "From": [{"Name": "subquery", "Expression": {"Subquery": {"Query": subquery}}, "Type": 2}, {"Name": "d", "Entity": entity, "Type": 0}],
-            "Where": [{"Condition": {"In": {"Expressions": [column], "Table": {"SourceRef": {"Source": "subquery"}}}}}],
+        keys["name"]: name,
+        keys["field"]: field(query["column"], entity, prop),
+        keys["type"]: kinds["top_n"],
+        keys["how_created"]: kinds["how_created"],
+        keys["filter"]: {
+            query["version"]: codes["version"],
+            query["from"]: [
+                {query["name"]: sources["subquery"], query["expression"]: nested, query["type"]: codes["subquery_source"]},
+                {query["name"]: sources["dimension"], query["entity"]: entity, query["type"]: 0},
+            ],
+            query["where"]: [{query["condition"]: within}],
         },
     }
 
@@ -102,58 +148,72 @@ def styled(node, where: str = ""):
             return solid(node["solid"])
         if set(node) == {"dateTime"}:
             return datetime_literal(node["dateTime"])
-        return {k: (v if k == "selector" else styled(v, f"{where}.{k}")) for k, v in node.items()}
+        selector, member = names()["objects"]["selector"], _values()["styled"]["member"]
+        return {k: (v if k == selector else styled(v, member.format(where=where, key=k))) for k, v in node.items()}
     if isinstance(node, list):
         return [styled(v, where) for v in node]
     return literal(node)
 
 
 def merge_entries(objects: dict, key: str, entries: list) -> None:
+    keys = names()["objects"]
     existing = objects.setdefault(key, [])
     for entry in entries:
-        matched = next((e for e in existing if e.get("selector") == entry.get("selector")), None)
+        matched = next((e for e in existing if e.get(keys["selector"]) == entry.get(keys["selector"])), None)
         if matched is not None:
-            matched.setdefault("properties", {}).update(entry.get("properties", {}))
+            matched.setdefault(keys["properties"], {}).update(entry.get(keys["properties"], {}))
         else:
             existing.append(entry)
 
 
 def panel_container(style: dict) -> dict:
+    objects, props = names()["objects"], names()["properties"]
     native = styled(style)
-    for source, entry in zip(style.get("border", []), native.get("border", []), strict=True):
-        properties = source["properties"]
-        if properties.get("show") is False and isinstance(properties.get("radius"), (int, float)) and properties["radius"] > 0:
-            border = entry["properties"]
-            border.update(show=literal(True), width=literal(0))
-            fill = next((background["properties"].get("color") for background in native.get("background", []) if not background.get("selector")), None)
+    for source, entry in zip(style.get(objects["border"], []), native.get(objects["border"], []), strict=True):
+        properties = source[objects["properties"]]
+        radius = props["radius"]
+        if properties.get(props["show"]) is False and isinstance(properties.get(radius), (int, float)) and properties[radius] > 0:
+            border = entry[objects["properties"]]
+            border.update({props["show"]: literal(True), props["width"]: literal(0)})
+            fill = next(
+                (
+                    background[objects["properties"]].get(props["color"])
+                    for background in native.get(objects["background"], [])
+                    if not background.get(objects["selector"])
+                ),
+                None,
+            )
             if fill:
-                border["color"] = fill
+                border[props["color"]] = fill
     return native
 
 
 def properties(objects: dict, key: str, index: int = 0) -> dict:
+    keys = names()["objects"]
     entries = objects.setdefault(key, [])
     while len(entries) <= index:
-        entries.append({"properties": {}})
-    return entries[index].setdefault("properties", {})
+        entries.append({keys["properties"]: {}})
+    return entries[index].setdefault(keys["properties"], {})
 
 
 def run(text: str, style: dict) -> dict:
-    transform = style.get("transform", "none")
-    value = text.upper() if transform == "upper" else text.lower() if transform == "lower" else text
+    words, keys = _values()["text"], names()["text_run"]
+    transforms = words["transforms"]
+    transform = style.get("transform", transforms["none"])
+    value = text.upper() if transform == transforms["upper"] else text.lower() if transform == transforms["lower"] else text
     spacing = style.get("character_spacing", "")
     if spacing:
-        value = re.sub(r"\S+", lambda match: spacing.join(_characters(match.group())), value)
-    return {"value": value, "textStyle": {k: v for k, v in style.items() if k not in ("transform", "character_spacing", "alignment")}}
+        value = re.sub(words["word"], lambda match: spacing.join(_characters(match.group())), value)
+    return {keys["value"]: value, keys["text_style"]: {k: v for k, v in style.items() if k not in ("transform", "character_spacing", "alignment")}}
 
 
 def _characters(word: str) -> list[str]:
     out: list[str] = []
     for char in word:
         code = ord(char)
-        attached = unicodedata.category(char).startswith("M") or char == "\u200d" or 0x1F3FB <= code <= 0x1F3FF or 0xE0020 <= code <= 0xE007F
+        attached = unicodedata.category(char).startswith("M") or char == "‍" or 0x1F3FB <= code <= 0x1F3FF or 0xE0020 <= code <= 0xE007F
         regional_pair = out and len(out[-1]) == 1 and 0x1F1E6 <= ord(out[-1]) <= 0x1F1FF and 0x1F1E6 <= code <= 0x1F1FF
-        if out and (attached or regional_pair or out[-1].endswith("\u200d")):
+        if out and (attached or regional_pair or out[-1].endswith("‍")):
             out[-1] += char
         else:
             out.append(char)
@@ -161,35 +221,40 @@ def _characters(word: str) -> list[str]:
 
 
 def paragraphs(runs: dict, text: str) -> list[dict]:
+    markup, key = _values()["paragraphs"], names()["paragraph"]["text_runs"]
     out = []
-    for line in str(text).strip().split("\n"):
-        if line.startswith("# "):
-            out.append({"textRuns": [run(line[2:], runs["heading"])]})
+    for line in str(text).strip().split(markup["line_break"]):
+        if line.startswith(markup["heading"]):
+            out.append({key: [run(line.removeprefix(markup["heading"]), runs["heading"])]})
             continue
-        match = re.match(r"^\*\*(.+?)\*\*\s*(.*)$", line)
-        parts = [run(match.group(1) + " ", runs["lead"]), run(match.group(2), runs["body"])] if match else [run(line, runs["body"])]
-        out.append({"textRuns": parts})
+        match = re.match(markup["lead"], line)
+        parts = [run(match.group(1) + markup["lead_gap"], runs["lead"]), run(match.group(2), runs["body"])] if match else [run(line, runs["body"])]
+        out.append({key: parts})
     return out
 
 
 def gradient(low: str, high: str, nulls: str, measure_field: dict) -> dict:
+    vocab = names()
+    keys, query, fill, text = vocab["gradient"], vocab["query"], vocab["fill"], vocab["literals"]["text"]
     rule = {
-        "linearGradient2": {
-            "min": {"color": {"Literal": {"Value": f"'{low}'"}}},
-            "max": {"color": {"Literal": {"Value": f"'{high}'"}}},
-            "nullColoringStrategy": {"strategy": {"Literal": {"Value": f"'{nulls}'"}}},
+        keys["linear"]: {
+            keys["min"]: {keys["color"]: {query["literal"]: {query["value"]: text.format(value=low)}}},
+            keys["max"]: {keys["color"]: {query["literal"]: {query["value"]: text.format(value=high)}}},
+            keys["nulls"]: {keys["strategy"]: {query["literal"]: {query["value"]: text.format(value=nulls)}}},
         }
     }
-    return {"solid": {"color": {"expr": {"FillRule": {"Input": measure_field, "FillRule": rule}}}}}
+    return {fill["solid"]: {fill["color"]: {query["expr"]: {query["fill_rule"]: {query["input"]: measure_field, query["fill_rule"]: rule}}}}}
 
 
 def stable_id(prefix: str, *parts: str) -> str:
-    return f"{prefix}-{uuid.uuid5(uuid.NAMESPACE_URL, '|'.join(parts))}"
+    ids = _values()["stable_id"]
+    return ids["format"].format(prefix=prefix, uuid=uuid.uuid5(uuid.NAMESPACE_URL, ids["separator"].join(parts)))
 
 
 def points(size: str) -> float:
+    units = _values()["sizes"]
     value = str(size)
-    return float(value[:-2]) * 0.75 if value.endswith("px") else float(value.removesuffix("pt"))
+    return float(value.removesuffix(units["pixels"])) * 0.75 if value.endswith(units["pixels"]) else float(value.removesuffix(units["points"]))
 
 
 def label_chars(width: int, label_pt: float, fit: dict) -> int:
@@ -199,31 +264,42 @@ def label_chars(width: int, label_pt: float, fit: dict) -> int:
 def display_units(sample: str, width: int, value_pt: float, fit: dict) -> tuple[str, int | None]:
     units = fit["units"]
     char_px = value_pt * fit["pt_px"] * fit["value_char"]
-    digits = sum(ch.isdigit() for ch in sample.split(".")[0])
+    digits = sum(ch.isdigit() for ch in sample.split(_values()["sizes"]["decimal_point"])[0])
     currency = sample.startswith(str(units["currency_marker"]))
     if currency and digits >= int(units["currency_min_digits"]):
         return str(units["currency_scale"]), int(units["precision"])
     if len(sample) * char_px <= width - fit["inner"] or any(str(w) in sample for w in units["never_scale"]):
-        return "0", None
+        return names()["display_units"]["auto"], None
     return str(units["currency_scale"] if currency else units["other_scale"]), int(units["precision"])
 
 
 def bookmark(name: str, label: str, page_id: str, shown: list[str], hidden: list[str]) -> dict:
-    state = {n: {"singleVisual": {}} for n in shown} | {n: {"singleVisual": {"display": {"mode": "hidden"}}} for n in hidden}
+    keys, codes = names()["bookmark"], names()["bookmark_values"]
+    state = {n: {keys["single_visual"]: {}} for n in shown} | {n: {keys["single_visual"]: {keys["display"]: {keys["mode"]: codes["hidden"]}}} for n in hidden}
     return {
-        "$schema": f"{SCHEMA}/bookmark/2.1.0/schema.json",
-        "name": name,
-        "displayName": label,
-        "options": {
-            "targetVisualNames": shown + hidden,
-            "suppressData": True,
-            "suppressDisplay": False,
-            "suppressActiveSection": True,
-            "applyOnlyToTargetVisuals": False,
+        names()["schema"]["key"]: schema_url("bookmark"),
+        keys["name"]: name,
+        keys["display_name"]: label,
+        keys["options"]: {
+            keys["target_visual_names"]: shown + hidden,
+            keys["suppress_data"]: True,
+            keys["suppress_display"]: False,
+            keys["suppress_active_section"]: True,
+            keys["apply_only_to_target_visuals"]: False,
         },
-        "explorationState": {"version": "1.3", "activeSection": page_id, "sections": {page_id: {"visualContainers": state}}},
+        keys["exploration_state"]: {
+            keys["version"]: codes["version"],
+            keys["active_section"]: page_id,
+            keys["sections"]: {page_id: {keys["visual_containers"]: state}},
+        },
     }
 
 
 def drillthrough_binding(page_id: str, filter_name: str, column_field: dict) -> dict:
-    return {"name": "Pod", "type": "Drillthrough", "parameters": [{"name": f"{page_id}_param", "boundFilter": filter_name, "fieldExpr": column_field}]}
+    keys, codes = names()["page_binding"], names()["page_binding_values"]
+    parameter = _values()["drillthrough"]["parameter"].format(page_id=page_id)
+    return {
+        keys["name"]: codes["name"],
+        keys["type"]: codes["type"],
+        keys["parameters"]: [{keys["name"]: parameter, keys["bound_filter"]: filter_name, keys["field_expr"]: column_field}],
+    }

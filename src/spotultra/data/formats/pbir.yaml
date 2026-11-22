@@ -3,3 +3,202 @@ text_style:
 page:
   name: name
   display_name: displayName
+schema:
+  key: "$schema"
+  root: "https://developer.microsoft.com/json-schemas/fabric/item/report/definition"
+  urls:
+    bookmark: "{root}/bookmark/2.1.0/schema.json"
+    pages: "{root}/pagesMetadata/1.0.0/schema.json"
+    bookmarks: "{root}/bookmarksMetadata/1.0.0/schema.json"
+    definition: "{root}Properties/2.0.0/schema.json"
+    version: "{root}/versionMetadata/1.0.0/schema.json"
+    report: "{root}/report/1.0.0/schema.json"
+files:
+  report_suffix: ".Report"
+  definition: definition.pbir
+  definition_folder: definition
+  version: version.json
+  report: report.json
+  pages_folder: pages
+  pages: pages.json
+  page: page.json
+  visuals_folder: visuals
+  visual: visual.json
+  bookmarks_folder: bookmarks
+  bookmarks: bookmarks.json
+  bookmark_suffix: ".bookmark.json"
+  static_resources: StaticResources
+  registered_resources: RegisteredResources
+  theme_suffix: ".json"
+literals:
+  null_value: "null"
+  true_value: "true"
+  false_value: "false"
+  number: "{value}D"
+  text: "'{value}'"
+  quote: "'"
+  quote_escaped: "''"
+  datetime: "datetime'{value}'"
+query:
+  expr: expr
+  literal: Literal
+  value: Value
+  column: Column
+  measure: Measure
+  expression: Expression
+  property: Property
+  source_ref: SourceRef
+  entity: Entity
+  source: Source
+  resource: ResourcePackageItem
+  package_name: PackageName
+  package_type: PackageType
+  item_name: ItemName
+  fill_rule: FillRule
+  input: Input
+  in: In
+  not: Not
+  expressions: Expressions
+  values: Values
+  table: Table
+  version: Version
+  from: From
+  where: Where
+  condition: Condition
+  name: Name
+  type: Type
+  select: Select
+  order_by: OrderBy
+  direction: Direction
+  top: Top
+  subquery: Subquery
+  query: Query
+query_values:
+  version: 2
+  descending: 2
+  subquery_source: 2
+  select_name: field
+query_sources:
+  table: t
+  dimension: d
+  fact: f
+  subquery: subquery
+fill:
+  solid: solid
+  color: color
+gradient:
+  linear: linearGradient2
+  min: min
+  max: max
+  color: color
+  nulls: nullColoringStrategy
+  strategy: strategy
+projection:
+  field: field
+  query_ref: queryRef
+  native_query_ref: nativeQueryRef
+  display_name: displayName
+projection_values:
+  query_ref: "{entity}.{prop}"
+filter:
+  name: name
+  field: field
+  type: type
+  how_created: howCreated
+  filter: filter
+filter_values:
+  categorical: Categorical
+  top_n: TopN
+  how_created: User
+objects:
+  properties: properties
+  selector: selector
+  border: border
+  background: background
+properties:
+  show: show
+  radius: radius
+  width: width
+  color: color
+text_run:
+  value: value
+  text_style: textStyle
+paragraph:
+  text_runs: textRuns
+display_units:
+  auto: "0"
+bookmark:
+  name: name
+  display_name: displayName
+  options: options
+  target_visual_names: targetVisualNames
+  suppress_data: suppressData
+  suppress_display: suppressDisplay
+  suppress_active_section: suppressActiveSection
+  apply_only_to_target_visuals: applyOnlyToTargetVisuals
+  exploration_state: explorationState
+  version: version
+  active_section: activeSection
+  sections: sections
+  visual_containers: visualContainers
+  single_visual: singleVisual
+  display: display
+  mode: mode
+bookmark_values:
+  version: "1.3"
+  hidden: hidden
+bookmarks:
+  items: items
+  name: name
+page_binding:
+  name: name
+  type: type
+  parameters: parameters
+  bound_filter: boundFilter
+  field_expr: fieldExpr
+page_binding_values:
+  name: Pod
+  type: Drillthrough
+pages:
+  page_order: pageOrder
+  active_page_name: activePageName
+visual:
+  name: name
+theme:
+  name: name
+definition:
+  version: version
+  dataset_reference: datasetReference
+  by_connection: byConnection
+  connection_string: connectionString
+definition_values:
+  version: "4.0"
+  connection_string: "Data Source={data_source};Initial Catalog={model};semanticmodelid={model_id}"
+version:
+  version: version
+version_values:
+  version: "2.0.0"
+report:
+  layout_optimization: layoutOptimization
+  theme_collection: themeCollection
+  custom_theme: customTheme
+  name: name
+  report_version_at_import: reportVersionAtImport
+  type: type
+  resource_packages: resourcePackages
+  items: items
+  path: path
+  settings: settings
+  use_stylable_visual_container_header: useStylableVisualContainerHeader
+  default_drill_filter_other_visuals: defaultDrillFilterOtherVisuals
+  allow_change_filter_types: allowChangeFilterTypes
+report_values:
+  layout_optimization: "None"
+  report_version_at_import: "5.59"
+resources:
+  package: RegisteredResources
+  package_type: RegisteredResources
+  theme_type: CustomTheme
+  asset_types:
+    image: Image
+    shape_map: ShapeMap

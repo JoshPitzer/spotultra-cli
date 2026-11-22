@@ -1,0 +1,26 @@
+datetime:
+  utc_designator: Z
+  utc_offset: "+00:00"
+  timespec: microseconds
+text:
+  transforms:
+    none: none
+    upper: upper
+    lower: lower
+  word: '\S+'
+paragraphs:
+  line_break: "\n"
+  heading: "# "
+  lead: '^\*\*(.+?)\*\*\s*(.*)$'
+  lead_gap: " "
+styled:
+  member: "{where}.{key}"
+stable_id:
+  format: "{prefix}-{uuid}"
+  separator: "|"
+sizes:
+  pixels: px
+  points: pt
+  decimal_point: "."
+drillthrough:
+  parameter: "{page_id}_param"
