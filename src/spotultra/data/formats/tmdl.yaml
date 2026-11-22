@@ -15,11 +15,42 @@ kinds:
     keyword: entity
     mode: direct_lake
     source: source
+  calculated:
+    keyword: calculated
+    mode: import
+    source: source
 entity_source:
   entity: entityName
   schema: schemaName
   expression: expressionSource
 source_column: sourceColumn
+table_file: "{name}.tmdl"
+column: "column {name}"
+calculated_column:
+  source: "[{name}]"
+  close: "]"
+  close_escaped: "]]"
+  inferred: [dataType]
+field_parameter:
+  row: "    ({label}, NAMEOF({field}), {position})"
+  separator: ",\n"
+  source: "{{\n{rows}\n}}"
+  extended_property: "extendedProperty {name}"
+  json_indent: 2
+  columns:
+    display:
+      name: "{table}"
+      properties: {summarizeBy: none, sourceColumn: "[Value1]", sortByColumn: "{order}"}
+      blocks:
+        relatedColumnDetails: {groupByColumn: "{fields}"}
+    fields:
+      name: "{table} Fields"
+      properties: {isHidden: true, summarizeBy: none, sourceColumn: "[Value2]", sortByColumn: "{order}"}
+      extended:
+        ParameterMetadata: {version: 3, kind: 2}
+    order:
+      name: "{table} Order"
+      properties: {isHidden: true, formatString: "0", summarizeBy: sum, sourceColumn: "[Value3]"}
 compatibility_levels:
   base: 1567
   direct_lake_table: 1604

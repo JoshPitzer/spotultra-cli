@@ -2,10 +2,11 @@ import hashlib
 import json
 import re
 import textwrap
+from dataclasses import replace
 from pathlib import Path
 
 from ... import config
-from .. import storage
+from .. import dax, storage
 from . import policy
 from .semantic import Column, Measure, Model, Table
 
@@ -30,7 +31,7 @@ def write(model: Model, out_dir: Path) -> Path:
         if model.relationships:
             (root / "definition" / "relationships.tmdl").write_text(_relationships(model))
         for t, file_name in zip(model.tables, file_names([t.name for t in model.tables]), strict=True):
-            (tables_dir / f"{file_name}.tmdl").write_text(_table(t))
+            (tables_dir / words["table_file"].format(name=file_name)).write_text(_table(_qualified(t, model)))
     return target
 
 
@@ -81,9 +82,55 @@ def _table(t: Table) -> str:
     for m in t.measures:
         lines += _measure(m)
     for c in t.columns:
-        lines += _column(c, words)
-    lines += [*_partition(t, words), "", *_policy(t)]
+        lines += _column(c, words, _calculated(t))
+    lines += [*_parameter_columns(t, words), *_partition(t, words), "", *_policy(t)]
     return "\n".join(lines) + "\n"
+
+
+def _calculated(t: Table) -> bool:
+    return t.dax is not None or t.fields is not None
+
+
+def _parameter_columns(t: Table, words: dict) -> list[str]:
+    if t.fields is None:
+        return []
+    shape = words["field_parameter"]
+    refs = {role: name(column["name"].format(table=t.name)) for role, column in shape["columns"].items()}
+    lines = []
+    for role, column in shape["columns"].items():
+        lines += ["\t" + words["column"].format(name=refs[role]), *_props(_filled(column["properties"], refs), 2)]
+        for block, props in (column.get("blocks") or {}).items():
+            lines += ["", "\t" * 2 + block, *_props(_filled(props, refs), 3)]
+        for key, value in (column.get("extended") or {}).items():
+            lines += ["", *_assign(shape["extended_property"].format(name=key), json.dumps(value, indent=shape["json_indent"]), 2)]
+        lines.append("")
+    return lines
+
+
+def _filled(props: dict, refs: dict) -> dict:
+    return {k: v if v is True else str(v).format(**refs) for k, v in props.items()}
+
+
+def _calculation(t: Table, words: dict) -> str:
+    if t.fields is None:
+        return t.dax
+    shape = words["field_parameter"]
+    rows = [shape["row"].format(label=dax.string(label), field=field, position=position) for position, (field, label) in enumerate(t.fields)]
+    return shape["source"].format(rows=shape["separator"].join(rows))
+
+
+def _qualified(t: Table, model: Model) -> Table:
+    if t.fields is None:
+        return t
+    return replace(t, fields=[_reference(field, label, model) for field, label in t.fields])
+
+
+def _reference(field: str, label: str | None, model: Model) -> tuple[str, str]:
+    found = dax.references(field, [t.name for t in model.tables])
+    owners = {measure.casefold(): table for measure, table in model.measures().items()}
+    pairs = found["qualified"] or [(owners.get(n.casefold()), n) for n in found["bare"]]
+    owner, own = next(iter(pairs), (None, field))
+    return (dax.column(owner, own) if owner else field), label or own
 
 
 def _policy(t: Table) -> list[str]:
@@ -96,7 +143,7 @@ def _policy(t: Table) -> list[str]:
 
 
 def _kind(t: Table, words: dict) -> dict:
-    return words["kinds"]["entity" if t.entity else "m"]
+    return words["kinds"]["entity" if t.entity else "calculated" if _calculated(t) else "m"]
 
 
 def _mode(t: Table, words: dict) -> str:
@@ -105,7 +152,10 @@ def _mode(t: Table, words: dict) -> str:
 
 def _partition(t: Table, words: dict) -> list[str]:
     kind = _kind(t, words)
-    head = ["\t" + words["partition"].format(name=name(t.name), kind=kind["keyword"]), *_props({words["mode"]: _mode(t, words)}, 2), "\t" * 2 + kind["source"]]
+    head = ["\t" + words["partition"].format(name=name(t.name), kind=kind["keyword"]), *_props({words["mode"]: _mode(t, words)}, 2)]
+    if _calculated(t):
+        return head + _assign(kind["source"], _calculation(t, words), 2)
+    head.append("\t" * 2 + kind["source"])
     if not t.entity:
         return [*head, _indent(t.m, 4)]
     source = words["entity_source"]
@@ -123,9 +173,10 @@ def _measure(m: Measure) -> list[str]:
     return _doc(m.desc, 1) + _assign(f"measure {name(m.name)}", m.expr, 1) + _props(props, 2) + [""]
 
 
-def _column(c: Column, words: dict) -> list[str]:
-    head = f"column {name(c.name)}"
+def _column(c: Column, words: dict, calculated: bool) -> list[str]:
+    head = words["column"].format(name=name(c.name))
     lines = _doc(c.desc, 1) + (_assign(head, c.expr, 1) if c.expr else ["\t" + head])
+    shape = words["calculated_column"]
     props = {
         "dataType": c.type,
         "formatString": c.format,
@@ -134,9 +185,14 @@ def _column(c: Column, words: dict) -> list[str]:
         "dataCategory": c.category,
         "summarizeBy": c.summarize,
         "sortByColumn": name(c.sort_by) if c.sort_by else None,
-        words["source_column"]: None if c.expr else (c.source or c.name),
+        words["source_column"]: None if c.expr else (c.source or (_bracketed(c.name, shape) if calculated else c.name)),
     }
-    return lines + _props(props, 2) + [""]
+    inferred = shape["inferred"] if calculated and not c.expr else []
+    return lines + _props({k: v for k, v in props.items() if k not in inferred}, 2) + [""]
+
+
+def _bracketed(n: str, shape: dict) -> str:
+    return shape["source"].format(name=n.replace(shape["close"], shape["close_escaped"]))
 
 
 def _assign(head: str, expr: str, depth: int) -> list[str]:

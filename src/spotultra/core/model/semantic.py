@@ -52,6 +52,8 @@ class Table:
     schema: str | None = None
     expression: str | None = None
     policy: RefreshPolicy | None = None
+    dax: str | None = None
+    fields: list | None = None
 
 
 @dataclass
