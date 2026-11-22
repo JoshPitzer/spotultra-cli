@@ -1,11 +1,19 @@
 import re
 from copy import deepcopy
 
+from ..... import config
 from .....core.report import pbir
 from .....core.report.fields import field_list
 from .....errors import ProjectError
 from . import terms
 from .catalog import Catalog
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
 
 
 def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: dict | None = None) -> dict:
@@ -19,7 +27,7 @@ def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: 
         None,
     )
     if selected is None:
-        raise ProjectError("preview appearance must be applied to a prebound catalog definition")
+        raise ProjectError(_messages()["not_prebound"])
     for section in ("objects", "container"):
         merged = deepcopy(selected.get(section) or {})
         for key, entries in result.get(section, {}).items():
@@ -29,9 +37,10 @@ def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: 
     if not bars:
         return result
     values = next((field_list(definition[name]) for name, role in registry[kind]["roles"].items() if role == "Values" and name in definition), [])
-    numeric = [index for index, value in enumerate(values) if catalog._ref(value, "selected component").type in terms.NUMERIC]
+    texts = _messages()
+    numeric = [index for index, value in enumerate(values) if catalog._ref(value, texts["selected_component"]).type in terms.NUMERIC]
     if not numeric:
-        raise ProjectError("the prebound grid catalog needs numeric fields for formatting")
+        raise ProjectError(texts["no_numeric"])
     used, remapped = set(), []
     for item in bars:
         target = item["index"] if item["index"] in numeric and item["index"] not in used else next((index for index in numeric if index not in used), None)
@@ -48,6 +57,6 @@ def normalized_slicer(catalog: Catalog, style: dict, definition: str, modes: dic
     result = deepcopy(style)
     match = re.match(r"^(.*?\])", definition)
     if match is None:
-        raise ProjectError("preview slicer appearance requires a prebound catalog field")
-    result["field_type"] = terms.field_type(catalog._ref(match.group(1), "selected slicer"))
+        raise ProjectError(_messages()["no_slicer_field"])
+    result["field_type"] = terms.field_type(catalog._ref(match.group(1), _messages()["selected_slicer"]))
     return result

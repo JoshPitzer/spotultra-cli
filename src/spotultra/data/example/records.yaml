@@ -192,6 +192,9 @@ design_choice:
   recorded: recorded
   observations: observations
   state_samples: state_samples
+  radius: radius
+  surface: surface
+  palette: palette
 palette:
   value: value
   source: source

@@ -62,7 +62,7 @@ def _reviewed_boxes(design, path=()):
         if len(design) == 4 and all(type(v) is int for v in design):
             records = config.data(*RECORDS_PATH)
             states = records["navigation_states"]
-            if path and (path[-1] in (records["design_node"]["box"], states["normal"], states["selected"]) or "palette" in path):
+            if path and (path[-1] in (records["design_node"]["box"], states["normal"], states["selected"]) or records["design_choice"]["palette"] in path):
                 yield records["warning_ids"]["path_separator"].join(map(str, path)), design
         else:
             for i, child in enumerate(design):

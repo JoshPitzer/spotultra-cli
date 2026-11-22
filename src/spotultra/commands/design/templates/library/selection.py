@@ -1,10 +1,22 @@
 import re
 from copy import deepcopy
 
+from ..... import config
 from .....core.report import slots
 from .....errors import ProjectError
 from . import terms
 from .catalog import Catalog
+
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+FORMATS_DIR = "formats"
+PBIR_FILE = "pbir.yaml"
+REPORT_DIR = "report"
+FIGURES_FILE = "figures.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
 
 
 def selected(library: Catalog, slot, index: int) -> tuple[dict, str]:
@@ -12,7 +24,7 @@ def selected(library: Catalog, slot, index: int) -> tuple[dict, str]:
     if not slot.visual and library._registry:
         kind = list(library._registry)[index % len(library._registry)]
     if kind not in library._registry:
-        raise ProjectError("the staged visual identity is not in the catalog vocabulary")
+        raise ProjectError(_messages()["identity_unknown"])
     native = library._registry[kind]["visual"]
     records = [entry for entry in library._visuals if entry["native"] == native]
     pin = slot.visual.get("preview_component")
@@ -21,7 +33,7 @@ def selected(library: Catalog, slot, index: int) -> tuple[dict, str]:
         if explicit is not None:
             return explicit, kind
         if pin:
-            raise ProjectError(f"preview component {pin!r} does not name a fixed {native} component")
+            raise ProjectError(_messages()["component_pin"].format(pin=pin, native=native))
     bars = slot.visual.get("databars") or []
     indexes = {item["index"] for item in bars}
     if library._registry[kind]["style"] == "grid":
@@ -34,7 +46,9 @@ def selected(library: Catalog, slot, index: int) -> tuple[dict, str]:
             candidates = leading or fitting
             return min(candidates, key=lambda entry: len(library._values(entry))), kind
         return max(records, key=lambda entry: len(library._numeric[entry["id"]])), kind
-    legend = any(item.get("properties", {}).get("show") is True for item in slot.visual.get("objects", {}).get("legend", []))
+    pbir = config.data(FORMATS_DIR, PBIR_FILE)
+    objects, show = pbir["objects"], pbir["properties"]["show"]
+    legend = any(item.get(objects["properties"], {}).get(show) is True for item in slot.visual.get("objects", {}).get(objects["legend"], []))
     default = next(entry for entry in records if entry.get("default"))
     binding = slot.visual.get("legend_binding")
     if binding or legend:
@@ -55,13 +69,16 @@ def visual(catalog: Catalog, slot, index: int = 0) -> dict:
 def figure(catalog: Catalog, slot, index: int = 0):
     if slot.figure.get("components"):
         if not catalog._composites:
-            raise ProjectError("composite figure preview requires catalog report_defaults.composite_figures with synthetic measure bindings")
+            raise ProjectError(_messages()["composite_missing"])
+        figures = config.data(REPORT_DIR, FIGURES_FILE)
+        roles = figures["roles"]
+        unbound = tuple(roles[name] for name in figures["unbound_roles"])
         record = catalog._composites[index % len(catalog._composites)]
         children = {}
         for child in slot.figure["components"]:
             role = child["role"]
-            if role not in ("decoration", "unsupported"):
-                children[child["id"]] = deepcopy(record["comparison" if role in ("comparison_label", "comparison_value") else role])
+            if role not in unbound:
+                children[child["id"]] = deepcopy(record["comparison" if role in (roles["comparison_label"], roles["comparison_value"]) else role])
         return {record["primary"]: None, "components": children}
     records = [
         entry for entry in catalog._figures if not isinstance(entry["definition"], dict) or not any(key in entry["definition"] for key in ("with", "trend"))
@@ -75,7 +92,7 @@ def slicer(catalog: Catalog, slot, modes: dict, index: int = 0) -> str:
     desired = slot.slicer.get("field_type")
     records = [entry for entry in catalog._slicers if identity is None or catalog._slicer_identity(entry) == identity]
     if not records:
-        raise ProjectError("the prebound slicer catalog has no entry for the configured native slicer identity")
+        raise ProjectError(_messages()["slicer_missing"])
     typed = [entry for entry in records if desired is None or entry["field_type"] == desired]
     records = typed or records
     exact = [entry for entry in records if entry["mode"] == mode]

@@ -375,6 +375,24 @@ template_comparison:
     different: different
     measured: measured
     inspect: inspect
+template_library:
+  section_separator: ":"
+  entry:
+    section: section
+  variant:
+    bindings: bindings
+  summary:
+    model_name: model_name
+    figures: figures
+    slicers: slicers
+    native_data_visuals: native_data_visuals
+    visual_ids: visual_ids
+    figure_ids: figure_ids
+    slicer_ids: slicer_ids
+    components: components
+  statuses:
+    ready: ready
+    conditional: conditional
 result:
   files: files
   model: model

@@ -2,28 +2,38 @@ from pathlib import Path
 
 import yaml
 
+from ..... import config
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
 from .....core.catalog import records as catalog_records
 from .....core.model import spec as model_spec
 from .....errors import ProjectError
+from .....exchange import layout
 from . import terms
 from .catalog import Catalog
 
 MODEL_FILE = "model.yaml"
 INVENTORY_FILE = "native-inventory.yaml"
 EXTENSIONS_FILE = visual_vocabulary.EXTENSIONS_FILE
+MESSAGES_DIR = "messages"
+MESSAGES_FILE = "design.yaml"
+FORMATS_DIR = "formats"
+PBIR_FILE = "pbir.yaml"
+
+
+def _messages() -> dict:
+    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
 
 
 def mapping(path: Path) -> dict:
     if not path.is_file():
-        raise ProjectError(f"{path} is missing; `spotultra visual-catalog install` installs the shared visual library")
+        raise ProjectError(_messages()["library_missing"].format(path=path))
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as error:
-        raise ProjectError(f"{path}: cannot read visual catalog data: {error}") from None
+        raise ProjectError(_messages()["unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict):
-        raise ProjectError(f"{path}: expected a visual catalog mapping")
+        raise ProjectError(_messages()["not_mapping"].format(path=path))
     return data
 
 
@@ -31,7 +41,7 @@ def context(home: Path, registry: dict, modes: dict):
     data = mapping(home / terms.CATALOG_FILE)
     rules = data.get("model_rules")
     if not isinstance(rules, dict) or not rules:
-        raise ProjectError("the visual catalog must declare its shared model_rules; `spotultra visual-catalog install` installs them")
+        raise ProjectError(_messages()["no_model_rules"])
     mapping(home / MODEL_FILE)
     mapping(home / EXTENSIONS_FILE)
     inventory = mapping(home / INVENTORY_FILE)
@@ -42,28 +52,30 @@ def context(home: Path, registry: dict, modes: dict):
 
 
 def _inventory_problems(inventory: dict, library) -> None:
+    texts, keys = _messages(), layout.names()["template_library"]
+    statuses, section, card = keys["statuses"], keys["entry"]["section"], config.data(FORMATS_DIR, PBIR_FILE)["visual_types"]["card"]
     records = inventory.get("visuals")
     if inventory.get("model") != MODEL_FILE or not isinstance(records, list) or not records:
-        raise ProjectError("the native visual inventory must name the shared model and contain its visual records")
+        raise ProjectError(texts["inventory_invalid"])
     seen = set()
     for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("native"), str) or not record["native"] or record["native"] in seen:
-            raise ProjectError("the native visual inventory needs unique native identifiers")
+            raise ProjectError(texts["inventory_natives"])
         seen.add(record["native"])
-        if record.get("status") not in ("ready", "conditional"):
-            raise ProjectError(f"native visual {record['native']} must declare ready or conditional status")
+        if record.get("status") not in (statuses["ready"], statuses["conditional"]):
+            raise ProjectError(texts["inventory_status"].format(native=record["native"]))
         ids = record.get("catalog_ids")
         if not isinstance(ids, list) or any(not isinstance(identity, str) or not identity for identity in ids):
-            raise ProjectError(f"native visual {record['native']} must declare its catalog ids")
-        if record["status"] != "ready":
+            raise ProjectError(texts["inventory_ids"].format(native=record["native"]))
+        if record["status"] != statuses["ready"]:
             continue
         if not ids:
-            raise ProjectError(f"native visual {record['native']} cannot be ready without a predefined catalog entry")
+            raise ProjectError(texts["inventory_unready"].format(native=record["native"]))
         for identity in ids:
             entry = library.describe(identity)
-            native = "cardVisual" if entry["section"] == "figures" else entry.get("native")
+            native = card if entry[section] == "figures" else entry.get("native")
             if native != record["native"]:
-                raise ProjectError(f"catalog entry {identity} does not match its advertised native visual {record['native']}")
+                raise ProjectError(texts["inventory_mismatch"].format(identity=identity, native=record["native"]))
 
 
 def load(root: Path, registry: dict | None = None, modes: dict | None = None):

@@ -153,9 +153,10 @@ def inspect(component, source_canvas, screenshot, frame):
         return {}
     role = component[keys["role"]]
     design = component.get(keys["design"]) or {}
-    roles = _records()["designs"]
+    records = _records()
+    roles, choice = records["designs"], records["design_choice"]
     if role in (roles["figure"], roles["slicer"], roles["visual"]) and isinstance(design, dict):
-        radius = design.get("radius", (design.get("surface") or {}).get("radius"))
+        radius = design.get(choice["radius"], (design.get(choice["surface"]) or {}).get(choice["radius"]))
         if type(radius) is int and radius > 0:
             return {observed["corners"]: _corners(component, source_canvas, screenshot, frame, radius)}
     if role in _named_roles():

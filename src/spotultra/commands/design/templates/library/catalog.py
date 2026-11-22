@@ -7,20 +7,27 @@ from .....core.catalog import content as catalog_content
 from .....core.report import palette
 from .....core.report.fields import Fields, field_list
 from .....errors import ProjectError, SpecError
+from .....exchange import layout
 from . import terms, validation
 
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+FORMATS_DIR = "formats"
+PBIR_FILE = "pbir.yaml"
 
 
 def _messages() -> dict:
     return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
 
 
+def _keys() -> dict:
+    return layout.names()["template_library"]
+
+
 class Catalog:
     def __init__(self, data: dict, model, registry: dict, modes: dict):
         if not isinstance(data, dict) or data.get("model") != "model.yaml":
-            raise ProjectError("the prebound visual catalog must name the shared model.yaml")
+            raise ProjectError(_messages()["no_model"])
         self._data = deepcopy(data)
         self._model_name = model.name
         self._fields = Fields(model)
@@ -57,7 +64,7 @@ class Catalog:
         for entry in result._authoring.values():
             palette.validate(entry["palette"])
         native_types = {entry["native"] for section in (result._visuals, result._slicers, result._components) for entry in section}
-        native_types.add("cardVisual")
+        native_types.add(config.data(FORMATS_DIR, PBIR_FILE)["visual_types"]["card"])
         missing = native_types - set(result._authoring)
         if missing:
             raise ProjectError(_messages()["authoring_incomplete"].format(natives=config.listed(sorted(missing))))
@@ -119,33 +126,35 @@ class Catalog:
     def describe(self, identity: str, include_vocabulary: bool = False) -> dict:
         selected = self.lookup(identity, include_vocabulary)
         if selected is None:
-            raise ProjectError(f"prebound catalog entry {identity!r} does not exist; visual-catalog list shows available ids")
+            raise ProjectError(_messages()["unknown_entry"].format(identity=identity))
         return selected
 
     def lookup(self, identity: str, include_vocabulary: bool = False) -> dict | None:
+        keys = _keys()
+        separator, section_key = keys["section_separator"], keys["entry"]["section"]
         records = [(section, entry) for section in ("visuals", "figures", "slicers", "components") for entry in self._data.get(section, [])]
         found = [(section, entry) for section, entry in records if entry.get("id") == identity]
-        if not found and ":" in identity:
-            selected, name = identity.split(":", 1)
+        if not found and separator in identity:
+            selected, name = identity.split(separator, 1)
             found = [(section, entry) for section, entry in records if section == selected and entry.get("id") == name]
         if not found and include_vocabulary and identity in self._registry:
             entry = self._registry[identity]
-            return {"section": "vocabulary", "id": identity, "native": entry["visual"], "roles": deepcopy(entry["roles"])}
+            return {section_key: "vocabulary", "id": identity, "native": entry["visual"], "roles": deepcopy(entry["roles"])}
         if not found:
             return None
         if len(found) > 1:
-            raise ProjectError(f"prebound catalog entry {identity!r} is ambiguous; include its section prefix")
+            raise ProjectError(_messages()["ambiguous_entry"].format(identity=identity))
         section, entry = found[0]
-        return {"section": section, **deepcopy(entry)}
+        return {section_key: section, **deepcopy(entry)}
 
     def _records(self, key: str) -> list[dict]:
         records = self._data.get(key)
         if not isinstance(records, list) or not records:
-            raise ProjectError(f"the prebound visual catalog needs a nonempty {key} list")
+            raise ProjectError(_messages()["empty_section"].format(key=key))
         ids = set()
         for entry in records:
             if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"] or entry["id"] in ids or "definition" not in entry:
-                raise ProjectError(f"prebound {key} entries need unique ids and definitions")
+                raise ProjectError(_messages()["entry_ids"].format(key=key))
             ids.add(entry["id"])
         return records
 
@@ -155,11 +164,11 @@ class Catalog:
         if key in self._bindings:
             return self._bindings[key]
         if self._ready:
-            raise ProjectError(f"prebound catalog {where}: field {name!r} was not declared by the library")
+            raise ProjectError(_messages()["undeclared_field"].format(where=where, name=name))
         try:
             ref = self._fields.labelled(value)[0]
         except SpecError as error:
-            raise ProjectError(f"prebound catalog {where}: {error}") from None
+            raise ProjectError(_messages()["bad_field"].format(where=where, error=error)) from None
         self._bindings[key] = ref
         return ref
 
@@ -169,17 +178,18 @@ class Catalog:
 
     def summary(self) -> dict:
         natives = sorted({entry["native"] for entry in self._visuals})
+        shown, keys = layout.names()["result"], _keys()["summary"]
         return {
-            "model": self._data["model"],
-            "model_name": self._model_name,
-            "visuals": len(self._visuals),
-            "figures": len(self._figures),
-            "slicers": len(self._slicers),
-            "native_data_visuals": natives,
-            "visual_ids": [entry["id"] for entry in self._visuals],
-            "figure_ids": [entry["id"] for entry in self._figures],
-            "slicer_ids": [entry["id"] for entry in self._slicers],
-            "components": deepcopy(self._data.get("components", [])),
+            shown["model"]: self._data["model"],
+            keys["model_name"]: self._model_name,
+            shown["visuals"]: len(self._visuals),
+            keys["figures"]: len(self._figures),
+            keys["slicers"]: len(self._slicers),
+            keys["native_data_visuals"]: natives,
+            keys["visual_ids"]: [entry["id"] for entry in self._visuals],
+            keys["figure_ids"]: [entry["id"] for entry in self._figures],
+            keys["slicer_ids"]: [entry["id"] for entry in self._slicers],
+            keys["components"]: deepcopy(self._data.get("components", [])),
         }
 
     def _adapt(self, entry: dict, kind: str) -> dict:
@@ -199,7 +209,7 @@ class Catalog:
             elif roles[name] in by_native:
                 definition[by_native[roles[name]]] = deepcopy(value)
             else:
-                raise ProjectError(f"catalog visual {kind} does not expose its prebound {roles[name]} role")
+                raise ProjectError(_messages()["role_unexposed"].format(kind=kind, role=roles[name]))
         return definition
 
     def _values(self, entry: dict) -> list:
@@ -217,4 +227,5 @@ class Catalog:
         return fields
 
     def preview_variants(self, native: str) -> list[dict]:
-        return [{"id": entry["id"], "bindings": deepcopy(self._bound_roles(entry))} for entry in self._visuals if entry["native"] == native]
+        identity, bindings = layout.names()["result"]["id"], _keys()["variant"]["bindings"]
+        return [{identity: entry["id"], bindings: deepcopy(self._bound_roles(entry))} for entry in self._visuals if entry["native"] == native]

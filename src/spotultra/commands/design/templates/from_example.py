@@ -159,9 +159,10 @@ def _navigation_look(held: dict, states: dict) -> dict:
     pbir, state_names = _pbir(), _records()["navigation_states"]
     objects, properties = pbir["objects"], pbir["properties"]
     outline, filled, font_color, show, solid = objects["outline"], objects["fill"], properties["font_color"], properties["show"], pbir["fill"]["solid"]
+    lettered, selectors = objects["text"], pbir["selector_values"]
     normal, selected = states[state_names["normal"]], states[state_names["selected"]]
     by_state = {
-        **({pbir["selector_values"]["default"]: normal, "hover": normal} if normal else {}),
+        **({selectors["default"]: normal, selectors["hover"]: normal} if normal else {}),
         **({"selected": selected} if selected else {}),
     }
     text = {name: {font_color: {solid: state["ink"]}} for name, state in by_state.items() if state["ink"]}
@@ -174,7 +175,7 @@ def _navigation_look(held: dict, states: dict) -> dict:
     }
     return {
         **held,
-        "text": _stated(held.get("text"), text),
+        lettered: _stated(held.get(lettered), text),
         filled: _stated(held.get(filled), fill),
         outline: _stated(held.get(outline), lined),
     }
