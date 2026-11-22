@@ -1,10 +1,10 @@
 import json
-import shutil
 import uuid
 from pathlib import Path
 
 import pytest
 import yaml
+from conftest import BOUND_MODEL, WORKSPACE, Tenant, drive, install_data_folder, make_project, replay
 from PIL import Image
 
 from spotultra import config
@@ -16,6 +16,7 @@ from spotultra.commands.develop import init as init_cmd
 from spotultra.commands.setup import about as about_cmd
 from spotultra.commands.setup import capabilities
 from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.shared import session, state
 from spotultra.core import connection, naming
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import install as catalog_install
@@ -24,42 +25,35 @@ from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import logos as catalog_logos
 from spotultra.core.catalog import naming as catalog_naming
 from spotultra.core.catalog import packaged as catalog_packaged
-from spotultra.core.catalog import pointer as catalog_pointer
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.errors import ProjectError
 
-TENANT = "11111111-1111-4111-8111-111111111111"
+MODEL_ITEM = "00000000-0000-4000-8000-0000000000b1"
+DISCOVERY_ITEM = "00000000-0000-4000-8000-0000000000b2"
+REPORT_ITEM = "00000000-0000-4000-8000-0000000000b3"
+LATER_MODEL_ITEM = "00000000-0000-4000-8000-0000000000b4"
+CONNECTION = "11111111-1111-4111-8111-111111111111"
+SOURCE = "source: {template: adls-csv, params: {SourceUrl: u}}\n"
 
 
-@pytest.fixture(autouse=True)
-def active_tenant():
-    with config.scope({"tenant": {"id": TENANT}}):
-        yield
-
-
-@pytest.fixture
-def pointer(tmp_path, monkeypatch):
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
-    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
-    return tmp_path / "dot" / catalog_layout.POINTER_FILE
+def _catalog_name() -> str:
+    return str(config.section(catalog_layout.MCP_SECTION)[catalog_layout.CATALOG_KEY])
 
 
 @pytest.fixture
-def location(tmp_path):
-    where = tmp_path / "projects"
-    where.mkdir()
-    (where / "other-repo").mkdir()
-    (where / "notes.txt").write_text("sibling")
-    return where
+def data(tmp_path, monkeypatch):
+    return install_data_folder(tmp_path, monkeypatch)
 
 
-def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(location, pointer):
-    result = catalog_cmd.init(str(location), chosen_by_user=True)
+def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
+    (data / "downloads").mkdir()
+    (data / "notes.txt").write_text("sibling")
+    result = catalog_cmd.init()
     root = Path(result["catalog"])
-    assert root == location / catalog_layout.CATALOG_DIR
-    assert sorted(p.name for p in location.iterdir()) == sorted(["other-repo", "notes.txt", catalog_layout.CATALOG_DIR])
-    assert (location / "notes.txt").read_text() == "sibling"
+    assert root == data.resolve() / _catalog_name() and root == catalog_roots.catalog_root()
+    assert sorted(p.name for p in data.iterdir()) == sorted(["downloads", "notes.txt", "tenant.json", _catalog_name()])
+    assert (data / "notes.txt").read_text() == "sibling" and list((data / "downloads").iterdir()) == []
     assert sorted(p.name for p in root.iterdir()) == sorted(
         [
             catalog_layout.DATA_SOURCES_DIR,
@@ -111,110 +105,45 @@ def test_init_creates_the_catalog_inside_the_chosen_location_beside_siblings(loc
     )
     assert list((root / catalog_layout.REQUIREMENTS_DIR).iterdir()) == []
     scaffold = json.loads((root / catalog_layout.SCAFFOLD_FILE).read_text())
-    assert set(scaffold) == {"scaffold_version", "created_utc", "tenant_id", "os"} and scaffold["os"] == catalog_roots.host_os()
-    assert scaffold["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION and scaffold["tenant_id"] and scaffold["created_utc"].endswith("Z")
+    assert set(scaffold) == {"scaffold_version", "created_utc"}
+    assert scaffold["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION and scaffold["created_utc"].endswith("Z")
     assert json.loads((root / catalog_layout.INVENTORY_FILE).read_text()) == {"deployed": []}
     assert json.loads((root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.MAPPING_FILE).read_text()) == {}
     assert (root / catalog_layout.README_FILE).read_text() == catalog_roots.readme() and catalog_roots.readme().startswith("# SpotUltra")
-    assert json.loads(pointer.read_text())["catalog"] == str(root)
     assert "spotultra catalog status" in result["next"] and "guide" not in result["next"]
 
 
-def test_init_refuses_a_missing_location_an_existing_catalog_and_a_busy_catalog_dir(location, tmp_path, pointer):
-    with pytest.raises(ProjectError, match="not an existing directory"):
-        catalog_cmd.init(str(tmp_path / "nowhere"), chosen_by_user=True)
-    catalog_cmd.init(str(location), chosen_by_user=True)
-    with pytest.raises(ProjectError, match="already a SpotUltra catalog"):
-        catalog_cmd.init(str(location), chosen_by_user=True)
-    busy = tmp_path / "busy"
-    (busy / catalog_layout.CATALOG_DIR).mkdir(parents=True)
-    (busy / catalog_layout.CATALOG_DIR / "x.txt").write_text("x")
+def test_init_refuses_a_missing_catalog_folder_an_existing_catalog_and_a_busy_catalog_folder(tmp_path, monkeypatch):
+    with pytest.raises(ProjectError, match="not set up"):
+        catalog_cmd.init()
+    install_data_folder(tmp_path / "bare", monkeypatch, catalog=False)
+    with pytest.raises(ProjectError, match=f"not set up: .*has no `{_catalog_name()}` folder"):
+        catalog_cmd.init()
+    assert not (tmp_path / "bare" / "spotultra-data" / _catalog_name()).exists()
+    busy = install_data_folder(tmp_path / "busy", monkeypatch)
+    (busy / _catalog_name() / "x.txt").write_text("x")
     with pytest.raises(ProjectError, match="exists and is not empty"):
-        catalog_cmd.init(str(busy), chosen_by_user=True)
-    before = catalog_records.report_template_dir(location / catalog_layout.CATALOG_DIR)
-    rewritten = catalog_cmd.init(str(location), chosen_by_user=True, force=True)
-    assert rewritten["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION
-    templates = location / catalog_layout.CATALOG_DIR / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR
-    assert catalog_records.report_template_dir(location / catalog_layout.CATALOG_DIR) == before
+        catalog_cmd.init()
+    install_data_folder(tmp_path / "home", monkeypatch)
+    root = Path(catalog_cmd.init()["catalog"])
+    with pytest.raises(ProjectError, match="already a SpotUltra catalog"):
+        catalog_cmd.init()
+    before = catalog_records.report_template_dir(root)
+    rewritten = catalog_cmd.init(force=True)
+    assert rewritten["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION and Path(rewritten["catalog"]) == root
+    templates = root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR
+    assert catalog_records.report_template_dir(root) == before
     assert sorted(p.name for p in templates.iterdir()) == sorted(
         [catalog_layout.REPORT_TEMPLATES_FILE, catalog_layout.PALETTE_BASELINE_FILE, catalog_layout.LOGOS_DIR, before.name]
     )
 
 
-def test_init_with_a_location_but_no_assertion_is_refused(location, pointer):
-    with pytest.raises(ProjectError, match=r"must be the user's choice.*--chosen-by-user.*Never choose the location yourself"):
-        catalog_cmd.init(str(location))
-    assert not (location / catalog_layout.CATALOG_DIR).exists()
-
-
-def test_init_without_a_location_asks_the_user_or_refuses_without_a_terminal(location, pointer, monkeypatch):
-    asked = []
-
-    def ask(question):
-        asked.append(question)
-        return str(location)
-
-    result = catalog_cmd.init(None, ask=ask)
-    assert len(asked) == 1 and "Where should the SpotUltra catalog go" in asked[0] and catalog_layout.CATALOG_DIR in asked[0]
-    assert Path(result["catalog"]) == location / catalog_layout.CATALOG_DIR
-    with pytest.raises(ProjectError, match="no location given"):
-        catalog_cmd.init(None, ask=lambda q: "   ")
-    monkeypatch.setattr("sys.stdin", type("NoTTY", (), {"isatty": staticmethod(lambda: False)})())
-    with pytest.raises(ProjectError, match=r"the user chooses it: ask them.*--chosen-by-user.*Never choose the location yourself"):
-        catalog_cmd.init(None)
-
-
-def test_resolve_walks_up_then_env_then_pointer(location, tmp_path, pointer, monkeypatch):
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
-    nested = root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "77d64341-dc47-4f84-a519-d8579cff221e"
-    nested.mkdir(parents=True)
-    assert catalog_roots.resolve(start=nested) == root
-    assert catalog_roots.resolve(start=location / "other-repo") == root
-    assert catalog_roots.resolve(start=location / "other-repo" / "deeper") == root
-    assert catalog_roots.resolve(start=tmp_path / "elsewhere") == root
-    pointer.unlink()
-    assert catalog_roots.resolve(start=location / "other-repo") == root
-    assert json.loads(pointer.read_text())["catalog"] == str(root)
-    pointer.write_text(json.dumps({"catalog": str(tmp_path / "old-style" / catalog_layout.CATALOG_DIR), "remembered_utc": "2026-01-01T00:00:00Z"}))
-    assert catalog_roots.resolve(start=location / "other-repo") == root
-    assert [e["catalog"] for e in json.loads(pointer.read_text())[catalog_layout.KNOWN_KEY]] == [
-        str(root),
-        str(tmp_path / "old-style" / catalog_layout.CATALOG_DIR),
-    ]
-    pointer.unlink()
-    with pytest.raises(ProjectError, match=r"no SpotUltra catalog found: ask the user.*--chosen-by-user"):
-        catalog_roots.resolve(start=tmp_path / "elsewhere")
-    monkeypatch.setenv("SPOTULTRA_CATALOG", str(root))
-    assert catalog_roots.resolve(start=tmp_path) == root
-    monkeypatch.setenv("SPOTULTRA_CATALOG", str(location))
-    with pytest.raises(ProjectError, match="not a SpotUltra catalog"):
-        catalog_roots.resolve(start=tmp_path)
-
-
-def test_pointer_keeps_every_catalog_and_reports_the_ones_that_are_gone(location, tmp_path, pointer, monkeypatch):
-    first = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
-    second_home = tmp_path / "second"
-    second_home.mkdir()
-    second = Path(catalog_cmd.init(str(second_home), chosen_by_user=True)["catalog"])
-    data = json.loads(pointer.read_text())
-    assert data["catalog"] == str(second) and [e["catalog"] for e in data[catalog_layout.KNOWN_KEY]] == [str(second), str(first)]
-    assert catalog_roots.resolve(start=tmp_path / "elsewhere") == second
-    shutil.rmtree(second)
-    assert catalog_pointer.known() == ([first], [second])
-    assert catalog_roots.resolve(start=tmp_path / "elsewhere") == first
-    report = catalog_cmd.status(str(first))
-    assert report["missing_catalogs"] == [str(second)] and "other_catalogs" not in report
-    shutil.rmtree(first)
-    with pytest.raises(ProjectError, match=f"remembered but no longer present: {second}, {first}\\): ask the user"):
-        catalog_roots.resolve(start=tmp_path / "elsewhere")
-
-
-def test_status_counts_folders_and_reports_missing_ones(location, pointer):
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+def test_status_counts_folders_and_reports_missing_ones(data):
+    root = Path(catalog_cmd.init()["catalog"])
     (root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "77d64341-dc47-4f84-a519-d8579cff221e").mkdir()
     (root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.CONNECTIONS_DIR / "7d772092-f97d-4172-8457-3b8836190858").mkdir()
     (root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.CONNECTIONS_DIR / "2cd8203e-f35f-474f-9e35-9f788b6ae031").mkdir()
-    status = catalog_cmd.status(str(root))
+    status = catalog_cmd.status()
     assert status["counts"] == {
         f"{catalog_layout.DATA_SOURCES_DIR}/{catalog_layout.CONNECTIONS_DIR}": 2,
         catalog_layout.DATA_SOURCES_DIR: 0,
@@ -222,29 +151,35 @@ def test_status_counts_folders_and_reports_missing_ones(location, pointer):
         f"{catalog_layout.PROJECTS_DIR}/{catalog_layout.SEMANTIC_MODELS_DIR}": 1,
         f"{catalog_layout.PROJECTS_DIR}/{catalog_layout.INTERACTIVE_REPORTS_DIR}": 0,
     }
-    assert status["deployed"] == 0 and status["scaffold_version"] == status["current_version"] and status["tenant_id"]
-    assert "workspace" not in status and "workflow" not in status
+    assert status["deployed"] == 0 and status["scaffold_version"] == status["current_version"] and status["catalog"] == str(root)
+    assert "workspace" not in status and "workflow" not in status and "tenant_id" not in status
     (root / catalog_layout.REQUIREMENTS_DIR).rmdir()
-    assert catalog_cmd.status(str(root))["missing"] == [catalog_layout.REQUIREMENTS_DIR]
+    assert catalog_cmd.status()["missing"] == [catalog_layout.REQUIREMENTS_DIR]
     (root / catalog_layout.SCAFFOLD_FILE).write_text("{}")
     with pytest.raises(ProjectError, match="scaffold_version"):
-        catalog_cmd.status(str(root))
+        catalog_cmd.status()
 
 
-def test_cli_run_routes_a_bare_init_path_to_the_refusal_and_the_flag_to_create(location, pointer):
-    with pytest.raises(ProjectError, match="must be the user's choice"):
-        catalog_cmd.run("init", str(location), None, False)
-    assert Path(catalog_cmd.run("init", None, str(location), False)["catalog"]) == location / catalog_layout.CATALOG_DIR
+def test_cli_run_routes_init_and_status(data):
+    created = catalog_cmd.run("init", False)
+    assert Path(created["catalog"]) == data.resolve() / _catalog_name()
+    assert catalog_cmd.run("status", False)["catalog"] == created["catalog"]
 
 
 def test_cli_parses_catalog_commands():
-    args = cli_parser.build().parse_args(["catalog", "init", "--chosen-by-user", "/tmp/x", "--force"])
-    assert (args.action, args.path, args.chosen_by_user, args.force) == ("init", None, "/tmp/x", True)
-    assert cli_parser.build().parse_args(["catalog", "init"]).chosen_by_user is None
-    assert cli_parser.build().parse_args(["catalog", "init", "/tmp/x"]).path == "/tmp/x"
-    assert not hasattr(args, "workspace") and not hasattr(args, "workflow")
+    args = cli_parser.build().parse_args(["catalog", "init", "--force"])
+    assert (args.action, args.force) == ("init", True)
+    assert not hasattr(args, "workspace") and not hasattr(args, "workflow") and not hasattr(args, "path")
+    for words in (
+        ["catalog", "init", "/tmp/x"],
+        ["catalog", "init", "--chosen-by-user", "/tmp/x"],
+        ["catalog", "init", "--tenant", "00000000-0000-4000-8000-0000000000cc"],
+        ["catalog", "status", "/tmp/x"],
+    ):
+        with pytest.raises(SystemExit):
+            cli_parser.build().parse_args(words)
     args = cli_parser.build().parse_args(["catalog", "status"])
-    assert args.action == "status" and args.path is None
+    assert args.action == "status"
     assert cli_parser.build().parse_args(["catalog"]).action is None
     with pytest.raises(SystemExit):
         cli_parser.build().parse_args(["home"])
@@ -255,14 +190,13 @@ def test_cli_parses_catalog_commands():
 def test_front_door_texts_are_separate_from_the_guide():
     about, steps, guide = about_cmd.run(), catalog_cmd.steps(), guide_cmd.run(reference=cli_reference.text())
     assert about.startswith("# SpotUltra") and "SpotUltra catalog" in about and about == catalog_roots.readme() and "home" not in about.lower()
-    assert "spotultra catalog init" in cli_parser.build().description and "user chooses" in cli_parser.build().description
+    description = cli_parser.build().description
+    assert "spotultra catalog init" in description and "--chosen-by-user" not in description
     assert steps.startswith("# Catalog") and "spotultra catalog status" in steps and "spotultra catalog init" not in steps
     first = catalog_cmd.next_texts()["no_catalog"]
-    assert (
-        "spotultra catalog init --chosen-by-user <location>" in first and "Never choose the location yourself" in first and catalog_layout.CATALOG_DIR in first
-    )
+    assert "`spotultra catalog init`" in first and "--chosen-by-user" not in first and f"`{_catalog_name()}` folder" in first
     assert "spotultra auth" not in steps and "spotultra connections" not in steps and "spotultra init" not in steps
-    for text in (steps, cli_parser.build().description):
+    for text in (steps, description):
         assert "own terminal" not in text and "have the user run" not in text.lower() and "for the agent" not in text.lower()
     assert "spotultra about" not in guide and "`spotultra catalog` first" in guide and "spotultra auth status" not in guide
     for name in ("about", "catalog"):
@@ -274,8 +208,7 @@ def test_front_door_texts_are_separate_from_the_guide():
 @pytest.mark.parametrize("arguments", [[], ["--json"]])
 def test_bare_spotultra_prints_the_top_level_alone_without_running_catalog(capsys, monkeypatch, arguments):
     monkeypatch.setattr(catalog_cmd, "report", lambda *a: pytest.fail("the top level must not start the catalog report"))
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: pytest.fail("the top level must not inspect sign-in"))
-    monkeypatch.setattr("spotultra.core.catalog.roots.resolve", lambda *a: pytest.fail("the top level must print before a catalog is resolved"))
+    monkeypatch.setattr("spotultra.core.catalog.roots.data_folder", lambda *a: pytest.fail("the top level must print before a catalog is resolved"))
     app.main(arguments)
     out = capsys.readouterr().out
     top = capabilities.run()
@@ -286,11 +219,11 @@ def test_bare_spotultra_prints_the_top_level_alone_without_running_catalog(capsy
     assert "usage:" not in out and "report-template" not in out and "from-image" not in out
 
 
-def test_catalog_readme_describes_the_scaffold_it_creates(location, pointer):
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+def test_catalog_readme_describes_the_scaffold_it_creates(data):
+    root = Path(catalog_cmd.init()["catalog"])
     text = (root / catalog_layout.README_FILE).read_text()
     for name in (
-        catalog_layout.CATALOG_DIR,
+        f"`{_catalog_name()}` folder",
         catalog_layout.SCAFFOLD_FILE,
         catalog_layout.INVENTORY_FILE,
         f"{catalog_layout.DATA_SOURCES_DIR}/",
@@ -304,7 +237,7 @@ def test_catalog_readme_describes_the_scaffold_it_creates(location, pointer):
         f"{catalog_layout.INTERACTIVE_REPORTS_DIR}/",
     ):
         assert name in text
-    assert "scaffold_version, created_utc, tenant_id" in text
+    assert "the catalog: scaffold_version, created_utc\n" in text
     assert "## Extracted items" in text and all(key in text for key in ("`id`", "`text`", "`sources`", "`sha256`", "`where`", "`object`", "`labels`"))
     assert (
         "Extracted items" in catalog_cmd.next_texts()["no_source_documentation"]
@@ -312,29 +245,20 @@ def test_catalog_readme_describes_the_scaffold_it_creates(location, pointer):
     )
 
 
-def _fake_fabric(monkeypatch):
-    import types
-
-    from spotultra.commands.develop import init as init_cmd
-
-    monkeypatch.setattr(init_cmd, "fabric", types.SimpleNamespace(workspace_id=lambda w: "ws", find=lambda *a: None))
-
-
-def test_catalog_report_states_where_things_stand_and_picks_the_next_step(location, tmp_path, pointer, monkeypatch):
-    from spotultra.commands.develop import init as init_cmd
+def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_path, monkeypatch, capsys):
     from spotultra.commands.requirements import datasource as datasource_cmd
     from spotultra.commands.requirements import requirement as requirement_cmd
 
-    monkeypatch.chdir(tmp_path)
-    _fake_fabric(monkeypatch)
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": None})
+    with pytest.raises(ProjectError, match="not set up"):
+        catalog_cmd.report()
+    data = install_data_folder(tmp_path, monkeypatch)
     text = catalog_cmd.report()
     assert text.startswith("# Catalog") and "## State" in text and "catalog: null" in text and text.rstrip().endswith(catalog_cmd.next_texts()["no_catalog"])
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    root = Path(catalog_cmd.init()["catalog"])
+    tenant = Tenant(data)
     report = catalog_cmd.report(as_json=True)
-    assert report["state"]["catalog"] == str(root) and report["state"]["requirements"] == [] and report["next"] == catalog_cmd.next_texts()["not_signed_in"]
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": "someone@example.com", "signed_in": True, "tenant_id": TENANT})
-    assert catalog_cmd.report(as_json=True)["next"] == catalog_cmd.next_texts()["no_requirement"]
+    assert report["state"]["catalog"] == str(root) and report["state"]["requirements"] == [] and report["next"] == catalog_cmd.next_texts()["no_requirement"]
+    assert "signed_in" not in report["state"] and "sign_in_problem" not in report["state"]
 
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
     report = catalog_cmd.report(as_json=True)
@@ -360,24 +284,22 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     requirement_cmd.run("check", rid, None, None)
     report = catalog_cmd.report(as_json=True)
     assert report["state"]["requirements"][0]["data_sources"] == [{"data_source": crm, "name": "Halverson CRM", "connections": [], "documents": 0}]
-    assert "records no connection that reaches it" in report["next"] and 'connection add <connection-id> --data-source "Halverson CRM"' in report["next"]
-    from spotultra.commands.sources import connection as connection_cmd
+    assert "records no connection that reaches it" in report["next"] and 'connection add <connection-guid> --data-source "Halverson CRM"' in report["next"]
 
-    tenant = [
+    tenant.connections = [
         {
-            "id": "11111111-1111-1111-1111-111111111111",
+            "id": CONNECTION,
             "displayName": "HF-CRM",
             "connectivityType": "ShareableCloud",
             "connectionDetails": {"type": "SQL", "path": "server.database.windows.net,1433;CRM"},
         }
     ]
-    connection_cmd.run("add", tenant[0]["id"], "Halverson CRM", fetch=lambda: tenant)
+    code, _, _ = drive(["connection", "add", CONNECTION, "--data-source", "Halverson CRM"], tenant, capsys)
+    assert code == 0
     report = catalog_cmd.report(as_json=True)
-    assert report["state"]["requirements"][0]["data_sources"][0]["connections"] == [{"connection": tenant[0]["id"], "profile": False}]
-    assert (
-        "none is profiled yet" in report["next"] and f"reached by connection(s) {tenant[0]['id']}" in report["next"] and "connection discover" in report["next"]
-    )
-    (connection.home(root, tenant[0]["id"]) / "profile.md").write_text("# Source profile\n")
+    assert report["state"]["requirements"][0]["data_sources"][0]["connections"] == [{"connection": CONNECTION, "profile": False}]
+    assert "none is profiled yet" in report["next"] and f"reached by connection(s) {CONNECTION}" in report["next"] and "connection discover" in report["next"]
+    (connection.home(root, CONNECTION) / "profile.md").write_text("# Source profile\n")
     report = catalog_cmd.report(as_json=True)
     assert report["state"]["connections"][0]["profile"] is True
     assert (
@@ -390,7 +312,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     assert "is documented and has no project" in report["next"] and f"--requirement {rid}" in report["next"]
     assert report["state"]["next_project"] == {"requirement": rid, "name": "Pipeline View", "kind": catalog_layout.SEMANTIC_MODELS_DIR}
 
-    init_cmd.run(None, "adls-csv", ["SourceUrl=https://lake/silver/crm"], "WS", requirement_ref=rid)
+    init_cmd.run(None, True, "adls-csv", ["SourceUrl=https://lake/silver/crm"], WORKSPACE, requirement_ref=rid)
     report = catalog_cmd.report(as_json=True)
     registered = report["state"]["requirements"][0]["projects"][catalog_layout.SEMANTIC_MODELS_DIR]
     assert (
@@ -409,28 +331,31 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
         and f"`{root / catalog_layout.DATA_SOURCES_DIR / crm}`" in brief
         and "{" not in brief
     )
-    assert "spotultra guide -p" in brief and "Do not set a refresh schedule" in brief and f"`{connection.home(root, tenant[0]['id']) / 'profile.md'}`" in brief
+    assert "spotultra guide -p" in brief and "Do not set a refresh schedule" in brief and f"`{connection.home(root, CONNECTION) / 'profile.md'}`" in brief
     text = catalog_cmd.report()
     assert text.rstrip().endswith(brief.rstrip()) and "## Brief" in text
     (folder / catalog_cmd.EVIDENCE).mkdir(parents=True)
-    (folder / ".spotultra" / "state.json").write_text(
-        json.dumps({"SemanticModel:Pipeline Model": {"item_id": "m1", "workspace_id": "ws"}, "SemanticModel:X Discovery": {"item_id": "d1"}})
-    )
+    model_project = session.open_project(folder)
+    state.record(model_project, "semantic_model", name="Pipeline Model", workspace_id=WORKSPACE, item_id=MODEL_ITEM)
+    state.record(model_project, "discovery", name="X Discovery", workspace_id=WORKSPACE, item_id=DISCOVERY_ITEM)
     report = catalog_cmd.report(as_json=True)
-    assert report["next"].startswith(f'the semantic model of requirement {rid} (Pipeline View) is built and deployed as "Pipeline Model" in workspace WS')
+    assert report["next"].startswith(
+        f'the semantic model of requirement {rid} (Pipeline View) is built and deployed as "Pipeline Model" (dataset {MODEL_ITEM}) in workspace {WORKSPACE}'
+    )
     assert (
-        f'spotultra init --requirement {rid} --model "Pipeline Model" --workspace WS' in report["next"]
+        f"spotultra init --requirement {rid} --model {MODEL_ITEM} --workspace {WORKSPACE}" in report["next"]
         and "Never put report.yaml in the model project" in report["next"]
     )
     assert report["state"]["next_project"] == {
         "requirement": rid,
         "name": "Pipeline View",
         "kind": catalog_layout.INTERACTIVE_REPORTS_DIR,
-        "model": "Pipeline Model",
-        "workspace": "WS",
+        "model": MODEL_ITEM,
+        "workspace": WORKSPACE,
+        "model_name": "Pipeline Model",
     }
     assert "brief" not in report and "build" not in report["state"]
-    text = init_cmd.run(None, None, [], "WS", None, None, False, "Pipeline Model", None, requirement_ref=rid)
+    text = init_cmd.run(None, True, None, [], WORKSPACE, model=MODEL_ITEM, requirement_ref=rid)
     report = catalog_cmd.report(as_json=True)
     reports = report["state"]["requirements"][0]["projects"][catalog_layout.INTERACTIVE_REPORTS_DIR]
     assert (
@@ -444,7 +369,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     brief = report["brief"]
     assert (
         brief.startswith("# Build brief: interactive report")
-        and "`Pipeline Model` in workspace `WS`" in brief
+        and f"`{MODEL_ITEM}` in workspace `{WORKSPACE}`" in brief
         and str(report_folder) in brief
         and "{" not in brief
     )
@@ -460,7 +385,6 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     assert report["next"] == catalog_cmd.next_texts()["built"]
     assert set(catalog_cmd.next_texts()) == {
         "no_catalog",
-        "not_signed_in",
         "no_requirement",
         "no_raw",
         "no_overview",
@@ -475,16 +399,13 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(locati
     }
 
 
-def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(location, tmp_path, pointer, monkeypatch):
-    from spotultra.commands.develop import init as init_cmd
+def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tmp_path):
     from spotultra.commands.requirements import datasource as datasource_cmd
     from spotultra.commands.requirements import requirement as requirement_cmd
     from spotultra.core import project as project_spec
     from spotultra.core import requirement as requirement_core
 
-    monkeypatch.chdir(tmp_path)
-    _fake_fabric(monkeypatch)
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    root = Path(catalog_cmd.init()["catalog"])
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
     doc = tmp_path / "br.md"
     doc.write_text("# CRM Sales Analytics Business Requirements Document\n\nPipeline by stage.\n")
@@ -493,56 +414,54 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(location
     with pytest.raises(
         ProjectError, match=f"requirement {rid} has no project name.*field: name.*{home}/extracted/overview/overview.yaml.*requirement check {rid}"
     ):
-        init_cmd.run(None, "adls-csv", ["SourceUrl=u"], "WS", requirement_ref=rid)
+        init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid)
     assert list((root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR).iterdir()) == []
     (home / "extracted" / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: CRM Sales Analytics, sources: [{{sha256: {sha}}}]}}\n")
     requirement_cmd.run("check", rid, None, None)
     with pytest.raises(ProjectError, match="names no data source"):
-        init_cmd.run(None, "adls-csv", ["SourceUrl=u"], "WS", requirement_ref=rid)
+        init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid)
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
     (home / "extracted" / "sources" / "sources.yaml").write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
     requirement_cmd.run("check", rid, None, None)
 
-    text = init_cmd.run(None, "adls-csv", ["SourceUrl=u"], "WS", requirement_ref=rid[:8])
+    text = init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid[:8])
     projects = requirement_core.projects_of(home)
     assert len(projects[catalog_layout.SEMANTIC_MODELS_DIR]) == 1 and projects[catalog_layout.INTERACTIVE_REPORTS_DIR] == []
     folder = root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / projects[catalog_layout.SEMANTIC_MODELS_DIR][0]
     settings = yaml.safe_load((folder / project_spec.PROJECT_FILE).read_text())
     assert (
-        settings["name"] == "CRM Sales Analytics"
+        settings["project"] == folder.name
+        and settings["name"] == "CRM Sales Analytics"
         and settings["requirement"] == rid
         and settings["data_sources"] == [crm]
         and settings["source"]["template"] == "adls-csv"
     )
-    assert project_spec.load(folder).name == "CRM Sales Analytics"
+    assert session.open_project(folder).name == "CRM Sales Analytics"
     assert f"requirement: {rid} (CRM Sales Analytics); data sources: Halverson CRM; registered in {home / requirement_core.PROJECTS_FILE}" in text
 
     elsewhere = tmp_path / "chosen"
-    init_cmd.run(str(elsewhere), None, [], "WS", None, "Pipeline Review", False, "CRM Sales Analytics", None, requirement_ref="CRM Sales Analytics")
-    assert yaml.safe_load((elsewhere / project_spec.PROJECT_FILE).read_text()) == {
+    init_cmd.run(str(elsewhere), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref="CRM Sales Analytics")
+    written = yaml.safe_load((elsewhere / project_spec.PROJECT_FILE).read_text())
+    assert uuid.UUID(written["project"]) and written == {
+        "project": written["project"],
         "name": "Pipeline Review",
-        "workspace": "WS",
-        "model": "CRM Sales Analytics",
+        "workspace": WORKSPACE,
+        "model": MODEL_ITEM,
         "requirement": rid,
     }
-    assert requirement_core.projects_of(home)[catalog_layout.INTERACTIVE_REPORTS_DIR] == ["chosen"]
+    assert requirement_core.projects_of(home)[catalog_layout.INTERACTIVE_REPORTS_DIR] == [written["project"]]
+    assert session.open_project(elsewhere).home == root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / written["project"]
     with pytest.raises(ProjectError, match="no requirement is 'nope'"):
-        init_cmd.run(None, "adls-csv", ["SourceUrl=u"], "WS", requirement_ref="nope")
-    standalone = init_cmd.run(str(tmp_path / "solo"), "adls-csv", ["SourceUrl=u"], "WS")
+        init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref="nope")
+    standalone = init_cmd.run(str(tmp_path / "solo"), False, "adls-csv", ["SourceUrl=u"], WORKSPACE)
     assert "requirement:" not in standalone and "requirement" not in yaml.safe_load((tmp_path / "solo" / project_spec.PROJECT_FILE).read_text())
 
 
-def test_deployments_from_catalog_projects_are_inventoried(location, tmp_path, pointer, monkeypatch):
-    from spotultra.commands.develop import init as init_cmd
+def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     from spotultra.commands.requirements import datasource as datasource_cmd
     from spotultra.commands.requirements import requirement as requirement_cmd
-    from spotultra.commands.shared import state
-    from spotultra.core import project as project_spec
 
-    monkeypatch.chdir(tmp_path)
-    _fake_fabric(monkeypatch)
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": "someone@example.com", "signed_in": True, "tenant_id": TENANT})
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    root = Path(catalog_cmd.init()["catalog"])
     rid = requirement_cmd.run("new", None, None, None)["requirement"]
     sha = requirement_cmd.run("add", rid, None, "Pipeline by stage.")["sha256"]
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
@@ -552,103 +471,104 @@ def test_deployments_from_catalog_projects_are_inventoried(location, tmp_path, p
     sources = root / catalog_layout.REQUIREMENTS_DIR / rid / "extracted" / "sources" / "sources.yaml"
     sources.write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
     requirement_cmd.run("check", rid, None, None)
-    init_cmd.run(None, "adls-csv", ["SourceUrl=u"], "WS", requirement_ref=rid)
+    init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid)
     folder = next((root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR).iterdir())
-    project = project_spec.load(folder)
+    project = session.open_project(folder)
 
-    state.record(project, "SemanticModel", "CRM", workspace_id="ws", item_id="m1", definition_sha256="abc", deployed_at="2026-01-01T00:00:00Z", refresh_id=None)
+    state.record(
+        project,
+        "semantic_model",
+        name="CRM",
+        workspace_id=WORKSPACE,
+        item_id=MODEL_ITEM,
+        definition_sha256="abc",
+        deployed_at="2026-01-01T00:00:00Z",
+        refresh_id=None,
+    )
     deployed = catalog_inventory.inventory(root)["deployed"]
     assert len(deployed) == 1 and deployed[0]["recorded_utc"].endswith("Z")
     assert {k: v for k, v in deployed[0].items() if k != "recorded_utc"} == {
-        "project": f"{catalog_layout.PROJECTS_DIR}/{catalog_layout.SEMANTIC_MODELS_DIR}/{folder.name}",
-        "type": "SemanticModel",
+        "project": folder.name,
+        "kind": "semantic_model",
         "name": "CRM",
         "requirement": rid,
-        "workspace_id": "ws",
-        "item_id": "m1",
+        "workspace_id": WORKSPACE,
+        "item_id": MODEL_ITEM,
         "deployed_at": "2026-01-01T00:00:00Z",
     }
-    state.record(project, "SemanticModel", "CRM", refreshed_at="2026-01-01T00:01:00Z", refresh_id=7, connection_ids=["c1"])
+    state.record(project, "semantic_model", refreshed_at="2026-01-01T00:01:00Z", refresh_id=7, connection_ids=["c1"])
     deployed = catalog_inventory.inventory(root)["deployed"]
     assert len(deployed) == 1 and deployed[0]["refreshed_at"] == "2026-01-01T00:01:00Z"
     assert "refresh_id" not in deployed[0] and "connection_ids" not in deployed[0]
-    state.record(project, "Report", "CRM", workspace_id="ws", item_id="r1", definition_sha256="def", deployed_at="2026-01-01T00:02:00Z")
-    state.record(project, "Report", "CRM", model_id="m1")
+    state.record(
+        project, "discovery", name="CRM Discovery", workspace_id=WORKSPACE, item_id=DISCOVERY_ITEM, definition_sha256="def", deployed_at="2026-01-01T00:02:00Z"
+    )
     deployed = catalog_inventory.inventory(root)["deployed"]
-    assert [(e["type"], e["item_id"]) for e in deployed] == [("SemanticModel", "m1"), ("Report", "r1")] and deployed[1]["model_id"] == "m1"
-    assert catalog_cmd.status(str(root))["deployed"] == 2
+    assert [(e["kind"], e["item_id"]) for e in deployed] == [("semantic_model", MODEL_ITEM), ("discovery", DISCOVERY_ITEM)]
+    assert catalog_cmd.status()["deployed"] == 2
     assert catalog_cmd.report(as_json=True)["state"]["deployed"] == deployed
 
-    solo = tmp_path / "solo"
-    init_cmd.run(str(solo), "adls-csv", ["SourceUrl=u"], "WS")
-    state.record(project_spec.load(solo), "SemanticModel", "Solo", workspace_id="ws", item_id="s1", deployed_at="2026-01-01T00:03:00Z")
-    beside = location / "other-repo" / "beside"
-    init_cmd.run(str(beside), "adls-csv", ["SourceUrl=u"], "WS")
-    state.record(project_spec.load(beside), "SemanticModel", "Beside", workspace_id="ws", item_id="b1", deployed_at="2026-01-01T00:04:00Z")
-    assert [e["item_id"] for e in catalog_inventory.inventory(root)["deployed"]] == ["m1", "r1"]
-    assert state.item(project_spec.load(beside), "SemanticModel", "Beside")["item_id"] == "b1"
-
     chosen = tmp_path / "chosen"
-    init_cmd.run(str(chosen), None, [], "WS", None, "Pipeline Review", False, "CRM", None, requirement_ref=rid)
-    state.record(project_spec.load(chosen), "Report", "Pipeline Review", workspace_id="ws", item_id="r2", deployed_at="2026-01-01T00:05:00Z")
+    init_cmd.run(str(chosen), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref=rid)
+    report_project = session.open_project(chosen)
+    state.record(report_project, "report", name="Pipeline Review", workspace_id=WORKSPACE, item_id=REPORT_ITEM, deployed_at="2026-01-01T00:05:00Z")
+    state.record(report_project, "report", model_id=MODEL_ITEM)
     entry = catalog_inventory.inventory(root)["deployed"][-1]
-    assert entry["project"] == str(chosen.resolve()) and entry["requirement"] == rid and entry["item_id"] == "r2"
+    assert (entry["project"], entry["kind"], entry["requirement"], entry["item_id"], entry["model_id"]) == (
+        report_project.guid,
+        "report",
+        rid,
+        REPORT_ITEM,
+        MODEL_ITEM,
+    )
+    assert report_project.home == root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / report_project.guid
 
-    assert state.forget(project, "ws", "m1") == 2
-    assert [e["item_id"] for e in catalog_inventory.inventory(root)["deployed"]] == ["r1", "r2"]
-    assert state.item(project, "SemanticModel", "CRM") == {} and state.item(project, "Report", "CRM")["item_id"] == "r1"
-    assert state.forget(project, "ws", "nope") == 0
+    assert state.forget(project, WORKSPACE, MODEL_ITEM) == 2
+    assert [e["item_id"] for e in catalog_inventory.inventory(root)["deployed"]] == [DISCOVERY_ITEM, REPORT_ITEM]
+    assert "item_id" not in state.item(project, "semantic_model") and state.item(project, "discovery")["item_id"] == DISCOVERY_ITEM
+    assert state.forget(project, WORKSPACE, "nope") == 0
     (root / catalog_layout.INVENTORY_FILE).write_text("not json")
     assert catalog_inventory.inventory(root) == {"deployed": []}
-    state.record(project, "SemanticModel", "CRM", workspace_id="ws", item_id="m2", deployed_at="2026-01-01T00:06:00Z")
-    assert [e["item_id"] for e in catalog_inventory.inventory(root)["deployed"]] == ["m2"]
+    state.record(project, "semantic_model", workspace_id=WORKSPACE, item_id=LATER_MODEL_ITEM, deployed_at="2026-01-01T00:06:00Z")
+    assert [e["item_id"] for e in catalog_inventory.inventory(root)["deployed"]] == [LATER_MODEL_ITEM]
 
 
-def test_a_catalog_model_project_refuses_report_yaml(tmp_path, pointer, monkeypatch):
-    from spotultra.core import project as project_spec
-
-    folder = tmp_path / "model-project"
-    folder.mkdir()
-    (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\nrequirement: r-1\n")
+def test_a_catalog_model_project_refuses_report_yaml(catalog_root):
+    guid = "00000000-0000-4000-8000-000000000031"
+    folder = make_project(catalog_root, catalog_layout.SEMANTIC_MODELS_DIR, guid, f"name: Shop\nworkspace: {WORKSPACE}\n{SOURCE}requirement: r-1\n")
     (folder / "model.yaml").write_text("name: Shop\n")
-    assert project_spec.load(folder).requirement == "r-1"
+    assert session.open_project(folder).requirement == "r-1"
     (folder / "report.yaml").write_text("name: Shop\npages: []\n")
     with pytest.raises(
-        ProjectError, match=r"report\.yaml does not belong in a semantic model project.*init --requirement r-1 --model .*--workspace WS.*guide report-project"
+        ProjectError,
+        match=rf"report\.yaml does not belong in a semantic model project.*init --requirement r-1 --model .*--workspace {WORKSPACE}.*guide report-project",
     ):
-        project_spec.load(folder)
-    (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
+        session.open_project(folder)
+    (folder / "spotultra.yaml").write_text(f"project: {guid}\nname: Shop\nworkspace: {WORKSPACE}\n{SOURCE}")
     with pytest.raises(ProjectError, match=r"report\.yaml does not belong in a semantic model project.*init --requirement <id> --model"):
-        project_spec.load(folder)
+        session.open_project(folder)
     (folder / "report.yaml").unlink()
-    assert project_spec.load(folder).requirement is None
+    assert session.open_project(folder).requirement is None
 
 
-def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(location, tmp_path, pointer, monkeypatch):
+def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tmp_path, monkeypatch):
     from spotultra.commands.develop import check
-    from spotultra.core import project as project_spec
 
     monkeypatch.chdir(tmp_path)
-    _fake_fabric(monkeypatch)
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    root = Path(catalog_cmd.init()["catalog"])
     assert (
         catalog_naming.naming(root)
         == catalog_naming.naming_default()
         == {"semantic_model": "{name} Semantic Model", "report": "{name} Report", "discovery": "{name} Discovery", "probe": "{name} Probe"}
     )
-    folder = root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "33333333-3333-3333-3333-333333333333"
-    folder.mkdir()
-    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
+    folder = make_project(root, catalog_layout.SEMANTIC_MODELS_DIR, "33333333-3333-4333-8333-333333333333", f"name: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
     assert naming.governed(folder) == root and naming.item("semantic_model", folder, "Sales") == "Sales Semantic Model"
     assert naming.item("report", folder, "Sales") == "Sales Report" and naming.item("discovery", folder, "Sales") == "Sales Discovery"
     solo = tmp_path / "solo"
     solo.mkdir()
-    with pytest.raises(ProjectError, match=r"solo is not in a SpotUltra catalog: a project lives inside the catalog's projects/ tree"):
-        naming.item("semantic_model", solo, "Sales")
-    beside = location / "beside"
-    beside.mkdir()
-    with pytest.raises(ProjectError, match="is not in a SpotUltra catalog"):
-        naming.item("discovery", beside, "Sales")
+    (solo / "spotultra.yaml").write_text(f"project: 33333333-3333-4333-8333-333333333334\nname: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
+    with pytest.raises(ProjectError, match=r"names project 33333333-3333-4333-8333-333333333334, and the catalog has no folder for it"):
+        session.open_project(solo)
     linked = tmp_path / "linked"
     linked.mkdir()
     assert naming.governed(linked, "r-1") == root and naming.item("semantic_model", linked, "Sales", "r-1") == "Sales Semantic Model"
@@ -660,17 +580,16 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(location
         r"\(semantic_model: '\{name\} Semantic Model' in .*_settings/naming-conventions\.yaml\); "
         r"expected 'Sales Semantic Model'",
     ):
-        check.run(project_spec.load(folder))
+        check.run(session.open_project(folder), None)
     (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
-    assert check.run(project_spec.load(folder))["model"] == "Sales Semantic Model"
+    assert check.run(session.open_project(folder), None)["model"] == "Sales Semantic Model"
 
     edited = 'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
     catalog_naming.naming_path(root).write_text(edited)
     assert catalog_naming.naming(root)["semantic_model"] == "SM - {name}"
     assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
     with pytest.raises(Exception, match="expected 'SM - Sales'"):
-        check.run(project_spec.load(folder))
-    monkeypatch.setattr("spotultra.service.auth.status", lambda: {"user": None})
+        check.run(session.open_project(folder), None)
     reported = catalog_cmd.report(as_json=True)["state"]["naming"]
     assert reported == {
         "file": str(catalog_naming.naming_path(root)),
@@ -699,40 +618,45 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(location
     assert catalog_naming.naming(root) == catalog_naming.naming_default()
 
 
-def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(location, tmp_path, pointer, monkeypatch):
+def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(data, tmp_path, monkeypatch):
     from spotultra.commands.develop import check
-    from spotultra.core import project as project_spec
+    from spotultra.commands.shared import publish
+    from spotultra.core import pbip
     from spotultra.core.model.semantic import Model
 
     monkeypatch.chdir(tmp_path)
-    _fake_fabric(monkeypatch)
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
-    folder = root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "44444444-4444-4444-4444-444444444444"
-    folder.mkdir()
-    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nmodel: Sales Semantic Model\n")
+    root = Path(catalog_cmd.init()["catalog"])
+    tenant = Tenant(data)
+    folder = make_project(
+        root, catalog_layout.INTERACTIVE_REPORTS_DIR, "44444444-4444-4444-8444-444444444444", f"name: Sales\nworkspace: {WORKSPACE}\nmodel: {BOUND_MODEL}\n"
+    )
     (folder / "report.yaml").write_text("name: Sales\npages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     shape = Model("Sales Semantic Model", [], {})
     with pytest.raises(Exception, match=r"report\.yaml: name 'Sales' does not follow the catalog's naming convention .*expected 'Sales Report'"):
-        check.run(project_spec.load(folder), shape)
+        replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")
     (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
-    assert check.run(project_spec.load(folder), shape)["model"] == "Sales Semantic Model"
-    assert init_cmd._deployable(project_spec.load(folder)) == [("Report", "Sales Report")]
+    assert replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")["model"] == "Sales Semantic Model"
+    built = replay(tenant, folder, lambda project, work: publish.build_report(project, work, model=shape), command="report")
+    assert pbip.identify(Path(built["folder"])) == ("Report", "Sales Report")
 
 
-def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(location, tmp_path, pointer, monkeypatch):
+def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(data, tmp_path, monkeypatch):
     from spotultra.commands.develop import check
-    from spotultra.core import project as project_spec
     from spotultra.core.model.semantic import Model
 
     monkeypatch.chdir(tmp_path)
-    _fake_fabric(monkeypatch)
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
-    folder = root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "44444444-4444-4444-4444-444444444444"
-    folder.mkdir()
-    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nmodel: Sales Semantic Model\n")
+    root = Path(catalog_cmd.init()["catalog"])
+    tenant = Tenant(data)
+    folder = make_project(
+        root, catalog_layout.INTERACTIVE_REPORTS_DIR, "44444444-4444-4444-8444-444444444444", f"name: Sales\nworkspace: {WORKSPACE}\nmodel: {BOUND_MODEL}\n"
+    )
     (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     shape = Model("Sales Semantic Model", [], {})
-    assert check.run(project_spec.load(folder), shape)["report"]["pages"] == 1
+
+    def checked():
+        return replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")
+
+    assert checked()["report"]["pages"] == 1
     template_file = catalog_records.report_template_dir(root) / "power-bi-theme.yaml"
     structure = yaml.safe_load(template_file.read_text())
     structure["visualStyles"]["*"]["*"]["title"][0]["fontColor"]["solid"]["color"] = "{{colors.brand}}"
@@ -740,7 +664,7 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(loc
     with pytest.raises(
         Exception, match=r"power-bi-theme\.yaml: visualStyles\.\*\.\*\.title\[0\]\.fontColor\.solid\.color: slot \{\{colors\.brand\}\} names no theme value"
     ):
-        check.run(project_spec.load(folder), shape)
+        checked()
     template_file.write_text(
         yaml.safe_dump(
             yaml.safe_load(
@@ -754,28 +678,25 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(loc
     styles["card"]["container"]["padding"][0]["properties"]["top"] = "{{layout.nope}}"
     styles_file.write_text(yaml.safe_dump(styles, sort_keys=False))
     with pytest.raises(Exception, match=r"styles\.yaml: card\.container\.padding\[0\]\.properties\.top: slot \{\{layout\.nope\}\} names no theme value"):
-        check.run(project_spec.load(folder), shape)
+        checked()
     layout_file = catalog_records.report_template_dir(root) / "layout.yaml"
     layout_data = yaml.safe_load(layout_file.read_text())
     del layout_data["buttons"]["height"]
     layout_file.write_text(yaml.safe_dump(layout_data))
     with pytest.raises(Exception, match=r"layout\.yaml: `buttons\.height` is missing"):
-        check.run(project_spec.load(folder), shape)
+        checked()
     with pytest.raises(Exception, match=r"layout\.yaml: `buttons\.height` is missing"):
         guide_cmd.run(str(folder), "report")
     template_file.unlink()
     with pytest.raises(ProjectError, match=r"power-bi-theme\.yaml is missing: the report template is incomplete"):
-        check.run(project_spec.load(folder), shape)
+        checked()
 
 
-def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp_path, pointer, monkeypatch):
-    from spotultra.core import project as project_spec
+def test_report_settings_are_read_from_the_catalog_not_the_package(data, monkeypatch):
     from spotultra.core import settings
 
-    root = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
-    folder = root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "55555555-5555-5555-5555-555555555555"
-    folder.mkdir()
-    (folder / "spotultra.yaml").write_text("name: Sales\nworkspace: WS\nsource: {template: adls-csv, params: {SourceUrl: u}}\n")
+    root = Path(catalog_cmd.init()["catalog"])
+    folder = make_project(root, catalog_layout.SEMANTIC_MODELS_DIR, "55555555-5555-4555-8555-555555555555", f"name: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
     shipped = catalog_packaged.shipped_report_template()
     assert settings.report_template(folder) == shipped
     template = catalog_records.report_template_dir(root)
@@ -804,10 +725,6 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
     with pytest.raises(Exception, match=r"rules\.yaml: `limits` section is missing"):
         guide_cmd.run(str(folder), "report")
-    solo = tmp_path / "solo"
-    solo.mkdir()
-    with pytest.raises(ProjectError, match="is not in a SpotUltra catalog"):
-        settings.report_template(solo)
     (template / "rules.yaml").unlink()
     with pytest.raises(ProjectError, match=r"rules\.yaml is missing: the report template is incomplete"):
         settings.report_template(folder)
@@ -824,12 +741,11 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(location, tmp
     index.unlink()
     with pytest.raises(ProjectError, match=r"report-templates\.json is missing: the catalog names no default report template"):
         settings.report_template(folder)
-    assert project_spec.load(folder).name == "Sales"
+    assert session.open_project(folder).name == "Sales"
 
 
-def test_init_writes_the_logos_and_names_the_default_without_touching_templates(tmp_path, monkeypatch):
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
-    root = Path(catalog_install.create(tmp_path, "tenant")["catalog"])
+def test_init_writes_the_logos_and_names_the_default_without_touching_templates(data):
+    root = Path(catalog_install.create()["catalog"])
     home = catalog_logos.logos_dir(root)
     shipped = catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.LOGOS_DIR
     assert home == root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR / "_logos"
@@ -847,12 +763,10 @@ def test_init_writes_the_logos_and_names_the_default_without_touching_templates(
         catalog_logos.default_logo(root)
 
 
-def test_logo_adds_lists_and_changes_the_default_and_leaves_templates_alone(tmp_path, monkeypatch):
+def test_logo_adds_lists_and_changes_the_default_and_leaves_templates_alone(data, tmp_path, monkeypatch):
     from spotultra.commands.design.templates import report_template
 
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
-    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
-    root = Path(catalog_install.create(tmp_path, "tenant")["catalog"])
+    root = Path(catalog_install.create()["catalog"])
     monkeypatch.chdir(root)
     report_template.run("new", None, name="House")
     picture = tmp_path / "contoso.png"
@@ -867,7 +781,7 @@ def test_logo_adds_lists_and_changes_the_default_and_leaves_templates_alone(tmp_
         report_template.run("logo", None, file=str(picture))
     assert report_template.run("logo", "house-mark", file=str(picture))["file"] == "house-mark.png"
     with pytest.raises(ProjectError, match="a logo is an image"):
-        report_template.run("logo", None, file=str(tmp_path / "dot" / "catalog.json"))
+        report_template.run("logo", None, file=str(tmp_path / "dot" / "settings.yaml"))
     with pytest.raises(ProjectError, match="no logo is called 'missing'"):
         report_template.run("logo", "missing", default=True)
     with pytest.raises(ProjectError, match="--default names the logo"):

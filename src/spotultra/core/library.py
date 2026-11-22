@@ -3,7 +3,7 @@ from functools import cache
 
 import yaml
 
-from ..config import data_root
+from ..config import data, data_root
 from ..errors import ConfigError, ProjectError
 
 
@@ -12,6 +12,10 @@ def _read(relative: str):
     if not path.exists():
         raise ConfigError(f"library file not found: {path}")
     return yaml.safe_load(path.read_text())
+
+
+def exchange_names() -> dict:
+    return data("exchange", "layout.yaml")
 
 
 @cache

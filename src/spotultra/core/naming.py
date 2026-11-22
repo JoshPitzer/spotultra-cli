@@ -9,7 +9,7 @@ KINDS = catalog_layout.NAMING_KINDS
 
 
 def governed(project_dir: Path, requirement: str | None = None) -> Path:
-    return catalog_roots.root_of(project_dir, requirement)
+    return catalog_roots.catalog_root()
 
 
 def convention(project_dir: Path, requirement: str | None = None) -> tuple[dict, Path]:

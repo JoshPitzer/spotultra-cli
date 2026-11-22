@@ -152,7 +152,7 @@ def test_several_navigation_slots_are_separate_buttons_one_for_each_page(project
     held = [{"role": "title", "x": 200, "y": 0, "width": 400, "height": 60}]
     held += [{"role": "navigation", "x": 24, "y": 100 + 50 * index, "width": 150, "height": 40} for index in range(3)]
     held += [{"role": "figure", "x": 200, "y": 100, "width": 300, "height": 100}, {"role": "visual", "x": 200, "y": 220, "width": 600, "height": 300}]
-    settings.set_values(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)), {"layout": {"slots": held}})
+    settings.set_values(catalog_records.report_template_dir(catalog_roots.catalog_root()), {"layout": {"slots": held}})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     (report_dir / "report.yaml").write_text("name: Shop Report\npages:\n  - name: Overview\n    figures: [Revenue]\n  - name: More\n    figures: [Orders]\n")
     template = settings.report_template(project_dir)
@@ -208,7 +208,7 @@ def test_navigation_suggestions_compare_fill_before_text_and_use_the_client_choi
 
 def test_a_template_takes_the_navigation_look_and_page_buttons_are_drawn_with_it(project_dir, report_dir, tmp_path):
 
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     states = {
         "normal": {"fill": "#9798A1", "plain": True, "ink": "#2B2B2E", "outline": None},
         "selected": {"fill": "#F3F3F7", "plain": False, "ink": "#3862F6", "outline": None},
@@ -277,7 +277,7 @@ def test_a_template_takes_the_navigation_look_and_page_buttons_are_drawn_with_it
 def test_an_unfilled_navigation_slot_is_outlined_in_the_navigation_look(project_dir, report_dir, tmp_path):
     held = [{"role": "navigation", "x": 24, "y": 100 + 50 * index, "width": 150, "height": 40} for index in range(3)]
     held += [{"role": "figure", "x": 200, "y": 100, "width": 300, "height": 100}]
-    settings.set_values(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)), {"layout": {"slots": held}})
+    settings.set_values(catalog_records.report_template_dir(catalog_roots.catalog_root()), {"layout": {"slots": held}})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     (report_dir / "report.yaml").write_text("name: Shop Report\npages:\n  - name: Overview\n    figures: [Revenue]\n  - name: More\n    figures: [Orders]\n")
     template = settings.report_template(project_dir)

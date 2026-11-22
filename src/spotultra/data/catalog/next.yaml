@@ -1,9 +1,6 @@
 no_catalog: >-
-  nothing works until the SpotUltra catalog exists. Ask the user where it should go, then run `spotultra catalog init --chosen-by-user <location>`
-  with their answer: a `spotultra-catalog` directory is created inside that location, alongside whatever else is there. Never choose the location
-  yourself, and never pass a path the user did not give you, even when told to hurry or that the location does not matter: stop and ask. There is no
-  default. No sign-in or network is needed yet.
-not_signed_in: "run `spotultra auth login` (opens the user's browser; `--device-code` prints a code to relay to the user) before anything that reaches the service"
+  nothing works until the SpotUltra catalog's scaffolding exists. The `catalog` folder in the Spotultra MCP's data folder is there, empty: run
+  `spotultra catalog init`, which writes the scaffolding into it. No tenant work is needed yet.
 no_requirement: "when the user brings a business requirement, run `spotultra requirement new`, then `spotultra requirement add <id> --file <document>` or `--text \"<their words>\"`"
 no_raw: >-
   requirement {requirement} holds nothing yet. Store what the user handed over, as received and whatever its form (a document, a ticket export, an email,
@@ -22,16 +19,18 @@ no_data_source: >-
   If absent, ask the user its name and kind and run `spotultra data-source new --name "<name>" --kind <kind>`.
   Add `data_source: <id>` to the matching sources item, run `spotultra requirement check {requirement}`, then `spotultra catalog`.
 no_connection: >-
-  requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. `spotultra connections`
-  lists the tenant's shared connections; ask the user which reach this source and run `spotultra connection add <connection-id> --data-source "{data_source}"`
-  for each. Never create a connection or enter credentials.
+  requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. Call
+  `read_connections` on server spotultra/cli through `spotultra_gateway`: it saves the tenant's connections as a file and gives its path. Ask the
+  user which reach this source and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each. Never create a
+  connection or enter credentials.
 no_profile: >-
   requirement {requirement} ({title}) names the data source {data_source}, reached by connection(s) {connections}, and none is profiled yet.
-  Ask which connection the model reads from and which workspace may hold temporary models: My Workspace
+  Ask which connection the model reads from and which workspace may hold temporary models: their personal workspace
   (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
-  Run `spotultra connection discover <connection-id> --workspace "<chosen workspace>"`. It uses the existing connection and deploys a temporary Discovery
-  model, using a stored probe or probing first when needed to choose the template. If the probe cannot decide, pass `--template <name>`.
-  Check the returned profile.md path and Discovery model deletion status. Rerun to refresh the profile. Continue with `spotultra catalog`.
+  Obtain the chosen workspace's GUID with the Spotultra MCP and run `spotultra connection discover <connection-guid> --workspace <workspace GUID>`.
+  It uses the existing connection and has the Spotultra MCP deploy a temporary Discovery model, using a stored probe or probing first when needed
+  to choose the template. If the probe cannot decide, pass `--template <name>`. Check the returned profile.md path and Discovery model deletion
+  status. Rerun to refresh the profile. Continue with `spotultra catalog`.
 no_source_documentation: >-
   read requirement {requirement} ({title}) first: `<catalog>/requirements/{requirement}/extracted/*/*.yaml` (objectives, questions, definitions, rules,
   sources) says which terms, codes, dates and totals the build must get right. The schema of {undocumented} is already in its connection's profile.md
@@ -47,25 +46,29 @@ no_source_documentation: >-
   or `--text "<their words>"`; then write the items into its extracted/ folders in the format `spotultra about` describes under Extracted items, run
   `spotultra data-source check "<name>"`, and run `spotultra catalog` again for the next step.
 no_project: >-
-  requirement {requirement} ({title}) is documented and has no project. Tell the user what State holds and ask them two things: whether to deploy into
-  their My Workspace (the default, https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace, and which connection the model reads from
-  (its data sources, connections and profiled templates are in State). Then run
+  requirement {requirement} ({title}) is documented and has no project. Tell the user what State holds and ask them three things: whether to
+  deploy into their personal workspace (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace, which connection the model
+  reads from (its data sources, connections and profiled templates are in State), and whether to develop the project in the Spotultra catalog
+  or in another directory of their choosing. Obtain the workspace's GUID with the Spotultra MCP. Then run
   `spotultra init --requirement {requirement} --template <the template the connection's probe chose>
-  --param <each of that template's parameters>=<its value from the connection's path>` (add `--workspace <name or id>` for another workspace): it creates the project folder inside
-  the catalog, names the project after the requirement, records the requirement and its data sources in spotultra.yaml and registers the project in
-  the requirement's projects.json. A report-only requirement takes `--model <deployed semantic model name>` instead of a template. Then run
-  `spotultra catalog` again.
+  --param <each of that template's parameters>=<its value from the connection's path> --workspace <workspace GUID>` with `--in-catalog`, or
+  `--directory <the folder they named>`: it creates the project's folder in the catalog, names the project after the requirement, records the
+  requirement and its data sources in spotultra.yaml and registers the project in the requirement's projects.json. A report-only requirement
+  takes `--model <dataset GUID of the deployed semantic model>` instead of a template. Then run `spotultra catalog` again.
 build: >-
   project {project} of requirement {requirement} ({title}) has no shipped evidence. Do not build it yourself: the build is a separate agent's job, with
-  only the context it needs. Provision a fresh subagent with no conversation history and give it exactly the Brief below as its whole instruction. When
+  only the context it needs. The build creates, changes and refreshes items in the project's workspace through the Spotultra MCP, so first tell the
+  user what it will create there and in which workspace, and obtain their authorization for this project in that workspace: the builder cannot ask
+  them. Then provision a fresh subagent with no conversation history and give it exactly the Brief below as its whole instruction. When
   it hands back, check `<project>/.spotultra/evidence`, then give the user the report URL, the ids, what was built and the decisions, and wait for their
   review.
 no_report_project: >-
-  the semantic model of requirement {requirement} ({title}) is built and deployed as "{model}" in workspace {workspace}; its interactive report is a
-  project of its own, bound to that deployed model, and none exists yet. Run `spotultra init --requirement {requirement} --model "{model}" --workspace
-  {workspace}`: it creates `projects/interactive-reports/<guid>/` with a spotultra.yaml naming the model and registers it in the requirement's
-  projects.json. Never put report.yaml in the model project. Then run `spotultra catalog` again: it hands the report build to a fresh subagent with its
-  own Brief.
+  the semantic model of requirement {requirement} ({title}) is built and deployed as "{model_name}" (dataset {model}) in workspace {workspace};
+  its interactive report is a project of its own, bound to that deployed model, and none exists yet. Ask the user whether to develop it in the
+  Spotultra catalog or in another directory of their choosing, then run `spotultra init --requirement {requirement} --model {model} --workspace
+  {workspace}` with `--in-catalog`, or `--directory <the folder they named>`: it creates the report project's folder in the catalog, with a
+  spotultra.yaml naming the model, and registers it in the requirement's projects.json. Never put report.yaml in the model project. Then run
+  `spotultra catalog` again: it hands the report build to a fresh subagent with its own Brief.
 built: >-
   every project of every requirement has shipped evidence: give the user the report URL, ids and decisions from `<project>/.spotultra/evidence` and wait
   for their review. For a second report, `spotultra capabilities develop another-report` gives the `init` command with a distinct project name and the

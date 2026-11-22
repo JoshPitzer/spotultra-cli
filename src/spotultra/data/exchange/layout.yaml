@@ -1,0 +1,335 @@
+work:
+  run: run
+  run_file: run.json
+  request: request
+  payload: payload
+  step_digits: 3
+  request_separator: "-"
+  extension: .json
+  project_file: project.json
+downloads:
+  project: [project]
+  connection: [non-project, sources, connections]
+  preview: [non-project, design, template-preview]
+  outcome: outcome.json
+  run: run
+  connection_list: list.json
+  workspace: properties.json
+  queries: queries
+item:
+  model: [model, properties.json]
+  report: [report, properties.json]
+  deploy: [deploy, status.json]
+  data_sources: [data-sources, list.json]
+  bindings: [data-sources, bindings.json]
+  history: [refresh, history.json]
+  schedule: [refresh, schedule.json]
+  refresh_runs: [refresh, runs]
+  shape: [queries, shape]
+queries:
+  columns: [verify, columns]
+  measures: [verify, measures]
+  checks: [verify, checks]
+  visuals: [verify, visuals]
+  discovery: [discovery]
+  joins: [discovery, joins]
+  palette: [palette-members]
+  query: [query]
+  probe: [probe]
+  separator: /
+  numbered_digits: 3
+  fallback_separator: "-"
+  query_file: result.json
+  probe_file: entries.json
+discovery:
+  tables: tables.json
+  freshness: freshness.json
+  schema: schema.json
+  rows: rows.json
+  stats: stats.json
+  presence: presence.json
+  samples: samples.json
+  times: times.json
+  pairs: pairs.json
+  recency: recency.json
+shape:
+  tables: tables.json
+  columns: columns.json
+  measures: measures.json
+  relationships: relationships.json
+answer:
+  run_id: run_id
+  answer: answer
+  error: error
+  seconds: seconds
+run:
+  command: command
+  arguments: arguments
+  run_id: run_id
+  start_token: start_token
+  steps: steps
+  decisions: decisions
+  stage_times: stage_times
+  step: step
+  round: round
+  tool: tool
+  step_arguments: arguments
+  request: request
+  digest: digest
+  applied: applied
+  start_token_bytes: 16
+decisions:
+  deploy: "{kind}_deploy"
+  model_unchanged: model_unchanged
+  report_unchanged: report_unchanged
+  binding_recorded: binding_recorded
+  refresh_recorded: refresh_recorded
+  profile: profile
+  probe_first: probe_first
+  preview_model: preview_model
+  preview_report: preview_report
+project_record:
+  project: project
+  kind: kind
+  directory: directory
+  authorized_utc: authorized_utc
+  authorized_workspace: authorized_workspace
+outcome:
+  run_id: run_id
+  steps: steps
+members:
+  workspace_name: displayName
+  model_name: &model_name name
+  report_dataset: datasetId
+  report_url: &report_url webUrl
+  refresh_status: &refresh_status status
+  refresh_id: id
+  refresh_request: requestId
+  refresh_error: error
+  refresh_completed: Completed
+  refresh_pending: Unknown
+  model_evidence: [*model_name, configuredBy, isRefreshable, createdDate, targetStorageMode]
+  refresh_evidence: [*refresh_status, refreshType, startTime, endTime]
+  schedule_evidence: [enabled, days, times, localTimeZoneId]
+  report_evidence: [id, name, *report_url, deployed]
+  datasource_type: datasourceType
+  connection_details: connectionDetails
+  refresh_exception: serviceExceptionJson
+  error_description: errorDescription
+  error_code: errorCode
+  connection_id: id
+  freshness_name: Name
+  freshness_modified: LastModifiedUtc
+records:
+  item_id: item_id
+  workspace_id: workspace_id
+  model_id: &model_id model_id
+  name: name
+  definition_sha256: definition_sha256
+  deployed_at: deployed_at
+  refreshed_at: refreshed_at
+  refresh_id: refresh_id
+  refresh_request_id: refresh_request_id
+  connection_setting: connection_setting
+  connection_ids: connection_ids
+  profiled_refresh_id: profiled_refresh_id
+inventory:
+  deployed: deployed
+  project: project
+  kind: kind
+scaffold:
+  scaffold_version: scaffold_version
+  created_utc: created_utc
+decision:
+  action: action
+  item: item
+  replaced: replaced
+  actions:
+    update: update
+    create: create
+  profile_choices:
+    reuse: reuse
+    resume: resume
+    fresh: fresh
+  preview_choices:
+    unchanged: unchanged
+    refresh: refresh
+    deploy: deploy
+run_log:
+  command: command
+  argv: argv
+  start: start
+  end: end
+  seconds: seconds
+  outcome: outcome
+  ids: ids
+  stages: stages
+project_config:
+  project: project
+  name: name
+  workspace: workspace
+  model_workspace: model_workspace
+  model: model
+  connection: connection
+  source: source
+  template: template
+  params: params
+connection_record:
+  profile: profile
+  probe: probe
+  workspace: workspace
+  probed_utc: probed_utc
+  profiled_utc: profiled_utc
+  connection_type: connection_type
+  template: template
+  reason: reason
+  rows: rows
+  contents: contents
+  definition: definition
+profile_record:
+  recency: recency
+  notes: notes
+  tables: tables
+  joins: joins
+preview:
+  kinds:
+    model: model
+    report: report
+preview_state:
+  model_sha256: model_sha256
+  model_pending_sha256: model_pending_sha256
+  model_deployed_at: model_deployed_at
+  report_id: &report_id report_id
+  report_template: report_template
+  report_deployed_at: report_deployed_at
+  report_build: report_build
+  folder: folder
+  sha256: sha256
+  template_sha256: template_sha256
+  slot_visuals: slot_visuals
+  ids:
+    model: *model_id
+    report: *report_id
+template_record:
+  report_template: report_template
+  name: name
+result:
+  files: files
+  model: model
+  report: report
+  id: id
+  name: name
+  created: created
+  url: url
+  skipped: skipped
+  unchanged: unchanged
+  connections: connections
+  refresh: refresh
+  pages: pages
+  visuals: visuals
+  warnings: warnings
+  next: next
+  report_template: report_template
+  tenant_id: tenant_id
+  stages: stages
+  check: check
+  checks: checks
+  evidence: evidence
+  reused: reused
+  probe: probe
+  definition: definition
+  notes: notes
+  requested_model: requested_model
+  deleted: deleted
+  forgotten: forgotten
+  association: association
+  binding:
+    type: type
+    path: path
+    connection: connection
+    connection_id: connection_id
+verify:
+  model: model
+  measures: measures
+  column_errors: column_errors
+  measure_errors: measure_errors
+  checks: checks
+  visuals: visuals
+  queries: queries
+  passed: passed
+  ok: ok
+  empty: empty
+  errors: errors
+  slow: slow
+  name: name
+  status: status
+  detail: detail
+  source: source
+  error_status: error
+evidence:
+  readme: README.md
+  model: model
+  datasources: datasources
+  type: type
+  refresh_history: refresh_history
+  refresh_schedule: refresh_schedule
+  report: report
+  report_bound_to_intended_model: report_bound_to_intended_model
+  name: name
+  deployed: deployed
+  error: error
+  list_separator: ", "
+catalog_report:
+  catalog: catalog
+  requirements: requirements
+  data_sources: data_sources
+  connections: connections
+  connection: connection
+  profile: profile
+  project: project
+  folder: folder
+  built: built
+  model_name: model_name
+stages:
+  shape: model shape
+  check: check
+  model: model
+  checks: checks
+  report: report
+  verify: verify
+  evidence: evidence
+arguments:
+  action: action
+actions:
+  build: build
+  deploy: deploy
+work_files:
+  discovery: discovery
+  probe: probe
+  profile_json: profile.json
+  model_draft: model.draft.yaml
+item_folder: "{name}.{type}"
+connection_project_name: "{source} {connection}"
+xmla_source: "{endpoint}/{workspace}"
+replace_separator: "="
+dax:
+  evaluate_table: "EVALUATE '{table}'"
+  row: "EVALUATE ROW({pairs})"
+  palette_values: "EVALUATE SELECTCOLUMNS(VALUES({column}), \"{alias}\", {column}) ORDER BY [{alias}]"
+  pair_separator: ", "
+  measure_pair: "{name}, {reference}"
+  named_pair: "\"{alias}\", {expression}"
+  check_pair: "\"{alias}\", {expression}\n"
+  column_alias: "c{index}"
+  single_alias: v
+  palette_alias: value
+  member: "{table}[{column}]"
+limits:
+  outcome_chars: 200
+  error_chars: 300
+  evidence_error_chars: 100
+  short_id_chars: 8
+exit_codes:
+  uncertain: 2
+output:
+  json_indent: 1

@@ -1,12 +1,12 @@
 # The catalog
 
-The SpotUltra catalog is the one place on the user's machine that SpotUltra maintains for everything it is given and everything it builds. It is created once with `catalog init`, as a `spotultra-catalog` directory inside a location the user chooses, alongside whatever else is there.
+The SpotUltra catalog is the one place on the user's machine that SpotUltra maintains for everything it is given and everything it builds. It is the `catalog` folder of the Spotultra MCP's data folder (`spotultra-data/catalog`): the MCP's setup creates the empty folder, and `catalog init` writes the scaffolding inside it. Nothing from the tenant is written into it by the MCP; the tenant's answers are in `spotultra-data/downloads/cli`, which the CLI only reads.
 
 ## Layout
 
 ```
-scaffold.json            marks the directory as a catalog: scaffold_version, created_utc, tenant_id, os (the operating system `catalog init` ran on: macos, windows or linux; capabilities that differ by operating system read it)
-inventory.json           everything deployed from this catalog: workspace, model and report ids, by project
+scaffold.json            marks the directory as a catalog: scaffold_version, created_utc
+inventory.json           everything deployed from this catalog: workspace, model and report GUIDs, by project GUID and item kind, with the item's name as a label
 _settings/               every default the user may change; see settings.md
 data-sources/            what the requirements draw on, and the connections that reach it; see data-sources.md
 requirements/            what the business asked for, as received and as extracted; see requirements.md
@@ -17,7 +17,7 @@ projects/
 
 ## Principles
 
-**The location is the user's.** `catalog init` accepts a location only with `--chosen-by-user`, the agent's explicit assertion that it is the user's answer. With no location it prompts on an interactive terminal and refuses otherwise. The help text, `catalog` and every refusal tell the agent to ask the user, never to choose a location or pass one the user did not give.
+**The location is the Spotultra MCP's.** The catalog is always `<data folder>/catalog`; the CLI learns the data folder from its installed settings (`mcp.data_root` in `~/.spotultra/settings.yaml`) and does not search for a catalog. A command run before the CLI is set up refuses and points to the MCP's `setup/cli` section.
 
 **Folders are GUIDs; names live in files.** Requirements, data sources, connections, projects and report templates are folders named by id, with their friendly names inside. `_settings/` holds the single-file settings the user names, such as `naming-conventions.yaml`, and `report-templates.json`, which names the default template by id.
 
@@ -27,13 +27,13 @@ projects/
 
 **One data source, many connections.** A data source is a system. Several connections may reach it with different accounts and scopes, so what is known about the source is kept once under the source, and `mapping.json` lists the connections that belong to it.
 
-**A project lives in the catalog.** `init --requirement` creates projects inside `projects/`; a project anywhere else is refused. Settings and names come from the catalog, never from the package.
+**Every project has its folder in the catalog.** `init` creates `projects/<kind>/<project GUID>/` with `project.json` recording the project's GUID, kind and the directory its files are in: that folder, with `--in-catalog`, or another directory the user chose, with `--directory`. The project's work folder (`.spotultra/`) is always in the catalog folder. A project without its catalog folder, or found in a folder other than the one recorded, is refused. Settings and names come from the catalog, never from the package.
 
 **Workspace and workflow belong to a project.** They are written in the project's `spotultra.yaml`, not on the catalog.
 
 ## Resolution
 
-A command finds its catalog by an explicit path, then `SPOTULTRA_CATALOG`, then by walking up from the current directory for a `scaffold.json` in the directory itself or in a `spotultra-catalog` beside it, then from the catalogs remembered in `~/.spotultra/catalog.json`, newest first. `catalog status` lists the others and the ones that are gone.
+Every command uses the one catalog in the Spotultra MCP's data folder. A command finds its project as before, from `-p` or the working directory's `spotultra.yaml`, and the project's work folder from the `project` GUID that file holds.
 
 ## The catalog's own README
 

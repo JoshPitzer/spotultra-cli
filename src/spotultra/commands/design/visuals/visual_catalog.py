@@ -136,7 +136,7 @@ def run(action: str | None = None, component: str | None = None, slot: str | Non
         raise ProjectError(f"visual-catalog action must be one of {', '.join(ACTIONS)}")
     if component and chosen != "list":
         raise ProjectError("--id selects a prebound component with `visual-catalog list` only")
-    root = catalog_roots.resolve(None, Path.cwd())
+    root = catalog_roots.catalog_root()
     if chosen == "install":
         return _install(root)
     result = _listing(root, component, validate_report=chosen == "check", slot=slot)
@@ -144,7 +144,7 @@ def run(action: str | None = None, component: str | None = None, slot: str | Non
 
 
 def register(command) -> None:
-    c = command("visual-catalog", project=False)
+    c = command("visual-catalog", project=False, exchange=True)
     c.arg("action", nargs="?", choices=[*ACTIONS, "preview"])
     c.arg("--id")
     c.arg("--slot")
@@ -153,5 +153,5 @@ def register(command) -> None:
 
 def invoke(args):
     if args.action == "preview" and args.slot is None:
-        return deploy.catalog_preview(args.id, args.workspace)
+        return deploy.catalog_preview(args.id, args.workspace, args)
     return run(args.action, args.id, args.slot)

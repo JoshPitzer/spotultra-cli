@@ -4,49 +4,57 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from ... import config
 from ...core import connection, datasource, library, naming, raw
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
 from ...core.discovery import probe as probe_model
 from ...core.model import tmdl
-from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, Project, resolve_source
+from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, WORK_DIR, Project, is_guid, resolve_source
 from ...errors import ProjectError
-from ...service import fabric, powerbi
-from ..shared import connect, publish
+from ...exchange import instructions, layout, requests, runs
+from ..shared import connect, publish, session, state, target
 from . import discover as discover_cmd
 
 CONTENTS_FILE = "contents.json"
+PROBE_KIND, DISCOVERY_KIND = catalog_layout.NAMING_KINDS[3], catalog_layout.NAMING_KINDS[2]
 
 
-def run(
-    action: str | None,
-    connection_id: str | None,
-    data_source: str | None,
-    fetch=None,
-    template: str | None = None,
-    workspace: str | None = None,
-    params: list[str] | None = None,
-    replace: bool = False,
-):
-    root = catalog_roots.resolve(None, Path.cwd())
+def run(args):
+    root = catalog_roots.catalog_root()
+    action, connection_id = args.action, args.id
     if action is None:
         return listing(root)
     if not connection_id:
-        raise ProjectError(f"connection {action} needs the connection id; `spotultra connection` lists stored ones, `spotultra connections` the tenant's")
+        raise ProjectError(instructions.text("connection_needs_id", action=action))
+    if not is_guid(connection_id):
+        raise ProjectError(
+            instructions.text(
+                "not_guid",
+                where="connection",
+                key=layout.texts()["placeholders"]["connection_id"],
+                value=connection_id,
+                what=layout.texts()["guid_things"]["connection"],
+            )
+        )
+    replace = publish.replacements(args.replace, (PROBE_KIND, DISCOVERY_KIND))
+    work = _work(root, connection_id, args)
     if action == "discover":
-        return discover(root, connection_id, template, workspace, params or [], replace)
+        return discover(root, connection_id, args.template, args.workspace, args.param or [], replace, work=work)
     if action == "probe":
-        return probe(root, connection_id, workspace, replace)
-    if not data_source:
+        return probe(root, connection_id, args.workspace, replace, work=work)
+    if not args.data_source:
         raise ProjectError("connection add needs --data-source <id|name|alias>, the data source this connection reaches; `spotultra data-source` lists them")
-    home = datasource.locate(root, data_source)
-    available = (fetch or fabric.connections)()
+    home = datasource.locate(root, args.data_source)
+    tenant = catalog_roots.tenant()
+    [listed] = work.round([runs.Ask("connections")])
+    available = listed.answer(layout.names()["downloads"]["connection_list"]) or []
     found = [c for c in available if str(c.get("id")) == connection_id]
     if not found:
-        known = ", ".join(f"{c.get('displayName') or '?'} ({str(c.get('id'))[:8]}…)" for c in available) or "none"
-        raise ProjectError(f"no connection {connection_id} is visible to this sign-in; visible: {known}")
-    stored = connection.store(root, found[0], home.name, config.get("tenant", "id"))
+        _discard(root, connection_id)
+        raise ProjectError(
+            instructions.text("connection_not_listed", connection=connection_id, path=listed.path(layout.names()["downloads"]["connection_list"]))
+        )
+    stored = connection.store(root, found[0], home.name, tenant)
     stored["next"] = (
         f"`spotultra connection` lists stored connections; {datasource.record(home)['name']} now has this connection in {catalog_layout.MAPPING_FILE}"
     )
@@ -70,30 +78,86 @@ def profiled(root: Path, connection_id: str) -> bool:
     return (connection.home(root, connection_id) / PROFILE_FILE).is_file()
 
 
+def _work(root: Path, connection_id: str, args) -> target.Work:
+    folder = connection.home(root, connection_id)
+    record = folder / connection.RECORD_FILE
+
+    def read() -> dict:
+        return raw.read_json(record) if record.is_file() else {}
+
+    def write(values: dict) -> None:
+        raw.write_json(record, {**read(), **values})
+
+    def forget(kind: str) -> None:
+        state.forget_kind(_holder(folder), kind)
+
+    subject = layout.connection_subject(connection_id, folder / WORK_DIR)
+    return target.Work(runs.Run(subject, args.command, session.arguments(args), runs.options(args, None), session.Authorized(read, write), forget))
+
+
+def _holder(folder: Path) -> Project:
+    return Project(folder, folder.name, "")
+
+
+def _discard(root: Path, connection_id: str) -> None:
+    folder = connection.home(root, connection_id)
+    if (folder / connection.RECORD_FILE).is_file():
+        return
+    shutil.rmtree(folder / WORK_DIR, ignore_errors=True)
+    if folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
+
+
+def _workspace(given: str | None, stored: dict) -> str:
+    record = layout.names()["connection_record"]
+    option = instructions.option("workspace")
+    chosen = given or (stored.get(record["profile"]) or {}).get(record["workspace"]) or (stored.get(record["probe"]) or {}).get(record["workspace"])
+    what = layout.texts()["guid_things"]["workspace"]
+    if not chosen:
+        raise ProjectError(instructions.text("guid_missing", what=what, option=option))
+    if not is_guid(str(chosen)):
+        raise ProjectError(instructions.text("not_guid", where=option, key=option, value=chosen, what=what))
+    return str(chosen)
+
+
+def _project_name(source_name: str | None, connection_id: str) -> str:
+    names = layout.names()
+    return names["connection_project_name"].format(source=source_name, connection=connection_id[: names["limits"]["short_id_chars"]])
+
+
+def _config(template: str, values: dict) -> dict:
+    keys = layout.names()["project_config"]
+    return {keys["template"]: template, keys["params"]: values}
+
+
 def discover(
     root: Path,
     connection_id: str,
     template: str | None,
     workspace: str | None,
     params: list[str],
-    replace: bool,
+    replace: dict,
     log: Callable[[str], None] | None = None,
-    runner=None,
-    remover=None,
-    prober=None,
+    work: target.Work | None = None,
 ) -> dict:
+    names = layout.names()
     folder = connection.home(root, connection_id)
     if not (folder / connection.RECORD_FILE).is_file():
         raise ProjectError(f"connection {connection_id} is not stored in the catalog; `spotultra connection add <id> --data-source <name>` records it first")
-    workspace = workspace or fabric.MY_WORKSPACE
     stored = raw.read_json(folder / connection.RECORD_FILE)
+    workspace = _workspace(workspace, stored)
     record = stored.get("connection") or {}
     details = record.get("connectionDetails") or {}
     source_home = root / catalog_layout.DATA_SOURCES_DIR / str(stored.get("data_source"))
     source_name = datasource.record(source_home).get("name") if (source_home / "data-source.json").is_file() else stored.get("data_source")
     say = log or (lambda line: print(line, file=sys.stderr))
     if not template:
-        info = stored.get("probe") or probe(root, connection_id, workspace, replace, say, runner=prober)["probe"]
+        first = work.decide(names["decisions"]["probe_first"], lambda: not stored.get(names["connection_record"]["probe"]))
+        info = (
+            probe(root, connection_id, workspace, replace, say, work=work)[names["result"]["probe"]]
+            if first
+            else stored.get(names["connection_record"]["probe"])
+        )
         stored = raw.read_json(folder / connection.RECORD_FILE)
         template = info.get("template")
         if not template:
@@ -105,20 +169,26 @@ def discover(
         if not sep or not key.strip():
             raise ProjectError(f"--param {item}: use NAME=VALUE")
         values[key.strip()] = value
-    project = Project(
-        folder, f"{source_name} {connection_id[:8]}", workspace, {"template": template, "params": values}, record.get("displayName") or connection_id
-    )
-    result = (runner or discover_cmd.run)(project, say, replace)
+    project = Project(folder, _project_name(source_name, connection_id), workspace, _config(template, values), connection_id)
+    result = discover_cmd.run(project, work, say, replace)
     draft = folder / MODEL_FILE
     if draft.is_file():
-        (folder / DISCOVERY_DIR).mkdir(parents=True, exist_ok=True)
-        shutil.move(str(draft), str(folder / DISCOVERY_DIR / "model.draft.yaml"))
+        (project.work / DISCOVERY_DIR).mkdir(parents=True, exist_ok=True)
+        shutil.move(str(draft), str(project.work / DISCOVERY_DIR / names["work_files"]["model_draft"]))
     model_id = result.get("model_id")
-    deleted = bool(model_id) and (remover or _remove)(workspace, model_id)
+    removed = None
+    if model_id and not result.get(names["result"]["reused"]):
+        [removed] = work.round([publish.delete_ask(target.ModelTarget(workspace, model_id, DISCOVERY_KIND))])
+        removed.ok()
+    deleted = removed is not None
     if deleted:
         say(f"Discovery model {model_id} deleted from the workspace; its definition stays under the connection")
-    definition = folder / DISCOVERY_DIR / f"{naming.item('discovery', project.dir, project.name)}.SemanticModel"
-    stored["profile"] = {
+    definition = (
+        project.work
+        / DISCOVERY_DIR
+        / names["item_folder"].format(name=naming.item(DISCOVERY_KIND, project.dir, project.name), type=layout.item_type(DISCOVERY_KIND))
+    )
+    profile = {
         "profiled_utc": raw.now(),
         "template": template,
         "params": values,
@@ -128,7 +198,15 @@ def discover(
         "definition": str(definition) if definition.is_dir() else None,
         "tables": result.get("tables"),
     }
-    raw.write_json(folder / connection.RECORD_FILE, stored)
+
+    def recorded() -> None:
+        state.forget_kind(project, DISCOVERY_KIND)
+        raw.write_json(folder / connection.RECORD_FILE, {**raw.read_json(folder / connection.RECORD_FILE), names["connection_record"]["profile"]: profile})
+
+    if removed is None:
+        recorded()
+    else:
+        work.apply(removed, recorded)
     return {
         "connection": connection_id,
         "data_source": source_name,
@@ -139,22 +217,26 @@ def discover(
         "tables": result.get("tables"),
         "joins": result.get("joins"),
         "deleted": deleted,
-        "definition": stored["profile"]["definition"],
+        names["result"]["definition"]: profile[names["connection_record"]["definition"]],
         "next": "`spotultra catalog` for the next step; the profile is the schema and values as this connection sees them; run this again to refresh it",
     }
 
 
-def _remove(workspace: str, model_id: str) -> bool:
-    powerbi.delete_model(fabric.workspace_id(workspace), model_id)
-    return True
-
-
-def probe(root: Path, connection_id: str, workspace: str | None, replace: bool = False, log: Callable[[str], None] | None = None, runner=None) -> dict:
+def probe(
+    root: Path,
+    connection_id: str,
+    workspace: str | None,
+    replace: dict | None = None,
+    log: Callable[[str], None] | None = None,
+    work: target.Work | None = None,
+) -> dict:
+    names = layout.names()
+    record_keys = names["connection_record"]
     folder = connection.home(root, connection_id)
     if not (folder / connection.RECORD_FILE).is_file():
         raise ProjectError(f"connection {connection_id} is not stored in the catalog; `spotultra connection add <id> --data-source <name>` records it first")
-    workspace = workspace or fabric.MY_WORKSPACE
     stored = raw.read_json(folder / connection.RECORD_FILE)
+    workspace = _workspace(workspace, stored)
     record = stored.get("connection") or {}
     details = record.get("connectionDetails") or {}
     connection_type = details.get("type")
@@ -169,22 +251,16 @@ def probe(root: Path, connection_id: str, workspace: str | None, replace: bool =
     source_home = root / catalog_layout.DATA_SOURCES_DIR / str(stored.get("data_source"))
     source_name = datasource.record(source_home).get("name") if (source_home / "data-source.json").is_file() else stored.get("data_source")
     values = library.connection_params(template_name, details.get("path") or "")
-    project = Project(
-        folder, f"{source_name} {connection_id[:8]}", workspace, {"template": template_name, "params": values}, record.get("displayName") or connection_id
-    )
+    project = Project(folder, _project_name(source_name, connection_id), workspace, _config(template_name, values), connection_id)
     say = log or (lambda line: print(line, file=sys.stderr))
-    rows = (runner or _run_probe)(
-        project, probe_model.model(naming.item("probe", project.dir, project.name), resolve_source(project)["expressions"]), replace, say
+    rows, removed, item_id = _run_probe(
+        project, probe_model.model(naming.item(PROBE_KIND, project.dir, project.name), resolve_source(project)["expressions"]), replace or {}, say, work
     )
     summary = probe_model.summarize(rows)
     chosen, reason = probe_model.choose_template(connection_type, summary)
     say(f"probe: {summary['entries']} entries, formats {summary['formats'] or 'none recognised'}; {reason}")
-    (folder / PROBE_DIR).mkdir(parents=True, exist_ok=True)
-    raw.write_json(
-        folder / PROBE_DIR / CONTENTS_FILE,
-        {"probed_utc": raw.now(), "workspace": workspace, "connection_type": connection_type, **summary, "template": chosen, "reason": reason, "rows": rows},
-    )
-    stored["probe"] = {
+    contents = project.work / PROBE_DIR / CONTENTS_FILE
+    found = {
         "probed_utc": raw.now(),
         "workspace": workspace,
         "entries": summary["entries"],
@@ -193,13 +269,33 @@ def probe(root: Path, connection_id: str, workspace: str | None, replace: bool =
         "datasets": len(summary["datasets"]),
         "template": chosen,
         "reason": reason,
-        "contents": str(folder / PROBE_DIR / CONTENTS_FILE),
+        names["connection_record"]["contents"]: str(contents),
     }
-    raw.write_json(folder / connection.RECORD_FILE, stored)
+
+    def recorded() -> None:
+        state.forget_kind(project, PROBE_KIND)
+        contents.parent.mkdir(parents=True, exist_ok=True)
+        raw.write_json(
+            contents,
+            {
+                record_keys["probed_utc"]: raw.now(),
+                record_keys["workspace"]: workspace,
+                record_keys["connection_type"]: connection_type,
+                **summary,
+                record_keys["template"]: chosen,
+                record_keys["reason"]: reason,
+                record_keys["rows"]: rows,
+            },
+        )
+        raw.write_json(folder / connection.RECORD_FILE, {**raw.read_json(folder / connection.RECORD_FILE), record_keys["probe"]: found})
+
+    work.apply(removed, recorded)
+    say(layout.texts()["progress"]["probe_deleted"].format(item=item_id, entries=len(rows)))
+    stored = raw.read_json(folder / connection.RECORD_FILE)
     return {
         "connection": connection_id,
         "data_source": source_name,
-        "probe": stored["probe"],
+        names["result"]["probe"]: stored.get(record_keys["probe"]) or found,
         "datasets": [{"name": d["name"], "format": d["format"]} for d in summary["datasets"]],
         "workspace": workspace,
         "next": f"`{shlex.join(['spotultra', 'connection', 'discover', connection_id, '--workspace', workspace])}` profiles it"
@@ -207,21 +303,30 @@ def probe(root: Path, connection_id: str, workspace: str | None, replace: bool =
     }
 
 
-def _run_probe(project: Project, model, replace: bool, say: Callable[[str], None]) -> list[dict]:
-    workspace_id = fabric.workspace_id(project.workspace)
-    folder = tmdl.write(model, project.path(PROBE_DIR))
-    item = publish.deploy_folder(workspace_id, folder, project, replace)
-    for bound in connect.bind(workspace_id, item["id"], project.connection):
+def _run_probe(project: Project, model, replace: dict, say: Callable[[str], None], work: target.Work) -> tuple[list[dict], object, str]:
+    workspace = project.workspace
+    folder = tmdl.write(model, project.work / PROBE_DIR)
+    ask, parts, name = publish.deploy_ask(work, lambda: publish.deploy_decision(project, PROBE_KIND, workspace, replace), PROBE_KIND, workspace, folder)
+    item = ask.arguments["item"] or runs.Later(ask, "item_id")
+    deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, PROBE_KIND)])
+    item_id = publish.recorded_deploy(project, work, deployed, PROBE_KIND, name, workspace, parts)
+    found = target.ModelTarget(workspace, item_id, PROBE_KIND)
+    made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, project.connection), True, True, PROBE_KIND)
+    names = layout.names()
+    for bound in made[names["result"]["connections"]]:
         say(f"connection: {bound['path']} -> {bound['connection']}")
-    discover_cmd.refresh(workspace_id, item["id"])
-    rows = powerbi.execute_dax(workspace_id, item["id"], f"EVALUATE '{probe_model.settings()['table']}'")
-    powerbi.delete_model(workspace_id, item["id"])
-    say(f"probe model {item['id']} deleted; {len(rows)} entries listed")
-    return rows
+    discover_cmd.completed(made[names["result"]["refresh"]])
+    queries = requests.Queries().folders("probe")
+    file = queries.named("probe", str(names["queries"]["probe_file"]), names["dax"]["evaluate_table"].format(table=probe_model.settings()["table"]), PROBE_KIND)
+    [listed] = work.round([runs.Ask("queries", found.arguments(), request=queries.request(), own=PROBE_KIND)])
+    rows = listed.rows(file)
+    [removed] = work.round([publish.delete_ask(found)])
+    removed.ok()
+    return rows, removed, item_id
 
 
 def register(command) -> None:
-    c = command("connection", project=False)
+    c = command("connection", project=False, exchange=True)
     c.arg("action", nargs="?", choices=["add", "probe", "discover"])
     c.arg("id", nargs="?")
     c.arg("--data-source")
@@ -232,4 +337,4 @@ def register(command) -> None:
 
 
 def invoke(args):
-    return run(args.action, args.id, args.data_source, template=args.template, workspace=args.workspace, params=args.param, replace=args.replace)
+    return run(args)

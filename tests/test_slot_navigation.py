@@ -29,7 +29,7 @@ def _navigation(x, y, width, height, *, label=True, icon=False, asset=False):
 
 
 def _emit(project_dir, tmp_path, entries, names):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     (folder / catalog_layout.ASSETS_DIR / "selection.png").write_bytes(b"selected-surface")
     settings.set_values(folder, {"layout": {"slots": entries}})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())

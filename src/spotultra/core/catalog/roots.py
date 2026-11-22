@@ -1,16 +1,13 @@
 import json
-import os
-import platform
 from pathlib import Path
 
 from ... import config
-from ...errors import ProjectError
-from .. import storage
-from . import inventory, layout, pointer
+from ...errors import ConfigError, ProjectError
+from . import inventory, layout
 
 
-def host_os() -> str:
-    return layout.HOST_SYSTEMS.get(platform.system(), platform.system().lower())
+def _refusal(name: str, /, **values) -> str:
+    return str(config.data(*layout.EXCHANGE_TEXTS)[layout.REFUSALS_KEY][name]).format(**values)
 
 
 def read(root: str | Path) -> dict:
@@ -24,67 +21,49 @@ def read(root: str | Path) -> dict:
     return data
 
 
-def set_tenant(root: Path, tenant_id: str) -> dict:
-    with storage.lock(root / ".scaffold.lock"):
-        data = read(root)
-        data["tenant_id"] = tenant_id
-        storage.atomic_json(root / layout.SCAFFOLD_FILE, data)
-    return data
-
-
-def find(start: str | Path) -> Path | None:
-    here = Path(start).expanduser().resolve()
-    for candidate in (here, *here.parents):
-        if (candidate / layout.SCAFFOLD_FILE).is_file():
-            return candidate
-        if (candidate / layout.CATALOG_DIR / layout.SCAFFOLD_FILE).is_file():
-            return candidate / layout.CATALOG_DIR
-    return None
-
-
-def resolve(explicit: str | Path | None = None, start: str | Path | None = None, required: bool = True, remember: bool = True) -> Path | None:
-    for candidate in (explicit, os.environ.get(layout.CATALOG_ENV)):
-        if candidate:
-            root = Path(candidate).expanduser().resolve()
-            if not (root / layout.SCAFFOLD_FILE).is_file():
-                raise ProjectError(f"{root} is not a SpotUltra catalog ({layout.SCAFFOLD_FILE} missing): {layout.ASK}")
-            return _seen(root) if remember else root
-    found = find(start or Path.cwd())
-    if found:
-        return _seen(found) if remember else found
-    present, gone = pointer.known()
-    if present:
-        return present[0]
-    if not required:
-        return None
-    missing = f" (remembered but no longer present: {', '.join(str(p) for p in gone)})" if gone else ""
-    raise ProjectError(f"no SpotUltra catalog found{missing}: {layout.ASK}")
-
-
-def _seen(root: Path) -> Path:
-    if root not in pointer.known()[0]:
-        pointer.remember(root)
-    return root
-
-
-def root_for(project_dir: Path, requirement: str | None = None) -> Path | None:
+def data_folder() -> Path:
     try:
-        root = resolve(None, project_dir) if requirement else find(project_dir)
+        configured = config.get(layout.MCP_SECTION, layout.DATA_ROOT_KEY)
+    except ConfigError:
+        raise ProjectError(_refusal(layout.NOT_SET_UP, detail=_refusal(layout.NO_DATA_ROOT, settings=config.installed()))) from None
+    return Path(configured).expanduser().resolve()
+
+
+def catalog_folder() -> Path:
+    data = data_folder()
+    root = data / config.section(layout.MCP_SECTION)[layout.CATALOG_KEY]
+    if not root.is_dir():
+        raise ProjectError(_refusal(layout.NOT_SET_UP, detail=_refusal(layout.NO_CATALOG, data_root=data, catalog=root.name)))
+    return root
+
+
+def catalog_root(required: bool = True) -> Path | None:
+    try:
+        root = catalog_folder()
     except ProjectError:
+        if required:
+            raise
         return None
-    if root is None or not (requirement or root.resolve() in project_dir.resolve().parents):
+    if not (root / layout.SCAFFOLD_FILE).is_file():
+        if required:
+            raise ProjectError(_refusal(layout.NO_SCAFFOLD, catalog=root))
         return None
     return root
 
 
-def root_of(project_dir: Path, requirement: str | None = None) -> Path:
-    root = root_for(project_dir, requirement)
-    if root is None:
-        raise ProjectError(
-            f"{project_dir} is not in a SpotUltra catalog: a project lives inside the catalog's {layout.PROJECTS_DIR}/ tree, "
-            f"where `spotultra init --requirement <id>` creates it; `spotultra catalog` says where the catalog is"
-        )
-    return root
+def tenant(required: bool = True) -> str | None:
+    mcp = config.section(layout.MCP_SECTION)
+    path = data_folder() / str(mcp[layout.TENANT_FILE_KEY])
+    key = str(mcp[layout.TENANT_KEY])
+    try:
+        value = json.loads(path.read_text()).get(key)
+    except (OSError, ValueError, AttributeError):
+        value = None
+    if not isinstance(value, str) or not value.strip():
+        if not required:
+            return None
+        raise ProjectError(_refusal(layout.NO_TENANT, path=path, key=key))
+    return value.strip()
 
 
 def readme() -> str:
@@ -107,7 +86,6 @@ def status(root: Path) -> dict:
         "catalog": str(root),
         "scaffold_version": scaffold["scaffold_version"],
         "current_version": layout.SCAFFOLD_VERSION,
-        "tenant_id": scaffold.get("tenant_id"),
         "counts": {name: n for name, n in counts.items() if n is not None},
         "deployed": deployed,
         **({"missing": missing} if missing else {}),

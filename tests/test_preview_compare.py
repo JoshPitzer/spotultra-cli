@@ -2,26 +2,22 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import WORKSPACE, drive
 from PIL import Image, ImageDraw
 from test_header_stage_to_template import _cli, _record, _stage
-from test_preview import Service
 
 from spotultra.cli import app
-from spotultra.commands.design.templates.preview import deploy as preview_deploy
 
 
-def test_compare_aligns_scoped_rendered_crops_and_preserves_the_review(catalog_root, tmp_path, monkeypatch, capsys):
+def test_compare_aligns_scoped_rendered_crops_and_preserves_the_review(catalog_root, tenant, tmp_path, monkeypatch, capsys):
     identity, stage, _ = _stage(catalog_root, tmp_path, monkeypatch, capsys)
     _record(capsys, identity)
     _cli(capsys, "example", identity, "review")
     before = (stage / "stage.json").read_bytes()
     made = _cli(capsys, "report-template", "new", "--name", "Comparison", "--example", identity)
-    service = Service()
-    monkeypatch.setattr(preview_deploy, "fabric", service)
-    monkeypatch.setattr(preview_deploy, "powerbi", service)
     template = made["report_template"]
-    preview = _cli(capsys, "report-template", "preview", template)
-    assert "report-template compare" in preview["next"]
+    code, preview, _ = drive(["report-template", "preview", template, "--workspace", WORKSPACE], tenant, capsys)
+    assert code == 0 and "report-template compare" in preview["next"]
     screen = Image.new("RGB", (1040, 500), "red")
     source = Image.open(stage / "canvas-content.png").convert("RGB")
     screen.paste(source.resize((1000, 400)), (22, 41))

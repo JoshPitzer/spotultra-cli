@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 
-CATALOG_DIR = "spotultra-catalog"
+from ... import config
+
+EXCHANGE_NAMES = ("exchange", "layout.yaml")
 SCAFFOLD_FILE = "scaffold.json"
 LOGOS_DIR = "_logos"
 DEFAULT_LOGO_FILE = "default-logo.json"
-HOST_SYSTEMS = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}
 SCAFFOLD_VERSION = 1
 README_FILE = "README.md"
 TEMPLATE_FILE = "catalog.md"
@@ -24,6 +25,9 @@ DIRS = (
     f"{PROJECTS_DIR}/{INTERACTIVE_REPORTS_DIR}",
 )
 INVENTORY_KEYS = ("workspace_id", "item_id", "deployed_at", "refreshed_at", "model_id")
+INVENTORY_PROJECT = config.data(*EXCHANGE_NAMES)["inventory"]["project"]
+INVENTORY_KIND = config.data(*EXCHANGE_NAMES)["inventory"]["kind"]
+INVENTORY_NAME = config.data(*EXCHANGE_NAMES)["records"]["name"]
 SETTINGS_DIR = "_settings"
 SETTINGS_SOURCE_DIR = "settings"
 SETTINGS_README = "README.md"
@@ -46,13 +50,22 @@ EXAMPLES_LOCKS_DIR = "_locks"
 EXAMPLE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 PREVIEW_DIR = "preview"
 NAMING_KINDS = ("semantic_model", "report", "discovery", "probe")
-POINTER_FILE = "catalog.json"
-KNOWN_KEY = "known"
-CATALOG_ENV = "SPOTULTRA_CATALOG"
-ASK = (
-    "ask the user where the SpotUltra catalog should go and run `spotultra catalog init --chosen-by-user <location>`, "
-    "or set SPOTULTRA_CATALOG to an existing one"
-)
+MCP_SECTION = "mcp"
+DATA_ROOT_KEY = "data_root"
+CATALOG_KEY = "catalog"
+TENANT_FILE_KEY = "tenant"
+TENANT_KEY = "tenant_key"
+EXCHANGE_TEXTS = ("exchange", "instructions.yaml")
+REFUSALS_KEY = "refusals"
+NOT_SET_UP = "not_set_up"
+NO_DATA_ROOT = "no_data_root"
+NO_CATALOG = "no_catalog"
+NO_SCAFFOLD = "no_scaffold"
+NO_TENANT = "no_tenant"
+
+
+def exchange_names() -> dict:
+    return config.data(*EXCHANGE_NAMES)
 
 
 def now() -> str:

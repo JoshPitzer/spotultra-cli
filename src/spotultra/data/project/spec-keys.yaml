@@ -1,0 +1,10 @@
+report.yaml:
+  name: name
+spotultra.yaml:
+  sample_rows: sample_rows
+  freshness_m: freshness_m
+checks.yaml:
+  name: name
+  dax: dax
+  source: source
+  scalar_kind: scalar

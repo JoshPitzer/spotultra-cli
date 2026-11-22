@@ -1,18 +1,25 @@
 description: >-
   Build a Power BI semantic model and interactive report from the user's business requirement and source documentation,
-  deploy them to the user's workspace with the user's sign-in, refresh and verify them, and hand the user a link to review.
+  have them deployed to the user's workspace, refreshed and verified through the Spotultra MCP, and hand the user a link to review.
   For an image of a report the user likes, start with `spotultra capabilities design templates from-image`; images are processed locally in a catalog,
-  without Microsoft sign-in. For a model or report build, run `spotultra catalog` first: a read-only, offline report of the catalog, cached sign-in,
-  requirements, data sources, connections, projects and the next build step. If a catalog is needed, `spotultra catalog init --chosen-by-user <location>`
-  creates one at a location the user chooses, never one you chose. `spotultra capabilities` lists what SpotUltra can do, a level at a time: start there
+  without the tenant. For a model or report build, run `spotultra catalog` first: a read-only, offline report of the catalog,
+  requirements, data sources, connections, projects and the next build step. The catalog is the `catalog` folder of the Spotultra MCP's data folder;
+  while it has no scaffold, `spotultra catalog init` writes it. `spotultra capabilities` lists what SpotUltra can do, a level at a time: start there
   when the user asks what is possible or wants something other than a build. `spotultra about` is the
   explanation to relay when the user asks what SpotUltra is; `spotultra guide` is the authoring guide and command reference, read before building.
 options:
   help: what SpotUltra can do, one line per category; the same as a bare `spotultra`
   json: machine-readable output
   project: "project folder with spotultra.yaml (default: .)"
-  model: "semantic model name or id (default: model.yaml name)"
-  replace: overwrite a same-named item this project did not deploy
+  model: "the semantic model's dataset GUID (default: the project's own deployed model; for a report project, the model it binds to)"
+  replace: "KIND=GUID: update the item with that GUID in place of creating one, for an item this project did not author; repeat per kind; needs --approved-by-user"
+  run-id: "carry on a paused run: the run id the Spotultra MCP returned, as the `then` command of the instruction gives it"
+  authorized-by-user: "the human has authorized this subject's changes in the tenant for the workspace in use; recorded, and not asked for again for that workspace"
+  approved-by-user: "the human has explicitly approved changing an item this subject did not author (`--replace`, or `remove-model` of another model)"
 reference:
   title: Command reference (generated from the CLI)
-  intro: Every command also takes `--json` (before or after the command name); project commands take `-p <folder>` (default `.`).
+  intro: >-
+    Every command also takes `--json` (before or after the command name); project commands take `-p <folder>` (default `.`). A command that
+    needs the tenant returns `needs_mcp` (steps for the Spotultra MCP, then its `then` command, which adds `--run-id`) or `needs_user` (the
+    human's authorization, then its `then` command, which adds `--authorized-by-user`); `--approved-by-user` approves changing an item the
+    project did not author.

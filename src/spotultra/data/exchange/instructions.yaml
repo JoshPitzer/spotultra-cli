@@ -1,0 +1,223 @@
+keys:
+  needs_mcp: needs_mcp
+  needs_user: needs_user
+options:
+  run_id: --run-id
+  authorized: --authorized-by-user
+  approved: --approved-by-user
+  project: [-p, --project]
+  json: --json
+  workspace: --workspace
+  model: --model
+  model_workspace: --model-workspace
+  connection: --connection
+  in_catalog: --in-catalog
+  directory: --directory
+  replace: --replace
+metavars:
+  replace: KIND=GUID
+  run_id: ID
+  directory: FOLDER
+  guid: GUID
+waits:
+  status: 10
+  repeat_read: 10
+instruction:
+  subject: subject
+  run_id: run_id
+  start_token: start_token
+  steps: steps
+  step: step
+  server: server
+  tool: tool
+  arguments: arguments
+  wait_seconds: wait_seconds
+  workspace: workspace
+  then: then
+  text: text
+needs_mcp:
+  text: |-
+    SpotUltra needs the tenant before it can go on. It does not reach the tenant itself: do these steps with the Spotultra MCP, then run the command under "Then run".
+    {wait}
+    Call each step below in this order, through `spotultra_gateway`, on server `{server}`. With every call pass `subject` {subject} and the step's number as `step`, together with the step's own arguments as listed. {calls}
+
+    Steps:
+    {steps}
+
+    When a step replies `running`, wait the `wait_seconds` the reply gives, at least 10 seconds, then call the status tool the reply names (`status_tool`) with the same `subject`, `run_id` and `step`; wait as long again before each further call, until it no longer replies `running`. Never call a step's own tool a second time after it has replied. When a call ends with no reply at all, make the same call once more with the same arguments: that sends nothing twice and replies `step_already_done` with the run id. A reply of `failed` with the code `step_already_done` means the step was already asked for: run the command under "Then run". As soon as a step replies `failed` or `uncertain`, call no further step and run the command under "Then run": SpotUltra reports what happened.
+    An argument written as {{"from_step": N, "value": "<key>"}} takes the value under that key in `values` of step N's final reply: for a step that replied `running`, the reply its status tool gives once it no longer replies `running`.
+
+    Then run: {then}
+  wait: "First wait {seconds} seconds."
+  first_call: "This run has no run id yet: call the first step, step {step}, with `start_token` set to the start_token given here and no `run_id`; its reply gives the run id. Pass that `run_id` with every later call, and put it in place of the last word of the command under \"Then run\". The start_token is {start_token}."
+  carry_on: "Pass `run_id` {run_id} with every call."
+  step_line: "- step {step}: `{tool}`, arguments {arguments}"
+  status_line: "- step {step}: `{tool}`, arguments {arguments}. Step {step}'s `{of}` replied `running`: this asks how it stands. Follow it until it no longer replies `running`; never call `{of}` again for this step."
+  no_arguments: "none beyond subject, run_id and step"
+  run_id_word: "<run_id from step {step}>"
+needs_user:
+  text: |-
+    SpotUltra is about to change the tenant for subject {subject}, in workspace {workspace}, and the human has not authorized that for this workspace. It will:
+    {changes}
+    Explain to the human what will be created or changed and in which workspace, and ask for their authorization for this subject in this workspace. With their yes, run: {then}
+    Without it, stop: nothing has been sent to the tenant.
+  change_line: "- {change}"
+  changes:
+    create: "create the {type} \"{name}\" from this subject's files"
+    update: "replace the definition of the {type} \"{name}\" ({item}) with this subject's files"
+    bind: "bind the data sources of the semantic model {item} to the connections listed for them"
+    refresh: "refresh the semantic model {item}"
+    delete: "delete the semantic model {item}"
+refusals:
+  not_set_up: >-
+    the SpotUltra CLI is not set up: {detail}. The CLI keeps its catalog inside the Spotultra MCP's data folder and learns where that is when it is
+    installed. Call `spotultra_status` in the Spotultra MCP: its `cli` message names the command that prints the `setup/cli` section. Run that command
+    and follow the section's part on adding the CLI to an installation that already works.
+  no_data_root: "no Spotultra MCP data folder is recorded in {settings} (`mcp.data_root`)"
+  no_catalog: "the Spotultra MCP data folder {data_root} has no `{catalog}` folder"
+  no_tenant: >-
+    the Spotultra MCP has no saved tenant: {path} is missing or holds no `{key}`. Complete the Spotultra MCP's setup (`spotultra_status` says what is
+    left), then run this command again.
+  changed: >-
+    the local files changed after this run started: step {step} (`{tool}`) is not what the run first asked for. Run the command again without
+    --run-id: it starts a new run from the files as they are now.
+  run_other_command: >-
+    run id {run_id} belongs to another command or to other arguments (`{command}`). Run this command again without --run-id.
+  run_not_this: "run id {run_id} is not this run's: {reason}. Run the command again without --run-id."
+  reason_no_record: "this subject has no paused run"
+  reason_outcome: "the Spotultra MCP's outcome for this subject carries another run id, or none"
+  reason_record: "the paused run carries another run id"
+  reason_tool: "step {step} was answered by another tool, so the id belongs to another command's run on the same subject"
+  uncertain: >-
+    step {step} (`{tool}`) may or may not have made its change in the tenant, and the tenant could not say which: {error}. Nothing more is asked
+    and nothing was sent again. Tell the human; check the item in the tenant with the Spotultra MCP before running anything that changes it.
+  item_gone: >-
+    the {kind} this subject recorded ({item}) is no longer in the tenant, so it is no longer recorded here. Run the command again without --run-id:
+    it creates the item again.
+  screenshot_missing: "rendered screenshot does not exist: {path}"
+  answer_unreadable: "{path}: {error}"
+  palette_rows: "panel palette query for {key} did not return typed value rows from the bound model"
+  approval_needed: >-
+    this changes an item the subject did not author: {items}. Ask the human for their explicit approval to change it; with their yes, run the same
+    command again with --approved-by-user added.
+  not_guid: >-
+    {where}: `{key}` must hold a GUID, and {value!r} is not one. A name is a label, never an identifier: obtain the {what}'s GUID with the Spotultra
+    MCP (the servers behind `spotultra_gateway` find workspaces, semantic models, reports and connections by name), then give the GUID.
+  guid_missing: >-
+    {what} is needed and none is given or recorded. Obtain its GUID with the Spotultra MCP (the servers behind `spotultra_gateway` find workspaces,
+    semantic models, reports and connections by name), ask the human when more than one could be meant, and pass it with {option}.
+  no_project_key: >-
+    {path} has no `project` key: it was not created by `spotultra init`. Create the project with `spotultra init` (`--in-catalog` or `--directory
+    <folder>`) and move its files there.
+  no_project_folder: >-
+    {path} names project {project}, and the catalog has no folder for it ({folder}). Create the project again with `spotultra init`.
+  wrong_directory: >-
+    {path} is in {found}, but project {project} records its files in {recorded}: this is a copy, or the folder moved. Work in {recorded}, or create a
+    new project with `spotultra init --directory {found}`.
+  where_to_develop: >-
+    init needs to know where the project's files go. Ask the human whether they want to develop this project in the Spotultra catalog or in another
+    directory of their choosing, then run init again with --in-catalog, or with --directory <the folder they name>.
+  connection_not_listed: >-
+    the tenant lists no connection with the GUID {connection} for the signed-in account ({path}). Obtain the connection's GUID with the Spotultra MCP
+    and run `spotultra connection add <connection-guid> --data-source <data source>` again.
+  no_model_here: >-
+    {where}: no deployed semantic model is recorded for this project. Deploy it first (`spotultra model deploy`, or `spotultra ship`), or pass
+    --model <dataset GUID>.
+  connections_outside: >-
+    `spotultra connections` outside a project needs --model <dataset GUID> and the project it belongs to. To list the tenant's connections, call
+    `read_connections` on server spotultra/cli through `spotultra_gateway` with no arguments: it saves the list as
+    downloads/cli/non-project/sources/connection-list/list.json in the Spotultra MCP's data folder.
+  no_scaffold: "the catalog {catalog} has no scaffold yet: run `spotultra catalog init`, which writes it"
+  workspace_missing: >-
+    {path}: set `workspace` to the GUID of the workspace to deploy into; obtain it with the Spotultra MCP when only the workspace's name is known.
+  report_in_model: >-
+    {path} does not belong in a semantic model project: an interactive report is a project of its own under projects/interactive-reports, bound
+    to the deployed model. Run `spotultra init --requirement {requirement} --model <dataset GUID of the deployed model> --workspace {workspace}`
+    with --in-catalog or --directory <folder>, as the human chooses, move report.yaml into the folder it prints, and ship from there
+    (`spotultra guide report-project`).
+  init_kind: >-
+    init needs --template <source template> for a model project, or --model <dataset GUID of the deployed semantic model> for a report project.
+  connection_needs_id: >-
+    connection {action} needs the connection's GUID: `spotultra connection` lists the stored connections, and `read_connections` on server
+    spotultra/cli, through `spotultra_gateway`, lists the tenant's.
+  replace_invalid: >-
+    --replace {value!r}: give <kind>=<GUID>, where <kind> is one of {keys}, for the item to update in place of creating one; it needs
+    --approved-by-user too.
+  foreign_item: "the {kind} {item}, which this subject did not author"
+  remove_model_needs: "remove-model needs --model with the dataset GUID of the semantic model to delete."
+  bind_missing: >-
+    model data sources must use an existing connection; nothing was bound or refreshed:
+
+    {lines}
+
+    Use a source path equal to an existing connection (`read_connections` on server spotultra/cli, through `spotultra_gateway`, lists the
+    tenant's connections), or ask an admin to create the connection.
+  bind_missing_line: "- {type} {path}: {reason}"
+  palette_unbound: "panel palettes need actual members from the deployed model; deploy and refresh the semantic model first"
+  shape_unreadable: >-
+    could not read the shape of semantic model '{name}' ({key}): {error}. Reading a deployed model needs Build permission on it and a model
+    that answers INFO.VIEW queries.
+  refresh_failed: "refresh {status}: {error}"
+  refresh_dynamic_marker: DynamicDataSources
+  refresh_dynamic: "\ndata source arguments must be parameters or literals, not computed values"
+  preview_refresh: "the preview model did not refresh ({status}): {error}"
+  no_detail: no detail
+  discover_unavailable: "{what} unavailable: {error}"
+  discover_type_hints: type hints
+  discover_time_profile: time-of-day profile
+  discover_recency: data recency
+  discover_joins: joins
+  query_discovery: >-
+    {error}
+
+    the Discovery model holds only the profile tables ({tables}), not the source tables; read profile.md, or query the source tables after
+    `ship --until model` against the model itself
+  query_info: >-
+    INFO functions are not available on this model; read its shape with `read_model_shape`, or the model with `read_model`, on server
+    spotultra/cli through `spotultra_gateway`, or use SUMMARIZECOLUMNS over the table, instead
+
+    {error}
+  query_wrapped: >-
+    {error}
+
+    wrapped as: {wrapped}
+
+    for a scalar use ROW("v", <expr>) or {{ <expr> }}; for a table pass the table expression
+  ship_model_ready: >-
+    model ready: {name} in workspace {workspace} (model {model}); {passed} checks passed, {problems} errors. The interactive report is a project
+    of its own: run `spotultra init --requirement {requirement} --model {model} --workspace {workspace}` with --in-catalog or --directory
+    <folder>, as the human chooses (it prints the project's folder), then from that folder `spotultra dictionary`, write report.yaml and
+    `spotultra ship`; `spotultra guide report-project` explains. Never put report.yaml here
+guid_things:
+  project: project
+  workspace: workspace
+  model: semantic model (its dataset GUID)
+  connection: connection
+catalog_placeholders:
+  model: <dataset GUID>
+  workspace: <workspace GUID>
+  model_name: <model name>
+  tenant: <tenant>
+placeholders:
+  requirement: <id>
+  connection_id: <id>
+joins:
+  items: "; "
+  list: ", "
+cli:
+  error: "error: {error}"
+run_log:
+  running: running (this run)
+init:
+  wrote: "wrote {path}"
+  table_m: "table_m (what an `m:` table uses to reach a source table):\n{table_m}"
+progress:
+  probe_deleted: "probe model {item} deleted; {entries} entries listed"
+  profile_reused: "profile reused from connection {connection} ({path}, profiled {profiled}); no Discovery model deployed"
+skipped:
+  model: definition unchanged and last refresh completed after the deploy
+  report: definition unchanged and bound to the model
+evidence:
+  error: "{code}: {description}{more}"
+  no_code: error
+  more: "…"

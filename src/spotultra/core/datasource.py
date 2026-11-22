@@ -71,7 +71,7 @@ def locate(root: Path, reference: str) -> Path:
     )
 
 
-def listing(root: Path) -> list[dict]:
+def listing(root: Path, tenant: str | None) -> list[dict]:
     mapping = catalog_mapping.mapping(root)
     out = []
     for home in homes(root):
@@ -84,7 +84,7 @@ def listing(root: Path) -> list[dict]:
                 "aliases": ", ".join(rec.get("aliases") or []),
                 "documents": len(raw.manifest(home)["documents"]),
                 "items": extracted.count(home, EXTRACTED_KINDS),
-                "connections": len(catalog_mapping.usable_connections(root, home.name, mapping)),
+                catalog_layout.exchange_names()["catalog_report"]["connections"]: len(catalog_mapping.usable_connections(root, home.name, tenant, mapping)),
             }
         )
     return out

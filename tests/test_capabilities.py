@@ -70,8 +70,8 @@ def test_an_unknown_name_lists_what_that_level_holds():
         capabilities.run(["convert"])
     with pytest.raises(ProjectError, match="`spotultra capabilities design` lists them: templates, visuals"):
         capabilities.run(["design", "nope"])
-    with pytest.raises(ProjectError, match="`spotultra capabilities operate refresh` is the last level"):
-        capabilities.run(["operate", "refresh", "more"])
+    with pytest.raises(ProjectError, match="`spotultra capabilities operate query` is the last level"):
+        capabilities.run(["operate", "query", "more"])
 
 
 @pytest.mark.parametrize("flag", ["-h", "--help"])
@@ -86,13 +86,13 @@ def test_help_prints_the_top_level_and_not_the_command_list(capsys, flag):
         app.main(["--json", flag])
     assert json.loads(capsys.readouterr().out) == capabilities.run()
     with pytest.raises(SystemExit):
-        app.main(["schedule", flag])
-    assert capsys.readouterr().out.startswith("usage: spotultra schedule")
+        app.main(["query", flag])
+    assert capsys.readouterr().out.startswith("usage: spotultra query")
 
 
 def test_the_command_takes_the_path_as_words(capsys):
-    app.main(["capabilities", "operate", "schedule", "--json"])
-    assert json.loads(capsys.readouterr().out) == capabilities.run(["operate", "schedule"])
+    app.main(["capabilities", "operate", "query", "--json"])
+    assert json.loads(capsys.readouterr().out) == capabilities.run(["operate", "query"])
     with pytest.raises(SystemExit) as stopped:
         app.main(["capabilities", "nope"])
     assert stopped.value.code == 2 and "nothing here is called 'nope'" in capsys.readouterr().err

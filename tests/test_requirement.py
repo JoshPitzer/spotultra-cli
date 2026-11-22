@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import install_data_folder
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
@@ -16,11 +17,8 @@ from spotultra.errors import ProjectError, SpecError
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
-    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
-    location = tmp_path / "projects"
-    location.mkdir()
-    created = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    install_data_folder(tmp_path, monkeypatch)
+    created = Path(catalog_cmd.init()["catalog"])
     monkeypatch.chdir(created)
     return created
 

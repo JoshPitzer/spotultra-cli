@@ -12,14 +12,14 @@ from ..shared import session, target
 from ..shared.publish import parse_model, report_palette_members
 
 
-def run(project: Project, shape: Model | None = None) -> dict:
+def run(project: Project, work: target.Work, shape: Model | None = None) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
     model = None
     if project.report_only:
         if not project.path(REPORT_FILE).exists():
             raise SpecError(f"{project.path(REPORT_FILE)} not found: a report project needs report.yaml (see `spotultra guide -p .`)")
-        model = shape or target.read_shape(target.resolve(project))
+        model = shape or work.shape(target.resolve(project))[0]
     else:
         try:
             model, warnings, messages, locations = parse_model(project)
@@ -44,7 +44,7 @@ def run(project: Project, shape: Model | None = None) -> dict:
             problems = settings.template_problems(project.dir, project.requirement, project.theme, template, project.report_template)
             errors += problems
             if not problems:
-                members = report_palette_members(project, spec, model, template)
+                members = report_palette_members(project, spec, model, template, work, target.resolve(project))
                 with tempfile.TemporaryDirectory() as out:
                     built = report_writer.write(
                         spec,
@@ -132,8 +132,9 @@ def _resolve(model: Model, where: str, owner: str, expr: str, errors: list[str],
 
 
 def register(command) -> None:
-    command("check").describe()
+    command("check", exchange=True).describe()
 
 
 def invoke(args):
-    return run(session.open_project(args.project))
+    project = session.open_project(args.project)
+    return run(project, target.Work(session.project_run(project, args), project.report_only))

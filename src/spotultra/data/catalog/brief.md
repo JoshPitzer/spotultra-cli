@@ -4,7 +4,7 @@
 
 Deliver the semantic model and the interactive report that satisfy the business requirement below, as a prototype for the user to review: follow the prototype workflow and stop where the guide says to stop for review. A prototype confirms that the model deploys and refreshes and that the report deploys and verifies; it does not confirm figures against the documentation or reconcile them. That is production work, after the review.
 
-They are two projects. The semantic model is built in the project folder below. The interactive report is a project of its own, bound to the deployed model: once the model ship has completed, `spotultra init --requirement <id> --model "<model name>" --workspace <ws>` (the ship's `next` line gives the exact command) creates it under `projects/interactive-reports/`, and the report is written and shipped from that folder. Never put report.yaml in the model project.
+They are two projects. The semantic model is built in the project folder below. The interactive report is a project of its own, bound to the deployed model: once the model ship has completed, `spotultra init --requirement <id> --model <dataset GUID> --workspace <workspace GUID>` with `--in-catalog` or `--directory <folder>` (the ship's `next` line gives the exact command) creates it, with its folder under `projects/interactive-reports/`, and the report is written and shipped from that folder. Never put report.yaml in the model project.
 
 ## Inputs, read in place and never modified
 
@@ -17,7 +17,7 @@ Read nothing else outside the project folder except through the SpotUltra CLI. I
 
 ## How
 
-Use the SpotUltra CLI (`{spotultra}`) for all Power BI work; run every command from the project folder. Start with `spotultra guide -p {project_folder}` and follow it. Bind models to the existing shared connections; never create connections or enter credentials. Do not set a refresh schedule. Use `--replace` only if the user has authorized overwriting that specific item. Otherwise stop at the collision and report its workspace, name and ID so the user can choose whether to overwrite it or use a different project name.
+Use the SpotUltra CLI (`{spotultra}`) for all Power BI work; run every command from the project folder. The CLI does not reach the tenant itself: when a command returns `needs_mcp`, do the steps it lists with the Spotultra MCP exactly as it says, then run its `then` command. The user has authorized this project's changes in its workspace: when a command returns `needs_user` for this project and the workspace in `spotultra.yaml`, run its `then` command, which adds `--authorized-by-user`; pass that option for nothing else. Never pass `--approved-by-user`: when a command needs the user's approval to change an item this project did not author, stop and hand that back. Start with `spotultra guide -p {project_folder}` and follow it. Bind models to the existing shared connections; never create connections or enter credentials. Do not set a refresh schedule.
 
 ## Done
 

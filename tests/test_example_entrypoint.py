@@ -14,11 +14,10 @@ from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
-from spotultra.service import auth
 
 
 def test_walkthrough_topics_fit_client_output_and_keep_complete_reference(capsys, monkeypatch):
-    monkeypatch.setattr(catalog_roots, "resolve", lambda *a, **kw: pytest.fail("walkthrough must work before catalog selection"))
+    monkeypatch.setattr(catalog_roots, "data_folder", lambda *a, **kw: pytest.fail("walkthrough must work before catalog selection"))
     app.main(["example", "--steps"])
     overview = capsys.readouterr().out
     assert len(overview.encode()) <= 2048 and "--steps all" in overview
@@ -41,17 +40,14 @@ def test_walkthrough_topics_fit_client_output_and_keep_complete_reference(capsys
     assert stopped.value.code == 2 and "example --steps" in capsys.readouterr().err
 
 
-def test_example_guidance_and_ingestion_do_not_start_catalog_or_sign_in(catalog_root, tmp_path, monkeypatch, capsys):
+def test_example_guidance_and_ingestion_do_not_start_the_catalog_report(catalog_root, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(catalog_root)
     monkeypatch.setattr(catalog_cmd, "report", lambda *a: pytest.fail("local image processing must not start the build workflow"))
-    monkeypatch.setattr(auth, "status", lambda: pytest.fail("local image processing must not inspect sign-in"))
-    monkeypatch.setattr(auth, "_run", lambda *a, **k: pytest.fail("local image processing must not start authentication processes"))
-    monkeypatch.setattr(auth, "token", lambda *a: pytest.fail("local image processing must not acquire tokens"))
     with pytest.raises(SystemExit) as stopped:
         app.main(["--help"])
     assert stopped.value.code == 0 and "spotultra capabilities <category>" in capsys.readouterr().out
     with monkeypatch.context() as guidance:
-        guidance.setattr("spotultra.core.catalog.roots.resolve", lambda *a: pytest.fail("image workflow guidance must work before a catalog is resolved"))
+        guidance.setattr("spotultra.core.catalog.roots.data_folder", lambda *a: pytest.fail("image workflow guidance must work before a catalog is resolved"))
         app.main(["example", "--steps"])
     assert capsys.readouterr().out.startswith("# Processing an example report image")
     shared = tmp_path / "image.png"
@@ -65,13 +61,11 @@ def test_example_guidance_and_ingestion_do_not_start_catalog_or_sign_in(catalog_
 def test_catalog_report_reads_local_state_with_network_disabled(catalog_root, monkeypatch, capsys):
     monkeypatch.chdir(catalog_root)
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: pytest.fail("the catalog report must not resolve network addresses"))
-    monkeypatch.setattr(auth, "_run", lambda *a, **k: pytest.fail("the catalog report must not run authentication processes"))
-    monkeypatch.setattr(auth, "token", lambda *a: pytest.fail("the catalog report must not acquire tokens"))
     home = Path(config.get("auth", "home")).expanduser()
     before = {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in home.iterdir()}
     app.main(["catalog", "--json"])
     result = json.loads(capsys.readouterr().out)
-    assert result["state"]["catalog"] == str(catalog_root) and result["state"]["signed_in"] is None
+    assert result["state"]["catalog"] == str(catalog_root) and "signed_in" not in result["state"]
     assert {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in home.iterdir()} == before
 
 

@@ -20,7 +20,7 @@ def _effect(index):
 
 
 def _library(project_dir, native, heatmap, bars):
-    library = settings.report_template_in(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)))
+    library = settings.report_template_in(catalog_records.report_template_dir(catalog_roots.catalog_root()))
     library = copy.deepcopy(library)
     alias = "custom_grid"
     library["visuals"][alias] = {"visual": native, "style": "grid", "roles": {"values": "Values"}}

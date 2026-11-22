@@ -67,7 +67,7 @@ def _slot(group):
 
 
 def _build(project_dir, tmp_path, group=None, *, outline=True, bindings=None, assets=True):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     if assets:
         symbol = tmp_path / "header-symbol.png"
         Image.new("RGBA", (30, 30), "#422AB8").save(symbol)
@@ -224,7 +224,7 @@ def test_header_fills_only_appearance_and_preserves_literal_braces_and_newlines(
     before = copy.deepcopy(group)
     _, visuals = _build(project_dir, tmp_path, group)
     assert group == before
-    template = settings.report_template_in(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)))
+    template = settings.report_template_in(catalog_records.report_template_dir(catalog_roots.catalog_root()))
     shape, literal, sample, _ = [item["visual"] for item in visuals]
     assert _literal(_props(shape, "shape"), "rectangleRoundedCurve") == f"{template['layout']['canvas']['radius']}L"
     assert _props(shape, "fill")["fillColor"]["solid"]["color"]["expr"]["Literal"]["Value"] == f"'{template['theme']['colors']['accent_dark']}'"

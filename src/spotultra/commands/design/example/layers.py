@@ -163,7 +163,7 @@ def render_files(stage: Path, canvas, back, record: dict, touched: list[str], sp
                 try:
                     entry["design"] = choices.validate(entry, kind, entry["design"], modes, registry, authoring)
                     if kind == "header":
-                        with Image.open(catalog_logos.default_logo(catalog_roots.find(stage))) as default:
+                        with Image.open(catalog_logos.default_logo(catalog_roots.catalog_root())) as default:
                             images = header_styles.assets(entry, layer, default.convert("RGBA"))
                         entry["header_visuals"] = header_styles.materialize(entry, layer)
                         entry["header_visuals_source"] = header_checks.fingerprint(entry)

@@ -13,8 +13,9 @@ Read in this order; each page goes one level deeper than the one before.
    - [Architecture](internals/architecture.md): modules, the import rules the tests enforce, and what is extended by data.
    - [Discovery](internals/discovery.md): how a source is probed and profiled.
    - [Verification](internals/verification.md): what `check`, `ship` and `verify` prove before and after deployment.
+   - [Tenant work](internals/tenant-work.md): how a command has the Spotultra MCP do its work in the tenant and reads the answers.
 4. Reference:
    - [Commands](reference/commands.md): every command, what it does and what it refuses.
-   - [Configuration](reference/configuration.md): package settings, environment variables, catalog tenants and Azure CLI sign-in.
+   - [Configuration](reference/configuration.md): package settings, the installed settings file, environment variables and the Spotultra MCP's data folder.
 
 The authoring guide the build agent reads is data, not documentation: `src/spotultra/data/GUIDE.md`, printed by `spotultra guide`. The catalog's own README is written from `src/spotultra/data/scaffold/catalog.md` at `catalog init`.

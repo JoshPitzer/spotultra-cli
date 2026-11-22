@@ -23,10 +23,16 @@ def test_every_command_has_a_help_file_and_every_file_a_command():
 
 
 def test_every_argument_takes_its_help_from_data():
+    options = help.root().get("options") or {}
     for name, command in _subparsers().items():
         declared = set(help.command(name).get("arguments") or {})
         for action in command._actions:
-            if action.dest in SHARED or (action.dest in ("model", "replace") and action.help == help.option(action.dest)):
+            flag = action.dest.replace("_", "-")
+            if (
+                action.dest in SHARED
+                or (action.dest in ("model", "replace") and action.help == help.option(action.dest))
+                or (flag in options and action.help == help.option(flag))
+            ):
                 continue
             key = max(action.option_strings, key=len) if action.option_strings else (action.dest if action.dest in declared else action.metavar)
             assert action.help == help.argument(name, key), (name, key)

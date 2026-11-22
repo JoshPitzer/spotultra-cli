@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import roots as catalog_roots
@@ -53,7 +51,7 @@ def run(
         raise ProjectError("measure --layer cannot combine with layer edits")
     if steps is not None:
         return texts.steps(steps)
-    root = catalog_roots.resolve(None, Path.cwd())
+    root = catalog_roots.catalog_root()
     if file:
         added = catalog_examples.add_example(root, file)
         return {**({"already_stored": True} if added.get("already_stored") else {}), **state.state(root, added["example"])}
@@ -155,12 +153,8 @@ def run(
         return {**result, **current}
 
 
-def _walkthrough(args) -> bool:
-    return args.steps is not None
-
-
 def register(command) -> None:
-    c = command("example", project=False, unscoped=_walkthrough)
+    c = command("example", project=False)
     c.arg("example", nargs="?")
     c.arg("action", nargs="?", choices=list(staging.ACTIONS))
     c.arg("--file")

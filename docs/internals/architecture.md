@@ -6,8 +6,8 @@ The module map, the import rules the tests enforce, what is extended by data, an
 spotultra/
   cli/                the command line and nothing else: app (parse, dispatch, exit codes, the run log), parser (the root parser and the builder a command registers its arguments with), registry (the command modules under their capability category), reference (the guide's command reference), render (output). It knows no command's arguments
   commands/           the use-case layer, one package per capability category of data/capabilities/ and nothing loose beside them. A command module owns its arguments (`register`) and its handler (`invoke`)
-    shared/           what the categories build on: session (project open, catalog context and tenant, the run log), state, target (deployed-model resolution and readback), connect, publish (load, build and deploy; the deployed model's ids and its connection plan), report_members (actual member queries for per-panel palette bindings)
-    setup/            about, capabilities (what SpotUltra can do, read from the data/capabilities/ tree, one YAML file per level, and disclosed a level at a time), catalog (the catalog report, init and status), auth (login, status, logout, tenant)
+    shared/           what the categories build on: session (project open by its GUID and catalog folder, project.json, authorization, the run of a command, the run log), state (each item kind's GUIDs and digests), target (the model a command works on, and the tenant work of one command invocation: rounds, the bound model's label and shape), connect (a model's connection plan and its binding step), publish (load, build, and the deploy, bind and refresh steps; the deployed model's connection plan), report_members (actual member queries for per-panel palette bindings)
+    setup/            about, capabilities (what SpotUltra can do, read from the data/capabilities/ tree, one YAML file per level, and disclosed a level at a time), catalog (the catalog report, init and status)
     requirements/     requirement (new, add, check), datasource (new, add, check)
     sources/          connection (add, probe, discover), connections, sources, discover
     develop/          init, guide, workflow, model, report, deploy, check, edit, ship (stages and remediation.json), remediation (remediation.json from a ship result), verify, evidence, dictionary (dictionary.md for report authoring)
@@ -15,10 +15,10 @@ spotultra/
       example/        the image workflow as a package with a declared import graph, detailed below
       templates/      command (`report-template` and its compare), report_template (the actions: list, new, set, default, check, logo, asset), assignments (the values `set` takes), from_example (a reviewed stage carried into a template's layout, styles and assets), colours (palette-following tints and contrast), preview_compare, comparison_context, comparison_evidence
         library/      the catalog's shared visual library: terms (kinds, modes, field types), validation (each entry checked against the model), catalog (the validated library and its accessors), selection (the visual, figure or slicer a slot takes), references (a preview report's catalog references resolved), appearance (a slot's style laid over its definition), loading (the library read from a catalog)
-        preview/      the template preview: assembly (the template as the writer's library, the composed pages, the gallery), deploy (build, deploy and refresh in the user's workspace), stored (what the preview deployed, per tenant)
+        preview/      the template preview: assembly (the template as the writer's library, the composed pages, the gallery), deploy (build, then the steps that deploy and refresh it in the user's workspace), stored (what the preview deployed, per tenant)
       visuals/        visual_catalog (`visual-catalog`: inspection, validation, managed installation and the gallery preview)
-    operate/          refresh, inspect, query, schedule, remove_model
-  service/            Microsoft Entra auth, HTTP, Fabric items, Power BI datasets; capture/ renders one page of a deployed report off screen and saves its canvas, with one module per operating system (macos) behind `capture.page`, chosen by the `os` the catalog's scaffold.json records; no spec knowledge
+    operate/          query, remove_model
+  exchange/           how a command asks the Spotultra MCP for tenant work and picks up the answers; no network: runs (the run record, the steps and rounds, decisions taken once, the pause), requests (request files, payloads and their digests, the run_queries request), instructions (the needs_mcp and needs_user instructions and the refusals, from data/exchange/instructions.yaml), outcomes (outcome.json and the answer files of a step), layout (the names and locations of the downloads/cli layout and of the work folder, from data/exchange/)
   core/
     project.py        spotultra.yaml, source resolution, {{placeholder}} filling
     catalog/          the SpotUltra catalog as a package: layout (the names of its folders and files), roots (the scaffold.json marker, finding and resolving a catalog), pointer (the remembered catalog), install (what `catalog init` writes), packaged (the shipped settings), records and templates (the report-template index, locking, publishing), content (a template's files, assets and visual authoring), logos, examples, naming, inventory, mapping
@@ -42,10 +42,10 @@ spotultra/
     discovery/        discovery models, profiling queries, join detection, type hints, draft model.yaml, profile rendering
     specyaml.py       YAML loader keeping file:line:col marks and raw scalar text; collects spec errors
     checks.py dax.py pbip.py connections.py
-  config.py           settings from data/config/settings.yaml, SPOTULTRA_CONFIG, env
+  config.py           settings from data/config/settings.yaml, the installed settings.yaml in the CLI's per-user folder (the Spotultra MCP's data folder), SPOTULTRA_CONFIG, env; shipped data files
   help.py             CLI help text from data/help (one file per command)
   commands/setup/catalog.py `spotultra catalog`: first-run steps from data/catalog/steps.md, the current state, the next step from data/catalog/next.yaml and the build subagent's brief from data/catalog/brief.md; `catalog init` and `catalog status`
-  errors.py           SpotUltraError hierarchy
+  errors.py           SpotUltraError hierarchy; Pause (NeedsMcp, NeedsUser), which only cli/app.py catches, and Uncertain
 ```
 
 ## Modularity rules (enforced by tests/test_architecture.py)
@@ -76,21 +76,21 @@ spotultra/
 | `core.model` | errors, core.dax, core.specyaml, core.mcode, core.storage |
 | `core.report` | errors, core.dax, core.model, core.specyaml, core.storage |
 | `core.discovery` | core.library, core.dax, core.model, core.project, core.mcode |
-| `service` | config, errors |
-| `commands.shared` | config, errors, service, core.* |
-| `commands.requirements` | config, errors, service, core.* |
+| `exchange` | config, errors, core.catalog, core.project, core.pbip, core.storage |
+| `commands.shared` | config, errors, exchange, core.* |
+| `commands.requirements` | config, errors, exchange, core.* |
 | `commands.operate` | the same, and commands.shared |
 | `commands.develop` | the same, and commands.shared, commands.operate |
 | `commands.sources` | the same, and commands.shared, commands.develop |
 | `commands.setup` | the same, and commands.shared, commands.sources |
-| `commands.design.example` | config, errors, service, core.* |
+| `commands.design.example` | config, errors, exchange, core.* |
 | `commands.design.templates` | the same, and commands.shared, commands.design.example |
 | `commands.design.visuals` | the same, and commands.design.example, commands.design.templates |
 | `cli` | errors, help, commands.* |
 
 The command units form a hierarchy without cycles, `commands/` and `commands/design/` hold only packages, package initialisers are empty, and `cli/registry.py` lists every command module under the capability category whose folder it sits in; the same test checks each.
 
-`core.model` and `core.report` read no files outside their inputs and touch no network; library data is passed in by commands.
+No unit touches the network or signs in: tenant work is asked of the Spotultra MCP through `exchange` ([tenant work](tenant-work.md)). `core.model` and `core.report` read no files outside their inputs; library data is passed in by commands.
 
 Visual authoring follows the same boundary. `core.catalog` reads the catalog's `visual-authoring/index.yaml` and indexed per-visual YAML files. The index supplies shared appearance slots; each visual supplies its named native slots, typed controls and palette capability. Commands expose those definitions and pass them to the report library. `core.report.authoring` validates literal named-slot values against those supplied definitions and lowers them to ordinary native objects and container properties; it reads no files, measures no images and creates no model bindings. The example command reads the catalog vocabulary, template modes and authoring definitions once per command through `core.visual_vocabulary`. Staging can inspect and promote images independently of the preview model and its bindings. The example command records those choices and compiled properties in the existing staged visual interpretation. `core.report.palette` validates and applies the supplied profile generically; native visual names, palette roles and property targets are data rather than Python maps. The prebound visual catalog supplies model references independently, and appearance overrides do not rewrite its query.
 

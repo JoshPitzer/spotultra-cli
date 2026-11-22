@@ -35,8 +35,8 @@ corrections:
   header: "Inspect spotultra example {example} measure --layer header. Update layers --layer header --design for an incorrect header component."
   control: "Inspect spotultra example {example} measure --layer controls. Update layers --layer controls --design for an incorrect control."
 next: "Open the overview, then open each component sheet and its evidence record. Compare geometry, typography, surfaces and states with the source. Record the component id and whether a difference comes from a capture decision, a feature the CLI cannot represent, or a recorded design Power BI renders differently. Correct inaccurate interpretations through the suggested layer command, review, regenerate and compare again. If the interpretation is accurate and the preview still differs, retain the comparison evidence and report the suspected defect to the user."
-capture:
-  supplied: "caller supplied screenshot for the selected page"
-  captured: "SpotUltra captured the selected page of the deployed report with the cached sign-in"
-  undeployed: "The preview deployment for this template is not recorded. Run `spotultra report-template preview <template>`, then compare again."
-  unavailable: "SpotUltra cannot capture the deployed page on this machine (operating system: {os}). Do not open the report in a browser of your own. Give the user this link, ask them for a screenshot of the page with its visuals loaded, and pass that file with --screenshot: {url}"
+association: "caller supplied screenshot for the selected page"
+screenshot_required: >-
+  report-template compare needs --screenshot: a screenshot of the selected page of the deployed preview, with its visuals loaded, the report canvas
+  edge to edge at fit-to-page (or pass --canvas-box to exclude the browser and Power BI chrome). SpotUltra does not open the report itself. Give the
+  user the preview's address (`url` in the output of `spotultra report-template preview`), ask them for the screenshot, and pass that file.

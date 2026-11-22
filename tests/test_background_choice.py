@@ -89,7 +89,7 @@ def test_invalid_background_colour_preserves_reviewed_state(catalog_root, tmp_pa
 
 
 def test_colour_option_requires_an_identified_background_action(monkeypatch):
-    monkeypatch.setattr(catalog_roots, "resolve", lambda *args: pytest.fail("invalid option must be refused before catalog resolution"))
+    monkeypatch.setattr(catalog_roots, "data_folder", lambda *args: pytest.fail("invalid option must be refused before catalog resolution"))
     with pytest.raises(ProjectError, match="--colour requires"):
         example.run(None, None, None, None, None, colour="#FFFFFF")
     with pytest.raises(ProjectError, match="--colour requires"):

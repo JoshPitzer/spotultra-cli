@@ -79,7 +79,7 @@ def _slot(items, **extra):
 
 
 def _build(project_dir, report_dir, tmp_path, items, outline=True, bindings=None, pages=None):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     settings.set_values(folder, {"layout": {"slots": [_slot(items)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)

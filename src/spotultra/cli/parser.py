@@ -2,7 +2,10 @@ import argparse
 
 from .. import help
 from ..commands.setup import capabilities
+from ..commands.shared import session
 from . import registry, render
+
+EXCHANGE = ("run_id", "authorized", "approved")
 
 
 class _TopLevel(argparse.Action):
@@ -20,8 +23,16 @@ class Command:
         key = kwargs.pop("key", None) or max(flags, key=len)
         self.parser.add_argument(*flags, help=help.argument(self.name, key), **kwargs)
 
-    def replace(self) -> None:
-        self.parser.add_argument("--replace", action="store_true", help=help.option("replace"))
+    def replace(self, flag: bool = False) -> None:
+        extra = {"nargs": "?", "const": True} if flag else {}
+        self.parser.add_argument(
+            session.option("replace"),
+            action="append",
+            default=[],
+            metavar=session.exchange_texts()["metavars"]["replace"],
+            help=help.option("replace"),
+            **extra,
+        )
 
     def defaults(self, **values) -> None:
         self.parser.set_defaults(**values)
@@ -36,13 +47,18 @@ class Command:
 
 
 def _factory(sub, handler):
-    def command(name: str, project: bool = True, model: bool = False, logged: bool = True, unscoped=None, text=None) -> Command:
+    def command(name: str, project: bool = True, model: bool = False, logged: bool = True, text=None, exchange: bool = False) -> Command:
         p = sub.add_parser(name, help=help.command(name).get("help"))
-        p.set_defaults(catalog_project_scope=project, handler=handler, logged=logged, unscoped=unscoped, text=text)
+        p.set_defaults(catalog_project_scope=project, handler=handler, logged=logged, text=text)
         p.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=help.option("json"))
         p.add_argument("-p", "--project", default=".", help=help.option("project") if project else argparse.SUPPRESS)
         if model:
             p.add_argument("--model", help=help.option("model"))
+        if exchange:
+            run_id, *flags = EXCHANGE
+            p.add_argument(session.option(run_id), metavar=session.exchange_texts()["metavars"][run_id], help=help.option(session.option(run_id).lstrip("-")))
+            for flag in flags:
+                p.add_argument(session.option(flag), action="store_true", help=help.option(session.option(flag).lstrip("-")))
         return Command(p, name)
 
     return command

@@ -2,11 +2,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from ...core import pbip
+from ...core import pbip, settings
 from ...core.model.semantic import Model
-from ...core.project import Project
-from ...errors import ProjectError, ServiceError, SpotUltraError
-from ...service import fabric, powerbi
+from ...core.project import REPORT_FILE, Project
+from ...core.report import writer as report_writer
+from ...errors import Pause, ProjectError, SpotUltraError
+from ...exchange import instructions, layout, runs
 from ..shared import connect, publish, session, state, target
 from . import check, evidence, remediation, verify
 
@@ -15,12 +16,13 @@ STAGES = ("model", "checks", "report", "verify")
 
 def run(
     project: Project,
+    work: target.Work,
     start: str = "model",
     until: str = "verify",
     refresh: bool = False,
     rebind: bool = False,
     force: bool = False,
-    replace: bool = False,
+    replace: dict | None = None,
     log: Callable[[str], None] = print,
 ) -> dict:
     active = STAGES[STAGES.index(start) : STAGES.index("checks" if until == "model" else until) + 1]
@@ -36,24 +38,35 @@ def run(
                 f"--from {start}: a semantic model project has no report stage; the interactive report is its own project (`spotultra guide report-project`)"
             )
         active = ("model", "checks")
-    stages: dict[str, float] = {}
+    stages: dict[str, float] = work.run.times()
     result: dict = {"stages": stages}
-    verified: dict = {}
     timed = _Timer(stages)
     try:
-        found = timed("model shape", target.resolve, project) if project.report_only else None
-        loaded = (timed("model shape", target.read_shape, found), []) if found else None
-        result["check"] = timed("check", check.run, project, loaded[0] if loaded else None)
-        workspace = timed("workspace", fabric.workspace_id, project.workspace)
+        return _ship(project, work, active, refresh, rebind, force, replace, log, result, timed)
+    except Pause:
+        work.run.add_times(timed.fresh)
+        raise
+
+
+def _ship(project, work, active, refresh, rebind, force, replace, log, result, timed) -> dict:
+    names = layout.names()
+    keys, named = names["result"], names["stages"]
+    stages, verified = result[keys["stages"]], {}
+    try:
+        found = target.resolve(project) if project.report_only else None
+        loaded = (timed(named["shape"], lambda: work.shape(found)[0]), []) if found else None
+        result[keys["check"]] = timed(named["check"], check.run, project, work, loaded[0] if loaded else None)
+        workspace = project.workspace
         loaded = loaded or timed("build", publish.load_model, project)
-        if "model" in active:
-            result["model"] = timed("model", _model, project, workspace, loaded, refresh, rebind, force, replace)
+        if named["model"] in active:
+            result[keys["model"]] = timed(named["model"], _model, project, work, workspace, loaded, refresh, rebind, force, replace)
             log(f"model: {'skipped (unchanged)' if result['model'].get('skipped') else 'deployed'}")
-            if result["model"].get("refresh", {}).get("status") not in (None, "Completed"):
+            status = result[keys["model"]].get(keys["refresh"], {}).get(target.member("refresh_status"))
+            if status not in (None, target.member("refresh_completed")):
                 result["stopped"] = "model refresh did not complete"
-                return _finish(project, result, verified, timed)
+                return _finish(project, work, result, verified, timed)
         if "checks" in active:
-            verified = timed("checks", verify.run, project, include_report=False, full=True, parts=("columns", "measures", "checks"))
+            verified = timed(named["checks"], verify.run, project, work, include_report=False, full=True, parts=("columns", "measures", "checks"))
             failed = [c for c in verified.get("checks") or [] if c["status"] != "pass"]
             errors = {"column_errors": verified["column_errors"], "measure_errors": verified["measure_errors"]}
             result["checks"] = {**errors, "passed": len(verified.get("checks") or []) - len(failed), "failed": failed}
@@ -61,16 +74,16 @@ def run(
             log(f"checks: {result['checks']['passed']} passed, {len(failed)} failed, {counts}")
             if failed or any(errors.values()):
                 result["stopped"] = _stopped(verified["column_errors"], bool(failed or verified["measure_errors"]))
-                return _finish(project, result, verified, timed)
+                return _finish(project, work, result, verified, timed)
         if "report" in active:
-            result["report"] = timed("report", _report, project, workspace, loaded[0], force, replace, found)
+            result[keys["report"]] = timed(named["report"], _report, project, work, workspace, loaded[0], force, replace, found)
             built = result["report"].get("visuals")
             log(f"report: {'skipped (unchanged)' if result['report'].get('skipped') else 'deployed'}, {built} visuals built (verify queries data visuals only)")
         if "verify" in active:
-            verified = timed("verify", verify.run, project, full=True, parts=("visuals",))
+            verified = timed(named["verify"], verify.run, project, work, full=True, parts=("visuals",))
         if "report" in result and "verify" in active:
             result["workflow"] = project.workflow
-            result["next"] = _handover(project, workspace, result, verified, found)
+            result[keys["next"]] = _handover(project, result, verified, found)
             log(result["next"])
         elif "checks" in active:
             result["workflow"] = project.workflow
@@ -80,17 +93,17 @@ def run(
         result["failed"] = f"{timed.current}: {' '.join(str(e).split())[:300]}"
         if (set(stages) - {timed.current}) & set(STAGES):
             try:
-                _finish(project, result, verified, timed)
+                _finish(project, work, result, verified, timed)
             except Exception as also:
                 result["evidence"] = f"not written: {also}"[:300]
         e.partial = result
         raise
-    return _finish(project, result, verified, timed)
+    return _finish(project, work, result, verified, timed)
 
 
-def _handover(project: Project, workspace: str, result: dict, verified: dict, found: target.ModelTarget) -> str:
+def _handover(project: Project, result: dict, verified: dict, found: target.ModelTarget) -> str:
     report = result["report"]
-    url = report.get("url") or powerbi.report_url(workspace, report["id"])
+    url = report.get(layout.names()["result"]["url"])
     ids = f"report {report['id']}, model {found.model_id}"
     problems = len((verified.get("visuals") or {}).get("errors") or [])
     if project.workflow != "prototype":
@@ -103,14 +116,19 @@ def _handover(project: Project, workspace: str, result: dict, verified: dict, fo
 
 
 def _model_handover(project: Project, result: dict, verified: dict, model_name: str) -> str:
-    model_id = result.get("model", {}).get("id") or state.item(project, "SemanticModel", model_name).get("item_id")
+    names = layout.names()
+    keys = names["result"]
+    model_id = result.get(keys["model"], {}).get(keys["id"]) or state.item(project, publish.MODEL_KIND).get(names["records"]["item_id"])
     problems = len(verified.get("measure_errors") or {}) + len(verified.get("column_errors") or {})
     checks = result.get("checks") or {}
-    return (
-        f"model ready: {model_name} in workspace {project.workspace} (model {model_id}); {checks.get('passed', 0)} checks passed, {problems} errors. "
-        f'The interactive report is a project of its own: run `spotultra init --requirement {project.requirement or "<id>"} --model "{model_name}" '
-        f"--workspace {project.workspace}` (it prints the new folder), then from that folder `spotultra dictionary`, write report.yaml and `spotultra ship`; "
-        "`spotultra guide report-project` explains. Never put report.yaml here"
+    return instructions.text(
+        "ship_model_ready",
+        name=model_name,
+        workspace=project.workspace,
+        model=model_id,
+        passed=checks.get(names["verify"]["passed"], 0),
+        problems=problems,
+        requirement=project.requirement or layout.texts()["placeholders"]["requirement"],
     )
 
 
@@ -121,17 +139,23 @@ def _stopped(column_errors: dict, failed: bool) -> str:
 
 class _Timer:
     def __init__(self, stages: dict[str, float]):
-        self.stages, self.current = stages, ""
+        self.stages, self.current, self.fresh = stages, "", {}
 
     def __call__(self, name: str, fn: Callable, *args, **kwargs):
         self.current, started = name, time.perf_counter()
         try:
             return fn(*args, **kwargs)
         finally:
-            self.stages[name] = self.stages.get(name, 0.0) + time.perf_counter() - started
+            spent = time.perf_counter() - started
+            self.stages[name] = self.stages.get(name, 0.0) + spent
+            self.fresh[name] = self.fresh.get(name, 0.0) + spent
 
 
-def _finish(project: Project, result: dict, verified: dict, timed: _Timer) -> dict:
+def _finish(project: Project, work: target.Work, result: dict, verified: dict, timed: _Timer) -> dict:
+    try:
+        gathered, problem = evidence.gather(project, work), None
+    except SpotUltraError as e:
+        gathered, problem = None, e
     if verified:
         saved = timed("verify save", verify.save, project, verified)
         result["verify"] = verify.summary(verified, str(saved))
@@ -141,7 +165,10 @@ def _finish(project: Project, result: dict, verified: dict, timed: _Timer) -> di
     summary = remediation.build(result)
     result["remediation"] = {"failures": len(summary["failures"])}
     try:
-        result["evidence"] = timed("evidence", evidence.run, project, result)["evidence"]
+        if problem is not None:
+            raise problem
+        shipped = layout.names()["result"]["evidence"]
+        result[shipped] = timed(layout.names()["stages"]["evidence"], evidence.run, project, work, result, gathered)[shipped]
         evidence.save_ship(result["evidence"], result)
         result["remediation"]["file"] = str(remediation.save(project, result["evidence"], summary))
     except SpotUltraError as e:
@@ -150,75 +177,128 @@ def _finish(project: Project, result: dict, verified: dict, timed: _Timer) -> di
     return result
 
 
-def _model(project: Project, workspace: str, loaded: tuple, refresh: bool, rebind: bool, force: bool, replace: bool) -> dict:
+def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, refresh: bool, rebind: bool, force: bool, replace: dict | None) -> dict:
     built = publish.build_model(project, loaded)
     folder = Path(built["folder"])
     _, name = pbip.identify(folder)
     digest = pbip.digest(pbip.parts(folder))
-    known = state.item(project, "SemanticModel", name)
-    existing = fabric.find(workspace, "SemanticModel", name)
-    unchanged = existing and known.get("workspace_id") == workspace and known.get("item_id") == existing and known.get("definition_sha256") == digest
+    known = state.item(project, publish.MODEL_KIND)
+    names = layout.names()
+    keys, records, shown = names["decisions"], names["records"], names["result"]
+    unchanged = work.decide(
+        keys["model_unchanged"],
+        lambda: bool(known.get(records["item_id"])) and known.get(records["workspace_id"]) == workspace and known.get(records["definition_sha256"]) == digest,
+    )
     if unchanged and not force:
-        latest = powerbi.latest_refresh(workspace, existing) or {}
-        if latest.get("status") == "Unknown":
-            latest = powerbi.wait_refresh(workspace, existing)
-        if latest.get("status") == "Completed" and _covers(latest, known):
-            result = {"model": name, "id": existing, "skipped": "definition unchanged and last refresh completed after the deploy"}
-            if _binding_changed(project, workspace, existing, name, known):
+        existing = target.ModelTarget(workspace, str(known.get(records["item_id"])), publish.MODEL_KIND)
+        history, sources, connections = work.round(
+            [runs.Ask("history", existing.arguments(), own=existing.own), *connect.reads(existing, workspace, existing.own)]
+        )
+        latest = _latest(history)
+        while latest.get(target.member("refresh_status")) == target.member("refresh_pending"):
+            [history] = work.round([runs.Ask("history", existing.arguments(), own=existing.own)], wait="repeat_read")
+            latest = _latest(history)
+        recorded = work.decide(
+            keys["refresh_recorded"],
+            lambda: {
+                records["refresh_id"]: known.get(records["refresh_id"]),
+                records["refresh_request_id"]: known.get(records["refresh_request_id"]),
+            },
+        )
+        if latest.get(target.member("refresh_status")) == target.member("refresh_completed") and _covers(latest, recorded):
+            result = {shown["model"]: name, shown["id"]: existing.model_id, shown["skipped"]: layout.texts()["skipped"]["model"]}
+            binding = work.decide(
+                keys["binding_recorded"],
+                lambda: (
+                    {records["connection_setting"]: known.get(records["connection_setting"]), records["connection_ids"]: known[records["connection_ids"]]}
+                    if records["connection_ids"] in known
+                    else None
+                ),
+            )
+            matches = connect.plan(sources, connections, project.connection)
+            if _binding_changed(project, matches, binding):
                 result["rebound"] = "the project's connection differs from the one bound"
                 rebind = refresh = True
-            if rebind:
-                result["connections"] = connect.bind(workspace, existing, project.connection)
-                state.record(project, "SemanticModel", name, connection_setting=project.connection, connection_ids=connect.bound_ids(result["connections"]))
-            if refresh:
-                result["refresh"] = powerbi.refresh(workspace, existing)
-                publish.record_refresh(project, name, result["refresh"])
+            result.update(publish.bind_and_refresh(project, work, existing, matches, rebind, refresh))
             return result
-    return publish.deploy_model(project, refresh=True, replace=replace, built=built)
+    return publish.deploy_model(project, work, refresh=True, replace=replace, built=built)
 
 
-def _report(project: Project, workspace: str, model: Model, force: bool, replace: bool, found: target.ModelTarget | None = None) -> dict:
+def _latest(history) -> dict:
+    found = history.answer(*layout.item_place("history")) or []
+    return found[0] if found and isinstance(found[0], dict) else {}
+
+
+def _report(
+    project: Project, work: target.Work, workspace: str, model: Model, force: bool, replace: dict | None, found: target.ModelTarget | None = None
+) -> dict:
     if found is None:
-        model_id = fabric.find(workspace, "SemanticModel", model.name)
-        if not model_id:
-            raise ServiceError(f"semantic model '{model.name}' is not deployed; run ship from the model stage")
-        found = target.ModelTarget(workspace, model_id, model.name)
+        found = target.resolve(project)
     model_id = found.model_id
-    built = publish.build_report(project, model_id, fabric.workspace_name(found.workspace_id), model)
+    spec = report_writer.load(project.path(REPORT_FILE))
+    template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
+    wanted, queries = publish.palette_queries(project, spec, model, template)
+    asks = [target.workspace_ask(found.workspace_id)] + ([runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)] if queries else [])
+    answers = work.round(asks)
+    members = publish.palette_members(wanted, answers[1]) if queries else {}
+    built = publish.build_report(project, work, model, found, target.workspace_name(answers[0]), members)
     folder = Path(built["folder"])
     _, name = pbip.identify(folder)
     digest = pbip.digest(pbip.bind_for_service(pbip.parts(folder), model_id))
-    known = state.item(project, "Report", name)
-    existing = fabric.find(workspace, "Report", name)
+    known = state.item(project, publish.REPORT_KIND)
     summary = {"pages": built["pages"], "visuals": built["visuals"], **({"warnings": built["warnings"]} if built.get("warnings") else {})}
-    unchanged = existing and known.get("workspace_id") == workspace and known.get("item_id") == existing and known.get("definition_sha256") == digest
-    if not force and unchanged and powerbi.report(workspace, existing).get("datasetId") == model_id:
-        return {"report": name, "id": existing, "skipped": "definition unchanged and bound to the model", **summary}
-    item = publish.deploy_folder(workspace, folder, project, replace, model_id)
-    state.record(project, "Report", name, model_id=model_id)
-    return {"report": name, "id": item["id"], "created": item["created"], **summary, "url": powerbi.report_url(workspace, item["id"])}
+    names = layout.names()
+    records, shown = names["records"], names["result"]
+    unchanged = work.decide(
+        names["decisions"]["report_unchanged"],
+        lambda: bool(known.get(records["item_id"])) and known.get(records["workspace_id"]) == workspace and known.get(records["definition_sha256"]) == digest,
+    )
+    if not force and unchanged:
+        [deployed] = work.round([runs.Ask("report", {"workspace": workspace, "item": known.get(records["item_id"])}, own=publish.REPORT_KIND)])
+        read = deployed.answer(*layout.item_place("report")) or {}
+        if read.get(target.member("report_dataset")) == model_id:
+            return {
+                shown["report"]: name,
+                shown["id"]: known.get(records["item_id"]),
+                shown["skipped"]: layout.texts()["skipped"]["report"],
+                **summary,
+                shown["url"]: read.get(target.member("report_url")),
+            }
+    ask, parts, name = publish.deploy_ask(
+        work, lambda: publish.deploy_decision(project, publish.REPORT_KIND, workspace, replace), publish.REPORT_KIND, workspace, folder, model_id
+    )
+    [deployed] = work.round([ask])
+    item_id = publish.recorded_deploy(project, work, deployed, publish.REPORT_KIND, name, workspace, parts, model_id=model_id)
+    return {
+        shown["report"]: name,
+        shown["id"]: item_id,
+        shown["created"]: deployed.value("created"),
+        **summary,
+        shown["url"]: deployed.value("url"),
+    }
 
 
-def _binding_changed(project: Project, workspace: str, model_id: str, name: str, known: dict) -> bool:
-    if "connection_ids" not in known:
+def _binding_changed(project: Project, matches: list, binding: dict | None) -> bool:
+    if binding is None:
         return False
-    if known.get("connection_setting") != project.connection:
+    records = layout.names()["records"]
+    if binding.get(records["connection_setting"]) != project.connection:
         return True
-    planned = sorted(m.connection_id or "" for m in connect.plan(workspace, model_id, project.connection))
-    return planned != known["connection_ids"]
+    planned = sorted(m.connection_id or "" for m in matches)
+    return planned != binding[records["connection_ids"]]
 
 
 def _covers(latest: dict, known: dict) -> bool:
-    recorded, current = known.get("refresh_id"), latest.get("id")
+    recorded, current = known.get(layout.names()["records"]["refresh_id"]), latest.get(target.member("refresh_id"))
     if isinstance(recorded, int) and isinstance(current, int):
         return current >= recorded
     recorded_request = known.get("refresh_request_id")
-    return bool(recorded_request) and latest.get("requestId") == recorded_request
+    return bool(recorded_request) and latest.get(target.member("refresh_request")) == recorded_request
 
 
 def register(command) -> None:
     stages = ["model", "report", "verify"]
-    c = command("ship")
+    c = command("ship", exchange=True)
     c.arg("--from", dest="start", choices=stages, default="model")
     c.arg("--until", choices=stages, default="verify")
     c.arg("--refresh", action="store_true")
@@ -228,4 +308,6 @@ def register(command) -> None:
 
 
 def invoke(args):
-    return run(session.open_project(args.project), args.start, args.until, args.refresh, args.rebind, args.force, args.replace, session.progress)
+    project = session.open_project(args.project)
+    work = target.Work(session.project_run(project, args), project.report_only)
+    return run(project, work, args.start, args.until, args.refresh, args.rebind, args.force, args.replace, session.progress)

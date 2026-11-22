@@ -1,13 +1,15 @@
-help: project for a requirement; write spotultra.yaml, print table_m and same-named workspace items
+help: project for a requirement; create its GUID folder in the catalog, write spotultra.yaml and print table_m
 arguments:
+  --in-catalog: "develop the project in the Spotultra catalog: its files go in its GUID folder there; ask the human whether they want this or --directory"
+  --directory: "develop the project in this folder, which the human chose; the catalog keeps its GUID folder, work folder and a record of the folder"
   --requirement: "the requirement this project serves (id, id prefix or name); the project is created inside the catalog, named from its overview `name` item (refused when there is none), linked to the data sources its sources items name, and registered in its projects.json"
   --template: source template (`spotultra sources`); required for a model project, omit for a report project
-  --model: "report project: name of the deployed semantic model the report binds to"
-  --model-workspace: "report project: the model's workspace when it differs from --workspace"
+  --model: "report project: dataset GUID of the deployed semantic model the report binds to"
+  --model-workspace: "report project: the GUID of the model's workspace when it differs from --workspace"
   --param: template parameter NAME=VALUE, set from the chosen connection's path; repeat for each the template declares
-  --workspace: "workspace name or id to deploy into (default: the user's My Workspace; ask the user whether that or another workspace)"
-  --connection: selects the live binding by name or id when several connections match; saved profiles are tried in project source order, then tenant connection registration order
+  --workspace: "required: the GUID of the workspace to deploy into; ask the human which workspace, and obtain its GUID with the Spotultra MCP"
+  --connection: selects the live binding by connection GUID when several connections match; saved profiles are tried in project source order, then tenant connection registration order
   --name: "project name: the naming convention makes every deployed name from it, by default `<name> Semantic Model` and `<name> Report` (default: the requirement's overview name, else the folder name)"
-  --force: overwrite an existing spotultra.yaml
+  --force: "overwrite an existing spotultra.yaml; with --directory, a project already recorded for that folder keeps its GUID"
   --workflow: "prototype (default): stop for user review; production: checks too"
   --report-template: "the report template this project builds with, by id or name (`spotultra report-template` lists them; default: the catalog's default template); written as `report_template` in spotultra.yaml, by id, only when given: a project without it follows the catalog's default, including a later change of default"

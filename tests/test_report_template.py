@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import BOUND_MODEL, REPORT_PROJECT, WORKSPACE, install_data_folder
 
 from spotultra.cli import app
 from spotultra.cli import parser as cli_parser
@@ -102,7 +103,9 @@ def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_d
         assert settings.template_dir(report_dir, None, reference).name == house["report_template"]
     with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
         settings.report_template(report_dir, chosen="Loft")
-    (report_dir / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\nreport_template: House\n")
+    (report_dir / "spotultra.yaml").write_text(
+        f"project: {REPORT_PROJECT}\nname: Shop Report\nworkspace: {WORKSPACE}\nmodel: {BOUND_MODEL}\nreport_template: House\n"
+    )
     guide = guide_cmd.run(str(report_dir), "report")
     assert "House (project selection)" in guide and "Page slots: 4 figures, 4 visuals, 3 slicers." in guide
     assert "Visual slot styles in order: chart/column, chart/bar, chart/donut, chart/line." in guide
@@ -112,7 +115,9 @@ def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_d
         assert "House (named template)" in named and "Page slots: 4 figures, 4 visuals, 3 slicers." in named
         assert "## report.yaml" not in named
     with monkeypatch.context() as outside:
-        outside.setenv(catalog_layout.CATALOG_ENV, str(report_dir / "unrelated"))
+        elsewhere = report_dir / "unrelated"
+        elsewhere.mkdir()
+        outside.chdir(elsewhere)
         app.main(["guide", "report", "-p", str(report_dir), "--report-template", "House"])
     assert "House (named template)" in capsys.readouterr().out
     app.main(["guide", "report", "-p", str(report_dir)])
@@ -124,13 +129,14 @@ def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_d
 def test_report_guide_before_catalog_selection(monkeypatch, tmp_path):
     guide = guide_cmd.run(section="report")
     assert "## report.yaml" in guide and "Select a catalog" in guide
-    with pytest.raises(ProjectError, match="no SpotUltra catalog found"):
+    with pytest.raises(ProjectError, match="the SpotUltra CLI is not set up"):
         guide_cmd.run(section="report", report_template="House")
     with pytest.raises(ProjectError, match="guide report --report-template"):
         guide_cmd.run(section="model", report_template="House")
-    monkeypatch.setenv(catalog_layout.CATALOG_ENV, str(tmp_path))
-    with pytest.raises(ProjectError, match="is not a SpotUltra catalog"):
-        guide_cmd.run(section="report")
+    install_data_folder(tmp_path, monkeypatch)
+    assert "Select a catalog" in guide_cmd.run(section="report")
+    with pytest.raises(ProjectError, match="has no scaffold yet"):
+        guide_cmd.run(section="report", report_template="House")
 
 
 def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_catalog, monkeypatch):
@@ -362,7 +368,7 @@ def test_a_forced_init_rewrites_the_shipped_template_by_name_and_keeps_the_user_
     report_template.run("set", "House", values=["theme.colors.ink=#000000"])
     report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, values=["theme.colors.ink=#000001"])
     created = _record(shipped)["created_utc"]
-    catalog_install.create(tmp_path, "tenant", force=True)
+    catalog_install.create(force=True)
     listed = report_template.run(None, None)
     assert [(t["name"], t["default"], t["report_template"]) for t in listed] == [
         ("House", True, house.name),
@@ -372,13 +378,13 @@ def test_a_forced_init_rewrites_the_shipped_template_by_name_and_keeps_the_user_
     assert yaml.safe_load((shipped / "theme.yaml").read_text())["colors"]["ink"] == "#111318"
     assert _record(shipped)["created_utc"] == created
     (shipped / catalog_layout.TEMPLATE_RECORD).unlink()
-    catalog_install.create(tmp_path, "tenant", force=True)
+    catalog_install.create(force=True)
     listed = report_template.run(None, None)
     assert [(t["name"], t["default"]) for t in listed] == [("House", True), (catalog_layout.DEFAULT_TEMPLATE, False)] and listed[1][
         "report_template"
     ] != shipped.name
     catalog_records.report_templates_index(root).write_text('{"default": "gone"}\n')
-    catalog_install.create(tmp_path, "tenant", force=True)
+    catalog_install.create(force=True)
     assert catalog_records.report_template_dir(root).name == listed[1]["report_template"]
 
 

@@ -9,7 +9,7 @@
 # and its file or folder beside that index; the command reads nothing else.
 intro: >-
   SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's
-  documentation, deploys them with the user's own sign-in, and hands back a link to review.
+  documentation, has them deployed through the Spotultra MCP, and hands back a link to review.
 start: "`spotultra catalog` shows where things stand and the next step"
 next:
   top: "`spotultra capabilities <category>` opens one; relay this list when asked what SpotUltra can do"
@@ -17,7 +17,7 @@ next:
 categories:
   setup:
     title: SpotUltra Setup
-    does: create the catalog (the folder that holds everything), see what it holds, sign in or switch tenant, set how deployed items are named
+    does: create the catalog (the folder that holds everything), see what it holds, set how deployed items are named
   requirements:
     title: Business Requirements and Documentation
     does: take in a business requirement, register the source systems it draws on and take in their documentation
@@ -32,4 +32,4 @@ categories:
     does: list, make, change and preview report templates, the house style of reports, and set the default one; list, show in a gallery, check or restore the ready-made visuals
   operate:
     title: Operate
-    does: refresh, inspect, query, schedule or remove a deployed model
+    does: query or remove a deployed model; its refresh, schedule and readings are the Spotultra MCP's

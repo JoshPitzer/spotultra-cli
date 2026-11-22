@@ -1,9 +1,10 @@
-from ..shared import publish, session
+from ..shared import publish
 
 
 def register(command) -> None:
-    command("deploy").replace()
+    command("deploy", exchange=True).replace()
 
 
 def invoke(args):
-    return publish.deploy_all(session.open_project(args.project), args.replace)
+    project, work = publish.project_work(args)
+    return publish.deploy_all(project, work, publish.replacements(args.replace))

@@ -13,7 +13,7 @@ from ....core.catalog import roots as catalog_roots
 from ....core.design.framing import boxes as framing_boxes
 from ....core.design.framing import loading as framing_loading
 from ....errors import ProjectError
-from ....service import auth, capture, powerbi
+from ....exchange import instructions, layout
 from . import comparison_context, comparison_evidence
 
 
@@ -93,38 +93,16 @@ def _sheet(panels, labels, guide, maximum=None):
     return out
 
 
-def _capture(root, context, size, guide):
-    known = context["provenance"]
-    if not known.get("report_id") or not known.get("workspace_id"):
-        raise ProjectError(guide["capture"]["undeployed"])
-    recorded = catalog_roots.read(root).get("os")
-    if not capture.available(recorded):
-        link = powerbi.report_url(known["workspace_id"], known["report_id"])
-        raise ProjectError(guide["capture"]["unavailable"].format(os=recorded or "not recorded in scaffold.json", url=link))
-    out = catalog_content.preview_dir(root).resolve() / ".spotultra" / "captures" / context["report_template"] / f"{context['page_id']}.png"
-    if not out.is_relative_to(root.resolve()):
-        raise ProjectError("capture output must stay inside the catalog without symbolic links")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    address = powerbi.report(known["workspace_id"], known["report_id"]).get("embedUrl")
-    if not address:
-        raise ProjectError(guide["capture"]["undeployed"])
-    taken = capture.page(recorded, auth.token(auth.resource("powerbi")), address, known["report_id"], context["page_id"], size, out)
-    with Image.open(out) as image:
-        fitted = image.convert("RGB").resize(size, Image.Resampling.LANCZOS) if image.size != tuple(size) else image.convert("RGB")
-    fitted.save(out)
-    return {key: taken[key] for key in ("file", "seconds", "blocked", "errors")}
-
-
 def run(reference: str | None, screenshot: str | None, source: str | None, canvas_box: str | None, page: str | None, slot: str | None):
     if not reference:
         raise ProjectError("report-template compare needs a template")
-    root = catalog_roots.resolve(None, Path.cwd()).resolve()
-    path = Path(screenshot).expanduser() if screenshot else None
-    if path is not None and not path.is_file():
-        raise ProjectError(f"rendered screenshot does not exist: {path}")
-    if path is None and canvas_box:
-        raise ProjectError("--canvas-box describes a supplied --screenshot; a page SpotUltra captures is already the canvas")
+    root = catalog_roots.catalog_root().resolve()
     guide = yaml.safe_load((config.data_root() / "example" / "comparison.yaml").read_text())
+    if not screenshot:
+        raise ProjectError(guide["screenshot_required"])
+    path = Path(screenshot).expanduser()
+    if not path.is_file():
+        raise ProjectError(instructions.text("screenshot_missing", path=path))
     context = comparison_context.load(root, reference, source, page)
     canvas = context.pop("source_canvas")
     components = context.pop("components")
@@ -133,10 +111,6 @@ def run(reference: str | None, screenshot: str | None, source: str | None, canva
     selected = [item for item in components if slot is None or slot in (item["id"], item["role"])]
     if not selected:
         raise ProjectError(f"no component matched --slot {slot!r}; choose one of {', '.join(item['id'] for item in components)}")
-    captured = None
-    if path is None:
-        captured = _capture(root, context, canvas.size, guide)
-        path = Path(captured["file"])
     shot = framing_loading.load(path)
     frame = _canvas_box(shot, canvas.size, canvas_box)
     screenshot_info = {
@@ -145,8 +119,7 @@ def run(reference: str | None, screenshot: str | None, source: str | None, canva
         "size": list(shot.size),
         "canvas_box": list(frame),
         "page": context["page"],
-        "association": guide["capture"]["captured" if captured else "supplied"],
-        **({"capture": {key: captured[key] for key in ("seconds", "blocked", "errors")}} if captured else {}),
+        layout.names()["result"]["association"]: guide["association"],
     }
     overview = canvas.copy()
     draw = ImageDraw.Draw(overview)

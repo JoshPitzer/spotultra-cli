@@ -1,12 +1,12 @@
 from ...core.project import Project
-from ..shared import session
+from ..shared import session, target
 from ..shared.publish import model_for_report
 
 DICTIONARY_FILE = "dictionary.md"
 
 
-def run(project: Project) -> dict:
-    model, found = model_for_report(project)
+def run(project: Project, work: target.Work) -> dict:
+    model, found, _ = model_for_report(project, work)
     formats = found is None
     lines = [
         f"# Model dictionary: {model.name}",
@@ -42,8 +42,9 @@ def run(project: Project) -> dict:
 
 
 def register(command) -> None:
-    command("dictionary")
+    command("dictionary", exchange=True)
 
 
 def invoke(args):
-    return run(session.open_project(args.project))
+    project = session.open_project(args.project)
+    return run(project, target.Work(session.project_run(project, args), project.report_only))

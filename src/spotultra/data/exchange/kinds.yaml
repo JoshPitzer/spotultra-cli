@@ -1,0 +1,4 @@
+semantic_model: SemanticModel
+report: Report
+discovery: SemanticModel
+probe: SemanticModel

@@ -36,7 +36,7 @@ def logo_png(root: Path, name: str | None) -> bytes:
 
 def transfer(destination: Path, *, folder: Path, current: dict, found: dict, logo: bytes | None = None) -> dict:
     values = {"layout": slots.arranged(found["size"], found["regions"])}
-    bound = visual_vocabulary.read(catalog_roots.root_of(folder), template=current)
+    bound = visual_vocabulary.read(catalog_roots.catalog_root(), template=current)
     overrides = _slicer_overrides(found, bound.modes)
     navigation = {tuple(item["box"]): item["style"] for item in (found.get("navigation") or {}).get("items", [])}
     figures = {tuple(item["box"]): item["style"] for item in found.get("figures", [])}
@@ -75,7 +75,7 @@ def transfer(destination: Path, *, folder: Path, current: dict, found: dict, log
     if found["text_runs"]:
         values.setdefault("styles", {})["text_runs"] = found["text_runs"]
     if found["palette"]:
-        base, held = settings.palette_baseline(catalog_roots.root_of(folder)), current["theme"]
+        base, held = settings.palette_baseline(catalog_roots.catalog_root()), current["theme"]
         followed = {}
         for name, original in base["colors"].items():
             texts = [held["colors"][text] for text in ("ink", "panel") if text != name]

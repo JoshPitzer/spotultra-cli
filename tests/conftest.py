@@ -1,4 +1,7 @@
+import json
+import shutil
 import textwrap
+import uuid
 from pathlib import Path
 
 import pytest
@@ -63,14 +66,219 @@ pages:
 PLAIN_NAMES = 'semantic_model: "{name}"\nreport: "{name}"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
 
 
+TENANT = "00000000-0000-4000-8000-0000000000cc"
+WORKSPACE = "00000000-0000-4000-8000-0000000000aa"
+BOUND_MODEL = "00000000-0000-4000-8000-0000000000bb"
+MODEL_PROJECT = "00000000-0000-4000-8000-000000000001"
+REPORT_PROJECT = "00000000-0000-4000-8000-000000000002"
+
+
 @pytest.fixture(autouse=True)
 def no_catalog_in_reach(tmp_path_factory, monkeypatch) -> Path:
     away = tmp_path_factory.mktemp("cwd")
     monkeypatch.chdir(away)
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(away / "dot"))
-    monkeypatch.setenv("AZURE_CONFIG_DIR", str(away / "azure"))
-    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
     return away
+
+
+def install_data_folder(base: Path, monkeypatch, tenant: str | None = TENANT, catalog: bool = True) -> Path:
+    data = base / "spotultra-data"
+    data.mkdir(parents=True, exist_ok=True)
+    if catalog:
+        (data / "catalog").mkdir(exist_ok=True)
+    if tenant:
+        (data / "tenant.json").write_text(json.dumps({"tenant_id": tenant}))
+    home = base / "dot"
+    home.mkdir(exist_ok=True)
+    (home / "settings.yaml").write_text(f"mcp:\n  data_root: {data}\n")
+    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(home))
+    return data
+
+
+def make_project(catalog: Path, kind: str, guid: str, settings: str, directory: Path | None = None) -> Path:
+    home = catalog / catalog_layout.PROJECTS_DIR / kind / guid
+    home.mkdir(parents=True, exist_ok=True)
+    folder = directory or home
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "spotultra.yaml").write_text(f"project: {guid}\n{settings}")
+    (home / "project.json").write_text(json.dumps({"project": guid, "kind": kind, "directory": str(folder.resolve())}))
+    return folder
+
+
+class Tenant:
+    def __init__(self, data: Path):
+        self.root = data / "downloads" / "cli"
+        self.catalog = data / "catalog"
+        self.calls: list[tuple[str, dict]] = []
+        self.data_sources: list[dict] = []
+        self.connections: list[dict] = []
+        self.history: list[dict] = []
+        self.refresh_status = "Completed"
+        self.refresh_error: str | None = None
+        self.refreshes = 0
+        self.shape = {"tables": [], "columns": [], "measures": [], "relationships": []}
+        self.model = {"name": "Shop Semantic Model"}
+        self.report = {"datasetId": BOUND_MODEL, "webUrl": "https://app.powerbi.example/report"}
+        self.workspace = {"displayName": "Test", "type": "Workspace"}
+        self.schedule: dict = {}
+        self.failures: dict[str, dict] = {}
+        self.items: dict[str, str] = {}
+        self.query = lambda query: []
+
+    def _subject(self, subject: dict) -> tuple[Path, Path]:
+        if subject["kind"] == "project":
+            return self.root / "project" / subject["project_kind"] / subject["project"], (
+                self.catalog / "projects" / subject["project_kind"] / subject["project"] / ".spotultra"
+            )
+        if subject["kind"] == "connection":
+            return self.root / "non-project" / "sources" / "connections" / subject["connection"], (
+                self.catalog / "data-sources" / "connections" / subject["connection"] / ".spotultra"
+            )
+        return self.root / "non-project" / "design" / "template-preview", self.catalog / "_settings" / "preview" / ".spotultra"
+
+    def serve(self, needs: dict) -> str:
+        folder, work = self._subject(needs["subject"])
+        outcome_file = folder / "outcome.json"
+        run_id = needs["run_id"]
+        if run_id is None:
+            run_id = uuid.uuid4().hex
+            shutil.rmtree(folder / "run", ignore_errors=True)
+            outcome = {"run_id": run_id, "start_token": needs.get("start_token"), "steps": {}}
+        else:
+            outcome = json.loads(outcome_file.read_text())
+        values_of = {}
+        for step in needs["steps"]:
+            arguments = {k: self._value(v, outcome, values_of) for k, v in step["arguments"].items()}
+            if step["tool"].endswith("_status"):
+                continue
+            entry = self._run(step["tool"], step["step"], arguments, folder / "run" / f"{step['step']:03d}", work, run_id)
+            outcome["steps"][str(step["step"])] = entry
+            values_of[step["step"]] = entry.get("values", {})
+            if entry["status"] != "completed":
+                break
+        folder.mkdir(parents=True, exist_ok=True)
+        outcome_file.write_text(json.dumps(outcome))
+        return run_id
+
+    @staticmethod
+    def _value(value, outcome: dict, values_of: dict):
+        if isinstance(value, dict) and set(value) == {"from_step", "value"}:
+            held = values_of.get(value["from_step"]) or outcome["steps"][str(value["from_step"])].get("values", {})
+            return held[value["value"]]
+        return value
+
+    def _file(self, folder: Path, parts: tuple, run_id: str, answer=None, error=None, seconds=None) -> None:
+        path = folder.joinpath(*parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        body = {"run_id": run_id, **({"error": error} if error is not None else {"answer": answer}), **({"seconds": seconds} if seconds is not None else {})}
+        path.write_text(json.dumps(body))
+
+    def _run(self, tool: str, step: int, arguments: dict, folder: Path, work: Path, run_id: str) -> dict:
+        self.calls.append((tool, arguments))
+        folder.mkdir(parents=True, exist_ok=True)
+        if tool in self.failures:
+            return {"tool": tool, "status": "failed", "files": [], "values": {}, "error": self.failures[tool]}
+        values = {}
+        request = next(iter(sorted((work / "request").glob(f"{step:03d}-{tool}.json"))), None)
+        held = json.loads(request.read_text()) if request else {}
+        if tool == "read_workspace":
+            self._file(folder, ("properties.json",), run_id, self.workspace)
+        elif tool == "read_connections":
+            self._file(folder, ("list.json",), run_id, self.connections)
+        elif tool == "read_model_shape":
+            for key, rows in self.shape.items():
+                self._file(folder, ("queries", "shape", f"{key}.json"), run_id, rows, seconds=0.1)
+        elif tool == "run_queries":
+            for entry in held["queries"]:
+                failed = self._query(folder, entry, run_id)
+                if failed:
+                    for fallback in entry.get("fallback") or []:
+                        self._query(folder, fallback, run_id)
+        elif tool == "deploy_item":
+            item = arguments.get("item") or self.items.get(held["display_name"]) or str(uuid.uuid4())
+            self.items[held["display_name"]] = item
+            values = {"item_id": item, "created": not arguments.get("item")}
+            if arguments["type"] == "Report":
+                values["url"] = self.report["webUrl"]
+            self._file(folder, ("deploy", "status.json"), run_id, {**values, "type": arguments["type"]})
+        elif tool == "read_data_sources":
+            self._file(folder, ("data-sources", "list.json"), run_id, self.data_sources)
+        elif tool == "bind_connections":
+            self._file(folder, ("data-sources", "bindings.json"), run_id, {"bindings": held["bindings"]})
+        elif tool == "refresh_model":
+            self.refreshes += 1
+            made = {"status": self.refresh_status, "id": 100 + self.refreshes, "requestId": f"req-{self.refreshes}", "error": self.refresh_error}
+            self.history.insert(0, made)
+            self._file(folder, ("refresh", "runs", f"{made['id']}.json"), run_id, made)
+            values = {"status": made["status"]}
+        elif tool == "read_refresh_history":
+            self._file(folder, ("refresh", "history.json"), run_id, self.history)
+        elif tool == "read_refresh_schedule":
+            self._file(folder, ("refresh", "schedule.json"), run_id, self.schedule)
+        elif tool == "read_model":
+            self._file(folder, ("model", "properties.json"), run_id, self.model)
+        elif tool == "read_report":
+            self._file(folder, ("report", "properties.json"), run_id, self.report)
+        return {"tool": tool, "status": "completed", "files": [], "values": values}
+
+    def _query(self, folder: Path, entry: dict, run_id: str) -> bool:
+        try:
+            rows = self.query(entry["query"])
+        except Exception as error:
+            self._file(folder, ("queries", *entry["file"].split("/")), run_id, error=str(error), seconds=0.1)
+            return True
+        self._file(folder, ("queries", *entry["file"].split("/")), run_id, rows, seconds=0.1)
+        return False
+
+
+def replay(tenant: "Tenant", project_dir: Path, call, command: str = "ship", approved: bool = False, rounds: int = 40):
+    from argparse import Namespace
+
+    from spotultra.commands.shared import session, target
+    from spotultra.errors import NeedsMcp
+
+    run_id = None
+    for _ in range(rounds):
+        found = session.open_project(project_dir)
+        args = Namespace(command=command, run_id=run_id, authorized_by_user=True, approved_by_user=approved, argv=[command], project=str(project_dir))
+        work = target.Work(session.project_run(found, args), found.report_only)
+        try:
+            return call(found, work)
+        except NeedsMcp as pause:
+            run_id = tenant.serve(pause.content)
+    raise AssertionError("the command did not finish")
+
+
+def drive(argv: list[str], tenant: "Tenant", capsys, authorize: bool = True, rounds: int = 30):
+    from spotultra.cli import app
+
+    words = [*argv, "--json"]
+    for _ in range(rounds):
+        try:
+            app.main(words)
+            code = 0
+        except SystemExit as stop:
+            code = stop.code
+        out = capsys.readouterr()
+        try:
+            printed = json.loads(out.out) if out.out.strip() else None
+        except ValueError:
+            printed = out.out
+        if isinstance(printed, dict) and "needs_user" in printed and authorize:
+            words = [w for w in printed["needs_user"]["then"][1:]] + ["--json"]
+            continue
+        if isinstance(printed, dict) and "needs_mcp" in printed:
+            needs = printed["needs_mcp"]
+            run_id = tenant.serve(needs)
+            words = [w if isinstance(w, str) else run_id for w in needs["then"][1:]] + ["--json"]
+            continue
+        return code, printed, out.err
+    raise AssertionError("the command did not finish")
+
+
+@pytest.fixture
+def tenant(catalog_root: Path) -> Tenant:
+    return Tenant(catalog_root.parent)
 
 
 def template_rules() -> dict:
@@ -153,9 +361,8 @@ def staged_visual(box, kind="chart"):
 
 @pytest.fixture
 def catalog_root(tmp_path: Path, monkeypatch) -> Path:
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
-    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
-    root = Path(catalog_install.create(tmp_path, "tenant")["catalog"])
+    install_data_folder(tmp_path, monkeypatch)
+    root = Path(catalog_install.create()["catalog"])
     catalog_naming.naming_path(root).write_text(PLAIN_NAMES)
     return root
 
@@ -166,19 +373,17 @@ def workbench(catalog_root: Path) -> Path:
 
 
 @pytest.fixture
-def project_dir(workbench: Path) -> Path:
-    folder = workbench / "00000000-0000-4000-8000-000000000001"
-    folder.mkdir()
-    (folder / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\n")
+def project_dir(catalog_root: Path) -> Path:
+    folder = make_project(catalog_root, catalog_layout.SEMANTIC_MODELS_DIR, MODEL_PROJECT, f"name: Shop\nworkspace: {WORKSPACE}\n")
     (folder / "model.yaml").write_text(textwrap.dedent(MODEL))
     return folder
 
 
 @pytest.fixture
 def report_dir(catalog_root: Path) -> Path:
-    folder = catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "00000000-0000-4000-8000-000000000002"
-    folder.mkdir()
-    (folder / "spotultra.yaml").write_text("name: Shop Report\nworkspace: Test\nmodel: Shop\n")
+    folder = make_project(
+        catalog_root, catalog_layout.INTERACTIVE_REPORTS_DIR, REPORT_PROJECT, f"name: Shop Report\nworkspace: {WORKSPACE}\nmodel: {BOUND_MODEL}\n"
+    )
     (folder / "report.yaml").write_text(textwrap.dedent(REPORT))
     return folder
 

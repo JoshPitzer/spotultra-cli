@@ -31,7 +31,7 @@ def test_new_source_and_settings_are_data_only(project_dir, tmp_path, monkeypatc
         "parameters: {Base: {}}\nsource_m: Json.Document(Web.Contents(Base))\nlist_m: Source[tables]\ntable_m: 'Record.Field(Source, \"{{Name}}\")'\n"
     )
     monkeypatch.setenv("SPOTULTRA_DATA_ROOT", str(root))
-    config.settings.cache_clear()
+    config.clear()
     library.sources.cache_clear()
     try:
         assert config.get("cloud", "fabric_api") == "https://fabric.example"
@@ -39,7 +39,7 @@ def test_new_source_and_settings_are_data_only(project_dir, tmp_path, monkeypatc
         assert source["expressions"]["Source"] == "Json.Document(Web.Contents(Base))"
         assert source["expressions"]["Base"].startswith('"https://api.example" meta')
     finally:
-        config.settings.cache_clear()
+        config.clear()
         library.sources.cache_clear()
 
 
@@ -55,7 +55,7 @@ def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch)
         "list_m: Source\ntable_m: 'Source{[Name = \"{{Name}}\"]}[Data]'\n"
     )
     monkeypatch.setenv("SPOTULTRA_DATA_ROOT", str(root))
-    config.settings.cache_clear()
+    config.clear()
     library.sources.cache_clear()
     try:
         formats = {**config.section("connections")["paths"], **matcher.template_formats(library.sources())}
@@ -68,12 +68,12 @@ def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch)
                 "connectionDetails": {"type": "Snowflake", "path": "acme.snowflakecomputing.com/WH"},
             }
         ]
-        [found] = matcher.match(datasources, connections, formats, [])
+        [found] = matcher.match(datasources, connections, formats, [], id_member="id")
         assert found.connection_id == "c1" and found.path == "acme.snowflakecomputing.com/WH"
-        [missing] = matcher.match([{"datasourceType": "Oracle", "connectionDetails": {"server": "db1"}}], connections, formats, [])
+        [missing] = matcher.match([{"datasourceType": "Oracle", "connectionDetails": {"server": "db1"}}], connections, formats, [], id_member="id")
         assert missing.connection_id is None and "add `connection: {type: Oracle, path: <format over {server}>}`" in missing.reason
     finally:
-        config.settings.cache_clear()
+        config.clear()
         library.sources.cache_clear()
 
 

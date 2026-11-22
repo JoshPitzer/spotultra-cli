@@ -1,5 +1,6 @@
 import os
 import re
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,8 +16,8 @@ CHECKS_FILE = "checks.yaml"
 PROFILE_FILE = "profile.md"
 BUILD_DIR = "build"
 WORK_DIR = ".spotultra"
-DISCOVERY_DIR = f"{WORK_DIR}/discovery"
-PROBE_DIR = f"{WORK_DIR}/probe"
+DISCOVERY_DIR = library.exchange_names()["work_files"]["discovery"]
+PROBE_DIR = library.exchange_names()["work_files"]["probe"]
 WORKFLOWS = ("prototype", "production")
 RESERVED = {"Source", "SourceTables", "SourceTable", "SampledTable", "ValueKind", "IsDateTime", "ToDateTime"}
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?0[xX][0-9A-Fa-f]+")
@@ -36,9 +37,16 @@ class Project:
     requirement: str | None = None
     data_sources: list[str] = field(default_factory=list)
     report_template: str | None = None
+    guid: str | None = None
+    kind: str | None = None
+    home: Path | None = None
 
     def path(self, name: str) -> Path:
         return self.dir / name
+
+    @property
+    def work(self) -> Path:
+        return (self.home or self.dir) / WORK_DIR
 
     @property
     def report_only(self) -> bool:
@@ -59,25 +67,14 @@ def load(project_dir: str | Path) -> Project:
     if not isinstance(config, dict):
         raise ProjectError(f"{config_file}: expected keys name, workspace, source, connection")
     workspace = os.environ.get("SPOTULTRA_WORKSPACE") or config.get("workspace")
-    if not workspace:
-        raise ProjectError(f"{config_file}: set `workspace` (name or id)")
     source = config.get("source") or {}
     if isinstance(source, dict) and isinstance(source.get("params"), dict):
         source = {**source, "params": _raw_params(config_file)}
     model = config.get("model")
-    if model is not None and (not isinstance(model, str) or not model.strip()):
-        raise ProjectError(f"{config_file}: `model` is the deployed semantic model's name")
     if model and (root / MODEL_FILE).exists():
         raise ProjectError(f"{config_file}: `model: {model}` references a deployed model, but {MODEL_FILE} is also present; a project holds one or the other")
     if model and (root / CHECKS_FILE).exists():
         raise ProjectError(f"{config_file}: a report project does not run {CHECKS_FILE}; checks belong to the model's own project")
-    if not model and (root / REPORT_FILE).exists():
-        raise ProjectError(
-            f"{root / REPORT_FILE} does not belong in a semantic model project: an interactive report is a project of its own under "
-            f"projects/interactive-reports, bound to the deployed model. "
-            f'Run `spotultra init --requirement {config.get("requirement") or "<id>"} --model "<deployed model name>" '
-            f"--workspace {workspace}`, move {REPORT_FILE} into the folder it prints, and ship from there (`spotultra guide report-project`)"
-        )
     workspace_of_model = config.get("model_workspace")
     if workspace_of_model is not None and not model:
         raise ProjectError(f"{config_file}: `model_workspace` needs `model`")
@@ -89,20 +86,29 @@ def load(project_dir: str | Path) -> Project:
         raise ProjectError(
             f"{config_file}: `report_template` is the id or name of a template in the catalog's _settings/report-templates; omit it for the default"
         )
+    project_key = library.exchange_names()["project_config"]["project"]
     return Project(
         root,
         config.get("name") or root.name,
-        workspace,
+        str(workspace) if workspace else "",
         source,
         config.get("connection"),
-        model,
+        str(model) if model else None,
         str(workspace_of_model) if workspace_of_model else None,
         _theme(config.get("theme"), root, config_file),
         workflow,
         str(config["requirement"]) if config.get("requirement") else None,
         [str(ds) for ds in config.get("data_sources") or []],
         chosen.strip() if chosen else None,
+        str(config[project_key]) if config.get(project_key) else None,
     )
+
+
+def is_guid(text: str) -> bool:
+    try:
+        return str(uuid.UUID(str(text))) == str(text).strip().lower()
+    except ValueError:
+        return False
 
 
 def set_workflow(project_dir: str | Path, workflow: str) -> Path:

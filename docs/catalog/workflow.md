@@ -4,22 +4,21 @@
 
 | State | Next step |
 |---|---|
-| no catalog | ask the user where it should go; `catalog init --chosen-by-user <location>` |
-| not signed in | `auth login` |
+| the catalog folder has no scaffold | `catalog init` |
 | no requirement | `requirement new`, then `requirement add` |
 | a requirement with no raw items | `requirement add --file` or `--text` |
 | raw items but no checked overview name | extract the requirement into `extracted/`, overview first; `requirement check` |
 | sources items name no data source | ask the user the source's name and kind; `data-source new`; link it; `connection add` |
-| a named data source with no stored connection | ask which tenant connections reach it; `connection add` |
+| a named data source with no stored connection | list the tenant's connections with the Spotultra MCP (`read_connections`); ask which reach it; `connection add` |
 | a data source with no profiled connection | ask which connection the model reads from and which workspace; `connection discover` |
 | a data source without documents | ask the user for the source documentation; `data-source add`; extract it; `data-source check` |
-| a documented requirement without a model project | ask the workspace and the connection; `init --requirement` |
+| a documented requirement without a model project | ask the workspace, the connection and where the project is developed; `init --requirement` |
 | a model project without shipped evidence | hand the Brief to a fresh build subagent |
-| a built model project without a report project | `init --requirement ... --model` |
+| a built model project without a report project | ask where it is developed; `init --requirement ... --model <dataset GUID>` |
 | a report project without shipped evidence | hand the report Brief to a fresh build subagent |
 | every project built | give the user the URL, ids and decisions; wait for review |
 
-Where a step needs the user's decision (the catalog's location, a source's name, the workspace, the connection), the text tells the agent to ask and never to choose.
+Where a step needs the user's decision (a source's name, the workspace, the connection, where a project is developed), the text tells the agent to ask and never to choose. A command that needs the tenant returns `needs_mcp`: the agent does its steps with the Spotultra MCP and runs its `then` command; `needs_user` asks for the human's authorization of the project's changes in its workspace ([tenant work](../internals/tenant-work.md)).
 
 ## The Brief
 
@@ -27,7 +26,7 @@ When a project has no shipped evidence, `catalog` prints the Brief: the whole in
 
 ## Inside a build
 
-The authoring guide (`spotultra guide`) is the builder's instruction. For a model project: `discover` writes the profile and a draft `model.yaml`; the builder renames, labels and adds measures per the requirement; `ship --until model` checks offline, deploys, binds to an existing connection, refreshes and evaluates every measure, then prints the command that creates the report project. For a report project: `dictionary` reads the deployed model, the builder writes `report.yaml` (what each page holds: slicers, figures, visuals, views; the template places and sizes them), `check` resolves every field against the deployed model, and `ship` deploys the report bound to it and verifies every visual.
+The authoring guide (`spotultra guide`) is the builder's instruction. For a model project: `discover` writes the profile and a draft `model.yaml`; the builder renames, labels and adds measures per the requirement; `ship --until model` checks offline, deploys, binds to an existing connection, refreshes and evaluates every measure, then prints the command that creates the report project; each step in the tenant is done by the Spotultra MCP from the instruction the command returns, and the command carries on when it is run again. For a report project: `dictionary` reads the deployed model, the builder writes `report.yaml` (what each page holds: slicers, figures, visuals, views; the template places and sizes them), `check` resolves every field against the deployed model, and `ship` deploys the report bound to it and verifies every visual.
 
 ## Prototype, then production
 

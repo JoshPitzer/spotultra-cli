@@ -25,16 +25,17 @@ def run(
     values: list[str] | None = None,
     file: str | None = None,
     workspace: str | None = None,
-    replace: bool = False,
+    replace: list | None = None,
     remove: str | None = None,
     staged: str | None = None,
     logo_name: str | None = None,
+    args=None,
 ):
-    root = catalog_roots.resolve(None, Path.cwd())
+    root = catalog_roots.catalog_root()
     if logo_name and not (staged and action in ("new", "set")):
         raise ProjectError("--logo gives one of the catalog's logos to a template made from an example: use it on `new` or `set` with `--example <id>`")
     if action == "preview":
-        return deploy.preview(root, reference, workspace, replace)
+        return deploy.preview(root, reference, workspace, _keyed(replace), args=args)
     if action == "set" and staged and (values or file):
         raise ProjectError("report-template set takes `--example <id>` alone: it takes the page arrangement from the staged example again")
     found = example_arrangement.arrangement(root, staged) if staged and action in ("new", "set") else None
@@ -44,7 +45,7 @@ def run(
         if action == "check":
             return check(root, reference)
         if action == "logo":
-            return logo(root, reference, file, default, replace)
+            return logo(root, reference, file, default, bool(replace))
         if action == "new":
             copied = catalog_templates.locate_report_template(root, source)
             current = catalog_content.read_report_template(copied)
@@ -65,11 +66,15 @@ def run(
         if action == "default":
             return {**catalog_templates.set_default_report_template(root, folder), "name": catalog_records.template_record(folder)["name"]}
         if action == "asset":
-            return asset(folder, file, remove, replace)
+            return asset(folder, file, remove, bool(replace))
         if found:
             chosen = from_example.logo_png(root, logo_name) if logo_name else None
             return {**from_example.arrange(folder, found, chosen), "next": example_texts.next_step("template_from_image", template=folder.name)}
         return settings.set_values(folder, assignments.parse(values or [], file))
+
+
+def _keyed(values: list | None) -> list[str]:
+    return [value if isinstance(value, str) else "" for value in values or []]
 
 
 def logo(root: Path, name: str | None, file: str | None, default: bool, replace: bool) -> dict | list[dict]:

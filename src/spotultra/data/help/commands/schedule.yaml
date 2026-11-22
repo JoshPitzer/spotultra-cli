@@ -1,5 +1,0 @@
-help: set the refresh schedule
-arguments:
-  --time: "local refresh time, HH:00 or HH:30 (default: 06:30)"
-  --timezone: Power BI Windows time-zone id the requirement names, e.g. 'W. Europe Standard Time'
-  --days: "weekdays to refresh on (default: Monday to Friday)"

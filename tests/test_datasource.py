@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import install_data_folder
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
@@ -15,11 +16,8 @@ from spotultra.errors import ProjectError, SpecError
 
 @pytest.fixture
 def root(tmp_path, monkeypatch):
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "dot"))
-    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
-    location = tmp_path / "projects"
-    location.mkdir()
-    created = Path(catalog_cmd.init(str(location), chosen_by_user=True)["catalog"])
+    install_data_folder(tmp_path, monkeypatch)
+    created = Path(catalog_cmd.init()["catalog"])
     monkeypatch.chdir(created)
     return created
 
@@ -67,7 +65,7 @@ def test_new_registers_a_data_source_once(root):
         datasource_cmd.run("new", None, "  ", "files", None, None, None, None)
     with pytest.raises(ProjectError, match="needs --kind, the kind the user says it is: one of relational, files, api, static, streaming"):
         datasource_cmd.run("new", None, "ERP", "database", None, None, None, None)
-    status = catalog_cmd.status(str(root))
+    status = catalog_cmd.status()
     assert (
         status["counts"][catalog_layout.DATA_SOURCES_DIR] == 1 and status["counts"][f"{catalog_layout.DATA_SOURCES_DIR}/{catalog_layout.CONNECTIONS_DIR}"] == 0
     )

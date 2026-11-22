@@ -2,7 +2,7 @@ import json
 
 import pytest
 import yaml
-from conftest import template_rules
+from conftest import MODEL_PROJECT, WORKSPACE, template_rules
 
 from spotultra.core import settings
 from spotultra.core.catalog import records as catalog_records
@@ -161,7 +161,7 @@ def test_label_defaults_come_from_the_rules_and_a_slicer_takes_its_slot_mode_or_
     def modes(found):
         return [v["visual"]["objects"]["data"][0]["properties"]["mode"]["expr"]["Literal"]["Value"] for v in found if v["visual"]["visualType"] == "slicer"]
 
-    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.catalog_root())
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     assert theme_mod.rule_problems(rules) == [] and theme_mod.rule_problems({"labels": {}}) == [
         f"`{s}` section is missing" for s in theme_mod.RULE_SECTIONS if s != "labels"
@@ -185,7 +185,7 @@ def test_label_defaults_come_from_the_rules_and_a_slicer_takes_its_slot_mode_or_
 
 
 def test_fit_samples_come_from_the_template(project_dir, report_dir, tmp_path):
-    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.catalog_root())
     page = yaml.safe_load((template / "layout.yaml").read_text())
     page["fit"]["samples"]["measure"], page["fit"]["samples"]["currency"] = "9", "$9"
     (template / "layout.yaml").write_text(yaml.safe_dump(page))
@@ -291,7 +291,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
 def test_visual_titles_gradient_and_date_names_follow_the_template(project_dir, report_dir, tmp_path):
     from spotultra.core.model import spec as model_spec
 
-    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.catalog_root())
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     rules["behaviour"]["visual_titles"], rules["behaviour"]["charts_value_gradient"] = False, False
     rules["draft"]["date_table"], rules["draft"]["date_column"] = "Calendar", "Day"
@@ -313,7 +313,7 @@ def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_templa
     from spotultra.core.discovery import draft
     from spotultra.core.model import spec as model_spec
 
-    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.catalog_root())
     rules = yaml.safe_load((template / "rules.yaml").read_text())
     rules["draft"]["quarter_label"], rules["draft"]["split_words"] = "Q{quarter}/{year}", False
     rules["prior_year"]["folder"], rules["model"]["else_sort"], rules["limits"]["label_fit"] = "Comparisons", "first", False
@@ -355,7 +355,7 @@ def test_a_rename_inside_a_comma_string_is_refused_with_the_list_form(project_di
 
 
 def test_transform_subtitle_databars_and_tile_slicers_follow_the_template(project_dir, report_dir, tmp_path):
-    template = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    template = catalog_records.report_template_dir(catalog_roots.catalog_root())
     styles = yaml.safe_load((template / "styles.yaml").read_text())
     styles["text_runs"]["page_subtitle"]["transform"] = "upper"
     (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
@@ -410,7 +410,7 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
     assert template_validation.template_problems({**template, "layout": {**template["layout"], "corner": 4}}) == [
         ("layout", "`corner` is not a layout value the writer reads; the layout holds canvas, order, regions, buttons, budgets, tooltip, fit, slots")
     ]
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     styles = yaml.safe_load((folder / "styles.yaml").read_text())
     styles["chart"]["container"] = {"border": [{"properties": {"show": True}}]}
     (folder / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
@@ -571,7 +571,7 @@ def test_project_theme_overrides_the_library_theme(project_dir, report_dir, tmp_
     from spotultra.core.report import theme as theme_mod
 
     (project_dir / "brand.yaml").write_text("colors: {ink: '#101010', accent: '#FF6600'}\ndata_colors: ['#FF6600', '#0066FF']\n")
-    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\ntheme: brand.yaml\n")
+    (project_dir / "spotultra.yaml").write_text(f"project: {MODEL_PROJECT}\nname: Shop\nworkspace: {WORKSPACE}\ntheme: brand.yaml\n")
     project = proj.load(project_dir)
     data = theme_mod.merged(settings.report_template(project_dir)["theme"], project.theme)
     assert data["colors"]["ink"] == "#101010" and data["colors"]["muted"] == settings.report_template(project_dir)["theme"]["colors"]["muted"]
@@ -590,7 +590,7 @@ def test_project_theme_overrides_the_library_theme(project_dir, report_dir, tmp_
     )
     published = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
     assert published["dataColors"] == ["#FF6600", "#0066FF"] and published["foreground"] == "#101010"
-    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\ntheme: {logo: x}\n")
+    (project_dir / "spotultra.yaml").write_text(f"project: {MODEL_PROJECT}\nname: Shop\nworkspace: {WORKSPACE}\ntheme: {{logo: x}}\n")
     with pytest.raises(Exception, match="theme"):
         proj.load(project_dir)
 

@@ -94,7 +94,7 @@ def _blamed(project: Project, path: Path, before: str, loaded: dict, operations:
 
 def _check(project: Project) -> str:
     try:
-        check.run(project)
+        check.run(project, None)
     except SpecError as e:
         lines = str(e).splitlines()
         return f"{len(lines)} errors outside model.yaml; fix them:\n" + "\n".join(f"  {line}" for line in lines)

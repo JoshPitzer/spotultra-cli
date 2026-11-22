@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from ...core.project import WORK_DIR, Project
+from ...core.project import Project
 
 REMEDIATION_FILE = "remediation.json"
 KINDS = {
@@ -45,7 +45,7 @@ def build(result: dict) -> dict:
 
 
 def save(project: Project, folder: str | Path | None, summary: dict) -> Path:
-    targets = [project.path(WORK_DIR) / REMEDIATION_FILE] + ([Path(folder) / REMEDIATION_FILE] if folder else [])
+    targets = [project.work / REMEDIATION_FILE] + ([Path(folder) / REMEDIATION_FILE] if folder else [])
     for target in targets:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(summary, indent=1, default=str) + "\n")

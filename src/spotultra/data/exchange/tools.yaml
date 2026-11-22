@@ -1,0 +1,78 @@
+server: spotultra/cli
+tools:
+  workspace: {name: read_workspace, status: read_status}
+  connections: {name: read_connections, status: read_status}
+  shape: {name: read_model_shape, status: read_status}
+  queries: {name: run_queries, status: read_status, request: true}
+  deploy: {name: deploy_item, status: deploy_status, request: true, changes: true}
+  data_sources: {name: read_data_sources, status: read_status}
+  bind: {name: bind_connections, status: bind_status, request: true, changes: true}
+  refresh: {name: refresh_model, status: refresh_status, changes: true}
+  history: {name: read_refresh_history, status: read_status}
+  schedule: {name: read_refresh_schedule, status: read_status}
+  model: {name: read_model, status: read_status}
+  report: {name: read_report, status: read_status}
+  delete: {name: delete_model, status: delete_status, changes: true}
+arguments:
+  workspace: workspace
+  item: item
+  type: type
+controls:
+  subject: subject
+  run_id: run_id
+  start_token: start_token
+  step: step
+subject:
+  kind: kind
+  project: project
+  project_kind: project_kind
+  connection: connection
+  kinds:
+    project: project
+    connection: connection
+    preview: template-preview
+reply:
+  tool: tool
+  status: status
+  files: files
+  values: values
+  error: error
+  code: code
+  message: message
+  wait_seconds: wait_seconds
+  status_tool: status_tool
+statuses:
+  completed: completed
+  running: running
+  failed: failed
+  uncertain: uncertain
+errors:
+  item_not_found: item_not_found
+  step_already_done: step_already_done
+values:
+  item_id: item_id
+  created: created
+  url: url
+  status: status
+  bound: bound
+  run_id: run_id
+placeholder:
+  from_step: from_step
+  value: value
+requests:
+  queries:
+    clear: clear
+    queries: queries
+    file: file
+    query: query
+    about: about
+    fallback: fallback
+  deploy:
+    display_name: display_name
+    payload: payload
+  bind:
+    bindings: bindings
+    connection_id: connection_id
+    connectivity_type: connectivity_type
+    type: type
+    path: path

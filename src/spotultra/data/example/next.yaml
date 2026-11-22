@@ -99,9 +99,8 @@ template_copy: >-
   Set its values with `spotultra report-template set {template} --value <file>.<path>=<value>` or `-f <values.yaml>`.
   Use `spotultra report-template default {template}` to select it as the default.
 preview_from_image: >-
-  Run `spotultra report-template compare {template} --page "<page name>"{source}`: SpotUltra captures that page of the deployed report itself
-  with the cached sign-in, so do not open the report in a browser of your own. Where it reports that capture is unavailable on this machine,
-  give the user the link it prints, ask for a screenshot of the page and pass it with `--screenshot <image>`
+  Give the user the preview's address (`url` in the preview's output), ask for a screenshot of the page with its visuals loaded, and run
+  `spotultra report-template compare {template} --page "<page name>" --screenshot <image>{source}`
   (for a full browser screenshot add `--canvas-box left,top,right,bottom` with the report canvas edges in screenshot pixels).
   Open the component sheets and use the recorded geometry and emitted visual evidence to identify capture, feature or rendering issues.
   Correct inaccurate interpretations through the layer command, then review and compare again. If the interpretation is accurate and the preview still differs, retain the comparison evidence and report the suspected defect to the user. `spotultra example --steps compare` gives the checks.

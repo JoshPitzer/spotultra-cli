@@ -4,13 +4,13 @@ This file is for agents working in this repository. Read it before changing anyt
 
 ## What we are building
 
-SpotUltra is a command-line product that a user installs with `pip install spotultra` and drives with the client agent they already have. It builds Power BI semantic models and interactive reports from a business requirement and the source system's documentation, deploys them with the user's own sign-in, refreshes and verifies them, and hands back a link to review. Everything it is given and everything it builds lives in a catalog on the user's machine. [docs/vision.md](docs/vision.md) says where this is going; [docs/README.md](docs/README.md) is the index.
+SpotUltra is a command-line product that the client agent a user already has installs, through the optional `setup/cli` step of the Spotultra MCP's setup (a `.venv` in the CLI's folder with `pip install -e .`), and drives. It builds Power BI semantic models and interactive reports from a business requirement and the source system's documentation, and has them deployed, refreshed and verified in the user's tenant through the Spotultra MCP: the CLI itself never signs in or reaches the network, and when it needs the tenant it returns an instruction naming the MCP tools to call. It hands back a link to review. Everything it is given and everything it builds lives in a catalog on the user's machine. [docs/vision.md](docs/vision.md) says where this is going; [docs/README.md](docs/README.md) is the index.
 
 The catalog is product. Its structure, what `catalog init` creates, how SpotUltra reads and maintains it, and what a user and their agent find in it ship with the package and deserve the same care as the code. The contents of any particular catalog made while testing are disposable.
 
 ## Principles that decide design questions
 
-- There is no building outside a catalog. A project lives in the catalog's `projects/` tree or it is refused. No standalone mode, no fallback to package data at run time.
+- There is no building outside a catalog. Every project has a folder named by its GUID in the catalog's `projects/` tree, which holds its work folder; its files are in that folder or in another directory the human chose, which the folder records. A project without its catalog folder is refused. No standalone mode, no fallback to package data at run time.
 - A semantic model and an interactive report are separate projects. A model project refuses `report.yaml`; a report binds to the deployed model from its own project.
 - The first build is always a prototype: confirm the deploy, the refresh and the visuals, then stop for the user's review in the Power BI service. No figures are confirmed or reconciled, no schedule is set, and the hand-back carries no numbers. Hardening comes after the design is agreed.
 - Defaults the user may change are data in the catalog's `_settings/`, written from `src/spotultra/data/settings/` at `catalog init`. Adding a default is adding a file there. Nothing is hardcoded that a user should be able to change.

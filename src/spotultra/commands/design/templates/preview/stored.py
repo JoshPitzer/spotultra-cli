@@ -1,20 +1,22 @@
 import json
 from pathlib import Path
 
-from ..... import config
 from .....core import storage
+from .....core.catalog import roots as catalog_roots
 from .....errors import ProjectError
+from .....exchange import layout
 
 WORK_DIR = ".spotultra"
 STATE_FILE = "state.json"
 BUILD_DIR = "build"
+ITEM_KEYS = (layout.names()["preview"]["kinds"]["model"], layout.names()["preview"]["kinds"]["report"])
 
 
 def read(home: Path) -> dict:
     records = _state_document(home).get("tenants", {})
     if not isinstance(records, dict):
         raise ProjectError("preview state tenants must be a mapping")
-    selected = records.get(config.get("tenant", "id"), {})
+    selected = records.get(catalog_roots.tenant(), {})
     if not isinstance(selected, dict):
         raise ProjectError("preview state for the selected tenant must be a mapping")
     return selected
@@ -37,5 +39,5 @@ def write(home: Path, data: dict) -> None:
         records = _state_document(home).get("tenants", {})
         if not isinstance(records, dict):
             raise ProjectError("preview state tenants must be a mapping")
-        records = {**records, config.get("tenant", "id"): dict(data)}
+        records = {**records, catalog_roots.tenant(): dict(data)}
         storage.atomic_json(path, {"tenants": records})

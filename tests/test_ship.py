@@ -1,313 +1,310 @@
 import itertools
 import json
 import re
-from datetime import datetime, timezone
 
 import pytest
+from conftest import MODEL_PROJECT, WORKSPACE, drive, replay
 
 from spotultra.cli import app
-from spotultra.commands.develop import evidence, ship, verify
-from spotultra.commands.operate import inspect as inspect_cmd
-from spotultra.commands.shared import publish, target
-from spotultra.core.project import load
+from spotultra.commands.develop import check, evidence, ship
+from spotultra.commands.shared import publish, session, state
 from spotultra.errors import ProjectError, ServiceError
 
+CONNECTION = "00000000-0000-4000-8000-0000000000c1"
+OTHER_CONNECTION = "00000000-0000-4000-8000-0000000000c2"
+DEPLOYED = "00000000-0000-4000-8000-0000000000d1"
+SQL = {"type": "Sql", "path": "s;d"}
+MODEL_DEPLOY = [["deploy_item", "read_data_sources", "read_connections"], ["bind_connections", "refresh_model"]]
+UNCHANGED = [["read_refresh_history", "read_data_sources", "read_connections"]]
+CHECKS = [["run_queries"]]
+EVIDENCE = [["read_model", "read_data_sources", "read_refresh_history", "read_refresh_schedule", "read_connections"]]
 
-class Service:
-    def __init__(self):
-        self.items, self.calls, self.last_refresh, self.refresh_status = {}, [], None, "Completed"
 
-    def workspace_id(self, workspace):
-        return "ws"
-
-    def workspace_name(self, workspace):
-        return "Test"
-
-    def find(self, workspace, item_type, name):
-        return self.items.get(item_type)
-
-    def deploy(self, workspace, item_type, name, parts, existing):
-        self.calls.append(("deploy", item_type))
-        self.items[item_type] = existing or f"{item_type}-id"
-        return {"type": item_type, "name": name, "id": self.items[item_type], "created": existing is None}
-
-    def refresh(self, workspace, model):
-        self.calls.append(("refresh",))
-        self.refresh_count = getattr(self, "refresh_count", 0) + 1
-        end = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        self.last_refresh = {"status": self.refresh_status, "endTime": end, "id": 100 + self.refresh_count, "requestId": f"req-{self.refresh_count}"}
-        return {"status": self.refresh_status, "seconds": 1, "id": self.last_refresh["id"], "requestId": self.last_refresh["requestId"]}
-
-    def latest_refresh(self, workspace, model):
-        return self.last_refresh
-
-    def wait_refresh(self, workspace, model):
-        self.calls.append(("wait",))
-        self.refresh_count = getattr(self, "refresh_count", 0) + 1
-        self.last_refresh = {"status": "Completed", "id": 100 + self.refresh_count, "requestId": f"scheduled-{self.refresh_count}"}
-        return self.last_refresh
-
-    def report(self, workspace, report_id):
-        return {"datasetId": self.items.get("SemanticModel")}
-
-    def report_url(self, workspace, report_id):
-        return "url"
-
-    def execute_dax(self, workspace, model, query):
-        if "'Customer'[Broken]" in query:
-            raise ServiceError("The calculated column 'Customer'[Broken] cannot be determined")
-        if "SUMMARIZECOLUMNS" in query:
-            return [{"x": 1}]
-        return [{name: (0 if name == "c0" else 1) for name in re.findall(r'"(\w+)", ', query)}]
+def _execute(query):
+    if "'Customer'[Broken]" in query:
+        raise Exception("The calculated column 'Customer'[Broken] cannot be determined")
+    if "SUMMARIZECOLUMNS" in query:
+        return [{"x": 1}]
+    return [{name: (0 if name == "c0" else 1) for name in re.findall(r'"(\w+)", ', query)}]
 
 
 @pytest.fixture
-def service(project_dir, monkeypatch):
-    fake = Service()
-    for module in (ship, publish, target):
-        monkeypatch.setattr(module, "fabric", fake)
-        monkeypatch.setattr(module, "powerbi", fake)
-    monkeypatch.setattr(verify, "powerbi", fake)
-    monkeypatch.setattr(publish.connect, "bind", lambda *a: [])
-    monkeypatch.setattr(publish.connect, "plan", lambda *a: [])
+def served(project_dir, tenant, monkeypatch):
+    tenant.query = _execute
+    tenant.data_sources = [{"datasourceType": "Sql", "connectionDetails": {"server": "s", "database": "d"}}]
+    tenant.connections = [{"id": CONNECTION, "displayName": "c", "connectivityType": "ShareableCloud", "connectionDetails": SQL}]
+    tenant.model = {"name": "Shop"}
     monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
-    monkeypatch.setattr(evidence.inspect, "run", lambda p: {"workspace_id": "ws", "model_id": fake.items.get("SemanticModel"), "model": {"name": "Shop"}})
-    monkeypatch.setattr(
-        evidence.publish, "connection_plan", lambda p: [{"type": "Sql", "path": "s;d", "connection_name": "c", "connectivity": "ShareableCloud"}]
-    )
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 0, source: structural}\n')
-    return fake
+    return tenant
 
 
 def _xmla_only(original):
     return lambda section, key: "powerbi://example" if key == "powerbi_xmla" else original(section, key)
 
 
-def _deploys(service):
-    return [c for c in service.calls if c[0] in ("deploy", "refresh")]
+def _ship(tenant, project_dir, log=lambda m: None, **options):
+    return replay(tenant, project_dir, lambda project, work: ship.run(project, work, log=log, **options))
 
 
-def test_first_ship_deploys_everything_and_writes_evidence(project_dir, service):
-    result = ship.run(load(project_dir), log=lambda m: None)
-    assert _deploys(service) == [("deploy", "SemanticModel"), ("refresh",)]
+def _evidence(tenant, project_dir):
+    return replay(tenant, project_dir, lambda project, work: evidence.run(project, work), command="evidence")
+
+
+def _deploys(tenant):
+    return [tool for tool, _ in tenant.calls if tool in ("deploy_item", "refresh_model")]
+
+
+def _work(project_dir):
+    return session.open_project(project_dir).work
+
+
+def _rounds(project_dir):
+    found = {}
+    for step in json.loads((_work(project_dir) / "run" / "run.json").read_text())["steps"]:
+        found.setdefault(step["round"], []).append(step["tool"])
+    return list(found.values())
+
+
+def _runs(project_dir):
+    return [json.loads(line) for line in (_work(project_dir) / "runlog.jsonl").read_text().splitlines()]
+
+
+def _readme(project_dir):
+    return (_work(project_dir) / "evidence" / "README.md").read_text()
+
+
+def _deployed(project_dir):
+    state.record(session.open_project(project_dir), "semantic_model", item_id=DEPLOYED, workspace_id=WORKSPACE, name="Shop")
+
+
+def _settings(project_dir, more=""):
+    (project_dir / "spotultra.yaml").write_text(f"project: {MODEL_PROJECT}\nname: Shop\nworkspace: {WORKSPACE}\n{more}")
+
+
+def _reports(tenant):
+    return [arguments for tool, arguments in tenant.calls if tool == "deploy_item" and arguments["type"] == "Report"]
+
+
+def test_first_ship_deploys_everything_and_writes_evidence(project_dir, served):
+    result = _ship(served, project_dir)
+    assert _deploys(served) == ["deploy_item", "refresh_model"]
+    assert _rounds(project_dir) == MODEL_DEPLOY + CHECKS + EVIDENCE
     assert result["checks"]["passed"] == 1 and "report" not in result and "visuals" not in result["verify"]
-    folder = project_dir / ".spotultra" / "evidence"
+    folder = _work(project_dir) / "evidence"
     assert {p.name for p in folder.iterdir()} >= {"README.md", "inspect.json", "binding.json", "verify.json", "ship.json", "state.json"}
-    assert "## Data source binding" in (folder / "README.md").read_text()
+    readme = (folder / "README.md").read_text()
+    assert "## Data source binding" in readme and "| Sql | s;d | c | ShareableCloud |" in readme
 
 
-def test_unchanged_project_skips_deploy_and_refresh(project_dir, service):
-    ship.run(load(project_dir), log=lambda m: None)
-    service.calls.clear()
-    result = ship.run(load(project_dir), log=lambda m: None)
-    assert _deploys(service) == []
-    assert result["model"]["skipped"]
+def test_unchanged_project_skips_deploy_and_refresh(project_dir, served):
+    _ship(served, project_dir)
+    served.calls.clear()
+    result = _ship(served, project_dir)
+    assert _deploys(served) == []
+    assert result["model"]["skipped"] and _rounds(project_dir) == UNCHANGED + CHECKS + EVIDENCE
 
 
-def test_changed_model_redeploys(project_dir, service):
-    ship.run(load(project_dir), log=lambda m: None)
-    service.calls.clear()
+def test_changed_model_redeploys(project_dir, served):
+    _ship(served, project_dir)
+    served.calls.clear()
     path = project_dir / "model.yaml"
     path.write_text(path.read_text().replace("Amount: decimal", "Amount: {type: decimal, desc: Net amount.}"))
-    result = ship.run(load(project_dir), log=lambda m: None)
-    assert _deploys(service) == [("deploy", "SemanticModel"), ("refresh",)]
-    assert "report" not in result
+    result = _ship(served, project_dir)
+    assert _deploys(served) == ["deploy_item", "refresh_model"]
+    assert "report" not in result and served.calls[0] == ("deploy_item", {"workspace": WORKSPACE, "type": "SemanticModel", "item": served.items["Shop"]})
 
 
-def test_skip_uses_service_refresh_ids_not_clocks(project_dir, service):
-    ship.run(load(project_dir), log=lambda m: None)
-    service.last_refresh = {**service.last_refresh, "endTime": "2000-01-01T00:00:00Z"}
-    service.calls.clear()
-    assert ship.run(load(project_dir), log=lambda m: None)["model"]["skipped"] and _deploys(service) == []
-    service.last_refresh = {"status": "Completed", "id": 1, "requestId": "older"}
-    service.calls.clear()
-    ship.run(load(project_dir), log=lambda m: None)
-    assert ("deploy", "SemanticModel") in service.calls
+def test_skip_uses_service_refresh_ids_not_clocks(project_dir, served):
+    _ship(served, project_dir)
+    served.history[0] = {**served.history[0], "endTime": "2000-01-01T00:00:00Z"}
+    served.calls.clear()
+    assert _ship(served, project_dir)["model"]["skipped"] and _deploys(served) == []
+    served.history.insert(0, {"status": "Completed", "id": 1, "requestId": "older"})
+    served.calls.clear()
+    _ship(served, project_dir)
+    assert "deploy_item" in _deploys(served)
 
 
-def test_in_progress_refresh_is_awaited_then_skipped(project_dir, service):
-    ship.run(load(project_dir), log=lambda m: None)
-    service.last_refresh = {"status": "Unknown"}
-    service.calls.clear()
-    result = ship.run(load(project_dir), log=lambda m: None)
-    assert ("wait",) in service.calls and _deploys(service) == [] and result["model"]["skipped"]
+def test_in_progress_refresh_is_awaited_then_skipped(project_dir, served):
+    _ship(served, project_dir)
+    served.history.insert(0, {"status": "Unknown"})
+    served.calls.clear()
+    asked = []
+    original = served.serve
+
+    def serve(needs):
+        asked.append(([s["tool"] for s in needs["steps"]], needs.get("wait_seconds")))
+        run_id = original(needs)
+        if served.history[0]["status"] == "Unknown":
+            served.history[0] = {"status": "Completed", "id": 102, "requestId": "scheduled-1"}
+        return run_id
+
+    served.serve = serve
+    result = _ship(served, project_dir)
+    assert (["read_refresh_history"], 10) in asked and _deploys(served) == [] and result["model"]["skipped"]
+    assert _rounds(project_dir) == [*UNCHANGED, ["read_refresh_history"], *CHECKS, *EVIDENCE]
 
 
-def test_failed_last_refresh_or_missing_item_redeploys(project_dir, service):
-    ship.run(load(project_dir), log=lambda m: None)
-    service.last_refresh = {"status": "Failed", "endTime": "2999-01-01T00:00:00Z"}
-    service.calls.clear()
-    ship.run(load(project_dir), log=lambda m: None)
-    assert ("deploy", "SemanticModel") in service.calls
-    service.items.pop("SemanticModel")
-    service.calls.clear()
-    result = ship.run(load(project_dir), log=lambda m: None)
+def test_failed_last_refresh_or_missing_item_redeploys(project_dir, served, capsys):
+    _ship(served, project_dir)
+    served.history.insert(0, {"status": "Failed", "endTime": "2999-01-01T00:00:00Z"})
+    served.calls.clear()
+    _ship(served, project_dir)
+    assert "deploy_item" in _deploys(served)
+    served.failures["read_refresh_history"] = {"code": "item_not_found", "message": "gone"}
+    code, _, err = drive(["ship", "-p", str(project_dir)], served, capsys)
+    assert code == 2 and "no longer in the tenant" in err
+    served.failures.clear()
+    result = _ship(served, project_dir)
     assert result["model"]["created"] is True
 
 
-def test_deploy_without_refresh_is_refreshed_by_ship(project_dir, service):
-    publish.deploy_model(load(project_dir), refresh=False)
-    service.calls.clear()
-    ship.run(load(project_dir), until="model", log=lambda m: None)
-    assert _deploys(service) == [("deploy", "SemanticModel"), ("refresh",)]
+def test_deploy_without_refresh_is_refreshed_by_ship(project_dir, served):
+    replay(served, project_dir, lambda project, work: publish.deploy_model(project, work, refresh=False), command="model")
+    served.calls.clear()
+    _ship(served, project_dir, until="model")
+    assert _deploys(served) == ["deploy_item", "refresh_model"]
 
 
-def test_refresh_flag_refreshes_unchanged_model_without_deploying(project_dir, service):
-    ship.run(load(project_dir), log=lambda m: None)
-    service.calls.clear()
-    ship.run(load(project_dir), refresh=True, log=lambda m: None)
-    assert _deploys(service) == [("refresh",)]
+def test_refresh_flag_refreshes_unchanged_model_without_deploying(project_dir, served):
+    _ship(served, project_dir)
+    served.calls.clear()
+    _ship(served, project_dir, refresh=True)
+    assert _deploys(served) == ["refresh_model"]
 
 
-def test_checks_failure_stops_before_report(project_dir, service):
+def test_checks_failure_stops_before_report(project_dir, served):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 7, source: structural}\n')
-    result = ship.run(load(project_dir), log=lambda m: None)
-    assert ("deploy", "Report") not in service.calls
+    result = _ship(served, project_dir)
+    assert _reports(served) == []
     assert "stopped" in result and result["checks"]["failed"][0]["name"] == "rows"
 
 
-def test_column_errors_lead_the_stop_message(project_dir, service):
+def test_column_errors_lead_the_stop_message(project_dir, served):
     path = project_dir / "model.yaml"
     added = "      SegmentSort: int64 hidden\n      Broken: {type: int64, expr: 'Order[Amount]'}\n"
     path.write_text(path.read_text().replace("      SegmentSort: int64 hidden\n", added))
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 7, source: structural}\n')
-    result = ship.run(load(project_dir), log=lambda m: None)
+    result = _ship(served, project_dir)
     error = "The calculated column 'Customer'[Broken] cannot be determined"
-    assert result["checks"]["column_errors"] == {"Customer[Broken]": error} and ("deploy", "Report") not in service.calls
+    assert result["checks"]["column_errors"] == {"Customer[Broken]": error} and _reports(served) == []
     assert result["stopped"] == f"calculated column Customer[Broken]: {error}; checks or measures failed; fix them and run ship again"
     assert result["verify"]["column_errors"] == {"Customer[Broken]": error}
-    assert json.loads((project_dir / ".spotultra" / "evidence" / "verify.json").read_text())["column_errors"] == {"Customer[Broken]": error}
+    assert json.loads((_work(project_dir) / "evidence" / "verify.json").read_text())["column_errors"] == {"Customer[Broken]": error}
 
 
-def test_until_model_and_from_order(project_dir, service):
-    result = ship.run(load(project_dir), until="model", log=lambda m: None)
-    assert "report" not in result and "checks" in result and ("deploy", "Report") not in service.calls
+def test_until_model_and_from_order(project_dir, served):
+    result = _ship(served, project_dir, until="model")
+    assert "report" not in result and "checks" in result and _reports(served) == []
     with pytest.raises(ProjectError):
-        ship.run(load(project_dir), start="verify", until="model", log=lambda m: None)
+        _ship(served, project_dir, start="verify", until="model")
 
 
-def test_offline_check_failure_stops_before_service(project_dir, service):
+def test_offline_check_failure_stops_before_service(project_dir, served):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order[Missing])", source: structural}\n')
     with pytest.raises(Exception, match="unknown column"):
-        ship.run(load(project_dir), log=lambda m: None)
-    assert service.calls == []
+        _ship(served, project_dir)
+    assert served.calls == []
 
 
-def test_cli_appends_run_log_and_evidence_tables_it(project_dir, service, capsys):
+def test_cli_appends_run_log_and_evidence_tables_it(project_dir, served, capsys):
     app.main(["check", "-p", str(project_dir)])
     with pytest.raises(SystemExit):
         app.main(["check", "-p", str(project_dir / "missing")])
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order[Nope])", source: structural}\n')
     with pytest.raises(SystemExit):
         app.main(["check", "-p", str(project_dir)])
-    runs = [json.loads(line) for line in (project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()]
+    runs = _runs(project_dir)
     assert [r["outcome"][:5] for r in runs] == ["ok", "error"] and runs[0]["argv"] == ["check", "-p", str(project_dir)]
-    evidence.run(load(project_dir))
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+    _deployed(project_dir)
+    _evidence(served, project_dir)
+    readme = _readme(project_dir)
     assert "## Elapsed time" in readme and "| check -p" in readme and "Token usage is not visible" in readme
 
 
-class Response:
-    def __init__(self, body):
-        self.body = body
-
-    def ok(self, action):
-        return self.body
-
-
-def test_inspect_is_concise_by_default(project_dir, monkeypatch):
-    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(inspect_cmd.fabric, "find", lambda *a: None)
-    monkeypatch.setattr(inspect_cmd.powerbi, "datasources", lambda *a: [{"datasourceType": "Sql", "connectionDetails": {"server": "s"}, "datasourceId": "x"}])
-    payload = {"id": "model", "name": "Shop", "createReportEmbedURL": "https://embed.example", "@odata.context": "ctx"}
-    refreshes = {"value": [{"status": "Completed", "requestId": "r", "refreshAttempts": [{"attemptId": 1}], "startTime": "s", "endTime": "e"}]}
-
-    def call(method, path, body=None):
-        return Response(refreshes if "/refreshes" in path else payload)
-
-    monkeypatch.setattr(inspect_cmd.powerbi, "_call", call)
-    concise = inspect_cmd.run(load(project_dir))
-    assert concise["model"] == {"name": "Shop"} and concise["model_id"] == "model"
+def test_evidence_inspect_is_concise(project_dir, served):
+    _deployed(project_dir)
+    served.data_sources = [{"datasourceType": "Sql", "connectionDetails": {"server": "s"}, "datasourceId": "x"}]
+    served.model = {"id": DEPLOYED, "name": "Shop", "createReportEmbedURL": "https://embed.example", "@odata.context": "ctx"}
+    served.history = [{"status": "Completed", "requestId": "r", "refreshAttempts": [{"attemptId": 1}], "startTime": "s", "endTime": "e"}]
+    _evidence(served, project_dir)
+    assert _rounds(project_dir) == EVIDENCE
+    assert all(arguments == {"workspace": WORKSPACE, "item": DEPLOYED} for tool, arguments in served.calls if tool != "read_connections")
+    concise = json.loads((_work(project_dir) / "evidence" / "inspect.json").read_text())
+    assert concise["model"] == {"name": "Shop"} and concise["model_id"] == DEPLOYED and concise["workspace_id"] == WORKSPACE
     assert concise["refresh_history"] == [{"status": "Completed", "startTime": "s", "endTime": "e"}]
     assert concise["datasources"] == [{"type": "Sql", "server": "s"}]
-    assert inspect_cmd.run(load(project_dir), full=True)["model"]["createReportEmbedURL"] == "https://embed.example"
-    assert len(json.dumps(concise)) < len(json.dumps(inspect_cmd.run(load(project_dir), full=True)))
+    assert "createReportEmbedURL" not in json.dumps(concise) and "refreshAttempts" not in json.dumps(concise)
 
 
-def test_ship_evidence_includes_its_own_run(project_dir, service, capsys):
-    app.main(["ship", "-p", str(project_dir)])
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
-    assert "| ship -p" in readme and "running (this run)" in readme
-    runs = [json.loads(line) for line in (project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()]
-    assert [(r["command"], r["outcome"]) for r in runs] == [("ship", "ok")]
+def test_ship_evidence_includes_its_own_run(project_dir, served, capsys):
+    code, _, _ = drive(["ship", "-p", str(project_dir)], served, capsys)
+    readme = _readme(project_dir)
+    assert code == 0 and "| ship -p" in readme and "running (this run)" in readme
+    runs = [(r["command"], r["outcome"]) for r in _runs(project_dir)]
+    assert runs[-1] == ("ship", "ok") and {outcome for _, outcome in runs[:-1]} <= {"needs_user", "needs_mcp"}
+    assert {command for command, _ in runs} == {"ship"}
 
 
-def test_concise_inspect_summarises_refresh_errors(project_dir, monkeypatch):
-    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(inspect_cmd.fabric, "find", lambda *a: None)
-    monkeypatch.setattr(inspect_cmd.powerbi, "datasources", lambda *a: [])
+def test_concise_inspect_summarises_refresh_errors(project_dir, served):
+    _deployed(project_dir)
+    served.data_sources = []
     error = json.dumps({"errorCode": "ProcessingError", "errorDescription": "Expression.Error: column missing. " * 20})
-    refreshes = {"value": [{"status": "Failed", "serviceExceptionJson": error}, {"status": "Failed", "serviceExceptionJson": error}]}
-    schedule = {"enabled": True, "days": ["Monday", "Friday"], "times": ["06:30"]}
-    monkeypatch.setattr(
-        inspect_cmd.powerbi, "_call", lambda m, path, b=None: Response(refreshes if "/refreshes" in path else schedule if "Schedule" in path else {})
-    )
-    concise = inspect_cmd.run(load(project_dir))
+    served.history = [{"status": "Failed", "serviceExceptionJson": error}, {"status": "Failed", "serviceExceptionJson": error}]
+    served.schedule = {"enabled": True, "days": ["Monday", "Friday"], "times": ["06:30"]}
+    _evidence(served, project_dir)
+    concise = json.loads((_work(project_dir) / "evidence" / "inspect.json").read_text())
     first, second = concise["refresh_history"]
     assert first["error"].startswith("ProcessingError: Expression.Error") and len(first["error"]) < 140 and "error" not in second
     assert concise["refresh_schedule"]["days"] == "Monday, Friday"
 
 
-def test_changed_connection_rebinds_and_refreshes_without_redeploy(project_dir, service, monkeypatch):
-    from spotultra.core.connections import Match
-
-    ship.run(load(project_dir), log=lambda m: None)
-    service.calls.clear()
-    bound = []
-    other = Match("AzureDataLakeStorage", "https://a.example/c", "conn-2", "c2", "ShareableCloud")
-    monkeypatch.setattr(publish.connect, "plan", lambda *a: [other])
-    monkeypatch.setattr(
-        publish.connect, "bind", lambda *a: bound.append(a) or [{"type": other.type, "path": other.path, "connection": "c2", "connection_id": "conn-2"}]
-    )
-    result = ship.run(load(project_dir), log=lambda m: None)
-    assert _deploys(service) == [("refresh",)] and len(bound) == 1 and result["model"]["rebound"]
-    service.calls.clear()
-    ship.run(load(project_dir), log=lambda m: None)
-    assert _deploys(service) == []
+def test_changed_connection_rebinds_and_refreshes_without_redeploy(project_dir, served):
+    _ship(served, project_dir)
+    served.calls.clear()
+    served.connections = [{"id": OTHER_CONNECTION, "displayName": "c2", "connectivityType": "ShareableCloud", "connectionDetails": SQL}]
+    result = _ship(served, project_dir)
+    bound = [tool for tool, _ in served.calls if tool == "bind_connections"]
+    assert _deploys(served) == ["refresh_model"] and len(bound) == 1 and result["model"]["rebound"]
+    assert result["model"]["connections"] == [{"type": "Sql", "path": "s;d", "connection": "c2", "connection_id": OTHER_CONNECTION}]
+    served.calls.clear()
+    _ship(served, project_dir)
+    assert _deploys(served) == []
 
 
-def test_changed_connection_setting_rebinds(project_dir, service, monkeypatch):
-    ship.run(load(project_dir), log=lambda m: None)
-    service.calls.clear()
-    text = (project_dir / "spotultra.yaml").read_text()
-    (project_dir / "spotultra.yaml").write_text(text + "connection: other\n")
-    result = ship.run(load(project_dir), log=lambda m: None)
-    assert _deploys(service) == [("refresh",)] and result["model"]["rebound"]
+def test_changed_connection_setting_rebinds(project_dir, served):
+    _ship(served, project_dir)
+    served.calls.clear()
+    _settings(project_dir, f"connection: {CONNECTION}\n")
+    result = _ship(served, project_dir)
+    assert _deploys(served) == ["refresh_model"] and result["model"]["rebound"]
 
 
-def test_cli_json_ship_stdout_is_json(project_dir, service, capsys):
-    app.main(["ship", "--json", "-p", str(project_dir)])
-    captured = capsys.readouterr()
-    assert json.loads(captured.out)["model"]["id"] and "model: deployed" in captured.err
+def test_cli_json_ship_stdout_is_json(project_dir, served, capsys):
+    code, printed, err = drive(["ship", "-p", str(project_dir)], served, capsys)
+    assert code == 0 and printed["model"]["id"] == served.items["Shop"] and "model: deployed" in err
 
 
-def test_stage_seconds_are_unrounded_and_sum_with_outside_row(project_dir, service):
-    result = ship.run(load(project_dir), log=lambda m: None)
+def test_stage_seconds_are_unrounded_and_sum_with_outside_row(project_dir, served):
+    result = _ship(served, project_dir)
     stages = result["stages"]
-    assert {"check", "workspace", "build", "model", "checks", "verify save", "evidence"} <= set(stages) and "report" not in stages
+    assert {"check", "build", "model", "checks", "verify save", "evidence"} <= set(stages) and "report" not in stages
     assert all(isinstance(v, float) for v in stages.values())
-    data = json.loads((project_dir / ".spotultra" / "evidence" / "ship.json").read_text())
+    data = json.loads((_work(project_dir) / "evidence" / "ship.json").read_text())
     assert set(data["stages"]) >= {"model", "verify save"}
+    held = json.loads((_work(project_dir) / "run" / "run.json").read_text())["stage_times"]
+    assert {"check", "build", "model"} <= set(held) and all(held[name] <= stages[name] for name in held)
 
 
-def test_cli_ship_readme_has_stage_table(project_dir, service, capsys):
-    app.main(["ship", "-p", str(project_dir)])
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+def test_cli_ship_readme_has_stage_table(project_dir, served, capsys):
+    drive(["ship", "-p", str(project_dir)], served, capsys)
+    readme = _readme(project_dir)
     assert "## Ship stages" in readme and "| outside stages |" in readme and "| verify save |" in readme
-    run = json.loads((project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()[0])
+    run = _runs(project_dir)[-1]
     assert run["stages"]["model"] >= 0 and "." in run["start"]
-    app.main(["evidence", "-p", str(project_dir)])
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+    drive(["evidence", "-p", str(project_dir)], served, capsys)
+    readme = _readme(project_dir)
     rows = {
         line.split(" | ")[0]: float(line.split(" | ")[1].rstrip(" |"))
         for line in readme.split("## Ship stages")[1].splitlines()
@@ -317,38 +314,36 @@ def test_cli_ship_readme_has_stage_table(project_dir, service, capsys):
     assert abs(sum(rows.values()) - total) < 0.3, rows
 
 
-def test_stopped_ship_logs_stopped_and_exits_1(project_dir, service, capsys):
+def test_stopped_ship_logs_stopped_and_exits_1(project_dir, served, capsys):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 5, source: structural}\n')
-    with pytest.raises(SystemExit) as e:
-        app.main(["ship", "-p", str(project_dir)])
-    run = json.loads((project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()[-1])
-    assert e.value.code == 1 and run["outcome"].startswith("stopped: checks or measures failed")
+    code, _, _ = drive(["ship", "-p", str(project_dir)], served, capsys)
+    run = _runs(project_dir)[-1]
+    assert code == 1 and run["outcome"].startswith("stopped: checks or measures failed")
 
 
-def test_stage_exception_writes_ids_and_evidence_then_raises(project_dir, service, monkeypatch, capsys):
+def test_stage_exception_writes_ids_and_evidence_then_raises(project_dir, served, monkeypatch, capsys):
     def broken(*a, **k):
-        raise ship.ServiceError("checks rejected")
+        raise ServiceError("checks rejected")
 
     monkeypatch.setattr(ship.verify, "run", broken)
-    with pytest.raises(SystemExit) as e:
-        app.main(["ship", "-p", str(project_dir)])
-    run = json.loads((project_dir / ".spotultra" / "runlog.jsonl").read_text().splitlines()[-1])
-    assert e.value.code == 2 and run["ids"].get("model.id") == "SemanticModel-id" and run["outcome"].startswith("error: checks rejected")
-    shipped = json.loads((project_dir / ".spotultra" / "evidence" / "ship.json").read_text())
+    code, _, _ = drive(["ship", "-p", str(project_dir)], served, capsys)
+    run = _runs(project_dir)[-1]
+    assert code == 2 and run["ids"].get("model.id") == served.items["Shop"] and run["outcome"].startswith("error: checks rejected")
+    shipped = json.loads((_work(project_dir) / "evidence" / "ship.json").read_text())
     assert shipped["failed"].startswith("checks: checks rejected") and "model" in shipped
 
 
-def test_evidence_project_error_keeps_the_ship_result(project_dir, service, monkeypatch):
+def test_evidence_project_error_keeps_the_ship_result(project_dir, served, monkeypatch):
     def broken(*a, **k):
         raise ProjectError("bad evidence folder")
 
     monkeypatch.setattr(ship.evidence, "run", broken)
-    result = ship.run(load(project_dir), log=lambda m: None)
+    result = _ship(served, project_dir)
     assert result["evidence"] == "not written: bad evidence folder" and result["verify"]
 
 
-def test_bad_runlog_lines_are_skipped(project_dir, service):
-    log = project_dir / ".spotultra" / "runlog.jsonl"
+def test_bad_runlog_lines_are_skipped(project_dir, served):
+    log = _work(project_dir) / "runlog.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     good = {"command": "check", "argv": ["check"], "start": "2026-10-28T10:00:00Z", "end": "2026-10-28T10:00:02Z", "seconds": 2.0, "outcome": "ok", "ids": {}}
     bad = [
@@ -363,13 +358,12 @@ def test_bad_runlog_lines_are_skipped(project_dir, service):
         json.dumps({**good, "outcome": None}),
     ]
     log.write_text("\n".join([json.dumps(good), *bad, json.dumps({**good, "seconds": float("inf")}).replace("Infinity", "1e999")]) + "\n")
-    result = ship.run(load(project_dir), log=lambda m: None)
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
-    assert result["verify"] and readme.count("| check |") == 1
+    result = _ship(served, project_dir)
+    assert result["verify"] and _readme(project_dir).count("| check |") == 1
 
 
-def test_evidence_cells_are_sanitised_and_wall_time_uses_extremes(project_dir, service):
-    log = project_dir / ".spotultra" / "runlog.jsonl"
+def test_evidence_cells_are_sanitised_and_wall_time_uses_extremes(project_dir, served):
+    log = _work(project_dir) / "runlog.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     runs = [
         {
@@ -383,114 +377,113 @@ def test_evidence_cells_are_sanitised_and_wall_time_uses_extremes(project_dir, s
         {"command": "check", "argv": ["check"], "start": "2026-10-28T10:00:00Z", "end": "2026-10-28T10:00:02Z", "seconds": 2.0, "outcome": "ok"},
     ]
     log.write_text("".join(json.dumps({**r, "ids": {}}) + "\n" for r in runs))
-    evidence.run(load(project_dir))
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+    _deployed(project_dir)
+    _evidence(served, project_dir)
+    readme = _readme(project_dir)
     row = next(line for line in readme.splitlines() if line.startswith("| query"))
     assert "a\\|b c" in row and "error: x y\\|z" in row and len(row.split(" | ")[0]) <= 83
     assert "Wall time from the first to the last command: 301 s" in readme
 
 
-def test_corrupt_state_names_the_file(project_dir, service):
-    from spotultra.commands.shared import state
-
-    path = project_dir / ".spotultra" / "state.json"
+def test_corrupt_state_names_the_file(project_dir, served):
+    path = _work(project_dir) / "state.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("{not json")
     with pytest.raises(ProjectError, match=r"state\.json is not valid JSON"):
-        state.read(load(project_dir))
+        state.read(session.open_project(project_dir))
 
 
-def test_ship_builds_the_model_once(project_dir, service, monkeypatch):
-    calls = []
+def test_ship_builds_the_model_once(project_dir, served, monkeypatch):
+    calls, runs = [], []
     original = publish.load_model
     monkeypatch.setattr(publish, "load_model", lambda p: calls.append(1) or original(p))
-    ship.run(load(project_dir), log=lambda m: None)
-    assert len(calls) == 1
+    replay(served, project_dir, lambda project, work: runs.append(1) or ship.run(project, work, log=lambda m: None))
+    assert len(calls) == len(runs)
 
 
-def test_evidence_lists_the_kept_ship_json(project_dir, service):
-    ship.run(load(project_dir), log=lambda m: None)
-    result = evidence.run(load(project_dir))
+def test_evidence_lists_the_kept_ship_json(project_dir, served):
+    _ship(served, project_dir)
+    result = _evidence(served, project_dir)
     assert "ship.json (kept from the last ship)" in result["files"]
 
 
-def test_cli_text_rounds_stage_seconds(project_dir, service, capsys):
-    app.main(["ship", "-p", str(project_dir)])
+def test_cli_text_rounds_stage_seconds(project_dir, served, capsys):
+    drive(["ship", "-p", str(project_dir)], served, capsys)
+    run_id = json.loads((_work(project_dir) / "run" / "run.json").read_text())["run_id"]
+    app.main(["ship", "-p", str(project_dir), "--run-id", run_id])
     out = capsys.readouterr().out
     stage_lines = out.split("stages:\n")[1].split("\n")
     shown = list(itertools.takewhile(lambda line: line.startswith("  "), stage_lines))
     assert shown and all(len(line.split(": ")[1].split(".")[1]) == 1 for line in shown), shown
 
 
-def test_readme_explains_evidence_time_during_ship(project_dir, service, capsys):
-    app.main(["ship", "-p", str(project_dir)])
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+def test_readme_explains_evidence_time_during_ship(project_dir, served, capsys):
+    drive(["ship", "-p", str(project_dir)], served, capsys)
+    readme = _readme(project_dir)
     assert "counted under outside stages here" in readme
-    shipped = json.loads((project_dir / ".spotultra" / "evidence" / "ship.json").read_text())
+    shipped = json.loads((_work(project_dir) / "evidence" / "ship.json").read_text())
     assert shipped["stages"]["evidence"] >= 0
-    app.main(["evidence", "-p", str(project_dir)])
-    readme = (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+    drive(["evidence", "-p", str(project_dir)], served, capsys)
+    readme = _readme(project_dir)
     assert "| evidence |" in readme and "counted under outside stages here" not in readme
 
 
 @pytest.mark.parametrize("expected", [0, 7])
-def test_ship_check_summary_is_not_duplicated(project_dir, service, expected):
+def test_ship_check_summary_is_not_duplicated(project_dir, served, expected):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: ' + str(expected) + ", source: structural}\n")
-    result = ship.run(load(project_dir), log=lambda m: None)
+    result = _ship(served, project_dir)
     assert "checks" not in result["verify"] and result["verify"]["checks_ref"] == "#/checks"
     summary = result["checks"]
     with pytest.raises(ProjectError, match="a semantic model project has no report stage"):
-        ship.run(load(project_dir), start="report", log=lambda m: None)
+        _ship(served, project_dir, start="report")
     assert summary["passed"] == int(expected == 0)
     assert len(summary["failed"]) == int(expected != 0)
-    folder = project_dir / ".spotultra" / "evidence"
+    folder = _work(project_dir) / "evidence"
     assert json.loads((folder / "ship.json").read_text())["verify"] == result["verify"]
     details = json.loads((folder / "verify.json").read_text())["checks"]
     assert len(details) == 1 and details[0]["name"] == "rows"
     assert details[0]["got"] == 0 and details[0]["expect"] == expected
 
 
-def test_prototype_model_ship_ends_with_the_report_project_handover(project_dir, service):
+def test_prototype_model_ship_ends_with_the_report_project_handover(project_dir, served):
     (project_dir / "checks.yaml").unlink()
     lines = []
-    result = ship.run(load(project_dir), log=lines.append)
+    result = _ship(served, project_dir, log=lines.append)
+    model = served.items["Shop"]
     assert result["workflow"] == "prototype" and result["next"] == lines[-1]
-    assert lines[-1].startswith("model ready: Shop in workspace Test (model SemanticModel-id); 0 checks passed, 0 errors.")
-    assert 'spotultra init --requirement <id> --model "Shop" --workspace Test' in lines[-1] and "Never put report.yaml here" in lines[-1]
+    assert lines[-1].startswith(f"model ready: Shop in workspace {WORKSPACE} (model {model}); 0 checks passed, 0 errors.")
+    assert f"spotultra init --requirement <id> --model {model} --workspace {WORKSPACE}" in lines[-1] and "Never put report.yaml here" in lines[-1]
     assert result["checks"]["passed"] == 0 and result["check"].get("checks") is None
-    assert "- Workflow: prototype" in (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+    assert "- Workflow: prototype" in _readme(project_dir)
     assert not any(line.startswith("prototype ready") for line in lines)
 
 
-def test_production_ship_reports_checks_and_check_warns_without_them(project_dir, service):
-    from spotultra.commands.develop import check
-
-    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\nworkflow: production\n")
+def test_production_ship_reports_checks_and_check_warns_without_them(project_dir, served):
+    _settings(project_dir, "workflow: production\n")
     lines = []
-    result = ship.run(load(project_dir), log=lines.append)
+    result = _ship(served, project_dir, log=lines.append)
     assert result["workflow"] == "production"
-    assert lines[-1].startswith("model ready: Shop in workspace Test (model SemanticModel-id); 1 checks passed, 0 errors.")
-    assert "- Workflow: production" in (project_dir / ".spotultra" / "evidence" / "README.md").read_text()
+    assert lines[-1].startswith(f"model ready: Shop in workspace {WORKSPACE} (model {served.items['Shop']}); 1 checks passed, 0 errors.")
+    assert "- Workflow: production" in _readme(project_dir)
     (project_dir / "checks.yaml").unlink()
-    assert any("workflow production without checks.yaml" in w for w in check.run(load(project_dir))["warnings"])
-    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\n")
-    assert check.run(load(project_dir))["warnings"] == []
+    assert any("workflow production without checks.yaml" in w for w in check.run(session.open_project(project_dir), None)["warnings"])
+    _settings(project_dir)
+    assert check.run(session.open_project(project_dir), None)["warnings"] == []
 
 
-def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir, service, monkeypatch):
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(project_dir / "dot"))
-    monkeypatch.delenv("SPOTULTRA_CATALOG", raising=False)
+def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir, served):
     (project_dir / "checks.yaml").unlink()
-    (project_dir / "spotultra.yaml").write_text("name: Shop\nworkspace: Test\nrequirement: r-1\n")
+    _settings(project_dir, "requirement: r-1\n")
     lines = []
-    result = ship.run(load(project_dir), until="model", log=lines.append)
+    result = _ship(served, project_dir, until="model", log=lines.append)
+    model = served.items["Shop"]
     assert result["workflow"] == "prototype" and result["next"] == lines[-1] and "report" not in result
-    assert lines[-1].startswith("model ready: Shop in workspace Test (model SemanticModel-id); 0 checks passed, 0 errors.")
-    assert 'spotultra init --requirement r-1 --model "Shop" --workspace Test' in lines[-1] and "Never put report.yaml here" in lines[-1]
+    assert lines[-1].startswith(f"model ready: Shop in workspace {WORKSPACE} (model {model}); 0 checks passed, 0 errors.")
+    assert f"spotultra init --requirement r-1 --model {model} --workspace {WORKSPACE}" in lines[-1] and "Never put report.yaml here" in lines[-1]
     assert not any(line.startswith("## report.yaml") for line in lines)
     lines.clear()
-    result = ship.run(load(project_dir), log=lines.append)
-    assert result["next"].startswith("model ready: Shop") and "report" not in result and ("deploy", "Report") not in service.calls
+    result = _ship(served, project_dir, log=lines.append)
+    assert result["next"].startswith("model ready: Shop") and "report" not in result and _reports(served) == []
     (project_dir / "report.yaml").write_text("name: Shop\npages: []\n")
     with pytest.raises(ProjectError, match=r"report\.yaml does not belong in a semantic model project"):
-        load(project_dir)
+        session.open_project(project_dir)

@@ -21,13 +21,14 @@ Errors identify `file:line:col`.
 ## spotultra.yaml
 
 ```yaml
+project: <project GUID>  # written by init
 name: Sales Analytics  # project name; the naming convention derives the model and report names
-workspace: My Workspace  # name or id
+workspace: <workspace GUID>
 source:
   template: adls-delta  # spotultra sources
   params: {SourceUrl: "https://acct.dfs.core.windows.net/container/path"}
   sample_rows: 100000  # optional
-connection: My ADLS connection  # optional, when several connections match
+connection: <connection GUID>  # optional, when several connections match
 workflow: prototype  # default; production adds checks, reconciliation and schedule
 theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 ```
@@ -78,7 +79,7 @@ The draft includes the template’s freshness measure. When profile.md shows dif
 
 A semantic model and its interactive reports are separate projects. The model project ends when the model is deployed and refreshed; each report binds to that deployed model from its own project under `projects/interactive-reports/`, so a report can be added, revised and shipped without touching the model, and a model project never holds report.yaml.
 
-`spotultra init --requirement <id> --model "<deployed model name>" --workspace <ws>` (add `--model-workspace <model workspace>` when the model is elsewhere) writes the report project; its `spotultra.yaml` records `model`, `requirement` and `model_project`. From that folder: `spotultra dictionary` reads the deployed model into dictionary.md, the fields the report may use; write `report.yaml`, then run `spotultra check` against the deployed model and `spotultra ship` to deploy the bound report.
+`spotultra init --requirement <id> --model <dataset GUID> --workspace <workspace GUID>` with `--in-catalog` or `--directory <folder>` (add `--model-workspace <model workspace GUID>` when the model is elsewhere) writes the report project; its `spotultra.yaml` records `model`, `requirement` and `model_project`. From that folder: `spotultra dictionary` reads the deployed model into dictionary.md, the fields the report may use; write `report.yaml`, then run `spotultra check` against the deployed model and `spotultra ship` to deploy the bound report.
 
 ## report.yaml
 
@@ -126,7 +127,7 @@ A `workflow: production` project: from `init --workflow production`, or `spotult
 1. Write `checks.yaml` (below): the documented control totals (`source: documentation`), one row count per table and the code sets (`source: structural`), and the requirement's decisions (`source: requirement`). About 50; every ship runs them all.
 2. `spotultra ship --until model` runs them. A failed check: compare with the data in one `query`, fix the model or the check, ship again. Where the data contradicts a document, follow the data, say so in the `desc`, and keep the decision as a check.
 3. `spotultra ship` once every check passes; the model project's evidence README lists the checks beside the bindings and refresh, the report project's lists the visuals.
-4. A refresh schedule only when the requirement names one: `spotultra schedule --timezone <Windows time-zone id> [--time HH:00|HH:30] [--days ...]`.
+4. A refresh schedule only when the requirement names one: `configure_refresh_schedule` on the Spotultra MCP's spotultra/cli server, with the model's workspace and dataset GUIDs and `timezone` (a Windows time-zone id), `time` (HH:00 or HH:30) and `days`.
 5. Done when every check passes, `check` prints no warnings and there are no column, measure or visual errors. Report the evidence folder to the user.
 
 ## checks.yaml

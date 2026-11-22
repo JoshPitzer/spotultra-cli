@@ -1,14 +1,14 @@
 # SpotUltra
 
-SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's documentation, deploys them to your workspace with your own sign-in, refreshes and verifies them, and hands you a link to review. The first delivery is a prototype for you and your stakeholders to review; hardening comes after the design is agreed.
+SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's documentation, has them deployed to your workspace, refreshed and verified through the Spotultra MCP, and hands you a link to review. The first delivery is a prototype for you and your stakeholders to review; hardening comes after the design is agreed.
 
 ## The SpotUltra catalog
 
-The SpotUltra catalog is the one place on your machine that SpotUltra maintains for everything it is given and everything it builds. It is created as a `spotultra-catalog` directory inside the location the user chose, alongside whatever else lives there. `scaffold.json` at its root marks it and records the scaffold version, when it was created and the tenant. Every folder under the catalog is named by a GUID; friendly names live inside the files, never in the path.
+The SpotUltra catalog is the one place on your machine that SpotUltra maintains for everything it is given and everything it builds. It is the `catalog` folder inside the Spotultra MCP's data folder (`spotultra-data`): the MCP's setup creates the folder and `spotultra catalog init` writes its scaffolding. `scaffold.json` at its root marks it and records the scaffold version and when it was created. The tenant is the Spotultra MCP's saved tenant, in `spotultra-data/tenant.json`. Every folder under the catalog is named by a GUID; friendly names live inside the files, never in the path.
 
 ```
-scaffold.json            marks this directory as the catalog: scaffold_version, created_utc, tenant_id
-inventory.json           everything SpotUltra has deployed from this catalog: workspace, model and report ids, by project; `ship` and `deploy` write it, `remove-model` drops the item
+scaffold.json            marks this directory as the catalog: scaffold_version, created_utc
+inventory.json           everything SpotUltra has deployed from this catalog: workspace, model and report GUIDs, by project GUID and kind; `ship` and `deploy` write it, `remove-model` drops the item
 _settings/               every default the user may change; written from SpotUltra's defaults at `catalog init`, read at run time from here only
   README.md              what each setting holds
   naming-conventions.yaml  how deployed items are named from the project name: `semantic_model`, `report`, `discovery` and `probe` patterns over `{name}`
@@ -66,16 +66,18 @@ requirements/
     feedback/            stakeholder review rounds, one file per round
 projects/
   semantic-models/
-    <project-id>/        one folder per semantic model project
-      spotultra.yaml     name, requirement, source (documentation guid), connection, workspace, workflow
+    <project-id>/        one folder per semantic model project, named by its GUID, wherever its files are
+      project.json       the project's GUID, its kind and the directory its files are in (this folder, or one the user chose)
+      spotultra.yaml     project (its GUID), name, requirement, source (documentation guid), connection (GUID), workspace (GUID), workflow
       model.yaml         the semantic model
       checks.yaml        reconciliation checks (production workflow)
-      .spotultra/        evidence, run log and remediation written by `spotultra ship`
+      .spotultra/        state, evidence, run log and remediation, and the current run's record, request files and payloads, always here
   interactive-reports/
-    <project-id>/        one folder per interactive report project
-      spotultra.yaml     name, requirement, model (the deployed semantic model's name), model_project (its project guid), workspace, workflow
+    <project-id>/        one folder per interactive report project, named by its GUID, wherever its files are
+      project.json       the project's GUID, its kind and the directory its files are in
+      spotultra.yaml     project (its GUID), name, requirement, model (the deployed semantic model's dataset GUID), model_project (its project guid), workspace (GUID), workflow
       report.yaml        the interactive report; never in a semantic model project
-      .spotultra/        evidence, run log and remediation written by `spotultra ship`
+      .spotultra/        state, evidence, run log and remediation, and the current run's record, request files and payloads, always here
 ```
 
 ## Extracted items

@@ -1,12 +1,5 @@
 cloud:
-  azure_name: AzureCloud
-  fabric_api: https://api.fabric.microsoft.com/v1
-  powerbi_api: https://api.powerbi.com/v1.0/myorg
-  powerbi_portal: https://app.powerbi.com
   powerbi_xmla: powerbi://api.powerbi.com/v1.0/myorg
-resources:
-  powerbi: https://analysis.windows.net/powerbi/api
-  fabric: https://api.fabric.microsoft.com
 connections:
   paths:
     AzureDataLakeStorage: "https://{server}{path}"
@@ -15,17 +8,13 @@ connections:
   ignore: [",1433"]
 auth:
   home: ~/.spotultra
-  azure_home: ~/.azure
-  azure_profile: azureProfile.json
-  azure_cli: az
-  device_code: true
-http:
-  max_retries: 4
-  backoff_seconds: 2
-  retry_status: [429, 500, 502, 503, 504]
-capture:
-  settle_seconds: 3
-  timeout_seconds: 90
+  settings: settings.yaml
+mcp:
+  catalog: catalog
+  downloads: downloads
+  server: cli
+  tenant: tenant.json
+  tenant_key: tenant_id
 navigator:
   horizontal: 0
   vertical: 1

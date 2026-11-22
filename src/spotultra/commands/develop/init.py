@@ -10,14 +10,15 @@ from ...core.catalog import layout as catalog_layout
 from ...core.catalog import records as catalog_records
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog import templates as catalog_templates
-from ...core.project import PROJECT_FILE, WORKFLOWS, Project
+from ...core.project import PROJECT_FILE, WORKFLOWS, is_guid
 from ...errors import ProjectError
-from ...service import fabric
-from ..shared import state
+from ...exchange import instructions, layout
+from ..shared import session
 
 
 def run(
     directory: str | None,
+    in_catalog: bool,
     template: str | None,
     params: list[str],
     workspace: str,
@@ -31,10 +32,24 @@ def run(
     report_template: str | None = None,
 ) -> str:
     if bool(template) == bool(model):
-        raise ProjectError("init needs --template <source template> for a model project, or --model <deployed model name> for a report project")
+        raise ProjectError(instructions.text("init_kind"))
+    if bool(directory) == bool(in_catalog):
+        raise ProjectError(instructions.text("where_to_develop"))
+    things = layout.texts()["guid_things"]
+    for option, value, what in (
+        (instructions.option("workspace"), workspace, "workspace"),
+        (instructions.option("model"), model, "model"),
+        (instructions.option("model_workspace"), model_workspace, "workspace"),
+        (instructions.option("connection"), connection, "connection"),
+    ):
+        if value is not None and not is_guid(value):
+            raise ProjectError(instructions.text("not_guid", where="init", key=option, value=value, what=things[what]))
     kind = catalog_layout.INTERACTIVE_REPORTS_DIR if model else catalog_layout.SEMANTIC_MODELS_DIR
-    link = _link(requirement_ref, kind) if requirement_ref else None
-    directory = directory or (link["folder"] if link else ".")
+    root_catalog = catalog_roots.catalog_root()
+    guid = _kept(directory, kind, force, root_catalog) or str(uuid.uuid4())
+    home = session.project_home(root_catalog, kind, guid)
+    link = _link(requirement_ref, kind, root_catalog) if requirement_ref else None
+    directory = str(home) if in_catalog else directory
     name = name or (link["name"] if link else None)
     if link and not name:
         raise ProjectError(
@@ -46,7 +61,7 @@ def run(
         )
     chosen = _chosen_template(report_template)
     if model:
-        return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen)
+        return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
     templates = library.sources()
     if template not in templates:
         raise ProjectError(f"unknown source template '{template}'; available: {', '.join(templates)}")
@@ -73,7 +88,13 @@ def run(
             f"requirement {link['requirement']} names no data source: add `data_source: <id>` to its extracted/sources items "
             f"and run `spotultra requirement check {link['requirement']}`; `spotultra data-source` lists the ids"
         )
-    config_data = {"name": name or root.name, "workspace": workspace, "source": {"template": template, "params": values}}
+    keys = layout.names()["project_config"]
+    config_data = {
+        keys["project"]: guid,
+        keys["name"]: name or root.name,
+        keys["workspace"]: workspace,
+        keys["source"]: {keys["template"]: template, keys["params"]: values},
+    }
     if link:
         config_data["requirement"] = link["requirement"]
         config_data["data_sources"] = link["data_sources"]
@@ -85,16 +106,31 @@ def run(
         config_data["workflow"] = workflow
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=200, allow_unicode=True))
+    session.write_project_record(home, guid, kind, root, session.project_record(home))
     loaded = project_spec.load(root)
     table_m = project_spec.resolve_source(loaded)["table_m"].strip()
-    lines = [f"wrote {path}", _registered(link, root), f"table_m (what an `m:` table uses to reach a source table):\n{table_m}", _same_named(loaded)]
+    told = layout.texts()["init"]
+    lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
     lines.append(f"workflow: {loaded.workflow}")
     lines.append("next: `spotultra discover`; it prints the model guide")
     return "\n".join(line for line in lines if line) + "\n"
 
 
-def _link(reference: str, kind: str) -> dict:
-    root = catalog_roots.resolve(None, Path.cwd())
+def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | None:
+    if not directory or not force:
+        return None
+    folder = Path(directory).expanduser().resolve()
+    try:
+        held = (yaml.safe_load((folder / PROJECT_FILE).read_text()) or {}).get(layout.names()["project_config"]["project"])
+    except (OSError, yaml.YAMLError, AttributeError):
+        return None
+    if not held or not is_guid(str(held)):
+        return None
+    recorded = session.recorded_directory(session.project_home(root, kind, str(held)))
+    return str(held) if recorded is not None and recorded.resolve() == folder else None
+
+
+def _link(reference: str, kind: str, root: Path) -> dict:
     home = requirement.find(root, reference)
     listed = {r["requirement"]: r for r in requirement.listing(root)}
     sources = [datasource.locate(root, ds).name for ds in requirement.named_sources(home)]
@@ -105,14 +141,13 @@ def _link(reference: str, kind: str) -> dict:
         "name": (listed.get(home.name) or {}).get("name"),
         "data_sources": sources,
         "kind": kind,
-        "folder": str(root / catalog_layout.PROJECTS_DIR / kind / str(uuid.uuid4())),
     }
 
 
-def _registered(link: dict | None, root: Path) -> str:
+def _registered(link: dict | None, guid: str) -> str:
     if not link:
         return ""
-    requirement.register_project(link["home"], link["kind"], root.name)
+    requirement.register_project(link["home"], link["kind"], guid)
     names = (
         ", ".join(datasource.record(link["root"] / catalog_layout.DATA_SOURCES_DIR / ds).get("name") or ds for ds in link["data_sources"])
         if link["data_sources"]
@@ -123,8 +158,7 @@ def _registered(link: dict | None, root: Path) -> str:
 
 def _model_project(link: dict, model: str) -> str | None:
     for pid in requirement.projects_of(link["home"])[catalog_layout.SEMANTIC_MODELS_DIR]:
-        folder = link["root"] / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / pid
-        if catalog_inventory.deployed_model(folder)[0] == model:
+        if catalog_inventory.deployed_model(link["root"], pid)[0] == model:
             return pid
     return None
 
@@ -132,18 +166,29 @@ def _model_project(link: dict, model: str) -> str | None:
 def _chosen_template(reference: str | None) -> str | None:
     if not reference:
         return None
-    root = catalog_roots.resolve(None, Path.cwd())
+    root = catalog_roots.catalog_root()
     return catalog_templates.locate_report_template(root, reference).name
 
 
 def _init_report(
-    directory: str, workspace: str, name: str | None, force: bool, model: str, model_workspace: str | None, link: dict | None = None, chosen: str | None = None
+    directory: str,
+    workspace: str,
+    name: str | None,
+    force: bool,
+    model: str,
+    model_workspace: str | None,
+    link: dict | None,
+    chosen: str | None,
+    guid: str,
+    home: Path,
+    kind: str,
 ) -> str:
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
     if path.exists() and not force:
         raise ProjectError(f"{path} already exists; pass --force to overwrite it")
-    config_data = {"name": name or root.name, "workspace": workspace, "model": model}
+    keys = layout.names()["project_config"]
+    config_data = {keys["project"]: guid, keys["name"]: name or root.name, keys["workspace"]: workspace, keys["model"]: model}
     if chosen:
         config_data["report_template"] = chosen
     if link:
@@ -155,62 +200,31 @@ def _init_report(
         config_data["model_workspace"] = model_workspace
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=200, allow_unicode=True))
+    session.write_project_record(home, guid, kind, root, session.project_record(home))
     loaded = project_spec.load(root)
     lines = [
         f"wrote {path}",
-        _registered(link, root),
+        _registered(link, guid),
         f"report project: the report is named '{naming.item('report', loaded.dir, loaded.name, loaded.requirement)}' "
         f"and binds to the deployed semantic model '{model}' in workspace "
         f"'{model_workspace or workspace}'; nothing here builds, deploys or refreshes that model",
         f"report template: {catalog_records.template_record(settings.template_dir(loaded.dir, loaded.requirement, loaded.report_template))['name']}",
-        _same_named(loaded),
         "next: `spotultra dictionary` (reads the deployed model into dictionary.md), write report.yaml, `spotultra check`, `spotultra ship`",
     ]
     return "\n".join(line for line in lines if line) + "\n"
 
 
-def _deployable(project: Project) -> list[tuple[str, str]]:
-    if project.report_only:
-        return [("Report", naming.item("report", project.dir, project.name, project.requirement))]
-    names = dict.fromkeys(
-        [
-            project.name,
-            naming.item("semantic_model", project.dir, project.name, project.requirement),
-            naming.item("discovery", project.dir, project.name, project.requirement),
-        ]
-    )
-    return [(item_type, name) for name in names for item_type in ("SemanticModel", "Report")]
-
-
-def _same_named(project: Project) -> str:
-    try:
-        workspace = fabric.workspace_id(project.workspace)
-        found = [
-            (item_type, name, item_id)
-            for item_type, name in _deployable(project)
-            for item_id in [fabric.find(workspace, item_type, name)]
-            if item_id and state.item(project, item_type, name).get("item_id") != item_id
-        ]
-    except Exception as e:
-        return f"could not check the workspace for same-named items: {' '.join(str(e).split())[:200]}"
-    if not found:
-        return "same-named workspace items: none; `--replace` is not needed"
-    listed = ", ".join(f"{item_type} '{name}' (id {item_id})" for item_type, name, item_id in found)
-    return (
-        f"the workspace already has {listed}; discover and ship refuse to overwrite these; "
-        "pass `--replace` to each if overwriting is intended, or change `name`"
-    )
-
-
 def register(command) -> None:
-    c = command("init")
-    c.defaults(project=None)
+    c = command("init", project=False)
+    metavars = layout.texts()["metavars"]
+    c.arg(instructions.option("in_catalog"), action="store_true")
+    c.arg(instructions.option("directory"), metavar=metavars["directory"])
     c.arg("--requirement", metavar="ID")
     c.arg("--template")
     c.arg("--model")
     c.arg("--model-workspace")
     c.arg("--param", action="append", default=[], metavar="NAME=VALUE")
-    c.arg("--workspace", default="My Workspace")
+    c.arg(instructions.option("workspace"), required=True, metavar=metavars["guid"])
     c.arg("--connection")
     c.arg("--name")
     c.arg("--force", action="store_true")
@@ -220,7 +234,8 @@ def register(command) -> None:
 
 def invoke(args):
     return run(
-        args.project,
+        getattr(args, instructions.dest("directory")),
+        getattr(args, instructions.dest("in_catalog")),
         args.template,
         args.param,
         args.workspace,

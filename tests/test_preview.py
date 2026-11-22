@@ -1,77 +1,66 @@
-import base64
 import json
+import re
 from pathlib import Path
 
 import pytest
 import yaml
-from conftest import prebound_catalog, preview_model
+from conftest import BOUND_MODEL, TENANT, WORKSPACE, drive, prebound_catalog, preview_model
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.design.templates import report_template
 from spotultra.commands.design.templates.library import appearance as library_appearance
 from spotultra.commands.design.templates.preview import assembly as preview_assembly
-from spotultra.commands.design.templates.preview import deploy as preview_deploy
 from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.core import settings
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.catalog import records as catalog_records
-from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
 from spotultra.core.report import slots
 from spotultra.core.report.fields import Fields
-from spotultra.errors import ProjectError, ServiceError
+from spotultra.errors import ProjectError
+from spotultra.exchange import layout as exchange_layout
 
 PREVIEW_DIR = "preview"
 UNSHOWN_KINDS = {"azure_map"}
-
-
-class Service:
-    def __init__(self):
-        self.items, self.calls, self.refresh_status, self.names = {}, [], "Completed", {}
-
-    def workspace_id(self, workspace):
-        return "ws" if workspace in ("My Workspace", "ws") else f"ws-{workspace}"
-
-    def workspace_name(self, workspace):
-        return "Test"
-
-    def find(self, workspace, item_type, name):
-        return self.items.get((workspace, item_type))
-
-    def deploy(self, workspace, item_type, name, parts, existing):
-        self.calls.append(("deploy", item_type, workspace, existing))
-        self.items[(workspace, item_type)] = existing or f"{item_type}-{len(self.calls)}"
-        self.names[(workspace, item_type)] = name
-        self.parts = parts
-        return {"type": item_type, "name": name, "id": self.items[(workspace, item_type)], "created": existing is None}
-
-    def refresh(self, workspace, model):
-        self.calls.append(("refresh", model))
-        return {"status": self.refresh_status, "seconds": 1, "id": 1, "requestId": "r", **({"error": "boom"} if self.refresh_status != "Completed" else {})}
-
-    def report_url(self, workspace, report_id):
-        return f"url/{workspace}/{report_id}"
-
-
-@pytest.fixture
-def service(catalog_root, monkeypatch):
-    fake = Service()
-    monkeypatch.setattr(preview_deploy, "fabric", fake)
-    monkeypatch.setattr(preview_deploy, "powerbi", fake)
-    monkeypatch.chdir(catalog_root)
-    with preview_deploy.config.scope({"tenant": {"id": catalog_roots.read(catalog_root)["tenant_id"]}}):
-        yield fake
-
-
-def _theme_name(parts: list[dict]) -> str:
-    return next(p["path"].rsplit("/", 1)[-1].removesuffix(".json") for p in parts if "RegisteredResources" in p["path"])
+MODEL_NAME = "SpotUltra Template Preview Semantic Model"
+FOREIGN_MODEL = "00000000-0000-4000-8000-0000000000d1"
+FOREIGN_REPORT = "00000000-0000-4000-8000-0000000000d2"
+OTHER_WORKSPACE = "00000000-0000-4000-8000-0000000000a2"
 
 
 def _preview(root: Path) -> Path:
     return root / catalog_layout.SETTINGS_DIR / PREVIEW_DIR
+
+
+def _subject(root: Path) -> exchange_layout.Subject:
+    return exchange_layout.preview_subject(_preview(root) / preview_stored.WORK_DIR)
+
+
+def _sent(root: Path) -> Path:
+    return next(exchange_layout.payload_root(_subject(root)).glob("*.Report"))
+
+
+def _theme_name(folder: Path) -> str:
+    return next(folder.rglob("RegisteredResources/*.json")).stem
+
+
+def _visuals(folder: Path) -> list[dict]:
+    return [json.loads(path.read_text()) for path in sorted(folder.rglob("visual.json"))]
+
+
+def _steps(tenant) -> list[tuple[str, str | None]]:
+    return [(tool, arguments.get("type")) for tool, arguments in tenant.calls]
+
+
+def _preview_run(tenant, capsys, *words: str, workspace: str | None = WORKSPACE):
+    return drive(["report-template", "preview", *words, *(["--workspace", workspace] if workspace else [])], tenant, capsys)
+
+
+def _run_id(root: Path) -> str:
+    return json.loads(exchange_layout.run_file(_subject(root)).read_text())[exchange_layout.names()["run"]["run_id"]]
 
 
 def _kinds_used(spec: dict, visuals: dict) -> set[str]:
@@ -199,35 +188,39 @@ def test_the_preview_model_has_no_source_and_builds_with_every_measure_kind(cata
     assert "Source" not in (folder / "definition" / "tables" / "Sales.tmdl").read_text().split("partition")[1].split("source")[0]
 
 
-def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(service, catalog_root):
-    first = report_template.run("preview", None)
-    assert [c[:2] for c in service.calls] == [("deploy", "SemanticModel"), ("refresh", "SemanticModel-1"), ("deploy", "Report")]
-    assert first["model"] == {"name": "SpotUltra Template Preview Semantic Model", "id": "SemanticModel-1", "refreshed": True}
+def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(catalog_root, tenant, capsys):
+    code, first, _ = _preview_run(tenant, capsys)
+    assert code == 0
+    assert _steps(tenant) == [("deploy_item", "SemanticModel"), ("refresh_model", None), ("read_workspace", None), ("deploy_item", "Report")]
+    model_id, report_id = tenant.items[MODEL_NAME], first["report"]["id"]
+    assert tenant.calls[1][1] == {"workspace": WORKSPACE, "item": model_id}
+    assert first["model"] == {"name": MODEL_NAME, "id": model_id, "refreshed": True}
     stand_ins = yaml.safe_load((_preview(catalog_root) / "stand-ins.yaml").read_text())
     places = catalog_content.report_template(catalog_root)["layout"]["slots"]
     assert first["report"]["name"] == "SpotUltra Template Preview Report" and first["report"]["pages"] == len(stand_ins["pages"])
     assert first["report"]["visuals"] == len(stand_ins["pages"]) * len(places)
-    assert first["url"] == "url/ws/Report-3" and first["workspace_id"] == "ws" and first["warnings"] == []
+    assert first["url"] == tenant.report["webUrl"] and first["workspace_id"] == WORKSPACE and first["warnings"] == []
+    assert first["tenant_id"] == TENANT and report_id == tenant.items["SpotUltra Template Preview Report"]
     assert first["report_template"] == catalog_records.report_template_dir(catalog_root).name and first["name"] == catalog_layout.DEFAULT_TEMPLATE
     assert "report-template compare" in first["next"] and "--example <reviewed-example-id>" in first["next"]
-    assert _theme_name(service.parts) == "SpotUltra"
-    emitted = {json.loads(base64.b64decode(part["payload"]))["visual"]["visualType"] for part in service.parts if part["path"].endswith("/visual.json")}
+    assert _theme_name(_sent(catalog_root)) == "SpotUltra"
+    emitted = {native["visual"]["visualType"] for native in _visuals(_sent(catalog_root))}
     assert {"textbox", "slicer", "advancedSlicerVisual", "cardVisual", "clusteredColumnChart", "clusteredBarChart", "donutChart", "lineChart"} == emitted
-    recorded = json.loads((_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).read_text())["tenants"][
-        preview_deploy.config.get("tenant", "id")
-    ]
-    assert recorded["model_id"] == "SemanticModel-1" and recorded["report_id"] == "Report-3" and recorded["workspace_id"] == "ws"
+    recorded = json.loads((_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).read_text())["tenants"][TENANT]
+    assert recorded["model_id"] == model_id and recorded["report_id"] == report_id and recorded["workspace_id"] == WORKSPACE
     assert recorded["report_template"] == first["report_template"] and len(recorded["model_sha256"]) == 64
     assert not (catalog_root / catalog_layout.INVENTORY_FILE).read_text().count("Preview")
     house = report_template.run("new", None, name="House")
     report_template.run("set", "House", values=["theme.name=House", 'theme.data_colors=["#102030", "#405060"]', "rules.card_zero.suffix= (zero)"])
-    service.calls.clear()
-    second = report_template.run("preview", "house")
-    assert [c[:2] for c in service.calls] == [("deploy", "Report")] and service.calls[0][3] == "Report-3"
-    assert second["model"] == {"name": "SpotUltra Template Preview Semantic Model", "id": "SemanticModel-1", "unchanged": True}
-    assert second["report_template"] == house["report_template"] and second["name"] == "House" and second["url"] == "url/ws/Report-3"
-    assert _theme_name(service.parts) == "House"
-    emitted = [json.loads(base64.b64decode(part["payload"]))["visual"] for part in service.parts if part["path"].endswith("/visual.json")]
+    tenant.calls.clear()
+    code, second, _ = _preview_run(tenant, capsys, "house", workspace=None)
+    assert code == 0 and _steps(tenant) == [("read_workspace", None), ("deploy_item", "Report")]
+    assert tenant.calls[1][1] == {"workspace": WORKSPACE, "type": "Report", "item": report_id}
+    assert second["model"] == {"name": MODEL_NAME, "id": model_id, "unchanged": True}
+    assert second["report_template"] == house["report_template"] and second["name"] == "House" and second["url"] == tenant.report["webUrl"]
+    assert second["report"]["id"] == report_id
+    assert _theme_name(_sent(catalog_root)) == "House"
+    emitted = [native["visual"] for native in _visuals(_sent(catalog_root))]
     assert any(
         visual["visualType"] == "cardVisual"
         and any(
@@ -237,121 +230,137 @@ def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(s
         )
         for visual in emitted
     )
-    recorded = json.loads((_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).read_text())["tenants"][
-        preview_deploy.config.get("tenant", "id")
-    ]
-    assert recorded["report_template"] == house["report_template"] and recorded["model_id"] == "SemanticModel-1"
+    recorded = json.loads((_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).read_text())["tenants"][TENANT]
+    assert recorded["report_template"] == house["report_template"] and recorded["model_id"] == model_id
 
 
-def test_preview_refuses_foreign_items_and_a_failed_refresh_and_moves_with_the_workspace(service, catalog_root):
-    service.items[("ws", "SemanticModel")] = "someone-elses"
-    with pytest.raises(
-        ProjectError,
-        match=r"Semantic Model' already exists in the workspace \(id someone-elses\) and was not deployed by the template preview",
-    ):
-        report_template.run("preview", None)
-    assert service.calls == [] and not (_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).exists()
-    replaced = report_template.run("preview", None, replace=True)
-    assert replaced["model"]["id"] == "someone-elses" and replaced["model"]["refreshed"] is True
-    service.items[("ws", "Report")] = "other-report"
-    with pytest.raises(ProjectError, match="Report 'SpotUltra Template Preview Report' already exists"):
-        report_template.run("preview", None)
-    service.items[("ws", "Report")] = replaced["report"]["id"]
-    service.calls.clear()
-    elsewhere = report_template.run("preview", None, workspace="Other")
-    assert elsewhere["workspace_id"] == "ws-Other" and [c[:3] for c in service.calls] == [
-        ("deploy", "SemanticModel", "ws-Other"),
-        ("refresh", elsewhere["model"]["id"]),
-        ("deploy", "Report", "ws-Other"),
-    ]
-    service.refresh_status = "Failed"
+def test_preview_changes_foreign_items_only_with_approval_refuses_a_failed_refresh_and_moves_with_the_workspace(catalog_root, tenant, capsys):
+    code, _, err = _preview_run(tenant, capsys, "--replace", f"model={FOREIGN_MODEL}")
+    assert code == 2 and "did not author" in err and FOREIGN_MODEL in err
+    assert tenant.calls == [] and not (_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).exists()
+    code, replaced, _ = _preview_run(tenant, capsys, "--replace", f"model={FOREIGN_MODEL}", "--approved-by-user", "--authorized-by-user")
+    assert code == 0 and replaced["model"]["id"] == FOREIGN_MODEL and replaced["model"]["refreshed"] is True
+    assert tenant.calls[0] == ("deploy_item", {"workspace": WORKSPACE, "type": "SemanticModel", "item": FOREIGN_MODEL})
+    tenant.calls.clear()
+    words = ["report-template", "preview", "--replace", f"report={FOREIGN_REPORT}"]
+    code, _, err = drive(words, tenant, capsys)
+    assert code == 2 and "did not author" in err and FOREIGN_REPORT in err
+    assert _steps(tenant) == [("read_workspace", None)]
+    code, approved, _ = drive([*words, "--run-id", _run_id(catalog_root), "--approved-by-user"], tenant, capsys)
+    assert code == 0 and approved["report"]["id"] == FOREIGN_REPORT and approved["model"]["unchanged"] is True
+    assert tenant.calls[-1] == ("deploy_item", {"workspace": WORKSPACE, "type": "Report", "item": FOREIGN_REPORT})
+    tenant.calls.clear()
+    code, elsewhere, _ = _preview_run(tenant, capsys, workspace=OTHER_WORKSPACE)
+    assert (
+        code == 0
+        and elsewhere["workspace_id"] == OTHER_WORKSPACE
+        and tenant.calls
+        == [
+            ("deploy_item", {"workspace": OTHER_WORKSPACE, "type": "SemanticModel"}),
+            ("refresh_model", {"workspace": OTHER_WORKSPACE, "item": elsewhere["model"]["id"]}),
+            ("read_workspace", {"workspace": OTHER_WORKSPACE}),
+            ("deploy_item", {"workspace": OTHER_WORKSPACE, "type": "Report"}),
+        ]
+    )
+    tenant.refresh_status, tenant.refresh_error = "Failed", "boom"
     (_preview(catalog_root) / "model.yaml").write_text((_preview(catalog_root) / "model.yaml").read_text().replace("Six products", "Six wares"))
-    with pytest.raises(ServiceError, match=r"the preview model did not refresh \(Failed\): boom"):
-        report_template.run("preview", None, workspace="Other")
-    service.refresh_status = "Completed"
+    code, _, err = _preview_run(tenant, capsys, workspace=OTHER_WORKSPACE)
+    assert code == 2 and "the preview model did not refresh (Failed): boom" in err
+    tenant.refresh_status, tenant.refresh_error = "Completed", None
     (_preview(catalog_root) / "stand-ins.yaml").unlink()
-    with pytest.raises(ProjectError, match=r"stand-ins\.yaml is missing: `spotultra catalog init` writes the template preview"):
-        report_template.run("preview", None)
+    code, _, err = _preview_run(tenant, capsys, workspace=None)
+    assert code == 2 and re.search(r"stand-ins\.yaml is missing: `spotultra catalog init` writes the template preview", err)
 
 
-def test_preview_refuses_a_template_that_does_not_validate(service, catalog_root):
+def test_preview_refuses_a_template_that_does_not_validate(catalog_root, tenant, capsys):
     folder = catalog_records.report_template_dir(catalog_root)
     rules = yaml.safe_load((folder / "rules.yaml").read_text())
     del rules["limits"]["views"]
     (folder / "rules.yaml").write_text(yaml.safe_dump(rules))
-    with pytest.raises(Exception, match=r"rules\.yaml: `limits\.views` is missing"):
-        report_template.run("preview", None)
-    assert service.calls == []
+    code, _, err = _preview_run(tenant, capsys)
+    assert code == 2 and re.search(r"rules\.yaml: `limits\.views` is missing", err)
+    assert tenant.calls == []
 
 
-def test_first_preview_refresh_can_resume_without_redeploying_the_owned_model(service, catalog_root):
+def test_first_preview_refresh_can_resume_without_redeploying_the_owned_model(catalog_root, tenant, capsys):
     home = _preview(catalog_root)
-    service.refresh_status = "Failed"
-    with pytest.raises(ServiceError, match="did not refresh"):
-        report_template.run("preview", None)
+    tenant.refresh_status = "Failed"
+    code, _, err = _preview_run(tenant, capsys)
+    assert code == 2 and "did not refresh" in err
     pending = preview_stored.read(home)
-    model_id = service.items[("ws", "SemanticModel")]
-    assert pending["model_id"] == model_id and pending["workspace_id"] == "ws"
+    model_id = tenant.items[MODEL_NAME]
+    assert pending["model_id"] == model_id and pending["workspace_id"] == WORKSPACE
     assert "model_sha256" not in pending and "report_id" not in pending
-    service.refresh_status = "Completed"
-    service.calls.clear()
-    result = report_template.run("preview", None)
-    assert [call[:2] for call in service.calls] == [("refresh", model_id), ("deploy", "Report")]
+    tenant.refresh_status = "Completed"
+    tenant.calls.clear()
+    code, result, _ = _preview_run(tenant, capsys, workspace=None)
+    assert code == 0 and tenant.calls[0] == ("refresh_model", {"workspace": WORKSPACE, "item": model_id})
+    assert _steps(tenant) == [("refresh_model", None), ("read_workspace", None), ("deploy_item", "Report")]
     assert result["model"]["refreshed"] is True
     ready = preview_stored.read(home)
     assert ready["model_sha256"] == pending["model_pending_sha256"] and "model_pending_sha256" not in ready
 
 
-def test_preview_refuses_a_redirected_work_directory_before_build_or_deployment(service, catalog_root, tmp_path):
+def test_preview_refuses_a_redirected_work_directory_before_build_or_deployment(catalog_root, tenant, capsys, tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
     (_preview(catalog_root) / preview_stored.WORK_DIR).symlink_to(outside, target_is_directory=True)
-    with pytest.raises(ProjectError, match="preview build directory"):
-        report_template.run("preview", None)
-    assert list(outside.iterdir()) == [] and service.calls == []
+    code, _, err = _preview_run(tenant, capsys)
+    assert code == 2 and "preview build directory" in err
+    assert list(outside.iterdir()) == [] and tenant.calls == []
 
 
 @pytest.mark.parametrize("failure", ["refresh_failed", "deploy_response_lost"])
-def test_reverting_a_failed_update_redeploys_the_previous_definition(service, catalog_root, monkeypatch, failure):
+def test_reverting_a_failed_update_redeploys_the_previous_definition(catalog_root, tenant, capsys, monkeypatch, failure):
     home = _preview(catalog_root)
-    first = report_template.run("preview", None)
+    code, first, _ = _preview_run(tenant, capsys)
     ready = preview_stored.read(home)
     path = home / "model.yaml"
     original = path.read_text()
     path.write_text(original.replace("Six products", "Six wares"))
-    deploy = service.deploy
+    serve = tenant.serve
 
-    def interrupted(*args):
-        deploy(*args)
-        raise ServiceError("connection lost during deploy")
+    def interrupted(needs):
+        run_id = serve(needs)
+        outcome_file = exchange_layout.outcome_file(_subject(catalog_root))
+        outcome = json.loads(outcome_file.read_text())
+        for entry in outcome["steps"].values():
+            if entry["status"] == "failed":
+                entry["status"] = "uncertain"
+        outcome_file.write_text(json.dumps(outcome))
+        return run_id
 
     with monkeypatch.context() as patch:
         if failure == "deploy_response_lost":
-            patch.setattr(service, "deploy", interrupted)
-        service.refresh_status = "Failed"
-        with pytest.raises(ServiceError, match=r"connection lost|did not refresh"):
-            report_template.run("preview", None)
+            tenant.failures["deploy_item"] = {"code": "outcome_uncertain", "message": "connection lost during deploy"}
+            patch.setattr(tenant, "serve", interrupted)
+        tenant.refresh_status = "Failed"
+        code, _, err = _preview_run(tenant, capsys, workspace=None)
+        assert code == 2 and re.search(r"connection lost|did not refresh", err)
+    tenant.failures.clear()
     pending = preview_stored.read(home)
     assert "model_sha256" not in pending
     assert ("model_pending_sha256" in pending) == (failure == "refresh_failed")
     assert pending.get("model_pending_sha256") != ready["model_sha256"]
     assert pending["report_id"] == first["report"]["id"]
     path.write_text(original)
-    service.refresh_status = "Completed"
-    service.calls.clear()
-    report_template.run("preview", None)
-    assert service.calls == [
-        ("deploy", "SemanticModel", "ws", first["model"]["id"]),
-        ("refresh", first["model"]["id"]),
-        ("deploy", "Report", "ws", first["report"]["id"]),
+    tenant.refresh_status = "Completed"
+    tenant.calls.clear()
+    code, _, _ = _preview_run(tenant, capsys, workspace=None)
+    assert code == 0 and tenant.calls == [
+        ("deploy_item", {"workspace": WORKSPACE, "type": "SemanticModel", "item": first["model"]["id"]}),
+        ("refresh_model", {"workspace": WORKSPACE, "item": first["model"]["id"]}),
+        ("read_workspace", {"workspace": WORKSPACE}),
+        ("deploy_item", {"workspace": WORKSPACE, "type": "Report", "item": first["report"]["id"]}),
     ]
     assert preview_stored.read(home)["model_sha256"] == ready["model_sha256"]
 
 
 def test_cli_parses_preview():
-    args = cli_parser.build().parse_args(["report-template", "preview", "House", "--workspace", "Sales", "--replace"])
-    assert (args.action, args.report_template, args.workspace, args.replace) == ("preview", "House", "Sales", True)
+    args = cli_parser.build().parse_args(["report-template", "preview", "House", "--workspace", WORKSPACE, "--replace", f"model={BOUND_MODEL}"])
+    assert (args.action, args.report_template, args.workspace, args.replace) == ("preview", "House", WORKSPACE, [f"model={BOUND_MODEL}"])
     assert cli_parser.build().parse_args(["report-template", "preview"]).workspace is None
+    assert cli_parser.build().parse_args(["report-template", "asset", "House", "--replace"]).replace == [True]
 
 
 def test_preview_preserves_each_native_chart_identity_across_pages():
@@ -421,7 +430,7 @@ def test_preview_fills_all_cards_and_filters_with_literal_catalog_definitions():
     assert model.name == bound.summary()["model_name"]
 
 
-def test_preview_deploys_staged_numeric_columns_using_the_same_synthetic_model(service, catalog_root):
+def test_preview_deploys_staged_numeric_columns_using_the_same_synthetic_model(catalog_root, tenant, capsys):
     colour = "#33AADD"
     style = {
         "kind": "grid",
@@ -441,14 +450,14 @@ def test_preview_deploys_staged_numeric_columns_using_the_same_synthetic_model(s
     )
     model_bytes = (_preview(catalog_root) / "model.yaml").read_bytes()
     (_preview(catalog_root) / "stand-ins.yaml").write_text("name: Preview\npages:\n  - name: Overview\n")
-    result = report_template.run("preview", None)
-    assert result["report"]["visuals"] == 1
+    code, result, _ = _preview_run(tenant, capsys)
+    assert code == 0 and result["report"]["visuals"] == 1
     assert (_preview(catalog_root) / "model.yaml").read_bytes() == model_bytes
-    native = next(json.loads(base64.b64decode(item["payload"])) for item in service.parts if item["path"].endswith("visual.json"))
+    native = _visuals(_sent(catalog_root))[0]
     values = native["visual"]["query"]["queryState"]["Values"]["projections"]
     bars = [item for item in native["visual"]["objects"]["columnFormatting"] if "dataBars" in item.get("properties", {})]
     assert {item["selector"]["metadata"] for item in bars} == {values[index]["queryRef"] for index in [1, 2, 3]}
-    assert len([call for call in service.calls if call[:2] == ("deploy", "SemanticModel")]) == 1
+    assert _steps(tenant).count(("deploy_item", "SemanticModel")) == 1
 
 
 def test_preview_creates_enough_pages_for_every_navigation_slot_without_copying_report_bindings():

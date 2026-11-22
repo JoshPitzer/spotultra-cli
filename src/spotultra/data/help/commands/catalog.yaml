@@ -1,8 +1,5 @@
-help: "start a model or report build; read-only and offline: catalog, cached sign-in, requirements, data sources, connections, projects and the next build step; `catalog init --chosen-by-user <location> [--tenant <TENANT_ID>]` creates the catalog where the user said; a tenant can be selected later for local image work; `catalog status` reports the catalog alone"
+help: "start a model or report build; read-only and offline: the catalog in the Spotultra MCP's data folder, requirements, data sources, connections, projects and the next build step; `catalog init` writes the catalog's scaffolding in the `catalog` folder the MCP's setup created; `catalog status` reports the catalog alone"
 group: catalog
 arguments:
-  action: "init: create the catalog; status: report the catalog alone; neither: where things stand and the next step"
-  path: "status: explicit catalog to inspect. Otherwise use SPOTULTRA_CATALOG, then search the current folder and its ancestors for a catalog or spotultra-catalog child, then use the first available remembered catalog. Init and first discovery put a catalog at the front; later use preserves the order. For init use --chosen-by-user."
-  --chosen-by-user: "init: the location the user gave you; a `spotultra-catalog` directory is created inside it. Required: ask the user, never pass a location you chose yourself"
-  --force: "init: rewrite the scaffold of an existing catalog, or use a non-empty spotultra-catalog directory"
-  --tenant: "init: optional Entra tenant GUID saved in scaffold.json; otherwise use the scoped or cached Azure CLI default, or leave it unselected for local image processing"
+  action: "init: write the catalog's scaffolding; status: report the catalog alone; neither: where things stand and the next step"
+  --force: "init: rewrite the scaffold of an existing catalog, or use a non-empty catalog folder"

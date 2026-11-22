@@ -7,14 +7,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from spotultra.core.catalog import examples as catalog_examples
-from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
-from spotultra.core.catalog import pointer as catalog_pointer
 
 
 def _child_environment(auth_home):
     os.environ["SPOTULTRA_AUTH_HOME"] = auth_home
-    os.environ.pop("SPOTULTRA_CATALOG", None)
     os.chdir(Path(auth_home).parent)
 
 
@@ -26,15 +23,6 @@ def _register_examples(auth_home, root, sources, barrier, result):
         entry = catalog_examples.add_example(Path(root), source)
         (refused if entry.get("already_stored") else added).append(entry if entry.get("already_stored") else entry["example"])
     result.send({"added": added, "refused": refused})
-    result.close()
-
-
-def _remember_catalogs(auth_home, roots, barrier, result):
-    _child_environment(auth_home)
-    for root in roots:
-        barrier.wait(timeout=20)
-        catalog_pointer.remember(Path(root))
-    result.send(len(roots))
     result.close()
 
 
@@ -170,26 +158,3 @@ def test_manifest_readers_always_see_complete_json_while_images_are_registered(c
         results = _run_workers(context, _register_examples, [(auth_home, str(catalog_root), batch) for batch in batches])
     assert all(len(result["added"]) == 20 and result["refused"] == [] for result in results)
     _assert_registered_bytes(catalog_root, [str(seed), *(source for batch in batches for source in batch)])
-
-
-def test_simultaneous_remember_calls_keep_every_root_and_publish_complete_json(tmp_path, monkeypatch):
-    context = multiprocessing.get_context("spawn")
-    auth_home = str(tmp_path / "dot")
-    monkeypatch.setenv("SPOTULTRA_AUTH_HOME", auth_home)
-    roots = []
-    for number in range(21):
-        location = tmp_path / f"home-{number}"
-        location.mkdir()
-        roots.append(Path(catalog_install.create(location, "tenant")["catalog"]))
-    pointer = Path(auth_home) / catalog_layout.POINTER_FILE
-    pointer.unlink()
-    catalog_pointer.remember(roots[0])
-    batches = [[str(root) for root in roots[1 + worker :: 4]] for worker in range(4)]
-    with _watching_json(context, auth_home, pointer, catalog_layout.KNOWN_KEY):
-        assert _run_workers(context, _remember_catalogs, [(auth_home, batch) for batch in batches]) == [5] * 4
-    data = json.loads(pointer.read_text())
-    remembered = [entry["catalog"] for entry in data[catalog_layout.KNOWN_KEY]]
-    assert len(remembered) == len(roots) and set(remembered) == {str(root) for root in roots}
-    assert data["catalog"] == remembered[0]
-    present, gone = catalog_pointer.known()
-    assert set(present) == set(roots) and gone == []

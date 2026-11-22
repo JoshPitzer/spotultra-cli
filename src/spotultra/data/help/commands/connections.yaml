@@ -1,5 +1,1 @@
-help: list connections, or how a model's sources match them
-arguments:
-  --name: connections whose display name contains this text
-  --type: connections of this type, ignoring case (SQL, AzureDataLakeStorage, …); combine with --name
-  --details: "connections whose details contain this text: server, database, path, …"
+help: how a deployed model's data sources match the tenant's connections (the project's own model, or --model); the tenant's connection list itself is `read_connections` on the Spotultra MCP's spotultra/cli server

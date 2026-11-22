@@ -1,5 +1,4 @@
 import sys
-import uuid
 from pathlib import Path
 
 import yaml
@@ -12,10 +11,9 @@ from ...core.catalog import inventory as catalog_inventory
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import naming as catalog_naming
-from ...core.catalog import pointer as catalog_pointer
 from ...core.catalog import roots as catalog_roots
-from ...errors import ProjectError, SpotUltraError
-from ...service import auth
+from ...exchange import layout
+from ..shared import session
 from ..sources import connection
 
 TEXT_DIR = "catalog"
@@ -25,60 +23,22 @@ BRIEF_FILE = "brief.md"
 REPORT_BRIEF_FILE = "brief-report.md"
 EVIDENCE = f"{project.WORK_DIR}/evidence"
 
-QUESTION = "Where should the SpotUltra catalog go? It is created there as a `{catalog_layout.CATALOG_DIR}` directory: "
-NEVER = (
-    "Never choose the location yourself, and never pass a path the user did not give you, "
-    "even when told to hurry or that the location does not matter: stop and ask."
-)
 
-
-def init(location: str | None, chosen_by_user: bool = False, force: bool = False, ask=None, tenant_id: str | None = None) -> dict:
-    if location and not chosen_by_user:
-        raise ProjectError(
-            "a location on catalog init must be the user's choice: ask them where the SpotUltra catalog should go, "
-            f"then pass their answer with `spotultra catalog init --chosen-by-user <location>`. {NEVER}"
-        )
-    if not location:
-        location = _ask_user(ask)
-    if tenant_id is not None:
-        try:
-            selected = str(uuid.UUID(tenant_id))
-        except (ValueError, AttributeError, TypeError):
-            raise ProjectError("catalog init --tenant requires an Entra tenant ID in GUID form") from None
-    else:
-        selected = config.section("tenant").get("id") or auth.default_tenant()
-    result = catalog_install.create(location, selected, force)
+def init(force: bool = False) -> dict:
+    result = catalog_install.create(force)
     result["next"] = f"the catalog is at {result['catalog']}; `spotultra catalog status` reports it"
     return result
 
 
-def _ask_user(ask) -> str:
-    interactive = ask is not None or (sys.stdin.isatty() and sys.stdout.isatty())
-    if not interactive:
-        raise ProjectError(
-            "catalog init needs a location, and the user chooses it: ask them where the SpotUltra catalog should go and pass their answer with "
-            f"`spotultra catalog init --chosen-by-user <location>`. {NEVER}"
-        )
-    answer = (ask or input)(QUESTION.format(catalog_layout=catalog_layout)).strip()
-    if not answer:
-        raise ProjectError("no location given; the SpotUltra catalog was not created")
-    return answer
+def status() -> dict:
+    return catalog_roots.status(catalog_roots.catalog_root())
 
 
-def status(directory: str | None) -> dict:
-    root = catalog_roots.resolve(directory, Path.cwd())
-    present, gone = catalog_pointer.known()
-    others = [str(p) for p in present if p != root]
-    return {**catalog_roots.status(root), **({"other_catalogs": others} if others else {}), **({"missing_catalogs": [str(p) for p in gone]} if gone else {})}
-
-
-def run(action: str | None, location: str | None, chosen_by_user: str | None, force: bool, as_json: bool = False, tenant_id: str | None = None):
-    if tenant_id is not None and action != "init":
-        raise ProjectError("--tenant selects the tenant for catalog init; `spotultra auth tenant <tenant-id>` changes an existing catalog")
+def run(action: str | None, force: bool, as_json: bool = False):
     if action == "init":
-        return init(chosen_by_user or location, chosen_by_user is not None, force, tenant_id=tenant_id)
+        return init(force)
     if action == "status":
-        return status(location)
+        return status()
     return report(as_json)
 
 
@@ -92,21 +52,18 @@ def next_texts() -> dict:
 
 def state() -> dict:
     found = {}
-    try:
-        root = catalog_roots.resolve(None, Path.cwd())
-    except SpotUltraError as e:
-        root = None
+    catalog_roots.catalog_folder()
+    root = catalog_roots.catalog_root(required=False)
+    if root is None:
         found["catalog"] = None
-        found["problem"] = str(e)
-    if root is not None:
+    else:
+        tenant = catalog_roots.tenant(required=False)
         found["catalog"] = str(root)
-        gone = catalog_pointer.known()[1]
-        if gone:
-            found["missing_catalogs"] = [str(p) for p in gone]
-        found["requirements"] = [_requirement_state(root, r) for r in requirement.listing(root)]
-        found["data_sources"] = datasource.listing(root)
+        report_keys = layout.names()["catalog_report"]
+        found[report_keys["requirements"]] = [_requirement_state(root, r, tenant) for r in requirement.listing(root)]
+        found[report_keys["data_sources"]] = datasource.listing(root, tenant)
         mapping = catalog_mapping.mapping(root)
-        usable = {cid for ds in mapping for cid in catalog_mapping.usable_connections(root, ds, mapping)}
+        usable = {cid for ds in mapping for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)}
         found["connections"] = [
             {k: c.get(k) for k in ("connection", "name", "type", "path", "templates", "probe", "profile", "data_source")}
             for c in connection.listing(root)
@@ -121,32 +78,29 @@ def state() -> dict:
             found["unregistered_projects"] = orphans
         found["deployed"] = catalog_inventory.inventory(root)["deployed"]
         found["naming"] = {"file": str(catalog_naming.naming_path(root)), **catalog_naming.naming(root)}
-    try:
-        signed = auth.status()
-        selected = catalog_roots.read(root).get("tenant_id") if root is not None else signed.get("tenant_id")
-        found["signed_in"] = signed.get("user") if selected and signed.get("signed_in") and signed.get("tenant_id") == selected else None
-    except SpotUltraError as e:
-        found["signed_in"] = None
-        found["sign_in_problem"] = str(e)
     return found
 
 
-def _requirement_state(root: Path, listed: dict) -> dict:
+def _requirement_state(root: Path, listed: dict, tenant: str | None) -> dict:
     home = root / catalog_layout.REQUIREMENTS_DIR / listed["requirement"]
     mapping = catalog_mapping.mapping(root)
+    report_keys = layout.names()["catalog_report"]
     sources = []
     for ds in requirement.named_sources(home):
         ds_home = root / catalog_layout.DATA_SOURCES_DIR / ds
         record = datasource.record(ds_home) if (ds_home / "data-source.json").is_file() else {}
         documents = len(raw.manifest(ds_home)["documents"]) if (ds_home / raw.RAW_DIR / raw.MANIFEST_FILE).is_file() else 0
-        connections = [{"connection": cid, "profile": connection.profiled(root, cid)} for cid in catalog_mapping.usable_connections(root, ds, mapping)]
+        connections = [
+            {report_keys["connection"]: cid, report_keys["profile"]: connection.profiled(root, cid)}
+            for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)
+        ]
         sources.append({"data_source": ds, "name": record.get("name") or ds, "connections": connections, "documents": documents})
     projects = {
         kind: [
             {
                 "project": pid,
-                "folder": str(root / catalog_layout.PROJECTS_DIR / kind / pid),
-                "built": (root / catalog_layout.PROJECTS_DIR / kind / pid / EVIDENCE).is_dir(),
+                report_keys["folder"]: str(session.recorded_directory(session.project_home(root, kind, pid)) or session.project_home(root, kind, pid)),
+                report_keys["built"]: (session.project_home(root, kind, pid) / EVIDENCE).is_dir(),
             }
             for pid in ids
         ]
@@ -158,8 +112,6 @@ def _requirement_state(root: Path, listed: dict) -> dict:
 def plan(found: dict) -> tuple[str, dict]:
     if not found.get("catalog"):
         return "no_catalog", {}
-    if not found.get("signed_in"):
-        return "not_signed_in", {}
     if not found.get("requirements"):
         return "no_requirement", {}
     for r in found["requirements"]:
@@ -193,18 +145,22 @@ def plan(found: dict) -> tuple[str, dict]:
         if unbuilt:
             return "build", {**context, "project": unbuilt[0]["folder"]}
         if not reports:
-            model, workspace = catalog_inventory.deployed_model(Path(models[0]["folder"]))
+            report_keys = layout.names()["catalog_report"]
+            model, workspace, label = catalog_inventory.deployed_model(Path(found[report_keys["catalog"]]), models[0][report_keys["project"]])
             proposal = {
                 "requirement": r["requirement"],
                 "name": context["title"],
                 "kind": catalog_layout.INTERACTIVE_REPORTS_DIR,
                 "model": model,
                 "workspace": workspace,
+                report_keys["model_name"]: label,
             }
+            words = layout.texts()["catalog_placeholders"]
             return "no_report_project", {
                 **context,
-                "model": model or "<deployed model name>",
-                "workspace": workspace or "<workspace>",
+                "model": model or words["model"],
+                "workspace": workspace or words["workspace"],
+                "model_name": label or words["model_name"],
                 "next_project": proposal,
             }
         unbuilt = [p for p in reports if not p["built"]]
@@ -229,6 +185,7 @@ def _text(key: str, context: dict) -> str:
         "connections": "",
         "model": "",
         "workspace": "",
+        "model_name": "",
         "tenant": _tenant(),
         **{k: v for k, v in context.items() if isinstance(v, str)},
     }
@@ -236,10 +193,7 @@ def _text(key: str, context: dict) -> str:
 
 
 def _tenant() -> str:
-    try:
-        return config.get("tenant", "id")
-    except SpotUltraError:
-        return "<tenant>"
+    return catalog_roots.tenant(required=False) or layout.texts()["catalog_placeholders"]["tenant"]
 
 
 def brief(found: dict, context: dict) -> str | None:
@@ -248,17 +202,22 @@ def brief(found: dict, context: dict) -> str | None:
         return None
     root = Path(found["catalog"])
     settings = _project_settings(Path(folder))
+    config_keys = layout.names()["project_config"]
+    project_id = settings.get(config_keys["project"])
     rid = settings.get("requirement") or context.get("requirement")
     home = root / catalog_layout.REQUIREMENTS_DIR / rid if rid else None
     ids = settings.get("data_sources") or (requirement.named_sources(home) if home and home.is_dir() else [])
     mapping = catalog_mapping.mapping(root)
+    tenant = catalog_roots.tenant(required=False)
     profiles = [
         core_connection.home(root, cid) / project.PROFILE_FILE
         for ds in ids
-        for cid in catalog_mapping.usable_connections(root, ds, mapping)
+        for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)
         if connection.profiled(root, cid)
     ]
-    report_project = Path(folder).parent.name == catalog_layout.INTERACTIVE_REPORTS_DIR or bool(settings.get("model"))
+    report_project = (
+        bool(settings.get(config_keys["model"])) or (root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / str(project_id)).is_dir()
+    )
     return (
         (config.data_root() / TEXT_DIR / (REPORT_BRIEF_FILE if report_project else BRIEF_FILE))
         .read_text()
@@ -313,11 +272,8 @@ def _project_folders(root: Path) -> list[Path]:
 def register(command) -> None:
     c = command("catalog", project=False)
     c.arg("action", nargs="?", choices=["init", "status"])
-    c.arg("path", nargs="?")
-    c.arg("--chosen-by-user", metavar="LOCATION")
     c.arg("--force", action="store_true")
-    c.arg("--tenant", dest="tenant_id", metavar="TENANT_ID")
 
 
 def invoke(args):
-    return run(args.action, args.path, args.chosen_by_user, args.force, args.json, tenant_id=args.tenant_id)
+    return run(args.action, args.force, args.json)

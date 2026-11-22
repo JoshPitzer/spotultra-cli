@@ -6,6 +6,7 @@ from conftest import template_rules
 
 from spotultra.cli import app
 from spotultra.commands.develop import edit as edit_flow
+from spotultra.commands.shared import session
 from spotultra.core import project, specyaml
 from spotultra.core.model import edit, spec
 from spotultra.core.model.editing import yaml_text as edit_yaml_text
@@ -223,7 +224,7 @@ def _project(folder, model: dict | str):
 
 
 def test_the_workflow_writes_the_valid_result_in_the_edit_layout(project_dir):
-    found = project.load(project_dir)
+    found = session.open_project(project_dir)
     edits = project_dir / "edits.yaml"
     edits.write_text(
         "- {rename_table: {from: Order, to: Sales Order}}\n"
@@ -249,7 +250,7 @@ def test_the_workflow_writes_the_valid_result_in_the_edit_layout(project_dir):
 
 
 def test_an_invalid_result_is_not_written_and_errors_name_the_operation(project_dir):
-    found = project.load(project_dir)
+    found = session.open_project(project_dir)
     before = (project_dir / "model.yaml").read_text()
     operations = '[{set: {culture: en-GB}}, {remove: {table: Order, column: Amount}}, {set_measure: {name: Bad, expr: "SUM(Nope[x])"}}]'
     with pytest.raises(SpecError) as failed:

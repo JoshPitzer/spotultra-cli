@@ -1,23 +1,35 @@
 from ...core.project import Project
 from ...errors import ProjectError
-from ...service import powerbi
+from ...exchange import instructions, layout
 from ..shared import publish, session, state, target
 
 
-def run(project: Project, model: str) -> dict:
+def run(project: Project, work: target.Work, model: str) -> dict:
     if not model or not model.strip():
-        raise ProjectError("remove-model requires an explicit semantic model name or id")
+        raise ProjectError(instructions.text("remove_model_needs"))
     target.refuse_model_commands(project, "remove-model")
-    workspace, model_id = publish.deployed(project, model)
-    powerbi.delete_model(workspace, model_id)
-    forgotten = state.forget(project, workspace, model_id)
-    return {"workspace_id": workspace, "model_id": model_id, "requested_model": model, "deleted": True, **({"forgotten": forgotten} if forgotten else {})}
+    found = target.resolve(project, model.strip())
+    foreign = None if found.own else instructions.text("foreign_item", kind=publish.MODEL_KIND, item=found.model_id)
+    [answer] = work.round([publish.delete_ask(found, foreign)])
+    answer.ok()
+    forgotten = []
+    work.apply(answer, lambda: forgotten.append(state.forget(project, found.workspace_id, found.model_id)))
+    count = sum(forgotten)
+    records, result = layout.names()["records"], layout.names()["result"]
+    return {
+        records["workspace_id"]: found.workspace_id,
+        records["model_id"]: found.model_id,
+        result["requested_model"]: model,
+        result["deleted"]: True,
+        **({result["forgotten"]: count} if count else {}),
+    }
 
 
 def register(command) -> None:
-    c = command("remove-model")
+    c = command("remove-model", exchange=True)
     c.arg("--model", required=True)
 
 
 def invoke(args):
-    return run(session.open_project(args.project), args.model)
+    project = session.open_project(args.project)
+    return run(project, target.Work(session.project_run(project, args), project.report_only), args.model)

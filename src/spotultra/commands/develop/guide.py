@@ -4,7 +4,6 @@ import yaml
 
 from ... import config
 from ...core import library, settings
-from ...core import project as project_spec
 from ...core.catalog import content as catalog_content
 from ...core.catalog import records as catalog_records
 from ...core.catalog import roots as catalog_roots
@@ -13,7 +12,8 @@ from ...core.project import MODEL_FILE, PROJECT_FILE, Project
 from ...core.report import theme as theme_mod
 from ...core.report.template import options as template_options
 from ...errors import ProjectError, SpecError, SpotUltraError
-from ..shared import publish, state
+from ...exchange import layout as exchange_layout
+from ..shared import publish, session, state
 
 REPORT_GUIDE = "GUIDE-report.md"
 BODY_SECTIONS = ("", "## Workflow", "## spotultra.yaml", "## Rules that save iterations")
@@ -29,7 +29,7 @@ LEAVES = {
 def run(project_dir: str | None = None, section: str | None = None, reference: str = "", report_template: str | None = None) -> str:
     if report_template is not None and (section != "report" or not report_template.strip()):
         raise ProjectError("use `spotultra guide report --report-template <id or name>` to inspect a catalog template")
-    project = project_spec.load(project_dir) if project_dir and Path(project_dir, PROJECT_FILE).exists() else None
+    project = session.open_project(project_dir) if project_dir and Path(project_dir, PROJECT_FILE).exists() else None
     if report_template is not None:
         return template_section(project, report_template)
     if section:
@@ -51,7 +51,7 @@ def step(project: Project) -> str:
 
 def _model_shipped(project: Project) -> bool:
     try:
-        return bool(state.item(project, "SemanticModel", publish.load_model(project)[0].name).get("refreshed_at"))
+        return bool(state.item(project, publish.MODEL_KIND).get(exchange_layout.names()["records"]["refreshed_at"]))
     except SpotUltraError:
         return False
 
@@ -117,7 +117,7 @@ def _page_bindings(slots: list[dict]) -> list[str]:
 
 
 def template_section(project: Project | None = None, report_template: str | None = None) -> str:
-    root = catalog_roots.root_of(project.dir) if project else catalog_roots.resolve(None, Path.cwd(), required=report_template is not None, remember=False)
+    root = catalog_roots.catalog_root(required=bool(project) or report_template is not None)
     lookup = 'Project: `spotultra guide report -p "<project>"`. Other template: `spotultra guide report --report-template "<name or id>"`.'
     if root is None:
         return f"Select a catalog for template details. {lookup}"

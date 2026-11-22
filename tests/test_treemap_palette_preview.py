@@ -1,17 +1,18 @@
-import base64
 import json
 from copy import deepcopy
 
-from spotultra.cli import app
+from conftest import WORKSPACE, drive
+
 from spotultra.commands.design.templates.library import loading as library_loading
-from spotultra.commands.design.templates.preview import deploy as preview_deploy
+from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.core import settings
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report.fields import Fields, field_list
+from spotultra.exchange import layout as exchange_layout
 
 
-def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catalog_root, monkeypatch, capsys):
+def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catalog_root, tenant, capsys):
     folder = catalog_records.report_template_dir(catalog_root)
     colours = ["#112233", "#AABBCC"]
     settings.set_values(
@@ -45,37 +46,20 @@ def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catal
     saved = {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
     model_path = catalog_content.preview_dir(catalog_root) / "model.yaml"
     model_bytes = model_path.read_bytes()
-    queries, deployments = [], []
+    queries = []
 
-    def execute(workspace, identity, query):
-        queries.append((workspace, identity, query))
+    def execute(query):
+        queries.append(query)
         return [{"value": value} for value in ("Hardware", "Services", "Software")]
 
-    def deploy(workspace, item_type, name, parts, existing):
-        deployments.append((item_type, parts))
-        return {"id": f"preview-{item_type}"}
-
-    monkeypatch.chdir(catalog_root)
-    monkeypatch.setattr(preview_deploy.fabric, "workspace_id", lambda workspace: "preview-workspace")
-    monkeypatch.setattr(preview_deploy.fabric, "workspace_name", lambda workspace: "Preview")
-    monkeypatch.setattr(preview_deploy.fabric, "find", lambda *args: None)
-    monkeypatch.setattr(preview_deploy.fabric, "deploy", deploy)
-    monkeypatch.setattr(preview_deploy.powerbi, "refresh", lambda *args: {"status": "Completed"})
-    monkeypatch.setattr(preview_deploy.powerbi, "report_url", lambda *args: "preview-url")
-    monkeypatch.setattr(preview_deploy.powerbi, "execute_dax", execute)
-
-    app.main(["report-template", "preview", "--json"])
-    result = json.loads(capsys.readouterr().out)
-    assert result["warnings"] == [] and result["url"] == "preview-url"
-    assert queries == [
-        (
-            "preview-workspace",
-            "preview-SemanticModel",
-            "EVALUATE SELECTCOLUMNS(VALUES('Product'[Category]), \"value\", 'Product'[Category]) ORDER BY [value]",
-        )
-    ]
-    report_parts = next(parts for item_type, parts in deployments if item_type == "Report")
-    natives = [json.loads(base64.b64decode(part["payload"]))["visual"] for part in report_parts if part["path"].endswith("/visual.json")]
+    tenant.query = execute
+    code, result, _ = drive(["report-template", "preview", "--workspace", WORKSPACE], tenant, capsys)
+    assert code == 0 and result["warnings"] == [] and result["url"] == tenant.report["webUrl"]
+    assert [arguments for tool, arguments in tenant.calls if tool == "run_queries"] == [{"workspace": WORKSPACE, "item": result["model"]["id"]}]
+    assert queries == ["EVALUATE SELECTCOLUMNS(VALUES('Product'[Category]), \"value\", 'Product'[Category]) ORDER BY [value]"]
+    subject = exchange_layout.preview_subject(catalog_content.preview_dir(catalog_root) / preview_stored.WORK_DIR)
+    report = next(exchange_layout.payload_root(subject).glob("*.Report"))
+    natives = [json.loads(path.read_text())["visual"] for path in sorted(report.rglob("visual.json"))]
     treemaps = [visual for visual in natives if visual["visualType"] == "treemap"]
     assert treemaps
     fields = Fields(model)

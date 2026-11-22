@@ -1,21 +1,21 @@
-from ...core.project import Project
-from ..shared import connect, publish, session
+from pathlib import Path
+
+from ...core.project import PROJECT_FILE, Project
+from ...errors import ProjectError
+from ...exchange import instructions
+from ..shared import publish, target
 
 
-def run(project: Project | None = None, model: str | None = None, name: str | None = None, kind: str | None = None, details: str | None = None) -> list[dict]:
-    if project is None:
-        return connect.available(name, kind, details)
-    return publish.connection_plan(project, model)
+def run(project: Project, work: target.Work, model: str | None = None) -> list[dict]:
+    return publish.connection_plan(project, work, model)
 
 
 def register(command) -> None:
-    c = command("connections", model=True)
-    c.arg("--name")
-    c.arg("--type")
-    c.arg("--details")
+    command("connections", model=True, exchange=True)
 
 
 def invoke(args):
-    if args.model:
-        return run(session.open_project(args.project), args.model)
-    return run(name=args.name, kind=args.type, details=args.details)
+    if not (Path(args.project) / PROJECT_FILE).is_file():
+        raise ProjectError(instructions.text("connections_outside"))
+    project, work = publish.project_work(args)
+    return run(project, work, args.model)

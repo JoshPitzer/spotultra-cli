@@ -140,4 +140,4 @@ def visuals(project_dir: Path | None = None, requirement: str | None = None, cho
 
 
 def _root(project_dir: Path | None, requirement: str | None) -> Path:
-    return catalog_roots.root_of(project_dir, requirement) if project_dir is not None else catalog_roots.resolve(None, Path.cwd())
+    return catalog_roots.catalog_root()

@@ -3,6 +3,7 @@ from ...core.model.semantic import Model
 from ...core.report import palette, slots
 from ...core.report.fields import Fields, Ref, field_list
 from ...errors import ServiceError
+from ...exchange import instructions, layout
 
 
 def required(spec: dict, model: Model, template: dict) -> list[Ref]:
@@ -29,13 +30,21 @@ def required(spec: dict, model: Model, template: dict) -> list[Ref]:
     return list(dict.fromkeys(found))
 
 
-def resolve(spec: dict, model: Model, template: dict, execute) -> dict[str, list]:
-    found = {}
+def queries(spec: dict, model: Model, template: dict) -> list[tuple[str, str]]:
+    found = []
     for ref in required(spec, model, template):
         column = dax.column(ref.entity, ref.prop)
-        query = f'EVALUATE SELECTCOLUMNS(VALUES({column}), "value", {column}) ORDER BY [value]'
-        rows = execute(query)
-        if not isinstance(rows, list) or any(not isinstance(row, dict) or "value" not in row for row in rows):
-            raise ServiceError(f"panel palette query for {palette.key(ref)} did not return typed value rows from the bound model")
-        found[palette.key(ref)] = [row["value"] for row in rows]
+        alias = layout.names()["dax"]["palette_alias"]
+        query = layout.names()["dax"]["palette_values"].format(column=column, alias=alias)
+        found.append((palette.key(ref), query))
+    return found
+
+
+def values(answered: dict[str, list]) -> dict[str, list]:
+    found = {}
+    for key, rows in answered.items():
+        alias = layout.names()["dax"]["palette_alias"]
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or alias not in row for row in rows):
+            raise ServiceError(instructions.text("palette_rows", key=key))
+        found[key] = [row[alias] for row in rows]
     return found

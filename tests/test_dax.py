@@ -3,16 +3,42 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import template_rules
+from conftest import WORKSPACE, replay, template_rules
 
 from spotultra.commands.develop import check, verify
 from spotultra.commands.operate import query as query_cmd
-from spotultra.commands.shared import publish, target
+from spotultra.commands.shared import session, state
 from spotultra.core import dax
-from spotultra.core.project import load
 from spotultra.errors import SpecError
 
 TABLES = ["Lead", "Date", "Table", "Order", "Engagement Band", "Order Line", "Year", "Desc"]
+MODEL_ID = "00000000-0000-4000-8000-0000000000d1"
+DISCOVERY_ID = "00000000-0000-4000-8000-0000000000d2"
+OTHER_ID = "00000000-0000-4000-8000-0000000000d3"
+
+
+def _deployed(project_dir):
+    project = session.open_project(project_dir)
+    state.record(project, "semantic_model", item_id=MODEL_ID, workspace_id=WORKSPACE, name="Shop")
+    state.record(project, "discovery", item_id=DISCOVERY_ID, workspace_id=WORKSPACE, name="Shop Discovery")
+
+
+def _query(tenant, project_dir, text, model=None):
+    _deployed(project_dir)
+    return replay(tenant, project_dir, lambda project, work: query_cmd.run(project, work, text, model), command="query")
+
+
+def _sent(tenant):
+    sent = []
+    tenant.query = lambda query: sent.append(query) or []
+    return sent
+
+
+def _failing(tenant, message):
+    def fail(query):
+        raise Exception(message)
+
+    tenant.query = fail
 
 
 @pytest.mark.parametrize(
@@ -59,7 +85,7 @@ def test_check_fails_offline_on_unknown_references(project_dir):
         '- {name: added, dax: "SUMX(ADDCOLUMNS(Order, \\"n\\", 1), [n])", source: structural}\n'
     )
     with pytest.raises(SpecError) as e:
-        check.run(load(project_dir))
+        check.run(session.open_project(project_dir), None)
     message = str(e.value)
     assert "check 'bad column': unknown column Order[Missing]" in message
     assert "check 'bad table': unknown table 'Foo'" in message
@@ -68,28 +94,28 @@ def test_check_fails_offline_on_unknown_references(project_dir):
 
 def test_check_passes_and_warns_on_unresolved_bare_reference(project_dir):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order) + [Revenue] + [Profit]", source: structural}\n')
-    result = check.run(load(project_dir))
+    result = check.run(session.open_project(project_dir), None)
     assert result["checks"] == 1 and "report" not in result
     assert result["warnings"] == ["checks.yaml:1:3: check 'rows': [Profit] is not a measure or column in the model"]
 
 
-def test_check_reports_report_errors(project_dir, report_dir):
+def test_check_reports_report_errors(project_dir, report_dir, tenant):
     from spotultra.core.model import spec as model_spec
 
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("values: [Orders]", "values: [Profit]"))
+    model = model_spec.load(project_dir / "model.yaml", rules=template_rules())[0]
     with pytest.raises(SpecError, match="unknown measure 'Profit'"):
-        check.run(load(report_dir), model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
+        replay(tenant, report_dir, lambda project, work: check.run(project, work, shape=model), command="check")
     assert not (report_dir / "build").exists()
 
 
-def test_verify_quotes_check_dax(project_dir, monkeypatch):
+def test_verify_quotes_check_dax(project_dir, tenant):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 0, source: structural}\n')
+    _deployed(project_dir)
     sent = []
-    monkeypatch.setattr(target.fabric, "workspace_id", lambda w: "ws")
-    monkeypatch.setattr(target.fabric, "find", lambda *a: "model")
-    monkeypatch.setattr(verify.powerbi, "execute_dax", lambda w, m, q: sent.append(q) or [{"c0": 0}])
-    result = verify.run(load(project_dir), include_report=False, full=True)
+    tenant.query = lambda query: sent.append(query) or [{"c0": 0}]
+    result = replay(tenant, project_dir, lambda project, work: verify.run(project, work, include_report=False, full=True), command="verify")
     assert any("COUNTROWS('Order')" in q for q in sent)
     assert result["checks"][0]["status"] == "pass"
 
@@ -98,17 +124,15 @@ def test_verify_quotes_check_dax(project_dir, monkeypatch):
     ("model", "expected"),
     [
         (None, "EVALUATE ROW(\"n\", COUNTROWS('Order'))"),
-        ("Shop", "EVALUATE ROW(\"n\", COUNTROWS('Order'))"),
-        ("Shop Discovery", 'EVALUATE ROW("n", COUNTROWS(Order), "v", COUNTROWS(\'_Values\'))'),
-        ("Other", 'EVALUATE ROW("n", COUNTROWS(Order))'),
+        (MODEL_ID, "EVALUATE ROW(\"n\", COUNTROWS('Order'))"),
+        (DISCOVERY_ID, 'EVALUATE ROW("n", COUNTROWS(Order), "v", COUNTROWS(\'_Values\'))'),
+        (OTHER_ID, 'EVALUATE ROW("n", COUNTROWS(Order))'),
     ],
 )
-def test_query_quotes_with_target_model_names(project_dir, monkeypatch, model, expected):
-    sent = []
-    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", lambda w, m, q: sent.append(q) or [])
-    text = 'ROW("n", COUNTROWS(Order), "v", COUNTROWS(_Values))' if model == "Shop Discovery" else 'ROW("n", COUNTROWS(Order))'
-    query_cmd.run(load(project_dir), text, model)
+def test_query_quotes_with_target_model_names(project_dir, tenant, model, expected):
+    sent = _sent(tenant)
+    text = 'ROW("n", COUNTROWS(Order), "v", COUNTROWS(_Values))' if model == DISCOVERY_ID else 'ROW("n", COUNTROWS(Order))'
+    _query(tenant, project_dir, text, model)
     assert [q.rstrip() for q in sent] == [expected]
 
 
@@ -132,28 +156,21 @@ def test_unterminated_quote_is_a_spec_error():
         ("-- lead in\n[Revenue]", "EVALUATE { -- lead in\n[Revenue]\n}"),
     ],
 )
-def test_query_wraps_scalars_and_survives_trailing_comments(project_dir, monkeypatch, text, expected):
-    sent = []
-    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", lambda w, m, q: sent.append(q) or [])
-    query_cmd.run(load(project_dir), text)
+def test_query_wraps_scalars_and_survives_trailing_comments(project_dir, tenant, text, expected):
+    sent = _sent(tenant)
+    _query(tenant, project_dir, text)
     assert sent == [expected]
 
 
-def test_query_error_suggests_scalar_form(project_dir, monkeypatch):
-    def fail(w, m, q):
-        raise query_cmd.ServiceError("syntax")
-
-    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", fail)
+def test_query_error_suggests_scalar_form(project_dir, tenant):
+    _failing(tenant, "syntax")
     with pytest.raises(query_cmd.ServiceError, match="for a scalar use ROW"):
-        query_cmd.run(load(project_dir), "Order[Id] + 1")
+        _query(tenant, project_dir, "Order[Id] + 1")
 
 
 def test_measure_names_are_escaped_in_verify():
-    sent = []
-    verify._measure_errors(lambda q: sent.append(q) or [], ['Say "hi"', "a]b"])
-    assert sent == ['EVALUATE ROW("Say ""hi""", [Say "hi"], "a]b", [a]]b])']
+    assert verify._measures(['Say "hi"', "a]b"]) == 'EVALUATE ROW("Say ""hi""", [Say "hi"], "a]b", [a]]b])'
+    assert verify._measure('Say "hi"') == 'EVALUATE ROW("Say ""hi""", [Say "hi"])'
 
 
 _LITERAL = r'(?:UNICHAR\((\d+)\)|"((?:[^"]|"")*)")'
@@ -227,27 +244,20 @@ def test_query_cells_escape_tab_newlines_and_backslash():
 
 
 @pytest.mark.parametrize("text", ["INFO.COLUMNS()", "EVALUATE info.view.tables()", '// note\nFILTER(INFO.MEASURES(), [Name] = "x")'])
-def test_query_error_on_info_function_explains_and_keeps_service_text(project_dir, monkeypatch, text):
-    def fail(w, m, q):
-        raise query_cmd.ServiceError("Failed to execute the DAX query.")
-
-    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", fail)
+def test_query_error_on_info_function_explains_and_keeps_service_text(project_dir, tenant, text):
+    _failing(tenant, "Failed to execute the DAX query.")
     with pytest.raises(query_cmd.ServiceError) as e:
-        query_cmd.run(load(project_dir), text)
+        _query(tenant, project_dir, text)
     message = str(e.value)
-    assert message.startswith("INFO functions are not available on this model; use `spotultra inspect`, or SUMMARIZECOLUMNS")
+    assert message.startswith("INFO functions are not available on this model; read its shape with `read_model_shape`")
+    assert "or use SUMMARIZECOLUMNS over the table, instead" in message
     assert message.endswith("\nFailed to execute the DAX query.") and "wrapped as" not in message
 
 
-def test_query_error_mentioning_info_in_a_string_is_not_rewritten(project_dir, monkeypatch):
-    def fail(w, m, q):
-        raise query_cmd.ServiceError("syntax")
-
-    monkeypatch.setattr(publish, "deployed", lambda p, m: ("ws", "model"))
-    monkeypatch.setattr(query_cmd.powerbi, "execute_dax", fail)
+def test_query_error_mentioning_info_in_a_string_is_not_rewritten(project_dir, tenant):
+    _failing(tenant, "syntax")
     with pytest.raises(query_cmd.ServiceError, match="for a scalar use ROW") as e:
-        query_cmd.run(load(project_dir), 'ROW("v", "INFO.COLUMNS") + 1')
+        _query(tenant, project_dir, 'ROW("v", "INFO.COLUMNS") + 1')
     assert "INFO functions" not in str(e.value)
 
 
@@ -261,7 +271,7 @@ def test_check_rejects_variables_named_after_dax_functions(project_dir):
     path.write_text(path.read_text().replace('expr: "COUNTROWS(Order)"', 'expr: "VAR Status = COUNTROWS(Order) VAR MinA = 1 RETURN Status + MinA"'))
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "VAR id = COUNTROWS(Order) RETURN id", expect: 0, source: structural}\n')
     with pytest.raises(SpecError) as e:
-        check.run(load(project_dir))
+        check.run(session.open_project(project_dir), None)
     message = str(e.value)
     assert "measure 'Orders': VAR Status is named after a DAX function or reserved word" in message and "rename it (for example _Status)" in message
     assert "VAR MinA" in message and "check 'rows': VAR id" in message
@@ -269,7 +279,7 @@ def test_check_rejects_variables_named_after_dax_functions(project_dir):
 
 def test_check_warns_past_the_check_budget(project_dir):
     (project_dir / "checks.yaml").write_text("".join(f'- {{name: c{i}, dax: "COUNTROWS(Order)", expect: 0, source: structural}}\n' for i in range(61)))
-    result = check.run(load(project_dir))
+    result = check.run(session.open_project(project_dir), None)
     assert result["checks"] == 61 and any("61 checks" in w and "about 50" in w for w in result["warnings"])
     (project_dir / "checks.yaml").write_text("".join(f'- {{name: c{i}, dax: "COUNTROWS(Order)", expect: 0, source: structural}}\n' for i in range(60)))
-    assert check.run(load(project_dir))["warnings"] == []
+    assert check.run(session.open_project(project_dir), None)["warnings"] == []

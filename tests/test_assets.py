@@ -106,7 +106,7 @@ def test_new_copies_the_assets_and_the_brand_is_validated_by_name(at_catalog, tm
 
 
 def test_a_page_background_is_placed_and_registered(project_dir, report_dir, tmp_path):
-    root = catalog_roots.root_of(project_dir)
+    root = catalog_roots.catalog_root()
     folder = catalog_records.report_template_dir(root)
     catalog_content.add_asset(folder, _image(tmp_path, "sky.png"))
     settings.set_values(folder, {"layout": {"canvas": {"background": {"image": "sky.png", "scaling": "Fill", "transparency": 20}}}})
@@ -142,7 +142,7 @@ def test_without_a_brand_or_background_nothing_is_added(project_dir, report_dir,
 
 def test_cli_parses_asset():
     args = cli_parser.build().parse_args(["report-template", "asset", "House", "--file", "logo.png", "--replace"])
-    assert (args.action, args.report_template, args.file, args.replace, args.remove) == ("asset", "House", "logo.png", True, None)
+    assert (args.action, args.report_template, args.file, args.replace, args.remove) == ("asset", "House", "logo.png", [True], None)
     assert cli_parser.build().parse_args(["report-template", "asset", "House", "--remove", "logo.png"]).remove == "logo.png"
 
 

@@ -8,7 +8,7 @@ PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 COMMANDS_MAY = {
     "config",
     "errors",
-    "service",
+    "exchange",
     "core.library",
     "core.catalog",
     "core.visual_vocabulary",
@@ -58,7 +58,7 @@ DEPENDS_ON = {
     "core.model": {"errors", "core.dax", "core.specyaml", "core.mcode", "core.storage"},
     "core.report": {"errors", "core.dax", "core.model", "core.specyaml", "core.storage"},
     "core.discovery": {"core.library", "core.dax", "core.model", "core.project", "core.mcode"},
-    "service": {"config", "errors"},
+    "exchange": {"config", "errors", "core.catalog", "core.project", "core.pbip", "core.storage"},
     "commands.shared": COMMANDS_MAY,
     "commands.requirements": COMMANDS_MAY,
     "commands.operate": COMMANDS_MAY | {"commands.shared"},

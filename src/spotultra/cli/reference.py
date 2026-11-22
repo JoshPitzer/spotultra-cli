@@ -1,6 +1,7 @@
 import argparse
 
 from .. import help
+from ..commands.shared import session
 from . import parser
 
 
@@ -13,7 +14,7 @@ def _subcommands(root: argparse.ArgumentParser) -> dict[str, tuple[argparse.Argu
 def _usage(command: argparse.ArgumentParser) -> list[str]:
     words = []
     for action in command._actions:
-        if action.dest in ("help", "project", "json"):
+        if action.dest in ("help", session.dest("project"), session.dest("json")) or action.dest in {session.dest(role) for role in parser.EXCHANGE}:
             continue
         if not action.option_strings:
             text = "{" + ",".join(action.choices) + "}" if action.choices else action.metavar or action.dest

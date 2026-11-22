@@ -3,15 +3,18 @@ from pathlib import Path
 
 from ... import config
 from ...core import mcode, naming, pbip, settings
+from ...core.catalog.layout import NAMING_KINDS
 from ...core.model import spec as model_spec
 from ...core.model import tmdl
 from ...core.model.semantic import Model
-from ...core.project import BUILD_DIR, MODEL_FILE, REPORT_FILE, WORK_DIR, Project, fill, resolve_source
+from ...core.project import BUILD_DIR, DISCOVERY_DIR, MODEL_FILE, REPORT_FILE, Project, fill, is_guid, resolve_source
 from ...core.report import theme as report_theme
 from ...core.report import writer as report_writer
 from ...errors import ProjectError, ServiceError
-from ...service import fabric, powerbi
-from . import connect, report_members, state, target
+from ...exchange import instructions, layout, outcomes, requests, runs
+from . import connect, report_members, session, state, target
+
+MODEL_KIND, REPORT_KIND = NAMING_KINDS[0], NAMING_KINDS[1]
 
 
 def load_model(project: Project) -> tuple[Model, list[str]]:
@@ -19,11 +22,12 @@ def load_model(project: Project) -> tuple[Model, list[str]]:
     return model_spec.load(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement, project.report_template))
 
 
-def model_for_report(project: Project) -> tuple[Model, target.ModelTarget | None]:
+def model_for_report(project: Project, work: target.Work, also: list[runs.Ask] | None = None) -> tuple[Model, target.ModelTarget | None, list]:
     if project.report_only:
         found = target.resolve(project)
-        return target.read_shape(found), found
-    return load_model(project)[0], None
+        model, answers = work.shape(found, also)
+        return model, found, answers
+    return load_model(project)[0], None, work.round(also) if also else []
 
 
 def parse_model(project: Project) -> tuple[Model, list[str], list[str], dict]:
@@ -61,7 +65,7 @@ def model_source(project: Project) -> dict | None:
 
 
 def _profile_rows(project: Project) -> dict[str, dict]:
-    path = project.path(WORK_DIR) / "discovery" / "profile.json"
+    path = project.work / DISCOVERY_DIR / layout.names()["work_files"]["profile_json"]
     if not path.exists():
         return {}
     try:
@@ -83,127 +87,228 @@ def build_model(project: Project, loaded: tuple[Model, list[str]] | None = None)
     }
 
 
-def report_palette_members(
-    project: Project, spec: dict, model: Model, template: dict, bound: target.ModelTarget | None = None, model_id: str | None = None
-) -> dict:
+def palette_queries(project: Project, spec: dict, model: Model, template: dict) -> tuple[list, requests.Queries | None]:
     look = report_theme.Theme.from_data(template["theme"], template["layout"], project.theme)
     template = {**template, "layout": look.layout}
-    if not report_members.required(spec, model, template):
+    wanted = report_members.queries(spec, model, template)
+    if not wanted:
+        return [], None
+    queries = requests.Queries().folders("palette")
+    return [(key, queries.add("palette", query, key)[0]) for key, query in wanted], queries
+
+
+def palette_members(wanted: list, answer: outcomes.Answers) -> dict:
+    return report_members.values({key: answer.rows(file) for key, file in wanted})
+
+
+def report_palette_members(project: Project, spec: dict, model: Model, template: dict, work: target.Work, bound: target.ModelTarget | None) -> dict:
+    wanted, queries = palette_queries(project, spec, model, template)
+    if queries is None:
         return {}
-    try:
+    if bound is None:
+        bound = target.own(project)
         if bound is None:
-            if project.report_only:
-                bound = target.resolve(project)
-            elif model_id:
-                bound = target.ModelTarget(fabric.workspace_id(project.workspace), model_id, model.name)
-            else:
-                bound = target.resolve(project, model.name)
-    except ServiceError as error:
-        next_step = "check the report project's model/workspace binding" if project.report_only else "deploy and refresh the semantic model first"
-        raise ServiceError(f"panel palettes need actual members from the deployed model; {next_step}: {error}") from None
-    return report_members.resolve(spec, model, template, lambda query: powerbi.execute_dax(bound.workspace_id, bound.model_id, query))
+            raise ServiceError(instructions.text("palette_unbound"))
+    [answer] = work.round([runs.Ask("queries", bound.arguments(), request=queries.request(), own=bound.own)])
+    return palette_members(wanted, answer)
 
 
 def build_report(
-    project: Project, model_id: str | None = None, workspace_name: str = "", model: Model | None = None, bound: target.ModelTarget | None = None
+    project: Project,
+    work: target.Work,
+    model: Model | None = None,
+    bound: target.ModelTarget | None = None,
+    workspace_name: str = "",
+    members: dict | None = None,
 ) -> dict:
     if model is None:
-        model, bound = model_for_report(project)
+        model, bound, _ = model_for_report(project, work)
     spec = report_writer.load(project.path(REPORT_FILE))
     if project.report_only:
-        spec.setdefault("name", naming.item("report", project.dir, project.name, project.requirement))
+        spec.setdefault(
+            config.data("project", "spec-keys.yaml")["report.yaml"]["name"], naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
+        )
     data_source = f"{config.get('cloud', 'powerbi_xmla')}/{workspace_name}"
     template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
-    members = report_palette_members(project, spec, model, template, bound, model_id)
+    if members is None:
+        members = report_palette_members(project, spec, model, template, work, bound)
+    model_id = bound.model_id if bound is not None and workspace_name else None
     result = report_writer.write(
         spec, model, project.path(BUILD_DIR), template, data_source, model_id, project.path(REPORT_FILE), project.theme, palette_members=members
     )
     return {**result, "folder": str(result["folder"])}
 
 
-def deploy_folder(workspace: str, folder: str | Path, project: Project | None = None, replace: bool = False, model_id: str | None = None) -> dict:
+def deploy_decision(project: Project, kind: str, workspace: str, replace: dict | None) -> dict:
+    keys, records = layout.names()["decision"], layout.names()["records"]
+    actions = keys["actions"]
+    chosen = (replace or {}).get(kind)
+    if chosen:
+        return {keys["action"]: actions["update"], keys["item"]: chosen, keys["replaced"]: True}
+    known = state.item(project, kind)
+    if known.get(records["item_id"]) and known.get(records["workspace_id"]) == workspace:
+        return {keys["action"]: actions["update"], keys["item"]: known[records["item_id"]]}
+    return {keys["action"]: actions["create"]}
+
+
+def deploy_ask(work: target.Work, decide, kind: str, workspace: str, folder: str | Path, model_id: str | None = None) -> tuple[runs.Ask, list[dict], str]:
     item_type, name = pbip.identify(Path(folder))
     parts = pbip.parts(Path(folder))
-    if item_type == "Report":
+    if item_type == layout.item_type(REPORT_KIND):
         try:
             parts = pbip.bind_for_service(parts, model_id)
         except ValueError as error:
             raise ProjectError(str(error)) from None
-    existing = fabric.find(workspace, item_type, name)
-    if existing and project is not None and not replace:
-        known = state.item(project, item_type, name)
-        if known.get("item_id") != existing or known.get("workspace_id") != workspace:
-            raise ProjectError(
-                f"{item_type} '{name}' already exists in the workspace (id {existing}) and was not deployed from this project; "
-                "pass --replace to overwrite it, or rename it in the spec"
-            )
-    item = fabric.deploy(workspace, item_type, name, parts, existing)
-    if project is not None:
-        recorded = {"workspace_id": workspace, "item_id": item["id"], "definition_sha256": pbip.digest(parts), "deployed_at": state.now()}
-        if item_type == "SemanticModel":
-            recorded.update(refresh_id=None, refresh_request_id=None)
-        state.record(project, item_type, name, **recorded)
-    return item
+    decision = work.decide(str(layout.names()["decisions"]["deploy"]).format(kind=kind), decide)
+    keys = layout.names()["decision"]
+    item = decision.get(keys["item"]) if decision.get(keys["action"]) == keys["actions"]["update"] else None
+    request_keys = layout.tools()["requests"]["deploy"]
+    ask = runs.Ask(
+        "deploy",
+        {"workspace": workspace, "type": item_type, "item": item},
+        request={request_keys["display_name"]: name, request_keys["payload"]: Path(folder).name},
+        payload=(Path(folder).name, parts),
+        own=kind if item and not decision.get(keys["replaced"]) else None,
+        foreign=instructions.text("foreign_item", kind=kind, item=item) if decision.get(keys["replaced"]) else None,
+        change=instructions.change("update" if item else "create", type=item_type, name=name, item=item),
+    )
+    return ask, parts, name
 
 
-def deploy_model(project: Project, refresh: bool = True, replace: bool = False, built: dict | None = None) -> dict:
+def recorded_deploy(project: Project, work: target.Work, answer: outcomes.Answers, kind: str, name: str, workspace: str, parts: list[dict], **more) -> str:
+    item_id = str(answer.value("item_id"))
+    keys = layout.names()["records"]
+    recorded = {
+        keys["name"]: name,
+        keys["workspace_id"]: workspace,
+        keys["item_id"]: item_id,
+        keys["definition_sha256"]: pbip.digest(parts),
+        keys["deployed_at"]: state.now(),
+        **more,
+    }
+    if layout.item_type(kind) == layout.item_type(MODEL_KIND):
+        recorded.update({keys["refresh_id"]: None, keys["refresh_request_id"]: None})
+    work.apply(answer, lambda: state.record(project, kind, **recorded))
+    return item_id
+
+
+def refresh_ask(found: target.ModelTarget) -> runs.Ask:
+    return runs.Ask("refresh", found.arguments(), own=found.own, change=instructions.change("refresh", item=found.model_id))
+
+
+def refreshed(answer: outcomes.Answers) -> dict:
+    files = answer.listing(*layout.item_place("refresh_runs"))
+    if files:
+        found = answer.answer(*layout.item_place("refresh_runs"), files[-1].name)
+        if isinstance(found, dict):
+            return found
+    return {target.member("refresh_status"): answer.value("status")}
+
+
+def delete_ask(found: target.ModelTarget, foreign: str | None = None) -> runs.Ask:
+    return runs.Ask("delete", found.arguments(), own=found.own, foreign=foreign, change=instructions.change("delete", item=found.model_id))
+
+
+def deploy_model(project: Project, work: target.Work, refresh: bool = True, replace: dict | None = None, built: dict | None = None) -> dict:
     built = built or build_model(project)
-    workspace = fabric.workspace_id(project.workspace)
-    item = deploy_folder(workspace, built["folder"], project, replace)
+    workspace = project.workspace
+    ask, parts, name = deploy_ask(work, lambda: deploy_decision(project, MODEL_KIND, workspace, replace), MODEL_KIND, workspace, built["folder"])
+    item = ask.arguments["item"] or runs.Later(ask, "item_id")
+    deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, MODEL_KIND)])
+    item_id = recorded_deploy(project, work, deployed, MODEL_KIND, name, workspace, parts)
+    keys = layout.names()["result"]
     result = {
-        "model": item["name"],
-        "id": item["id"],
-        "created": item["created"],
+        keys["model"]: name,
+        keys["id"]: item_id,
+        keys["created"]: deployed.value("created"),
         "tables": built["tables"],
         "measures": built["measures"],
         **({"card_companions": built["card_companions"]} if "card_companions" in built else {}),
         "warnings": built["warnings"],
     }
-    result["connections"] = connect.bind(workspace, item["id"], project.connection)
-    state.record(project, "SemanticModel", item["name"], connection_setting=project.connection, connection_ids=connect.bound_ids(result["connections"]))
-    if refresh:
-        result["refresh"] = powerbi.refresh(workspace, item["id"])
-        record_refresh(project, item["name"], result["refresh"])
+    result.update(
+        bind_and_refresh(
+            project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, project.connection), True, refresh
+        )
+    )
     return result
 
 
-def record_refresh(project: Project, name: str, refresh: dict) -> None:
-    if refresh.get("status") == "Completed":
-        state.record(project, "SemanticModel", name, refreshed_at=state.now(), refresh_id=refresh.get("id"), refresh_request_id=refresh.get("requestId"))
+def bind_and_refresh(
+    project: Project, work: target.Work, found: target.ModelTarget, matches: list, rebind: bool, refresh: bool, kind: str = MODEL_KIND
+) -> dict:
+    asks = ([connect.bind_ask(found, matches)] if rebind else []) + ([refresh_ask(found)] if refresh else [])
+    if not asks:
+        return {}
+    answers = work.round(asks)
+    result = {}
+    keys, records = layout.names()["result"], layout.names()["records"]
+    if rebind:
+        answers[0].ok()
+        result[keys["connections"]] = connect.bound(matches)
+        ids = connect.bound_ids(result[keys["connections"]])
+        recorded = {records["connection_setting"]: project.connection, records["connection_ids"]: ids}
+        work.apply(answers[0], lambda: state.record(project, kind, **recorded))
+    if refresh:
+        result[keys["refresh"]] = refreshed(answers[-1])
+        work.apply(answers[-1], lambda: record_refresh(project, result[keys["refresh"]], kind))
+    return result
 
 
-def deploy_report(project: Project, replace: bool = False) -> dict:
-    workspace = fabric.workspace_id(project.workspace)
-    model, found = model_for_report(project)
-    if found is None:
-        model_id = fabric.find(workspace, "SemanticModel", model.name)
-        if not model_id:
-            raise ServiceError(f"semantic model '{model.name}' is not deployed; run `spotultra model deploy` first")
-        found = target.ModelTarget(workspace, model_id, model.name)
-    built = build_report(project, found.model_id, fabric.workspace_name(found.workspace_id), model, found)
-    item = deploy_folder(workspace, built["folder"], project, replace, found.model_id)
-    model_id = found.model_id
-    state.record(project, "Report", item["name"], model_id=model_id)
+def record_refresh(project: Project, refresh: dict, kind: str = MODEL_KIND) -> None:
+    if refresh.get(target.member("refresh_status")) == target.member("refresh_completed"):
+        keys = layout.names()["records"]
+        recorded = {
+            keys["refreshed_at"]: state.now(),
+            keys["refresh_id"]: refresh.get(target.member("refresh_id")),
+            keys["refresh_request_id"]: refresh.get(target.member("refresh_request")),
+        }
+        state.record(project, kind, **recorded)
+
+
+def deploy_report(project: Project, work: target.Work, replace: dict | None = None) -> dict:
+    workspace = project.workspace
+    bound = target.resolve(project)
+    model, found, [named] = model_for_report(project, work, [target.workspace_ask(bound.workspace_id)])
+    bound = found or bound
+    built = build_report(project, work, model, bound, target.workspace_name(named))
+    ask, parts, name = deploy_ask(
+        work, lambda: deploy_decision(project, REPORT_KIND, workspace, replace), REPORT_KIND, workspace, built["folder"], bound.model_id
+    )
+    [deployed] = work.round([ask])
+    item_id = recorded_deploy(project, work, deployed, REPORT_KIND, name, workspace, parts, model_id=bound.model_id)
+    keys = layout.names()["result"]
     return {
-        "report": item["name"],
-        "id": item["id"],
-        "created": item["created"],
-        "pages": built["pages"],
-        "visuals": built["visuals"],
-        "url": powerbi.report_url(workspace, item["id"]),
+        keys["report"]: name,
+        keys["id"]: item_id,
+        keys["created"]: deployed.value("created"),
+        keys["pages"]: built["pages"],
+        keys["visuals"]: built["visuals"],
+        keys["url"]: deployed.value("url"),
     }
 
 
-def deploy_all(project: Project, replace: bool = False) -> dict:
+def deploy_all(project: Project, work: target.Work, replace: dict | None = None) -> dict:
     target.refuse_model_commands(project, "deploy")
-    return {"model": deploy_model(project, replace=replace)}
+    return {layout.names()["result"]["model"]: deploy_model(project, work, replace=replace)}
 
 
-def deployed(project: Project, model: str | None) -> tuple[str, str]:
-    found = target.resolve(project, None if project.report_only and model is None else (model or load_model(project)[0].name))
-    return found.workspace_id, found.model_id
+def connection_plan(project: Project, work: target.Work, model: str | None = None) -> list[dict]:
+    found = target.resolve(project, model)
+    sources, connections = work.round(connect.reads(found, found.workspace_id, found.own))
+    return [vars(m) for m in connect.plan(sources, connections, project.connection)]
 
 
-def connection_plan(project: Project, model: str | None = None) -> list[dict]:
-    workspace, model_id = deployed(project, model)
-    return [vars(m) for m in connect.plan(workspace, model_id, project.connection)]
+def replacements(given: list[str] | None, allowed: tuple[str, ...] = NAMING_KINDS) -> dict:
+    found = {}
+    for value in given or []:
+        key, sep, guid = str(value).partition(layout.names()["replace_separator"])
+        if not sep or key not in allowed or not is_guid(guid.strip()):
+            raise ProjectError(instructions.text("replace_invalid", value=value, keys=layout.texts()["joins"]["list"].join(allowed)))
+        found[key] = guid.strip()
+    return found
+
+
+def project_work(args) -> tuple[Project, target.Work]:
+    project = session.open_project(args.project)
+    return project, target.Work(session.project_run(project, args), project.report_only)

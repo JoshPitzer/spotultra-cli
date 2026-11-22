@@ -51,7 +51,7 @@ def _slot(index, style, width=500):
 
 
 def _build(project_dir, report_dir, tmp_path, chosen, content=None, pages=1, width=500):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     settings.set_values(folder, {"layout": {"slots": [_slot(index, style, width) for index, style in enumerate(chosen)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)

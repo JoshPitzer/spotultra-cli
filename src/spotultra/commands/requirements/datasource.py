@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from ...core import datasource, raw, requirement
 from ...core.catalog import roots as catalog_roots
 from ...errors import ProjectError
@@ -17,9 +15,9 @@ def run(
     file: str | None,
     text: str | None,
 ):
-    root = catalog_roots.resolve(None, Path.cwd())
+    root = catalog_roots.catalog_root()
     if action is None:
-        return datasource.listing(root)
+        return datasource.listing(root, catalog_roots.tenant(required=False))
     if action == "new":
         result = datasource.create(root, name or "", kind or "", aliases, about)
         result["next"] = f'add what the user handed over about it with `spotultra data-source add "{result["name"]}" --file <path>` or `--text "<their words>"`'

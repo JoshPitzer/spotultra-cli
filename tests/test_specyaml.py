@@ -1,17 +1,33 @@
-import json
-
 import pytest
-from conftest import template_rules
+from conftest import WORKSPACE, replay, template_rules
 
-from spotultra.commands.shared import publish
+from spotultra.commands.shared import publish, session, state
 from spotultra.core import checks, specyaml
 from spotultra.core.model import spec as model_spec
-from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
 
+OTHER_WORKSPACE = "00000000-0000-4000-8000-0000000000a2"
+SOMEONE_ELSES = "00000000-0000-4000-8000-0000000000d1"
+REPORT_ITEM = "00000000-0000-4000-8000-0000000000d2"
 
-def _xmla_only(original):
-    return lambda section, key: "powerbi://example" if key == "powerbi_xmla" else original(section, key)
+
+def _shape(model) -> dict:
+    return {
+        "tables": [{"Name": t.name} for t in model.tables],
+        "columns": [
+            {"Table": t.name, "Name": c.name, "DataType": c.type, "IsHidden": c.hidden, "SortByColumn": c.sort_by} for t in model.tables for c in t.columns
+        ],
+        "measures": [{"Table": t.name, "Name": m.name, "Expression": m.expr, "FormatString": m.format} for t in model.tables for m in t.measures],
+        "relationships": [
+            {"FromTable": r.from_table, "FromColumn": r.from_column, "ToTable": r.to_table, "ToColumn": r.to_column} for r in model.relationships
+        ],
+    }
+
+
+def _deploy(tenant, project_dir, replace=None, approved=False):
+    return replay(
+        tenant, project_dir, lambda project, work: publish.deploy_model(project, work, refresh=False, replace=replace), command="model", approved=approved
+    )
 
 
 def test_keys_and_scalars_keep_raw_text(tmp_path):
@@ -62,11 +78,12 @@ def test_model_collects_errors_across_tables_measures_and_relationships(project_
     assert len(message.splitlines()) == 3
 
 
-def test_report_errors_are_located_and_collected(project_dir, report_dir):
+def test_report_errors_are_located_and_collected(project_dir, report_dir, tenant):
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("sort: Revenue desc", "sort: Revenue desc\n        colour: red").replace("values: [Orders]", "values: [Profit]"))
+    model = model_spec.load(project_dir / "model.yaml", rules=template_rules())[0]
     with pytest.raises(SpecError) as e:
-        publish.build_report(load(report_dir), model=model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
+        replay(tenant, report_dir, lambda project, work: publish.build_report(project, work, model=model), command="report")
     message = str(e.value)
     assert "report.yaml:" in message and "unknown keys ['colour']" in message and "unknown measure 'Profit'" in message
 
@@ -83,63 +100,37 @@ def test_checks_report_unknown_keys_with_hint(tmp_path):
     assert "checks.yaml:3:3: each check needs name and dax" in message
 
 
-class _Fabric:
-    def __init__(self, existing=None):
-        self.existing, self.deployed = existing, []
-
-    def find(self, workspace, item_type, name):
-        return self.existing
-
-    def deploy(self, workspace, item_type, name, parts, existing):
-        self.deployed.append((item_type, name, existing))
-        return {"type": item_type, "name": name, "id": existing or "new-id", "created": existing is None}
-
-
-def _stub(monkeypatch, fabric):
-    monkeypatch.setattr(publish, "fabric", fabric)
+def test_an_item_the_project_did_not_deploy_needs_replace_and_approval(project_dir, tenant):
+    with pytest.raises(ProjectError, match="did not author"):
+        _deploy(tenant, project_dir, replace={"semantic_model": SOMEONE_ELSES})
+    assert [call for call in tenant.calls if call[0] == "deploy_item"] == []
+    item = _deploy(tenant, project_dir, replace={"semantic_model": SOMEONE_ELSES}, approved=True)
+    assert item["created"] is False and item["id"] == SOMEONE_ELSES
+    assert tenant.calls[0] == ("deploy_item", {"workspace": WORKSPACE, "type": "SemanticModel", "item": SOMEONE_ELSES})
+    recorded = state.item(session.open_project(project_dir), "semantic_model")
+    assert recorded["item_id"] == SOMEONE_ELSES and recorded["workspace_id"] == WORKSPACE and len(recorded["definition_sha256"]) == 64
 
 
-def test_same_named_item_not_deployed_from_project_needs_replace(project_dir, monkeypatch):
-    fabric = _Fabric(existing="someone-elses")
-    _stub(monkeypatch, fabric)
-    project = load(project_dir)
-    folder = publish.build_model(project)["folder"]
-    with pytest.raises(ProjectError, match="pass --replace"):
-        publish.deploy_folder("ws", folder, project)
-    assert fabric.deployed == []
-    item = publish.deploy_folder("ws", folder, project, replace=True)
-    assert item["created"] is False and fabric.deployed == [("SemanticModel", "Shop", "someone-elses")]
-    recorded = json.loads((project_dir / ".spotultra" / "state.json").read_text())["SemanticModel:Shop"]
-    assert recorded["item_id"] == "someone-elses" and recorded["workspace_id"] == "ws" and len(recorded["definition_sha256"]) == 64
+def test_item_recorded_in_state_is_replaced_silently(project_dir, tenant):
+    first = _deploy(tenant, project_dir)
+    assert first["created"] is True
+    tenant.calls.clear()
+    assert _deploy(tenant, project_dir)["created"] is False
+    assert tenant.calls[0] == ("deploy_item", {"workspace": WORKSPACE, "type": "SemanticModel", "item": first["id"]})
+    settings = project_dir / "spotultra.yaml"
+    settings.write_text(settings.read_text().replace(WORKSPACE, OTHER_WORKSPACE))
+    tenant.calls.clear()
+    again = _deploy(tenant, project_dir)
+    assert tenant.calls[0] == ("deploy_item", {"workspace": OTHER_WORKSPACE, "type": "SemanticModel"}) and again["created"] is True
 
 
-def test_item_recorded_in_state_is_replaced_silently(project_dir, monkeypatch):
-    fabric = _Fabric()
-    _stub(monkeypatch, fabric)
-    project = load(project_dir)
-    folder = publish.build_model(project)["folder"]
-    assert publish.deploy_folder("ws", folder, project)["created"] is True
-    fabric.existing = "new-id"
-    assert publish.deploy_folder("ws", folder, project)["created"] is False
-    fabric.existing = "new-id"
-    with pytest.raises(ProjectError):
-        publish.deploy_folder("other-ws", folder, project)
-
-
-def test_deploy_report_reports_created(project_dir, report_dir, monkeypatch):
-    fabric = _Fabric(existing="report-id")
-    fabric.workspace_id = lambda w: "ws"
-    fabric.workspace_name = lambda w: "Test"
-    fabric.find = lambda ws, item_type, name: "model-id" if item_type == "SemanticModel" else "report-id"
-    _stub(monkeypatch, fabric)
-    monkeypatch.setattr(publish.target, "fabric", fabric)
-    monkeypatch.setattr(publish.target, "read_shape", lambda found: model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
-    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
-    monkeypatch.setattr(publish.powerbi, "report_url", lambda w, r: "url")
-    project = load(report_dir)
-    publish.state.record(project, "Report", "Shop Report", workspace_id="ws", item_id="report-id")
-    result = publish.deploy_report(project)
-    assert result["created"] is False and result["id"] == "report-id"
+def test_deploy_report_reports_created(project_dir, report_dir, tenant):
+    tenant.shape = _shape(model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
+    project = session.open_project(report_dir)
+    state.record(project, "report", name="Shop Report", workspace_id=WORKSPACE, item_id=REPORT_ITEM)
+    result = replay(tenant, report_dir, lambda project, work: publish.deploy_report(project, work), command="report")
+    assert result["created"] is False and result["id"] == REPORT_ITEM
+    assert ("deploy_item", {"workspace": WORKSPACE, "type": "Report", "item": REPORT_ITEM}) in tenant.calls
 
 
 @pytest.mark.parametrize(
@@ -168,7 +159,7 @@ def test_measure_names_stay_literal(project_dir):
     assert [m.name for m in model.table("_Measures").measures if m.zero_for is None] == ["010", "NO"]
 
 
-def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_its_project(project_dir, report_dir):
+def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_its_project(project_dir, report_dir, tenant):
     from spotultra.commands.develop import check
 
     good = model_spec.load(project_dir / "model.yaml", rules=template_rules())[0]
@@ -176,14 +167,14 @@ def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_
     path.write_text(path.read_text().replace("Amount: decimal", "Amount: decmal"))
     (project_dir / "checks.yaml").write_text("- {name: a, dax: 'Foo[Bar]', source: structural}\n- {dax: '1'}\n")
     with pytest.raises(SpecError) as e:
-        check.run(load(project_dir))
+        check.run(session.open_project(project_dir), None)
     lines = str(e.value).splitlines()
     assert any("decmal" in m and m.startswith("model.yaml:") for m in lines)
     assert any(m.startswith("checks.yaml:2:3:") for m in lines) and any("Foo" in m and m.startswith("checks.yaml:1:3:") for m in lines)
     report = report_dir / "report.yaml"
     report.write_text(report.read_text().replace("values: [Orders]", "values: [Orderz]"))
     with pytest.raises(SpecError) as e:
-        check.run(load(report_dir), good)
+        replay(tenant, report_dir, lambda project, work: check.run(project, work, good), command="check")
     assert any("Orderz" in m and m.startswith("report.yaml:") for m in str(e.value).splitlines())
 
 

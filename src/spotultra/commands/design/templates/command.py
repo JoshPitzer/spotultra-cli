@@ -3,7 +3,7 @@ from . import preview_compare, report_template
 
 
 def register(command) -> None:
-    c = command("report-template", project=False)
+    c = command("report-template", project=False, exchange=True)
     c.arg("action", nargs="?", choices=[*report_template.ACTIONS, "compare"])
     c.arg("report_template", nargs="?", metavar="report-template", key="report-template")
     c.arg("--name")
@@ -19,7 +19,7 @@ def register(command) -> None:
     c.arg("--remove", metavar="NAME")
     c.arg("--logo", metavar="NAME")
     c.arg("--workspace")
-    c.replace()
+    c.replace(flag=True)
 
 
 def invoke(args):
@@ -42,4 +42,5 @@ def invoke(args):
         args.remove,
         args.example,
         args.logo,
+        args,
     )

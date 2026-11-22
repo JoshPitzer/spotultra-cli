@@ -16,7 +16,7 @@ FIGURE = {"role": "figure", "x": 200, "y": 160, "width": 300, "height": 100}
 
 
 def _texts(project_dir, report_dir, tmp_path, held: list[dict]) -> list[dict]:
-    settings.set_values(catalog_records.report_template_dir(catalog_roots.root_of(project_dir)), {"layout": {"slots": held}})
+    settings.set_values(catalog_records.report_template_dir(catalog_roots.catalog_root()), {"layout": {"slots": held}})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     (report_dir / "report.yaml").write_text(PAGE)
     built = writer.write(
@@ -54,7 +54,7 @@ def test_a_template_without_a_subtitle_slot_draws_no_subtitle(project_dir, repor
 
 
 def test_slotted_text_fit_uses_each_pages_replacement_after_transform_and_spacing(project_dir, tmp_path):
-    root = catalog_roots.root_of(project_dir)
+    root = catalog_roots.catalog_root()
     template = catalog_content.report_template(root)
     template["layout"]["slots"] = [{"role": "title", "x": 24, "y": 20, "width": 52, "height": 32}]
     template["styles"]["text_runs"]["page_title"].update(fontFamily="monospace", fontSize="12pt", transform="upper", character_spacing="\u2009")
@@ -70,7 +70,7 @@ def test_slotted_text_fit_uses_each_pages_replacement_after_transform_and_spacin
 
 
 def test_wider_and_taller_reviewed_subtitle_slots_accept_the_same_replacement(project_dir, tmp_path):
-    library = catalog_content.report_template(catalog_roots.root_of(project_dir))
+    library = catalog_content.report_template(catalog_roots.catalog_root())
     library["styles"]["text_runs"]["page_subtitle"].update(fontSize="12pt", fontFamily="monospace")
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = {"name": "Line wrapping", "pages": [{"name": "Short", "subtitle": "Forecast by region"}]}

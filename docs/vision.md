@@ -4,13 +4,13 @@ SpotUltra builds Power BI semantic models and interactive reports from a busines
 
 ## Who uses it
 
-A user installs SpotUltra with `pip install spotultra` on their own machine and works with the client agent they already have: Claude Code, or any agent that can run a shell command. They sign in with their own Microsoft Entra account; SpotUltra deploys to their workspaces with their permissions, binds models to the shared connections they can already see, and never handles credentials.
+A user works with the client agent they already have: Claude Code, or any agent that can run a shell command and use an MCP server. The client agent installs SpotUltra on their machine through the optional `setup/cli` section of the Spotultra MCP's setup, and runs both. The user signs in to the Spotultra MCP with their own Microsoft Entra account; SpotUltra builds locally and has the Spotultra MCP deploy to their workspaces with their permissions and bind models to the shared connections they can already see. Neither handles credentials.
 
 The user brings two things: a business requirement, in whatever form it arrives (a document, a ticket export, an email, a PDF, their own words), and the documentation of the source system the requirement draws on. SpotUltra turns those into deployed, refreshed, verified items and hands back a link to review.
 
 ## Two agents, one catalog
 
-Everything SpotUltra is given and everything it builds lives in a catalog, a `spotultra-catalog` directory the user places once. The agent the user talks to is the orchestrator: it keeps the catalog, extracts the requirement and the source documentation into the catalog's structure, answers the questions SpotUltra asks (which workspace, which connection), creates the project, and then hands the build to a fresh subagent with only the Brief that `spotultra catalog` prints. The builder reads the authoring guide and builds. Its context never includes the orchestrator's conversation, which keeps the cost of a build flat whatever came before it.
+Everything SpotUltra is given and everything it builds lives in a catalog, the `catalog` folder of the Spotultra MCP's data folder. The agent the user talks to is the orchestrator: it keeps the catalog, extracts the requirement and the source documentation into the catalog's structure, answers the questions SpotUltra asks (which workspace, which connection), creates the project, and then hands the build to a fresh subagent with only the Brief that `spotultra catalog` prints. The builder reads the authoring guide and builds. Its context never includes the orchestrator's conversation, which keeps the cost of a build flat whatever came before it.
 
 `spotultra catalog` is the one command the orchestrator needs: a read-only report of where everything stands and the single next step. The ladder of next steps is data (`src/spotultra/data/catalog/next.yaml`), so the product's guidance to agents changes without code.
 
@@ -36,4 +36,4 @@ Being built toward:
 - The `catalog` step that walks an agent through building a house style from a user's words or a screenshot, and maintaining the other settings the same way; nothing in the catalog is edited by a person. The screenshot half exists: `spotultra example` keeps the images a user shares and layers each into canvas, background, header, navigation, figures, slicers, chart area and controls, which the agent confirms by eye and reviews. What remains is turning a reviewed example into a template's layout and theme values.
 - A published package on PyPI, installed with `pip install spotultra`.
 
-Nothing here supports building outside a catalog: a project is refused unless it lies in one.
+Nothing here supports building outside a catalog: every project has a folder named by its GUID in the catalog, which holds its work folder, whether its files are there or in another directory the user chose; a project without it is refused.

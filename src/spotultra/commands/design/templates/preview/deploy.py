@@ -7,18 +7,20 @@ from .....core.catalog import records as catalog_records
 from .....core.catalog import roots as catalog_roots
 from .....core.catalog import templates as catalog_templates
 from .....core.model import tmdl
+from .....core.project import is_guid
 from .....core.report import slots, writer
 from .....errors import ProjectError, ServiceError
-from .....service import fabric, powerbi
-from ....shared import report_members, state
+from .....exchange import instructions, layout, requests, runs
+from ....shared import publish, report_members, session, state, target
 from ...example import texts as example_texts
 from ..library import appearance, loading, references
 from . import assembly, stored
 
-MY_WORKSPACE = "My Workspace"
+MODEL_KEY, REPORT_KEY = stored.ITEM_KEYS
 
 
-def preview(root: Path, reference: str | None, workspace: str | None, replace: bool, gallery: bool = False, component: str | None = None) -> dict:
+def preview(root: Path, reference: str | None, workspace: str | None, replace: list, gallery: bool = False, component: str | None = None, args=None) -> dict:
+    replace = publish.replacements(replace, stored.ITEM_KEYS)
     home = catalog_content.preview_dir(root.resolve())
     build = home / stored.WORK_DIR / stored.BUILD_DIR
     if build.resolve() != build:
@@ -27,7 +29,7 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: b
         folder = catalog_templates.locate_report_template(root, reference)
         record = catalog_records.template_record(folder)
         template = settings.report_template_in(folder)
-        record["template_sha256"] = settings.template_digest(template)
+        record[layout.names()["preview_state"]["template_sha256"]] = settings.template_digest(template)
     held = slots.read(template["layout"].get("slots"))
     for name in ("model.yaml", assembly.STAND_INS_FILE if held and not gallery else "report.yaml"):
         if not (home / name).is_file():
@@ -49,69 +51,98 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: b
     else:
         spec = references.report(writer.load(home / "report.yaml"), bound)
     with storage.lock(home / stored.WORK_DIR / "deploy.lock"):
-        return _deploy_preview(home, record, spec, model, library, workspace, replace)
+        return _deploy_preview(home, record, spec, model, library, workspace, replace, args)
 
 
-def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, workspace: str | None, replace: bool) -> dict:
+def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, workspace: str | None, replace: dict, args) -> dict:
+    names = layout.names()
+    records, result, decision, saved = names["records"], names["result"], names["decision"], names["preview_state"]
+    choices = decision["preview_choices"]
     known = stored.read(home)
-    workspace_id = fabric.workspace_id(workspace or known.get("workspace_id") or MY_WORKSPACE)
-    if known.get("workspace_id") != workspace_id:
-        known = {"workspace_id": workspace_id}
+    workspace_id = _workspace(workspace or known.get(records["workspace_id"]))
+    if known.get(records["workspace_id"]) != workspace_id:
+        known = {records["workspace_id"]: workspace_id, **{k: v for k, v in known.items() if k in _held()}}
+    work = _work(home, args)
+    keys = names["decisions"]
     build = home / stored.WORK_DIR / stored.BUILD_DIR
     model_folder = tmdl.write(model, build)
     parts = pbip.parts(model_folder)
     digest = pbip.digest(parts)
-    existing = fabric.find(workspace_id, "SemanticModel", model.name)
-    _refuse_foreign(existing, known.get("model_id"), "SemanticModel", model.name, replace)
-    owned = existing is not None and existing == known.get("model_id")
-    deployed = {"name": model.name, "id": existing}
-    if owned and known.get("model_sha256") == digest:
-        deployed["unchanged"] = True
+    choice = work.decide(keys["preview_model"], lambda: _model_choice(home, known, digest, replace))
+    deployed = {result["name"]: model.name, result["id"]: choice.get(decision["item"])}
+    if choice[decision["action"]] == choices["unchanged"]:
+        deployed[result["unchanged"]] = True
     else:
-        if not owned or known.get("model_pending_sha256") != digest:
-            known.pop("model_sha256", None)
-            known.pop("model_pending_sha256", None)
-            if owned:
+        if choice[decision["action"]] == choices["deploy"]:
+            ask = _deploy_ask(model_folder, parts, workspace_id, choice, MODEL_KEY)
+            [made] = work.round([ask])
+            deployed[result["id"]] = str(made.value("item_id"))
+
+            def recorded() -> None:
+                known.pop(saved["model_sha256"], None)
+                known.update({records["model_id"]: deployed[result["id"]], saved["model_pending_sha256"]: digest, saved["model_deployed_at"]: state.now()})
                 stored.write(home, known)
-            item = fabric.deploy(workspace_id, "SemanticModel", model.name, parts, existing)
-            deployed["id"] = item["id"]
-            known.update(model_id=item["id"], model_pending_sha256=digest, model_deployed_at=state.now())
-            stored.write(home, known)
-        refresh = powerbi.refresh(workspace_id, deployed["id"])
-        if refresh.get("status") != "Completed":
-            raise ServiceError(f"the preview model did not refresh ({refresh.get('status')}): {refresh.get('error') or 'no detail'}")
+
+            work.apply(made, recorded)
+        found = target.ModelTarget(workspace_id, deployed[result["id"]], MODEL_KEY)
+        [refreshed] = work.round([publish.refresh_ask(found)])
+        refresh = publish.refreshed(refreshed)
+        if refresh.get(target.member("refresh_status")) != target.member("refresh_completed"):
+            raise ServiceError(
+                instructions.text(
+                    "preview_refresh",
+                    status=refresh.get(target.member("refresh_status")),
+                    error=refresh.get(target.member("refresh_error")) or instructions.text("no_detail"),
+                )
+            )
         deployed["refreshed"] = True
-        known["model_sha256"] = known.pop("model_pending_sha256")
-        stored.write(home, known)
-    data_source = f"{config.get('cloud', 'powerbi_xmla')}/{fabric.workspace_name(workspace_id)}"
-    members = report_members.resolve(spec, model, library, lambda query: powerbi.execute_dax(workspace_id, deployed["id"], query))
+
+        def settled() -> None:
+            known[saved["model_sha256"]] = known.pop(saved["model_pending_sha256"], digest)
+            stored.write(home, known)
+
+        work.apply(refreshed, settled)
+    found = target.ModelTarget(workspace_id, deployed[result["id"]], MODEL_KEY)
+    wanted = report_members.queries(spec, model, library)
+    queries = requests.Queries().folders("palette")
+    files = [(key, queries.add("palette", query, key)[0]) for key, query in wanted]
+    asks = [target.workspace_ask(workspace_id)] + ([runs.Ask("queries", found.arguments(), request=queries.request(), own=MODEL_KEY)] if files else [])
+    answers = work.round(asks)
+    members = report_members.values({key: answers[1].rows(file) for key, file in files}) if files else {}
+    data_source = names["xmla_source"].format(endpoint=config.get("cloud", "powerbi_xmla"), workspace=target.workspace_name(answers[0]))
     built = writer.write(spec, model, build, library, data_source, deployed["id"], outline=True, palette_members=members)
     report_parts = pbip.bind_for_service(pbip.parts(built["folder"]), deployed["id"])
     report_name = pbip.identify(built["folder"])[1]
-    existing_report = fabric.find(workspace_id, "Report", report_name)
-    _refuse_foreign(existing_report, known.get("report_id"), "Report", report_name, replace)
-    report = fabric.deploy(workspace_id, "Report", report_name, report_parts, existing_report)
-    known.update(
-        report_id=report["id"],
-        report_template=record["report_template"],
-        report_deployed_at=state.now(),
-        report_build={
-            "folder": built["folder"].name,
-            "sha256": pbip.digest(report_parts),
-            "template_sha256": record["template_sha256"],
-            "slot_visuals": built["slot_visuals"],
-        },
-    )
-    stored.write(home, known)
+    report_choice = work.decide(keys["preview_report"], lambda: _report_choice(known, replace))
+    [made] = work.round([_deploy_ask(built["folder"], report_parts, workspace_id, report_choice, REPORT_KEY)])
+    report_id = str(made.value("item_id"))
+
+    def placed() -> None:
+        known.update(
+            {
+                saved["report_id"]: report_id,
+                saved["report_template"]: record[names["template_record"]["report_template"]],
+                saved["report_deployed_at"]: state.now(),
+                saved["report_build"]: {
+                    saved["folder"]: built["folder"].name,
+                    saved["sha256"]: pbip.digest(report_parts),
+                    saved["template_sha256"]: record[saved["template_sha256"]],
+                    saved["slot_visuals"]: built["slot_visuals"],
+                },
+            }
+        )
+        stored.write(home, known)
+
+    work.apply(made, placed)
     return {
         "report_template": record["report_template"],
         "name": record["name"],
-        "tenant_id": config.get("tenant", "id"),
+        result["tenant_id"]: catalog_roots.tenant(),
         "workspace_id": workspace_id,
         "model": deployed,
-        "report": {"name": report_name, "id": report["id"], "pages": built["pages"], "visuals": built["visuals"]},
+        result["report"]: {result["name"]: report_name, result["id"]: report_id, result["pages"]: built["pages"], result["visuals"]: built["visuals"]},
         "warnings": built["warnings"],
-        "url": powerbi.report_url(workspace_id, report["id"]),
+        result["url"]: made.value("url"),
         "next": example_texts.next_step(
             "preview_from_image" if library["layout"].get("slots") else "preview_from_template",
             template=record["report_template"],
@@ -120,13 +151,91 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
     }
 
 
-def _refuse_foreign(existing: str | None, known_id: str | None, item_type: str, name: str, replace: bool) -> None:
-    if existing and existing != known_id and not replace:
+def _held() -> tuple[str, ...]:
+    keys = layout.names()["project_record"]
+    return keys["authorized_utc"], keys["authorized_workspace"]
+
+
+def _workspace(given: str | None) -> str:
+    if not given:
+        raise ProjectError(instructions.text("guid_missing", what=layout.texts()["guid_things"]["workspace"], option=instructions.option("workspace")))
+    if not is_guid(str(given)):
         raise ProjectError(
-            f"{item_type} '{name}' already exists in the workspace (id {existing}) and was not deployed by the template preview; pass --replace to overwrite it"
+            instructions.text(
+                "not_guid",
+                where=instructions.option("workspace"),
+                key=instructions.option("workspace"),
+                value=given,
+                what=layout.texts()["guid_things"]["workspace"],
+            )
         )
+    return str(given)
 
 
-def catalog_preview(component: str | None = None, workspace: str | None = None) -> dict:
-    root = catalog_roots.resolve(None, Path.cwd())
-    return preview(root, None, workspace, False, gallery=True, component=component)
+def _model_choice(home: Path, known: dict, digest: str, replace: dict) -> dict:
+    names = layout.names()
+    saved = names["preview_state"]
+    choice = _chosen(known, digest, replace)
+    if choice[names["decision"]["action"]] == names["decision"]["preview_choices"]["deploy"] and known.get(names["records"]["model_id"]):
+        known.pop(saved["model_sha256"], None)
+        known.pop(saved["model_pending_sha256"], None)
+        stored.write(home, known)
+    return choice
+
+
+def _chosen(known: dict, digest: str, replace: dict) -> dict:
+    names = layout.names()
+    decision, saved = names["decision"], names["preview_state"]
+    choices = decision["preview_choices"]
+    if replace.get(MODEL_KEY):
+        return {decision["action"]: choices["deploy"], decision["item"]: replace[MODEL_KEY], decision["replaced"]: True}
+    owned = known.get(names["records"]["model_id"])
+    if owned and known.get(saved["model_sha256"]) == digest:
+        return {decision["action"]: choices["unchanged"], decision["item"]: owned}
+    if owned and known.get(saved["model_pending_sha256"]) == digest:
+        return {decision["action"]: choices["refresh"], decision["item"]: owned}
+    return {decision["action"]: choices["deploy"], **({decision["item"]: owned} if owned else {})}
+
+
+def _report_choice(known: dict, replace: dict) -> dict:
+    names = layout.names()
+    decision, report_id = names["decision"], names["preview_state"]["report_id"]
+    actions = decision["actions"]
+    if replace.get(REPORT_KEY):
+        return {decision["action"]: actions["update"], decision["item"]: replace[REPORT_KEY], decision["replaced"]: True}
+    return {decision["action"]: actions["update"], decision["item"]: known[report_id]} if known.get(report_id) else {decision["action"]: actions["create"]}
+
+
+def _deploy_ask(folder: Path, parts: list[dict], workspace_id: str, choice: dict, key: str) -> runs.Ask:
+    item_type, name = pbip.identify(Path(folder))
+    decision = layout.names()["decision"]
+    item = choice.get(decision["item"])
+    request = layout.tools()["requests"]["deploy"]
+    return runs.Ask(
+        "deploy",
+        {"workspace": workspace_id, "type": item_type, "item": item},
+        request={request["display_name"]: name, request["payload"]: Path(folder).name},
+        payload=(Path(folder).name, parts),
+        own=key if item and not choice.get(decision["replaced"]) else None,
+        foreign=instructions.text("foreign_item", kind=key, item=item) if choice.get(decision["replaced"]) else None,
+        change=instructions.change("update" if item else "create", type=item_type, name=name, item=item),
+    )
+
+
+def _work(home: Path, args) -> target.Work:
+    def forget(key: str) -> None:
+        known = stored.read(home)
+        known.pop(layout.names()["preview_state"]["ids"][key], None)
+        stored.write(home, known)
+
+    def write(values: dict) -> None:
+        stored.write(home, {**stored.read(home), **values})
+
+    subject = layout.preview_subject(home / stored.WORK_DIR)
+    run = runs.Run(subject, args.command, session.arguments(args), runs.options(args, None), session.Authorized(lambda: stored.read(home), write), forget)
+    return target.Work(run)
+
+
+def catalog_preview(component: str | None = None, workspace: str | None = None, args=None) -> dict:
+    root = catalog_roots.catalog_root()
+    return preview(root, None, workspace, [], gallery=True, component=component, args=args)

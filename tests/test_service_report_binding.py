@@ -2,19 +2,16 @@ import base64
 import json
 from copy import deepcopy
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
+from conftest import BOUND_MODEL, WORKSPACE, drive, replay
 
-from spotultra import config
-from spotultra.commands.design.templates.preview import deploy as preview_deploy
 from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.commands.develop import ship
-from spotultra.commands.shared import publish, target
+from spotultra.commands.shared import publish, session, target
 from spotultra.core import pbip
 from spotultra.core.catalog import content as catalog_content
-from spotultra.core.catalog import roots as catalog_roots
-from spotultra.core.project import load
+from spotultra.exchange import layout as exchange_layout
 
 
 def _part(path, value):
@@ -23,6 +20,10 @@ def _part(path, value):
 
 def _binding(parts):
     return json.loads(base64.b64decode(next(part["payload"] for part in parts if part["path"] == "definition.pbir")))
+
+
+def _sent(subject, folder):
+    return json.loads((exchange_layout.payload_root(subject) / folder / "definition.pbir").read_text())
 
 
 def _report(folder):
@@ -59,75 +60,40 @@ def test_service_binding_requires_a_report_definition():
         pbip.bind_for_service([_part("definition.pbism", {})], "model")
 
 
-def test_direct_report_publication_uses_service_binding_and_preserves_local_build(report_dir, monkeypatch):
-    project = load(report_dir)
+def test_direct_report_publication_uses_service_binding_and_preserves_local_build(report_dir, tenant, monkeypatch):
     built = _report(report_dir / "build" / "Publication.Report")
     local = Path(built["folder"], "definition.pbir").read_bytes()
-    sent = []
-    model = SimpleNamespace(name="Model With Spaces")
-    bound = target.ModelTarget("model-workspace", "bound-model", model.name)
-    monkeypatch.setattr(publish, "model_for_report", lambda project: (model, bound))
     monkeypatch.setattr(publish, "build_report", lambda *args: built)
-    monkeypatch.setattr(publish.fabric, "workspace_id", lambda name: "report-workspace")
-    monkeypatch.setattr(publish.fabric, "workspace_name", lambda identifier: "Model Workspace")
-    monkeypatch.setattr(publish.fabric, "find", lambda *args: None)
-
-    def deploy(workspace, kind, name, parts, existing):
-        sent.extend(parts)
-        return {"type": kind, "name": name, "id": "report-id", "created": True}
-
-    monkeypatch.setattr(publish.fabric, "deploy", deploy)
-    monkeypatch.setattr(publish.powerbi, "report_url", lambda *args: "review")
-    publish.deploy_report(project)
-    assert _binding(sent)["datasetReference"] == {"byConnection": {"connectionString": "semanticmodelid=bound-model"}}
+    replay(tenant, report_dir, lambda project, work: publish.deploy_report(project, work), command="report")
+    found = session.open_project(report_dir)
+    subject = exchange_layout.project_subject(found.kind, found.guid, found.work)
+    assert _sent(subject, "Publication.Report")["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={BOUND_MODEL}"}}
     assert Path(built["folder"], "definition.pbir").read_bytes() == local
 
 
-def test_preview_publication_uses_service_binding_and_preserves_local_build(catalog_root, monkeypatch):
-    sent = []
-    items = {}
-    monkeypatch.setattr(preview_deploy.fabric, "workspace_id", lambda name: "workspace")
-    monkeypatch.setattr(preview_deploy.fabric, "workspace_name", lambda identifier: "Personal workspace")
-    monkeypatch.setattr(preview_deploy.fabric, "find", lambda workspace, kind, name: items.get(kind))
-    monkeypatch.setattr(preview_deploy.powerbi, "refresh", lambda *args: {"status": "Completed"})
-    monkeypatch.setattr(preview_deploy.powerbi, "report_url", lambda *args: "review")
-
-    def deploy(workspace, kind, name, parts, existing):
-        identity = "model-id" if kind == "SemanticModel" else "report-id"
-        items[kind] = identity
-        if kind == "Report":
-            sent.extend(parts)
-        return {"type": kind, "name": name, "id": identity, "created": existing is None}
-
-    monkeypatch.setattr(preview_deploy.fabric, "deploy", deploy)
-    with config.scope({"tenant": {"id": catalog_roots.read(catalog_root)["tenant_id"]}}):
-        result = preview_deploy.preview(catalog_root, None, None, False)
-    assert _binding(sent)["datasetReference"] == {"byConnection": {"connectionString": "semanticmodelid=model-id"}}
-    folder = catalog_content.preview_dir(catalog_root) / preview_stored.WORK_DIR / preview_stored.BUILD_DIR / f"{result['report']['name']}.Report"
+def test_preview_publication_uses_service_binding_and_preserves_local_build(catalog_root, tenant, capsys):
+    code, result, _ = drive(["report-template", "preview", "--workspace", WORKSPACE], tenant, capsys)
+    assert code == 0
+    home = catalog_content.preview_dir(catalog_root)
+    subject = exchange_layout.preview_subject(home / preview_stored.WORK_DIR)
+    sent = _sent(subject, f"{result['report']['name']}.Report")
+    assert sent["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={result['model']['id']}"}}
+    folder = home / preview_stored.WORK_DIR / preview_stored.BUILD_DIR / f"{result['report']['name']}.Report"
     local = json.loads((folder / "definition.pbir").read_text())
     assert "Data Source=" in local["datasetReference"]["byConnection"]["connectionString"]
 
 
-def test_ship_hashes_the_transmitted_binding_for_unchanged_detection(report_dir, monkeypatch):
-    project = load(report_dir)
+def test_ship_hashes_the_transmitted_binding_for_unchanged_detection(report_dir, tenant, monkeypatch):
     built = _report(report_dir / "build" / "Publication.Report")
-    sent = []
-    existing = None
     monkeypatch.setattr(ship.publish, "build_report", lambda *args: built)
-    monkeypatch.setattr(ship.fabric, "workspace_name", lambda *args: "Display Name")
-    monkeypatch.setattr(ship.fabric, "find", lambda *args: existing)
-    monkeypatch.setattr(ship.powerbi, "report", lambda *args: {"datasetId": "bound-model"})
-    monkeypatch.setattr(ship.powerbi, "report_url", lambda *args: "review")
+    found = target.ModelTarget(WORKSPACE, BOUND_MODEL)
 
-    def deploy(workspace, kind, name, parts, prior):
-        sent.extend(parts)
-        return {"type": kind, "name": name, "id": "report-id", "created": prior is None}
+    def report(project, work):
+        return ship._report(project, work, WORKSPACE, work.shape(found)[0], False, None, found)
 
-    monkeypatch.setattr(publish.fabric, "deploy", deploy)
-    found = target.ModelTarget("model-workspace", "bound-model", "Model")
-    ship._report(project, "report-workspace", SimpleNamespace(name="Model"), False, False, found)
-    existing = "report-id"
-    sent.clear()
-    result = ship._report(project, "report-workspace", SimpleNamespace(name="Model"), False, False, found)
+    first = replay(tenant, report_dir, report)
+    assert first["created"] is True and [tool for tool, _ in tenant.calls].count("deploy_item") == 1
+    tenant.calls.clear()
+    result = replay(tenant, report_dir, report)
     assert result["skipped"] == "definition unchanged and bound to the model"
-    assert sent == []
+    assert [tool for tool, _ in tenant.calls if tool == "deploy_item"] == []

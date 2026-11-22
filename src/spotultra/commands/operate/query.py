@@ -1,10 +1,11 @@
 import re
 
-from ...core import dax, naming
+from ...core import dax
+from ...core.catalog.layout import NAMING_KINDS
 from ...core.discovery import models as discovery_models
 from ...core.project import Project
 from ...errors import ServiceError, SpotUltraError
-from ...service import powerbi
+from ...exchange import instructions, layout, requests, runs
 from ..shared import publish, session, target
 
 _SCALAR_START = re.compile(
@@ -15,9 +16,10 @@ _SCALAR_START = re.compile(
 )
 _INFO_FAMILY = "INFO."
 TEXT_ESCAPES = {"\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r"}
+DISCOVERY_KIND = NAMING_KINDS[2]
 
 
-def run(project: Project, text: str, model: str | None = None) -> list[dict]:
+def run(project: Project, work: target.Work, text: str, model: str | None = None) -> list[dict]:
     head = dax.skip_comments(text)
     if head.upper().startswith(("EVALUATE", "DEFINE")):
         wrapped = text
@@ -25,23 +27,23 @@ def run(project: Project, text: str, model: str | None = None) -> list[dict]:
         wrapped = f"EVALUATE {{ {text}\n}}"
     else:
         wrapped = f"EVALUATE {text}\n"
-    try:
-        return powerbi.execute_dax(*publish.deployed(project, model), dax.quote_tables(wrapped, _table_names(project, model)))
-    except ServiceError as e:
-        if model == naming.item("discovery", project.dir, project.name, project.requirement):
-            raise ServiceError(
-                f"{e}\nthe Discovery model holds only the profile tables ({', '.join(discovery_models.PROFILE_TABLES)}), not the source tables; "
-                "read profile.md, or query the source tables after `ship --until model` against the model itself"
-            ) from None
-        if _uses_info(text):
-            raise ServiceError(
-                f"INFO functions are not available on this model; use `spotultra inspect`, or SUMMARIZECOLUMNS over the table, instead\n{e}"
-            ) from None
-        if wrapped is text:
-            raise
-        raise ServiceError(
-            f'{e}\nwrapped as: {wrapped.strip()}\nfor a scalar use ROW("v", <expr>) or {{ <expr> }}; for a table pass the table expression'
-        ) from None
+    found = target.resolve(project, model)
+    discovery = found.own == DISCOVERY_KIND
+    queries = requests.Queries().folders("query")
+    file = queries.named(
+        "query", str(layout.names()["queries"]["query_file"]), dax.quote_tables(wrapped, _table_names(project, work, found, model, discovery)), text
+    )
+    [answer] = work.round([runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)])
+    error = answer.query_error(file)
+    if error is None:
+        return answer.rows(file)
+    if discovery:
+        raise ServiceError(instructions.text("query_discovery", error=error, tables=layout.texts()["joins"]["list"].join(discovery_models.PROFILE_TABLES)))
+    if _uses_info(text):
+        raise ServiceError(instructions.text("query_info", error=error))
+    if wrapped is text:
+        raise ServiceError(error)
+    raise ServiceError(instructions.text("query_wrapped", error=error, wrapped=wrapped.strip()))
 
 
 def _uses_info(text: str) -> bool:
@@ -52,16 +54,16 @@ def cell(value) -> str:
     return "" if value is None else "".join(TEXT_ESCAPES.get(ch, ch) for ch in str(value))
 
 
-def _table_names(project: Project, model: str | None) -> list[str]:
-    if model == naming.item("discovery", project.dir, project.name, project.requirement):
+def _table_names(project: Project, work: target.Work, found: target.ModelTarget, model: str | None, discovery: bool) -> list[str]:
+    if discovery:
         return list(discovery_models.PROFILE_TABLES)
     if project.report_only:
-        return target.read_table_names(target.resolve(project)) if model is None else []
+        return target.table_names(work.shape(found)[0]) if model is None else []
     try:
         spec_model = publish.load_model(project)[0]
     except SpotUltraError:
         return []
-    return [t.name for t in spec_model.tables] if model in (None, spec_model.name) else []
+    return [t.name for t in spec_model.tables] if found.own == publish.MODEL_KIND else []
 
 
 def table(rows: list[dict], args) -> str:
@@ -73,10 +75,11 @@ def table(rows: list[dict], args) -> str:
 
 
 def register(command) -> None:
-    c = command("query", model=True, text=table)
+    c = command("query", model=True, text=table, exchange=True)
     c.arg("dax")
     c.arg("--max-rows", type=int, default=50)
 
 
 def invoke(args):
-    return run(session.open_project(args.project), args.dax, args.model)
+    project = session.open_project(args.project)
+    return run(project, target.Work(session.project_run(project, args), project.report_only), args.dax, args.model)

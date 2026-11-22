@@ -1,3 +1,3 @@
-help: delete the named semantic model
+help: delete a deployed semantic model by its dataset GUID
 arguments:
-  --model: semantic model name or id to delete
+  --model: "the dataset GUID of the semantic model to delete; a model this project did not deploy needs --approved-by-user"

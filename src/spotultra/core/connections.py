@@ -37,7 +37,9 @@ def normalize(path: str, ignore: list[str]) -> str:
     return text.rstrip("/")
 
 
-def match(datasources: list[dict], connections: list[dict], formats: dict[str, str], ignore: list[str], preferred: str | None = None) -> list[Match]:
+def match(
+    datasources: list[dict], connections: list[dict], formats: dict[str, str], ignore: list[str], preferred: str | None = None, *, id_member: str
+) -> list[Match]:
     results = []
     for ds in datasources:
         kind = ds.get("datasourceType") or "unknown"
@@ -63,7 +65,7 @@ def match(datasources: list[dict], connections: list[dict], formats: dict[str, s
             if (c.get("connectionDetails") or {}).get("type") == kind and normalize((c.get("connectionDetails") or {}).get("path", ""), ignore) == target
         ]
         if preferred:
-            candidates = [c for c in candidates if preferred in (c.get("id"), c.get("displayName"))]
+            candidates = [c for c in candidates if c.get(id_member) == preferred]
         shared = [c for c in candidates if c.get("connectivityType") == "ShareableCloud"]
         chosen = shared or candidates
         if len(chosen) == 1:

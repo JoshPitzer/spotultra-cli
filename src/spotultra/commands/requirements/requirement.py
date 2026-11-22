@@ -1,12 +1,10 @@
-from pathlib import Path
-
 from ...core import datasource, raw, requirement
 from ...core.catalog import roots as catalog_roots
 from ...errors import ProjectError
 
 
 def run(action: str | None, requirement_id: str | None, file: str | None, text: str | None):
-    root = catalog_roots.resolve(None, Path.cwd())
+    root = catalog_roots.catalog_root()
     if action is None:
         return requirement.listing(root)
     if action == "new":

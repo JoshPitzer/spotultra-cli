@@ -36,7 +36,7 @@ def _tiles(rows, columns, gap, colour):
 
 
 def _build(project_dir, report_dir, tmp_path, chosen, content=None, pages=1):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     settings.set_values(folder, {"layout": {"slots": [_slot(i, item) for i, item in enumerate(chosen)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)
@@ -187,7 +187,7 @@ def test_a_slot_reviewed_for_one_field_type_styles_that_type_and_yields_to_any_o
 
 
 def test_a_relative_date_slot_given_a_numeric_column_yields_to_the_usual_mode_and_only_a_stated_mode_is_refused(project_dir, report_dir, tmp_path):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     settings.set_values(folder, {"rules": {"slicers": {"modes": {"recent": "Relative"}}}})
 
     visual = _build(project_dir, report_dir, tmp_path, [{"mode": "recent"}], ["Order[Id]"])[0][0]

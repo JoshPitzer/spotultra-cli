@@ -12,7 +12,7 @@ from spotultra.core.report import writer
 
 
 def _build(project_dir, tmp_path, changes=None, heatmap=False, databars=False):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     if changes:
         settings.set_values(folder, changes)
     template = settings.report_template_in(folder)

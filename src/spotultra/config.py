@@ -9,6 +9,9 @@ import yaml
 
 from .errors import ConfigError
 
+INSTALL_SECTION = "auth"
+INSTALL_HOME = "home"
+INSTALL_FILE = "settings"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
 
@@ -17,17 +20,59 @@ def data_root() -> Path:
     return Path(configured).expanduser() if configured else Path(__file__).resolve().parent / "data"
 
 
-@cache
 def settings() -> dict:
+    path = installed(_shipped())
+    return _settings(str(path), path.stat().st_mtime_ns if path.is_file() else None, os.environ.get("SPOTULTRA_CONFIG"))
+
+
+def clear() -> None:
+    _shipped.cache_clear()
+    _settings.cache_clear()
+
+
+@cache
+def _shipped() -> dict:
     shipped = data_root() / "config" / "settings.yaml"
     if not shipped.exists():
         raise ConfigError(f"settings not found: {shipped} (set SPOTULTRA_DATA_ROOT)")
-    merged = yaml.safe_load(shipped.read_text()) or {}
-    override = os.environ.get("SPOTULTRA_CONFIG")
+    return yaml.safe_load(shipped.read_text()) or {}
+
+
+@cache
+def _settings(path: str, stamp: int | None, override: str | None) -> dict:
+    merged = deepcopy(_shipped())
+    _merge(merged, Path(path))
     if override:
-        for section, values in (yaml.safe_load(Path(override).expanduser().read_text()) or {}).items():
-            merged.setdefault(section, {}).update(values or {})
+        _merge(merged, Path(override).expanduser())
     return merged
+
+
+def installed(merged: dict | None = None) -> Path:
+    home = (merged or _shipped()).get(INSTALL_SECTION) or {}
+    folder = os.environ.get(_env(INSTALL_SECTION, INSTALL_HOME)) or home.get(INSTALL_HOME)
+    return Path(str(folder)).expanduser() / str(home.get(INSTALL_FILE))
+
+
+def _merge(merged: dict, path: Path) -> None:
+    if not path.is_file():
+        return
+    for section, values in (yaml.safe_load(path.read_text()) or {}).items():
+        merged.setdefault(section, {}).update(values or {})
+
+
+def _env(section: str, key: str) -> str:
+    return f"SPOTULTRA_{section}_{key}".upper()
+
+
+@cache
+def data(*parts: str) -> dict:
+    path = data_root().joinpath(*parts)
+    if not path.is_file():
+        raise ConfigError(f"data missing: {path} (set SPOTULTRA_DATA_ROOT)")
+    found = yaml.safe_load(path.read_text()) or {}
+    if not isinstance(found, dict):
+        raise ConfigError(f"{path}: expected a mapping")
+    return found
 
 
 def get(section: str, key: str) -> str:
@@ -37,7 +82,7 @@ def get(section: str, key: str) -> str:
         if value in (None, ""):
             raise ConfigError(f"setting {section}.{key} is not configured")
         return str(value)
-    env = os.environ.get(f"SPOTULTRA_{section}_{key}".upper())
+    env = os.environ.get(_env(section, key))
     if env:
         return env
     value = (settings().get(section) or {}).get(key)

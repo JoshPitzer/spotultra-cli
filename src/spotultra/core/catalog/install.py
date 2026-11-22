@@ -6,14 +6,11 @@ import yaml
 
 from ...errors import ProjectError
 from .. import storage
-from . import layout, logos, packaged, pointer, records, roots
+from . import layout, logos, packaged, records, roots
 
 
-def create(location: str | Path, tenant_id: str | None, force: bool = False) -> dict:
-    parent = Path(location).expanduser().resolve()
-    if not parent.is_dir():
-        raise ProjectError(f"{parent} is not an existing directory; the catalog is created inside the location the user chose")
-    root = parent / layout.CATALOG_DIR
+def create(force: bool = False) -> dict:
+    root = roots.catalog_folder()
     marker = root / layout.SCAFFOLD_FILE
     if marker.exists() and not force:
         raise ProjectError(
@@ -21,22 +18,16 @@ def create(location: str | Path, tenant_id: str | None, force: bool = False) -> 
         )
     if root.exists() and any(root.iterdir()) and not marker.exists() and not force:
         raise ProjectError(f"{root} exists and is not empty; choose another location or pass --force")
-    root.mkdir(exist_ok=True)
     for name in layout.DIRS:
         (root / name).mkdir(parents=True, exist_ok=True)
-    scaffold = {
-        "scaffold_version": layout.SCAFFOLD_VERSION,
-        "created_utc": layout.now(),
-        "tenant_id": tenant_id,
-        "os": roots.host_os(),
-    }
+    keys = layout.exchange_names()["scaffold"]
+    scaffold = {keys["scaffold_version"]: layout.SCAFFOLD_VERSION, keys["created_utc"]: layout.now()}
     marker.write_text(json.dumps(scaffold, indent=1) + "\n")
     for path, empty in ((root / layout.INVENTORY_FILE, {"deployed": []}), (root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE, {})):
         if not path.exists() or force:
             path.write_text(json.dumps(empty, indent=1) + "\n")
     (root / layout.README_FILE).write_text(roots.readme())
     write_settings(root, force)
-    pointer.remember(root)
     return {"catalog": str(root), **scaffold}
 
 

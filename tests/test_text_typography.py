@@ -23,7 +23,7 @@ TYPOGRAPHY = {"fontSize": "20pt", "fontFamily": "Arial, sans-serif", "fontWeight
     ],
 )
 def test_report_titles_use_the_templates_typography_with_the_reports_own_words(project_dir, report_dir, tmp_path, style, words):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     settings.set_values(folder, {"styles": {"text_runs": {"page_title": style}}})
     (report_dir / "report.yaml").write_text("name: Shop Report\npages:\n  - name: Sales Review\n    figures: [Revenue]\n")
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())

@@ -1,4 +1,4 @@
 ask: [which tenant connection reaches the data source]
-run: ["spotultra connections", "spotultra connection add <connection-id> --data-source <id|name>"]
-more: "`spotultra connections` lists tenant connections visible to the signed-in user. `spotultra connection` lists all locally stored records. Catalog State lists those mapped to the selected tenant."
+run: ["spotultra connection add <connection-guid> --data-source <id|name>"]
+more: "`read_connections` on the Spotultra MCP's spotultra/cli server lists the tenant connections visible to the signed-in user. `spotultra connection` lists all locally stored records. Catalog State lists those mapped to the Spotultra MCP's saved tenant."
 related: [sources profile]

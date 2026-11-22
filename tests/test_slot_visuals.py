@@ -39,7 +39,7 @@ def _slot(index, chosen):
 
 
 def _build(project_dir, tmp_path, chosen, content, palette_members=None):
-    folder = catalog_records.report_template_dir(catalog_roots.root_of(project_dir))
+    folder = catalog_records.report_template_dir(catalog_roots.catalog_root())
     settings.set_values(folder, {"layout": {"slots": [_slot(index, style) for index, style in enumerate(chosen)]}})
     template = settings.report_template_in(folder)
     before = copy.deepcopy(template)

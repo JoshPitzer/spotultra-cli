@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from ...errors import ProjectError
-from . import layout, roots
+from . import layout
 
 
 def mapping(root: Path) -> dict:
@@ -20,7 +20,6 @@ def write_mapping(root: Path, data: dict) -> None:
     (root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE).write_text(json.dumps(data, indent=1) + "\n")
 
 
-def usable_connections(root: Path, data_source_id: str, entries: dict | None = None) -> list[str]:
-    tenant = roots.read(root).get("tenant_id")
+def usable_connections(root: Path, data_source_id: str, tenant: str | None, entries: dict | None = None) -> list[str]:
     held = ((mapping(root) if entries is None else entries).get(data_source_id) or {}).get("connections") or {}
     return list(held.get(tenant) or []) if tenant else []
