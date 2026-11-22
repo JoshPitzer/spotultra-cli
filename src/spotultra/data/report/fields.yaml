@@ -1,0 +1,12 @@
+patterns:
+  field: '^\s*''?(.+?)''?\[(.+?)\]\s*$'
+  filter: '^\s*(.+?\[.+?\])\s+(=|in|not in)\s+(.+)$'
+  top_level_comma: ',(?![^\[]*\])'
+  top: '^\s*(\d+)\s+by\s+(.+?)\s*$'
+measure_brackets: "[]"
+filter:
+  equals: "="
+  negated: not in
+  separator: ","
+percent: "%"
+value_quotes: "'\""

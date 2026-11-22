@@ -7,6 +7,7 @@ MESSAGES_PATH = ("messages", "core", "report.yaml")
 VALUES_PATH = ("report", "controls.yaml")
 HEADERS_PATH = ("report", "headers.yaml")
 PBIR_PATH = ("formats", "pbir.yaml")
+SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
 BINDING_TYPES = tuple(config.data(*VALUES_PATH)["binding_types"].values())
 ICON_SHAPES = tuple(config.data(*PBIR_PATH)["icon_values"]["shapes"])
 ITEM_KEYS = set(config.data(*VALUES_PATH)["item_keys"])
@@ -21,17 +22,19 @@ def binding_problems(value: object) -> list[str]:
     if value is None:
         return []
     texts, values = _texts(), config.data(*VALUES_PATH)
-    if not isinstance(value, dict) or value.get("type") not in BINDING_TYPES:
+    spec = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    type_key, target_key = spec["binding_type"], spec["binding_target"]
+    if not isinstance(value, dict) or value.get(type_key) not in BINDING_TYPES:
         return [texts["binding_type"].format(types=config.listed(BINDING_TYPES))]
     types = values["binding_types"]
-    targeted = value["type"] in [types[name] for name in values["targeted_bindings"]]
-    if set(value) != ({"type", "target"} if targeted else {"type"}):
+    targeted = value[type_key] in [types[name] for name in values["targeted_bindings"]]
+    if set(value) != ({type_key, target_key} if targeted else {type_key}):
         return [texts["binding_keys"]]
-    if targeted and (not isinstance(value["target"], str) or not value["target"].strip()):
+    if targeted and (not isinstance(value[target_key], str) or not value[target_key].strip()):
         return [texts["target"]]
-    if value["type"] == types["url"]:
+    if value[type_key] == types["url"]:
         try:
-            target = urlsplit(value["target"])
+            target = urlsplit(value[target_key])
         except ValueError:
             return [texts["url_valid"]]
         if target.scheme.lower() not in values["url_schemes"] or not target.netloc:

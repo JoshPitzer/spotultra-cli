@@ -2,7 +2,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from ... import config
 from .. import dax
+
+PBIR_PATH = ("formats", "pbir.yaml")
+LANGUAGE_PATH = ("languages", "dax.yaml")
 
 
 @dataclass(frozen=True)
@@ -15,12 +19,21 @@ class Visual:
     measures: tuple[str, ...]
 
 
+def _names() -> dict:
+    return config.data(*PBIR_PATH)
+
+
+def _forms() -> dict:
+    return config.data(*LANGUAGE_PATH)["visual_queries"]
+
+
 def visual_queries(report_dir: Path):
     for visual, columns, measures, filters in _visuals(report_dir):
         yield visual, _query(columns, measures, filters)
 
 
 def grouped_queries(report_dir: Path) -> list[dict]:
+    alias = _forms()["alias"]
     units, groups = [], {}
     for visual, columns, measures, filters in _visuals(report_dir):
         single = _query(columns, measures, filters)
@@ -36,7 +49,7 @@ def grouped_queries(report_dir: Path) -> list[dict]:
         for m in measures:
             if m not in group["measures"]:
                 group["measures"].append(m)
-            aliases.append(f"m{group['measures'].index(m)}")
+            aliases.append(alias.format(index=group["measures"].index(m)))
         group["visuals"].append({"visual": visual, "query": single, "aliases": aliases})
     for unit in units:
         if "filters" in unit:
@@ -46,79 +59,104 @@ def grouped_queries(report_dir: Path) -> list[dict]:
 
 
 def _visuals(report_dir: Path):
-    for page_file in sorted(Path(report_dir, "definition", "pages").glob("*/page.json")):
+    names = _names()
+    files, container, config_keys = names["files"], names["visual"]["visual"], names["visual_config"]
+    for page_file in sorted(Path(report_dir, files["definition_folder"], files["pages_folder"]).glob(f"*/{files['page']}")):
         page = json.loads(page_file.read_text())
         page_filters = _filters(page)
-        for visual_file in sorted(page_file.parent.glob("visuals/*/visual.json")):
+        for visual_file in sorted(page_file.parent.glob(f"{files['visuals_folder']}/*/{files['visual']}")):
             visual = json.loads(visual_file.read_text())
-            state = visual["visual"].get("query", {}).get("queryState")
-            if not state or visual["visual"]["visualType"] == "slicer":
+            state = visual[container].get(config_keys["query"], {}).get(names["visual_query"]["query_state"])
+            if not state or visual[container][config_keys["visual_type"]] == names["visual_types"]["slicer"]:
                 continue
-            described, columns, measures = _describe(page["displayName"], visual, state)
+            described, columns, measures = _describe(page[names["page"]["display_name"]], visual, state)
             yield described, columns, measures, page_filters + _filters(visual)
 
 
 def _describe(page: str, visual: dict, state: dict) -> tuple[Visual, list[str], list[str]]:
-    refs = [_ref(p["field"]) for role in state.values() for p in role["projections"]]
-    columns = [ref for kind, _, ref in refs if kind == "Column"]
-    measures = [(prop, ref) for kind, prop, ref in refs if kind == "Measure"]
+    names = _names()
+    query, container = names["query"], names["visual"]["visual"]
+    refs = [_ref(p[names["projection"]["field"]]) for role in state.values() for p in role[names["visual_query"]["projections"]]]
+    columns = [ref for kind, _, ref in refs if kind == query["column"]]
+    measures = [(prop, ref) for kind, prop, ref in refs if kind == query["measure"]]
     described = Visual(
         page=page,
-        type=visual["visual"]["visualType"],
-        title=_title(visual["visual"]),
-        name=visual["name"],
+        type=visual[container][names["visual_config"]["visual_type"]],
+        title=_title(visual[container]),
+        name=visual[names["visual"]["name"]],
         fields=tuple(prop for _, prop, _ in refs),
         measures=tuple(prop for prop, _ in measures),
     )
     return described, columns, [ref for _, ref in measures]
 
 
+def _named(measures: list[str]) -> list[str]:
+    forms = _forms()
+    return [forms["named"].format(alias=forms["alias"].format(index=i), measure=m) for i, m in enumerate(measures)]
+
+
 def _query(columns: list[str], measures: list[str], filters: list[str]) -> str:
     if columns:
-        named = [f'"m{i}", {m}' for i, m in enumerate(measures)]
-        return f"EVALUATE TOPN(5, SUMMARIZECOLUMNS({', '.join(columns + filters + named)}))"
+        forms = _forms()
+        return forms["top"].format(rows=forms["top_rows"], arguments=forms["separator"].join(columns + filters + _named(measures)))
     return _row(measures, filters)
 
 
 def _row(measures: list[str], filters: list[str]) -> str:
-    named = [f'"m{i}", {m}' for i, m in enumerate(measures)]
-    return f"EVALUATE CALCULATETABLE(ROW({', '.join(named)}){''.join(', ' + f for f in filters)})"
+    forms = _forms()
+    return forms["row"].format(measures=forms["separator"].join(_named(measures)), filters="".join(forms["separator"] + f for f in filters))
 
 
 def _ref(fx: dict) -> tuple[str, str, str]:
-    kind = "Column" if "Column" in fx else "Measure"
-    entity, prop = fx[kind]["Expression"]["SourceRef"]["Entity"], fx[kind]["Property"]
-    return kind, prop, dax.column(entity, prop) if kind == "Column" else f"[{prop}]"
+    query = _names()["query"]
+    kind = query["column"] if query["column"] in fx else query["measure"]
+    entity, prop = fx[kind][query["expression"]][query["source_ref"]][query["entity"]], fx[kind][query["property"]]
+    return kind, prop, dax.column(entity, prop) if kind == query["column"] else config.data(*LANGUAGE_PATH)["references"]["measure"].format(name=prop)
 
 
 def _title(visual: dict) -> str | None:
-    titles = visual.get("visualContainerObjects", {}).get("title") or [{}]
-    literal = titles[0].get("properties", {}).get("text", {}).get("expr", {}).get("Literal", {}).get("Value")
+    names = _names()
+    query = names["query"]
+    titles = visual.get(names["visual_config"]["container_objects"], {}).get(names["objects"]["title"]) or [{}]
+    literal = (
+        titles[0]
+        .get(names["objects"]["properties"], {})
+        .get(names["properties"]["text"], {})
+        .get(query["expr"], {})
+        .get(query["literal"], {})
+        .get(query["value"])
+    )
     return _unquote(literal) if literal else None
 
 
 def _filters(container: dict) -> list[str]:
+    names, forms = _names(), _forms()
+    query, keys, held = names["query"], names["filter"], names["filter_config"]
     out = []
-    for f in container.get("filterConfig", {}).get("filters", []):
-        if "filter" not in f or f.get("type") == "TopN":
+    for f in container.get(held["property"], {}).get(held["filters"], []):
+        if keys["filter"] not in f or f.get(keys["type"]) == names["filter_values"]["top_n"]:
             continue
-        condition = f["filter"]["Where"][0]["Condition"]
-        negate = "Not" in condition
-        condition = condition["Not"]["Expression"] if negate else condition
-        column = f["field"]["Column"]
-        ref = dax.column(column["Expression"]["SourceRef"]["Entity"], column["Property"])
-        values = ", ".join(_value(v[0]["Literal"]["Value"]) for v in condition["In"]["Values"])
-        out.append(f"KEEPFILTERS(FILTER(ALL({ref}), {'NOT ' if negate else ''}{ref} IN {{{values}}}))")
+        condition = f[keys["filter"]][query["where"]][0][query["condition"]]
+        negate = query["not"] in condition
+        condition = condition[query["not"]][query["expression"]] if negate else condition
+        column = f[keys["field"]][query["column"]]
+        ref = dax.column(column[query["expression"]][query["source_ref"]][query["entity"]], column[query["property"]])
+        values = forms["separator"].join(_value(v[0][query["literal"]][query["value"]]) for v in condition[query["in"]][query["values"]])
+        out.append(forms["keep_filter"].format(column=ref, negation=forms["negation"] if negate else "", values=values))
     return out
 
 
 def _value(literal: str) -> str:
-    if literal in ("true", "false"):
-        return literal.upper() + "()"
-    if literal[-1:] in ("L", "D") and literal[:-1].replace(".", "", 1).lstrip("-").isdigit():
-        return literal[:-1]
+    literals = _names()["literals"]
+    if literal in (literals["true_value"], literals["false_value"]):
+        return _forms()["boolean"].format(value=literal.upper())
+    suffixes = tuple(literals[name].format(value="") for name in ("integer", "number"))
+    number = next((literal.removesuffix(suffix) for suffix in suffixes if literal.endswith(suffix)), None)
+    if number is not None and number.replace(literals["decimal_point"], "", 1).lstrip(literals["minus"]).isdigit():
+        return number
     return dax.string(_unquote(literal))
 
 
 def _unquote(literal: str) -> str:
-    return literal.strip("'").replace("''", "'")
+    literals = _names()["literals"]
+    return literal.strip(literals["quote"]).replace(literals["quote_escaped"], literals["quote"])

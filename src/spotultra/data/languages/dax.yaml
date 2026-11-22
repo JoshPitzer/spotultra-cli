@@ -4,3 +4,19 @@ references:
   close_escaped: "]]"
 verify:
   column_probe: "COUNTROWS(FILTER(VALUES({column}), TRUE()))"
+query:
+  statements: [EVALUATE, DEFINE]
+  scalar_start: '^\s*(?:\[|[-+]?\d|\"|(?:COUNTROWS|COUNT|COUNTA|COUNTX|COUNTBLANK|DISTINCTCOUNT|SUM|SUMX|AVERAGE|AVERAGEX|MIN|MINX|MAX|MAXX|CALCULATE|DIVIDE|IF|SWITCH|FORMAT|DATEDIFF|LOOKUPVALUE|ISBLANK|SELECTEDVALUE|HASONEVALUE|CONCATENATEX|COALESCE|RANKX|NOW|TODAY|UTCNOW|YEAR|MONTH|DAY|DATE|VALUE|LEN|ROUND|ABS|MEDIAN|MEDIANX|PERCENTILE\.INC|PERCENTILE\.EXC|FIRSTNONBLANK|LASTNONBLANK|MAXA|MINA|BLANK|TRUE|FALSE|NOT|AND|OR|INT|CONTAINSSTRING)\s*\()'
+  info_family: INFO.
+  scalar: "EVALUATE {{ {text}\n}}"
+  table: "EVALUATE {text}\n"
+visual_queries:
+  alias: "m{index}"
+  named: '"{alias}", {measure}'
+  separator: ", "
+  top: "EVALUATE TOPN({rows}, SUMMARIZECOLUMNS({arguments}))"
+  top_rows: 5
+  row: "EVALUATE CALCULATETABLE(ROW({measures}){filters})"
+  keep_filter: "KEEPFILTERS(FILTER(ALL({column}), {negation}{column} IN {{{values}}}))"
+  negation: "NOT "
+  boolean: "{value}()"

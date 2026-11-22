@@ -1,0 +1,12 @@
+target:
+  separator: "."
+staging:
+  path_separator: "."
+json_types:
+  object: object
+  array: array
+  string: string
+  number: number
+  integer: integer
+  boolean: boolean
+  "null": "null"

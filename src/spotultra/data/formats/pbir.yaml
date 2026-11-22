@@ -46,6 +46,8 @@ literals:
   datetime: "datetime'{value}'"
   integer: "{value}L"
   decimal: "{value}M"
+  decimal_point: "."
+  minus: "-"
 query:
   expr: expr
   literal: Literal
@@ -84,6 +86,10 @@ query:
   comparison_kind: ComparisonKind
   left: Left
   right: Right
+  select_ref: SelectRef
+  aggregation: Aggregation
+  hierarchy: Hierarchy
+  hierarchy_level: HierarchyLevel
 query_values:
   version: 2
   descending: 2
@@ -190,6 +196,7 @@ properties:
   shape_type: shapeType
   icon_size: iconSize
   placement: placement
+  text: text
 text_run:
   value: value
   text_style: textStyle
@@ -235,6 +242,8 @@ pages:
   active_page_name: activePageName
 visual:
   name: name
+  visual: visual
+  position: position
 theme:
   name: name
   data_colors: dataColors
@@ -308,9 +317,13 @@ visual_types:
   textbox: textbox
   card: cardVisual
   hundred_percent_stacked_bar: hundredPercentStackedBarChart
+  slicer: slicer
 visual_roles:
   data: Data
   y: "Y"
+  y2: "Y2"
+  series: Series
+  category: Category
 selector:
   id: id
   data: data
@@ -334,3 +347,6 @@ vertical_alignment_values:
 icon_values:
   shapes: [information, reset, back, help, leftArrow, rightArrow, upArrow, downArrow, blank, bookmarks, applyAllSlicers, clearAllSlicers]
   placement: custom
+filter_config:
+  property: filterConfig
+  filters: filters

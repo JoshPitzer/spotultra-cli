@@ -5,18 +5,35 @@ from . import controls, figure_components, headers, navigation
 from .layout import Box
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
-ROLES = ("header", "title", "subtitle", "navigation", "slicer", "figure", "visual", "control")
-PANELS = ("figure", "visual")
-PAGE_KEYS = {"slicer": "slicers", "figure": "figures", "visual": "visuals"}
-UNPLACED = ("headline", "strip", "views", "open")
-KEYS = ("role", "x", "y", "width", "height")
+VALUES_PATH = ("report", "slots.yaml")
+SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
+PBIR_PATH = ("formats", "pbir.yaml")
+
+
+def _values() -> dict:
+    return config.data(*VALUES_PATH)
+
+
+def _spec() -> dict:
+    return config.data(*SPEC_KEYS_PATH)["report.yaml"]
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["slots"]
+
+
+ROLES = tuple(_values()["roles"].values())
+PANELS = tuple(_values()["roles"][name] for name in _values()["panels"])
+PAGE_KEYS = {_values()["roles"][role]: _spec()[key] for role, key in _values()["page_keys"].items()}
+UNPLACED = tuple(_spec()["unplaced"])
+KEYS = tuple(_values()["keys"])
 NUMBERS = KEYS[1:]
-SLICER_KEYS = ("mode", "field_type", "objects", "container", "label")
-SLICER_LABEL_KEYS = ("box", "input", "style")
-FIGURE_KEYS = ("objects", "container", "label_text")
-VISUAL_KEYS = ("kind", "visual", "palette", "objects", "container", "gradient", "heatmap", "databars", "preview_component", "legend_binding", "unrepresented")
-LEGEND_BINDINGS = ("series", "measures", "category")
-DATABAR_KEYS = ("index", "type", "positive", "negative", "axis", "hide_text", "reverse")
+SLICER_KEYS = tuple(_values()["slicer_keys"])
+SLICER_LABEL_KEYS = tuple(_values()["slicer_label_keys"])
+FIGURE_KEYS = tuple(_values()["figure_keys"])
+VISUAL_KEYS = tuple(_values()["visual_keys"])
+LEGEND_BINDINGS = tuple(_values()["legend_bindings"].values())
+DATABAR_KEYS = tuple(_values()["databar_keys"])
 Region = tuple[int, int, int, int]
 
 
@@ -83,14 +100,16 @@ def paint_order(boxes: list[Box], panels: list[int]) -> list[int]:
 
 
 def reserved(slot: Slot, inside: list[Slot]) -> dict[str, int]:
+    properties = config.data(*PBIR_PATH)["properties"]
+    top, bottom = properties["top"], properties["bottom"]
     outer = slot.box
     upper = [other for other in inside if 2 * other.box.y + other.box.height < 2 * outer.y + outer.height]
     lower = [other for other in inside if other not in upper]
     held = {
-        "top": max((other.box.bottom + other.box.y - 2 * outer.y for other in upper), default=0),
-        "bottom": max((2 * outer.bottom - other.box.y - other.box.bottom for other in lower), default=0),
+        top: max((other.box.bottom + other.box.y - 2 * outer.y for other in upper), default=0),
+        bottom: max((2 * outer.bottom - other.box.y - other.box.bottom for other in lower), default=0),
     }
-    spans = {"top": upper, "bottom": lower}
+    spans = {top: upper, bottom: lower}
     wide = {side for side, row in spans.items() if row and 2 * (max(other.box.right for other in row) - min(other.box.x for other in row)) >= outer.width}
     return {side: depth for side, depth in held.items() if side in wide and 0 < depth < outer.height}
 
@@ -98,96 +117,95 @@ def reserved(slot: Slot, inside: list[Slot]) -> dict[str, int]:
 def problems(entries: object, canvas: dict) -> list[str]:
     if entries is None:
         return []
+    texts = _texts()
     if not isinstance(entries, list) or not entries:
-        return [config.data(*MESSAGES_PATH)["slots"]["list"].format(keys=config.listed(NUMBERS))]
+        return [texts["list"].format(keys=config.listed(NUMBERS))]
+    values, member = _values(), config.data(*MESSAGES_PATH)["headers"]["problem"]
+    roles = values["roles"]
     out: list[str] = []
     margin, right, bottom = int(canvas["margin"]), int(canvas["width"]) - int(canvas["margin"]), int(canvas["height"])
     for index, entry in enumerate(entries):
-        where = f"`slots[{index}]`"
+        where = texts["slot"].format(index=index)
         if not isinstance(entry, dict) or not set(KEYS) <= set(entry) or set(entry) - {*KEYS, "slicer", "figure", "control", "visual", "header", "navigation"}:
-            out.append(config.data(*MESSAGES_PATH)["slots"]["keys"].format(where=where, keys=config.listed(KEYS)))
+            out.append(texts["keys"].format(where=where, keys=config.listed(KEYS)))
             continue
         if entry["role"] not in ROLES:
-            out.append(config.data(*MESSAGES_PATH)["slots"]["role"].format(where=where, role=entry["role"], roles=config.listed(ROLES)))
-        if entry["role"] == "control" and "control" not in entry:
-            out.append(f"{where}.control requires an interpreted staged control definition; record the controls design and regenerate the template")
-        if entry["role"] == "header" and "header" not in entry:
-            out.append(f"{where}.header requires an interpreted staged component definition; refine the header design and regenerate the template")
+            out.append(texts["role"].format(where=where, role=entry["role"], roles=config.listed(ROLES)))
+        if entry["role"] == roles["control"] and "control" not in entry:
+            out.append(texts["control_required"].format(where=where))
+        if entry["role"] == roles["header"] and "header" not in entry:
+            out.append(texts["header_required"].format(where=where))
         if "navigation" in entry:
-            if entry["role"] != "navigation":
-                out.append(f"{where}.navigation belongs only to a navigation slot")
+            if entry["role"] != roles["navigation"]:
+                out.append(texts["navigation_only"].format(where=where))
             outer = (
                 (entry["x"], entry["y"], entry["x"] + entry["width"], entry["y"] + entry["height"]) if all(type(entry[key]) is int for key in NUMBERS) else None
             )
-            out += [f"{where}.{problem}" for problem in navigation.problems(entry["navigation"], outer)]
+            out += [member.format(where=where, problem=problem) for problem in navigation.problems(entry["navigation"], outer)]
         if "header" in entry:
-            if entry["role"] != "header":
-                out.append(f"{where}.header belongs only to a header slot")
+            if entry["role"] != roles["header"]:
+                out.append(texts["header_only"].format(where=where))
             outer = (
                 [entry["x"], entry["y"], entry["x"] + entry["width"], entry["y"] + entry["height"]] if all(type(entry[key]) is int for key in NUMBERS) else None
             )
-            out += [f"{where}.{problem}" for problem in headers.definition_problems(entry["header"], outer)]
+            out += [member.format(where=where, problem=problem) for problem in headers.definition_problems(entry["header"], outer)]
         if "slicer" in entry:
             chosen = entry["slicer"]
-            if entry["role"] != "slicer":
-                out.append(f"{where}.slicer belongs only to a slicer slot")
+            if entry["role"] != roles["slicer"]:
+                out.append(texts["slicer_only"].format(where=where))
             if not isinstance(chosen, dict):
-                out.append(config.data(*MESSAGES_PATH)["slots"]["slicer_mapping"].format(where=where, keys=config.listed(SLICER_KEYS)))
+                out.append(texts["slicer_mapping"].format(where=where, keys=config.listed(SLICER_KEYS)))
             else:
-                out += [
-                    config.data(*MESSAGES_PATH)["slots"]["slicer_setting"].format(where=where, key=key, keys=config.listed(SLICER_KEYS))
-                    for key in chosen
-                    if key not in SLICER_KEYS
-                ]
+                out += [texts["slicer_setting"].format(where=where, key=key, keys=config.listed(SLICER_KEYS)) for key in chosen if key not in SLICER_KEYS]
                 if "mode" in chosen and (not isinstance(chosen["mode"], str) or not chosen["mode"]):
-                    out.append(f"{where}.slicer.mode must name a slicer mode")
-                if "field_type" in chosen and chosen["field_type"] not in ("date", "number", "text"):
-                    out.append(config.data(*MESSAGES_PATH)["slots"]["field_type"].format(where=where))
-                out += [f"{where}.slicer.{key} must be a mapping" for key in ("objects", "container") if key in chosen and not isinstance(chosen[key], dict)]
+                    out.append(texts["slicer_mode"].format(where=where))
+                if "field_type" in chosen and chosen["field_type"] not in values["field_types"]:
+                    out.append(texts["field_type"].format(where=where))
+                out += [
+                    texts["slicer_key"].format(where=where, key=key) for key in ("objects", "container") if key in chosen and not isinstance(chosen[key], dict)
+                ]
                 if "label" in chosen:
                     label = chosen["label"]
                     boxes = isinstance(label, dict) and all(
                         isinstance(label.get(key), list) and len(label[key]) == 4 and all(type(v) is int for v in label[key]) for key in ("box", "input")
                     )
                     if not boxes or set(label) != set(SLICER_LABEL_KEYS) or not isinstance(label["style"], dict):
-                        out.append(config.data(*MESSAGES_PATH)["slots"]["slicer_label"].format(where=where, keys=config.listed(SLICER_LABEL_KEYS)))
+                        out.append(texts["slicer_label"].format(where=where, keys=config.listed(SLICER_LABEL_KEYS)))
         if "visual" in entry:
             chosen = entry["visual"]
-            if entry["role"] != "visual":
-                out.append(f"{where}.visual belongs only to a visual slot")
+            if entry["role"] != roles["visual"]:
+                out.append(texts["visual_only"].format(where=where))
             if not isinstance(chosen, dict):
-                out.append(config.data(*MESSAGES_PATH)["slots"]["visual_mapping"].format(where=where, keys=config.listed(VISUAL_KEYS)))
+                out.append(texts["visual_mapping"].format(where=where, keys=config.listed(VISUAL_KEYS)))
             else:
-                out += [
-                    config.data(*MESSAGES_PATH)["slots"]["visual_setting"].format(where=where, key=key, keys=config.listed(VISUAL_KEYS))
-                    for key in chosen
-                    if key not in VISUAL_KEYS
-                ]
-                if chosen.get("kind") not in ("chart", "grid", "plain"):
-                    out.append(config.data(*MESSAGES_PATH)["slots"]["visual_kind"].format(where=where))
+                out += [texts["visual_setting"].format(where=where, key=key, keys=config.listed(VISUAL_KEYS)) for key in chosen if key not in VISUAL_KEYS]
+                if chosen.get("kind") not in values["visual_kinds"]:
+                    out.append(texts["visual_kind"].format(where=where))
                 if "visual" in chosen and (not isinstance(chosen["visual"], str) or not chosen["visual"]):
-                    out.append(f"{where}.visual.visual must name a catalog visual kind")
+                    out.append(texts["visual_visual"].format(where=where))
                 if "preview_component" in chosen and (not isinstance(chosen["preview_component"], str) or not chosen["preview_component"].strip()):
-                    out.append(f"{where}.visual.preview_component must name a fixed preview component")
+                    out.append(texts["preview_component"].format(where=where))
                 if "legend_binding" in chosen and chosen["legend_binding"] not in LEGEND_BINDINGS:
-                    out.append(config.data(*MESSAGES_PATH)["slots"]["legend_binding"].format(where=where, bindings=config.listed(LEGEND_BINDINGS)))
+                    out.append(texts["legend_binding"].format(where=where, bindings=config.listed(LEGEND_BINDINGS)))
                 if "unrepresented" in chosen:
                     out += appearance_gaps(chosen["unrepresented"], where)
                 if "palette" in chosen and (not isinstance(chosen["palette"], list) or any(not isinstance(color, str) for color in chosen["palette"])):
-                    out.append(f"{where}.visual.palette must be an ordered list of colours")
-                out += [f"{where}.visual.{key} must be a mapping" for key in ("objects", "container") if key in chosen and not isinstance(chosen[key], dict)]
-                out += [f"{where}.visual.{key} must be true or false" for key in ("gradient", "heatmap") if key in chosen and type(chosen[key]) is not bool]
+                    out.append(texts["palette"].format(where=where))
+                out += [
+                    texts["visual_key"].format(where=where, key=key) for key in ("objects", "container") if key in chosen and not isinstance(chosen[key], dict)
+                ]
+                out += [texts["visual_flag"].format(where=where, key=key) for key in ("gradient", "heatmap") if key in chosen and type(chosen[key]) is not bool]
                 if "databars" in chosen:
-                    out += _databar_problems(chosen["databars"], f"{where}.visual.databars")
+                    out += _databar_problems(chosen["databars"], texts["databars_where"].format(where=where))
         if "figure" in entry:
             chosen = entry["figure"]
-            if entry["role"] != "figure":
-                out.append(f"{where}.figure belongs only to a figure slot")
+            if entry["role"] != roles["figure"]:
+                out.append(texts["figure_only"].format(where=where))
             if not isinstance(chosen, dict):
-                out.append(config.data(*MESSAGES_PATH)["slots"]["figure_mapping"].format(where=where, keys=config.listed(FIGURE_KEYS)))
+                out.append(texts["figure_mapping"].format(where=where, keys=config.listed(FIGURE_KEYS)))
             else:
                 out += [
-                    config.data(*MESSAGES_PATH)["slots"]["figure_setting"].format(where=where, key=key, keys=config.listed(FIGURE_KEYS))
+                    texts["figure_setting"].format(where=where, key=key, keys=config.listed(FIGURE_KEYS))
                     for key in chosen
                     if key not in (*FIGURE_KEYS, "components", "value_box", "label_box")
                 ]
@@ -196,63 +214,66 @@ def problems(entries: object, canvas: dict) -> list[str]:
                     if all(type(entry[key]) is int for key in NUMBERS)
                     else None
                 )
-                out += [f"{where}.{problem}" for problem in figure_components.problems(chosen, outer)]
-                out += [f"{where}.figure.{key} must be a mapping" for key in FIGURE_KEYS if key in chosen and not isinstance(chosen[key], dict)]
+                out += [member.format(where=where, problem=problem) for problem in figure_components.problems(chosen, outer)]
+                out += [texts["figure_key"].format(where=where, key=key) for key in FIGURE_KEYS if key in chosen and not isinstance(chosen[key], dict)]
         if "control" in entry:
-            if entry["role"] != "control":
-                out.append(f"{where}.control belongs only to a control slot")
+            if entry["role"] != roles["control"]:
+                out.append(texts["control_only"].format(where=where))
             outer = (
                 [entry["x"], entry["y"], entry["x"] + entry["width"], entry["y"] + entry["height"]] if all(type(entry[key]) is int for key in NUMBERS) else None
             )
-            out += [f"{where}.{problem}" for problem in controls.definition_problems(entry["control"], outer)]
+            out += [member.format(where=where, problem=problem) for problem in controls.definition_problems(entry["control"], outer)]
         if any(isinstance(entry[key], bool) or not isinstance(entry[key], int) for key in NUMBERS):
-            out.append(config.data(*MESSAGES_PATH)["slots"]["numbers"].format(where=where, keys=config.listed(NUMBERS)))
+            out.append(texts["numbers"].format(where=where, keys=config.listed(NUMBERS)))
             continue
         if entry["width"] <= 0 or entry["height"] <= 0:
-            out.append(f"{where}: width and height must be above zero")
+            out.append(texts["size"].format(where=where))
         if entry["x"] < margin or entry["x"] + entry["width"] > right or entry["y"] < 0 or entry["y"] + entry["height"] > bottom:
-            out.append(f"{where} must lie within the canvas and its side margins ({margin} to {right} across, 0 to {bottom} down)")
+            out.append(texts["canvas"].format(where=where, margin=margin, right=right, bottom=bottom))
     return out
 
 
 def appearance_gaps(value: object, where: str) -> list[str]:
+    texts = _texts()
     if not isinstance(value, list):
-        return [f"{where}.unrepresented must be a list of feature descriptions and evidence boxes"]
+        return [texts["unrepresented"].format(where=where)]
     for item in value:
         if not isinstance(item, dict) or set(item) != {"feature", "box"} or not isinstance(item["feature"], str) or not item["feature"].strip():
-            return [f"{where}.unrepresented entries need a feature description and a box"]
+            return [texts["unrepresented_entry"].format(where=where)]
         box = item["box"]
         if not isinstance(box, list) or len(box) != 4 or any(type(n) is not int for n in box) or box[0] >= box[2] or box[1] >= box[3]:
-            return [f"{where}.unrepresented entries need a nonempty canvas evidence box"]
+            return [texts["unrepresented_box"].format(where=where)]
     return []
 
 
 def supports_legend(binding: str, roles: dict, palette: dict) -> bool:
-    series = palette.get("series_roles", ("Series",))
-    if binding == "measures":
-        return sum(len(roles.get(key, [])) for key in palette.get("measures", ("Y", "Y2"))) > 1
-    keys = series if binding == "series" else [key for key in palette.get("groups", ("Category",)) if key not in series]
+    names, bindings = config.data(*PBIR_PATH)["visual_roles"], _values()["legend_bindings"]
+    series = palette.get("series_roles", (names["series"],))
+    if binding == bindings["measures"]:
+        return sum(len(roles.get(key, [])) for key in palette.get("measures", (names["y"], names["y2"]))) > 1
+    keys = series if binding == bindings["series"] else [key for key in palette.get("groups", (names["category"],)) if key not in series]
     return any(roles.get(key) for key in keys)
 
 
 def _databar_problems(value: object, where: str) -> list[str]:
+    texts = _texts()
     if not isinstance(value, list):
-        return [f"{where} must be a list of scoped column data bars"]
+        return [texts["databars_list"].format(where=where)]
     out, seen = [], set()
     for entry in value:
         if not isinstance(entry, dict) or set(entry) != set(DATABAR_KEYS):
-            out.append(config.data(*MESSAGES_PATH)["slots"]["databars"].format(where=where, keys=config.listed(DATABAR_KEYS)))
+            out.append(texts["databars"].format(where=where, keys=config.listed(DATABAR_KEYS)))
             continue
         index = entry["index"]
         if type(index) is not int or index < 0 or index in seen:
-            out.append(f"{where}.index must be a unique whole column index zero or above")
+            out.append(texts["databar_index"].format(where=where))
         else:
             seen.add(index)
-        if entry["type"] != "number":
-            out.append(f"{where}.type must be number for a data-bar column")
+        if entry["type"] != _values()["databar_type"]:
+            out.append(texts["databar_type"].format(where=where))
         for key in ("hide_text", "reverse"):
             if type(entry[key]) is not bool:
-                out.append(f"{where}.{key} must be true or false")
+                out.append(texts["databar_flag"].format(where=where, key=key))
     return out
 
 

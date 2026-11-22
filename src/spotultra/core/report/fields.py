@@ -7,10 +7,15 @@ from ..model.semantic import Model
 from . import pbir
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
-_FIELD = re.compile(r"^\s*'?(.+?)'?\[(.+?)\]\s*$")
-_FILTER = re.compile(r"^\s*(.+?\[.+?\])\s+(=|in|not in)\s+(.+)$", re.I)
-_TOP_LEVEL_COMMA = re.compile(r",(?![^\[]*\])")
-_TOP = re.compile(r"^\s*(\d+)\s+by\s+(.+?)\s*$", re.I)
+VALUES_PATH = ("report", "fields.yaml")
+
+
+def _values() -> dict:
+    return config.data(*VALUES_PATH)
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["fields"]
 
 
 @dataclass(frozen=True)
@@ -31,7 +36,7 @@ def field_list(value) -> list:
     if isinstance(value, list):
         return value
     if isinstance(value, str):
-        return [part.strip() for part in _TOP_LEVEL_COMMA.split(value) if part.strip()]
+        return [part.strip() for part in re.split(_values()["patterns"]["top_level_comma"], value) if part.strip()]
     return [value]
 
 
@@ -44,71 +49,74 @@ class Fields:
         self.date_tables = {r.to_table for r in model.relationships if getattr(self.columns.get((r.to_table, r.to_column)), "type", None) == "dateTime"}
 
     def is_time(self, ref: Ref) -> bool:
-        return ref.kind == "Column" and (ref.type == "dateTime" or ref.entity in self.date_tables)
+        return ref.kind == pbir.names()["query"]["column"] and (ref.type == "dateTime" or ref.entity in self.date_tables)
 
     def ref(self, text: str) -> Ref:
-        match = _FIELD.match(str(text))
+        query, texts = pbir.names()["query"], _texts()
+        match = re.match(_values()["patterns"]["field"], str(text))
         if match:
             key = (match.group(1).strip(), match.group(2))
             if key not in self.columns:
-                raise SpecError(f"unknown column {key[0]}[{key[1]}]")
-            return Ref("Column", key[0], key[1], self.columns[key].type)
-        name = str(text).strip().strip("[]")
+                raise SpecError(texts["unknown_column"].format(table=key[0], column=key[1]))
+            return Ref(query["column"], key[0], key[1], self.columns[key].type)
+        name = str(text).strip().strip(_values()["measure_brackets"])
         if name not in self.measures:
-            raise SpecError(f"unknown measure '{name}' (write columns as Table[Column])")
-        return Ref("Measure", self.measures[name], name, "double")
+            raise SpecError(texts["unknown_measure"].format(name=name))
+        return Ref(query["measure"], self.measures[name], name, "double")
 
     def labelled(self, item) -> tuple[Ref, str | None]:
         if isinstance(item, dict):
             if len(item) != 1:
-                raise SpecError(f"{item}: write a labelled field as {{Field: Label}}")
+                raise SpecError(_texts()["labelled"].format(item=item))
             text, label = next(iter(item.items()))
             return self.ref(text), str(label)
         if isinstance(item, str) and item.strip().startswith("{"):
-            raise SpecError(
-                f"{item.strip()}: a rename inside a comma-separated string is read as a name; write the fields as a YAML list, e.g. [Revenue, {item.strip()}]"
-            )
+            raise SpecError(_texts()["rename"].format(item=item.strip()))
         return self.ref(item), None
 
     def sample(self, ref: Ref, samples: dict, units: dict) -> str:
-        fmt = self.formats.get(ref.prop, "") if ref.kind == "Measure" else ""
-        if "%" in fmt:
+        measure = pbir.names()["query"]["measure"]
+        fmt = self.formats.get(ref.prop, "") if ref.kind == measure else ""
+        if _values()["percent"] in fmt:
             return str(samples["percent"])
         if any(str(sign) in fmt for sign in units["currency_signs"]) or str(units["currency_word"]).lower() in fmt.lower():
             return str(samples["currency"])
-        return str(samples["measure"] if ref.kind == "Measure" else samples["column"])
+        return str(samples["measure"] if ref.kind == measure else samples["column"])
 
     def card(self, text: str) -> tuple[Ref, str | None]:
+        measure = pbir.names()["query"]["measure"]
         ref = self.ref(text)
-        companion = self.companions.get(ref.prop) if ref.kind == "Measure" else None
+        companion = self.companions.get(ref.prop) if ref.kind == measure else None
         if companion is None or companion not in self.measures:
             return ref, None
-        return Ref("Measure", self.measures[companion], companion, ref.type), ref.prop
+        return Ref(measure, self.measures[companion], companion, ref.type), ref.prop
 
     def filter(self, text: str, name: str) -> dict:
-        match = _FILTER.match(str(text))
+        syntax = _values()["filter"]
+        match = re.match(_values()["patterns"]["filter"], str(text), re.I)
         if not match:
-            raise SpecError(config.data(*MESSAGES_PATH)["fields"]["filter"].format(text=text))
+            raise SpecError(_texts()["filter"].format(text=text))
         ref = self.ref(match.group(1))
         operator = match.group(2).lower()
-        raw = [match.group(3).strip()] if operator == "=" else [v.strip() for v in match.group(3).split(",")]
-        return pbir.categorical_filter(name, ref.entity, ref.prop, [_typed(v, ref.type) for v in raw], negate=operator == "not in")
+        raw = [match.group(3).strip()] if operator == syntax["equals"] else [v.strip() for v in match.group(3).split(syntax["separator"])]
+        return pbir.categorical_filter(name, ref.entity, ref.prop, [_typed(v, ref.type) for v in raw], negate=operator == syntax["negated"])
 
     def top(self, text: str, column: Ref, name: str) -> dict:
-        match = _TOP.match(str(text))
+        match = re.match(_values()["patterns"]["top"], str(text), re.I)
         if not match:
-            raise SpecError(f"top '{text}': use 'top: 10 by Measure'")
+            raise SpecError(_texts()["top"].format(text=text))
         measure = self.ref(match.group(2))
-        if measure.kind != "Measure":
-            raise SpecError(f"top '{text}': rank by a measure, not a column")
+        if measure.kind != pbir.names()["query"]["measure"]:
+            raise SpecError(_texts()["top_measure"].format(text=text))
         return pbir.topn_filter(name, column.entity, column.prop, int(match.group(1)), measure.entity, measure.prop)
 
 
 def _typed(value: str, data_type: str) -> str:
+    literals = pbir.names()["literals"]
     if data_type == "int64":
-        return f"{int(value)}L"
+        return literals["integer"].format(value=int(value))
     if data_type in ("double", "decimal"):
-        return f"{float(value)}D"
+        return literals["number"].format(value=float(value))
     if data_type == "boolean":
-        return "true" if value.lower() == "true" else "false"
-    return "'" + value.strip("'\"").replace("'", "''") + "'"
+        return literals["true_value"] if value.lower() == literals["true_value"] else literals["false_value"]
+    return literals["text"].format(value=value.strip(_values()["value_quotes"]).replace(literals["quote"], literals["quote_escaped"]))

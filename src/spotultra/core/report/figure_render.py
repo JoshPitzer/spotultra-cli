@@ -7,6 +7,7 @@ MESSAGES_PATH = ("messages", "core", "report.yaml")
 FIGURES_PATH = ("report", "figures.yaml")
 HEADERS_PATH = ("report", "headers.yaml")
 PBIR_VALUES_PATH = ("report", "pbir.yaml")
+SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
 
 
 def _texts() -> dict:
@@ -95,12 +96,14 @@ def _measure(fields, name, role):
 
 
 def _progress(fields, binding, component):
-    if not isinstance(binding, dict) or set(binding) != {"value", "remaining"}:
+    spec = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    bound = (spec["progress_value"], spec["progress_remaining"])
+    if not isinstance(binding, dict) or set(binding) != set(bound):
         raise SpecError(_texts()["progress"])
     vocab = pbir.names()
     names, props, visual, query = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_query"]
     entry, axis = names["properties"], names["category_axis"]
-    values = [_measure(fields, binding[key], _roles()["progress"]).projection() for key in ("value", "remaining")]
+    values = [_measure(fields, binding[key], _roles()["progress"]).projection() for key in bound]
     objects = {name: [{entry: {props["show"]: False}}] for name in (axis, names["value_axis"], names["legend"], names["labels"])}
     objects[axis][0][entry].update({props["inner_padding"]: 0, props["outer_padding"]: 0})
     objects[names["data_point"]] = [
@@ -136,9 +139,10 @@ def _text_room(region, outer, boxes, props):
 def visuals(box, style, item, fields, notes):
     texts, roles, vocab = _texts(), _roles(), pbir.names()
     objects, keys = vocab["objects"], vocab["properties"]
-    if not isinstance(item, dict) or not isinstance(item.get("components"), dict):
+    components = config.data(*SPEC_KEYS_PATH)["report.yaml"]["figure_components"]
+    if not isinstance(item, dict) or not isinstance(item.get(components), dict):
         raise SpecError(texts["components"])
-    main = {key: value for key, value in item.items() if key != "components"}
+    main = {key: value for key, value in item.items() if key != components}
     if len(main) != 1:
         raise SpecError(texts["main"])
     field, caption = next(iter(main.items()))
@@ -148,7 +152,7 @@ def visuals(box, style, item, fields, notes):
     children = style["components"]
     unbound = tuple(roles[name] for name in config.data(*FIGURES_PATH)["unbound_roles"])
     dynamic = {child["id"] for child in children if child["role"] not in unbound}
-    if set(item["components"]) != dynamic:
+    if set(item[components]) != dynamic:
         raise SpecError(texts["dynamic"].format(field=field, children=config.listed(sorted(dynamic))))
     face = _props(style.get("container", {}), objects["background"]).get(keys["color"], {})
     if not isinstance(face, dict) or not isinstance(face.get("solid"), str):
@@ -183,9 +187,9 @@ def visuals(box, style, item, fields, notes):
                 note = texts["compact"]
                 if note not in notes:
                     notes.append(note)
-            yield _box(rect), _progress(fields, item["components"][child["id"]], child)
+            yield _box(rect), _progress(fields, item[components][child["id"]], child)
         else:
-            ref = _measure(fields, item["components"][child["id"]], role)
+            ref = _measure(fields, item[components][child["id"]], role)
             if role == roles["status"]:
                 region, visual = _text(rect, child["text"], ref=ref)
                 container = visual[vocab["visual_config"]["container_objects"]]

@@ -9,6 +9,14 @@ report.yaml:
   open: open
   tooltip: tooltip
   carried: [subtitle, headline, filters, slicers, figures, strip, hidden, controls, headers]
+  slicers: slicers
+  figures: figures
+  unplaced: [headline, strip, views, open]
+  figure_components: components
+  progress_value: value
+  progress_remaining: remaining
+  binding_type: type
+  binding_target: target
 spotultra.yaml:
   sample_rows: sample_rows
   freshness_m: freshness_m

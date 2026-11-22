@@ -9,25 +9,20 @@ from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import publish, session, target
 
-_SCALAR_START = re.compile(
-    r"^\s*(?:\[|[-+]?\d|\"|(?:COUNTROWS|COUNT|COUNTA|COUNTX|COUNTBLANK|DISTINCTCOUNT|SUM|SUMX|AVERAGE|AVERAGEX|MIN|MINX|MAX|MAXX|CALCULATE|DIVIDE|IF|SWITCH"
-    r"|FORMAT|DATEDIFF|LOOKUPVALUE|ISBLANK|SELECTEDVALUE|HASONEVALUE|CONCATENATEX|COALESCE|RANKX|NOW|TODAY|UTCNOW|YEAR|MONTH|DAY|DATE|VALUE|LEN|ROUND"
-    r"|ABS|MEDIAN|MEDIANX|PERCENTILE\.INC|PERCENTILE\.EXC|FIRSTNONBLANK|LASTNONBLANK|MAXA|MINA|BLANK|TRUE|FALSE|NOT|AND|OR|INT|CONTAINSSTRING)\s*\()",
-    re.I,
-)
-_INFO_FAMILY = "INFO."
+LANGUAGE = ("languages", "dax.yaml")
 DISCOVERY_KIND = NAMING_KINDS[2]
 MESSAGES = ("messages", "operate.yaml")
 
 
 def run(project: Project, work: target.Work, text: str, model: str | None = None) -> list[dict]:
     head = dax.skip_comments(text)
-    if head.upper().startswith(("EVALUATE", "DEFINE")):
+    forms = config.data(*LANGUAGE)["query"]
+    if head.upper().startswith(tuple(forms["statements"])):
         wrapped = text
-    elif _SCALAR_START.match(head):
-        wrapped = f"EVALUATE {{ {text}\n}}"
+    elif re.match(forms["scalar_start"], head, re.I):
+        wrapped = forms["scalar"].format(text=text)
     else:
-        wrapped = f"EVALUATE {text}\n"
+        wrapped = forms["table"].format(text=text)
     found = target.resolve(project, model)
     discovery = found.own == DISCOVERY_KIND
     queries = requests.Queries().folders("query")
@@ -49,7 +44,8 @@ def run(project: Project, work: target.Work, text: str, model: str | None = None
 
 
 def _uses_info(text: str) -> bool:
-    return any(kind == "word" and word.upper().startswith(_INFO_FAMILY) for kind, _, word in dax.tokens(text))
+    family = config.data(*LANGUAGE)["query"]["info_family"]
+    return any(kind == "word" and word.upper().startswith(family) for kind, _, word in dax.tokens(text))
 
 
 def _texts() -> dict:
