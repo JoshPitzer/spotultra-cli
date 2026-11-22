@@ -220,18 +220,19 @@ RULE = "name: Shop\ntables:\n  T:\n{table}"
         (
             "    m: x\n    entity: E\n    columns: {A: string}\n",
             SQL_PROJECT,
-            "model.yaml:3:3: table T: has `m`, `entity`; keep exactly one of `m`, `source`, `entity`",
+            "model.yaml:3:3: table T: has `m`, `entity`; keep exactly one of `m`, `source`, `entity`, `dax`, `fields`",
         ),
         (
             "    source: Orders\n    entity: E\n    columns: {A: string}\n",
             DELTA_PROJECT,
-            "model.yaml:3:3: table T: has `source`, `entity`; keep exactly one of `m`, `source`, `entity`",
+            "model.yaml:3:3: table T: has `source`, `entity`; keep exactly one of `m`, `source`, `entity`, `dax`, `fields`",
         ),
         (
             "    columns: {A: string}\n",
             SQL_PROJECT,
             "model.yaml:3:3: table T: needs one of `m` (Power Query), `source` (a table from spotultra.yaml's source), "
-            "`entity` (a table or view read through a model expression)",
+            "`entity` (a table or view read through a model expression), `dax` (a calculated table from a DAX expression), "
+            "`fields` (a field parameter over the model's columns and measures)",
         ),
         (
             "    m: x\n    mode: Import\n    columns: {A: string}\n",

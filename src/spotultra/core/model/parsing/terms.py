@@ -49,6 +49,18 @@ def reads(spec) -> bool:
     return form is not None and keys()["from"] in keys()["forms"][form]["columns"]
 
 
+def bracketed(spec) -> bool:
+    form = form_of(spec)
+    return form is not None and bool(keys()["forms"][form].get("bracketed"))
+
+
+def own_source(spec, name: str) -> str:
+    if not bracketed(spec):
+        return name
+    shape = storage()["calculated_column"]
+    return shape["source"].format(name=name.replace(shape["close"], shape["close_escaped"]))
+
+
 def reads_source(spec) -> bool:
     form, found = form_of(spec), keys()
     if form is None or found["expression"] not in found["forms"][form]["keys"]:

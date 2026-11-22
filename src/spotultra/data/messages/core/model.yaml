@@ -6,6 +6,8 @@ forms:
   m: "`m` (Power Query)"
   source: "`source` (a table from spotultra.yaml's source)"
   entity: "`entity` (a table or view read through a model expression)"
+  dax: "`dax` (a calculated table from a DAX expression)"
+  fields: "`fields` (a field parameter over the model's columns and measures)"
 table:
   form_none: "table {table}: needs one of {described}"
   form_several: "table {table}: has {given}; keep exactly one of {forms}"
@@ -18,6 +20,13 @@ table:
   expression_unknown: "table {table}: expression '{expression}' is not in model.yaml `expressions:`; name one of them, or leave out `expression` to read through {source}, the project's source"
   expression_no_source: "table {table}: reads through {source}, the project's source, but spotultra.yaml gives no usable `source`; add one, or define {source} in model.yaml `expressions:`"
   strict: "table {table}: `strict` has no effect now, since a value that does not convert is an error in its cell; it is set on {columns}"
+  mode_none: "table {table}: a table with {form} takes no `mode`; a calculated table is always {default}"
+  form_refuses: "table {table}: a table with {form} takes no {key}"
+  dax_needed: "table {table}: {key} needs one DAX expression that returns a table"
+  dax_unparsed: "table {table}: {key}: {error}"
+  fields_list: "table {table}: {key} is a list of entries, each a mapping with {field} and an optional {label}"
+  field_entry: "table {table}: each entry of {key} is a mapping with {field}, a column as Table[Column] or a measure as [Measure], and an optional {label}, both text; quote a value that starts with `[`, since YAML reads it as a list"
+  field_unknown: "table {table}: field '{field}' is not a column or measure of the model; name a column as Table[Column] or a measure as [Measure]"
 column:
   misplaced: "only a table with {forms} takes {keys}"
   misplaced_labels: "only a table with {forms}, or a column with `labels:`, takes {keys}"
@@ -44,3 +53,4 @@ refresh_policy:
   without_policy: "no table has `refresh_policy`, so these give one fixed window and every refresh reloads it:\n{names}\nThey are used by:\n{found}"
 edit:
   put_table: "{{name, {forms}, columns, ...}}"
+  keeps_source: "; from: {source} keeps the source column"

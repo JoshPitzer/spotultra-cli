@@ -47,6 +47,32 @@ def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.
             if side not in columns:
                 errors.add(spec.get("relationships"), i, f"relationship column not found: {side[0]}[{side[1]}]")
     _expressions(model, spec, errors)
+    _fields(model, spec, errors)
+
+
+def _fields(model: Model, spec: dict, errors: specyaml.Errors) -> None:
+    keys, template = terms.keys(), terms.texts()["table"]["field_unknown"]
+    names = [t.name for t in model.tables]
+    columns = {(t.casefold(), c.casefold()) for t, c in model.columns()}
+    measures = {m.casefold(): t.casefold() for m, t in model.measures().items()}
+    for t in model.tables:
+        entries = (spec[keys["tables"]].get(t.name) or {}).get(keys["fields"]) if t.fields else None
+        for i, (field, _) in enumerate(t.fields or []):
+            if not _known(field, names, columns, measures):
+                errors.add(entries, i, template.format(table=t.name, field=field))
+
+
+def _known(field: str, names: list[str], columns: set[tuple[str, str]], measures: dict[str, str]) -> bool:
+    try:
+        found = dax.references(field, names)
+        rest = [text for kind, text in dax.pieces(field, names) if kind != "bracket" and text.strip()]
+    except SpecError:
+        return False
+    pairs = [*((t.casefold(), c.casefold()) for t, c in found["qualified"]), *((None, b.casefold()) for b in found["bare"])]
+    if len(pairs) != 1 or len(rest) != sum(owner is not None for owner, _ in pairs):
+        return False
+    owner, name = pairs[0]
+    return (owner, name) in columns or (name in measures and owner in (None, measures[name]))
 
 
 def _measure_specs(t: Table, spec: dict, measures_table: str) -> tuple[list, list]:

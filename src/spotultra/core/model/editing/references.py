@@ -1,4 +1,5 @@
 from ... import dax
+from ..parsing import terms
 from ..parsing.terms import RELATIONSHIP
 from . import lookup
 
@@ -43,27 +44,36 @@ def rewrite(expr: str, tables: list[str], on_table, on_column) -> str:
 
 def rewrite_dax(model: dict, change) -> int:
     count = 0
-    for owner, holder in _expressions(model):
-        if isinstance(holder.get("expr"), str):
-            new = change(holder["expr"], owner)
-            count += new != holder["expr"]
-            holder["expr"] = new
+    for owner, holder, key in _expressions(model):
+        if isinstance(holder.get(key), str):
+            new = change(holder[key], owner)
+            count += new != holder[key]
+            holder[key] = new
     return count
 
 
 def _expressions(model: dict):
+    keys = terms.keys()
     for m in model.get("measures") or []:
         if isinstance(m, dict):
-            yield None, m
+            yield None, m, keys["expr"]
     for name, t in lookup.tables_of(model).items():
         if not isinstance(t, dict):
             continue
+        yield None, t, keys["dax"]
+        yield from ((None, entry, keys["field"]) for entry in _entries(t.get(keys["fields"])))
         for m in t.get("measures") or []:
             if isinstance(m, dict):
-                yield None, m
+                yield None, m, keys["expr"]
         for c in (t.get("columns") or {}).values():
             if isinstance(c, dict):
-                yield name, c
+                yield name, c, keys["expr"]
+            if isinstance(c, dict) and terms.bracketed(t) and keys["labels"] not in c:
+                yield None, c, keys["from"]
+
+
+def _entries(value) -> list:
+    return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
 
 
 def relink(model: dict, change) -> int:

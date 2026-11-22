@@ -1,6 +1,7 @@
 import pytest
 
 from spotultra.core.model import tmdl
+from spotultra.core.model.parsing import table_spec
 from spotultra.core.model.semantic import Column, Measure, Model, Relationship, Table
 
 SOURCE = {"Source": 'let\n    Source = Sql.Database("srv.example.net", "wh_sales")\nin\n    Source'}
@@ -9,6 +10,10 @@ BASE = '#table(type table [a = Int64.Type, b = text], {{1,"x"},{2,"y"}})'
 
 def _base() -> Table:
     return Table("T", BASE, [Column("a", "int64"), Column("b")], [Measure("Total A", "SUM(T[a])")])
+
+
+def _parameter(table_name: str, fields: list) -> Table:
+    return Table(table_name, "", table_spec.parameter_columns(table_name), fields=fields)
 
 
 def _write(tmp_path, tables: list[Table]):
@@ -87,7 +92,7 @@ def test_dax_table_keeps_a_calculated_column_as_today(tmp_path):
 
 
 def test_field_parameter_matches_the_confirmed_form_line_by_line(tmp_path):
-    tables, level = _write(tmp_path, [_base(), Table("Pick", "", fields=[("T[b]", "b"), ("[Total A]", "Total A")])])
+    tables, level = _write(tmp_path, [_base(), _parameter("Pick", [("T[b]", "b"), ("[Total A]", "Total A")])])
     assert tables["Pick"].splitlines() == [
         "table Pick",
         "",
@@ -141,7 +146,7 @@ def test_field_parameter_matches_the_confirmed_form_line_by_line(tmp_path):
 def test_field_reference_is_table_qualified_and_label_defaults_to_its_name(tmp_path, field, label, row):
     measures = Table("Measure Table", "#table(type table [x = text], {})", [Column("x", hidden=True)], [Measure("Total Orders", "1")])
     lines = Table("Order Lines", BASE, [Column("Unit Price", "decimal")])
-    tables, _ = _write(tmp_path, [measures, lines, Table("Metric Selection", "", fields=[(field, label)])])
+    tables, _ = _write(tmp_path, [measures, lines, _parameter("Metric Selection", [(field, label)])])
     text = tables["Metric Selection"]
     assert f"\t\t\t\t{{\n\t\t\t\t    {row}\n\t\t\t\t}}\n" in text
     assert "\tcolumn 'Metric Selection'\n" in text
@@ -150,7 +155,7 @@ def test_field_reference_is_table_qualified_and_label_defaults_to_its_name(tmp_p
 
 def test_model_holds_import_dax_and_field_parameter_tables_together(tmp_path):
     series = Table("Series", "", [Column("Value")], dax="GENERATESERIES(1, 3, 1)")
-    pick = Table("Pick", "", fields=[("T[a]", "A"), ("[Total A]", None)])
+    pick = _parameter("Pick", [("T[a]", "A"), ("[Total A]", None)])
     tables, level = _write(tmp_path, [_base(), series, pick])
     assert "\tpartition T = m\n\t\tmode: import\n\t\tsource =\n" in tables["T"]
     assert "\tcolumn a\n\t\tdataType: int64\n\t\tsummarizeBy: none\n\t\tsourceColumn: a\n" in tables["T"]

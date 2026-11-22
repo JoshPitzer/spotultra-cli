@@ -29,7 +29,8 @@ def rename_column(model: dict, args) -> str:
     entry, note = lookup.entry_of(columns[old]), ""
     bound = not entry.get("expr") and "labels" not in entry
     if bound and terms.reads(spec) and terms.keys()["from"] not in entry:
-        entry, note = {"from": old, **entry}, f"; from: {old} keeps the source column"
+        source = terms.own_source(spec, old)
+        entry, note = {terms.keys()["from"]: source, **entry}, terms.texts()["edit"]["keeps_source"].format(source=source)
     elif bound and isinstance(spec.get("m"), str):
         spec["m"], note = declare.renamed(spec["m"], old, new), "; the table's M renames the column"
     columns[old] = entry

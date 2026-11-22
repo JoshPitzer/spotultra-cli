@@ -251,7 +251,7 @@ def test_int_key_column_rejects_text_codes(project_dir):
         ("  T: {m: x, source: y, columns: {A: string}}", "has `m`, `source`; keep exactly one of `m`, `source`, `entity`"),
         ("  T: {columns: {A: string}}", "needs one of `m` (Power Query), `source` (a table from spotultra.yaml's source), `entity`"),
         ("  T: {m: x, columns: {A: {type: string, culture: fr-FR}}}", "only a table with `source` takes `culture`"),
-        ("  T: {m: x, columns: {A: {type: string, from: B}}}", "only a table with `source` or `entity`, or a column with `labels:`, takes `from`"),
+        ("  T: {m: x, columns: {A: {type: string, from: B}}}", "only a table with `source` or `entity` or `dax`, or a column with `labels:`, takes `from`"),
     ],
 )
 def test_table_level_errors(project_dir, table, message):

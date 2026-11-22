@@ -40,16 +40,19 @@ field_parameter:
   columns:
     display:
       name: "{table}"
+      kind: string
       properties: {summarizeBy: none, sourceColumn: "[Value1]", sortByColumn: "{order}"}
       blocks:
         relatedColumnDetails: {groupByColumn: "{fields}"}
     fields:
       name: "{table} Fields"
+      kind: string
       properties: {isHidden: true, summarizeBy: none, sourceColumn: "[Value2]", sortByColumn: "{order}"}
       extended:
         ParameterMetadata: {version: 3, kind: 2}
     order:
       name: "{table} Order"
+      kind: int64
       properties: {isHidden: true, formatString: "0", summarizeBy: sum, sourceColumn: "[Value3]"}
 compatibility_levels:
   base: 1567

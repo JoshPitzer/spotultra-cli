@@ -1,5 +1,5 @@
-from ....errors import SpotUltraError
-from ... import specyaml
+from ....errors import SpecError, SpotUltraError
+from ... import dax, specyaml
 from .. import declare
 from ..semantic import Column, RefreshPolicy, Table
 from . import column_spec, member_spec, policy_spec, terms
@@ -13,9 +13,13 @@ def parsed_table(table_name: str, spec, context: dict, parent) -> Table | None:
     _form_keys(table_name, spec, form, errors)
     mode = _mode(table_name, spec, form, errors)
     read = _entity(table_name, spec, form, errors)
+    calculation = _dax(table_name, spec, form, context), _fields(table_name, spec, form, errors)
     table = _parsed(table_name, spec, context, parent, form)
     if table is not None:
         table.mode = mode
+        table.dax, table.fields = calculation
+    if table is not None and form == terms.keys()["fields"]:
+        table.columns = parameter_columns(table_name)
     if table is not None and read is not None:
         table.entity, table.schema, table.expression = read
     return table
@@ -33,11 +37,14 @@ def _form(table_name: str, spec, errors: specyaml.Errors, parent) -> str | None:
 
 
 def _form_keys(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> None:
-    forms, template = terms.keys()["forms"], terms.texts()["table"]["key_needs_form"]
+    forms, texts = terms.keys()["forms"], terms.texts()["table"]
+    refused = forms[form].get("refuses", [])
     for key in spec:
         holders = [f for f, shape in forms.items() if key in shape["keys"]]
         if holders and form not in holders:
-            errors.add(spec, key, template.format(table=table_name, key=terms.either([key]), forms=terms.either(holders)))
+            errors.add(spec, key, texts["key_needs_form"].format(table=table_name, key=terms.either([key]), forms=terms.either(holders)))
+        elif key in refused:
+            errors.add(spec, key, texts["form_refuses"].format(table=table_name, key=terms.either([key]), form=terms.either([form])))
 
 
 def _mode(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> str | None:
@@ -49,11 +56,14 @@ def _mode(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> st
         return default
     named = next((k for k, v in modes.items() if v == given), None)
     holders = keys["mode_forms"].get(named)
-    if named is None:
+    allowed = shape.get("modes", modes)
+    if not allowed:
+        message = texts["mode_none"].format(table=table_name, form=terms.either([form]), default=default)
+    elif named is None:
         message = texts["mode_unknown"].format(table=table_name, mode=given, modes=terms.listed(modes.values()))
     elif holders is not None and form not in holders:
         message = texts["mode_needs_form"].format(table=table_name, mode=given, forms=terms.either(holders))
-    elif named not in shape.get("modes", modes):
+    elif named not in allowed:
         taken = terms.listed(modes[k] for k in shape["modes"])
         message = texts["form_modes"].format(table=table_name, form=terms.either([form]), modes=taken, default=default)
     else:
@@ -68,11 +78,63 @@ def _entity(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> 
         return None
     named = (keys["entity"], keys["schema"], keys["expression"])
     for key in named:
-        value = specyaml.raw(spec, key)
-        if key in spec and (isinstance(spec[key], (dict, list)) or value is None or not value.strip()):
+        if key in spec and not _text(spec, key):
             errors.add(spec, key, terms.texts()["table"]["value_needed"].format(table=table_name, key=terms.either([key])))
     entity, schema, expression = (specyaml.raw(spec, key) for key in named)
     return entity, schema, expression or terms.source_name()
+
+
+def _text(container: dict, key: str) -> bool:
+    value = specyaml.raw(container, key)
+    return not isinstance(container.get(key), (dict, list)) and value is not None and bool(value.strip())
+
+
+def _dax(table_name: str, spec: dict, form: str, context: dict) -> str | None:
+    key, texts = terms.keys()["dax"], terms.texts()["table"]
+    if form != key:
+        return None
+    if not _text(spec, key):
+        context["errors"].add(spec, key, texts["dax_needed"].format(table=table_name, key=terms.either([key])))
+        return None
+    try:
+        return dax.quote_tables(specyaml.raw(spec, key), context["names"])
+    except SpecError as e:
+        context["errors"].add(spec, key, texts["dax_unparsed"].format(table=table_name, key=terms.either([key]), error=e))
+        return None
+
+
+def _fields(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> list[tuple[str, str | None]] | None:
+    keys, texts = terms.keys(), terms.texts()["table"]
+    if form != keys["fields"]:
+        return None
+    entries = spec[keys["fields"]]
+    words = dict(table=table_name, key=terms.either([keys["fields"]]), field=terms.either([keys["field"]]), label=terms.either([keys["label"]]))
+    if not isinstance(entries, list) or not entries:
+        errors.add(spec, keys["fields"], texts["fields_list"].format(**words))
+        return None
+    pairs = [_entry(entry, keys) for entry in entries]
+    for i, pair in enumerate(pairs):
+        if pair is None:
+            errors.add(entries, i, texts["field_entry"].format(**words))
+    return None if None in pairs else pairs
+
+
+def _entry(entry, keys: dict) -> tuple[str, str | None] | None:
+    field, label = keys["field"], keys["label"]
+    if not isinstance(entry, dict) or specyaml.unknown_keys(entry, {field, label}) or not _text(entry, field):
+        return None
+    if label in entry and not _text(entry, label):
+        return None
+    return specyaml.raw(entry, field), specyaml.raw(entry, label)
+
+
+def parameter_columns(table_name: str) -> list[Column]:
+    return [_parameter_column(table_name, column) for column in terms.storage()["field_parameter"]["columns"].values()]
+
+
+def _parameter_column(table_name: str, column: dict) -> Column:
+    props = column["properties"]
+    return Column(column["name"].format(table=table_name), terms.TYPES[column["kind"]], hidden=bool(props.get("isHidden")), format=props.get("formatString"))
 
 
 def _unfolded(table_name: str, column_specs: dict, parsed: list, context: dict) -> None:
@@ -92,7 +154,7 @@ def _reading(table_name: str, form: str, parsed: list, declared: bool, errors: s
         return True
     reading = [(c, extra) for _, c, extra in parsed if not c.expr and extra["labels"] is None]
     for c, extra in reading:
-        c.source = extra["from"] or c.name
+        c.source = extra["from"] if shape.get("bracketed") else extra["from"] or c.name
     if reading or not shape.get("needs_columns"):
         return True
     errors.add(parent, table_name, terms.texts()["table"]["needs_columns"].format(table=table_name, form=terms.either([form])))

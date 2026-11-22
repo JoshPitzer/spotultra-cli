@@ -81,9 +81,7 @@ def _table(t: Table) -> str:
     lines = _doc(t.desc, 0) + [f"table {name(t.name)}"] + (["\tisHidden"] if t.hidden else []) + [""]
     for m in t.measures:
         lines += _measure(m)
-    for c in t.columns:
-        lines += _column(c, words, _calculated(t))
-    lines += [*_parameter_columns(t, words), *_partition(t, words), "", *_policy(t)]
+    lines += [*_columns(t, words), *_partition(t, words), "", *_policy(t)]
     return "\n".join(lines) + "\n"
 
 
@@ -91,11 +89,15 @@ def _calculated(t: Table) -> bool:
     return t.dax is not None or t.fields is not None
 
 
+def _columns(t: Table, words: dict) -> list[str]:
+    if t.fields is not None:
+        return _parameter_columns(t, words)
+    return [line for c in t.columns for line in _column(c, words, _calculated(t))]
+
+
 def _parameter_columns(t: Table, words: dict) -> list[str]:
-    if t.fields is None:
-        return []
     shape = words["field_parameter"]
-    refs = {role: name(column["name"].format(table=t.name)) for role, column in shape["columns"].items()}
+    refs = {role: name(c.name) for role, c in zip(shape["columns"], t.columns, strict=True)}
     lines = []
     for role, column in shape["columns"].items():
         lines += ["\t" + words["column"].format(name=refs[role]), *_props(_filled(column["properties"], refs), 2)]

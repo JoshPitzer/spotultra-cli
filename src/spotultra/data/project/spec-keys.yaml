@@ -242,12 +242,19 @@ model.yaml:
   from: from
   strict: strict
   labels: labels
+  expr: expr
+  dax: dax
+  fields: fields
+  field: field
+  label: label
   table_keys: [columns, measures, hidden, desc, mode]
-  texts: [mode, entity, schema, expression]
+  texts: [mode, entity, schema, expression, dax, field, label]
   forms:
     m: {keys: [refresh_policy], columns: []}
     source: {keys: [refresh_policy], columns: [from, culture, strict, m]}
     entity: {keys: [schema, expression], columns: [from], modes: [direct_lake, direct_query], kind: entity, needs_columns: true}
+    dax: {keys: [], columns: [from], modes: [], kind: calculated, needs_columns: true, bracketed: true}
+    fields: {keys: [], columns: [], modes: [], kind: calculated, refuses: [columns]}
   with_labels: [from]
   mode_forms: {direct_lake: [entity]}
   no_measures_table: [direct_lake]
