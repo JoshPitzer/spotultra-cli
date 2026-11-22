@@ -19,7 +19,7 @@ def build(result: dict) -> dict:
     failures = []
     model = result.get(shown["model"]) or {}
     refresh = model.get(shown["refresh"]) or {}
-    if refresh and refresh.get(members["refresh_status"]) not in (None, members["refresh_completed"]):
+    if refresh and refresh.get(members["refresh_status"]) not in (None, *members["refresh_succeeded"]):
         error = refresh.get(members["refresh_error"]) or refresh.get(members["refresh_status"], "")
         failures.append(_failure(codes["refresh"], model.get(shown["model"], ""), error))
     checks = result.get(shown["checks"]) or {}

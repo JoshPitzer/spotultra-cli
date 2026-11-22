@@ -3,8 +3,9 @@ import json
 import pytest
 from conftest import WORKSPACE, Tenant, replay
 
-from spotultra.commands.develop import evidence, ship
+from spotultra.commands.develop import evidence, remediation, ship
 from spotultra.commands.shared import connect, publish, session, state, target
+from spotultra.exchange import layout
 
 CONNECTION = "00000000-0000-4000-8000-0000000000c1"
 DEPLOYED = "00000000-0000-4000-8000-0000000000d1"
@@ -144,3 +145,12 @@ def test_evidence_records_a_filed_data_source_failure(project_dir, modes):
     assert _inspected(project_dir)["datasources"] == {"error": SOURCES_FAILED}
     binding = json.loads((session.open_project(project_dir).work / "evidence" / "binding.json").read_text())
     assert [b["connection_id"] for b in binding] == [CONNECTION]
+
+
+@pytest.mark.parametrize(("status", "failed"), [("NotRefreshable", False), ("Completed", False), ("Failed", True)])
+def test_remediation_counts_only_a_refresh_that_did_not_succeed(status, failed):
+    names = layout.names()
+    shown, members = names["result"], names["members"]
+    result = {shown["model"]: {shown["model"]: "Shop", shown["refresh"]: {members["refresh_status"]: status}}}
+    codes = [f[names["remediation"]["kind"]] for f in remediation.build(result)[names["remediation"]["failures"]]]
+    assert (names["remediation"]["codes"]["refresh"] in codes) is failed
