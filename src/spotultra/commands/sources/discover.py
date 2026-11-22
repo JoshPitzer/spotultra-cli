@@ -10,7 +10,7 @@ from ...core.catalog.layout import NAMING_KINDS
 from ...core.discovery import draft, joins, models, profile, render
 from ...core.model import tmdl
 from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR, Project, resolve_source
-from ...errors import ProjectError, ServiceError, SpotUltraError
+from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..develop import guide
 from ..shared import connect, publish, session, state, target
@@ -28,69 +28,128 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     source = resolve_source(project)
     folder_work = project.work / DISCOVERY_DIR
     workspace = project.workspace
-    model = models.model(naming.item(DISCOVERY_KIND, project.dir, project.name, project.requirement), source, source.get(_source_keys()["sample_rows"]))
+    name = naming.item(DISCOVERY_KIND, project.dir, project.name, project.requirement)
+    sample_rows = source.get(_source_keys()["sample_rows"])
+    navigate = publish.model_source(project)["navigate"]
+    listing = models.listing(name, source)
+
+    def profiling(listed: list[dict]):
+        return models.profiling(name, source, sample_rows, listed, [navigate(*split(source, row)) for row in listed])
+
     names = layout.names()
     records, choices = names["records"], names["decision"]["profile_choices"]
-    decided = work.decide(names["decisions"]["profile"], lambda: _profile(project, source, workspace, model, folder_work))
+    decided = work.decide(names["decisions"]["profile"], lambda: _profile(project, workspace, listing, profiling, folder_work))
     if decided == choices["reuse"]:
         reused = _reuse(project, source, folder_work, log)
         if reused:
             return reused
-    folder = tmdl.write(model, folder_work)
     result = {}
-    if decided == choices["resume"]:
-        known = state.item(project, DISCOVERY_KIND)
+    known = state.item(project, DISCOVERY_KIND)
+    if decided in (choices["resume_list"], choices["resume_profile"]):
         model_id = str(known[records["item_id"]])
-        refresh_key = _known_refresh(known)
-        result["resumed"] = f"resumed from refresh {refresh_key}"
-        log(result["resumed"])
+        refresh_key = work.decide(names["decisions"]["profile_refresh"], lambda: _known_refresh(known))
+        result[names["result"]["resumed"]] = instructions.text("discover_resumed", refresh=refresh_key)
+        log(result[names["result"]["resumed"]])
+    if decided == choices["resume_profile"]:
+        listed, freshness = known[records["listed"]], known[records["freshness"]]
+        tmdl.write(profiling(listed), folder_work)
     else:
-        ask, parts, name = publish.deploy_ask(
-            work, lambda: publish.deploy_decision(project, DISCOVERY_KIND, workspace, replace), DISCOVERY_KIND, workspace, folder
-        )
-        item = ask.arguments["item"] or runs.Later(ask, "item_id")
-        deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, DISCOVERY_KIND)])
-        model_id = publish.recorded_deploy(project, work, deployed, DISCOVERY_KIND, name, workspace, parts)
-        found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
-        made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, project), True, True, DISCOVERY_KIND)
-        for bound in made[names["result"]["connections"]]:
-            log(f"connection: {bound['path']} -> {bound['connection']}")
-        refresh_key = _refresh_key(completed(made[names["result"]["refresh"]]))
+        if decided == choices["resume_list"]:
+            tmdl.write(listing, folder_work)
+        else:
+            model_id, refresh_key = _pass(project, work, listing, folder_work, replace, None, log)
+        listed, freshness = _listed(project, work, target.ModelTarget(workspace, model_id, DISCOVERY_KIND), source)
+        if listed:
+            model_id, refresh_key = _pass(project, work, profiling(listed), folder_work, None, names["decisions"]["profile_deploy"], log)
     found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
-    profiles, summary = profiled(project, work, found, source, log)
+    profiles, summary = profiled(project, work, found, source, listed, freshness, log)
     summary[records["model_id"]] = model_id
     recency = profile.recency(profiles, int(settings.rules(project.dir, project.requirement, project.report_template)["recency"]["gap_days"]))
     if recency:
         summary[names["profile_record"]["recency"]] = recency
     state.record(project, DISCOVERY_KIND, **{records["profiled_refresh_id"]: refresh_key})
+    keys = names["profile_record"]
+    unreadable = [instructions.text("discover_unreadable", name=u[keys["name"]], error=_short(render.failed(u))) for u in summary[keys["unreadable"]]]
+    for line in unreadable:
+        log(line)
     result.update({records["model_id"]: model_id}, **_write(project, source, folder_work, summary, log))
-    notes = summary[names["profile_record"]["notes"]]
-    return {**result, **({names["result"]["notes"]: notes} if notes else {})}
+    notes = summary[keys["notes"]]
+    return {**result, **({names["result"]["notes"]: notes} if notes else {}), **({names["result"]["unreadable"]: unreadable} if unreadable else {})}
 
 
-def profiled(project: Project, work: target.Work, found: target.ModelTarget, source: dict, log: Callable[[str], None]) -> tuple[list, dict]:
+def _pass(project: Project, work: target.Work, model, folder_work: Path, replace: dict | None, decision: str | None, log: Callable[[str], None]) -> tuple:
+    names, workspace = layout.names(), project.workspace
+    folder = tmdl.write(model, folder_work)
+    ask, parts, name = publish.deploy_ask(
+        work, lambda: publish.deploy_decision(project, DISCOVERY_KIND, workspace, replace), DISCOVERY_KIND, workspace, folder, decision=decision
+    )
+    item = ask.arguments["item"] or runs.Later(ask, "item_id")
+    deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, DISCOVERY_KIND)])
+    model_id = publish.recorded_deploy(project, work, deployed, DISCOVERY_KIND, name, workspace, parts)
+    found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
+    made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, project), True, True, DISCOVERY_KIND)
+    binding = names["result"]["binding"]
+    for bound in made[names["result"]["connections"]]:
+        log(instructions.text("discover_connection", path=bound[binding["path"]], connection=bound[binding["connection"]]))
+    return model_id, _refresh_key(completed(made[names["result"]["refresh"]]))
+
+
+def _listed(project: Project, work: target.Work, found: target.ModelTarget, source: dict) -> tuple[list[dict], dict]:
+    names, evaluate = layout.names(), layout.names()["dax"]["evaluate_table"]
+    queries = requests.Queries().folders("discovery")
+    asked = {"tables": evaluate.format(table=models.TABLES)}
+    if source.get(_source_keys()["freshness_m"]):
+        asked["freshness"] = evaluate.format(table=models.FRESHNESS)
+    files = {key: queries.named("discovery", names["discovery"][key], query, key) for key, query in asked.items()}
+    [answer] = work.round([runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)])
+    members, records = names["members"], names["records"]
+    listed = answer.rows(files["tables"])
+    freshness = {r[members["freshness_name"]]: r[members["freshness_modified"]] for r in answer.rows(files["freshness"])} if "freshness" in files else {}
+    work.apply(answer, lambda: state.record(project, DISCOVERY_KIND, **{records["listed"]: listed, records["freshness"]: freshness}))
+    return listed, freshness
+
+
+def split(source: dict, row: dict) -> tuple[dict, dict]:
+    marked = {models.kind_column(c): c for c in {*models.list_columns(source), *row}}
+    kinds = {marked[k]: kind for k, kind in row.items() if k in marked and kind is not None}
+    return {c: v for c, v in row.items() if c not in marked}, kinds
+
+
+def profiled(
+    project: Project, work: target.Work, found: target.ModelTarget, source: dict, listed: list[dict], freshness: dict, log: Callable[[str], None]
+) -> tuple[list, dict]:
+    keys = layout.names()["profile_record"]
+    if not listed:
+        return [], {keys["notes"]: [], keys["tables"]: [], keys["joins"]: [], keys["unreadable"]: []}
     names = layout.names()["discovery"]
     evaluate = layout.names()["dax"]["evaluate_table"]
     queries = requests.Queries().folders("discovery", "joins")
-    asked = {"tables": evaluate.format(table=models.TABLES), "schema": evaluate.format(table=models.SCHEMA), "rows": evaluate.format(table=models.ROWS)}
+    asked = {"schema": evaluate.format(table=models.SCHEMA), "rows": evaluate.format(table=models.ROWS), "failures": profile.failures_query(models.VALUES)}
     asked["stats"] = profile.stats_query()
     asked["presence"], asked["samples"] = profile.presence_query(), profile.sample_query()
     asked["times"], asked["pairs"] = evaluate.format(table=models.TIMES), evaluate.format(table=models.PAIRS)
-    if source.get(_source_keys()["freshness_m"]):
-        asked["freshness"] = evaluate.format(table=models.FRESHNESS)
     files = {key: queries.named("discovery", names[key], query, key) for key, query in asked.items()}
     [answer] = work.round([runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)])
-    listed = answer.rows(files["tables"])
-    if not listed:
-        raise ServiceError("the source listed no tables; check the source params")
-    _unique(listed, source.get("list_columns") or [])
-    members = layout.names()["members"]
-    freshness = {r[members["freshness_name"]]: r[members["freshness_modified"]] for r in answer.rows(files["freshness"])} if "freshness" in files else {}
-    schema, rows, stats = answer.rows(files["schema"]), answer.rows(files["rows"]), answer.rows(files["stats"])
+    failures = answer.rows(files["failures"])
+    schema, rows = _readable(answer.rows(files["schema"]), failures), _readable(answer.rows(files["rows"]), failures)
+    stats = answer.rows(files["stats"])
     notes = []
     presence, samples = _optional(answer, files, ("presence", "samples"), notes, "type_hints")
-    times, pairs = _optional(answer, files, ("times", "pairs"), notes, "time_profile")
-    first = profile.summarize(listed, schema, rows, stats, freshness, presence, samples, times, pairs, None)
+    timed = _optional(answer, files, ("times", "pairs"), notes, "time_profile")
+    times, pairs = (None if got is None else _readable(got, failures) for got in timed)
+    columns = models.COLUMNS
+    failed: dict[int, list[dict]] = {}
+    for r in failures:
+        failed.setdefault(int(r[columns["item"]]), []).append({keys["contribution"]: r[columns["failed"]], keys["message"]: r.get(columns["message"])})
+    for found in failed.values():
+        found.sort(key=lambda f: models.CONTRIBUTIONS.index(f[keys["contribution"]]))
+    values = {p: split(source, row) for p, row in enumerate(listed)}
+    items = {p: given for p, (given, _) in values.items() if p not in failed}
+    unreadable = [
+        {keys["name"]: values[p][0].get(columns["name"]), keys["source"]: values[p][0], keys["source_kinds"]: values[p][1], keys["failed"]: failed[p]}
+        for p in sorted(failed)
+    ]
+    first = profile.summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, None)
     candidates = joins.candidates(first)
     more = requests.Queries()
     recency_file = more.named("discovery", names["recency"], profile.recency_query(), "recency") if times is not None and freshness else None
@@ -109,10 +168,18 @@ def profiled(project: Project, work: target.Work, found: target.ModelTarget, sou
             notes.append(instructions.text("discover_unavailable", what=instructions.text("discover_joins"), error=_short(next(e for e in errors if e))))
         else:
             found_joins = joins.confirmed(candidates, [r for f in join_files for r in later.rows(f)])
-    profiles = profile.summarize(listed, schema, rows, stats, freshness, presence, samples, times, pairs, latest) if latest is not None else first
+    profiles = profile.summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, latest) if latest is not None else first
+    for entry in profiles:
+        entry[keys["source_kinds"]] = values[entry[keys["position"]]][1]
     log(f"profiled {len(profiles)} tables")
-    keys = layout.names()["profile_record"]
-    return profiles, {keys["notes"]: notes, keys["tables"]: profiles, keys["joins"]: found_joins}
+    return profiles, {keys["notes"]: notes, keys["tables"]: profiles, keys["joins"]: found_joins, keys["unreadable"]: unreadable}
+
+
+def _readable(found: list[dict], failures: list[dict]) -> list[dict]:
+    failed = models.COLUMNS["failed"]
+    kept = [r for r in found if r.get(failed) is None]
+    failures.extend(r for r in found if r.get(failed) is not None)
+    return kept
 
 
 def _optional(answer, files: dict, keys: tuple[str, str], notes: list, what: str) -> tuple:
@@ -123,11 +190,22 @@ def _optional(answer, files: dict, keys: tuple[str, str], notes: list, what: str
     return tuple(answer.rows(files[k]) for k in keys)
 
 
-def _profile(project: Project, source: dict, workspace: str, model, folder_work: Path) -> str:
-    choices = layout.names()["decision"]["profile_choices"]
+def _profile(project: Project, workspace: str, listing, profiling: Callable, folder_work: Path) -> str:
+    choices, records = layout.names()["decision"]["profile_choices"], layout.names()["records"]
     if _reusable(project):
         return choices["reuse"]
-    return choices["resume"] if _resumable(project, workspace, tmdl.write(model, folder_work)) else choices["fresh"]
+    if not _refreshed(project, workspace):
+        return choices["fresh"]
+    known = state.item(project, DISCOVERY_KIND)
+    held = known.get(records["definition_sha256"])
+    if held == _digest(listing, folder_work):
+        return choices["resume_list"]
+    listed = known.get(records["listed"])
+    return choices["resume_profile"] if listed and held == _digest(profiling(listed), folder_work) else choices["fresh"]
+
+
+def _digest(model, folder_work: Path) -> str:
+    return pbip.digest(pbip.parts(tmdl.write(model, folder_work)))
 
 
 def _write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None]) -> dict:
@@ -201,13 +279,12 @@ def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None
     return None
 
 
-def _resumable(project: Project, workspace: str, folder: Path) -> bool:
+def _refreshed(project: Project, workspace: str) -> bool:
     records = layout.names()["records"]
     known = state.item(project, DISCOVERY_KIND)
-    key = known.get("refresh_id") if known.get("refresh_id") is not None else known.get("refresh_request_id")
-    if key is None or known.get(records["profiled_refresh_id"]) == key or known.get(records["workspace_id"]) != workspace or not known.get(records["item_id"]):
-        return False
-    return known.get(records["definition_sha256"]) == pbip.digest(pbip.parts(Path(folder)))
+    key = _known_refresh(known)
+    held = known.get(records["workspace_id"]) == workspace and known.get(records["item_id"])
+    return bool(held) and key is not None and known.get(records["profiled_refresh_id"]) != key
 
 
 def _known_refresh(known: dict):
@@ -218,19 +295,6 @@ def _known_refresh(known: dict):
 
 def _refresh_key(refreshed: dict):
     return refreshed.get("id") if refreshed.get("id") is not None else refreshed.get("requestId")
-
-
-def _unique(listed: list[dict], columns: list[str]) -> None:
-    seen: dict[str, list[dict]] = {}
-    for row in listed:
-        seen.setdefault(str(row["Name"]).casefold(), []).append(row)
-    duplicates = {rows[0]["Name"]: rows for rows in seen.values() if len(rows) > 1}
-    if duplicates:
-        shown = "; ".join(f"'{name}': " + ", ".join(str({k: r.get(k) for k in columns if k != "Name"} or r) for r in rows) for name, rows in duplicates.items())
-        raise ProjectError(
-            f"the source lists several tables with the same Name ({shown}); "
-            "Power BI compares text case-insensitively, so the template's list_m must give each table a unique Name"
-        )
 
 
 def _short(error: Exception) -> str:

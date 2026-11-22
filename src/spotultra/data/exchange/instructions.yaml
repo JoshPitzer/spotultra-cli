@@ -149,7 +149,9 @@ refusals:
   template_missing_params: "template {template} needs --param for {missing} ({about})"
   template_param_about: "{name}: {about}"
   no_parameters: none
-  source_params_reserved: "source param names {reserved} are reserved; rename them"
+  source_params_reserved: >-
+    source param names {reserved} are reserved: each would duplicate the model's `Source` expression, and Power BI does not allow two
+    expressions whose names differ only by letter case; rename them
   source_param_type_unknown: "source param {name}: type {type} is not a Power Query parameter type; use one of {types}"
   source_param_invalid: "source param {name}: '{value}' is not a valid {type}; write {form}"
   placeholder_value_invalid: "placeholder {name}: '{value}' cannot be written as an M {type}; give {form}"
@@ -210,6 +212,12 @@ refusals:
   discover_time_profile: time-of-day profile
   discover_recency: data recency
   discover_joins: joins
+  discover_resumed: "resumed from refresh {refresh}"
+  discover_connection: "connection: {path} -> {connection}"
+  discover_unreadable: "{name} unreadable, left out of the profile and the model draft: {error}"
+  discover_unreadable_heading: "## Unreadable items (left out of the profile and the model draft)"
+  discover_unreadable_line: "- {name}: {error}"
+  discover_failed: "{contribution}: {error}"
   query_discovery: >-
     {error}
 

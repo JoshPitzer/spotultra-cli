@@ -130,9 +130,9 @@ def test_connection_params_fill_a_template_from_the_connection_path():
 def _answers(listing):
     answered = {
         f"EVALUATE '{probe_model.settings()['table']}'": listing,
-        f"EVALUATE '{models.TABLES}'": [{"Name": "T"}],
-        f"EVALUATE '{models.SCHEMA}'": [{"Table": "T", "Name": "Id", "Position": 0, "TypeName": "Text.Type"}],
-        f"EVALUATE '{models.ROWS}'": [{"Table": "T", "Rows": 2}],
+        f"EVALUATE '{models.TABLES}'": [{"Name": "T", "Schema": "dbo", "Item": "T"}],
+        f"EVALUATE '{models.SCHEMA}'": [{"Item": 0, "Name": "Id", "Position": 0, "TypeName": "Text.Type"}],
+        f"EVALUATE '{models.ROWS}'": [{"Item": 0, "Rows": 2}],
     }
     return lambda query: answered.get(query, [])
 
@@ -300,7 +300,7 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     code, outcome, err = drive(["connection", "discover", LISTED[1]["id"]], tenant, capsys)
     assert code == 0, err
     assert outcome["template"] == "adls-parquet" and outcome["params"] == {"SourceUrl": LISTED[1]["connectionDetails"]["path"]} and outcome["workspace"] == WS
-    assert _tools(tenant).count("deploy_item") == 1 and list(tenant.items)[1:] == [f"Halverson CRM {LISTED[1]['id'][:8]} Discovery"]
+    assert _tools(tenant).count("deploy_item") == 2 and list(tenant.items)[1:] == [f"Halverson CRM {LISTED[1]['id'][:8]} Discovery"]
 
     datasource_cmd.run("new", None, "Other", "relational", None, None, None, None)["data_source"]
     _add(tenant, capsys, LISTED[0]["id"], "Other")
@@ -338,7 +338,7 @@ def test_discover_with_a_source_file_profiles_the_source_as_written_without_a_pr
     assert code == 0, err
     home = _home(catalog_root, OTHER_CONNECTION)
     name = f"Halverson CRM {OTHER_CONNECTION[:8]} Discovery"
-    assert list(tenant.items) == [name] and _tools(tenant).count("deploy_item") == 1 and not (home / WORK_DIR / PROBE_DIR).exists()
+    assert list(tenant.items) == [name] and _tools(tenant).count("deploy_item") == 2 and not (home / WORK_DIR / PROBE_DIR).exists()
     assert "-> reach" in err and _tools(tenant)[-1] == "delete_model"
     assert given["source_m"] in (Path(result["definition"]) / "definition" / "expressions.tmdl").read_text()
     written = {**yaml.safe_load(given["text"]), "params": given["params"]}

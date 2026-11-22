@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 
 from ... import config
-from ...core import mcode, naming, pbip, settings
+from ...core import library, mcode, naming, pbip, settings
 from ...core.catalog.layout import NAMING_KINDS
+from ...core.discovery import models
 from ...core.model import spec as model_spec
 from ...core.model import tmdl
 from ...core.model.semantic import Model
@@ -43,12 +44,13 @@ def model_source(project: Project) -> dict | None:
         return {"error": str(e)}
     table_m = resolved["table_m"].strip()
     needed = set(mcode.PLACEHOLDER.findall(table_m)) - {"Name"}
-    rows = _profile_rows(project)
+    rows, kinds_of = _profile_rows(project)
     template = project.source.get("template", "custom")
 
-    def navigate(reference) -> str:
+    def navigate(reference, kinds: dict | None = None) -> str:
         if isinstance(reference, dict):
-            return fill(table_m, {**({"Item": reference["Name"]} if "Name" in reference else {}), **reference})
+            given = {**({"Item": reference["Name"]} if "Name" in reference else {}), **reference}
+            return fill(table_m, given, _kinds(given, rows, kinds_of) if kinds is None else _item_kind(kinds, reference))
         values = {"Name": reference}
         if needed:
             row = rows.get(reference)
@@ -59,20 +61,33 @@ def model_source(project: Project) -> dict | None:
                     f"run `spotultra discover` (profile.json keeps them) or write `source: {{{mapping}}}`"
                 )
             values = {"Item": reference, **{k: "" if v is None else v for k, v in row.items()}, **values}
-        return fill(table_m, values)
+        return fill(table_m, values, _item_kind(kinds_of.get(reference) or {}, rows.get(reference) or {}))
 
     return {"expressions": resolved["expressions"], "navigate": navigate}
 
 
-def _profile_rows(project: Project) -> dict[str, dict]:
+def _item_kind(kinds: dict, row: dict) -> dict:
+    name, item = models.COLUMNS["name"], library.spec_keys()["source"]["item"]
+    return {**({item: kinds[name]} if name in kinds and item not in row else {}), **kinds}
+
+
+def _kinds(given: dict, rows: dict, kinds_of: dict) -> dict:
+    name = models.COLUMNS["name"]
+    row, kinds = rows.get(given.get(name)) or {}, kinds_of.get(given.get(name)) or {}
+    return _item_kind({k: kind for k, kind in kinds.items() if k in row and str(row[k]) == str(given.get(k))}, given)
+
+
+def _profile_rows(project: Project) -> tuple[dict[str, dict], dict[str, dict]]:
     path = project.work / DISCOVERY_DIR / layout.names()["work_files"]["profile_json"]
     if not path.exists():
-        return {}
+        return {}, {}
     try:
         tables = json.loads(path.read_text()).get("tables") or []
     except ValueError:
-        return {}
-    return {t["name"]: t.get("source") or {"Name": t["name"]} for t in tables}
+        return {}, {}
+    keys = layout.names()["profile_record"]
+    held = {t[keys["name"]]: t.get(keys["source"]) or {models.COLUMNS["name"]: t[keys["name"]]} for t in tables}
+    return held, {t[keys["name"]]: t.get(keys["source_kinds"]) or {} for t in tables}
 
 
 def build_model(project: Project, loaded: tuple[Model, list[str]] | None = None) -> dict:
@@ -151,7 +166,9 @@ def deploy_decision(project: Project, kind: str, workspace: str, replace: dict |
     return {keys["action"]: actions["create"]}
 
 
-def deploy_ask(work: target.Work, decide, kind: str, workspace: str, folder: str | Path, model_id: str | None = None) -> tuple[runs.Ask, list[dict], str]:
+def deploy_ask(
+    work: target.Work, decide, kind: str, workspace: str, folder: str | Path, model_id: str | None = None, decision: str | None = None
+) -> tuple[runs.Ask, list[dict], str]:
     item_type, name = pbip.identify(Path(folder))
     parts = pbip.parts(Path(folder))
     if item_type == layout.item_type(REPORT_KIND):
@@ -159,7 +176,7 @@ def deploy_ask(work: target.Work, decide, kind: str, workspace: str, folder: str
             parts = pbip.bind_for_service(parts, model_id)
         except ValueError as error:
             raise ProjectError(str(error)) from None
-    decision = work.decide(str(layout.names()["decisions"]["deploy"]).format(kind=kind), decide)
+    decision = work.decide(str(decision or layout.names()["decisions"]["deploy"]).format(kind=kind), decide)
     keys = layout.names()["decision"]
     item = decision.get(keys["item"]) if decision.get(keys["action"]) == keys["actions"]["update"] else None
     request_keys = layout.tools()["requests"]["deploy"]

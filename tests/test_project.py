@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from spotultra.core import library, project
+from spotultra.core import library, mcode, project
 from spotultra.core.discovery import models, profile
 from spotultra.errors import ProjectError
 
@@ -22,8 +22,9 @@ def test_every_template_resolves(project_dir):
         source = project.resolve_source(project.Project(project_dir, "P", "W", {"template": name, "params": params}))
         assert source["expressions"]["Source"] == template["source_m"].strip(), name
         assert set(template.get("parameters") or {}) <= set(source["expressions"]), name
-        function = models.model("P Discovery", source, None).expressions["SourceTable"]
-        assert not re.search(r"\{\{\s*[A-Za-z_]\w*\s*\}\}", function), name
+        row = {k: "x" for k in mcode.PLACEHOLDER.findall(source["table_m"])}
+        model = models.profiling("P Discovery", source, None, [row], [project.fill(source["table_m"], row)])
+        assert not any(mcode.PLACEHOLDER.search(m) for m in model.expressions.values()), name
 
 
 def test_parameters_are_m_parameters(project_dir):
@@ -41,30 +42,25 @@ def test_missing_parameter_is_reported(project_dir):
         project.resolve_source(proj)
 
 
-def test_table_function_reads_navigation_keys_from_row():
-    assert models.table_function('Source{[Schema = "{{Schema}}", Item = "{{Item}}"]}[Data]') == (
-        '(row as record) as table =>\n    Source{[Schema = "" & Text.From(Record.Field(row, "Schema")) & "", '
-        'Item = "" & Text.From(Record.Field(row, "Item")) & ""]}[Data]'
-    )
-
-
 def test_discovery_is_one_fixed_shape_model(project_dir):
     proj = project.Project(project_dir, "P", "W", {"source_m": "Src", "list_m": "L", "table_m": 'Source{[Name = "{{Name}}"]}[Data]', "freshness_m": "F"})
-    model = models.model("P Discovery", project.resolve_source(proj), 10)
-    assert [t.name for t in model.tables] == ["_Tables", "_Schema", "_Rows", "_Values", "_Times", "_Pairs", "_Freshness"]
-    assert set(model.expressions) == {"Source", "SourceTables", "SourceTable", "SampledTable", "ValueKind", "IsDateTime", "ToDateTime"}
-    assert [c.name for c in model.table("_Values").columns] == ["Table", "__row", "Column", "Value", "Kind"]
-    assert "Table.FirstN(SourceTable(row), 10)" in model.expressions["SampledTable"]
+    source = project.resolve_source(proj)
+    model = models.profiling("P Discovery", source, 10, [{"Name": "a"}], [project.fill(source["table_m"], {"Name": "a"})])
+    assert [t.name for t in model.tables] == ["_Tables", "_Freshness", "_Schema", "_Rows", "_Values", "_Times", "_Pairs"]
+    assert set(model.expressions) == {"Source", "SourceItem0", *GENERATED}
+    assert model.expressions["SourceItem0"] == 'Source{[Name = "a"]}[Data]'
+    assert [c.name for c in model.table("_Values").columns] == ["Item", "__row", "Column", "Value", "Kind", "Failed", "Message"]
+    assert "Table.FirstN(t, 10)" in model.expressions["SampledTable"]
 
 
 def test_profile_summary_uses_numeric_range_for_numeric_columns():
-    listed = [{"Name": "T"}]
-    schema = [{"Table": "T", "Name": "Id", "Position": 0, "TypeName": "Int64.Type"}, {"Table": "T", "Name": "Code", "Position": 1, "TypeName": "Text.Type"}]
+    listed = {0: {"Name": "T"}}
+    schema = [{"Item": 0, "Name": "Id", "Position": 0, "TypeName": "Int64.Type"}, {"Item": 0, "Name": "Code", "Position": 1, "TypeName": "Text.Type"}]
     stats = [
-        {"Table": "T", "Column": "Id", "nonblank": 3, "distinct": 3, "min": "1", "max": "9", "nmin": 1, "nmax": 10},
-        {"Table": "T", "Column": "Code", "nonblank": 2, "distinct": 2, "min": "A", "max": "B", "nmin": None, "nmax": None},
+        {"Item": 0, "Column": "Id", "nonblank": 3, "distinct": 3, "min": "1", "max": "9", "nmin": 1, "nmax": 10},
+        {"Item": 0, "Column": "Code", "nonblank": 2, "distinct": 2, "min": "A", "max": "B", "nmin": None, "nmax": None},
     ]
-    [t] = profile.summarize(listed, schema, [{"Table": "T", "Rows": 3}], stats, {})
+    [t] = profile.summarize(listed, schema, [{"Item": 0, "Rows": 3}], stats, {})
     assert (t["columns"][0]["min"], t["columns"][0]["max"], t["columns"][0]["blank"]) == (1, 10, 0)
     assert (t["columns"][1]["min"], t["columns"][1]["blank"]) == ("A", 1)
 
@@ -209,10 +205,24 @@ def test_unknown_parameter_type_is_refused(project_dir):
         project.resolve_source(proj)
 
 
-GENERATED = ["SourceTables", "SourceTable", "SampledTable", "ValueKind", "IsDateTime", "ToDateTime"]
+GENERATED = [
+    "SourceTables",
+    "SourceItems",
+    "SampledTable",
+    "ForcedTable",
+    "ItemSchema",
+    "ItemRows",
+    "ItemValues",
+    "ItemTimes",
+    "ItemPairs",
+    "ValueKind",
+    "ValueText",
+    "IsDateTime",
+    "ToDateTime",
+]
 
 
-@pytest.mark.parametrize("name", [*GENERATED, *(n.lower() for n in GENERATED)])
+@pytest.mark.parametrize("name", [*GENERATED, "SourceItem0", *(n.lower() for n in GENERATED)])
 def test_parameter_may_take_a_generated_name(project_dir, name):
     proj = project.Project(
         project_dir,
@@ -220,30 +230,38 @@ def test_parameter_may_take_a_generated_name(project_dir, name):
         "W",
         {"parameters": {name: {}}, "params": {name: "v"}, "source_m": f"Web.Contents({name})", "list_m": "Source", "table_m": 'Source{[Name = "{{Name}}"]}'},
     )
-    model = models.model("P Discovery", project.resolve_source(proj), 10)
+    source = project.resolve_source(proj)
+    model = models.profiling("P Discovery", source, 10, [{"Name": "a"}], [project.fill(source["table_m"], {"Name": "a"})])
     names = [n for n in model.expressions if n not in {name, "Source"}]
-    assert len(names) == len(GENERATED) and not {n.casefold() for n in names} & {name.casefold(), "source"}
+    assert len(names) == len(GENERATED) + 1 and not {n.casefold() for n in names} & {name.casefold(), "source"}
     assert model.expressions[name].startswith('"v" meta')
-    renamed = dict(zip(GENERATED, names, strict=True))
-    clash = next(g for g in GENERATED if g.casefold() == name.casefold())
-    assert renamed[clash] == clash + "1"
-    assert f"Table.FirstN({renamed['SourceTable']}(row), 10)" in model.expressions[renamed["SampledTable"]]
-    assert model.table("_Tables").m == renamed["SourceTables"]
-    assert f"Table.ToRecords({renamed['SourceTables']})" in model.table("_Schema").m
-    assert f"{renamed['IsDateTime']}(T, _)" in model.table("_Times").m and f"{renamed['ToDateTime']}(Record.Field(_, a))" in model.table("_Pairs").m
-    assert f"{renamed['ValueKind']}(_)" in model.table("_Values").m
+    named, [item] = models.generated(source, 1)
+    renamed = {**dict(zip(GENERATED, named.values(), strict=True)), "SourceItem0": item}
+    assert set(renamed.values()) == set(names)
+    clash = next((g for g in renamed if g.casefold() == name.casefold()), None)
+    assert clash is None or renamed[clash] == (clash + "1" if clash in GENERATED else "SourceItem10")
+    assert f"{renamed['SampledTable']}({renamed['SourceItem0']})" in model.expressions[renamed["SourceItems"]]
+    assert f"Table.AddColumn({renamed['SourceTables']}, " in model.table("_Tables").m
+    assert f"List.Transform({renamed['SourceItems']}, (r) =>" in model.table("_Schema").m
+    assert f"try {renamed['ForcedTable']}({renamed['ItemSchema']}(r))" in model.table("_Schema").m
+    assert f"{renamed['IsDateTime']}(T, _)" in model.expressions[renamed["ItemTimes"]]
+    assert f"{renamed['ToDateTime']}(Record.Field(_, a))" in model.expressions[renamed["ItemPairs"]]
+    assert f"{renamed['ValueKind']}(_)" in model.expressions[renamed["ItemValues"]]
 
 
 def test_generated_names_avoid_names_the_source_uses(project_dir):
-    table_m = 'let SourceTable = Source{[Name = "{{Name}}"]}[Data], SourceTable1 = SourceTable in SourceTable1'
+    table_m = 'let SourceItem0 = Source{[Name = "{{Name}}"]}[Data], SourceTables = SourceItem0 in SourceTables'
     proj = project.Project(project_dir, "P", "W", {"source_m": 'OData.Feed("https://example.invalid")', "list_m": "Source", "table_m": table_m})
-    model = models.model("P Discovery", project.resolve_source(proj), None)
-    assert "SourceTable2" in model.expressions and "SourceTable" not in model.expressions
-    assert model.expressions["SampledTable"] == "(row as record) as table => SourceTable2(row)"
+    source = project.resolve_source(proj)
+    model = models.profiling("P Discovery", source, None, [{"Name": "a"}, {"Name": "b"}], ["A", "B"])
+    assert {"SourceItem10", "SourceItem11", "SourceTables1"} <= set(model.expressions)
+    assert "SourceItem0" not in model.expressions and "SourceTables" not in model.expressions
+    assert model.expressions["SampledTable"] == "(t as table) as table => t"
+    assert "Table.AddColumn(SourceTables1, " in models.listing("P Discovery", source).table("_Tables").m
 
 
 @pytest.mark.parametrize("name", ["Source", "source", "SOURCE"])
 def test_source_stays_reserved(project_dir, name):
     proj = project.Project(project_dir, "P", "W", {"parameters": {name: {}}, "params": {name: "x"}, "source_m": "S", "list_m": "L", "table_m": "T"})
-    with pytest.raises(ProjectError, match="are reserved; rename them"):
+    with pytest.raises(ProjectError, match="are reserved: each would duplicate the model's `Source` expression"):
         project.resolve_source(proj)

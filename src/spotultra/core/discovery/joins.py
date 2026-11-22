@@ -1,7 +1,7 @@
 import re
 
-from .. import dax
-from . import models
+from .. import dax, library
+from . import models, profile
 
 _ID_LIKE = re.compile(r"(id|key|code|number|no)$", re.I)
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
@@ -37,14 +37,16 @@ def candidates(profiles: list[dict]) -> list[tuple]:
 
 def queries(pairs: list[tuple]) -> list[str]:
     v = f"'{models.VALUES}'"
+    item, column, value = (f"{v}[{models.COLUMNS[k]}]" for k in ("item", "column", "value"))
+    keys, aliases = library.exchange_names()["profile_record"], library.spec_keys()["discovery"]["aliases"]
+    position = keys["position"]
+    index, orphans = dax.string(aliases["index"]), dax.string(aliases["orphans"])
 
-    def values(table: str, column: str) -> str:
-        return f'CALCULATETABLE(VALUES({v}[Value]), {v}[Table] = {dax.string(table)}, {v}[Column] = {dax.string(column)}, {v}[Value] <> "")'
+    def values(table: dict, name: str) -> str:
+        return f'CALCULATETABLE(VALUES({value}), {item} = {int(table[position])}, {column} = {dax.string(name)}, {value} <> "", {profile.readable(v)})'
 
-    rows = [
-        f'ROW("i", {i}, "orphans", COUNTROWS(EXCEPT({values(t["name"], c["name"])}, {values(kt["name"], kc["name"])})))'
-        for i, (t, c, kt, kc, _) in enumerate(pairs)
-    ]
+    name = keys["name"]
+    rows = [f"ROW({index}, {i}, {orphans}, COUNTROWS(EXCEPT({values(t, c[name])}, {values(kt, kc[name])})))" for i, (t, c, kt, kc, _) in enumerate(pairs)]
     return [dax.evaluate_union(rows[i : i + _BATCH]) for i in range(0, len(rows), _BATCH)]
 
 

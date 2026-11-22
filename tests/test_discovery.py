@@ -55,25 +55,25 @@ def test_parses_as(values, expected):
 
 
 def test_summary_hints_text_and_any_columns_only_and_splits_null_and_empty():
-    listed = [{"Name": "T", "Kind": "Sheet"}]
+    listed = {0: {"Name": "T", "Kind": "Sheet"}}
     schema = [
-        {"Table": "T", "Name": "When", "Position": 0, "TypeName": "Text.Type"},
-        {"Table": "T", "Name": "Id", "Position": 1, "TypeName": "Int64.Type"},
-        {"Table": "T", "Name": "Mixed", "Position": 2, "TypeName": "Any.Type"},
+        {"Item": 0, "Name": "When", "Position": 0, "TypeName": "Text.Type"},
+        {"Item": 0, "Name": "Id", "Position": 1, "TypeName": "Int64.Type"},
+        {"Item": 0, "Name": "Mixed", "Position": 2, "TypeName": "Any.Type"},
     ]
     stats = [
-        {"Table": "T", "Column": "When", "nonblank": 8, "distinct": 8, "min": "2024-01-01", "max": "2024-12-31"},
-        {"Table": "T", "Column": "Id", "nonblank": 10, "distinct": 10, "min": "1", "max": "9", "nmin": 1, "nmax": 10},
-        {"Table": "T", "Column": "Mixed", "nonblank": 10, "distinct": 10, "min": "1/1/2024 12:00:00 AM", "max": "x"},
+        {"Item": 0, "Column": "When", "nonblank": 8, "distinct": 8, "min": "2024-01-01", "max": "2024-12-31"},
+        {"Item": 0, "Column": "Id", "nonblank": 10, "distinct": 10, "min": "1", "max": "9", "nmin": 1, "nmax": 10},
+        {"Item": 0, "Column": "Mixed", "nonblank": 10, "distinct": 10, "min": "1/1/2024 12:00:00 AM", "max": "x"},
     ]
     presence = [
-        {"Table": "T", "Column": "When", "Kind": "text", "present": 9, "empty": 1},
-        {"Table": "T", "Column": "Id", "Kind": "number", "present": 10, "empty": 0},
-        {"Table": "T", "Column": "Mixed", "Kind": "date", "present": 8, "empty": 0},
-        {"Table": "T", "Column": "Mixed", "Kind": "text", "present": 2, "empty": 0},
+        {"Item": 0, "Column": "When", "Kind": "text", "present": 9, "empty": 1},
+        {"Item": 0, "Column": "Id", "Kind": "number", "present": 10, "empty": 0},
+        {"Item": 0, "Column": "Mixed", "Kind": "date", "present": 8, "empty": 0},
+        {"Item": 0, "Column": "Mixed", "Kind": "text", "present": 2, "empty": 0},
     ]
-    samples = [{"Table": "T", "Column": "When", "sample": dax.SEPARATOR.join(["2024-03-01", "2024-05-09"])}]
-    [t] = profile.summarize(listed, schema, [{"Table": "T", "Rows": 10}], stats, {}, presence, samples)
+    samples = [{"Item": 0, "Column": "When", "sample": dax.SEPARATOR.join(["2024-03-01", "2024-05-09"])}]
+    [t] = profile.summarize(listed, schema, [{"Item": 0, "Rows": 10}], stats, {}, presence, samples)
     when, ident, mixed = t["columns"]
     assert (when["null"], when["empty"], when["parses_as"]) == (1, 1, "date yyyy-MM-dd (100%)")
     assert ident["parses_as"] == "" and ident["null"] == 0
@@ -95,26 +95,26 @@ def _encode(values):
 
 
 def test_samples_with_separator_or_pipe_inside_values_give_no_false_hint():
-    listed = [{"Name": "T"}]
-    schema = [{"Table": "T", "Name": c, "Position": i, "TypeName": "Text.Type"} for i, c in enumerate(["Pairs", "Ranges", "Long"])]
-    stats = [{"Table": "T", "Column": c, "nonblank": 3, "distinct": 3} for c in ("Pairs", "Ranges", "Long")]
+    listed = {0: {"Name": "T"}}
+    schema = [{"Item": 0, "Name": c, "Position": i, "TypeName": "Text.Type"} for i, c in enumerate(["Pairs", "Ranges", "Long"])]
+    stats = [{"Item": 0, "Column": c, "nonblank": 3, "distinct": 3} for c in ("Pairs", "Ranges", "Long")]
     samples = [
-        {"Table": "T", "Column": "Pairs", "sample": _encode(["10\t20", "30\t40", "50\t60"])},
-        {"Table": "T", "Column": "Ranges", "sample": _encode(["2024-01-01|2024-01-31", "2024-02-01|2024-02-29"])},
-        {"Table": "T", "Column": "Long", "sample": _encode(["1", "2", "x" * 65, "y" * 65])},
+        {"Item": 0, "Column": "Pairs", "sample": _encode(["10\t20", "30\t40", "50\t60"])},
+        {"Item": 0, "Column": "Ranges", "sample": _encode(["2024-01-01|2024-01-31", "2024-02-01|2024-02-29"])},
+        {"Item": 0, "Column": "Long", "sample": _encode(["1", "2", "x" * 65, "y" * 65])},
     ]
-    [t] = profile.summarize(listed, schema, [{"Table": "T", "Rows": 3}], stats, {}, None, samples)
+    [t] = profile.summarize(listed, schema, [{"Item": 0, "Rows": 3}], stats, {}, None, samples)
     pairs, ranges, long = t["columns"]
     assert pairs["parses_as"] == "" and ranges["parses_as"] == ""
     assert long["parses_as"] == "integer (50%)"
 
 
 def test_values_listing_decodes_to_exact_value_count_pairs():
-    listed = [{"Name": "T"}]
-    schema = [{"Table": "T", "Name": "Code", "Position": 0, "TypeName": "Text.Type"}]
+    listed = {0: {"Name": "T"}}
+    schema = [{"Item": 0, "Name": "Code", "Position": 0, "TypeName": "Text.Type"}]
     text = dax.SEPARATOR.join([_encode(["Hot Lead, Inbound"]), "2", _encode(["A (1)"]), "3", _encode(["tab\there"]), "1"])
-    stats = [{"Table": "T", "Column": "Code", "nonblank": 6, "distinct": 3, "min": _encode(["A\\b"]), "max": dax.LONG, "values": text}]
-    [t] = profile.summarize(listed, schema, [{"Table": "T", "Rows": 6}], stats, {})
+    stats = [{"Item": 0, "Column": "Code", "nonblank": 6, "distinct": 3, "min": _encode(["A\\b"]), "max": dax.LONG, "values": text}]
+    [t] = profile.summarize(listed, schema, [{"Item": 0, "Rows": 6}], stats, {})
     [code] = t["columns"]
     assert code["values"] == [{"value": "Hot Lead, Inbound", "count": 2}, {"value": "A (1)", "count": 3}, {"value": "tab\there", "count": 1}]
     assert (code["min"], code["max"]) == ("A\\b", None)
@@ -149,17 +149,17 @@ def test_long_listings_and_min_max_are_cut_with_markers():
 
 def test_time_of_day_and_equal_columns_render_per_table():
     schema = [
-        {"Table": "T", "Name": "At", "Position": 0, "TypeName": "DateTime.Type"},
-        {"Table": "T", "Name": "On", "Position": 1, "TypeName": "DateTime.Type"},
-        {"Table": "T", "Name": "Day", "Position": 2, "TypeName": "DateTime.Type"},
+        {"Item": 0, "Name": "At", "Position": 0, "TypeName": "DateTime.Type"},
+        {"Item": 0, "Name": "On", "Position": 1, "TypeName": "DateTime.Type"},
+        {"Item": 0, "Name": "Day", "Position": 2, "TypeName": "DateTime.Type"},
     ]
     times = [
-        {"Table": "T", "Column": "At", "Hour": 8, "Rows": 6},
-        {"Table": "T", "Column": "At", "Hour": 17, "Rows": 4},
-        {"Table": "T", "Column": "Day", "Hour": 0, "Rows": 10},
+        {"Item": 0, "Column": "At", "Hour": 8, "Rows": 6},
+        {"Item": 0, "Column": "At", "Hour": 17, "Rows": 4},
+        {"Item": 0, "Column": "Day", "Hour": 0, "Rows": 10},
     ]
-    pairs = [{"Table": "T", "Column": "At", "Other": "On", "Equal": 10, "Rows": 10}, {"Table": "T", "Column": "At", "Other": "Day", "Equal": 0, "Rows": 10}]
-    [t] = profile.summarize([{"Name": "T"}], schema, [{"Table": "T", "Rows": 10}], [], {}, None, None, times, pairs)
+    pairs = [{"Item": 0, "Column": "At", "Other": "On", "Equal": 10, "Rows": 10}, {"Item": 0, "Column": "At", "Other": "Day", "Equal": 0, "Rows": 10}]
+    [t] = profile.summarize({0: {"Name": "T"}}, schema, [{"Item": 0, "Rows": 10}], [], {}, None, None, times, pairs)
     assert t["times"] == [{"column": "At", "hours": {"8": 6, "17": 4}}, {"column": "Day", "hours": {"0": 10}}]
     assert t["equal"][0] == {"column": "At", "other": "On", "equal": 10, "rows": 10}
     text = render.markdown("P", {"tables": [t], "joins": []})
@@ -170,23 +170,67 @@ def test_time_of_day_and_equal_columns_render_per_table():
 def test_discovery_model_profiles_datetime_hours_and_pairs():
     from spotultra.core.discovery import models
 
-    model = models.model("P Discovery", {"expressions": {}, "list_m": "L", "table_m": "T"}, None)
-    times, pairs = model.table("_Times").m, model.table("_Pairs").m
-    assert "Time.Hour(DateTime.Time(d))" in times and "IsDateTime(T, _)" in times and "ToDateTime(Record.Field(_, c))" in times
+    model = models.profiling("P Discovery", {"expressions": {}, "list_m": "L", "table_m": "T"}, None, [{"Name": "T"}], ["T"])
+    times, pairs = model.expressions["ItemTimes"], model.expressions["ItemPairs"]
+    assert "Time.Hour(DateTime.Time(d))" in times and "IsDateTime(T, _)" in times and "ToDateTime(Record.Field(_, col))" in times
     assert "try ToDateTime(Record.Field(_, a)) = ToDateTime(Record.Field(_, b)) otherwise false" in pairs
     assert "DateTime.FromText(v)" in model.expressions["IsDateTime"] and "Text.Length(v) >= 10" in model.expressions["IsDateTime"]
+    assert "Found = try ForcedTable(ItemTimes(r))" in model.table("_Times").m and "Found = try ForcedTable(ItemPairs(r))" in model.table("_Pairs").m
+
+
+def test_each_item_contributes_under_try_and_a_failure_is_a_row_in_its_own_table():
+    from spotultra.core.discovery import models
+
+    listed = [{"Name": "Orders"}, {"Name": "orders"}]
+    model = models.profiling("P Discovery", {"expressions": {"Source": "S"}, "list_m": "L", "table_m": "T"}, None, listed, ["A", "B"])
+    assert (model.expressions["SourceItem0"], model.expressions["SourceItem1"]) == ("A", "B")
+    assert '[Item = 0, Name = "Orders", Table = SampledTable(SourceItem0)]' in model.expressions["SourceItems"]
+    assert '[Item = 1, Name = "orders", Table = SampledTable(SourceItem1)]' in model.expressions["SourceItems"]
+    assert "Table.Buffer(t)" in model.expressions["ForcedTable"] and "(v) => v = v" in model.expressions["ForcedTable"]
+    for table, function, kind in (("_Schema", "ItemSchema", "schema"), ("_Rows", "ItemRows", "rows"), ("_Values", "ItemValues", "values")):
+        found = model.table(table)
+        assert f"Found = try ForcedTable({function}(r))" in found.m and "if Found[HasError] then" in found.m
+        assert f'[Item = r[Item], Failed = "{kind}", Message = Found[Error][Message]]' in found.m and "MissingField.UseNull" in found.m
+        assert [(c.name, c.type) for c in found.columns][-2:] == [("Failed", "string"), ("Message", "string")]
+        assert (found.columns[0].name, found.columns[0].type) == ("Item", "int64")
+    assert "_Errors" not in [t.name for t in model.tables]
+    assert "Table.FirstN(t, 7)" in models.profiling("P", {"expressions": {}, "list_m": "L", "table_m": "T"}, 7, listed, ["A", "B"]).expressions["SampledTable"]
+    for query in (profile.stats_query(), profile.presence_query(), profile.sample_query()):
+        assert "FILTER(ALL('_Values'[Failed]), ISBLANK('_Values'[Failed]))" in query
+    assert profile.failures_query("_Values") == "EVALUATE FILTER('_Values', NOT ISBLANK('_Values'[Failed]))"
+
+
+def test_the_listing_model_holds_only_the_source_its_list_and_each_value_kind():
+    from spotultra.core.discovery import models
+
+    source = {
+        "expressions": {"Source": "S", "Root": "R"},
+        "list_m": " L ",
+        "table_m": 'Web.Contents("{{Name}}")',
+        "freshness_m": "F",
+        "list_columns": ["Name", "Index"],
+    }
+    model = models.listing("P Discovery", source)
+    assert [t.name for t in model.tables] == ["_Tables", "_Freshness"]
+    assert set(model.expressions) == {"Source", "Root", "SourceTables", "ValueKind", "ValueText"} and model.expressions["SourceTables"] == "L"
+    listed = model.table("_Tables")
+    assert [c.name for c in listed.columns] == ["Name", "Index", "Name Kind", "Index Kind"]
+    assert 'Table.AddColumn(SourceTables, "Name Kind", each ValueKind(Record.Field(_, "Name")), type text)' in listed.m
+    assert '{"Index", ValueText, type nullable text}' in listed.m
+    assert 'Date.ToText(v, [Format = "yyyy-MM-dd", Culture = "en-US"])' in model.expressions["ValueText"]
+    assert [t.name for t in models.listing("P", {**source, "freshness_m": None}).tables] == ["_Tables"]
 
 
 def test_recency_sets_file_write_date_against_latest_data_date():
     schema = [
-        {"Table": "Activity", "Name": "ActualDate", "Position": 0, "TypeName": "DateTime.Type"},
-        {"Table": "Ref", "Name": "Code", "Position": 0, "TypeName": "Text.Type"},
+        {"Item": 0, "Name": "ActualDate", "Position": 0, "TypeName": "DateTime.Type"},
+        {"Item": 1, "Name": "Code", "Position": 0, "TypeName": "Text.Type"},
     ]
-    listed = [{"Name": "Activity"}, {"Name": "Ref"}]
+    listed = {0: {"Name": "Activity"}, 1: {"Name": "Ref"}}
     freshness = {"Activity": "2026-07-10T15:28:06", "Ref": "2026-07-10T15:28:09"}
-    times = [{"Table": "Activity", "Column": "ActualDate", "Hour": 9, "Rows": 5}]
-    latest = [{"Table": "Activity", "Column": "ActualDate", "latest": "2026-01-15T00:00:00"}]
-    profiles = profile.summarize(listed, schema, [{"Table": "Activity", "Rows": 5}, {"Table": "Ref", "Rows": 2}], [], freshness, None, None, times, [], latest)
+    times = [{"Item": 0, "Column": "ActualDate", "Hour": 9, "Rows": 5}]
+    latest = [{"Item": 0, "Column": "ActualDate", "latest": "2026-01-15T00:00:00"}]
+    profiles = profile.summarize(listed, schema, [{"Item": 0, "Rows": 5}, {"Item": 1, "Rows": 2}], [], freshness, None, None, times, [], latest)
     assert profiles[0]["latest_date"] == "2026-01-15" and profiles[0]["latest_column"] == "ActualDate" and "latest_date" not in profiles[1]
     recency = profile.recency(profiles, 30)
     assert recency == {
@@ -203,7 +247,8 @@ def test_recency_sets_file_write_date_against_latest_data_date():
 
 def test_recency_query_limits_itself_to_datetime_columns():
     query = profile.recency_query()
-    assert "TREATAS(SUMMARIZE('_Times'" in query and "DATEVALUE('_Values'[Value])" in query
+    assert "TREATAS(CALCULATETABLE(SUMMARIZE('_Times'" in query and "DATEVALUE('_Values'[Value])" in query
+    assert query.count("ISBLANK(") == 2
 
 
 def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, project_dir):

@@ -27,7 +27,7 @@ workspace: <workspace GUID>
 source:
   template: adls-delta  # spotultra sources
   params: {SourceUrl: "https://acct.dfs.core.windows.net/container/path"}
-  sample_rows: 100000  # optional
+  sample_rows: 100000  # set if large
 connection: <connection GUID>  # binds a model's only source
 connections: [{type: <type>, path: <path>, connection: <GUID>}]  # per source, from `spotultra connections`
 workflow: prototype  # default; production adds checks, reconciliation and schedule

@@ -1,6 +1,8 @@
 import json
 import unicodedata
 
+from .. import library
+
 _QUOTED = set('|\\"')
 _LISTED = _QUOTED | set(",()")
 
@@ -15,6 +17,7 @@ def markdown(title: str, profile: dict) -> str:
         "",
     ]
     lines += [*profile.get("notes", []), ""] if profile.get("notes") else []
+    lines += _unreadable(profile.get(library.exchange_names()["profile_record"]["unreadable"]) or [])
     for t in profile["tables"]:
         modified = f", last modified {t['last_modified_utc']} UTC" if t.get("last_modified_utc") else ""
         lines += [
@@ -36,6 +39,20 @@ def markdown(title: str, profile: dict) -> str:
         lines += ["## Join candidates (every non-blank value exists in a unique column)", ""]
         lines += [f"- {cell(j['from'])} -> {cell(j['to'])}" for j in profile["joins"]] + [""]
     return "\n".join(lines)
+
+
+def _unreadable(found: list[dict]) -> list[str]:
+    if not found:
+        return []
+    keys, texts = library.exchange_names()["profile_record"], library.exchange_texts()["refusals"]
+    listed = [texts["discover_unreadable_line"].format(name=cell(u[keys["name"]]), error=cell(failed(u))) for u in found]
+    return [texts["discover_unreadable_heading"], "", *listed, ""]
+
+
+def failed(unreadable: dict) -> str:
+    keys, texts = library.exchange_names()["profile_record"], library.exchange_texts()
+    shown = [texts["refusals"]["discover_failed"].format(contribution=f[keys["contribution"]], error=f[keys["message"]]) for f in unreadable[keys["failed"]]]
+    return texts["joins"]["items"].join(shown)
 
 
 def _recency(recency: dict) -> list[str]:

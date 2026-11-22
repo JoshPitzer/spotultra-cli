@@ -214,7 +214,7 @@ def literal(value, m_type: str) -> str | None:
     return kind["literal"].format(**fields)
 
 
-def fill(text: str, values: dict) -> str:
+def fill(text: str, values: dict, kinds: dict | None = None) -> str:
     keys = _spec()
     bare = mcode.bare_placeholders(text, keys["syntax"])
 
@@ -224,10 +224,14 @@ def fill(text: str, values: dict) -> str:
             raise ProjectError(f"missing template value: {key}")
         if match.start() not in bare:
             return mcode.escape(values[key])
-        m_type = keys["value_kinds"].get(type(values[key]).__name__, keys["value_kind_default"])
-        found = literal(values[key], m_type)
+        kind = (kinds or {}).get(key)
+        if kind in keys["kind_literals"]:
+            return keys["kind_literals"][kind]
+        m_type = keys["value_kinds"].get(type(values[key]).__name__, keys["value_kind_default"]) if kind is None else keys["kind_types"].get(kind)
+        found = None if m_type is None else literal(values[key], m_type)
         if found is None:
-            raise ProjectError(library.refusal("placeholder_value_invalid", name=key, value=values[key], type=m_type, form=keys["types"][m_type]["form"]))
+            form = keys["kind_form"] if m_type is None else keys["types"][m_type]["form"]
+            raise ProjectError(library.refusal("placeholder_value_invalid", name=key, value=values[key], type=m_type or kind, form=form))
         return found
 
     return mcode.PLACEHOLDER.sub(replace, text)

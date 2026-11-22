@@ -53,6 +53,7 @@ discovery:
   times: times.json
   pairs: pairs.json
   recency: recency.json
+  failures: failures.json
 shape:
   tables: tables.json
   columns: columns.json
@@ -81,11 +82,13 @@ run:
   start_token_bytes: 16
 decisions:
   deploy: "{kind}_deploy"
+  profile_deploy: "{kind}_profile_deploy"
   model_unchanged: model_unchanged
   report_unchanged: report_unchanged
   binding_recorded: binding_recorded
   refresh_recorded: refresh_recorded
   profile: profile
+  profile_refresh: profile_refresh
   probe_first: probe_first
   preview_model: preview_model
   preview_report: preview_report
@@ -140,6 +143,8 @@ records:
   connection_setting: connection_setting
   connection_ids: connection_ids
   profiled_refresh_id: profiled_refresh_id
+  listed: listed
+  freshness: freshness
 inventory:
   deployed: deployed
   project: project
@@ -156,7 +161,8 @@ decision:
     create: create
   profile_choices:
     reuse: reuse
-    resume: resume
+    resume_list: resume_list
+    resume_profile: resume_profile
     fresh: fresh
   preview_choices:
     unchanged: unchanged
@@ -206,6 +212,22 @@ profile_record:
   notes: notes
   tables: tables
   joins: joins
+  unreadable: unreadable
+  position: position
+  name: name
+  source: source
+  source_kinds: source_kinds
+  message: message
+  failed: failed
+  contribution: contribution
+  times: times
+  hours: hours
+  column: column
+  other: other
+  equal: equal
+  rows: rows
+  latest_date: latest_date
+  latest_column: latest_column
 preview:
   kinds:
     model: model
@@ -254,6 +276,8 @@ result:
   probe: probe
   definition: definition
   notes: notes
+  unreadable: unreadable
+  resumed: resumed
   requested_model: requested_model
   deleted: deleted
   forgotten: forgotten

@@ -1,21 +1,33 @@
 from datetime import date
 
-from .. import dax
+from .. import dax, library
 from . import models, typehints
 
 _MAX_LISTED_VALUES = 15
 _SAMPLE = 40
 _LIMIT = 64
+_C = models.COLUMNS
+_A = library.spec_keys()["discovery"]["aliases"]
+_P = library.exchange_names()["profile_record"]
 _NUMERIC = {"Int64.Type", "Double.Type", "Decimal.Type", "Currency.Type", "Number.Type", "Int32.Type", "Int16.Type", "Int8.Type", "Percentage.Type"}
+
+
+def readable(table: str) -> str:
+    failed = f"{table}[{_C['failed']}]"
+    return f"FILTER(ALL({failed}), ISBLANK({failed}))"
+
+
+def failures_query(table: str) -> str:
+    return f"EVALUATE FILTER('{table}', NOT ISBLANK('{table}'[{_C['failed']}]))"
 
 
 def stats_query() -> str:
     v = f"'{models.VALUES}'"
-    value = f"{v}[Value]"
+    value = f"{v}[{_C['value']}]"
     low, high = dax.escaped(f"MIN({value})", _LIMIT), dax.escaped(f"MAX({value})", _LIMIT)
     counted = f"{dax.escaped(value)} & {dax.separator()} & CALCULATE(COUNTROWS({v}))"
     return (
-        f'EVALUATE SUMMARIZECOLUMNS({v}[Table], {v}[Column], FILTER(ALL({value}), {value} <> ""),\n'
+        f'EVALUATE SUMMARIZECOLUMNS({v}[{_C["item"]}], {v}[{_C["column"]}], {readable(v)}, FILTER(ALL({value}), {value} <> ""),\n'
         f'    "nonblank", COUNTROWS({v}), "distinct", DISTINCTCOUNT({value}),\n'
         f'    "min", {low}, "max", {high},\n'
         f'    "nmin", MINX({v}, IFERROR(VALUE({value}), BLANK())), "nmax", MAXX({v}, IFERROR(VALUE({value}), BLANK())),\n'
@@ -27,27 +39,33 @@ def stats_query() -> str:
 
 def presence_query() -> str:
     v = f"'{models.VALUES}'"
-    return f'EVALUATE SUMMARIZECOLUMNS({v}[Table], {v}[Column], {v}[Kind], "present", COUNTROWS({v}), "empty", CALCULATE(COUNTROWS({v}), LEN({v}[Value]) = 0))'
+    item, column, kind, value = (f"{v}[{_C[k]}]" for k in ("item", "column", "kind", "value"))
+    present, empty = dax.string(_A["present"]), dax.string(_A["empty"])
+    counted = f"{present}, COUNTROWS({v}), {empty}, CALCULATE(COUNTROWS({v}), LEN({value}) = 0)"
+    return f"EVALUATE SUMMARIZECOLUMNS({item}, {column}, {kind}, {readable(v)}, {counted})"
 
 
 def recency_query() -> str:
     v, t = f"'{models.VALUES}'", f"'{models.TIMES}'"
-    dated = f"TREATAS(SUMMARIZE({t}, {t}[Table], {t}[Column]), {v}[Table], {v}[Column])"
-    return f'EVALUATE SUMMARIZECOLUMNS({v}[Table], {v}[Column], {dated}, "latest", MAXX({v}, IFERROR(DATEVALUE({v}[Value]), BLANK())))'
+    item, column, value = (f"{v}[{_C[k]}]" for k in ("item", "column", "value"))
+    dated = f"TREATAS(CALCULATETABLE(SUMMARIZE({t}, {t}[{_C['item']}], {t}[{_C['column']}]), {readable(t)}), {item}, {column})"
+    latest = f"{dax.string(_A['latest'])}, MAXX({v}, IFERROR(DATEVALUE({value}), BLANK()))"
+    return f"EVALUATE SUMMARIZECOLUMNS({item}, {column}, {dated}, {readable(v)}, {latest})"
 
 
 def sample_query() -> str:
     v = f"'{models.VALUES}'"
-    value = f"{v}[Value]"
+    item, column, kind, value = (f"{v}[{_C[k]}]" for k in ("item", "column", "kind", "value"))
     sampled = f"SAMPLE({_SAMPLE}, VALUES({value}), {value}, ASC)"
+    text = dax.string(library.spec_keys()["discovery"]["text_kind"])
     return (
-        f'EVALUATE SUMMARIZECOLUMNS({v}[Table], {v}[Column], FILTER(ALL({v}[Kind]), {v}[Kind] = "text"), FILTER(ALL({value}), LEN({value}) > 0),\n'
+        f"EVALUATE SUMMARIZECOLUMNS({item}, {column}, {readable(v)}, FILTER(ALL({kind}), {kind} = {text}), FILTER(ALL({value}), LEN({value}) > 0),\n"
         f'    "sample", {dax.joined(sampled, dax.escaped(value, _LIMIT), value)})'
     )
 
 
 def summarize(
-    listed: list[dict],
+    listed: dict[int, dict],
     schema: list[dict],
     rows: list[dict],
     stats: list[dict],
@@ -58,32 +76,35 @@ def summarize(
     pairs: list[dict] | None = None,
     latest: list[dict] | None = None,
 ) -> list[dict]:
-    counts = {r["Table"]: r["Rows"] or 0 for r in rows}
-    by_column = {(s["Table"], s["Column"]): s for s in stats}
+    item, col = _C["item"], _C["column"]
+    counts = {r[item]: r[_C["rows"]] or 0 for r in rows}
+    by_column = {(s[item], s[col]): s for s in stats}
     kinds: dict[tuple[str, str], dict[str, int]] = {}
     empty: dict[tuple[str, str], int] = {}
     for r in presence or []:
-        key = (r["Table"], r["Column"])
-        kinds.setdefault(key, {})[r["Kind"]] = r["present"] or 0
+        key = (r[item], r[col])
+        kinds.setdefault(key, {})[r[_C["kind"]]] = r[_A["present"]] or 0
         empty[key] = empty.get(key, 0) + (r["empty"] or 0)
-    sampled = {(r["Table"], r["Column"]): dax.split_joined(r["sample"]) for r in samples or []}
+    sampled = {(r[item], r[col]): dax.split_joined(r[_A["sample"]]) for r in samples or []}
     hours: dict[str, dict[str, dict[str, int]]] = {}
     for r in times or []:
-        if r.get("Hour") is not None:
-            hours.setdefault(r["Table"], {}).setdefault(r["Column"], {})[str(int(r["Hour"]))] = int(r["Rows"] or 0)
-    newest: dict[str, tuple[str, str]] = {}
+        if r.get(_C["hour"]) is not None:
+            hours.setdefault(r[item], {}).setdefault(r[col], {})[str(int(r[_C["hour"]]))] = int(r[_C["rows"]] or 0)
+    newest: dict[int, tuple[str, str]] = {}
     for r in latest or []:
-        if r.get("latest") and (r["Table"] not in newest or str(r["latest"]) > newest[r["Table"]][1]):
-            newest[r["Table"]] = (r["Column"], str(r["latest"])[:10])
-    equal: dict[str, list[dict]] = {}
+        latest_value = r.get(_A["latest"])
+        if latest_value and (r[item] not in newest or str(latest_value) > newest[r[item]][1]):
+            newest[r[item]] = (r[col], str(latest_value)[: len(date.min.isoformat())])
+    equal: dict[int, list[dict]] = {}
     for r in pairs or []:
-        equal.setdefault(r["Table"], []).append({"column": r["Column"], "other": r["Other"], "equal": int(r["Equal"] or 0), "rows": int(r["Rows"] or 0)})
+        found = {_P["column"]: r[col], _P["other"]: r[_C["other"]], _P["equal"]: int(r[_C["equal"]] or 0), _P["rows"]: int(r[_C["rows"]] or 0)}
+        equal.setdefault(r[item], []).append(found)
     profiles = []
-    for t in listed:
-        name, total = t["Name"], counts.get(t["Name"], 0)
+    for position, t in listed.items():
+        name, total = t[_C["name"]], counts.get(position, 0)
         columns = []
-        for c in sorted((s for s in schema if s["Table"] == name), key=lambda s: s["Position"]):
-            key = (name, c["Name"])
+        for c in sorted((s for s in schema if s[item] == position), key=lambda s: s[_C["position"]]):
+            key = (position, c[_C["name"]])
             s = by_column.get(key, {})
             numeric = c["TypeName"] in _NUMERIC
             native = c["TypeName"].replace(".Type", "")
@@ -112,12 +133,13 @@ def summarize(
                     column["kinds"] = typehints.kinds(kinds.get(key, {}))
             columns.append(column)
         entry = {"name": name, "rows": total, "last_modified_utc": freshness.get(name), "source": dict(t), "columns": columns}
-        if name in hours:
-            entry["times"] = [{"column": c, "hours": h} for c, h in hours[name].items()]
-        if name in equal:
-            entry["equal"] = equal[name]
-        if name in newest:
-            entry["latest_date"], entry["latest_column"] = newest[name][1], newest[name][0]
+        entry[_P["position"]] = position
+        if position in hours:
+            entry[_P["times"]] = [{_P["column"]: c, _P["hours"]: h} for c, h in hours[position].items()]
+        if position in equal:
+            entry[_P["equal"]] = equal[position]
+        if position in newest:
+            entry[_P["latest_date"]], entry[_P["latest_column"]] = newest[position][1], newest[position][0]
         profiles.append(entry)
     return profiles
 

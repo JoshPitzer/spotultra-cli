@@ -76,9 +76,12 @@ def test_every_template_round_trips_any_source_name(project_dir, template):
     project = _project(project_dir, template)
     source = resolve_source(project)
     keys = {"Name", *(source.get("list_columns") or [])}
-    function = models.table_function(source["table_m"])
-    assert all(f"Record.Field(row, {mcode.text(k)})" in function for k in mcode.PLACEHOLDER.findall(source["table_m"]))
-    literals(function)
+    rows = [{k: ("Sheet" if k == "Kind" else name) for k in keys} for name in NAMES]
+    discovery = models.profiling("D", source, None, rows, [publish.model_source(project)["navigate"](row) for row in rows])
+    _, items = models.generated(source, len(rows))
+    for name, item in zip(NAMES, items, strict=True):
+        assert name in literals(discovery.expressions[item]) and not mcode.PLACEHOLDER.search(discovery.expressions[item]), (template, name)
+    literals(discovery.expressions[models.generated(source)[0]["items"]])
     for name in NAMES:
         mapping = {k: ("Sheet" if k == "Kind" else name) for k in keys}
         model = {"name": "M", "tables": {"T": {"source": mapping, "columns": {"C": {"from": name}}}}}

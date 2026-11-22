@@ -25,6 +25,10 @@ source:
     quotes: ['#"', '"']
   value_kinds: {bool: Logical, int: Number, float: Number, str: Text}
   value_kind_default: Any
+  kind_types: {number: Number, logical: Logical, date: Date, datetime: DateTime, datetimezone: DateTimeZone, time: Time, duration: Duration, text: Text, binary: Binary}
+  item: Item
+  kind_literals: {"null": "null"}
+  kind_form: a text, number, logical, date, datetime, datetimezone, time, duration or binary value
   types:
     Text: {literal: '{text}', form: any text}
     Number:
@@ -71,10 +75,140 @@ source:
 discovery:
   generated:
     list: SourceTables
-    table: SourceTable
+    items: SourceItems
     sampled: SampledTable
+    forced: ForcedTable
+    schema: ItemSchema
+    rows: ItemRows
+    values: ItemValues
+    times: ItemTimes
+    pairs: ItemPairs
     value_kind: ValueKind
+    value_text: ValueText
     is_datetime: IsDateTime
     to_datetime: ToDateTime
+  positional: SourceItem
+  text_kind: text
+  kind_column: '{column} Kind'
+  aliases: {present: present, empty: empty, latest: latest, sample: sample, index: i, orphans: orphans}
   generated_name: '{name}{n}'
   identifier: '[A-Za-z_][A-Za-z0-9_]*'
+  tables:
+    list: _Tables
+    freshness: _Freshness
+    schema: _Schema
+    rows: _Rows
+    values: _Values
+    times: _Times
+    pairs: _Pairs
+  columns:
+    item: Item
+    name: Name
+    table: Table
+    position: Position
+    type_name: TypeName
+    rows: Rows
+    row: __row
+    column: Column
+    value: Value
+    kind: Kind
+    pair: Pair
+    hour: Hour
+    other: Other
+    equal: Equal
+    failed: Failed
+    message: Message
+  profiled:
+    schema: {item: int64, name: string, position: int64, type_name: string}
+    rows: {item: int64, rows: int64}
+    values: {item: int64, row: int64, column: string, value: string, kind: string}
+    times: {item: int64, column: string, hour: int64, rows: int64}
+    pairs: {item: int64, column: string, other: string, equal: int64, rows: int64}
+  guard: {failed: string, message: string}
+  freshness_columns: {Name: string, LastModifiedUtc: dateTime}
+  helpers: [forced, is_datetime, to_datetime]
+  listing_helpers: [value_kind, value_text]
+  m_types: {int64: Int64.Type, string: text}
+  m:
+    field: '{name} = {type}'
+    field_separator: ', '
+    empty: '#table(type table [{fields}], {{}})'
+    entry: '    [{c[item]} = {position}, {c[name]} = {name}, {c[table]} = {g[sampled]}({expression})]'
+    separator: ",\n"
+    items: "{{\n{entries}\n}}"
+    listed: 'Table.TransformColumns({added}, {{{texts}}})'
+    kind_added: 'Table.AddColumn({table}, {kind}, each {g[value_kind]}(Record.Field(_, {column})), type text)'
+    text_pair: '{{{column}, {g[value_text]}, type nullable text}}'
+    value_text: >-
+      (v as any) as nullable text => if v = null then null else if v is text then v else if v is logical then Logical.ToText(v)
+      else if v is number then Text.From(v, "en-US") else if v is date then Date.ToText(v, [Format = "yyyy-MM-dd", Culture = "en-US"])
+      else if v is datetime then DateTime.ToText(v, [Format = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", Culture = "en-US"])
+      else if v is datetimezone then DateTimeZone.ToText(v, [Format = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", Culture = "en-US"])
+      else if v is time then Time.ToText(v, [Format = "HH:mm:ss.FFFFFFF", Culture = "en-US"]) else if v is duration then Duration.ToText(v)
+      else if v is binary then Binary.ToText(v, BinaryEncoding.Base64) else null
+    sampled: '(t as table) as table => t'
+    sampled_rows: '(t as table) as table => Table.FirstN(t, {sample})'
+    forced: >-
+      (t as table) as table => let b = Table.Buffer(t) in
+      if List.Count(List.Select(List.Combine(Table.ToRows(b)), (v) => v = v)) >= 0 then b else b
+    value_kind: >-
+      (v as any) as text => if v = null then "null" else if v is logical then "logical" else if v is number then "number" else if v is datetimezone then "datetimezone"
+      else if v is datetime then "datetime" else if v is date then "date" else if v is time then "time" else if v is duration then "duration"
+      else if v is text then "text" else if v is binary then "binary" else if v is list then "list" else if v is record then "record"
+      else if v is table then "table" else if v is function then "function" else "other"
+    is_datetime: >-
+      (T as table, col as text) as logical => let s = Table.Schema(T){{[{c[name]} = col]}}[{c[type_name]}],
+      v = List.First(List.RemoveNulls(List.FirstN(Table.Column(T, col), 200)), null) in
+      s = "DateTime.Type" or s = "DateTimeZone.Type" or ((s = "Text.Type" or s = "Any.Type") and v <> null and
+      (v is datetime or v is datetimezone or (v is text and Text.Length(v) >= 10 and not (try DateTime.FromText(v))[HasError])))
+    to_datetime: >-
+      (v as any) as nullable datetime => if v = null then null else if v is text then (try DateTime.FromText(v) otherwise null)
+      else (try DateTime.From(v) otherwise null)
+    schema: >-
+      (r as record) as table => Table.AddColumn(Table.SelectColumns(Table.Schema(r[{c[table]}]),
+      {{"{c[name]}", "{c[position]}", "{c[type_name]}"}}), "{c[item]}", each r[{c[item]}], Int64.Type)
+    rows: '(r as record) as table => #table(Value.Type({empty}), {{{{r[{c[item]}], Table.RowCount(r[{c[table]}])}}}})'
+    values: |-
+      (r as record) as table =>
+          let
+              T = Table.AddIndexColumn(r[{c[table]}], "{c[row]}", 1, 1, Int64.Type),
+              Pairs = Table.TransformColumns(T, List.Transform(List.RemoveItems(Table.ColumnNames(T), {{"{c[row]}"}}),
+                  (col) => {{col, each if _ = null then null else {{{g[value_kind]}(_),
+                      if List.Contains({{"list", "record", "table", "binary", "function", "other"}}, {g[value_kind]}(_)) then "[" & {g[value_kind]}(_) & "]"
+                      else Text.From(_, "en-US")}}}})),
+              Long = Table.UnpivotOtherColumns(Pairs, {{"{c[row]}"}}, "{c[column]}", "{c[pair]}"),
+              Typed = Table.AddColumn(Table.AddColumn(Long, "{c[value]}", each [{c[pair]}]{{1}}, type text), "{c[kind]}", each [{c[pair]}]{{0}}, type text)
+          in
+              Table.AddColumn(Table.RemoveColumns(Typed, {{"{c[pair]}"}}), "{c[item]}", each r[{c[item]}], Int64.Type)
+    times: |-
+      (r as record) as table =>
+          let
+              T = r[{c[table]}],
+              Cols = List.Select(Table.ColumnNames(T), each {g[is_datetime]}(T, _)),
+              Per = List.Transform(Cols, (col) => let
+                  H = Table.SelectRows(Table.AddColumn(Table.SelectColumns(T, {{col}}), "{c[hour]}", each let d = {g[to_datetime]}(Record.Field(_, col)) in
+                      if d = null then null else Time.Hour(DateTime.Time(d)), Int64.Type), each [{c[hour]}] <> null),
+                  G = Table.Group(H, {{"{c[hour]}"}}, {{{{"{c[rows]}", Table.RowCount, Int64.Type}}}})
+              in Table.AddColumn(Table.AddColumn(G, "{c[column]}", each col, type text), "{c[item]}", each r[{c[item]}], Int64.Type))
+          in
+              Table.SelectColumns(Table.Combine({{{empty}}} & Per), Table.ColumnNames({empty}))
+    pairs: |-
+      (r as record) as table =>
+          let
+              T = r[{c[table]}],
+              Cols = List.Sort(List.Select(Table.ColumnNames(T), each {g[is_datetime]}(T, _))),
+              Found = List.Combine(List.Transform(Cols, (a) => List.Transform(List.Select(Cols, each _ > a), (b) => let
+                  Both = Table.SelectRows(T, each {g[to_datetime]}(Record.Field(_, a)) <> null and {g[to_datetime]}(Record.Field(_, b)) <> null)
+              in [{c[item]} = r[{c[item]}], {c[column]} = a, {c[other]} = b,
+                  {c[equal]} = Table.RowCount(Table.SelectRows(Both, each (try {g[to_datetime]}(Record.Field(_, a)) = {g[to_datetime]}(Record.Field(_, b)) otherwise false))),
+                  {c[rows]} = Table.RowCount(Both)])))
+          in
+              Table.FromRecords(Found, Value.Type({empty}))
+    guarded: |-
+      Table.Combine({{{guarded}}} & List.Transform({g[items]}, (r) =>
+          let
+              Found = try {g[forced]}({function}(r))
+          in
+              if Found[HasError] then
+                  Table.FromRecords({{[{c[item]} = r[{c[item]}], {c[failed]} = {contribution}, {c[message]} = Found[Error][Message]]}}, Value.Type({guarded}), MissingField.UseNull)
+              else Found[Value]))
