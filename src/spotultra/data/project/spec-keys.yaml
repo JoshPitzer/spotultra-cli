@@ -17,6 +17,30 @@ report.yaml:
   progress_remaining: remaining
   binding_type: type
   binding_target: target
+  subtitle: subtitle
+  headline: headline
+  filters: filters
+  strip: strip
+  views: views
+  drillthrough: drillthrough
+  controls: controls
+  headers: headers
+  visual_width: width
+  view_name: name
+  view_visuals: visuals
+  figure_with: with
+  figure_trend: trend
+  report_keys: [name, banner, pages]
+  page_keys: [page_name, subtitle, headline, filters, slicers, figures, strip, visuals, views, open, tooltip, drillthrough, hidden, controls, headers]
+  figure_keys: [figures, strip]
+  tooltip_keys: [figures, visuals]
+  view_keys: [view_name, view_visuals]
+  retired:
+    rows: rows
+    cards: cards
+    height: height
+    theme: theme
+    size: size
 spotultra.yaml:
   sample_rows: sample_rows
   freshness_m: freshness_m

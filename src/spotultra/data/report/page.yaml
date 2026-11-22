@@ -1,0 +1,7 @@
+ids:
+  visual: "{page_id}_v{number:02d}"
+  page_filter: "{page_id}_pf{index}"
+  drillthrough: "{page_id}_dt"
+  view: "{page_id}_view{number}"
+  slicer_filter: "{page_id}_s{visual}"
+order_step: 100

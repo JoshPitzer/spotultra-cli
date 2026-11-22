@@ -1,30 +1,33 @@
+from .... import config
 from .. import controls, headers, layout, navigation, pbir, slots
 from .base import Base
+
+CONTROLS_PATH = ("report", "controls.yaml")
 
 
 class ControlSlots(Base):
     def _controls(self, found: list[slots.Slot]) -> list[slots.Slot]:
-        held = slots.of(found, "control")
-        bindings = self.spec.get("controls", {})
+        given, texts, kinds = self._keys(), self._texts(), config.data(*CONTROLS_PATH)["item_kinds"]
+        held = slots.of(found, self._slots()["roles"]["control"])
+        key = given["controls"]
+        bindings = self.spec.get(key, {})
         if not isinstance(bindings, dict):
-            self.errors.add(self.spec, "controls", "controls must map interpreted control ids to action bindings")
+            self.errors.add(self.spec, key, texts["controls_mapping"])
             return held
-        known = {item["id"] for slot in held for item in slot.control.get("items", []) if item.get("kind") == "button"}
+        known = {item["id"] for slot in held for item in slot.control.get("items", []) if item.get("kind") == kinds["button"]}
         for identity, binding in bindings.items():
             if identity not in known:
-                self.errors.add(self.spec, "controls", f"control binding {identity!r} does not name a button in the template")
+                self.errors.add(self.spec, key, texts["control_unknown"].format(identity=identity))
             for problem in controls.binding_problems(binding):
-                self.errors.add(bindings, identity, f"control {identity!r}: {problem}")
+                self.errors.add(bindings, identity, texts["control_problem"].format(identity=identity, problem=problem))
         for ordinal, slot in enumerate(held, 1):
             placed = len(self.containers)
             if not slot.control:
-                self.errors.add(
-                    self.spec, "controls", "a control slot requires its interpreted staged definition; refine the controls stage and regenerate the template"
-                )
+                self.errors.add(self.spec, key, texts["control_definition"])
                 continue
             for item in slot.control["items"]:
                 binding = bindings.get(item["id"], item["binding"])
-                if item["kind"] == "text":
+                if item["kind"] == kinds["text"]:
                     link = None
                 elif controls.binding_problems(binding):
                     continue
@@ -36,47 +39,56 @@ class ControlSlots(Base):
         return held
 
     def _control_link(self, identity: str, binding: dict | None) -> dict | None:
+        given, texts = self._keys(), self._texts()
         if binding is None:
             if self.context.outline:
-                self.factory.notes.append(f"control {identity!r} is shown as a visual reference until its report action is bound")
+                self.factory.notes.append(texts["control_reference"].format(identity=identity))
             else:
-                self.errors.add(self.spec, "controls", f"control {identity!r} requires a report action binding")
+                self.errors.add(self.spec, given["controls"], texts["control_unbound"].format(identity=identity))
             return None
-        kind = binding["type"]
-        native = {"clear_slicers": "ClearAllSlicers", "apply_slicers": "ApplyAllSlicers", "back": "Back"}
+        vocab, types = pbir.names(), config.data(*CONTROLS_PATH)["binding_types"]
+        props, links = vocab["properties"], vocab["link_types"]
+        kind = binding[given["binding_type"]]
+        native = {types["clear_slicers"]: links["clear_all_slicers"], types["apply_slicers"]: links["apply_all_slicers"], types["back"]: links["back"]}
         if kind in native:
-            return {"type": pbir.literal(native[kind])}
-        target = binding["target"]
-        if kind == "page":
+            return {props["type"]: pbir.literal(native[kind])}
+        target = binding[given["binding_target"]]
+        if kind == types["page"]:
             if target not in self.context.ids:
                 if self.context.outline:
-                    self.factory.notes.append(f"control {identity!r} references page {target!r}, which is absent from the preview")
+                    self.factory.notes.append(texts["control_page_absent"].format(identity=identity, target=target))
                 else:
-                    self.errors.add(self.spec, "controls", f"control {identity!r} targets unknown page {target!r}")
+                    self.errors.add(self.spec, given["controls"], texts["control_page_unknown"].format(identity=identity, target=target))
                 return None
-            return {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[target])}
-        if kind == "url":
-            return {"type": pbir.literal("WebUrl"), "webUrl": pbir.literal(target)}
-        if self.context.outline and target not in {bookmark["name"] for bookmark in self.context.bookmarks}:
-            self.factory.notes.append(f"control {identity!r} references bookmark {target!r}, which is absent from the preview")
+            return {props["type"]: pbir.literal(links["page_navigation"]), props["navigation_section"]: pbir.literal(self.context.ids[target])}
+        if kind == types["url"]:
+            return {props["type"]: pbir.literal(links["web_url"]), props["web_url"]: pbir.literal(target)}
+        if self.context.outline and target not in {bookmark[vocab["bookmark"]["name"]] for bookmark in self.context.bookmarks}:
+            self.factory.notes.append(texts["control_bookmark_absent"].format(identity=identity, target=target))
             return None
         self.context.control_bookmarks.append((identity, target))
-        return {"type": pbir.literal("Bookmark"), "bookmark": pbir.literal(target)}
+        return {props["type"]: pbir.literal(links["bookmark"]), props["bookmark"]: pbir.literal(target)}
 
     def _navigation_item(self, slot: slots.Slot, page: str) -> None:
         if not slot.navigation:
             self._place(slot.box, self._page_button(page))
             return
-        active = page == self.spec["name"]
+        active = page == self.spec[self._keys()["page_name"]]
         asset = slot.navigation.get("selected_asset")
         if active and asset:
             self._place(slot.box, headers.stretched_image(asset))
-        link = {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[page]), "tooltip": pbir.literal(page)}
+        props, links = pbir.names()["properties"], pbir.names()["link_types"]
+        link = {
+            props["type"]: pbir.literal(links["page_navigation"]),
+            props["navigation_section"]: pbir.literal(self.context.ids[page]),
+            props["tooltip"]: pbir.literal(page),
+        }
         item, note = navigation.button(slot.navigation, slot.box, page, active, self.theme.fit)
         if note and note not in self.factory.notes:
             self.factory.notes.append(note)
         self._place(slot.box, self.factory.control(item, link))
 
     def _page_button(self, page: str) -> dict:
-        link = {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[page])}
-        return self.factory.page_button(page, link, page, page == self.spec["name"])
+        props, links = pbir.names()["properties"], pbir.names()["link_types"]
+        link = {props["type"]: pbir.literal(links["page_navigation"]), props["navigation_section"]: pbir.literal(self.context.ids[page])}
+        return self.factory.page_button(page, link, page, page == self.spec[self._keys()["page_name"]])

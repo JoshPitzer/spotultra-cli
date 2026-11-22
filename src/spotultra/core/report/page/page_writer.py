@@ -11,16 +11,17 @@ from .slotted import Slotted
 
 class PageWriter(Slotted, HeaderSlots, ControlSlots, Chrome, Slicers, Figures, Body):
     def build(self) -> tuple[dict, list[dict], list]:
-        name = self.spec["name"]
+        given, texts = self._keys(), self._texts()
+        name = self.spec[given["page_name"]]
         for key in spec_keys.unknown(self.spec, spec_keys.PAGE_KEYS):
-            self.errors.add(self.spec, key, f"page '{name}': unknown key {key}; page keys are {', '.join(sorted(spec_keys.PAGE_KEYS))}" + spec_keys.gone(key))
-        if self.spec.get("controls") and not (self.frame.chrome and self.layout.slots):
-            self.errors.add(self.spec, "controls", f"page '{name}': control bindings require a template with interpreted control slots")
-        if self.spec.get("headers") and not (self.frame.chrome and self.layout.slots):
-            self.errors.add(self.spec, "headers", f"page '{name}': header bindings require a template with interpreted header slots")
+            self.errors.add(self.spec, key, texts["page_key"].format(name=name, key=key, keys=", ".join(sorted(spec_keys.PAGE_KEYS))) + spec_keys.gone(key))
+        if self.spec.get(given["controls"]) and not (self.frame.chrome and self.layout.slots):
+            self.errors.add(self.spec, given["controls"], texts["controls_template"].format(name=name))
+        if self.spec.get(given["headers"]) and not (self.frame.chrome and self.layout.slots):
+            self.errors.add(self.spec, given["headers"], texts["headers_template"].format(name=name))
         figures = [(key, field_list(self.spec[key])) for key in self.spec if key in spec_keys.FIGURE_KEYS and self.spec[key]]
-        visuals = list(field_list(self.spec.get("visuals") or []))
-        views = list(self.spec.get("views") or [])
+        visuals = list(field_list(self.spec.get(given["visuals"]) or []))
+        views = list(self.spec.get(given["views"]) or [])
         self.hover = self._card_refs(figures)
         if self.frame.chrome and self.layout.slots:
             return self._slotted(visuals)
@@ -45,7 +46,10 @@ class PageWriter(Slotted, HeaderSlots, ControlSlots, Chrome, Slicers, Figures, B
                 if policy == "views":
                     groups = self._groups(chunks, self._rows_fit(room - buttons), self._capacity(room - buttons, count))
                     wording = str(self.theme.style("wording")["overflow_view"])
-                    views = [{"name": wording.format(n=i + 1), "visuals": [v for chunk in group for v in chunk]} for i, group in enumerate(groups)]
+                    views = [
+                        {given["view_name"]: wording.format(n=i + 1), given["view_visuals"]: [v for chunk in group for v in chunk]}
+                        for i, group in enumerate(groups)
+                    ]
                     chunks, shown = [], 0
                 elif policy == "pages":
                     chunks = groups[0]

@@ -6,16 +6,17 @@ from .base import Base
 
 class Figures(Base):
     def _figure_height(self, region: dict, key: str, items: list, width: int) -> int:
+        figures = self._keys()["figures"]
         height = int(region["height"])
-        if key == "figures" and self._with_context(items):
+        if key == figures and self._with_context(items):
             height += int(region["context_height"])
-        lines = self._card_lines(region, width, len(items)) if key == "figures" and not self._as_strip(items) else 1
+        lines = self._card_lines(region, width, len(items)) if key == figures and not self._as_strip(items) else 1
         return height * lines + self.frame.gap * (lines - 1)
 
     def _stack(self, figures: list[tuple[str, list]], y: int, area: layout.Box, height: int) -> int:
         region = self.layout.region("figures")
         if figures and not region:
-            self.errors.add(self.spec, figures[0][0], f"page '{self.spec['name']}': the template's layout has no figures region for its figures and strip")
+            self.errors.add(self.spec, figures[0][0], self._texts()["figures_region"].format(name=self.spec[self._keys()["page_name"]]))
             return y
         for key, items in figures:
             y = self._figure_row(region, key, items, y, area, height) + self.frame.gap
@@ -23,7 +24,7 @@ class Figures(Base):
 
     def _figure_row(self, region: dict, key: str, items: list, y: int, area: layout.Box, height: int) -> int:
         located = self.spec[key] if isinstance(self.spec.get(key), list) else None
-        if key == "strip" or self._as_strip(items):
+        if key == self._keys()["strip"] or self._as_strip(items):
             box = layout.Box(area.x, y, area.width, height)
             self._attempt(self.spec, key, lambda b=box: self._place(b, self.factory.strip(items, b.width)))
             self.bottom = max(self.bottom, box.bottom)
@@ -54,13 +55,16 @@ class Figures(Base):
 
     @staticmethod
     def _with_context(items: list) -> bool:
-        return any(isinstance(v, dict) and (v.get("with") or v.get("trend")) for v in items)
+        given = Base._keys()
+        return any(isinstance(v, dict) and (v.get(given["figure_with"]) or v.get(given["figure_trend"])) for v in items)
 
     def _card_refs(self, figures: list[tuple[str, list]]) -> list[Ref]:
+        given = self._keys()
+        options = (given["figure_with"], given["figure_trend"], given["figure_components"])
         refs: list[Ref] = []
         for _, items in figures:
             for item in items:
-                text = next(k for k in item if k not in ("with", "trend", "components")) if isinstance(item, dict) else item
+                text = next(k for k in item if k not in options) if isinstance(item, dict) else item
                 try:
                     refs.append(self.factory.fields.ref(text))
                 except SpecError:

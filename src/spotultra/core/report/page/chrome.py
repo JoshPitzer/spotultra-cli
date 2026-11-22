@@ -1,29 +1,36 @@
+from .... import config
 from .. import layout, pbir, regions
 from ..fields import field_list
 from .base import Base
 
+REGIONS_PATH = ("report", "regions.yaml")
+
 
 class Chrome(Base):
+    @staticmethod
+    def _chrome_words() -> dict:
+        return config.data(*REGIONS_PATH)["chrome_items"]
+
     def _chrome(self, figures: list[tuple[str, list]]) -> layout.Box:
+        given, texts = self._keys(), self._texts()
         gap = self.frame.gap
-        slicers = field_list(self.spec.get("slicers") or [])
-        holder = self.layout.holder("slicers")
+        slicers = field_list(self.spec.get(given["slicers"]) or [])
+        holder = self.layout.holder(self._chrome_words()["slicers"])
         inline = slicers if slicers and holder and len(slicers) <= int(holder[1]["capacity"]) else []
         region_slicers = [] if inline else slicers
         if region_slicers and not self.layout.region("slicers"):
             self.errors.add(
                 self.spec,
-                "slicers",
-                f"page '{self.spec['name']}': {len(slicers)} slicers, and the template's layout places none in the header or the footer and has no "
-                "slicers region: fewer slicers on this page, or a template that gives them a region",
+                given["slicers"],
+                texts["slicers_region"].format(name=self.spec[given["page_name"]], count=len(slicers)),
             )
             region_slicers = []
         if figures and not self.layout.region("figures"):
-            self.errors.add(self.spec, figures[0][0], f"page '{self.spec['name']}': the template's layout has no figures region for its figures and strip")
+            self.errors.add(self.spec, figures[0][0], texts["figures_region"].format(name=self.spec[given["page_name"]]))
             figures = []
-        headline = str(self.spec["headline"]) if self.spec.get("headline") else ""
+        headline = str(self.spec[given["headline"]]) if self.spec.get(given["headline"]) else ""
         if headline and not self.layout.region("headline"):
-            self.errors.add(self.spec, "headline", f"page '{self.spec['name']}': the template's layout has no headline region")
+            self.errors.add(self.spec, given["headline"], texts["headline_region"].format(name=self.spec[given["page_name"]]))
             headline = ""
         heights: dict[str, int] = {}
         for name, region in self.layout.bands():
@@ -51,7 +58,7 @@ class Chrome(Base):
             if name in regions.CHROME:
                 self._chrome_items(region, inside, inline)
             elif name == "headline":
-                self._attempt(self.spec, "headline", lambda b=inside: self._place(b, self.factory.headline(headline)))
+                self._attempt(self.spec, given["headline"], lambda b=inside: self._place(b, self.factory.headline(headline)))
             elif name == "slicers":
                 self._slicers(region, inside, region_slicers)
             else:
@@ -59,33 +66,33 @@ class Chrome(Base):
         return body
 
     def _content(self, item: str, inline: list) -> bool:
-        brand = self.theme.brand
+        brand, words, given = self.theme.brand, self._chrome_words(), self._keys()
         return {
-            "title": True,
-            "logo": brand["logo"] != regions.NONE,
-            "company": bool(brand["company"]),
-            "navigation": True,
-            "slicers": bool(inline),
-            "banner": bool(self.banner),
-            "open": bool(field_list(self.spec.get("open") or [])),
-            "back": self.spec["name"] in self.context.openers,
+            words["title"]: True,
+            words["logo"]: brand["logo"] != regions.NONE,
+            words["company"]: bool(brand["company"]),
+            words["navigation"]: True,
+            words["slicers"]: bool(inline),
+            words["banner"]: bool(self.banner),
+            words["open"]: bool(field_list(self.spec.get(given["open"]) or [])),
+            words["back"]: self.spec[given["page_name"]] in self.context.openers,
         }[item]
 
     def _item_width(self, item: str, box: layout.Box, inline: list) -> int | None:
-        gap, buttons = self.frame.gap, self.layout.buttons
-        if item == "navigation":
+        gap, buttons, words = self.frame.gap, self.layout.buttons, self._chrome_words()
+        if item == words["navigation"]:
             return min(max(len(self.context.shown), 1) * int(buttons["width"]), box.width // 2)
-        if item == "logo":
+        if item == words["logo"]:
             return int(self.theme.brand["logo_width"])
-        if item == "company":
+        if item == words["company"]:
             fit = self.theme.fit
             return int(len(str(self.theme.brand["company"])) * pbir.points(str(self.theme.font("company"))) * fit["pt_px"] * fit["label_char"] + fit["inner"])
-        if item == "slicers":
+        if item == words["slicers"]:
             return len(inline) * int(self.layout.region("slicers")["width"]) + gap * (len(inline) - 1)
-        if item == "open":
-            count = len(field_list(self.spec.get("open") or []))
+        if item == words["open"]:
+            count = len(field_list(self.spec.get(self._keys()["open"]) or []))
             return count * int(buttons["width"]) + gap * (count - 1)
-        if item == "back":
+        if item == words["back"]:
             return int(buttons["width"])
         return None
 
@@ -107,37 +114,40 @@ class Chrome(Base):
 
     def _item(self, item: str, box: layout.Box, inline: list) -> None:
         buttons, wording = self.layout.buttons, self.theme.style("wording")
+        words, given = self._chrome_words(), self._keys()
         height = int(buttons["height"])
-        if item == "title":
+        if item == words["title"]:
             self._title(box)
-        elif item == "logo":
+        elif item == words["logo"]:
             self._place(box, self.factory.logo(str(self.theme.brand["logo"])))
-        elif item == "company":
+        elif item == words["company"]:
             self._place(box, self.factory.company(str(self.theme.brand["company"])))
-        elif item == "navigation":
+        elif item == words["navigation"]:
             placed = layout.Box(box.x, layout.centred(box, height), box.width, height)
             self._place(placed, self.factory.navigation(placed))
-        elif item == "slicers":
+        elif item == words["slicers"]:
             region = self.layout.region("slicers")
             slicer_height = int(region["height"])
             boxes = layout.left_aligned(self.frame, box.x, layout.centred(box, slicer_height), slicer_height, [int(region["width"])] * len(inline))
             for index, (text, slot) in enumerate(zip(inline, boxes, strict=True)):
                 self._slicer(index, text, slot)
-        elif item == "banner":
-            self._attempt(self.report, "banner", lambda: self._place(box, self.factory.banner(self.banner)))
-        elif item == "open":
-            targets = field_list(self.spec.get("open") or [])
+        elif item == words["banner"]:
+            self._attempt(self.report, given["banner"], lambda: self._place(box, self.factory.banner(self.banner)))
+        elif item == words["open"]:
+            props, links = pbir.names()["properties"], pbir.names()["link_types"]
+            targets = field_list(self.spec.get(given["open"]) or [])
             boxes = layout.left_aligned(self.frame, box.x, layout.centred(box, height), height, [int(buttons["width"])] * len(targets))
             for name, slot in zip(targets, boxes, strict=True):
                 target = self.context.ids.get(str(name))
                 if not target:
-                    self.errors.add(self.spec, "open", f"page '{self.spec['name']}': open names page '{name}', which is not in this report")
+                    self.errors.add(self.spec, given["open"], self._texts()["open_unknown"].format(name=self.spec[given["page_name"]], target=name))
                     continue
-                link = {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(target)}
+                link = {props["type"]: pbir.literal(links["page_navigation"]), props["navigation_section"]: pbir.literal(target)}
                 self._place(slot, self.factory.button(str(wording["open_button_label"]).format(name=name), link, str(wording["open_button"]).format(name=name)))
         else:
-            opener = self.context.openers[self.spec["name"]]
-            link = {"type": pbir.literal("PageNavigation"), "navigationSection": pbir.literal(self.context.ids[opener])}
+            props, links = pbir.names()["properties"], pbir.names()["link_types"]
+            opener = self.context.openers[self.spec[given["page_name"]]]
+            link = {props["type"]: pbir.literal(links["page_navigation"]), props["navigation_section"]: pbir.literal(self.context.ids[opener])}
             slot = layout.Box(box.x, layout.centred(box, height), box.width, height)
             self._place(
                 slot, self.factory.button(str(wording["back_button"]).format(name=opener), link, str(wording["back_button_tooltip"]).format(name=opener))
@@ -147,17 +157,17 @@ class Chrome(Base):
         subtitle = self._subtitle()
         sizes = [self.factory.text_points(run) for run in ("page_title", "page_subtitle")]
         height = round(box.height * sizes[0] / sum(sizes)) if subtitle else box.height
-        self._place(layout.Box(box.x, box.y, box.width, height), self.factory.text_line(self.spec["name"], "page_title"))
+        self._place(layout.Box(box.x, box.y, box.width, height), self.factory.text_line(self.spec[self._keys()["page_name"]], "page_title"))
         if subtitle:
             self._place(layout.Box(box.x, box.y + height, box.width, box.height - height), self.factory.text_line(subtitle, "page_subtitle"))
 
     def _subtitle(self) -> str:
-        subtitle, limit = str(self.spec.get("subtitle") or ""), int(self.layout.budgets["subtitle_chars"])
+        given = self._keys()
+        subtitle, limit = str(self.spec.get(given["subtitle"]) or ""), int(self.layout.budgets["subtitle_chars"])
         if len(subtitle) > limit:
             self.errors.add(
                 self.spec,
-                "subtitle",
-                f"page '{self.spec['name']}': subtitle is {len(subtitle)} characters, the header fits {limit}: one line naming the scope; "
-                "the date basis belongs in measure descriptions and visual titles",
+                given["subtitle"],
+                self._texts()["subtitle_long"].format(name=self.spec[given["page_name"]], length=len(subtitle), limit=limit),
             )
         return subtitle
