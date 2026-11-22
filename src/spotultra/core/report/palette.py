@@ -9,63 +9,75 @@ from . import pbir
 from .fields import Ref
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
+VALUES_PATH = ("report", "palette.yaml")
+PBIR_VALUES_PATH = ("report", "pbir.yaml")
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["palette"]
+
+
+def _modes() -> dict:
+    return config.data(*VALUES_PATH)["modes"]
 
 
 def key(ref: Ref) -> str:
-    return f"{ref.entity}[{ref.prop}]"
+    return config.data(*VALUES_PATH)["member_key"].format(entity=ref.entity, prop=ref.prop)
 
 
 def validate(profile: object) -> dict:
-    if not isinstance(profile, dict) or profile.get("mode") not in ("members", "properties", "scoped"):
-        raise SpecError(config.data(*MESSAGES_PATH)["palette"]["mode"])
+    texts, modes = _texts(), _modes()
+    if not isinstance(profile, dict) or profile.get("mode") not in modes.values():
+        raise SpecError(texts["mode"])
     mode = profile["mode"]
     allowed = {
-        "members": {"mode", "object", "property", "defaults", "groups", "measures", "series_roles"},
-        "properties": {"mode", "targets"},
-        "scoped": {"mode"},
+        modes["members"]: {"mode", "object", "property", "defaults", "groups", "measures", "series_roles"},
+        modes["properties"]: {"mode", "targets"},
+        modes["scoped"]: {"mode"},
     }[mode]
     if set(profile) != allowed:
-        raise SpecError(config.data(*MESSAGES_PATH)["palette"]["exactly"].format(mode=mode, keys=config.listed(sorted(allowed))))
-    if mode == "members":
+        raise SpecError(texts["exactly"].format(mode=mode, keys=config.listed(sorted(allowed))))
+    if mode == modes["members"]:
         if any(not isinstance(profile[name], str) or not profile[name] for name in ("object", "property")):
-            raise SpecError("member palette object and property must be nonempty names in visual authoring YAML definitions")
+            raise SpecError(texts["names"])
         for name in ("defaults", "groups", "measures", "series_roles"):
             values = profile[name]
             if not isinstance(values, list) or any(not isinstance(value, str) or not value for value in values) or len(values) != len(set(values)):
-                raise SpecError(f"member palette {name} must be a list of unique nonempty names in visual authoring YAML definitions")
+                raise SpecError(texts["list"].format(name=name))
         if not profile["defaults"] or not set(profile["series_roles"]) <= set(profile["groups"]):
-            raise SpecError("member palettes need default properties and series roles drawn from their declared grouping roles")
-    if mode == "properties":
+            raise SpecError(texts["defaults"])
+    if mode == modes["properties"]:
         targets = profile["targets"]
         if not isinstance(targets, list) or not targets:
-            raise SpecError("property palettes need a nonempty targets list in visual authoring YAML definitions")
+            raise SpecError(texts["targets_list"])
         seen = set()
         for target in targets:
             if not isinstance(target, dict) or set(target) - {"object", "property", "flags"} or not {"object", "property"} <= set(target):
-                raise SpecError(config.data(*MESSAGES_PATH)["palette"]["targets"])
+                raise SpecError(texts["targets"])
             if any(not isinstance(target[name], str) or not target[name] for name in ("object", "property")):
-                raise SpecError("palette target object and property must be nonempty names")
+                raise SpecError(texts["target_names"])
             identity = target["object"], target["property"]
             if identity in seen:
-                raise SpecError("palette targets must identify unique object/property pairs")
+                raise SpecError(texts["target_pairs"])
             seen.add(identity)
             flags = target.get("flags", {})
             if not isinstance(flags, dict) or any(not isinstance(name, str) or not name for name in flags):
-                raise SpecError("palette target flags must map nonempty property names to literal values")
+                raise SpecError(texts["flag_names"])
             if target["property"] in flags or any(
                 type(value) not in (str, bool, int, float) or (type(value) is float and not math.isfinite(value)) for value in flags.values()
             ):
-                raise SpecError("palette target flags must contain literal values and cannot replace the palette property")
+                raise SpecError(texts["flag_values"])
     return profile
 
 
 def _measures(refs: dict[str, list[Ref]], roles: list[str]) -> list[Ref]:
-    return list(dict.fromkeys(ref for role in roles for ref in refs.get(role, []) if ref.kind == "Measure"))
+    measure = pbir.names()["query"]["measure"]
+    return list(dict.fromkeys(ref for role in roles for ref in refs.get(role, []) if ref.kind == measure))
 
 
 def requirements(refs: dict[str, list[Ref]], profile: dict) -> list[Ref]:
     profile = validate(profile)
-    if profile["mode"] != "members":
+    if profile["mode"] != _modes()["members"]:
         return []
     grouping = next((role for role in profile["groups"] if refs.get(role)), None)
     if grouping in profile["series_roles"]:
@@ -74,54 +86,62 @@ def requirements(refs: dict[str, list[Ref]], profile: dict) -> list[Ref]:
         return []
     else:
         found = list(dict.fromkeys(refs.get(grouping, [])))
-    if len(found) > 1 or any(ref.kind != "Column" for ref in found):
-        raise SpecError("a panel palette needs one category or series column; bind a single grouping field before assigning its ordered colours")
+    if len(found) > 1 or any(ref.kind != pbir.names()["query"]["column"] for ref in found):
+        raise SpecError(_texts()["grouping"])
     return found
 
 
 def _literal(value: object, ref: Ref) -> str:
+    forms, written = pbir.names()["literals"], config.data(*PBIR_VALUES_PATH)["datetime"]
     if value is None:
-        return "null"
+        return forms["null_value"]
     if ref.type == "string" and isinstance(value, str):
-        return "'" + value.replace("'", "''") + "'"
+        return forms["text"].format(value=value.replace(forms["quote"], forms["quote_escaped"]))
     if ref.type == "boolean" and type(value) is bool:
-        return "true" if value else "false"
+        return forms["true_value"] if value else forms["false_value"]
     if ref.type == "int64" and type(value) is int:
-        return f"{value}L"
+        return forms["integer"].format(value=value)
     if ref.type in ("double", "decimal") and type(value) in (int, float, Decimal) and math.isfinite(value):
-        return f"{value}{'M' if ref.type == 'decimal' else 'D'}"
+        return (forms["decimal"] if ref.type == "decimal" else forms["number"]).format(value=value)
     if ref.type == "dateTime":
         try:
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+            parsed = datetime.fromisoformat(value.replace(written["utc_designator"], written["utc_offset"])) if isinstance(value, str) else value
             if isinstance(parsed, datetime):
                 if parsed.tzinfo is not None:
                     parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
-                return f"datetime'{parsed.isoformat(timespec='microseconds')}'"
+                return forms["datetime"].format(value=parsed.isoformat(timespec=written["timespec"]))
             if isinstance(parsed, date):
-                return f"datetime'{parsed.isoformat()}T00:00:00.000000'"
+                return forms["datetime"].format(value=config.data(*VALUES_PATH)["midnight"].format(date=parsed.isoformat()))
         except ValueError:
             pass
-    raise SpecError(f"panel palette member {value!r} is incompatible with {key(ref)} ({ref.type}); refresh its actual typed member values")
+    raise SpecError(_texts()["incompatible"].format(value=value, key=key(ref), type=ref.type))
 
 
 def _selector(ref: Ref, value: str) -> dict:
-    return {"data": [{"scopeId": {"Comparison": {"ComparisonKind": 0, "Left": ref.field(), "Right": {"Literal": {"Value": value}}}}}]}
+    vocab = pbir.names()
+    query, selector = vocab["query"], vocab["selector"]
+    comparison = {query["comparison_kind"]: 0, query["left"]: ref.field(), query["right"]: {query["literal"]: {query["value"]: value}}}
+    return {selector["data"]: [{selector["scope_id"]: {query["comparison"]: comparison}}]}
 
 
 def _colours(values: list[str]) -> list[str]:
-    if not isinstance(values, list) or any(not isinstance(value, str) or re.fullmatch(r"#[0-9a-fA-F]{6}", value) is None for value in values):
-        raise SpecError("a panel palette is an ordered list of #RRGGBB colours")
+    pattern = config.data(*VALUES_PATH)["colour"]
+    if not isinstance(values, list) or any(not isinstance(value, str) or re.fullmatch(pattern, value) is None for value in values):
+        raise SpecError(_texts()["colours"])
     return [value.upper() for value in values]
 
 
 def entries(colours: list[str], refs: dict[str, list[Ref]], members: dict[str, list] | None = None, profile: dict | None = None) -> list[dict]:
     profile = validate(profile)
-    if profile["mode"] != "members":
-        raise SpecError("member palette entries require a members capability declared in visual authoring YAML definitions")
+    if profile["mode"] != _modes()["members"]:
+        raise SpecError(_texts()["members_mode"])
     colours = _colours(colours)
     if not colours:
         return []
-    found = [{"properties": {name: pbir.solid(colours[0]) for name in profile["defaults"]}}]
+    vocab = pbir.names()
+    entry, selected = vocab["objects"]["properties"], vocab["objects"]["selector"]
+    metadata, query_ref = vocab["selector"]["metadata"], vocab["projection_values"]["query_ref"]
+    found = [{entry: {name: pbir.solid(colours[0]) for name in profile["defaults"]}}]
     if len(colours) == 1:
         return found
     grouped = requirements(refs, profile)
@@ -130,32 +150,32 @@ def entries(colours: list[str], refs: dict[str, list[Ref]], members: dict[str, l
         ref = grouped[0]
         values = (members or {}).get(key(ref))
         if not isinstance(values, list):
-            raise SpecError(
-                f"panel palette needs actual members of {key(ref)}; resolve its category/series values from the bound model before building the report"
-            )
+            raise SpecError(_texts()["members"].format(key=key(ref)))
         literals = list(dict.fromkeys(_literal(value, ref) for value in values))
         index = 0
         for value in literals:
             for measure in measures if len(measures) > 1 else [None]:
                 selector = _selector(ref, value)
                 if measure is not None:
-                    selector["metadata"] = f"{measure.entity}.{measure.prop}"
-                found.append({"properties": {profile["property"]: pbir.solid(colours[index % len(colours)])}, "selector": selector})
+                    selector[metadata] = query_ref.format(entity=measure.entity, prop=measure.prop)
+                found.append({entry: {profile["property"]: pbir.solid(colours[index % len(colours)])}, selected: selector})
                 index += 1
         return found
     if not measures:
-        raise SpecError(config.data(*MESSAGES_PATH)["palette"]["panel"])
+        raise SpecError(_texts()["panel"])
     for index, ref in enumerate(measures):
-        found.append({"properties": {profile["property"]: pbir.solid(colours[index % len(colours)])}, "selector": {"metadata": f"{ref.entity}.{ref.prop}"}})
+        selector = {metadata: query_ref.format(entity=ref.entity, prop=ref.prop)}
+        found.append({entry: {profile["property"]: pbir.solid(colours[index % len(colours)])}, selected: selector})
     return found
 
 
 def objects(colours: list[str], refs: dict[str, list[Ref]], members: dict[str, list] | None, profile: dict) -> dict:
     profile = validate(profile)
     colours = _colours(colours)
-    if not colours or profile["mode"] == "scoped":
+    modes = _modes()
+    if not colours or profile["mode"] == modes["scoped"]:
         return {}
-    if profile["mode"] == "properties":
+    if profile["mode"] == modes["properties"]:
         result = {}
         for index, target in enumerate(profile["targets"]):
             properties = pbir.properties(result, target["object"])

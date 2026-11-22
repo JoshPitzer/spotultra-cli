@@ -4,6 +4,21 @@ from . import headers, pbir, slots, text_metrics
 from .layout import Box
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
+FIGURES_PATH = ("report", "figures.yaml")
+HEADERS_PATH = ("report", "headers.yaml")
+PBIR_VALUES_PATH = ("report", "pbir.yaml")
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["figure_render"]
+
+
+def _roles() -> dict:
+    return config.data(*FIGURES_PATH)["roles"]
+
+
+def _points(size) -> str:
+    return f"{size}{config.data(*PBIR_VALUES_PATH)['sizes']['points']}"
 
 
 def _box(region):
@@ -12,153 +27,179 @@ def _box(region):
 
 
 def _props(entries, name):
+    vocab = pbir.names()
+    objects, default = vocab["objects"], vocab["selector_values"]["default"]
     result = {}
     for entry in entries.get(name, []):
-        if entry.get("selector", {}).get("id", "default") == "default":
-            result.update(entry.get("properties", {}))
+        if entry.get(objects["selector"], {}).get(vocab["selector"]["id"], default) == default:
+            result.update(entry.get(objects["properties"], {}))
     return result
 
 
 def _style(properties):
-    color = properties.get("fontColor")
-    if not isinstance(color, dict) or "solid" not in color or not all(key in properties for key in ("fontFamily", "fontSize")):
-        raise SpecError(config.data(*MESSAGES_PATH)["figure_render"]["font"])
+    vocab = pbir.names()
+    props, keys, written = vocab["properties"], vocab["text_style"], vocab["text_style_values"]
+    color = properties.get(props["font_color"])
+    if not isinstance(color, dict) or "solid" not in color or not all(key in properties for key in (props["font_family"], props["font_size"])):
+        raise SpecError(_texts()["font"])
     return {
-        "fontFamily": properties["fontFamily"],
-        "fontSize": f"{properties['fontSize']}pt",
-        "color": properties["fontColor"]["solid"],
-        "fontWeight": "bold" if properties.get("bold") else "normal",
-        "fontStyle": "italic" if properties.get("italic") else "normal",
-        "textDecoration": "underline" if properties.get("underline") else "none",
-        "alignment": properties.get("horizontalAlignment", "left"),
+        keys["font_family"]: properties[props["font_family"]],
+        keys["font_size"]: _points(properties[props["font_size"]]),
+        keys["color"]: properties[props["font_color"]]["solid"],
+        keys["font_weight"]: written["bold"] if properties.get(props["bold"]) else written["normal"],
+        keys["font_style"]: written["italic"] if properties.get(props["italic"]) else written["normal"],
+        keys["text_decoration"]: written["underline"] if properties.get(props["underline"]) else written["none"],
+        "alignment": properties.get(props["horizontal_alignment"], vocab["alignment_values"]["left"]),
     }
 
 
 def _text(region, props, ref=None, text=None):
-    item = {"kind": "text", "style": _style(props)}
+    item = {"kind": config.data(*HEADERS_PATH)["item_kinds"]["text"], "style": _style(props)}
     native = headers.child(item, ref=ref, text=text)
     return _box(region), native
 
 
 def _surface(color, radius, border, shadow=None):
+    vocab = pbir.names()
+    objects, props, shapes = vocab["objects"], vocab["properties"], vocab["tile_shape_values"]
+    entry, selector, identity, default = objects["properties"], objects["selector"], vocab["selector"]["id"], vocab["selector_values"]["default"]
     background = {
-        "shape": [{"properties": {"tileShape": "rectangleRoundedByPixel" if radius else "rectangle", "rectangleRoundedCurve": radius}}],
-        "fill": [
-            {"properties": {"show": True}},
-            {"properties": {"fillColor": {"solid": color}, "transparency": 0}, "selector": {"id": "default"}},
+        objects["shape"]: [{entry: {props["tile_shape"]: shapes["rounded"] if radius else shapes["rectangle"], props["rectangle_rounded_curve"]: radius}}],
+        objects["fill"]: [
+            {entry: {props["show"]: True}},
+            {entry: {props["fill_color"]: {"solid": color}, props["transparency"]: 0}, selector: {identity: default}},
         ],
-        "outline": [
-            {"properties": {"show": bool(border.get("show"))}},
-            {"properties": {"weight": 1, **({"lineColor": border["color"]} if "color" in border else {})}, "selector": {"id": "default"}},
+        objects["outline"]: [
+            {entry: {props["show"]: bool(border.get(props["show"]))}},
+            {
+                entry: {props["weight"]: 1, **({props["line_color"]: border[props["color"]]} if props["color"] in border else {})},
+                selector: {identity: default},
+            },
         ],
     }
     visual = headers.surface({"objects": background, "container": {}})
-    visual["visualContainerObjects"] = headers.transparent_container()
+    container = vocab["visual_config"]["container_objects"]
+    visual[container] = headers.transparent_container()
     if shadow:
-        visual["visualContainerObjects"]["dropShadow"] = pbir.styled(shadow)
+        visual[container][objects["drop_shadow"]] = pbir.styled(shadow)
     return visual
 
 
 def _measure(fields, name, role):
     if not isinstance(name, str) or not name.strip():
-        raise SpecError(f"figure {role} requires a report measure binding")
+        raise SpecError(_texts()["binding"].format(role=role))
     ref = fields.ref(name)
-    if ref.kind != "Measure":
-        raise SpecError(f"figure {role} requires a measure")
+    if ref.kind != pbir.names()["query"]["measure"]:
+        raise SpecError(_texts()["measure"].format(role=role))
     return ref
 
 
 def _progress(fields, binding, component):
     if not isinstance(binding, dict) or set(binding) != {"value", "remaining"}:
-        raise SpecError("figure progress requires value and remaining measure bindings")
-    values = [_measure(fields, binding[key], "progress").projection() for key in ("value", "remaining")]
-    objects = {name: [{"properties": {"show": False}}] for name in ("categoryAxis", "valueAxis", "legend", "labels")}
-    objects["categoryAxis"][0]["properties"].update(innerPadding=0, outerPadding=0)
-    objects["dataPoint"] = [
-        {"properties": {"fill": {"solid": component[key]}}, "selector": {"metadata": ref["queryRef"]}}
+        raise SpecError(_texts()["progress"])
+    vocab = pbir.names()
+    names, props, visual, query = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_query"]
+    entry, axis = names["properties"], names["category_axis"]
+    values = [_measure(fields, binding[key], _roles()["progress"]).projection() for key in ("value", "remaining")]
+    objects = {name: [{entry: {props["show"]: False}}] for name in (axis, names["value_axis"], names["legend"], names["labels"])}
+    objects[axis][0][entry].update({props["inner_padding"]: 0, props["outer_padding"]: 0})
+    objects[names["data_point"]] = [
+        {entry: {props["fill"]: {"solid": component[key]}}, names["selector"]: {vocab["selector"]["metadata"]: ref[vocab["projection"]["query_ref"]]}}
         for key, ref in zip(("fill", "track"), values, strict=True)
     ]
     return {
-        "visualType": "hundredPercentStackedBarChart",
-        "query": {"queryState": {"Y": {"projections": values}}},
-        "objects": pbir.styled(objects),
-        "visualContainerObjects": headers.transparent_container(),
+        visual["visual_type"]: vocab["visual_types"]["hundred_percent_stacked_bar"],
+        visual["query"]: {query["query_state"]: {vocab["visual_roles"]["y"]: {query["projections"]: values}}},
+        visual["objects"]: pbir.styled(objects),
+        visual["container_objects"]: headers.transparent_container(),
     }
 
 
 def _text_room(region, outer, boxes, props):
+    vocab = pbir.names()
+    sides, keys = vocab["alignment_values"], vocab["properties"]
     left, top, right, bottom = region
     available = slots.room(region, outer, [b for b in boxes if b != region], set(boxes))
-    alignment = props.get("horizontalAlignment", "left")
-    if alignment == "right":
+    alignment = props.get(keys["horizontal_alignment"], sides["left"])
+    if alignment == sides["right"]:
         left = available[0]
-    elif alignment == "left":
+    elif alignment == sides["left"]:
         right = available[2]
     else:
         stretch = min(left - available[0], available[2] - right)
         left, right = left - stretch, right + stretch
-    height = min(available[3] - available[1], max(bottom - top, text_metrics.line_height(f"{props['fontSize']}pt")))
+    height = min(available[3] - available[1], max(bottom - top, text_metrics.line_height(_points(props[keys["font_size"]]))))
     y = min(max(available[1], (top + bottom - height) // 2), available[3] - height)
     return left, y, right, y + height
 
 
 def visuals(box, style, item, fields, notes):
+    texts, roles, vocab = _texts(), _roles(), pbir.names()
+    objects, keys = vocab["objects"], vocab["properties"]
     if not isinstance(item, dict) or not isinstance(item.get("components"), dict):
-        raise SpecError("a composite figure requires components mapping its child ids to report measures")
+        raise SpecError(texts["components"])
     main = {key: value for key, value in item.items() if key != "components"}
     if len(main) != 1:
-        raise SpecError("a composite figure names one main measure and its component bindings")
+        raise SpecError(texts["main"])
     field, caption = next(iter(main.items()))
     if caption is not None and not isinstance(caption, str):
-        raise SpecError("the primary figure caption must be text or null")
+        raise SpecError(texts["caption"])
     primary, companion = fields.card(field)
     children = style["components"]
-    dynamic = {child["id"] for child in children if child["role"] not in ("unsupported", "decoration")}
+    unbound = tuple(roles[name] for name in config.data(*FIGURES_PATH)["unbound_roles"])
+    dynamic = {child["id"] for child in children if child["role"] not in unbound}
     if set(item["components"]) != dynamic:
-        raise SpecError(config.data(*MESSAGES_PATH)["figure_render"]["dynamic"].format(field=field, children=config.listed(sorted(dynamic))))
-    face = _props(style.get("container", {}), "background").get("color", {})
+        raise SpecError(texts["dynamic"].format(field=field, children=config.listed(sorted(dynamic))))
+    face = _props(style.get("container", {}), objects["background"]).get(keys["color"], {})
     if not isinstance(face, dict) or not isinstance(face.get("solid"), str):
-        raise SpecError("a composite figure requires a reviewed solid surface color")
-    border = _props(style["container"], "border")
-    yield box, _surface(face["solid"], border.get("radius", 0), border, style["container"].get("dropShadow"))
+        raise SpecError(texts["surface"])
+    border = _props(style["container"], objects["border"])
+    yield box, _surface(face["solid"], border.get(keys["radius"], 0), border, style["container"].get(objects["drop_shadow"]))
     outer = box.x, box.y, box.right, box.bottom
     regions = [tuple(rect) for rect in (style["value_box"], style.get("label_box"), *(child["box"] for child in children)) if rect]
     for role, rect, measure, text in (
-        ("value", style["value_box"], primary, None),
-        ("label", style.get("label_box"), None, pbir.run(caption or companion or primary.prop, style.get("label_text", {}))["value"]),
+        (objects["value"], style["value_box"], primary, None),
+        (
+            objects["label"],
+            style.get("label_box"),
+            None,
+            pbir.run(caption or companion or primary.prop, style.get("label_text", {}))[vocab["text_run"]["value"]],
+        ),
     ):
         if rect:
             props = _props(style.get("objects", {}), role)
             yield _text(_text_room(tuple(rect), outer, regions, props), props, measure, text)
     for child in children:
         role, rect = child["role"], tuple(child["box"])
-        if role == "unsupported":
-            warning = f"figure component {child['id']!r} is unsupported: {child['reason']}"
+        if role == roles["unsupported"]:
+            warning = texts["unsupported"].format(id=child["id"], reason=child["reason"])
             if warning not in notes:
                 notes.append(warning)
-        elif role == "decoration":
+        elif role == roles["decoration"]:
             yield _box(rect), _surface(child["fill"], 0, {})
-        elif role == "progress":
-            label = _props(style["objects"], "label") if style.get("label_box") else _props(style["objects"], "value")
-            if rect[3] - rect[1] < text_metrics.line_height(f"{label['fontSize']}pt"):
-                note = "Compact figure progress tracks are bound to measures; Power BI can suppress the bar at this height. Compare the rendered figure."
+        elif role == roles["progress"]:
+            label = _props(style["objects"], objects["label"]) if style.get("label_box") else _props(style["objects"], objects["value"])
+            if rect[3] - rect[1] < text_metrics.line_height(_points(label[keys["font_size"]])):
+                note = texts["compact"]
                 if note not in notes:
                     notes.append(note)
             yield _box(rect), _progress(fields, item["components"][child["id"]], child)
         else:
             ref = _measure(fields, item["components"][child["id"]], role)
-            if role == "status":
+            if role == roles["status"]:
                 region, visual = _text(rect, child["text"], ref=ref)
-                container = visual["visualContainerObjects"]
-                pbir.properties(container, "background").update(show=pbir.literal(True), color=pbir.solid(child["fill"]), transparency=pbir.literal(0))
-                pbir.properties(container, "border").update(
-                    show=pbir.literal(bool(child["radius"])), radius=pbir.literal(child["radius"]), width=pbir.literal(0)
+                container = visual[vocab["visual_config"]["container_objects"]]
+                pbir.properties(container, objects["background"]).update(
+                    {keys["show"]: pbir.literal(True), keys["color"]: pbir.solid(child["fill"]), keys["transparency"]: pbir.literal(0)}
+                )
+                pbir.properties(container, objects["border"]).update(
+                    {keys["show"]: pbir.literal(bool(child["radius"])), keys["radius"]: pbir.literal(child["radius"]), keys["width"]: pbir.literal(0)}
                 )
                 yield region, visual
                 continue
             props = child["text"]
             room = _text_room(rect, outer, regions, props)
-            if role == "comparison_label":
+            if role == roles["comparison_label"]:
                 yield _text(room, props, text=ref.prop)
             else:
                 yield _text(room, props, ref)

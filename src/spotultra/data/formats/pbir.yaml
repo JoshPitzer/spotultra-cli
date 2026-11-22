@@ -45,6 +45,7 @@ literals:
   quote_escaped: "''"
   datetime: "datetime'{value}'"
   integer: "{value}L"
+  decimal: "{value}M"
 query:
   expr: expr
   literal: Literal
@@ -79,6 +80,10 @@ query:
   top: Top
   subquery: Subquery
   query: Query
+  comparison: Comparison
+  comparison_kind: ComparisonKind
+  left: Left
+  right: Right
 query_values:
   version: 2
   descending: 2
@@ -134,6 +139,12 @@ objects:
   outline: outline
   layout: layout
   shadow_custom: shadowCustom
+  fill: fill
+  category_axis: categoryAxis
+  value_axis: valueAxis
+  legend: legend
+  labels: labels
+  data_point: dataPoint
 properties:
   show: show
   radius: radius
@@ -160,6 +171,15 @@ properties:
   padding_uniform: paddingUniform
   padding_individual: paddingIndividual
   background_show: backgroundShow
+  tile_shape: tileShape
+  rectangle_rounded_curve: rectangleRoundedCurve
+  fill_color: fillColor
+  transparency: transparency
+  weight: weight
+  line_color: lineColor
+  inner_padding: innerPadding
+  outer_padding: outerPadding
+  fill: fill
 text_run:
   value: value
   text_style: textStyle
@@ -250,6 +270,7 @@ text_style_values:
   italic: italic
   slanted: [italic, oblique]
   underline: underline
+  none: none
 shape:
   radii: [rectangleRoundedCurve, roundEdge]
 image_source:
@@ -274,13 +295,21 @@ visual_types:
   image: image
   textbox: textbox
   card: cardVisual
+  hundred_percent_stacked_bar: hundredPercentStackedBarChart
 visual_roles:
   data: Data
+  y: "Y"
 selector:
   id: id
+  data: data
+  scope_id: scopeId
+  metadata: metadata
 selector_values:
   default: default
 alignment_values:
   left: left
   center: center
   right: right
+tile_shape_values:
+  rectangle: rectangle
+  rounded: rectangleRoundedByPixel
