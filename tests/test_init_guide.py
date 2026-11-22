@@ -220,16 +220,21 @@ def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_temp
     key, value = given["override"]
     text = init_cmd.run(str(workbench / "p"), False, None, [f"{key}={value}"], WORKSPACE, None, "Sales", source_file=str(file))
     loaded = project.load(workbench / "p")
-    assert loaded.source == {**yaml.safe_load(given["text"]), "params": {**given["params"], key: value}, "template": "custom"}
+    declared = yaml.safe_load(given["text"]).get("parameters") or {}
+    assert loaded.source == {"parameters": declared, **yaml.safe_load(given["text"]), "params": {**given["params"], key: value}, "template": "custom"}
     resolved = project.resolve_source(loaded)
     assert resolved["expressions"]["Source"] == given["source_m"] and resolved["table_m"].strip() in text
-    assert set(resolved["expressions"]) == {*yaml.safe_load(given["text"])["parameters"], "Source"}
+    assert set(resolved["expressions"]) == {*declared, "Source"}
     args = cli_parser.build().parse_args(["init", "--in-catalog", "--source-file", str(file), "--workspace", WORKSPACE])
     assert args.source_file == str(file) and args.template is None
     file.write_text(given["text"].replace("params:", "unused:", 1))
-    with pytest.raises(ProjectError, match="source needs params"):
+    if declared:
+        with pytest.raises(ProjectError, match="source needs params"):
+            init_cmd.run(str(workbench / "q"), False, None, [], WORKSPACE, source_file=str(file))
+        assert not (workbench / "q").exists()
+    else:
         init_cmd.run(str(workbench / "q"), False, None, [], WORKSPACE, source_file=str(file))
-    assert not (workbench / "q").exists()
+        assert set(project.resolve_source(project.load(workbench / "q"))["expressions"]) == {"Source"}
 
 
 def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp_path):

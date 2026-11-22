@@ -1,3 +1,4 @@
+import datetime
 import os
 import re
 import uuid
@@ -19,8 +20,6 @@ WORK_DIR = ".spotultra"
 DISCOVERY_DIR = library.exchange_names()["work_files"]["discovery"]
 PROBE_DIR = library.exchange_names()["work_files"]["probe"]
 WORKFLOWS = ("prototype", "production")
-RESERVED = {"Source", "SourceTables", "SourceTable", "SampledTable", "ValueKind", "IsDateTime", "ToDateTime"}
-_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?0[xX][0-9A-Fa-f]+")
 
 
 @dataclass
@@ -40,6 +39,7 @@ class Project:
     guid: str | None = None
     kind: str | None = None
     home: Path | None = None
+    connections: list = field(default_factory=list)
 
     def path(self, name: str) -> Path:
         return self.dir / name
@@ -101,6 +101,7 @@ def load(project_dir: str | Path) -> Project:
         [str(ds) for ds in config.get("data_sources") or []],
         chosen.strip() if chosen else None,
         str(config[project_key]) if config.get(project_key) else None,
+        connections=config.get(library.spec_keys()[PROJECT_FILE]["connections"]) or [],
     )
 
 
@@ -146,6 +147,7 @@ def _raw_params(config_file: Path) -> dict:
 
 
 def resolve_source(project: Project) -> dict:
+    keys = _spec()
     source = dict(project.source)
     if "template" in source:
         templates = library.sources()
@@ -157,47 +159,79 @@ def resolve_source(project: Project) -> dict:
     if missing:
         raise ProjectError(f"source needs `template` + `params`, or {', '.join(missing)}")
     values = source.get("params") or {}
-    declared = source.get("parameters") or {}
-    reserved = sorted((set(declared) | set(values)) & RESERVED)
+    declared = source.get(keys["parameters"]) or {}
+    held = {name.casefold() for name in keys["reserved"]}
+    reserved = sorted(name for name in set(declared) | set(values) if name.casefold() in held)
     if reserved:
-        raise ProjectError(f"source param names {reserved} are reserved; rename them")
+        raise ProjectError(library.refusal("source_params_reserved", reserved=reserved))
     absent = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and "default" in v)]
     if absent:
         raise ProjectError(f"source needs params: {', '.join(absent)}")
     empty = [k for k in declared if k in values and not str(values[k]).strip()]
     if empty:
         raise ProjectError(f"source params {empty} are empty; give each a value")
-    for key in ("table_m", "freshness_m"):
-        for name, line, column, where in mcode.misplaced_placeholders(str(source.get(key) or "")):
-            raise ProjectError(
-                f"source {key} line {line}:{column}: placeholder {{{{{name}}}}} is {where}; put it inside an M text literal, "
-                f'e.g. Source{{[Name = "{{{{{name}}}}}"]}}'
-            )
-    expressions = {k: parameter(values.get(k, (v or {}).get("default")), (v or {}).get("type", "Text"), k) for k, v in declared.items()}
-    expressions["Source"] = source["source_m"].strip()
+    expressions = {
+        k: parameter(values.get(k, (v or {}).get(keys["parameter_default"])), (v or {}).get(keys["parameter_type"], keys["default_type"]), k)
+        for k, v in declared.items()
+    }
+    expressions[keys["expression"]] = source["source_m"].strip()
     return {**source, "expressions": expressions}
 
 
 def given_source(source: dict) -> dict:
-    names = library.exchange_names()
-    return {**source, names["project_config"]["template"]: names["profile_source"]["laid_over"]}
+    names, parameters = library.exchange_names(), _spec()["parameters"]
+    return {**source, parameters: source.get(parameters) or {}, names["project_config"]["template"]: names["profile_source"]["laid_over"]}
 
 
-def parameter(value, m_type: str = "Text", name: str = "") -> str:
-    if m_type == "Number":
-        if not _NUMBER.fullmatch(str(value).strip()):
-            raise ProjectError(f"source param {name or value}: '{value}' is not an M number (decimal, or 0x hex)")
-        literal = str(value).strip()
-    else:
-        literal = mcode.text(value)
-    return f'{literal} meta [IsParameterQuery = true, Type = "{m_type}", IsParameterQueryRequired = true]'
+def parameter(value, m_type: str, name: str) -> str:
+    keys = _spec()
+    if m_type not in keys["types"]:
+        listed = library.exchange_texts()["joins"]["list"].join(keys["types"])
+        raise ProjectError(library.refusal("source_param_type_unknown", name=name, type=m_type, types=listed))
+    found = literal(value, m_type)
+    if found is None:
+        raise ProjectError(library.refusal("source_param_invalid", name=name, value=value, type=m_type, form=keys["types"][m_type]["form"]))
+    return keys["parameter"].format(literal=found, type=m_type)
+
+
+def literal(value, m_type: str) -> str | None:
+    kind = _spec()["types"][m_type]
+    given = str(value).strip()
+    if "kinds" in kind:
+        return next((found for each in kind["kinds"] if (found := literal(value, each)) is not None), None)
+    if "choices" in kind:
+        return kind["choices"].get(given.casefold())
+    match = re.fullmatch(kind["pattern"], given) if "pattern" in kind else None
+    if "pattern" in kind and match is None:
+        return None
+    groups = {k: v for k, v in (match.groupdict() if match else {}).items() if v is not None}
+    fields = {"value": given, "text": mcode.text(value), **(kind.get("defaults") or {}), **groups}
+    if "calendar" in kind:
+        try:
+            datetime.date(*(int(fields[k]) for k in kind["calendar"]))
+        except ValueError:
+            return None
+    return kind["literal"].format(**fields)
 
 
 def fill(text: str, values: dict) -> str:
+    keys = _spec()
+    bare = mcode.bare_placeholders(text, keys["syntax"])
+
     def replace(match: re.Match) -> str:
         key = match.group(1)
         if key not in values:
             raise ProjectError(f"missing template value: {key}")
-        return mcode.escape(values[key])
+        if match.start() not in bare:
+            return mcode.escape(values[key])
+        m_type = keys["value_kinds"].get(type(values[key]).__name__, keys["value_kind_default"])
+        found = literal(values[key], m_type)
+        if found is None:
+            raise ProjectError(library.refusal("placeholder_value_invalid", name=key, value=values[key], type=m_type, form=keys["types"][m_type]["form"]))
+        return found
 
     return mcode.PLACEHOLDER.sub(replace, text)
+
+
+def _spec() -> dict:
+    return library.spec_keys()["source"]

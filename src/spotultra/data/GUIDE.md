@@ -28,12 +28,13 @@ source:
   template: adls-delta  # spotultra sources
   params: {SourceUrl: "https://acct.dfs.core.windows.net/container/path"}
   sample_rows: 100000  # optional
-connection: <connection GUID>  # the connection that reaches the source; bound as named
+connection: <connection GUID>  # binds a model's only source
+connections: [{type: <type>, path: <path>, connection: <GUID>}]  # per source, from `spotultra connections`
 workflow: prototype  # default; production adds checks, reconciliation and schedule
 theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 ```
 
-Custom source: supply `parameters`, `source_m` (one connector call), `list_m` (a table from `Source` with unique `Name` plus any `list_columns`) and `table_m` (one table from `Source`, with `{{Name}}` substituted inside M text literals).
+Custom source: supply `parameters`, `source_m` (one connector call), `list_m` (a table from `Source` with unique `Name` plus any `list_columns`) and `table_m` (one table from `Source`, with `{{Name}}` in text, `#"..."` or as a value).
 
 ## model.yaml
 

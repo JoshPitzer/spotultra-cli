@@ -215,7 +215,7 @@ def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, r
                     else None
                 ),
             )
-            matches = connect.plan(sources, connections, connect.named(project))
+            matches = connect.plan(sources, connections, project)
             if _binding_changed(project, matches, binding):
                 result["rebound"] = "the project's connection differs from the one bound"
                 rebind = refresh = True

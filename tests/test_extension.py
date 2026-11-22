@@ -43,46 +43,6 @@ def test_new_source_and_settings_are_data_only(project_dir, tmp_path, monkeypatc
         library.sources.cache_clear()
 
 
-def test_new_source_template_declares_how_its_models_bind(tmp_path, monkeypatch):
-    from spotultra.core import connections as matcher
-    from spotultra.exchange import layout
-
-    members = layout.names()["members"]
-    reasons = {key: layout.texts()["refusals"][name] for key, name in layout.texts()["bind_reasons"].items()}
-
-    root = tmp_path / "data"
-    (root / "library" / "sources").mkdir(parents=True)
-    (root / "config").mkdir()
-    (root / "config" / "settings.yaml").write_text("connections: {paths: {}, ignore: []}\n")
-    (root / "library" / "sources" / "flake.yaml").write_text(
-        'connection: {type: Snowflake, path: "{server}/{warehouse}"}\nparameters: {Server: {}}\nsource_m: Snowflake.Databases(Server)\n'
-        "list_m: Source\ntable_m: 'Source{[Name = \"{{Name}}\"]}[Data]'\n"
-    )
-    monkeypatch.setenv("SPOTULTRA_DATA_ROOT", str(root))
-    config.clear()
-    library.sources.cache_clear()
-    try:
-        formats = {**config.section("connections")["paths"], **matcher.template_formats(library.sources())}
-        datasources = [{"datasourceType": "Snowflake", "connectionDetails": {"server": "acme.snowflakecomputing.com", "warehouse": "WH"}}]
-        connections = [
-            {
-                "id": "c1",
-                "displayName": "Flake",
-                "connectivityType": "ShareableCloud",
-                "connectionDetails": {"type": "Snowflake", "path": "acme.snowflakecomputing.com/WH"},
-            }
-        ]
-        [found] = matcher.match(datasources, connections, formats, [], members=members, reasons=reasons)
-        assert found.connection_id == "c1" and found.path == "acme.snowflakecomputing.com/WH"
-        [missing] = matcher.match(
-            [{"datasourceType": "Oracle", "connectionDetails": {"server": "db1"}}], connections, formats, [], members=members, reasons=reasons
-        )
-        assert missing.connection_id is None and "Oracle" in missing.reason and "GUID" in missing.reason
-    finally:
-        config.clear()
-        library.sources.cache_clear()
-
-
 def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
     rules = {"card_zero": {"suffix": " zero", "functions": ["sum"]}, "grid_cost": {"style": "grid", "min_columns": 2, "min_tables": 1}}
     model, _ = model_spec.load(project_dir / "model.yaml", rules={**template_rules(), **rules})

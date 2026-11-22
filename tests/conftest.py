@@ -105,6 +105,22 @@ SOURCES_AS_M = [
             """
         ),
     },
+    {
+        "type": "AzureDataLakeStorage",
+        "path": "https://acct.dfs.core.windows.net/silver/crm",
+        "data_source": {"datasourceType": "AzureDataLakeStorage", "connectionDetails": {"server": "acct.dfs.core.windows.net", "path": "/silver/crm"}},
+        "source_m": 'AzureStorage.DataLake("https://acct.dfs.core.windows.net/silver/crm")',
+        "params": {},
+        "override": ("Sample", "10"),
+        "text": textwrap.dedent(
+            """\
+            params: {}
+            source_m: 'AzureStorage.DataLake("https://acct.dfs.core.windows.net/silver/crm")'
+            list_m: 'Table.SelectColumns(Table.SelectRows(Source, each [Extension] = ".csv"), {"Name"})'
+            table_m: 'Csv.Document(Source{[Name = "{{Name}}"]}[Content])'
+            """
+        ),
+    },
 ]
 
 
@@ -153,6 +169,8 @@ class Tenant:
         self.catalog = data / "catalog"
         self.calls: list[tuple[str, dict]] = []
         self.data_sources: list[dict] = []
+        self.item_connections: list[dict] = []
+        self.bindings: list[dict] = []
         self.connections: list[dict] = []
         self.history: list[dict] = []
         self.refresh_status = "Completed"
@@ -245,7 +263,9 @@ class Tenant:
             self._file(folder, ("deploy", "status.json"), run_id, {**values, "type": arguments["type"]})
         elif tool == "read_data_sources":
             self._file(folder, ("data-sources", "list.json"), run_id, self.data_sources)
+            self._file(folder, ("data-sources", "connections.json"), run_id, self.item_connections)
         elif tool == "bind_connections":
+            self.bindings = held["bindings"]
             self._file(folder, ("data-sources", "bindings.json"), run_id, {"bindings": held["bindings"]})
         elif tool == "refresh_model":
             self.refreshes += 1

@@ -344,7 +344,7 @@ def _run_probe(project: Project, model, replace: dict, say: Callable[[str], None
     deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, PROBE_KIND)])
     item_id = publish.recorded_deploy(project, work, deployed, PROBE_KIND, name, workspace, parts)
     found = target.ModelTarget(workspace, item_id, PROBE_KIND)
-    made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, connect.named(project)), True, True, PROBE_KIND)
+    made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, project), True, True, PROBE_KIND)
     names = layout.names()
     for bound in made[names["result"]["connections"]]:
         say(f"connection: {bound['path']} -> {bound['connection']}")

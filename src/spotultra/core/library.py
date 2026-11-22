@@ -18,6 +18,18 @@ def exchange_names() -> dict:
     return data("exchange", "layout.yaml")
 
 
+def spec_keys() -> dict:
+    return data("project", "spec-keys.yaml")
+
+
+def exchange_texts() -> dict:
+    return data("exchange", "instructions.yaml")
+
+
+def refusal(name: str, /, **values) -> str:
+    return str(exchange_texts()["refusals"][name]).format(**values)
+
+
 @cache
 def sources() -> dict[str, dict]:
     folder = data_root() / "library" / "sources"

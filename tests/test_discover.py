@@ -215,6 +215,7 @@ def test_discover_reuses_a_profile_made_from_a_source_file_only_while_the_source
     cid = "33333333-3333-3333-3333-333333333333"
     tenant.connections = [{"id": cid, "displayName": "reach", "connectionDetails": {"type": given["type"], "path": given["path"]}}]
     tenant.data_sources = [given["data_source"]]
+    tenant.item_connections = [{"id": "ds", "connectionDetails": {"type": given["type"], "path": given["path"]}}]
     tenant.query = Source()
     assert drive(["connection", "add", cid, "--data-source", "Halverson CRM"], tenant, capsys)[0] == 0
     file = tmp_path / "source.yaml"

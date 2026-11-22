@@ -21,6 +21,7 @@ item:
   report: [report, properties.json]
   deploy: [deploy, status.json]
   data_sources: [data-sources, list.json]
+  item_connections: [data-sources, connections.json]
   bindings: [data-sources, bindings.json]
   history: [refresh, history.json]
   schedule: [refresh, schedule.json]
@@ -120,9 +121,9 @@ members:
   connection_id: id
   connection_name: displayName
   connectivity: connectivityType
-  connectivity_shared: ShareableCloud
   details_type: type
   details_path: path
+  details_path_end: /
   datasource_unknown: unknown
   freshness_name: Name
   freshness_modified: LastModifiedUtc
@@ -311,8 +312,8 @@ catalog_report:
   folder: folder
   built: built
   model_name: model_name
-stages:
   no_connection: no_connection
+stages:
   shape: model shape
   check: check
   model: model

@@ -1,21 +1,19 @@
-from ... import config
 from ...core import connections as matcher
 from ...core import library
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
-from ...core.project import Project
+from ...core.project import PROJECT_FILE, Project
 from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, outcomes, runs
 from .target import ModelTarget
 
 
-def plan(data_sources: outcomes.Answers, connections: outcomes.Answers, preferred: str | None = None) -> list[matcher.Match]:
-    settings = config.section("connections")
-    formats = {**(settings.get("paths") or {}), **matcher.template_formats(library.sources())}
-    listed = data_sources.answer(*layout.item_place("data_sources")) or []
+def plan(data_sources: outcomes.Answers, connections: outcomes.Answers, project: Project) -> list[matcher.Match]:
+    listed = data_sources.answer(*layout.item_place("item_connections")) or []
     tenant = connections.answer(layout.names()["downloads"]["connection_list"]) or []
     reasons = {key: layout.texts()["refusals"][name] for key, name in layout.texts()["bind_reasons"].items()}
-    return matcher.match(listed, tenant, formats, settings.get("ignore") or [], preferred, members=layout.names()["members"], reasons=reasons)
+    keys = library.spec_keys()[PROJECT_FILE]
+    return matcher.match(listed, tenant, project.connections, named(project), members=layout.names()["members"], keys=keys, reasons=reasons)
 
 
 def named(project: Project) -> str | None:

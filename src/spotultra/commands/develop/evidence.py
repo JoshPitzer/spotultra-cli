@@ -70,7 +70,7 @@ def gather(project: Project, work: target.Work) -> dict:
             }
         binding = _referenced(project)
     else:
-        binding = [vars(m) for m in connect.plan(answers[1], answers[4], connect.named(project))]
+        binding = [vars(m) for m in connect.plan(answers[1], answers[4], project)]
     return {"inspected": inspected, "binding": binding}
 
 

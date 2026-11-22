@@ -52,7 +52,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
         deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, DISCOVERY_KIND)])
         model_id = publish.recorded_deploy(project, work, deployed, DISCOVERY_KIND, name, workspace, parts)
         found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
-        made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, connect.named(project)), True, True, DISCOVERY_KIND)
+        made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, project), True, True, DISCOVERY_KIND)
         for bound in made[names["result"]["connections"]]:
             log(f"connection: {bound['path']} -> {bound['connection']}")
         refresh_key = _refresh_key(completed(made[names["result"]["refresh"]]))
@@ -160,7 +160,7 @@ def _same_source(source: dict, profiled: dict) -> bool:
 
     def plain(given: dict, key: str):
         value = given.get(key)
-        return {k: str(v) for k, v in (value or {}).items()} if key == params else value
+        return {k: str(v) for k, v in (value or {}).items()} if key == params else value or None
 
     return isinstance(held, dict) and all(plain(source, key) == plain(held, key) for key in keys)
 

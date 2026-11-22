@@ -148,6 +148,7 @@ def test_discover_through_a_connection_profiles_into_its_folder(catalog_root, te
     sql = {"type": "Sql", "path": "server.database.windows.net;CRM"}
     tenant.connections = [{**LISTED[0], "connectionDetails": sql}, {**LISTED[0], "id": OTHER_CONNECTION, "displayName": "other", "connectionDetails": sql}]
     tenant.data_sources = [{"datasourceType": "Sql", "connectionDetails": {"server": "server.database.windows.net", "database": "CRM"}}]
+    tenant.item_connections = [{"id": "ds", "connectionDetails": {"type": "SQL", "path": "server.database.windows.net;CRM"}}]
     tenant.query = _answers([])
     tenant.calls.clear()
     argv = ["connection", "discover", LISTED[0]["id"], "--template", "sql", "--workspace", WS, "--replace", f"discovery={REPLACED}", "--approved-by-user"]
@@ -275,6 +276,7 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     code, _, err = drive(["connection", "probe", LISTED[1]["id"]], tenant, capsys)
     assert code == 2 and "is needed and none is given or recorded" in err
     tenant.data_sources = [{"datasourceType": "AzureDataLakeStorage", "connectionDetails": {"server": "lake.dfs.core.windows.net", "path": "/silver/crm"}}]
+    tenant.item_connections = [{"id": "ds", "connectionDetails": {"type": "AzureDataLakeStorage", "path": "https://lake.dfs.core.windows.net/silver/crm/"}}]
     tenant.query = _answers(ROWS)
     tenant.calls.clear()
     code, result, err = drive(["connection", "probe", LISTED[1]["id"], "--workspace", WS], tenant, capsys)
@@ -303,6 +305,7 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     datasource_cmd.run("new", None, "Other", "relational", None, None, None, None)["data_source"]
     _add(tenant, capsys, LISTED[0]["id"], "Other")
     tenant.data_sources = []
+    tenant.item_connections = []
     tenant.query = _answers([{"kind": "Table", "name": "T", "path": "/dbo/T", "extension": "", "leaf": True, "depth": 1}])
     tenant.calls.clear()
     code, outcome, err = drive(["connection", "discover", LISTED[0]["id"], "--workspace", WS], tenant, capsys)
@@ -320,6 +323,7 @@ def _as_m(tenant, capsys, given, connection_id=OTHER_CONNECTION):
         {"id": connection_id, "displayName": "reach", "connectivityType": "ShareableCloud", "connectionDetails": {"type": given["type"], "path": given["path"]}}
     ]
     tenant.data_sources = [given["data_source"]]
+    tenant.item_connections = [{"id": "ds", "connectionDetails": {"type": given["type"], "path": given["path"]}}]
     tenant.query = _answers([])
     _add(tenant, capsys, connection_id, "Halverson CRM")
     tenant.calls.clear()

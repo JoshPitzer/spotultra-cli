@@ -14,8 +14,6 @@ Settings ship in `src/spotultra/data/config/settings.yaml`. Four layers override
 | `auth.settings` | `settings.yaml` | the installed settings file in that folder |
 | `mcp.data_root` | none; set at install | the Spotultra MCP's data folder (`data.data_root` in the MCP's status) |
 | `mcp.catalog`, `mcp.downloads`, `mcp.server`, `mcp.tenant`, `mcp.tenant_key` | `catalog`, `downloads`, `cli`, `tenant.json`, `tenant_id` | the names in the data folder: the catalog is `<data_root>/catalog`, the `cli` server's answers `<data_root>/downloads/cli`, the saved tenant `<data_root>/tenant.json` |
-| `connections.paths` | ADLS, Blob, SQL | fallback path formats for source types whose template declares no `connection:` |
-| `connections.ignore` | `,1433` | fragments dropped before matching a path |
 
 The report theme, visual vocabulary, authoring rules and naming convention are not package settings: they live in the catalog's `_settings/`, written from the package at `catalog init` and read from the catalog alone.
 
@@ -29,6 +27,11 @@ The CLI never signs in and never reaches the network. A command that needs the t
 
 ## Data source connections
 
-The CLI never sends credentials and never creates connections; a missing connection is created through the Spotultra MCP under the human's authorization. When a model is deployed the CLI reads the model's data sources and the tenant's connections from the files the Spotultra MCP saved and asks the MCP to bind them. A data source is bound to the connection named by GUID, in the project's `connection` or as the one connection the catalog records for the project's data sources, with no matching by type or path; otherwise to the one shared connection matching its type and path. A source neither gives exactly one connection for stops the deploy before any refresh, with a text asking for the connection's GUID. A source template declares how its models bind (`connection: {type, path}` in `data/library/sources/<name>.yaml`); `connections.paths` is used only for source types no template declares.
+The CLI never sends credentials and never creates connections; a missing connection is created through the Spotultra MCP under the human's authorization. When a model is deployed the CLI reads the model's data sources and the tenant's connections from the files the Spotultra MCP saved and asks the MCP to bind them. The model's data sources are the item connections the MCP's `read_data_sources` files as `data-sources/connections.json` under the model, each with the type and path the bind takes; the CLI sends each one's type and path unchanged and composes none. A data source is bound, with no matching:
+
+- to the connection its entry in the project's `connections` names, an entry being `{type, path, connection}` with the type and path exactly as `spotultra connections` prints them and the connection's GUID;
+- when the model has a single data source and no entry for it, to the connection the project's `connection` names, or the one connection the catalog records for the project's data sources.
+
+Otherwise it is matched against the tenant's connections: the one connection with the same type and the same path, ignoring case and a trailing `/`, is bound, whatever its connectivity. A data source with no such connection or with several, or whose named connection the tenant does not list, stops the deploy before any refresh, with a text that shows its type and path and asks for an entry in `connections` with the connection's GUID.
 
 Every workspace, model, report and connection is given by its GUID. The CLI does not look one up by name and knows nothing about the personal workspace: the Spotultra MCP works out whether a workspace is the personal one. The client agent obtains a GUID with the MCP's servers that find things by name.

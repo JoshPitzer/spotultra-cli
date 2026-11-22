@@ -3,8 +3,78 @@ report.yaml:
 spotultra.yaml:
   sample_rows: sample_rows
   freshness_m: freshness_m
+  connections: connections
+  connection_type: type
+  connection_path: path
+  connection_guid: connection
 checks.yaml:
   name: name
   dax: dax
   source: source
   scalar_kind: scalar
+source:
+  parameters: parameters
+  parameter_type: type
+  parameter_default: default
+  expression: Source
+  reserved: [Source]
+  parameter: '{literal} meta [IsParameterQuery = true, Type = "{type}", IsParameterQueryRequired = true]'
+  default_type: Text
+  syntax:
+    comments: {"//": "\n", "/*": "*/"}
+    quotes: ['#"', '"']
+  value_kinds: {bool: Logical, int: Number, float: Number, str: Text}
+  value_kind_default: Any
+  types:
+    Text: {literal: '{text}', form: any text}
+    Number:
+      pattern: '[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?0[xX][0-9A-Fa-f]+'
+      literal: '{value}'
+      form: a decimal number such as 42, -1.5 or 2e3, or 0x hex
+    Logical:
+      choices: {"true": "true", "false": "false"}
+      form: true or false
+    Date:
+      pattern: '(?P<year>\d{4})-0?(?P<month>1[0-2]|[1-9])-0?(?P<day>3[01]|[12]\d|[1-9])'
+      calendar: [year, month, day]
+      literal: '#date({year}, {month}, {day})'
+      form: YYYY-MM-DD
+    DateTime:
+      pattern: '(?P<year>\d{4})-0?(?P<month>1[0-2]|[1-9])-0?(?P<day>3[01]|[12]\d|[1-9])[T ]0?(?P<hour>1\d|2[0-3]|\d):0?(?P<minute>[1-5]\d|\d)(?::0?(?P<second>(?:[1-5]\d|\d)(?:\.\d+)?))?'
+      calendar: [year, month, day]
+      defaults: {second: 0}
+      literal: '#datetime({year}, {month}, {day}, {hour}, {minute}, {second})'
+      form: YYYY-MM-DDThh:mm[:ss[.fff]]
+    DateTimeZone:
+      pattern: '(?P<year>\d{4})-0?(?P<month>1[0-2]|[1-9])-0?(?P<day>3[01]|[12]\d|[1-9])[T ]0?(?P<hour>1\d|2[0-3]|\d):0?(?P<minute>[1-5]\d|\d)(?::0?(?P<second>(?:[1-5]\d|\d)(?:\.\d+)?))?\s?(?:[Zz]|(?P<sign>[+-])0?(?P<offset_hour>1[0-4]|\d):?0?(?P<offset_minute>[1-5]\d|\d))'
+      calendar: [year, month, day]
+      defaults: {second: 0, sign: "", offset_hour: 0, offset_minute: 0}
+      literal: '#datetimezone({year}, {month}, {day}, {hour}, {minute}, {second}, {sign}{offset_hour}, {sign}{offset_minute})'
+      form: YYYY-MM-DDThh:mm[:ss[.fff]] followed by Z or +hh:mm / -hh:mm
+    Time:
+      pattern: '0?(?P<hour>1\d|2[0-3]|\d):0?(?P<minute>[1-5]\d|\d)(?::0?(?P<second>(?:[1-5]\d|\d)(?:\.\d+)?))?'
+      defaults: {second: 0}
+      literal: '#time({hour}, {minute}, {second})'
+      form: hh:mm[:ss[.fff]]
+    Duration:
+      pattern: '(?P<sign>-)?(?:(?P<day>\d+)\.)?0?(?P<hour>1\d|2[0-3]|\d):0?(?P<minute>[1-5]\d|\d)(?::0?(?P<second>(?:[1-5]\d|\d)(?:\.\d+)?))?'
+      defaults: {sign: "", day: 0, second: 0}
+      literal: '#duration({sign}{day}, {sign}{hour}, {sign}{minute}, {sign}{second})'
+      form: '[-][d.]hh:mm[:ss[.fff]]'
+    Binary:
+      pattern: '(?P<value>(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)'
+      literal: '#binary("{value}")'
+      form: base64 text
+    Any:
+      kinds: [Logical, Number, DateTimeZone, DateTime, Date, Time, Duration, Text]
+      form: any value
+discovery:
+  generated:
+    list: SourceTables
+    table: SourceTable
+    sampled: SampledTable
+    value_kind: ValueKind
+    is_datetime: IsDateTime
+    to_datetime: ToDateTime
+  generated_name: '{name}{n}'
+  identifier: '[A-Za-z_][A-Za-z0-9_]*'

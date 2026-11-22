@@ -23,28 +23,22 @@ def text(value) -> str:
     return '"' + escape(value) + '"'
 
 
-def misplaced_placeholders(m: str) -> list[tuple[str, int, int, str]]:
-    found, i = [], 0
+def bare_placeholders(m: str, syntax: dict) -> set[int]:
+    comments, quotes = syntax["comments"], syntax["quotes"]
+    found, i = set(), 0
     while i < len(m):
-        if m.startswith("//", i):
-            j = m.find("\n", i)
-            i = len(m) if j < 0 else j
-        elif m.startswith("/*", i):
-            j = m.find("*/", i + 2)
-            i = len(m) if j < 0 else j + 2
-        elif m.startswith('#"', i) or m[i] == '"':
-            start = i + (2 if m[i] == "#" else 1)
-            end = _closing(m, start)
-            if m[i] == "#":
-                found += [(p.group(1), *_position(m, start + p.start()), 'inside #"..."') for p in PLACEHOLDER.finditer(m, start, end)]
-            i = end
+        comment = next((c for c in comments if m.startswith(c, i)), None)
+        quote = next((q for q in quotes if m.startswith(q, i)), None)
+        if comment is not None:
+            j = m.find(comments[comment], i + len(comment))
+            i = len(m) if j < 0 else j + len(comments[comment])
+        elif quote is not None:
+            i = _closing(m, i + len(quote))
+        elif p := PLACEHOLDER.match(m, i):
+            found.add(i)
+            i = p.end()
         else:
-            p = PLACEHOLDER.match(m, i)
-            if p:
-                found.append((p.group(1), *_position(m, i), "outside a text literal"))
-                i = p.end()
-            else:
-                i += 1
+            i += 1
     return found
 
 
@@ -57,8 +51,3 @@ def _closing(m: str, j: int) -> int:
             return j + 1
         j += 1
     return len(m)
-
-
-def _position(m: str, i: int) -> tuple[int, int]:
-    line = m.count("\n", 0, i) + 1
-    return line, i - (m.rfind("\n", 0, i) + 1) + 1

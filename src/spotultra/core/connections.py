@@ -11,57 +11,35 @@ class Match:
     reason: str = ""
 
 
-def template_formats(templates: dict[str, dict]) -> dict[str, str]:
-    found = {}
-    for template in templates.values():
-        connection = template.get("connection") if isinstance(template, dict) else None
-        if isinstance(connection, dict) and connection.get("type") and connection.get("path"):
-            found[str(connection["type"])] = str(connection["path"])
-    return found
-
-
-def source_path(datasource: dict, formats: dict[str, str]) -> str | None:
-    template = formats.get(datasource.get("datasourceType") or "")
-    if not template:
-        return None
-    try:
-        return template.format(**(datasource.get("connectionDetails") or {}))
-    except KeyError:
-        return None
-
-
-def normalize(path: str, ignore: list[str]) -> str:
-    text = str(path).strip().lower()
-    for token in ignore:
-        text = text.replace(token.lower(), "")
-    return text.rstrip("/")
+def normalize(path: str, end: str) -> str:
+    return str(path).strip().lower().rstrip(end)
 
 
 def match(
-    datasources: list[dict],
+    sources: list[dict],
     connections: list[dict],
-    formats: dict[str, str],
-    ignore: list[str],
+    entries: list[dict],
     preferred: str | None = None,
     *,
     members: dict,
+    keys: dict,
     reasons: dict,
 ) -> list[Match]:
+    listed = {c.get(members["connection_id"]): c for c in connections}
+    short = preferred if len(sources) == 1 else None
     results = []
-    named = next((c for c in connections if preferred and c.get(members["connection_id"]) == preferred), None)
-    for ds in datasources:
-        kind = ds.get(members["datasource_type"]) or members["datasource_unknown"]
-        path = source_path(ds, formats)
-        if preferred:
-            results.append(_named(kind, path, named, preferred, members, reasons))
+    for source in sources:
+        details = _details(source, members)
+        kind = details.get(members["details_type"]) or members["datasource_unknown"]
+        path = details.get(members["details_path"]) or ""
+        named = next(
+            (e.get(keys["connection_guid"]) for e in entries if e.get(keys["connection_type"]) == kind and e.get(keys["connection_path"]) == path), None
+        )
+        if named or short:
+            results.append(_named(kind, path, listed.get(named or short), named or short, reasons, members))
             continue
-        if path is None:
-            results.append(Match(kind, str(ds.get(members["connection_details"]) or {}), None, None, None, reasons["no_format"].format(type=kind)))
-            continue
-        target = normalize(path, ignore)
-        candidates = [c for c in connections if _details(c, members).get(members["details_type"]) == kind and _same(c, target, ignore, members)]
-        shared = [c for c in candidates if c.get(members["connectivity"]) == members["connectivity_shared"]]
-        chosen = shared or candidates
+        target = normalize(path, members["details_path_end"])
+        chosen = [c for c in connections if _details(c, members).get(members["details_type"]) == kind and _same(c, target, members)]
         if len(chosen) == 1:
             results.append(_bound(kind, path, chosen[0], members))
         elif not chosen:
@@ -72,22 +50,19 @@ def match(
     return results
 
 
-def _details(connection: dict, members: dict) -> dict:
-    return connection.get(members["connection_details"]) or {}
+def _details(item: dict, members: dict) -> dict:
+    return item.get(members["connection_details"]) or {}
 
 
-def _same(connection: dict, target: str, ignore: list[str], members: dict) -> bool:
-    return normalize(_details(connection, members).get(members["details_path"], ""), ignore) == target
+def _same(connection: dict, target: str, members: dict) -> bool:
+    return normalize(_details(connection, members).get(members["details_path"]) or "", members["details_path_end"]) == target
 
 
 def _bound(kind: str, path: str, connection: dict, members: dict) -> Match:
     return Match(kind, path, connection[members["connection_id"]], connection.get(members["connection_name"]), connection.get(members["connectivity"]))
 
 
-def _named(kind: str, path: str | None, named: dict | None, preferred: str, members: dict, reasons: dict) -> Match:
-    if named is None:
-        return Match(kind, path or "", None, None, None, reasons["named_unlisted"].format(connection=preferred))
-    if path is not None:
-        return _bound(kind, path, named, members)
-    details = _details(named, members)
-    return _bound(details.get(members["details_type"]) or kind, details.get(members["details_path"]) or "", named, members)
+def _named(kind: str, path: str, found: dict | None, chosen: str, reasons: dict, members: dict) -> Match:
+    if found is None:
+        return Match(kind, path, None, None, None, reasons["named_unlisted"].format(connection=chosen))
+    return _bound(kind, path, found, members)

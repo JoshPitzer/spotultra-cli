@@ -1,4 +1,7 @@
-from .. import mcode
+import itertools
+import re
+
+from .. import library, mcode
 from ..model.semantic import Column, Model, Table
 
 TABLES = "_Tables"
@@ -32,15 +35,37 @@ def table_function(table_m: str) -> str:
     return f"(row as record) as table =>\n    {body}"
 
 
+def generated(source: dict) -> dict[str, str]:
+    keys = library.spec_keys()["discovery"]
+    expressions = source.get("expressions") or {}
+    texts = [*expressions.values(), *(v for v in source.values() if isinstance(v, str))]
+    taken = {n.casefold() for n in expressions} | {n.casefold() for text in texts for n in re.findall(keys["identifier"], text)}
+    named = {}
+    for name in keys["generated"].values():
+        candidates = (name if n == 0 else keys["generated_name"].format(name=name, n=n) for n in itertools.count())
+        named[name] = next(c for c in candidates if c.casefold() not in taken)
+        taken.add(named[name].casefold())
+    return named
+
+
 def model(name: str, source: dict, sample_rows: int | None) -> Model:
+    base = library.spec_keys()["discovery"]["generated"]
+    named = generated(source)
+    own = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in sorted(named, key=len, reverse=True)) + r")\b")
+
+    def mine(text: str) -> str:
+        return own.sub(lambda m: named[m.group(0)], text)
+
     expressions = {
         **source["expressions"],
-        "SourceTables": source["list_m"].strip(),
-        "SourceTable": table_function(source["table_m"]),
-        "SampledTable": f"(row as record) as table => {'Table.FirstN(SourceTable(row), ' + str(int(sample_rows)) + ')' if sample_rows else 'SourceTable(row)'}",
-        "ValueKind": VALUE_KIND,
-        "IsDateTime": IS_DATETIME,
-        "ToDateTime": TO_DATETIME,
+        named[base["list"]]: source["list_m"].strip(),
+        named[base["table"]]: table_function(source["table_m"]),
+        named[base["sampled"]]: mine(
+            f"(row as record) as table => {'Table.FirstN(SourceTable(row), ' + str(int(sample_rows)) + ')' if sample_rows else 'SourceTable(row)'}"
+        ),
+        named[base["value_kind"]]: VALUE_KIND,
+        named[base["is_datetime"]]: IS_DATETIME,
+        named[base["to_datetime"]]: TO_DATETIME,
     }
     each_table = "List.Transform(Table.ToRecords(SourceTables), (r) => {})"
     schema = (
@@ -99,8 +124,9 @@ def model(name: str, source: dict, sample_rows: int | None) -> Model:
         )
         + ")"
     )
+    schema, rows, values, times, pairs = (mine(text) for text in (schema, rows, values, times, pairs))
     tables = [
-        Table(TABLES, "SourceTables", [Column(c) for c in source.get("list_columns") or ["Name"]]),
+        Table(TABLES, named[base["list"]], [Column(c) for c in source.get("list_columns") or ["Name"]]),
         Table(SCHEMA, schema, [Column("Table"), Column("Name"), Column("Position", "int64"), Column("TypeName")]),
         Table(ROWS, rows, [Column("Table"), Column("Rows", "int64")]),
         Table(VALUES, values, [Column("Table"), Column("__row", "int64"), Column("Column"), Column("Value"), Column("Kind")]),

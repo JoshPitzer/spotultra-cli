@@ -71,7 +71,6 @@ needs_user:
     refresh: "refresh the semantic model {item}"
     delete: "delete the semantic model {item}"
 bind_reasons:
-  no_format: bind_no_format
   no_match: bind_no_match
   several_match: bind_several_match
   named_unlisted: bind_named_unlisted
@@ -150,6 +149,10 @@ refusals:
   template_missing_params: "template {template} needs --param for {missing} ({about})"
   template_param_about: "{name}: {about}"
   no_parameters: none
+  source_params_reserved: "source param names {reserved} are reserved; rename them"
+  source_param_type_unknown: "source param {name}: type {type} is not a Power Query parameter type; use one of {types}"
+  source_param_invalid: "source param {name}: '{value}' is not a valid {type}; write {form}"
+  placeholder_value_invalid: "placeholder {name}: '{value}' cannot be written as an M {type}; give {form}"
   source_as_m: >-
     write the source as M, as for any source Power Query reads: a YAML file holding it as a project's spotultra.yaml `source` holds it, with
     `source_m` (the connector call that reaches the source this connection reaches), `list_m` (a table from `Source` with one row per source
@@ -181,15 +184,18 @@ refusals:
 
     {lines}
 
-    Call `read_connections` on server spotultra/cli through `spotultra_gateway` to list the tenant's connections, and name the GUID of the one that
-    reaches the source as `connection: <connection GUID>` in spotultra.yaml. When none reaches it, create it through the Spotultra MCP under the
-    human's authorization, as its "Connections and workspaces" instructions state, store it with `spotultra connection add <connection-guid>
-    --data-source <data source>`, and name its GUID. The CLI never handles a credential.
-  bind_no_format: "the CLI matches no connection to a {type} data source by its path; name the connection's GUID"
-  bind_no_match: "no connection in the tenant has this type and path; name the GUID of the connection that reaches it"
-  bind_several_match: "several connections match ({names}); name the GUID of the one to bind"
-  bind_named_unlisted: "the connection {connection} named in spotultra.yaml is not in the tenant's connection list; name a listed connection's GUID"
-  bind_missing_line: "- {type} {path}: {reason}"
+    Call `read_connections` on server spotultra/cli through `spotultra_gateway` to list the tenant's connections. For each data source above, add
+    an entry to `connections` in spotultra.yaml with its `type` and `path` copied exactly as shown and `connection: <connection GUID>`, the GUID of
+    the connection that reaches it; a model with a single data source may name that GUID as `connection: <connection GUID>` instead. When none
+    reaches it, create it through the Spotultra MCP under the human's authorization, as its "Connections and workspaces" instructions state, store it
+    with `spotultra connection add <connection-guid> --data-source <data source>`, and name its GUID. The CLI never handles a credential.
+  bind_no_match: "no connection in the tenant has this type and path; add the data source to `connections` with the GUID of the connection that reaches it"
+  bind_several_match: "several connections match ({names}); add the data source to `connections` with the GUID of the one to bind"
+  bind_named_unlisted: "the connection {connection} named for this data source is not in the tenant's connection list; name a listed connection's GUID"
+  bind_missing_line: "- `type: {type}` `path: {path}`: {reason}"
+  connections_invalid: >-
+    {where}: `{key}` lists the model's data sources, each as an entry with `{type}` and `{path}` exactly as `spotultra connections` shows them and
+    `{connection}`, the GUID of the connection that data source is bound to.
   palette_unbound: "panel palettes need actual members from the deployed model; deploy and refresh the semantic model first"
   shape_unreadable: >-
     could not read the shape of semantic model '{name}' ({key}): {error}. Reading a deployed model needs Build permission on it and a model

@@ -58,7 +58,7 @@ def model_source(project: Project) -> dict | None:
                     f"source '{reference}': the {template} template also needs {sorted(needed)}, which come from discovery; "
                     f"run `spotultra discover` (profile.json keeps them) or write `source: {{{mapping}}}`"
                 )
-            values = {"Item": reference, **{k: "" if v is None else str(v) for k, v in row.items()}, **values}
+            values = {"Item": reference, **{k: "" if v is None else v for k, v in row.items()}, **values}
         return fill(table_m, values)
 
     return {"expressions": resolved["expressions"], "navigate": navigate}
@@ -227,9 +227,7 @@ def deploy_model(project: Project, work: target.Work, refresh: bool = True, repl
         "warnings": built["warnings"],
     }
     result.update(
-        bind_and_refresh(
-            project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, connect.named(project)), True, refresh
-        )
+        bind_and_refresh(project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, project), True, refresh)
     )
     return result
 
@@ -296,7 +294,7 @@ def deploy_all(project: Project, work: target.Work, replace: dict | None = None)
 def connection_plan(project: Project, work: target.Work, model: str | None = None) -> list[dict]:
     found = target.resolve(project, model)
     sources, connections = work.round(connect.reads(found, found.workspace_id, found.own))
-    return [vars(m) for m in connect.plan(sources, connections, connect.named(project))]
+    return [vars(m) for m in connect.plan(sources, connections, project)]
 
 
 def replacements(given: list[str] | None, allowed: tuple[str, ...] = NAMING_KINDS) -> dict:

@@ -133,7 +133,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 
 | To add | Edit |
 |---|---|
-| a data source connector, including how its models bind to connections | `spotultra/data/library/sources/<name>.yaml` (`connection: {type, path}`) |
+| a data source connector, including the connection type it reads and how a connection's path fills its parameters | `spotultra/data/library/sources/<name>.yaml` (`connection: {type, path, params, format}`) |
 | a report visual type | `visuals.yaml` of the default report template in the catalog's `_settings/report-templates/<template-id>/`, named in `report-templates.json` (shipped: `spotultra/data/settings/report-templates/spotultra-default/`); in a catalog, through `spotultra report-template set` |
 | a visual's named appearance slots, supported typed controls and native palette mapping | `_settings/visual-authoring/<native>.yaml`, indexed by `visual-authoring/index.yaml`; shared position/container slots belong in the index. `visual-catalog list --id <id> --slot <name>` exposes one slot to the authoring agent. These definitions contain capabilities, not model fields or chosen appearance values. |
 | colors, fonts | `theme.yaml` of the report template (`spotultra report-template set <t> --value theme.<path>=<value>`), or the `theme:` override in spotultra.yaml or report.yaml |
@@ -149,7 +149,7 @@ Also enforced: no comments or docstrings in code, no IDs or service URLs in code
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
 | how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |
 
-`tests/test_extension.py` proves a new visual type, source template (including its connection binding format), setting and rule work with no code change. `config/settings.yaml` `connections.paths` remains only as a fallback for data source types no template declares.
+`tests/test_extension.py` proves a new visual type, source template, setting and rule work with no code change. Binding a model's data sources needs nothing per connector: each data source is bound with the type and path the service reports for it (`tests/test_connections.py`).
 
 ## Built-in corrections
 

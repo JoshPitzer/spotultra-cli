@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from ...core import project
+from ...core import library, project
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
 from ...core.project import PROJECT_FILE, REPORT_FILE, is_guid
@@ -81,6 +81,15 @@ def _guid(value, where: Path, key: str, what: str) -> None:
         raise ProjectError(instructions.text("not_guid", where=where, key=key, value=value, what=what))
 
 
+def _entries(found, where: Path, what: str) -> None:
+    keys = library.spec_keys()[PROJECT_FILE]
+    kind, path, guid = keys["connection_type"], keys["connection_path"], keys["connection_guid"]
+    if not isinstance(found, list) or not all(isinstance(e, dict) and all(e.get(k) for k in (kind, path, guid)) for e in found):
+        raise ProjectError(instructions.text("connections_invalid", where=where, key=keys["connections"], type=kind, path=path, connection=guid))
+    for entry in found:
+        _guid(entry[keys["connection_guid"]], where, keys["connections"], what)
+
+
 def open_project(path: str | Path) -> project.Project:
     loaded = project.load(path)
     config_file = loaded.dir / PROJECT_FILE
@@ -95,6 +104,7 @@ def open_project(path: str | Path) -> project.Project:
     _guid(loaded.model_workspace, config_file, keys["model_workspace"], words["workspace"])
     _guid(loaded.model, config_file, keys["model"], words["model"])
     _guid(loaded.connection, config_file, keys["connection"], words["connection"])
+    _entries(loaded.connections, config_file, words["connection"])
     if not loaded.report_only and loaded.path(REPORT_FILE).exists():
         raise ProjectError(
             instructions.text(

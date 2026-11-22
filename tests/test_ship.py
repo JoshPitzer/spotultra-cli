@@ -13,7 +13,7 @@ from spotultra.errors import ProjectError, ServiceError
 CONNECTION = "00000000-0000-4000-8000-0000000000c1"
 OTHER_CONNECTION = "00000000-0000-4000-8000-0000000000c2"
 DEPLOYED = "00000000-0000-4000-8000-0000000000d1"
-SQL = {"type": "Sql", "path": "s;d"}
+SQL = {"type": "SQL", "path": "s.database.windows.net;d"}
 MODEL_DEPLOY = [["deploy_item", "read_data_sources", "read_connections"], ["bind_connections", "refresh_model"]]
 UNCHANGED = [["read_refresh_history", "read_data_sources", "read_connections"]]
 CHECKS = [["run_queries"]]
@@ -31,7 +31,8 @@ def _execute(query):
 @pytest.fixture
 def served(project_dir, tenant, monkeypatch):
     tenant.query = _execute
-    tenant.data_sources = [{"datasourceType": "Sql", "connectionDetails": {"server": "s", "database": "d"}}]
+    tenant.data_sources = [{"datasourceType": "Sql", "connectionDetails": {"server": "s.database.windows.net", "database": "d"}, "datasourceId": "x"}]
+    tenant.item_connections = [{"id": "x", "connectivityType": "PersonalCloud", "connectionDetails": SQL}]
     tenant.connections = [{"id": CONNECTION, "displayName": "c", "connectivityType": "ShareableCloud", "connectionDetails": SQL}]
     tenant.model = {"name": "Shop"}
     monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
@@ -94,7 +95,7 @@ def test_first_ship_deploys_everything_and_writes_evidence(project_dir, served):
     folder = _work(project_dir) / "evidence"
     assert {p.name for p in folder.iterdir()} >= {"README.md", "inspect.json", "binding.json", "verify.json", "ship.json", "state.json"}
     readme = (folder / "README.md").read_text()
-    assert "## Data source binding" in readme and "| Sql | s;d | c | ShareableCloud |" in readme
+    assert "## Data source binding" in readme and "| SQL | s.database.windows.net;d | c | ShareableCloud |" in readme
 
 
 def test_unchanged_project_skips_deploy_and_refresh(project_dir, served):
@@ -267,7 +268,7 @@ def test_changed_connection_rebinds_and_refreshes_without_redeploy(project_dir, 
     result = _ship(served, project_dir)
     bound = [tool for tool, _ in served.calls if tool == "bind_connections"]
     assert _deploys(served) == ["refresh_model"] and len(bound) == 1 and result["model"]["rebound"]
-    assert result["model"]["connections"] == [{"type": "Sql", "path": "s;d", "connection": "c2", "connection_id": OTHER_CONNECTION}]
+    assert result["model"]["connections"] == [{**SQL, "connection": "c2", "connection_id": OTHER_CONNECTION}]
     served.calls.clear()
     _ship(served, project_dir)
     assert _deploys(served) == []
@@ -490,41 +491,83 @@ def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir
 
 
 DATA_SOURCE = "00000000-0000-4000-8000-0000000000e1"
-UNFORMATTED = [
-    ({"datasourceType": "Extension", "connectionDetails": {"kind": "Vendor", "path": "a/b"}}, {"type": "Vendor", "path": "a/b"}),
-    ({"datasourceType": "Web", "connectionDetails": {"url": "https://api.example/v1"}}, {"type": "Web", "path": "https://api.example/v1"}),
-    ({"datasourceType": "Oracle", "connectionDetails": {"server": "db1:1521/orcl"}}, {"type": "Oracle", "path": "db1:1521/orcl"}),
+SOURCES = [
+    {"type": "Snowflake", "path": "acme.snowflakecomputing.com;WH"},
+    {"type": "Web", "path": "https://api.example/v1"},
+    {"type": "AzureDataLakeStorage", "path": "https://lake.dfs.core.windows.net/silver/"},
+    {"type": "Extension", "path": '{"kind":"Vendor","path":"a/b"}'},
 ]
+GUIDS = [f"00000000-0000-4000-8000-00000000010{n}" for n in range(len(SOURCES))]
 
 
-def _unformatted_source(served, source, details):
-    served.data_sources = [source]
+def _sources(served, details, connectivity="ShareableCloud"):
+    served.item_connections = [{"id": f"ds{n}", "connectionDetails": d} for n, d in enumerate(details)]
     served.connections = [
-        {"id": CONNECTION, "displayName": "c", "connectivityType": "ShareableCloud", "connectionDetails": SQL},
-        {"id": OTHER_CONNECTION, "displayName": "named", "connectivityType": "ShareableCloud", "connectionDetails": details},
+        {"id": GUIDS[n], "displayName": f"named{n}", "connectivityType": connectivity, "connectionDetails": {"type": d["type"], "path": "elsewhere"}}
+        for n, d in enumerate(details)
     ]
 
 
-@pytest.mark.parametrize(("source", "details"), UNFORMATTED)
-def test_a_source_with_no_path_format_binds_the_connection_the_project_names(project_dir, served, source, details):
-    _unformatted_source(served, source, details)
-    _settings(project_dir, f"connection: {OTHER_CONNECTION}\n")
+def _entries(details):
+    return "connections:\n" + "".join(f"  - {{type: {d['type']}, path: '{d['path']}', connection: {GUIDS[n]}}}\n" for n, d in enumerate(details))
+
+
+def test_each_data_source_binds_the_connection_its_entry_names(project_dir, served):
+    _sources(served, SOURCES)
+    _settings(project_dir, _entries(SOURCES))
     result = _ship(served, project_dir)
-    assert result["model"]["connections"] == [{**details, "connection": "named", "connection_id": OTHER_CONNECTION}]
+    assert result["model"]["connections"] == [{**d, "connection": f"named{n}", "connection_id": GUIDS[n]} for n, d in enumerate(SOURCES)]
+    assert served.bindings == [
+        {"connection_id": GUIDS[n], "connectivity_type": "ShareableCloud", "type": d["type"], "path": d["path"]} for n, d in enumerate(SOURCES)
+    ]
 
 
-@pytest.mark.parametrize(("source", "details"), UNFORMATTED)
-def test_a_source_with_no_path_format_binds_the_connection_the_catalog_records(project_dir, served, catalog_root, source, details):
-    _unformatted_source(served, source, details)
+@pytest.mark.parametrize("details", SOURCES)
+def test_the_single_connection_binds_a_model_with_one_data_source(project_dir, served, details):
+    _sources(served, [details], "PersonalCloud")
+    _settings(project_dir, f"connection: {GUIDS[0]}\n")
+    result = _ship(served, project_dir)
+    assert result["model"]["connections"] == [{**details, "connection": "named0", "connection_id": GUIDS[0]}]
+    assert served.bindings == [{"connection_id": GUIDS[0], "connectivity_type": "PersonalCloud", **details}]
+
+
+@pytest.mark.parametrize("details", SOURCES)
+def test_the_connection_the_catalog_records_binds_a_model_with_one_data_source(project_dir, served, catalog_root, details):
+    _sources(served, [details])
     _settings(project_dir, f"data_sources: [{DATA_SOURCE}]\n")
-    (catalog_root / "data-sources" / "mapping.json").write_text(json.dumps({DATA_SOURCE: {"connections": {TENANT: [OTHER_CONNECTION]}}}))
+    (catalog_root / "data-sources" / "mapping.json").write_text(json.dumps({DATA_SOURCE: {"connections": {TENANT: [GUIDS[0]]}}}))
     result = _ship(served, project_dir)
-    assert result["model"]["connections"] == [{**details, "connection": "named", "connection_id": OTHER_CONNECTION}]
+    assert result["model"]["connections"] == [{**details, "connection": "named0", "connection_id": GUIDS[0]}]
 
 
-@pytest.mark.parametrize(("source", "details"), UNFORMATTED)
-def test_a_source_no_connection_is_named_for_asks_for_the_guid(project_dir, served, source, details):
-    _unformatted_source(served, source, details)
-    with pytest.raises(ServiceError, match="name the connection's GUID") as stopped:
+def test_the_single_connection_is_not_applied_to_a_model_with_several_data_sources(project_dir, served):
+    _sources(served, SOURCES[:2])
+    _settings(project_dir, f"connection: {GUIDS[0]}\n")
+    with pytest.raises(ServiceError, match="add an entry to `connections`") as stopped:
         _ship(served, project_dir)
-    assert source["datasourceType"] in str(stopped.value) and "connection add" in str(stopped.value)
+    assert all(f"`type: {d['type']}` `path: {d['path']}`" in str(stopped.value) for d in SOURCES[:2]) and "bind_connections" not in dict(served.calls)
+
+
+def test_an_entry_for_one_data_source_leaves_the_other_to_name(project_dir, served):
+    _sources(served, SOURCES[:2])
+    _settings(project_dir, _entries(SOURCES[:1]) + f"connection: {GUIDS[1]}\n")
+    with pytest.raises(ServiceError) as stopped:
+        _ship(served, project_dir)
+    assert f"`path: {SOURCES[1]['path']}`" in str(stopped.value) and f"`path: {SOURCES[0]['path']}`" not in str(stopped.value)
+
+
+@pytest.mark.parametrize("details", SOURCES)
+def test_a_data_source_no_connection_is_named_for_asks_for_the_guid(project_dir, served, details):
+    _sources(served, [details])
+    with pytest.raises(ServiceError, match="add the data source to `connections`") as stopped:
+        _ship(served, project_dir)
+    assert details["type"] in str(stopped.value) and "connection add" in str(stopped.value) and "`connections`" in str(stopped.value)
+
+
+def test_an_entry_that_is_not_a_listed_guid_is_refused(project_dir, served):
+    _settings(project_dir, "connections:\n  - {type: SQL, path: x}\n")
+    with pytest.raises(ProjectError, match="`connections` lists the model's data sources"):
+        _ship(served, project_dir)
+    _settings(project_dir, "connections:\n  - {type: SQL, path: x, connection: lake}\n")
+    with pytest.raises(ProjectError, match="must hold a GUID"):
+        _ship(served, project_dir)

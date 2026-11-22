@@ -7,7 +7,7 @@ from spotultra.commands.shared import publish
 from spotultra.core import library, mcode
 from spotultra.core.discovery import models
 from spotultra.core.model import tmdl
-from spotultra.core.project import Project, resolve_source
+from spotultra.core.project import Project, fill, resolve_source
 from spotultra.errors import ProjectError
 
 NAMES = [
@@ -93,15 +93,30 @@ def test_every_template_round_trips_any_source_name(project_dir, template):
             assert not re.search(r'"[^"]*$', line) or line.count('"') % 2 == 0 or "///" in line, (template, name, line)
 
 
-def test_placeholder_outside_a_literal_is_a_located_error(project_dir):
-    project = Project(project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": "Source[{{Name}}]"})
-    with pytest.raises(ProjectError, match=r"table_m line 1:8: placeholder \{\{Name\}\} is outside a text literal"):
-        resolve_source(project)
-    project.source["table_m"] = 'Source{[Name = #"{{Name}}"]}'
-    with pytest.raises(ProjectError, match=r'inside #"\.\.\."'):
-        resolve_source(project)
-    project.source["table_m"] = '// {{Name}} in a comment\n/* {{Name}} */ Source{[Name = "{{Name}}"]}'
-    assert resolve_source(project)
+@pytest.mark.parametrize(
+    ("table_m", "values", "filled"),
+    [
+        ('Source{[Name = "{{Name}}"]}[Data]', {"Name": 'Say "Hi"'}, 'Source{[Name = "Say ""Hi"""]}[Data]'),
+        ('Source{[Id = "{{Id}}"]}[Data]', {"Id": 7}, 'Source{[Id = "7"]}[Data]'),
+        ("Source{{{Index}}}[Data]", {"Index": 3}, "Source{3}[Data]"),
+        ("Source{{{Index}}}[Data]", {"Index": "3"}, 'Source{"3"}[Data]'),
+        ("Table.FirstN(Source{[Name = {{Name}}]}[Data], {{Rows}})", {"Name": "a\nb", "Rows": 2.5}, 'Table.FirstN(Source{[Name = "a#(000A)b"]}[Data], 2.5)'),
+        ("if {{On}} then Source else null", {"On": True}, "if true then Source else null"),
+        ('Source[#"{{Name}}"]', {"Name": 'Order "Lines"'}, 'Source[#"Order ""Lines"""]'),
+        ('Source[#"{{Id}}"]', {"Id": 12}, 'Source[#"12"]'),
+        ('// {{Name}}\n/* {{Name}} */ Source{[Name = "{{Name}}"]}', {"Name": "T"}, '// T\n/* T */ Source{[Name = "T"]}'),
+    ],
+)
+def test_placeholders_are_filled_for_their_position(project_dir, table_m, values, filled):
+    project = Project(project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": table_m, "freshness_m": table_m})
+    source = resolve_source(project)
+    assert fill(source["table_m"], values) == filled
+    assert fill(source["freshness_m"], values) == filled
+
+
+def test_placeholder_value_that_is_no_m_value_is_refused():
+    with pytest.raises(ProjectError, match=r"placeholder Rows: 'nan' cannot be written as an M Number"):
+        fill("Table.FirstN(Source, {{Rows}})", {"Rows": float("nan")})
 
 
 @pytest.mark.parametrize(
@@ -109,7 +124,8 @@ def test_placeholder_outside_a_literal_is_a_located_error(project_dir):
     [
         ({"Url": ""}, {"Url": {}}, r"params \['Url'\] are empty"),
         ({"Source": "x"}, {"Source": {}}, r"reserved"),
-        ({"N": "12:30"}, {"N": {"type": "Number"}}, "not an M number"),
+        ({"N": "12:30"}, {"N": {"type": "Number"}}, r"source param N: '12:30' is not a valid Number"),
+        ({"Source": "x"}, {"source": {}}, r"reserved"),
     ],
 )
 def test_source_param_rules(project_dir, params, parameters, message):

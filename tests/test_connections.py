@@ -1,100 +1,107 @@
 import pytest
 
 from spotultra.core import connections
+from spotultra.core.library import spec_keys
+from spotultra.core.project import PROJECT_FILE
 from spotultra.exchange import layout
 
-FORMATS = {"AzureDataLakeStorage": "https://{server}{path}", "Sql": "{server};{database}"}
-IGNORE = [",1433"]
-ADLS = {"datasourceType": "AzureDataLakeStorage", "connectionDetails": {"server": "acct.dfs.core.windows.net", "path": "/silver/orders/"}}
 MEMBERS = layout.names()["members"]
+KEYS = spec_keys()[PROJECT_FILE]
 REASONS = {key: layout.texts()["refusals"][name] for key, name in layout.texts()["bind_reasons"].items()}
-SQL = {"datasourceType": "Sql", "connectionDetails": {"server": "srv.database.windows.net", "database": "Sales"}}
+SOURCES = [
+    {"type": "SQL", "path": "srv.database.windows.net;Sales"},
+    {"type": "Snowflake", "path": "acme.snowflakecomputing.com;WH"},
+    {"type": "Web", "path": "https://api.example/v1"},
+    {"type": "AzureDataLakeStorage", "path": "https://acct.dfs.core.windows.net/silver/orders/"},
+    {"type": "Extension", "path": '{"kind":"Vendor","path":"a/b"}'},
+]
+
+
+def _source(details, sid="ds"):
+    return {"id": sid, "connectivityType": "PersonalCloud", "connectionDetails": details}
 
 
 def _conn(cid, kind, path, connectivity="ShareableCloud", name=None):
     return {"id": cid, "displayName": name or cid, "connectivityType": connectivity, "connectionDetails": {"type": kind, "path": path}}
 
 
-def test_matches_adls_ignoring_trailing_slash_and_case():
-    [m] = connections.match(
-        [ADLS], [_conn("c1", "AzureDataLakeStorage", "https://ACCT.dfs.core.windows.net/silver/orders")], FORMATS, IGNORE, members=MEMBERS, reasons=REASONS
-    )
-    assert (m.connection_id, m.path) == ("c1", "https://acct.dfs.core.windows.net/silver/orders/")
+def _entry(details, cid):
+    return {KEYS["connection_type"]: details["type"], KEYS["connection_path"]: details["path"], KEYS["connection_guid"]: cid}
 
 
-def test_matches_sql_ignoring_default_port():
-    [m] = connections.match([SQL], [_conn("c2", "Sql", "srv.database.windows.net,1433;Sales")], FORMATS, IGNORE, members=MEMBERS, reasons=REASONS)
-    assert m.connection_id == "c2"
+def _match(sources, found, entries=(), preferred=None):
+    listed = [_source(d, f"ds{n}") for n, d in enumerate(sources)]
+    return connections.match(listed, found, list(entries), preferred, members=MEMBERS, keys=KEYS, reasons=REASONS)
 
 
-def test_unmatched_source_is_reported_not_created():
-    [m] = connections.match(
-        [ADLS],
-        [_conn("c1", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders/Account")],
-        FORMATS,
-        IGNORE,
-        members=MEMBERS,
-        reasons=REASONS,
-    )
-    assert m.connection_id is None and "name the GUID" in m.reason
-
-
-def test_prefers_shared_over_personal():
-    found = [
-        _conn("p", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders/", "PersonalCloud"),
-        _conn("s", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders"),
-    ]
-    assert connections.match([ADLS], found, FORMATS, IGNORE, members=MEMBERS, reasons=REASONS)[0].connection_id == "s"
-
-
-def test_ambiguity_needs_explicit_choice():
-    found = [
-        _conn("a", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders"),
-        _conn("b", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders/"),
-    ]
-    assert "several connections match" in connections.match([ADLS], found, FORMATS, IGNORE, members=MEMBERS, reasons=REASONS)[0].reason
-    assert connections.match([ADLS], found, FORMATS, IGNORE, preferred="b", members=MEMBERS, reasons=REASONS)[0].connection_id == "b"
-
-
-def test_unknown_source_type_is_reported():
-    [m] = connections.match([{"datasourceType": "Extension", "connectionDetails": {"kind": "X"}}], [], FORMATS, IGNORE, members=MEMBERS, reasons=REASONS)
-    assert m.connection_id is None and "Extension" in m.reason and "GUID" in m.reason
-
-
-UNFORMATTED = [
-    ({"datasourceType": "Extension", "connectionDetails": {"kind": "Vendor", "path": "a/b"}}, _conn("x", "Vendor", "a/b")),
-    ({"datasourceType": "Web", "connectionDetails": {"url": "https://api.example/v1"}}, _conn("x", "Web", "https://api.example/v1", "PersonalCloud")),
-    ({"datasourceType": "Oracle", "connectionDetails": {"server": "db1:1521/orcl"}}, _conn("x", "Oracle", "db1:1521/orcl", "OnPremisesGateway")),
-]
-
-
-@pytest.mark.parametrize(("source", "named"), UNFORMATTED)
-def test_a_named_connection_is_bound_without_a_path_format(source, named):
-    [m] = connections.match([source], [named], FORMATS, IGNORE, preferred="x", members=MEMBERS, reasons=REASONS)
-    details = named["connectionDetails"]
-    assert (m.connection_id, m.type, m.path, m.connectivity) == ("x", details["type"], details["path"], named["connectivityType"])
-
-
-@pytest.mark.parametrize(("source", "named"), UNFORMATTED)
-def test_a_source_with_no_path_format_and_no_named_connection_asks_for_the_guid(source, named):
-    [m] = connections.match([source], [named], FORMATS, IGNORE, members=MEMBERS, reasons=REASONS)
-    assert m.connection_id is None and source["datasourceType"] in m.reason and "GUID" in m.reason
+@pytest.mark.parametrize("details", SOURCES)
+def test_a_data_source_matches_the_one_connection_of_its_type_and_path(details):
+    found = [_conn("c", details["type"], details["path"], "PersonalCloud"), _conn("o", details["type"], "other"), _conn("t", "Other", details["path"])]
+    [m] = _match([details], found)
+    assert (m.connection_id, m.type, m.path, m.connectivity) == ("c", details["type"], details["path"], "PersonalCloud")
 
 
 @pytest.mark.parametrize(
-    ("source", "found"),
+    ("details", "listed"),
     [
-        (ADLS, [_conn("a", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders"), _conn("b", "AzureDataLakeStorage", "https://x/y")]),
-        (SQL, [_conn("a", "Sql", "srv.database.windows.net;Sales"), _conn("b", "Sql", "other.database.windows.net;Sales")]),
-        (ADLS, [_conn("b", "AzureDataLakeStorage", "https://ACCT.dfs.core.windows.net/Silver/Orders")]),
+        (SOURCES[3], "https://ACCT.dfs.core.windows.net/silver/orders"),
+        (SOURCES[2], "https://API.example/v1/"),
+        (SOURCES[0], "SRV.database.windows.net;sales"),
     ],
 )
-def test_a_named_connection_is_bound_to_the_data_source_as_the_service_reports_it(source, found):
-    [m] = connections.match([source], found, FORMATS, IGNORE, preferred="b", members=MEMBERS, reasons=REASONS)
-    assert (m.connection_id, m.type, m.path) == ("b", source["datasourceType"], connections.source_path(source, FORMATS))
+def test_case_and_a_trailing_slash_do_not_keep_a_path_from_matching(details, listed):
+    [m] = _match([details], [_conn("c", details["type"], listed)])
+    assert (m.connection_id, m.path) == ("c", details["path"])
 
 
-def test_a_named_connection_the_tenant_does_not_list_is_refused():
-    found = [_conn("a", "AzureDataLakeStorage", "https://acct.dfs.core.windows.net/silver/orders")]
-    [m] = connections.match([ADLS], found, FORMATS, IGNORE, preferred="gone", members=MEMBERS, reasons=REASONS)
-    assert m.connection_id is None and "gone" in m.reason and "GUID" in m.reason
+def test_the_type_must_be_equal():
+    [m] = _match([SOURCES[0]], [_conn("c", "Sql", SOURCES[0]["path"])])
+    assert m.connection_id is None and m.reason == REASONS["no_match"]
+
+
+def test_a_cloud_and_a_gateway_connection_both_matching_ask_for_the_guid():
+    details = SOURCES[1]
+    found = [_conn("cloud", details["type"], details["path"]), _conn("gateway", details["type"], details["path"], "OnPremisesGateway")]
+    [m] = _match([details], found)
+    assert m.connection_id is None and "cloud, gateway" in m.reason and "`connections`" in m.reason
+
+
+def test_a_data_source_with_no_matching_connection_asks_for_the_guid():
+    [m] = _match([SOURCES[4]], [_conn("c", "Extension", "elsewhere")])
+    assert (m.connection_id, m.type, m.path) == (None, SOURCES[4]["type"], SOURCES[4]["path"]) and "GUID" in m.reason
+
+
+def test_each_data_source_binds_the_connection_its_entry_names_without_matching():
+    found = [_conn(f"c{n}", "Unrelated", "elsewhere", "PersonalCloud" if n % 2 else "ShareableCloud") for n in range(len(SOURCES))]
+    entries = [_entry(d, f"c{n}") for n, d in reversed(list(enumerate(SOURCES)))]
+    matched = _match(SOURCES, found, entries)
+    assert [(m.connection_id, m.type, m.path) for m in matched] == [(f"c{n}", d["type"], d["path"]) for n, d in enumerate(SOURCES)]
+    assert [m.connectivity for m in matched] == [c["connectivityType"] for c in found]
+
+
+def test_an_entry_binds_only_the_data_source_whose_type_and_path_it_holds():
+    entries = [_entry({**SOURCES[3], "path": SOURCES[3]["path"].rstrip("/")}, "c")]
+    [m] = _match([SOURCES[3]], [_conn("c", "Unrelated", "elsewhere")], entries)
+    assert m.connection_id is None and m.reason == REASONS["no_match"]
+
+
+def test_the_single_connection_binds_a_model_with_one_data_source():
+    [m] = _match([SOURCES[2]], [_conn("c", "Unrelated", "elsewhere")], preferred="c")
+    assert (m.connection_id, m.type, m.path) == ("c", SOURCES[2]["type"], SOURCES[2]["path"])
+
+
+def test_an_entry_comes_before_the_single_connection():
+    [m] = _match([SOURCES[2]], [_conn("c", "Unrelated", "x"), _conn("e", "Unrelated", "y")], [_entry(SOURCES[2], "e")], preferred="c")
+    assert m.connection_id == "e"
+
+
+def test_the_single_connection_is_ignored_for_a_model_with_several_data_sources():
+    found = [_conn("c", "Unrelated", "elsewhere"), _conn("w", SOURCES[2]["type"], SOURCES[2]["path"])]
+    first, second = _match(SOURCES[1:3], found, preferred="c")
+    assert first.connection_id is None and first.reason == REASONS["no_match"] and second.connection_id == "w"
+
+
+@pytest.mark.parametrize(("entries", "preferred"), [([_entry(SOURCES[0], "gone")], None), ([], "gone")])
+def test_a_named_connection_the_tenant_does_not_list_is_refused(entries, preferred):
+    [m] = _match([SOURCES[0]], [_conn("a", SOURCES[0]["type"], SOURCES[0]["path"])], entries, preferred)
+    assert m.connection_id is None and m.reason == REASONS["named_unlisted"].format(connection="gone")
