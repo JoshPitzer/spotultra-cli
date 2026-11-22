@@ -4,6 +4,7 @@ list:
   separator: ", "
 steps:
   raw: Raw
+  filtered: Filtered
   kept: Kept
   named: Named
   copied: "Copied{index}"
@@ -12,10 +13,15 @@ steps:
   converted: Converted
   derived: "D{index}"
   selected: Selected
+range:
+  start: RangeStart
+  end: RangeEnd
+  reference: '\b{name}\b'
 temporary:
   source: "__s{index}"
   copy: "{source}_{index}"
 forms:
+  filtered: "Table.SelectRows({previous}, each [#{column}] >= {start} and [#{column}] < {end})"
   kept: "Table.SelectColumns({previous}, {columns}, MissingField.Error)"
   rename: "Table.RenameColumns({previous}, {pairs})"
   copied: "Table.DuplicateColumn({previous}, {column}, {copy})"

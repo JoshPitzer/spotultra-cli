@@ -28,6 +28,18 @@ class Measure:
 
 
 @dataclass
+class RefreshPolicy:
+    rolling_granularity: str
+    rolling_periods: int
+    incremental_granularity: str
+    incremental_periods: int
+    offset: int | None = None
+    polling: str | None = None
+    hybrid: bool = False
+    filter: str | None = None
+
+
+@dataclass
 class Table:
     name: str
     m: str
@@ -39,6 +51,7 @@ class Table:
     entity: str | None = None
     schema: str | None = None
     expression: str | None = None
+    policy: RefreshPolicy | None = None
 
 
 @dataclass

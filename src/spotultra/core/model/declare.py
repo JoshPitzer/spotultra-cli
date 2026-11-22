@@ -42,7 +42,7 @@ def converter(kind: str, culture: str, fmt: str) -> str:
     return words["function"].format(body=shape["body"].format(moment=moment))
 
 
-def table_m(navigation: str, columns: list[dict], derived: list[dict] | None = None) -> str:
+def table_m(navigation: str, columns: list[dict], derived: list[dict] | None = None, filter_column: str | None = None) -> str:
     derived = derived or []
     language = config.data(*LANGUAGE)
     step, form, temporary = language["steps"], language["forms"], language["temporary"]
@@ -57,6 +57,10 @@ def table_m(navigation: str, columns: list[dict], derived: list[dict] | None = N
                 copies.append((temp[s], held[position]))
     steps: list[tuple[str, str]] = []
     previous = _step(steps, step["raw"], navigation.strip())
+    if filter_column:
+        bounds = language["range"]
+        filtered = form["filtered"].format(previous=previous, column=m_text(filter_column), start=bounds["start"], end=bounds["end"])
+        previous = _step(steps, step["filtered"], filtered)
     previous = _step(steps, step["kept"], form["kept"].format(previous=previous, columns=_list(language, [m_text(s) for s in sources])))
     previous = _step(steps, step["named"], form["rename"].format(previous=previous, pairs=_pairs(language, [(s, temp[s]) for s in sources])))
     for k, (original, copy) in enumerate(copies):

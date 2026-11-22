@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ... import config
 from .. import storage
+from . import policy
 from .semantic import Column, Measure, Model, Table
 
 FORMAT_PATH = ("formats", "tmdl.yaml")
@@ -81,8 +82,17 @@ def _table(t: Table) -> str:
         lines += _measure(m)
     for c in t.columns:
         lines += _column(c, words)
-    lines += [*_partition(t, words), ""]
+    lines += [*_partition(t, words), "", *_policy(t)]
     return "\n".join(lines) + "\n"
+
+
+def _policy(t: Table) -> list[str]:
+    if not t.policy:
+        return []
+    lines = ["\t" + policy.keyword(), *_props(policy.properties(t.policy), 2)]
+    for key, expression in policy.assigned(t).items():
+        lines += _assign(key, expression, 2)
+    return [*lines, ""]
 
 
 def _kind(t: Table, words: dict) -> dict:
@@ -104,7 +114,7 @@ def _partition(t: Table, words: dict) -> list[str]:
 
 def _level(model: Model, words: dict) -> int:
     direct_lake = words["modes"]["direct_lake"]
-    used = {"base": True, "direct_lake_table": any(_mode(t, words) == direct_lake for t in model.tables)}
+    used = {"base": True, "direct_lake_table": any(_mode(t, words) == direct_lake for t in model.tables), **policy.features(model)}
     return max(words["compatibility_levels"][feature] for feature, on in used.items() if on)
 
 

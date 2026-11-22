@@ -23,3 +23,20 @@ source_column: sourceColumn
 compatibility_levels:
   base: 1567
   direct_lake_table: 1604
+  import_refresh_policy: 1550
+  hybrid_refresh_policy: 1565
+refresh_policy:
+  object: refreshPolicy
+  fixed: {policyType: basic}
+  properties:
+    mode: mode
+    rolling_granularity: rollingWindowGranularity
+    rolling_periods: rollingWindowPeriods
+    incremental_granularity: incrementalGranularity
+    incremental_periods: incrementalPeriods
+    offset: incrementalPeriodsOffset
+  expressions:
+    polling: pollingExpression
+    source: sourceExpression
+  modes: {import: import, hybrid: hybrid}
+  granularities: {day: day, month: month, quarter: quarter, year: year}
