@@ -2,7 +2,7 @@ description: Parquet files in ADLS Gen2, one folder per table (all .parquet file
 verified: true
 connection: {type: AzureDataLakeStorage, path: "https://{server}{path}", params: {SourceUrl: "https://{server}{path}"}, format: parquet}
 parameters:
-  SourceUrl: {about: "path of an existing ADLS connection"}
+  SourceUrl: {about: "the connector's URL, https://<account>.dfs.core.windows.net/<container>/<path>"}
 source_m: AzureStorage.DataLake(SourceUrl, [HierarchicalNavigation = true])
 list_m: |
   let

@@ -2,7 +2,7 @@ description: CSV files in ADLS Gen2, one folder per table, first row is the head
 verified: false
 connection: {type: AzureDataLakeStorage, path: "https://{server}{path}", params: {SourceUrl: "https://{server}{path}"}, format: csv}
 parameters:
-  SourceUrl: {about: "path of an existing ADLS connection"}
+  SourceUrl: {about: "the connector's URL, https://<account>.dfs.core.windows.net/<container>/<path>"}
   Delimiter: {about: "field delimiter", default: ","}
 source_m: AzureStorage.DataLake(SourceUrl, [HierarchicalNavigation = true])
 list_m: |

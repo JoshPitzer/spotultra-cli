@@ -1,7 +1,7 @@
 description: Snowflake schema (tables and views).
 verified: false
 parameters:
-  Server: {about: "<account>.snowflakecomputing.com of an existing connection"}
+  Server: {about: "the connector's server, <account>.snowflakecomputing.com"}
   Warehouse: {about: "warehouse"}
   Database: {about: "database"}
   Schema: {about: "schema"}

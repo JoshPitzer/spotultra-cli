@@ -2,8 +2,8 @@ description: SQL Server family - Azure SQL, Fabric warehouse / lakehouse SQL end
 verified: false
 connection: {type: Sql, path: "{server};{database}", params: {Server: "{server}", Database: "{database}"}, format: table}
 parameters:
-  Server: {about: "server of an existing SQL connection"}
-  Database: {about: "database of that connection"}
+  Server: {about: "the connector's server"}
+  Database: {about: "the connector's database"}
 source_m: Sql.Database(Server, Database)
 list_columns: [Name, Schema, Item]
 list_m: |

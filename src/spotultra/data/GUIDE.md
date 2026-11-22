@@ -34,7 +34,7 @@ workflow: prototype  # default; production adds checks, reconciliation and sched
 theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 ```
 
-Custom source: supply `parameters`, `source_m` (one connector call), `list_m` (a table from `Source` with unique `Name` plus any `list_columns`) and `table_m` (one table from `Source`, with `{{Name}}` in text, `#"..."` or as a value).
+Custom source: supply `parameters`, `source_m` (the `Source` expression), `list_m` (a table from `Source` with unique `Name` plus any `list_columns`) and `table_m` (one table from `Source`, with `{{Name}}` in text, `#"..."` or as a value).
 
 ## model.yaml
 
@@ -145,7 +145,7 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 ## Rules that save iterations
 
 - If documentation and data disagree, follow the data and say so. Value counts compare text case-insensitively.
-- Call each connector once in `Source` using an existing connection’s path. Tables navigate from `Source`.
+- Tables navigate from `Source`. Write a model's further sources as `m:` tables or `expressions:`.
 - Measures are additive at their own grain only; never sum a header value after joining to its lines.
 - One active path between two tables; role-playing dates use inactive relationships plus `USERELATIONSHIP`, or `TREATAS`.
 - Never end a measure with `+ 0` (tables then cross-join). A measure in a boolean CALCULATE filter must go in a VAR first.

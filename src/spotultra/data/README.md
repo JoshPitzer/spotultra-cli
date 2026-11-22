@@ -26,7 +26,7 @@ Content the SpotUltra CLI reads at run time, from this folder in the installed p
 | `description` | one line shown by `spotultra sources` |
 | `verified` | true once exercised end to end against a live source |
 | `parameters` | `{Name: {about, default, type}}`; become M parameters, set from `source.params` in spotultra.yaml |
-| `source_m` | the one connector call, using only parameters; becomes the `Source` expression |
+| `source_m` | Power Query over the parameters; becomes the `Source` expression |
 | `list_m` | Power Query from `Source` returning one row per table with a `Name` column |
 | `list_columns` | extra `list_m` columns available to `table_m` (default `[Name]`) |
 | `table_m` | Power Query for one table from `Source`; `{{Name}}` and other list columns, always inside string literals, are filled from each listed row |

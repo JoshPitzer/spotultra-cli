@@ -157,9 +157,9 @@ refusals:
   placeholder_value_invalid: "placeholder {name}: '{value}' cannot be written as an M {type}; give {form}"
   source_as_m: >-
     write the source as M, as for any source Power Query reads: a YAML file holding it as a project's spotultra.yaml `source` holds it, with
-    `source_m` (the connector call that reaches the source this connection reaches), `list_m` (a table from `Source` with one row per source
+    `source_m` (the `Source` expression: Power Query that reaches the source this connection reaches), `list_m` (a table from `Source` with one row per source
     table and a unique `Name`), `table_m` (one table from `Source`, `{{{{Name}}}}` standing for a listed table's name), `parameters` (each
-    parameter the M uses) and `params` (their values); `spotultra sources custom` prints the shape. Then run `spotultra connection discover
+    parameter the M uses), `params` (their values) and, for a large source, `sample_rows`; `spotultra sources custom` prints the shape. Then run `spotultra connection discover
     {connection} --workspace {workspace} --source-file <file>`.
   probe_unbound: >-
     no shipped source template binds to connection type {type}, so the probe has no connector call to list it with. That limits the probe, not

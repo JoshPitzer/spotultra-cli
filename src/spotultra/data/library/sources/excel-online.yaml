@@ -1,7 +1,7 @@
 description: Excel workbook on SharePoint / OneDrive (each sheet or table becomes a source table).
 verified: false
 parameters:
-  Url: {about: "direct https link to the .xlsx file of an existing connection"}
+  Url: {about: "the connector's URL, a direct https link to the .xlsx file"}
 source_m: Excel.Workbook(Web.Contents(Url), true)
 list_columns: [Name, Item, Kind]
 list_m: |

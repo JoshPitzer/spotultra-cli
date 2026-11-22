@@ -23,7 +23,7 @@ categories:
     does: take in a business requirement, register the source systems it draws on and take in their documentation
   sources:
     title: Data Source Analysis
-    does: find, or create through the Spotultra MCP, and record the connection that reaches a registered source, profile its data, see the source templates and which were tested live
+    does: find, or create through the Spotultra MCP, and record the connection that reaches a registered source, profile its data, see the source templates, starting points for a source's M, and which were tested live
   develop:
     title: Develop
     does: build and deploy a first model and report for review, add reports, build a report with a template other than the default, revise after review, harden for production
