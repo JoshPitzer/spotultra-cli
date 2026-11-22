@@ -42,3 +42,51 @@ converter:
   timed: "DateTime.FromText(v, {options})"
   options: "[Format = {format}, Culture = {culture}]"
   zone_specifier: z
+bound:
+  kinds:
+    datetime: "{parameter}"
+  text: "DateTime.ToText({parameter}, {options})"
+  held:
+    int64: integer
+  unformatted:
+    date: date
+  pattern:
+    specifiers: yMdHhmsfFtzKg
+    quotes: "'\""
+    escape: "\\"
+    order:
+      y: [4]
+      M: [2]
+      d: [2]
+      H: [2]
+      m: [2]
+      s: [2]
+      f: [1, 2, 3, 4, 5, 6, 7]
+  reasons:
+    unread:
+      text: "No model column reads the filter column, so the table cannot filter on {parameter}: declare the filter column as a model column whose `from` it is."
+    unsorted:
+      text: "The filter column {column} holds text in the pattern `{format}`, and text in that pattern cannot be compared in date order, so the table cannot filter it on {parameter}. Options to put to the human:"
+      options:
+        - "store or expose {column} in the source as a date, a datetime or a yyyyMMdd key, for example through a view"
+        - "filter on another date column"
+        - "leave the table without incremental refresh"
+    integer:
+      text: "The filter column {column} is an integer with no declared date pattern, so the table cannot filter it on {parameter}. Options to put to the human:"
+      options:
+        - "store or expose {column} in the source as a date or a datetime, for example through a view"
+        - "filter on another date column"
+        - "leave the table without incremental refresh"
+    date:
+      text: "Microsoft documents the incremental-refresh filter only on a date/time column, so the table cannot filter the date column {column} on {parameter}. Options to put to the human:"
+      options:
+        - "store or expose {column} in the source as a datetime, for example through a view"
+        - "filter on another date/time column"
+        - "leave the table without incremental refresh"
+    undated:
+      text: "The filter column {column} is a {kind} column with no date pattern, so the table cannot filter it on {parameter}. Options to put to the human:"
+      options:
+        - "declare {column} as a date or datetime column, with `format` when the source holds it as text"
+        - "store or expose {column} in the source as a date or a datetime, for example through a view"
+        - "filter on another date column"
+        - "leave the table without incremental refresh"

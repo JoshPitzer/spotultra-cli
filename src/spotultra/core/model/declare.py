@@ -42,7 +42,44 @@ def converter(kind: str, culture: str, fmt: str) -> str:
     return words["function"].format(body=shape["body"].format(moment=moment))
 
 
-def table_m(navigation: str, columns: list[dict], derived: list[dict] | None = None, filter_column: str | None = None) -> str:
+def bound(parameter: str, column: dict | None) -> tuple[str | None, str | None]:
+    language = config.data(*LANGUAGE)
+    words = language["bound"]
+    if column is None:
+        return _refused(words, "unread", parameter=parameter)
+    kind, fmt = column["kind"], column.get("format")
+    named = {"parameter": parameter, "column": column["from"], "kind": kind, "format": fmt}
+    if kind in words["held"]:
+        return _refused(words, words["held"][kind], **named)
+    if fmt:
+        if not _sorts(fmt, words["pattern"]):
+            return _refused(words, "unsorted", **named)
+        options = language["converter"]["options"].format(format=m_text(fmt), culture=m_text(column["culture"]))
+        return words["text"].format(parameter=parameter, options=options), None
+    if kind in words["unformatted"]:
+        return _refused(words, words["unformatted"][kind], **named)
+    if kind in words["kinds"]:
+        return words["kinds"][kind].format(parameter=parameter), None
+    return _refused(words, "undated", **named)
+
+
+def _refused(words: dict, reason: str, **values: object) -> tuple[None, str]:
+    held = words["reasons"][reason]
+    return None, config.listed([held["text"].format(**values), *(o.format(**values) for o in held.get("options") or [])])
+
+
+def _sorts(fmt: str, pattern: dict) -> bool:
+    order, specifiers = pattern["order"], pattern["specifiers"]
+    literals = [f"{re.escape(q)}[^{re.escape(q)}]*{re.escape(q)}?" for q in pattern["quotes"]]
+    token = re.compile("|".join([*literals, f"{re.escape(pattern['escape'])}.", *(f"{re.escape(c)}+" for c in specifiers)]), re.S)
+    fields = [(t[0], len(t)) for t in (m.group() for m in token.finditer(fmt)) if t[0] in specifiers]
+    expected = list(order)[: len(fields)]
+    return bool(fields) and [letter for letter, _ in fields] == expected and all(width in order[letter] for letter, width in fields)
+
+
+def table_m(
+    navigation: str, columns: list[dict], derived: list[dict] | None = None, filter_column: str | None = None, bounds: tuple[str, str] | None = None
+) -> str:
     derived = derived or []
     language = config.data(*LANGUAGE)
     step, form, temporary = language["steps"], language["forms"], language["temporary"]
@@ -58,8 +95,8 @@ def table_m(navigation: str, columns: list[dict], derived: list[dict] | None = N
     steps: list[tuple[str, str]] = []
     previous = _step(steps, step["raw"], navigation.strip())
     if filter_column:
-        bounds = language["range"]
-        filtered = form["filtered"].format(previous=previous, column=m_text(filter_column), start=bounds["start"], end=bounds["end"])
+        start, end = bounds or (language["range"]["start"], language["range"]["end"])
+        filtered = form["filtered"].format(previous=previous, column=m_text(filter_column), start=start, end=end)
         previous = _step(steps, step["filtered"], filtered)
     previous = _step(steps, step["kept"], form["kept"].format(previous=previous, columns=_list(language, [m_text(s) for s in sources])))
     previous = _step(steps, step["named"], form["rename"].format(previous=previous, pairs=_pairs(language, [(s, temp[s]) for s in sources])))
