@@ -145,7 +145,9 @@ def test_guide_model_example_builds_offline(workbench):
     block = re.search(r"## model.yaml\n\n```yaml\n(.*?)```", (config.data_root() / "GUIDE.md").read_text(), re.S).group(1)
     (workbench / "model.yaml").write_text(block.replace("measures:", "  Date:\n    m: 'x'\n    columns: {Date: date}\nmeasures:", 1))
     (workbench / "spotultra.yaml").write_text(f"name: Sales Analytics\nworkspace: {WORKSPACE}\nsource: {{template: adls-delta, params: {{SourceUrl: u}}}}\n")
-    assert check.run(project.load(workbench), None)["warnings"] == []
+    assert check.run(project.load(workbench), None)["warnings"] == [
+        config.data("messages", "core", "model.yaml")["column"]["no_fold"].format(table="Customer", column="Joined")
+    ]
     from spotultra.commands.shared import publish
 
     model, _ = publish.load_model(project.load(workbench))

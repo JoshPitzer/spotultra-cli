@@ -3,6 +3,7 @@ import textwrap
 
 import pytest
 
+from spotultra import config
 from spotultra.commands.shared import publish
 from spotultra.core.model import declare, tmdl
 from spotultra.core.project import load
@@ -31,7 +32,7 @@ tables:
       Customer: {}
       Ordered: {from: OrderDate, type: date, culture: en-GB, format: dd/MM/yyyy}
       Created: {from: CreatedAt, type: date, format: yyyy-MM-dd HH:mm:ss}
-      Shipped At: {from: ShippedAt, type: datetime, strict: true}
+      Shipped At: {from: ShippedAt, type: datetime}
       Amount: {from: Amount, type: decimal, format: "\\\\$#,0.00"}
       Paid: {from: Paid, type: boolean}
       Status Code: {from: Status, folder: Codes}
@@ -46,6 +47,14 @@ NAVIGATIONS = {
     "excel": (EXCEL_PROJECT, "{Name: Orders, Kind: Sheet}", None, ['Raw = Source{[Name = "Orders", Kind = "Sheet"]}[Data],']),
 }
 ON_EVERY_NAVIGATION = pytest.mark.parametrize("navigation", list(NAVIGATIONS))
+
+
+def _texts() -> dict:
+    return config.data("messages", "core", "model.yaml")
+
+
+def _no_fold(*columns: str) -> list[str]:
+    return [_texts()["column"]["no_fold"].format(table="Orders", column=column) for column in columns]
 
 
 def _navigated(project_dir, navigation: str, model: str):
@@ -66,7 +75,7 @@ def test_source_table_resolves_list_columns_from_profile_and_injects_expressions
     orders = model.table("Orders")
     assert 'Raw = Source{[Schema = "dbo", Item = "Orders"]}[Data]' in orders.m
     assert list(model.expressions) == ["Server", "Database", "Source"] and model.expressions["Source"] == "Sql.Database(Server, Database)"
-    assert warnings == []
+    assert warnings == _no_fold("Ordered", "Created")
 
 
 @ON_EVERY_NAVIGATION
@@ -186,7 +195,7 @@ def test_model_source_wins_with_warning(project_dir):
     model = ORDERS.replace("name: Shop\n", 'name: Shop\nexpressions:\n  Source: Sql.Database("other", "db")\n', 1)
     built, warnings = publish.load_model(_project(project_dir, model, profile=PROFILE))
     assert built.expressions == {"Source": 'Sql.Database("other", "db")'}
-    assert warnings == ["model.yaml defines its own Source expression, so spotultra.yaml's source is not injected"]
+    assert warnings == [*_no_fold("Ordered", "Created"), "model.yaml defines its own Source expression, so spotultra.yaml's source is not injected"]
 
 
 @ON_EVERY_NAVIGATION
@@ -239,10 +248,10 @@ def test_int_key_column_rejects_text_codes(project_dir):
 @pytest.mark.parametrize(
     ("table", "message"),
     [
-        ("  T: {m: x, source: y, columns: {A: string}}", "either `m` or `source:`"),
-        ("  T: {columns: {A: string}}", "needs `m` (Power Query) or `source:`"),
-        ("  T: {m: x, columns: {A: {type: string, culture: fr-FR}}}", "apply only in tables with `source:`"),
-        ("  T: {m: x, columns: {A: {type: string, from: B}}}", "`from:` applies only"),
+        ("  T: {m: x, source: y, columns: {A: string}}", "has `m`, `source`; keep exactly one of `m`, `source`, `entity`"),
+        ("  T: {columns: {A: string}}", "needs one of `m` (Power Query), `source` (a table from spotultra.yaml's source), `entity`"),
+        ("  T: {m: x, columns: {A: {type: string, culture: fr-FR}}}", "only a table with `source` takes `culture`"),
+        ("  T: {m: x, columns: {A: {type: string, from: B}}}", "only a table with `source` or `entity`, or a column with `labels:`, takes `from`"),
     ],
 )
 def test_table_level_errors(project_dir, table, message):
@@ -398,7 +407,7 @@ tables:
       Price: {type: decimal}
       Day: {type: date}
       Moment: {type: datetime}
-      Flag: {type: boolean, strict: true}
+      Flag: {type: boolean}
 """
 
 
@@ -420,7 +429,7 @@ def test_columns_without_format_are_typed_without_cleaning(project_dir, navigati
 DERIVED = (
     ORDERS
     + """      Big: {m: '[Amount] > 100', type: boolean}
-      Day: {m: 'Date.DayOfWeek([Ordered])', type: int64, strict: true}
+      Day: {m: 'Date.DayOfWeek([Ordered])', type: int64}
 """
 )
 
@@ -438,7 +447,7 @@ def test_derived_m_columns_follow_the_typing_and_conversion_steps(project_dir, n
     names = [c.name for c in model.table("Orders").columns]
     assert names.index("Big") < names.index("Day")
     assert not any(c.expr for c in model.table("Orders").columns if c.name in ("Big", "Day"))
-    assert warnings == []
+    assert warnings == _no_fold("Ordered", "Created")
 
 
 @pytest.mark.parametrize(
@@ -456,7 +465,7 @@ def test_derived_column_misuse_is_an_error(project_dir, column, message):
 
 def test_m_column_only_in_source_tables(project_dir):
     spec = "name: Shop\ntables:\n  T:\n    m: '#table({\"A\"}, {{1}})'\n    columns:\n      A: int64\n      B: {m: '[A] + 1', type: int64}\n"
-    with pytest.raises(SpecError, match=r"\['m'\] apply only in tables with `source:`"):
+    with pytest.raises(SpecError, match=r"T\[B\]: only a table with `source` takes `m`"):
         publish.load_model(_project(project_dir, spec))
 
 
@@ -536,7 +545,7 @@ def test_derived_m_column_follows_the_typing_step(project_dir, navigation):
     Amount: {type: decimal}
     Quantity: {type: int64, culture: de-DE}
     Line Total: {m: '[Amount] * [Quantity]', type: decimal}
-    Large: {m: '[Line Total] > 1000', type: boolean, strict: true}
+    Large: {m: '[Line Total] > 1000', type: boolean}
     """
     built, _ = _navigated(project_dir, navigation, _orders(columns))
     steps = _steps(built.table("Orders").m)
@@ -558,9 +567,11 @@ def test_no_error_replacement_anywhere(project_dir, navigation):
     Big: {m: '[Amount] > 100', type: boolean}
     Day: {m: 'Date.DayOfWeek([Ordered])', type: int64, strict: true}
     """
-    built, _ = _navigated(project_dir, navigation, _orders(columns))
-    lenient, _ = _navigated(project_dir, navigation, _orders(columns.replace(", strict: true", "")))
+    built, warnings = _navigated(project_dir, navigation, _orders(columns))
+    lenient, lenient_warnings = _navigated(project_dir, navigation, _orders(columns.replace(", strict: true", "")))
     assert built.table("Orders").m == lenient.table("Orders").m
+    strict = _texts()["table"]["strict"].format(table="Orders", columns=_texts()["joins"]["list"].join(["Order ID", "Ordered Strict", "Day"]))
+    assert warnings == [strict, *_no_fold("Ordered", "Ordered Strict")] and lenient_warnings == _no_fold("Ordered", "Ordered Strict")
     assert list(_steps(built.table("Orders").m))[-1] == "Selected" and built.table("Orders").m.endswith("\nin\n    Selected")
     written = tmdl.write(built, project_dir / "out")
     assert not [p.name for p in written.rglob("*.tmdl") if "ReplaceErrorValues" in p.read_text()]

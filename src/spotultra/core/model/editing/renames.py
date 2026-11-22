@@ -1,4 +1,5 @@
 from .. import declare
+from ..parsing import terms
 from . import lookup, references
 
 
@@ -8,6 +9,9 @@ def rename_table(model: dict, args) -> str:
     lookup.require_free(lookup.names_of(model), new, old, "table")
     names = [*lookup.names_of(model), new]
     model["tables"] = {new if k == old else k: v for k, v in lookup.tables_of(model).items()}
+    held = terms.keys()["measures_table"]
+    if model.get(held) == old:
+        model[held] = new
     relationships = references.relink(model, lambda t, c: (new if t == old else t, c))
 
     def table_ref(name: str, quoted: bool) -> str | None:
@@ -24,7 +28,7 @@ def rename_column(model: dict, args) -> str:
     lookup.require_free(columns, new, old, f"column of {table}")
     entry, note = lookup.entry_of(columns[old]), ""
     bound = not entry.get("expr") and "labels" not in entry
-    if bound and "source" in spec and "from" not in entry:
+    if bound and terms.reads(spec) and terms.keys()["from"] not in entry:
         entry, note = {"from": old, **entry}, f"; from: {old} keeps the source column"
     elif bound and isinstance(spec.get("m"), str):
         spec["m"], note = declare.renamed(spec["m"], old, new), "; the table's M renames the column"

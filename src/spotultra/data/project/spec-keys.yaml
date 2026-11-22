@@ -222,3 +222,23 @@ discovery:
               if Found[HasError] then
                   Table.FromRecords({{[{c[item]} = r[{c[item]}], {c[failed]} = {contribution}, {c[message]} = Found[Error][Message]]}}, Value.Type({guarded}), MissingField.UseNull)
               else Found[Value]))
+model.yaml:
+  tables: tables
+  measures: measures
+  measures_table: measures_table
+  mode: mode
+  entity: entity
+  schema: schema
+  expression: expression
+  from: from
+  strict: strict
+  labels: labels
+  table_keys: [columns, measures, hidden, desc, mode]
+  texts: [mode, entity, schema, expression]
+  forms:
+    m: {keys: [], columns: []}
+    source: {keys: [], columns: [from, culture, strict, m]}
+    entity: {keys: [schema, expression], columns: [from], modes: [direct_lake, direct_query], kind: entity, needs_columns: true}
+  with_labels: [from]
+  mode_forms: {direct_lake: [entity]}
+  no_measures_table: [direct_lake]

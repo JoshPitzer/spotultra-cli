@@ -4,7 +4,7 @@ from ..semantic import Column
 from . import terms
 
 
-def parsed_column(table_name: str, column_name: str, spec, context: dict, parent, declared: bool) -> tuple[Column, dict] | None:
+def parsed_column(table_name: str, column_name: str, spec, context: dict, parent, declared: bool, form: str) -> tuple[Column, dict] | None:
     errors: specyaml.Errors = context["errors"]
     if spec is None or isinstance(spec, str):
         words = (spec or "string").split()
@@ -18,10 +18,7 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
     raw_type = str(spec.get("type", "string")).lower()
     if raw_type not in terms.TYPES:
         problems.append(f"unknown type {raw_type}; use one of {sorted(set(terms.TYPES))}")
-    if not declared and set(spec) & terms.SOURCE_ONLY:
-        problems.append(f"{sorted(set(spec) & terms.SOURCE_ONLY)} apply only in tables with `source:`")
-    if not declared and "from" in spec and "labels" not in spec:
-        problems.append("`from:` applies only in tables with `source:`, or with `labels:`")
+    problems += _misplaced(spec, form)
     if "expr" in spec and ({"from", "labels", "m"} & set(spec)):
         problems.append("`expr` cannot be combined with `from:`, `labels:` or `m:`")
     if "m" in spec and ({"from", "labels"} & set(spec)):
@@ -79,6 +76,20 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
         "else_sort": else_sort,
     }
     return Column(column_name, **values), extra
+
+
+def _misplaced(spec: dict, form: str) -> list[str]:
+    keys, texts = terms.keys(), terms.texts()["column"]
+    forms, labelled = keys["forms"], keys["labels"] in spec
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for key in spec:
+        holders = tuple(f for f, shape in forms.items() if key in shape["columns"])
+        if holders and form not in holders and not (labelled and key in keys["with_labels"]):
+            groups.setdefault(holders, []).append(key)
+    return [
+        texts["misplaced_labels" if set(found) & set(keys["with_labels"]) else "misplaced"].format(forms=terms.either(holders), keys=terms.named(sorted(found)))
+        for holders, found in groups.items()
+    ]
 
 
 def _row_level(expr: str, table_name: str, names: list[str]) -> bool:

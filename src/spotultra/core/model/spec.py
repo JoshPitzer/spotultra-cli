@@ -39,7 +39,11 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
             "calculated columns that use only their own row; derive them in Power Query (a column `m:` in a `source:` table, a step in an `m:` table) "
             "so they are computed at refresh and any error is reported: " + ", ".join(row_level)
         )
-    if spec.get("measures"):
+    keys = terms.keys()
+    lake = _lake(tables)
+    if spec.get(keys["measures"]) and lake:
+        _owned(spec, tables, names, warnings, errors, lake)
+    elif spec.get(keys["measures"]):
         measures = [m for i, s in enumerate(spec["measures"]) if (m := member_spec.parsed_measure(s, names, warnings, errors, spec["measures"], i))]
         if measures_table in {t.name for t in tables}:
             errors.add(spec, "measures", f"measures: the measures table '{measures_table}' is also a table of the model; set measures_table to another name")
@@ -85,10 +89,31 @@ def _locations(path: Path, spec: dict) -> dict:
     return found
 
 
+def _lake(tables: list[Table]) -> str | None:
+    modes = terms.storage()["modes"]
+    held = {modes[k] for k in terms.keys()["no_measures_table"]}
+    return next((t.mode for t in tables if t.mode in held), None)
+
+
+def _owned(spec: dict, tables: list[Table], names: list[str], warnings: list[str], errors: specyaml.Errors, mode: str) -> None:
+    keys, texts = terms.keys(), terms.texts()["model"]
+    listed = spec[keys["measures"]]
+    measures = [m for i, s in enumerate(listed) if (m := member_spec.parsed_measure(s, names, warnings, errors, listed, i))]
+    named = specyaml.raw(spec, keys["measures_table"])
+    owner = next((t for t in tables if t.name == named), None)
+    if named is None:
+        errors.add(spec, keys["measures"], texts["measures_table_needed"].format(mode=mode))
+    elif named not in spec[keys["tables"]]:
+        errors.add(spec, keys["measures_table"], texts["measures_table_unknown"].format(name=named, mode=mode))
+    elif owner is not None:
+        owner.measures += measures
+
+
 def _expressions(spec: dict, source: dict | None, warnings: list[str]) -> dict[str, str]:
     expressions = dict(spec.get("expressions") or {})
     injected = (source or {}).get("expressions") or {}
     uses = any(isinstance(t, dict) and ("source" in t or terms.USES_SOURCE.search(str(t.get("m") or ""))) for t in spec["tables"].values())
+    uses = uses or any(terms.reads_source(t) for t in spec[terms.keys()["tables"]].values())
     if not injected or not uses:
         return expressions
     if "Source" in expressions:

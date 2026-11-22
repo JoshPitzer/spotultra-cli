@@ -2,6 +2,7 @@ import copy
 
 from ...errors import SpecError
 from .editing import changes, relationships, renames
+from .parsing import terms
 
 OPERATIONS = {
     "rename_table": renames.rename_table,
@@ -26,7 +27,7 @@ FORMS = {
     "set_column": "{table, column, <column keys>}",
     "unset_column": "{table, column, keys: [...]}",
     "put_column": "{table, column, <column entry>}",
-    "put_table": "{name, m or source, columns, ...}",
+    "put_table": terms.texts()["edit"]["put_table"].format(forms=terms.texts()["joins"]["either"].join(terms.keys()["forms"])),
     "remove": "{table} or {table, column} or {measure}",
     "activate": '"A[x] -> B[y]"',
     "deactivate": '"A[x] -> B[y]"',

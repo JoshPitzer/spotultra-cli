@@ -1,15 +1,17 @@
 from ....errors import SpecError
 from ... import dax, specyaml
 from ..semantic import Model, Table
+from . import terms
 
 
 def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.Errors) -> None:
     columns = model.columns()
     names = [t.name for t in model.tables]
     column_names: dict[str, str] = {}
+    keys = terms.keys()
     for t in model.tables:
         for c in t.columns:
-            if t.name != measures_table:
+            if t.name in spec[keys["tables"]]:
                 column_names.setdefault(c.name.lower(), f"{t.name}[{c.name}]")
     seen: set[str] = set()
     for t in model.tables:
@@ -26,17 +28,16 @@ def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.
                         f"{t.name}[{c.name}]: sort_by column '{c.sort_by}' is computed from {t.name}[{c.name}], a circular dependency the engine "
                         "rejects at refresh; sort by a column that does not depend on it",
                     )
-        measure_specs = (
-            spec["measures"] if t.name == measures_table and t.name not in spec["tables"] else (spec["tables"].get(t.name) or {}).get("measures") or []
-        )
+        own, top = _measure_specs(t, spec, measures_table)
         for i, m in enumerate(t.measures):
+            holder, index = _placed(own, top, i)
             if m.name in seen:
                 taken = f"; SpotUltra adds '{m.name}' as the card companion of '{m.zero_for}', so rename the authored measure" if m.zero_for else ""
-                errors.add(measure_specs, min(i, len(measure_specs) - 1), f"duplicate measure: {m.name}{taken}")
+                errors.add(holder, index, terms.texts()["model"]["duplicate_measure"].format(name=m.name, taken=taken))
             elif m.name.lower() in column_names:
                 errors.add(
-                    measure_specs,
-                    min(i, len(measure_specs) - 1),
+                    holder,
+                    index,
                     f"measure '{m.name}' has the name of column {column_names[m.name.lower()]}; the engine refuses a measure named like a column at deploy, "
                     "so rename one of them",
                 )
@@ -45,6 +46,33 @@ def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.
         for side in ((r.from_table, r.from_column), (r.to_table, r.to_column)):
             if side not in columns:
                 errors.add(spec.get("relationships"), i, f"relationship column not found: {side[0]}[{side[1]}]")
+    _expressions(model, spec, errors)
+
+
+def _measure_specs(t: Table, spec: dict, measures_table: str) -> tuple[list, list]:
+    keys = terms.keys()
+    tables = spec[keys["tables"]]
+    own = (tables.get(t.name) or {}).get(keys["measures"]) or [] if t.name in tables else []
+    top = spec.get(keys["measures"]) or [] if t.name == measures_table else []
+    return own, top
+
+
+def _placed(own: list, top: list, i: int) -> tuple[list, int]:
+    if i < len(own) or not top:
+        return own, min(i, len(own) - 1)
+    return top, min(i - len(own), len(top) - 1)
+
+
+def _expressions(model: Model, spec: dict, errors: specyaml.Errors) -> None:
+    keys, texts, source = terms.keys(), terms.texts()["table"], terms.source_name()
+    tables = spec[keys["tables"]]
+    for t in model.tables:
+        if t.expression is None or t.expression in model.expressions:
+            continue
+        given = tables.get(t.name)
+        holder, key = (given, keys["expression"]) if isinstance(given, dict) and keys["expression"] in given else (tables, t.name)
+        template = texts["expression_no_source"] if t.expression == source else texts["expression_unknown"]
+        errors.add(holder, key, template.format(table=t.name, expression=t.expression, source=source))
 
 
 def builds_on_dax_columns(where: str, tables: list[Table], names: list[str]) -> bool:

@@ -1,0 +1,30 @@
+joins:
+  key: "`{key}`"
+  list: ", "
+  either: " or "
+forms:
+  m: "`m` (Power Query)"
+  source: "`source` (a table from spotultra.yaml's source)"
+  entity: "`entity` (a table or view read through a model expression)"
+table:
+  form_none: "table {table}: needs one of {described}"
+  form_several: "table {table}: has {given}; keep exactly one of {forms}"
+  value_needed: "table {table}: {key} needs one name"
+  key_needs_form: "table {table}: {key} applies only to a table with {forms}"
+  mode_unknown: "table {table}: mode '{mode}' is not a storage mode; use one of {modes}"
+  mode_needs_form: "table {table}: `mode: {mode}` needs {forms}"
+  form_modes: "table {table}: a table with {form} takes one of the modes {modes}; without `mode` it is {default}"
+  needs_columns: "table {table}: a table with {form} needs at least one column read from it, a column without `expr` or `labels:`"
+  expression_unknown: "table {table}: expression '{expression}' is not in model.yaml `expressions:`; name one of them, or leave out `expression` to read through {source}, the project's source"
+  expression_no_source: "table {table}: reads through {source}, the project's source, but spotultra.yaml gives no usable `source`; add one, or define {source} in model.yaml `expressions:`"
+  strict: "table {table}: `strict` has no effect now, since a value that does not convert is an error in its cell; it is set on {columns}"
+column:
+  misplaced: "only a table with {forms} takes {keys}"
+  misplaced_labels: "only a table with {forms}, or a column with `labels:`, takes {keys}"
+  no_fold: "{table}[{column}]: the step that converts its text with `format` does not fold to the source; Power Query runs it after reading the column"
+model:
+  duplicate_measure: "duplicate measure: {name}{taken}"
+  measures_table_needed: "measures: in a model with a {mode} table SpotUltra adds no measures table; set measures_table to the model's table that holds these measures"
+  measures_table_unknown: "measures_table: '{name}' is not a table of the model; in a model with a {mode} table the measures go on one of its own tables"
+edit:
+  put_table: "{{name, {forms}, columns, ...}}"

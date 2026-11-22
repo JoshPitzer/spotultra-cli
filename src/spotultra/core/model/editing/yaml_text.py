@@ -1,9 +1,11 @@
 import yaml
 
 from ... import specyaml
+from ..parsing import terms
 
 TEXT_KEYS = {"name", "desc", "folder", "format", "expr", "m", "source", "from", "else", "else_sort", "sort_by", "culture", "category", "summarize", "type"}
 TEXT_MAPS = {"labels", "source", "expressions"}
+TEXT_KEYS = TEXT_KEYS | terms.table_texts()
 
 
 def plain(value, text: bool = False):

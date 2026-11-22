@@ -7,17 +7,107 @@ from . import column_spec, member_spec, terms
 
 def parsed_table(table_name: str, spec, context: dict, parent) -> Table | None:
     errors: specyaml.Errors = context["errors"]
-    if not isinstance(spec, dict) or ("m" not in spec and "source" not in spec):
-        errors.add(parent, table_name, f"table {table_name}: needs `m` (Power Query) or `source:` (a table from spotultra.yaml's source)")
+    form = _form(table_name, spec, errors, parent)
+    if form is None:
         return None
-    if "m" in spec and "source" in spec:
-        errors.add(parent, table_name, f"table {table_name}: use either `m` or `source:`, not both")
+    _form_keys(table_name, spec, form, errors)
+    mode = _mode(table_name, spec, form, errors)
+    read = _entity(table_name, spec, form, errors)
+    table = _parsed(table_name, spec, context, parent, form)
+    if table is not None:
+        table.mode = mode
+    if table is not None and read is not None:
+        table.entity, table.schema, table.expression = read
+    return table
+
+
+def _form(table_name: str, spec, errors: specyaml.Errors, parent) -> str | None:
+    form = terms.form_of(spec)
+    if form is not None:
+        return form
+    texts, forms, given = terms.texts(), terms.keys()["forms"], terms.given_forms(spec)
+    described = texts["joins"]["list"].join(texts["forms"][f] for f in forms)
+    template = texts["table"]["form_several"] if given else texts["table"]["form_none"]
+    errors.add(parent, table_name, template.format(table=table_name, described=described, forms=terms.named(forms), given=terms.named(given)))
+    return None
+
+
+def _form_keys(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> None:
+    forms, template = terms.keys()["forms"], terms.texts()["table"]["key_needs_form"]
+    for key in spec:
+        holders = [f for f, shape in forms.items() if key in shape["keys"]]
+        if holders and form not in holders:
+            errors.add(spec, key, template.format(table=table_name, key=terms.either([key]), forms=terms.either(holders)))
+
+
+def _mode(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> str | None:
+    keys, texts, words = terms.keys(), terms.texts()["table"], terms.storage()
+    modes, shape = words["modes"], keys["forms"][form]
+    default = modes[words["kinds"][shape["kind"]]["mode"]] if shape.get("kind") else None
+    given = specyaml.raw(spec, keys["mode"])
+    if given is None:
+        return default
+    named = next((k for k, v in modes.items() if v == given), None)
+    holders = keys["mode_forms"].get(named)
+    if named is None:
+        message = texts["mode_unknown"].format(table=table_name, mode=given, modes=terms.listed(modes.values()))
+    elif holders is not None and form not in holders:
+        message = texts["mode_needs_form"].format(table=table_name, mode=given, forms=terms.either(holders))
+    elif named not in shape.get("modes", modes):
+        taken = terms.listed(modes[k] for k in shape["modes"])
+        message = texts["form_modes"].format(table=table_name, form=terms.either([form]), modes=taken, default=default)
+    else:
+        return given
+    errors.add(spec, keys["mode"], message)
+    return None
+
+
+def _entity(table_name: str, spec: dict, form: str, errors: specyaml.Errors) -> tuple[str | None, str | None, str] | None:
+    keys = terms.keys()
+    if form != keys["entity"]:
         return None
+    named = (keys["entity"], keys["schema"], keys["expression"])
+    for key in named:
+        value = specyaml.raw(spec, key)
+        if key in spec and (isinstance(spec[key], (dict, list)) or value is None or not value.strip()):
+            errors.add(spec, key, terms.texts()["table"]["value_needed"].format(table=table_name, key=terms.either([key])))
+    entity, schema, expression = (specyaml.raw(spec, key) for key in named)
+    return entity, schema, expression or terms.source_name()
+
+
+def _unfolded(table_name: str, column_specs: dict, parsed: list, context: dict) -> None:
+    key, texts = terms.keys()["strict"], terms.texts()
+    found = [name for name, s in column_specs.items() if isinstance(s, dict) and key in s]
+    if found:
+        context["warnings"].append(texts["table"]["strict"].format(table=table_name, columns=terms.listed(found)))
+    for _, c, extra in parsed:
+        if extra["parse"] is not None and extra["m"] is None:
+            context["warnings"].append(texts["column"]["no_fold"].format(table=table_name, column=c.name))
+
+
+def _reading(table_name: str, form: str, parsed: list, declared: bool, errors: specyaml.Errors, parent) -> bool:
+    keys = terms.keys()
+    shape = keys["forms"][form]
+    if declared or keys["from"] not in shape["columns"]:
+        return True
+    reading = [(c, extra) for _, c, extra in parsed if not c.expr and extra["labels"] is None]
+    for c, extra in reading:
+        c.source = extra["from"] or c.name
+    if reading or not shape.get("needs_columns"):
+        return True
+    errors.add(parent, table_name, terms.texts()["table"]["needs_columns"].format(table=table_name, form=terms.either([form])))
+    return False
+
+
+def _parsed(table_name: str, spec: dict, context: dict, parent, form: str) -> Table | None:
+    errors: specyaml.Errors = context["errors"]
     for message in specyaml.unknown_keys(spec, terms.TABLE_KEYS):
         errors.add(parent, table_name, f"table {table_name}: {message}")
     declared = "source" in spec
     column_specs = spec.get("columns") or {}
-    parsed = [(name, *found) for name, s in column_specs.items() if (found := column_spec.parsed_column(table_name, name, s, context, column_specs, declared))]
+    parsed = [
+        (name, *found) for name, s in column_specs.items() if (found := column_spec.parsed_column(table_name, name, s, context, column_specs, declared, form))
+    ]
     columns = [c for _, c, _ in parsed]
     taken = {c.name for c in columns}
     plain = [
@@ -39,6 +129,10 @@ def parsed_table(table_name: str, spec, context: dict, parent) -> Table | None:
     for _, c, extra in parsed:
         if extra["labels"] is not None and not (not declared and _cycle(table_name, c.name, links, errors, column_specs)):
             columns += _labels(table_name, c, extra, columns, plain, taken, declared, context, column_specs)
+    if declared:
+        _unfolded(table_name, column_specs, parsed, context)
+    if not _reading(table_name, form, parsed, declared, errors, parent):
+        return None
     measure_specs = spec.get("measures") or []
     measures = [m for i, s in enumerate(measure_specs) if (m := member_spec.parsed_measure(s, context["names"], context["warnings"], errors, measure_specs, i))]
     m = spec.get("m")
