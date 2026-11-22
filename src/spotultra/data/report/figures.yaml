@@ -9,4 +9,3 @@ roles:
 text_roles: [status, comparison_label, comparison_value, commentary]
 filled_roles: [status, progress, decoration]
 unbound_roles: [unsupported, decoration]
-colour: '#[A-Fa-f0-9]{6}'

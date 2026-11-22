@@ -7,6 +7,7 @@ from . import controls
 MESSAGES_PATH = ("messages", "core", "report.yaml")
 VALUES_PATH = ("report", "figures.yaml")
 PBIR_PATH = ("formats", "pbir.yaml")
+PATTERNS_PATH = ("report", "patterns.yaml")
 
 
 def _roles(group: str) -> tuple:
@@ -19,7 +20,7 @@ ROLES = tuple(config.data(*VALUES_PATH)["roles"].values())
 TEXT_KEYS = {
     config.data(*PBIR_PATH)["properties"][name] for name in ("font_family", "font_size", "font_color", "bold", "italic", "underline", "horizontal_alignment")
 }
-COLOR = re.compile(config.data(*VALUES_PATH)["colour"])
+COLOR = re.compile(config.data(*PATTERNS_PATH)["hex_colour"])
 
 
 def box(value: object) -> tuple | None:

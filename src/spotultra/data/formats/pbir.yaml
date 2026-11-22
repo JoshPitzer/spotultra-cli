@@ -145,6 +145,8 @@ objects:
   legend: legend
   labels: labels
   data_point: dataPoint
+  text: text
+  icon: icon
 properties:
   show: show
   radius: radius
@@ -172,7 +174,7 @@ properties:
   padding_individual: paddingIndividual
   background_show: backgroundShow
   tile_shape: tileShape
-  rectangle_rounded_curve: rectangleRoundedCurve
+  rectangle_rounded_curve: &rectangle_rounded_curve rectangleRoundedCurve
   fill_color: fillColor
   transparency: transparency
   weight: weight
@@ -180,6 +182,14 @@ properties:
   inner_padding: innerPadding
   outer_padding: outerPadding
   fill: fill
+  left_margin: leftMargin
+  right_margin: rightMargin
+  top_margin: topMargin
+  bottom_margin: bottomMargin
+  vertical_alignment: verticalAlignment
+  shape_type: shapeType
+  icon_size: iconSize
+  placement: placement
 text_run:
   value: value
   text_style: textStyle
@@ -271,8 +281,9 @@ text_style_values:
   slanted: [italic, oblique]
   underline: underline
   none: none
+  bold_weights: [bold, bolder, "600", "700", "800", "900"]
 shape:
-  radii: [rectangleRoundedCurve, roundEdge]
+  radii: [*rectangle_rounded_curve, roundEdge]
 image_source:
   image: image
   name: name
@@ -282,6 +293,7 @@ image_values:
   scaling: Normal
   fit: Stretch
   image_scaling: Fit
+  scalings: [Fit, Fill, Normal]
 visual_config:
   visual_type: visualType
   query: query
@@ -306,6 +318,9 @@ selector:
   metadata: metadata
 selector_values:
   default: default
+  hover: hover
+  press: press
+  disabled: disabled
 alignment_values:
   left: left
   center: center
@@ -313,3 +328,9 @@ alignment_values:
 tile_shape_values:
   rectangle: rectangle
   rounded: rectangleRoundedByPixel
+button_states: [default, hover, press, disabled]
+vertical_alignment_values:
+  middle: middle
+icon_values:
+  shapes: [information, reset, back, help, leftArrow, rightArrow, upArrow, downArrow, blank, bookmarks, applyAllSlicers, clearAllSlicers]
+  placement: custom

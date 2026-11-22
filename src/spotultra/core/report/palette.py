@@ -11,6 +11,7 @@ from .fields import Ref
 MESSAGES_PATH = ("messages", "core", "report.yaml")
 VALUES_PATH = ("report", "palette.yaml")
 PBIR_VALUES_PATH = ("report", "pbir.yaml")
+PATTERNS_PATH = ("report", "patterns.yaml")
 
 
 def _texts() -> dict:
@@ -125,7 +126,7 @@ def _selector(ref: Ref, value: str) -> dict:
 
 
 def _colours(values: list[str]) -> list[str]:
-    pattern = config.data(*VALUES_PATH)["colour"]
+    pattern = config.data(*PATTERNS_PATH)["hex_colour"]
     if not isinstance(values, list) or any(not isinstance(value, str) or re.fullmatch(pattern, value) is None for value in values):
         raise SpecError(_texts()["colours"])
     return [value.upper() for value in values]

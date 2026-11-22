@@ -1,0 +1,14 @@
+binding_types:
+  clear_slicers: clear_slicers
+  apply_slicers: apply_slicers
+  back: back
+  page: page
+  bookmark: bookmark
+  url: url
+targeted_bindings: [page, bookmark, url]
+url_schemes: [http, https]
+item_keys: [id, kind, box, label, label_style, state, intent, binding, objects, container]
+item_kinds:
+  button: button
+  text: text
+item_states: [normal, selected]
