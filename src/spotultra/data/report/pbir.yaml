@@ -1,6 +1,4 @@
 datetime:
-  utc_designator: Z
-  utc_offset: "+00:00"
   timespec: microseconds
 text:
   transforms:

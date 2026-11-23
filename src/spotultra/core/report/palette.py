@@ -11,6 +11,7 @@ from .fields import Ref
 MESSAGES_PATH = ("messages", "core", "report.yaml")
 VALUES_PATH = ("report", "palette.yaml")
 PBIR_VALUES_PATH = ("report", "pbir.yaml")
+TIME_FORMAT_PATH = ("exchange", "layout.yaml")
 PATTERNS_PATH = ("report", "patterns.yaml")
 TMDL_PATH = ("formats", "tmdl.yaml")
 
@@ -95,6 +96,7 @@ def requirements(refs: dict[str, list[Ref]], profile: dict) -> list[Ref]:
 
 def _literal(value: object, ref: Ref) -> str:
     forms, written = pbir.names()["literals"], config.data(*PBIR_VALUES_PATH)["datetime"]
+    times = config.data(*TIME_FORMAT_PATH)["time_format"]
     types = config.data(*TMDL_PATH)["data_types"]
     if value is None:
         return forms["null_value"]
@@ -108,7 +110,7 @@ def _literal(value: object, ref: Ref) -> str:
         return (forms["decimal"] if ref.type == types["decimal"] else forms["number"]).format(value=value)
     if ref.type == types["datetime"]:
         try:
-            parsed = datetime.fromisoformat(value.replace(written["utc_designator"], written["utc_offset"])) if isinstance(value, str) else value
+            parsed = datetime.fromisoformat(value.replace(times["utc_suffix"], times["utc_offset"])) if isinstance(value, str) else value
             if isinstance(parsed, datetime):
                 if parsed.tzinfo is not None:
                     parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)

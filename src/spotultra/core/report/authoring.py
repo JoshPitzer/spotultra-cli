@@ -11,6 +11,7 @@ MESSAGES_PATH = ("messages", "core", "report.yaml")
 VALUES_PATH = ("report", "authoring.yaml")
 PATTERNS_PATH = ("report", "patterns.yaml")
 PBIR_VALUES_PATH = ("report", "pbir.yaml")
+TIME_FORMAT_PATH = ("exchange", "layout.yaml")
 
 
 def _texts() -> dict:
@@ -251,9 +252,9 @@ def _typed(value, descriptor: dict, where: str):
         return _text(value, where, kind == "fontFamily")
     if "dateTime" in descriptor:
         text = _text(value, where)
-        moments = config.data(*PBIR_VALUES_PATH)["datetime"]
+        moments = config.data(*TIME_FORMAT_PATH)["time_format"]
         try:
-            return {"dateTime": datetime.fromisoformat(text.replace(moments["utc_designator"], moments["utc_offset"])).isoformat()}
+            return {"dateTime": datetime.fromisoformat(text.replace(moments["utc_suffix"], moments["utc_offset"])).isoformat()}
         except ValueError:
             raise SpecError(texts["datetime"].format(where=where)) from None
     if "misc" in descriptor or "reference" in descriptor:
