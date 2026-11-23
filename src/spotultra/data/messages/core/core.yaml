@@ -63,7 +63,6 @@ requirement:
   repeated: "{where}: `{key}: {field}` is already given in {first}; a requirement has one {field}"
   name_line: "{where}: the {name} is one line of at most {max} characters; it names the project and the items deployed from it"
 library:
-  unknown_template: "unknown source template '{name}'; available:\n{templates}"
   no_path_shape: "template {name} does not say how a connection path fills its parameters; pass --param NAME=VALUE for:\n{parameters}"
   unknown_source: "unknown source template '{name}'; run `spotultra sources`"
   path_shape: "connection path {path!r} does not have the shape {shape!r} that template {name} binds to"

@@ -55,7 +55,7 @@ def templates_for(connection_type: str | None) -> dict[str, list[str]]:
 def connection_params(template_name: str, path: str) -> dict[str, str]:
     template = sources().get(template_name)
     if template is None:
-        raise ConfigError(_texts()["unknown_template"].format(name=template_name, templates=listed(sources())))
+        raise ConfigError(refusal("unknown_template", template=template_name, available=listed(sources())))
     declared = template.get("connection") or {}
     shape, params = declared.get("path"), declared.get("params")
     if not shape or not params:
