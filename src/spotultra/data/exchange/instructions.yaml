@@ -38,6 +38,7 @@ options:
   text: --text
   id: --id
   slot: --slot
+  tenant: --tenant
 metavars:
   replace: KIND=GUID
   directory: FOLDER
@@ -149,9 +150,8 @@ refusals:
 
     --model <dataset GUID>
   connections_outside: >-
-    `spotultra connections` outside a project needs --model <dataset GUID> and the project it belongs to. To list the tenant's connections, call
-    `read_connections` on server spotultra/cli through `spotultra_gateway` with no arguments: it saves the list as
-    downloads/cli/non-project/sources/connection-list/list.json in the Spotultra MCP's data folder.
+    `spotultra connections` outside a project needs --model <dataset GUID> and the project it belongs to. `spotultra connections --tenant` lists
+    the tenant's connections from anywhere.
   no_scaffold: "the catalog {catalog} has no scaffold yet: run `spotultra catalog init`, which writes it"
   workspace_missing: >-
     {path}: set `workspace` to the GUID of the workspace to deploy into; obtain it with the Spotultra MCP when only the workspace's name is known.
@@ -222,8 +222,8 @@ refusals:
 
     `table_m`
   connection_needs_id: >-
-    connection {action} needs the connection's GUID: `spotultra connection` lists the stored connections, and `read_connections` on server
-    spotultra/cli, through `spotultra_gateway`, lists the tenant's.
+    connection {action} needs the connection's GUID: `spotultra connection` lists the stored connections, and `spotultra connections --tenant`
+    lists the tenant's.
   replace_kinds: >-
     --replace {value!r}: give <kind>=<GUID> for the item to update in place of creating one; it needs --approved-by-user too. <kind> is one
     of:
@@ -243,7 +243,7 @@ refusals:
 
     {lines}
 
-    Call `read_connections` on server spotultra/cli through `spotultra_gateway` to list the tenant's connections. For each data source above, add
+    Run `spotultra connections --tenant` to list the tenant's connections. For each data source above, add
     an entry to `connections` in spotultra.yaml with its `type` and `path` copied exactly as shown and `connection: <connection GUID>`, the GUID of
     the connection that reaches it; a model with a single data source may name that GUID as `connection: <connection GUID>` instead. When none
     reaches it, take the route for its credential that `spotultra capabilities sources connect` describes; store a connection created either way

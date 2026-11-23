@@ -70,6 +70,14 @@ def _read(subject: layout.Subject) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def read(role: str, arguments: dict | None = None) -> outcomes.Answers:
+    reply = client.connect().call(layout.tool_name(role), dict(arguments or {}))
+    if outcomes.status(reply) != "completed":
+        code, message = outcomes.error(reply)
+        raise ServiceError(message or str(code))
+    return outcomes.Answers(None, 0, reply)
+
+
 def unsettled(subject: layout.Subject) -> list[tuple[int, str]]:
     k = layout.names()["run"]
     found = _read(subject) or {}

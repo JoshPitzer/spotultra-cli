@@ -225,6 +225,12 @@ run_log:
     stopped: "stopped: {stopped}"
 project_config:
   template: template
+tenant_connections:
+  connection_id: connection_id
+  name: name
+  connectivity: connectivity
+  type: type
+  path: path
 connection_record:
   profile: profile
   probe: probe

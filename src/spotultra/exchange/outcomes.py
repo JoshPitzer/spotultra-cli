@@ -48,7 +48,7 @@ def _key(parts: tuple[str, ...]) -> str:
 
 
 class Answers:
-    def __init__(self, subject: layout.Subject, step: int, reply: dict | None, failure: ServiceError | None = None):
+    def __init__(self, subject: layout.Subject | None, step: int, reply: dict | None, failure: ServiceError | None = None):
         self.subject, self.step, self.reply, self.failure = subject, step, reply, failure
 
     def ok(self) -> "Answers":

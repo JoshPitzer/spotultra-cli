@@ -205,6 +205,17 @@ class Tenant:
         return folder
 
     def call(self, tool: str, arguments: dict) -> dict:
+        if "subject" not in arguments:
+            answers: dict = {}
+            entry = self._run(tool, 1, dict(arguments), answers, None, "inline")
+            return {
+                "run_id": "inline",
+                "step": 1,
+                "status": entry["status"],
+                "values": entry.get("values", {}),
+                "answers": answers,
+                **({"error": entry["error"]} if "error" in entry else {}),
+            }
         subject = json.dumps(arguments["subject"], sort_keys=True)
         step = arguments["step"]
         held = self.runs.get(subject)

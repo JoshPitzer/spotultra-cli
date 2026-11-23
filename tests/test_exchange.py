@@ -229,3 +229,21 @@ def test_settings_follow_the_installed_file(tmp_path, monkeypatch):
     data = install_data_folder(tmp_path / "two", monkeypatch)
     assert Path(config.get("mcp", "data_root")) == data
     assert Tenant(data).root == data / "downloads" / "cli"
+
+
+def test_connections_tenant_lists_the_tenants_connections_from_anywhere(catalog_root, tenant, capsys, tmp_path, monkeypatch):
+    details = {"type": "AzureDataLakeStorage", "path": "https://a/b"}
+    tenant.connections = [
+        {
+            "id": "00000000-0000-4000-8000-0000000000ee",
+            "displayName": "lake",
+            "connectivityType": "ShareableCloud",
+            "connectionDetails": details,
+            "credentialDetails": {"x": 1},
+        }
+    ]
+    monkeypatch.chdir(tmp_path)
+    code, printed, _ = drive(["connections", "--tenant"], tenant, capsys)
+    assert code == 0 and printed == [{"connection_id": "00000000-0000-4000-8000-0000000000ee", "name": "lake", "connectivity": "ShareableCloud", **details}]
+    code, _, err = drive(["connections"], tenant, capsys)
+    assert code == 2 and "`spotultra connections --tenant` lists the tenant's connections" in err

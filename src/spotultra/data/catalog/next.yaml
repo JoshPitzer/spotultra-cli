@@ -11,9 +11,8 @@ no_data_source: >-
   ask the user only when they do not say.
   Then run `spotultra requirement set {requirement} --data-source <id>` for each, then `spotultra catalog`.
 no_connection: >-
-  requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. Call
-  `read_connections` on server spotultra/cli through `spotultra_gateway`: it saves the tenant's connections as a file and gives its path. Read it
-  and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each connection whose path is the source's location (the
+  requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. Run
+  `spotultra connections --tenant`, which lists the tenant's connections, and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each connection whose path is the source's location (the
   requirement or its source documentation says where the data is); ask the user only when it is unclear which reach it. When none reaches
   it, take the route for its credential that `spotultra capabilities sources connect` describes: created through the Spotultra MCP when nothing secret is typed,
   the user's own sign-in set on the item's data source through the MCP, or created and named by the user in the Power BI service; then run
