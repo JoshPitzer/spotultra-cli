@@ -8,8 +8,8 @@ They are two projects. The semantic model is built in the project folder below. 
 
 ## Inputs, read in place and never modified
 
-- Requirement: `{requirement_path}/extracted/` (its items; `raw/` holds the documents they cite)
-- Source documentation: {source_paths} (each `extracted/`; `raw/` holds the documents)
+- Requirement: `{requirement_path}/raw/` (what the user handed over, as received; `manifest.json` lists it)
+- Source documentation: {source_paths} (each `raw/`, as received)
 - Connection profile, the schema and values as the connection sees them: {profile_paths}
 - Project folder, already initialised with `spotultra.yaml`: `{project_folder}`
 

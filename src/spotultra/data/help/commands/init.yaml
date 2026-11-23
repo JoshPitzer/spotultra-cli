@@ -2,7 +2,7 @@ help: project for a requirement; create its GUID folder in the catalog, write sp
 arguments:
   --in-catalog: "develop the project in the Spotultra catalog: its files go in its GUID folder there; ask the human whether they want this or --directory"
   --directory: "develop the project in this folder, which the human chose; the catalog keeps its GUID folder, work folder and a record of the folder"
-  --requirement: "the requirement this project serves (id, id prefix or name); the project is created inside the catalog, named from its overview `name` item (refused when there is none), linked to the data sources its sources items name, and registered in its projects.json"
+  --requirement: "the requirement this project serves (id, id prefix or name); the project is created inside the catalog, named from its name, linked to its data sources (`spotultra requirement set` changes both), and registered in its projects.json"
   --template: "source template (`spotultra sources`); a model project takes it or --source-file, a report project neither"
   --source-file: "model project: a YAML file holding the source written as M, as spotultra.yaml `source` holds it (`parameters`, `params`, `source_m`, `list_m`, `table_m`), such as the one a connection's profile records; written into spotultra.yaml laid over the `custom` template with its own `parameters` (none when absent) in place of the template's, in place of --template"
   --model: "report project: dataset GUID of the deployed semantic model the report binds to"

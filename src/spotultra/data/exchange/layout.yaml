@@ -655,14 +655,16 @@ data_source_record:
   kind: kind
   about: about
   created_utc: created_utc
+requirement_record:
+  requirement: requirement
+  name: name
+  data_sources: data_sources
+  created_utc: created_utc
 requirement_listing:
   requirement: requirement
   name: name
   documents: documents
   projects: projects
-  about: about
-  items: items
-  created_utc: created_utc
 guide_sections:
   model: model
   report_project: report-project
@@ -869,53 +871,9 @@ catalog_files:
   raw_document: "{{sha}}.{extension}"
   raw_transcript: "{sha}.transcript.md"
   raw_extension: bin
-  extracted: extracted
-  extracted_items: "{kind}.yaml"
-  extracted_glob: "*.yaml"
-  extracted_empty: "[]\n"
-  extracted_record: "{kind}.json"
+  requirement_record: requirement.json
   requirement_projects: projects.json
   feedback: feedback
-extracted_item:
-  id: id
-  kind: kind
-  text: text
-  sources: sources
-  sha256: sha256
-  where: where
-  data_source: data_source
-  field: field
-extracted_record:
-  kind: kind
-  items: items
-  checked_utc: checked_utc
-extracted_result:
-  items: items
-  total: total
-  checked_utc: checked_utc
-extracted_kinds:
-  data_source:
-    entities: entities
-    attributes: attributes
-    relationships: relationships
-    codes: codes
-    temporal: temporal
-    metrics: metrics
-    controls: controls
-    operations: operations
-  requirement:
-    overview: overview
-    objectives: objectives
-    stakeholders: stakeholders
-    questions: questions
-    definitions: definitions
-    rules: rules
-    constraints: constraints
-    sources: sources
-    acceptance: acceptance
-overview_fields:
-  name: name
-  summary: summary
 core_limits:
   check_budget: 60
   check_shown: 10

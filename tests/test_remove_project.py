@@ -19,7 +19,7 @@ def _downloads(kind: str, guid: str, home):
 
 
 def _registered(catalog_root, kind: str, guid: str):
-    home = requirement.locate(catalog_root, requirement.create(catalog_root)[layout.names()["requirement_listing"]["requirement"]])
+    home = requirement.locate(catalog_root, requirement.create(catalog_root, "Sales")[layout.names()["requirement_record"]["requirement"]])
     requirement.register_project(home, kind, guid)
     return home
 

@@ -8,10 +8,10 @@ from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup import catalog as catalog_cmd
-from spotultra.core import datasource, extracted, raw
+from spotultra.core import datasource, raw
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import mapping as catalog_mapping
-from spotultra.errors import ProjectError, SpecError
+from spotultra.errors import ProjectError
 
 
 @pytest.fixture
@@ -27,10 +27,7 @@ def test_new_registers_a_data_source_once(root):
     result = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM", " Dynamics "], "Customer relationships, leads, opportunities", None, None)
     home = Path(result["path"])
     assert home.parent == root / catalog_layout.DATA_SOURCES_DIR and len(result["data_source"]) == 36
-    assert sorted(p.name for p in home.iterdir()) == sorted([datasource.RECORD_FILE, raw.RAW_DIR, datasource.EXTRACTED_DIR])
-    assert sorted(p.name for p in (home / datasource.EXTRACTED_DIR).iterdir()) == sorted(datasource.EXTRACTED_KINDS)
-    for kind in datasource.EXTRACTED_KINDS:
-        assert (home / datasource.EXTRACTED_DIR / kind / f"{kind}.yaml").read_text() == "[]\n"
+    assert sorted(p.name for p in home.iterdir()) == sorted([datasource.RECORD_FILE, raw.RAW_DIR])
     record = json.loads((home / datasource.RECORD_FILE).read_text())
     assert record == {
         "data_source": result["data_source"],
@@ -50,7 +47,6 @@ def test_new_registers_a_data_source_once(root):
             "kind": "relational",
             "aliases": "CRM, Dynamics",
             "documents": 0,
-            "items": 0,
             "connections": 0,
         }
     ]
@@ -125,38 +121,3 @@ def test_cli_parses_data_source_commands_and_keeps_them_out_of_the_guide():
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static", "--no-connection"]).no_connection is True
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static"]).no_connection is False
     assert "spotultra data-source" not in cli_reference.text()
-
-
-def test_check_validates_source_items_and_writes_json(root, tmp_path):
-    created = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)
-    home = Path(created["path"])
-    doc = tmp_path / "dictionary.md"
-    doc.write_text("Account: one row per account, key CRMCustomerID. AccountStatusCode: ACT Active, INA Inactive, DOR Dormant, HLD On Hold.\n")
-    sha = datasource_cmd.run("add", "CRM", None, None, None, None, str(doc), None)["sha256"]
-    empty = datasource_cmd.run("check", "CRM", None, None, None, None, None, None)
-    assert empty["total"] == 0 and empty["data_source"] == created["data_source"] and empty["items"] == dict.fromkeys(datasource.EXTRACTED_KINDS, 0)
-    (home / extracted.EXTRACTED_DIR / "entities" / "entities.yaml").write_text(f"""- id: E-ACCOUNT
-  object: Account
-  text: One row per CRM account, identified by CRMCustomerID.
-  sources: [{{sha256: {sha}, where: "Account"}}]
-""")
-    (home / extracted.EXTRACTED_DIR / "codes" / "codes.yaml").write_text(f"""- id: CS-ACCOUNT-STATUS
-  object: Account.AccountStatusCode
-  text: "ACT Active, INA Inactive, DOR Dormant, HLD On Hold"
-  labels: {{ACT: Active, INA: Inactive, DOR: Dormant, HLD: On Hold}}
-  sources: [{{sha256: {sha[:12]}}}]
-- id: CS-ACCOUNT-STATUS
-  text: duplicate id
-  sources: [{{sha256: nope}}]
-""")
-    with pytest.raises(SpecError) as failure:
-        datasource_cmd.run("check", created["data_source"], None, None, None, None, None, None)
-    assert "codes.yaml:6:3: id 'CS-ACCOUNT-STATUS' is already used in codes.yaml:1:3" in str(failure.value)
-    assert "codes.yaml:8:14: sha256 nope… is not in raw/manifest.json" in str(failure.value)
-    text = (home / extracted.EXTRACTED_DIR / "codes" / "codes.yaml").read_text()
-    (home / extracted.EXTRACTED_DIR / "codes" / "codes.yaml").write_text(text.split("- id: CS-ACCOUNT-STATUS\n  text: duplicate")[0])
-    result = datasource_cmd.run("check", "crm", None, None, None, None, None, None)
-    assert result["total"] == 2 and result["items"]["entities"] == 1 and result["items"]["codes"] == 1
-    codes = json.loads((home / extracted.EXTRACTED_DIR / "codes" / "codes.json").read_text())
-    assert codes["kind"] == "codes" and codes["items"][0]["object"] == "Account.AccountStatusCode" and codes["items"][0]["labels"]["DOR"] == "Dormant"
-    assert datasource_cmd.run(None, None, None, None, None, None, None, None)[0]["items"] == 2

@@ -3,15 +3,13 @@ from pathlib import Path
 
 from .. import config
 from ..errors import ProjectError
-from . import extracted, raw
+from . import raw
 from .catalog import layout as catalog_layout
 from .catalog import mapping as catalog_mapping
 
 MESSAGES_PATH = ("messages", "core", "core.yaml")
 RECORD_KEYS = ("exchange", "layout.yaml")
 RECORD_FILE = catalog_layout.DATA_SOURCE_FILE
-EXTRACTED_DIR = extracted.EXTRACTED_DIR
-EXTRACTED_KINDS = tuple(config.data(*RECORD_KEYS)["extracted_kinds"]["data_source"].values())
 
 
 def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, about: str | None = None, no_connection: bool = False) -> dict:
@@ -24,7 +22,6 @@ def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, a
     data_source_id = str(uuid.uuid4())
     home = root / catalog_layout.DATA_SOURCES_DIR / data_source_id
     raw.create(home)
-    extracted.create(home, EXTRACTED_KINDS)
     names = config.data(*RECORD_KEYS)
     keys, entry = names["data_source_record"], names["mapping_record"]
     record = {
@@ -82,15 +79,10 @@ def listing(root: Path, tenant: str | None) -> list[dict]:
                 shown["kind"]: rec.get(keys["kind"]),
                 shown["aliases"]: ", ".join(rec.get(keys["aliases"]) or []),
                 shown["documents"]: len(raw.manifest(home)[documents]),
-                shown["items"]: extracted.count(home, EXTRACTED_KINDS),
                 shown["connections"]: len(catalog_mapping.usable_connections(root, home.name, tenant, mapping)),
             }
         )
     return out
-
-
-def check(home: Path) -> dict:
-    return extracted.write(home, extracted.check(home, EXTRACTED_KINDS), config.data(*RECORD_KEYS)["catalog_report"]["data_source"])
 
 
 def elsewhere(root: Path) -> dict[str, Path]:

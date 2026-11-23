@@ -9,7 +9,7 @@ scaffold.json            marks the directory as a catalog: scaffold_version, cre
 inventory.json           everything deployed from this catalog: workspace, model and report GUIDs, by project GUID and item kind, with the item's name as a label
 _settings/               every default the user may change; see settings.md
 data-sources/            what the requirements draw on, and the connections that reach it; see data-sources.md
-requirements/            what the business asked for, as received and as extracted; see requirements.md
+requirements/            what the business asked for, as received; see requirements.md
 projects/
   semantic-models/       one project per semantic model; see projects.md
   interactive-reports/   one project per report, bound to a deployed model
@@ -23,7 +23,7 @@ projects/
 
 **Raw is never modified.** What the user hands over is stored by its sha256 and never changed. A correction is a new raw item. Content is held once in the whole catalog: `add` refuses a document already stored under any data source or requirement, naming where.
 
-**Extraction is the one structure.** Raw items arrive in any form, so nothing is read from them mechanically. The agent extracts them into a fixed set of kinds, each item citing the raw item it came from, and `check` validates that structure. Everything downstream, from naming a project to briefing a builder, works from the extracted items.
+**Raw is read by the agent, never mechanically.** Raw items arrive in any form. Nothing is extracted from them: a requirement records only its name and the data sources it draws on, in `requirement.json`, and the builder reads the raw items themselves.
 
 **One data source, many connections.** A data source is a system. Several connections may reach it with different accounts and scopes, so what is known about the source is kept once under the source, and `mapping.json` lists the connections that belong to it.
 
@@ -37,4 +37,4 @@ Every command uses the one catalog in the Spotultra MCP's data folder. A command
 
 ## The catalog's own README
 
-`catalog init` writes a README into the catalog from `src/spotultra/data/scaffold/catalog.md`; `spotultra about` prints the same text. It explains the layout and the extracted item format to a user or agent looking at the directory.
+`catalog init` writes a README into the catalog from `src/spotultra/data/scaffold/catalog.md`; `spotultra about` prints the same text. It explains the layout to a user or agent looking at the directory.

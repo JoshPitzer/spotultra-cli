@@ -5,13 +5,12 @@
 | State | Next step |
 |---|---|
 | the catalog folder has no scaffold | `catalog init` |
-| no requirement | `requirement new`, then `requirement add` |
+| no requirement | `requirement new --name`, then `requirement add` |
 | a requirement with no raw items | `requirement add --file` or `--text` |
-| raw items but no checked overview name | extract the requirement into `extracted/`, overview first; `requirement check` |
-| sources items name no data source | ask the user the source's name and kind; `data-source new`; link it; `connection add` |
+| the requirement links no data source | ask the user the source's name and kind; `data-source new`; `requirement set --data-source` |
 | a named data source with no stored connection | list the tenant's connections with the Spotultra MCP (`read_connections`); ask which reach it; `connection add` |
 | a data source with no profiled connection | ask which connection the model reads from and which workspace; `connection discover` |
-| a data source without documents | ask the user for the source documentation; `data-source add`; extract it; `data-source check` |
+| a data source without documents | ask the user for the source documentation; `data-source add` |
 | a documented requirement without a model project | ask the workspace, the connection and where the project is developed; `init --requirement` |
 | a model project without shipped evidence | hand the Brief to a fresh build subagent |
 | a built model project without a report project | ask where it is developed; `init --requirement ... --model <dataset GUID>` |
@@ -22,7 +21,7 @@ Where a step needs the user's decision (a source's name, the workspace, the conn
 
 ## The Brief
 
-When a project has no shipped evidence, `catalog` prints the Brief: the whole instruction for a fresh build subagent, from `src/spotultra/data/catalog/brief.md` for a model project and `brief-report.md` for a report project. It names the inputs the builder may read (the requirement's and the sources' `extracted/` folders, the connection profile, the project folder), the CLI, and what done means. The builder starts with `spotultra guide -p <project>` and follows it. Its context holds nothing else.
+When a project has no shipped evidence, `catalog` prints the Brief: the whole instruction for a fresh build subagent, from `src/spotultra/data/catalog/brief.md` for a model project and `brief-report.md` for a report project. It names the inputs the builder may read (the requirement's and the sources' `raw/` folders, the connection profile, the project folder), the CLI, and what done means. The builder starts with `spotultra guide -p <project>` and follows it. Its context holds nothing else.
 
 ## Inside a build
 

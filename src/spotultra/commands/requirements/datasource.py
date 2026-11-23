@@ -51,8 +51,6 @@ def run(
         )
         return result
     home = datasource.locate(root, reference or "")
-    if action == actions["check"]:
-        return datasource.check(home)
     texts = config.data(*MESSAGES)
     if bool(file) == bool(text):
         raise ProjectError(texts["data_source"]["file_or_text"])
@@ -64,7 +62,7 @@ def register(command) -> None:
     names = layout.names()
     actions = names["actions"]
     c = command(NAME, project=False)
-    c.arg(names["arguments"]["action"], nargs="?", choices=[actions["new"], actions["add"], actions["check"]])
+    c.arg(names["arguments"]["action"], nargs="?", choices=[actions["new"], actions["add"]])
     c.arg("data_source", nargs="?", metavar="data-source", key="data-source")
     c.arg(instructions.option("name"))
     c.arg(instructions.option("kind"), words=suggestions())

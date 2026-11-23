@@ -6,8 +6,8 @@ Deliver the interactive report that satisfies the business requirement below on 
 
 ## Inputs, read in place and never modified
 
-- Requirement: `{requirement_path}/extracted/` (its items; `raw/` holds the documents they cite)
-- Source documentation: {source_paths} (each `extracted/`; `raw/` holds the documents)
+- Requirement: `{requirement_path}/raw/` (what the user handed over, as received; `manifest.json` lists it)
+- Source documentation: {source_paths} (each `raw/`, as received)
 - Semantic model: `{model}` in workspace `{workspace}`, already deployed and refreshed; `spotultra dictionary` reads its tables, columns, measures and relationships into dictionary.md, the fields the report may use
 - Project folder, already initialised with `spotultra.yaml`: `{project_folder}`
 

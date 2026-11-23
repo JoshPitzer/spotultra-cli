@@ -238,9 +238,9 @@ def test_catalog_readme_describes_the_scaffold_it_creates(data):
     ):
         assert name in text
     assert "the catalog: scaffold_version, created_utc\n" in text
-    assert "## Extracted items" in text and all(key in text for key in ("`id`", "`text`", "`sources`", "`sha256`", "`where`", "`object`", "`labels`"))
+    assert "extracted" not in text and "requirement.json" in text
     assert (
-        "Extracted items" in catalog_cmd.next_texts()["no_source_documentation"]
+        "extracted" not in catalog_cmd.next_texts()["no_source_documentation"]
         and 'data-source add "<name>"' in catalog_cmd.next_texts()["no_source_documentation"]
     )
 
@@ -260,18 +260,14 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     assert report["state"]["catalog"] == str(root) and report["state"]["requirements"] == [] and report["next"] == catalog_cmd.next_texts()["no_requirement"]
     assert "signed_in" not in report["state"] and "sign_in_problem" not in report["state"]
 
-    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    assert "requirement new --name" in report["next"]
+    rid = requirement_cmd.run("new", None, None, None, "Pipeline View")["requirement"]
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
     report = catalog_cmd.report(as_json=True)
     assert report["next"].startswith(f"requirement {rid} holds nothing yet") and f"requirement add {rid}" in report["next"]
-    sha = requirement_cmd.run("add", rid, None, "We need pipeline by stage from the CRM.")["sha256"]
+    requirement_cmd.run("add", rid, None, "We need pipeline by stage from the CRM.")
     report = catalog_cmd.report(as_json=True)
     assert report["state"]["requirements"][0]["requirement"] == rid and report["state"]["requirements"][0]["data_sources"] == []
-    assert report["next"].startswith(f"requirement {rid} has raw items but no checked overview") and "field: name" in report["next"]
-    assert "nothing is read from them mechanically" in report["next"] and f"requirement check {rid}" in report["next"]
-    home = root / catalog_layout.REQUIREMENTS_DIR / rid
-    (home / "extracted" / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: Pipeline View, sources: [{{sha256: {sha}}}]}}\n")
-    requirement_cmd.run("check", rid, None, None)
-    report = catalog_cmd.report(as_json=True)
     assert report["state"]["requirements"][0]["name"] == "Pipeline View"
     assert (
         report["next"].startswith(f"requirement {rid} (Pipeline View)")
@@ -280,8 +276,8 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     )
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
     assert "names no data source yet" in catalog_cmd.report(as_json=True)["next"]
-    (home / "extracted" / "sources" / "sources.yaml").write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
-    requirement_cmd.run("check", rid, None, None)
+    assert f"requirement set {rid} --data-source" in catalog_cmd.report(as_json=True)["next"]
+    requirement_cmd.run("set", rid, None, None, None, [crm])
     report = catalog_cmd.report(as_json=True)
     assert report["state"]["requirements"][0]["data_sources"] == [
         {"data_source": crm, "name": "Halverson CRM", "connections": [], "no_connection": False, "documents": 0}
@@ -330,7 +326,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     assert (
         brief.startswith("# Build brief")
         and str(folder) in brief
-        and f"{home}/extracted/" in brief
+        and f"{home}/raw/" in brief
         and f"`{root / catalog_layout.DATA_SOURCES_DIR / crm}`" in brief
         and "{" not in brief
     )
@@ -390,7 +386,6 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         "no_catalog",
         "no_requirement",
         "no_raw",
-        "no_overview",
         "no_data_source",
         "no_report_project",
         "no_connection",
@@ -409,19 +404,13 @@ def test_a_source_without_a_connection_is_asked_neither_a_connection_nor_a_profi
 
     root = Path(catalog_cmd.init()["catalog"])
     tenant = Tenant(data)
-    rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    sha = requirement_cmd.run("add", rid, None, "Pipeline against the targets we enter by hand.")["sha256"]
-    home = root / catalog_layout.REQUIREMENTS_DIR / rid
-    (home / "extracted" / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: Pipeline Targets, sources: [{{sha256: {sha}}}]}}\n")
+    rid = requirement_cmd.run("new", None, None, None, "Pipeline Targets")["requirement"]
+    requirement_cmd.run("add", rid, None, "Pipeline against the targets we enter by hand.")
     targets = datasource_cmd.run("new", None, "Sales targets", "static", None, None, None, None, True)["data_source"]
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
     assert catalog_mapping.mapping(root)[targets] == {"name": "Sales targets", "connections": {}, "no_connection": True}
     assert catalog_mapping.mapping(root)[crm] == {"name": "Halverson CRM", "connections": {}}
-    (home / "extracted" / "sources" / "sources.yaml").write_text(
-        f"- {{id: SRC1, data_source: {targets}, text: The targets., sources: [{{sha256: {sha}}}]}}\n"
-        f"- {{id: SRC2, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n"
-    )
-    requirement_cmd.run("check", rid, None, None)
+    requirement_cmd.run("set", rid, None, None, None, [targets, crm])
     found = catalog_cmd.state()
     assert {d["name"]: d["no_connection"] for d in found["requirements"][0]["data_sources"]} == {"Sales targets": True, "Halverson CRM": False}
     assert catalog_cmd.plan(found) == ("no_connection", {"requirement": rid, "title": "Pipeline Targets", "data_source": "Halverson CRM"})
@@ -454,23 +443,16 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tm
     from spotultra.core import requirement as requirement_core
 
     root = Path(catalog_cmd.init()["catalog"])
-    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    rid = requirement_cmd.run("new", None, None, None, "CRM Sales Analytics")["requirement"]
     doc = tmp_path / "br.md"
     doc.write_text("# CRM Sales Analytics Business Requirements Document\n\nPipeline by stage.\n")
-    sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
+    requirement_cmd.run("add", rid, str(doc), None)
     home = root / catalog_layout.REQUIREMENTS_DIR / rid
-    with pytest.raises(
-        ProjectError, match=f"requirement {rid} has no project name.*field: name.*{home}/extracted/overview/overview.yaml.*requirement check {rid}"
-    ):
+    with pytest.raises(ProjectError, match=f"names no data source: run `spotultra requirement set {rid} --data-source"):
         init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid)
     assert list((root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR).iterdir()) == []
-    (home / "extracted" / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: CRM Sales Analytics, sources: [{{sha256: {sha}}}]}}\n")
-    requirement_cmd.run("check", rid, None, None)
-    with pytest.raises(ProjectError, match="names no data source"):
-        init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid)
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
-    (home / "extracted" / "sources" / "sources.yaml").write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
-    requirement_cmd.run("check", rid, None, None)
+    requirement_cmd.run("set", rid, None, None, None, ["CRM"])
 
     text = init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid[:8])
     projects = requirement_core.projects_of(home)
@@ -510,15 +492,9 @@ def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     from spotultra.commands.requirements import requirement as requirement_cmd
 
     root = Path(catalog_cmd.init()["catalog"])
-    rid = requirement_cmd.run("new", None, None, None)["requirement"]
-    sha = requirement_cmd.run("add", rid, None, "Pipeline by stage.")["sha256"]
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
-    (root / catalog_layout.REQUIREMENTS_DIR / rid / "extracted" / "overview" / "overview.yaml").write_text(
-        f"- {{id: OV1, field: name, text: CRM, sources: [{{sha256: {sha}}}]}}\n"
-    )
-    sources = root / catalog_layout.REQUIREMENTS_DIR / rid / "extracted" / "sources" / "sources.yaml"
-    sources.write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
-    requirement_cmd.run("check", rid, None, None)
+    rid = requirement_cmd.run("new", None, None, None, "CRM", [crm])["requirement"]
+    requirement_cmd.run("add", rid, None, "Pipeline by stage.")
     init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid)
     folder = next((root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR).iterdir())
     project = session.open_project(folder)

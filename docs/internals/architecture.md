@@ -23,9 +23,8 @@ spotultra/
     project.py        spotultra.yaml, source resolution, {{placeholder}} filling
     catalog/          the SpotUltra catalog as a package: layout (the names of its folders and files), roots (the scaffold.json marker, finding and resolving a catalog), pointer (the remembered catalog), install (what `catalog init` writes), packaged (the shipped settings), records and templates (the report-template index, locking, publishing), content (a template's files, assets and visual authoring), logos, examples, naming, inventory, mapping
     storage.py        cross-process transaction locks, atomic file writes and recoverable directory publication
-    extracted.py      extracted kinds shared by requirements and data sources: <kind>.yaml items checked, with positioned errors, into <kind>.json
     raw.py            raw items as received: stored by sha256, never modified, listed in a manifest; duplicates refused across the catalog
-    requirement.py    a requirement in the catalog: raw items, extracted/<kind> yaml checked into json
+    requirement.py    a requirement in the catalog: requirement.json (its name and data sources), raw items, projects.json
     datasource.py     a data source the requirements name: data-source.json record, raw items, mapping.json entry
     connection.py     a tenant connection stored under data-sources/connections as reaching one data source
     design/           raster tooling for example report images: canvas framing, background estimation, the ruler and layer rendering; its internal hierarchy is detailed below
@@ -64,14 +63,13 @@ spotultra/
 | `core.catalog` | config, errors, core.storage |
 | `core.storage` | config, errors |
 | `core.raw` | config, errors |
-| `core.extracted` | config, errors, core.raw, core.specyaml |
-| `core.datasource` | config, errors, core.catalog, core.raw, core.extracted |
+| `core.datasource` | config, errors, core.catalog, core.raw |
 | `core.connection` | config, errors, core.catalog, core.raw |
 | `core.naming` | config, errors, core.catalog |
 | `core.design` | config, errors |
 | `core.visual_vocabulary` | config, errors, core.catalog |
 | `core.settings` | config, errors, core.catalog, core.report |
-| `core.requirement` | config, errors, core.catalog, core.specyaml, core.raw, core.datasource, core.extracted |
+| `core.requirement` | config, errors, core.catalog, core.raw, core.datasource |
 | `core.project` | config, errors, core.library, core.mcode |
 | `core.model` | config, errors, core.dax, core.specyaml, core.mcode, core.storage |
 | `core.report` | config, errors, core.dax, core.model, core.specyaml, core.storage |

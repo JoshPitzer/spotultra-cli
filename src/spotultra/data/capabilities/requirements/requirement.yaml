@@ -1,4 +1,4 @@
 ask: [the requirement document or the user's own words]
-run: ["spotultra requirement new", "spotultra requirement add <id> --file <document>", "spotultra requirement check <id>"]
-more: "Before `check`, author the extracted items (`spotultra about` gives the format). Cite the `sha256` returned by `add` or recorded in this requirement’s `raw/manifest.json`."
+run: ["spotultra requirement new --name \"<name>\"", "spotultra requirement add <id> --file <document>", "spotultra requirement set <id> --data-source <id>"]
+more: "`new --name` takes the name the deliverable will be called; `set` links the data sources it draws on."
 related: [requirements source-documentation]

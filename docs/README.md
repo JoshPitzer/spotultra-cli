@@ -4,7 +4,7 @@ Read in this order; each page goes one level deeper than the one before.
 
 1. [What SpotUltra is and where it is going](vision.md): the product, who uses it, and the shape we are building toward.
 2. [The catalog](catalog/README.md): the one place on the user's machine that SpotUltra maintains. Its layout and principles, then one page per concern:
-   - [Requirements](catalog/requirements.md): what the business asked for, as received and as extracted.
+   - [Requirements](catalog/requirements.md): what the business asked for, as received.
    - [Data sources and connections](catalog/data-sources.md): what a requirement draws on, and how SpotUltra reaches and profiles it.
    - [Projects](catalog/projects.md): semantic model projects and interactive report projects, their names and their records.
    - [Settings](catalog/settings.md): the defaults the user may change, how they get into a catalog, and what is coming.

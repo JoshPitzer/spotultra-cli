@@ -3,8 +3,6 @@ from conftest import WORKSPACE
 from spotultra.commands.develop import init as init_cmd
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.requirements import requirement as requirement_cmd
-from spotultra.core.catalog import layout as catalog_layout
-from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.project import MODEL_FILE
 from spotultra.exchange import layout
 
@@ -44,15 +42,10 @@ def test_init_with_force_keeps_pointing_to_check_while_the_model_is_there(workbe
 
 
 def test_init_with_a_requirement_keeps_the_catalog_next_step(workbench, tmp_path):
-    root = catalog_roots.catalog_root()
-    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    rid = requirement_cmd.run("new", None, None, None, "CRM Sales", [crm])["requirement"]
     doc = tmp_path / "br.md"
     doc.write_text("# CRM Sales Analytics\n\nPipeline by stage.\n")
-    sha = requirement_cmd.run("add", rid, str(doc), None)["sha256"]
-    extracted = root / catalog_layout.REQUIREMENTS_DIR / rid / "extracted"
-    (extracted / "overview" / "overview.yaml").write_text(f"- {{id: OV1, field: name, text: CRM Sales, sources: [{{sha256: {sha}}}]}}\n")
-    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
-    (extracted / "sources" / "sources.yaml").write_text(f"- {{id: SRC1, data_source: {crm}, text: The CRM., sources: [{{sha256: {sha}}}]}}\n")
-    requirement_cmd.run("check", rid, None, None)
+    requirement_cmd.run("add", rid, str(doc), None)
     text = init_cmd.run(None, True, TEMPLATE, PARAMS, WORKSPACE, requirement_ref=rid)
     assert _last(text) == _told()["next_requirement"]

@@ -120,13 +120,9 @@ guide:
   text_box: "- `text`: a text box (`text: Title`, `body:` lines: `# heading`, `**Label:** text`)"
   every_visual: "Every visual takes sort (`Field asc|desc`), filters, width, subtitle; charts also labels (true/false)."
 init:
-  no_project_name: >-
-    requirement {requirement} has no project name: its extracted/{kind} has no `{field}: {name}` item. Add one (what the deliverable will be
-    called; ask the user when the material does not say) to {path}, run `spotultra requirement check {requirement}`, then init again
+  no_project_name: "requirement {requirement} has no name: run `spotultra requirement set {requirement} --name \"<what the deliverable is called>\"`, then init again"
   exists: "{path} already exists; pass --force to overwrite it"
-  no_data_source: >-
-    requirement {requirement} names no data source: add `data_source: <id>` to its extracted/sources items and run `spotultra requirement
-    check {requirement}`; `spotultra data-source` lists the ids
+  no_data_source: "requirement {requirement} names no data source: run `spotultra requirement set {requirement} --data-source <id|name>`; `spotultra data-source` lists them"
   workflow: "workflow: {workflow}"
   no_data_sources: none
   registered: "requirement: {requirement} ({name}); registered in {path}; data sources:\n{names}"

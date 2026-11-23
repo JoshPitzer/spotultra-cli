@@ -132,8 +132,6 @@ def plan(found: dict) -> tuple[str, dict]:
         context = {"requirement": r[listing["requirement"]], "title": r.get(listing["name"]) or r[listing["requirement"]]}
         if not r.get(listing["documents"]):
             return "no_raw", context
-        if not r.get(listing["name"]):
-            return "no_overview", context
         if not r[report_keys["data_sources"]]:
             return "no_data_source", context
         needing = [d for d in r[report_keys["data_sources"]] if not d[report_keys["no_connection"]]]

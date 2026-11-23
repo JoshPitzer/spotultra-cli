@@ -62,18 +62,7 @@ def run(
     directory = str(home) if in_catalog else directory
     name = name or (link["name"] if link else None)
     if link and not name:
-        raise ProjectError(
-            _texts()["no_project_name"].format(
-                requirement=link["requirement"],
-                kind=requirement.OVERVIEW_KIND,
-                field=requirement.FIELD_KEY,
-                name=requirement.NAME_FIELD,
-                path=link["home"]
-                / requirement.EXTRACTED_DIR
-                / requirement.OVERVIEW_KIND
-                / layout.names()["catalog_files"]["extracted_items"].format(kind=requirement.OVERVIEW_KIND),
-            )
-        )
+        raise ProjectError(_texts()["no_project_name"].format(requirement=link["requirement"]))
     chosen = _chosen_template(report_template)
     if model:
         return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)

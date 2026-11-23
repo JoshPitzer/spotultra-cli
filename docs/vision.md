@@ -10,7 +10,7 @@ The user brings two things: a business requirement, in whatever form it arrives 
 
 ## Two agents, one catalog
 
-Everything SpotUltra is given and everything it builds lives in a catalog, the `catalog` folder of the Spotultra MCP's data folder. The agent the user talks to is the orchestrator: it keeps the catalog, extracts the requirement and the source documentation into the catalog's structure, answers the questions SpotUltra asks (which workspace, which connection), creates the project, and then hands the build to a fresh subagent with only the Brief that `spotultra catalog` prints. The builder reads the authoring guide and builds. Its context never includes the orchestrator's conversation, which keeps the cost of a build flat whatever came before it.
+Everything SpotUltra is given and everything it builds lives in a catalog, the `catalog` folder of the Spotultra MCP's data folder. The agent the user talks to is the orchestrator: it keeps the catalog, stores the requirement and the source documentation in it as received, answers the questions SpotUltra asks (which workspace, which connection), creates the project, and then hands the build to a fresh subagent with only the Brief that `spotultra catalog` prints. The builder reads the authoring guide and builds. Its context never includes the orchestrator's conversation, which keeps the cost of a build flat whatever came before it.
 
 `spotultra catalog` is the one command the orchestrator needs: a read-only report of where everything stands and the single next step. The ladder of next steps is data (`src/spotultra/data/catalog/next.yaml`), so the product's guidance to agents changes without code.
 

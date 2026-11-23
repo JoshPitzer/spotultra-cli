@@ -1,7 +1,9 @@
-help: list the catalog's requirements; `new` creates one when the user brings a requirement, `add <id>` stores a document the user handed over or their words, `check <id>` validates extracted/ and writes its json
+help: list the catalog's requirements; `new --name` creates one when the user brings a requirement, `add <id>` stores what they handed over as received, `set <id>` changes its name or links its data sources
 group: catalog
 arguments:
-  action: "new: create a requirement; add: store a raw item and return its sha256 for citations; check: validate extracted/ (overview items need `field`; `name` and `summary` once each)"
-  id: "add, check: the requirement id"
+  action: "new: create a requirement; add: store a raw item; set: change its name or link data sources"
+  id: "add, set: the requirement id"
+  --name: "new, set: what the deliverable is called, one line; it names the project and everything deployed from it. Take it from the requirement; ask the user only when it does not say"
+  --data-source: "new, set: a data source the requirement draws on, by id, name or alias; repeatable"
   --file: "add: a document the user handed over; copied into raw/ under its sha256, refused if already there"
   --text: "add: what the user said, stored in raw/ as a transcript under its sha256"
