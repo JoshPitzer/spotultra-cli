@@ -487,3 +487,22 @@ def test_put_table_takes_dax_and_fields_and_keeps_them_text():
     loaded = specyaml.load("model.yaml", "name: Shop\ntables:\n  P:\n    fields:\n      - {field: 2024, label: 1.10}\n  S:\n    dax: 2024\n")
     assert yaml_text.plain(loaded)["tables"] == {"P": {"fields": [{"field": "2024", "label": "1.10"}]}, "S": {"dax": "2024"}}
     assert "dax" in edit.FORMS["put_table"] and "fields" in edit.FORMS["put_table"]
+
+
+@ON_EVERY_SOURCE
+def test_check_resolves_the_references_in_a_dax_table_at_its_key(project_dir, source):
+    assert check.run(_project(project_dir, _base(source, SUMMARY), SOURCES[source][0]), None)["model"] == "Shop"
+    wrong = """
+    Wrong:
+      dax: 'SUMMARIZECOLUMNS(Orders[Missing], Ledger[Customer], "Total", [Revenue], "Odd", [Nowhere])'
+      columns:
+        Customer: {from: "Ledger[Customer]"}
+        Total: decimal
+    """
+    with pytest.raises(SpecError) as e:
+        check.run(_project(project_dir, _base(source, wrong), SOURCES[source][0]), None)
+    line = next(i for i, text in enumerate((project_dir / "model.yaml").read_text().splitlines(), 1) if "dax: 'SUMMARIZECOLUMNS(Orders[Missing]" in text)
+    assert str(e.value).splitlines() == [
+        f"model.yaml:{line}:5: table 'Wrong': unknown column Orders[Missing]",
+        f"model.yaml:{line}:5: table 'Wrong': unknown table 'Ledger' in Ledger[Customer]",
+    ]

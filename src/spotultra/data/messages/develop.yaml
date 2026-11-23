@@ -7,6 +7,7 @@ check:
     the requirement's decisions (about 50)
   no_checks: "workflow production without checks.yaml: write the documented control totals (`spotultra guide hardening`)"
   measure_owner: "measure '{name}'"
+  table_owner: "table '{name}'"
   located: "{where}: {owner}"
   unparsed: "{prefix}: {error}"
   reserved_variable: "{prefix}: VAR {name} is named after a DAX function or reserved word and fails at deploy; rename it (for example _{name})"

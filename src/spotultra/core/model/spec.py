@@ -88,6 +88,8 @@ def _locations(path: Path, spec: dict) -> dict:
     for table_name, t in spec[keys["tables"]].items():
         if not isinstance(t, dict):
             continue
+        if keys["dax"] in t:
+            found[("table", table_name)] = specyaml.where(path, t, keys["dax"])
         for column_name in t.get(columns) or {}:
             found[(table_name, column_name)] = specyaml.where(path, t[columns], column_name)
         for i, m in enumerate(t.get(measures) or []):

@@ -108,6 +108,8 @@ def resolve(model: Model, locations: dict, errors: list[str], warnings: list[str
 def _expressions(model: Model):
     texts = _texts()
     for t in model.tables:
+        if t.dax:
+            yield ("table", t.name), texts["table_owner"].format(name=t.name), t.dax
         for m in t.measures:
             yield ("measure", m.name), texts["measure_owner"].format(name=m.name), m.expr
         for c in t.columns:
