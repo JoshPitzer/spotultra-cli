@@ -5,8 +5,8 @@ from ... import config
 from ...core import library, mcode, naming, pbip, settings
 from ...core.catalog.layout import NAMING_KINDS
 from ...core.discovery import models
+from ...core.model import policy, tmdl
 from ...core.model import spec as model_spec
-from ...core.model import tmdl
 from ...core.model.semantic import Model
 from ...core.project import BUILD_DIR, DISCOVERY_DIR, MODEL_FILE, REPORT_FILE, Project, fill, is_guid, resolve_source
 from ...core.report import theme as report_theme
@@ -209,8 +209,14 @@ def recorded_deploy(project: Project, work: target.Work, answer: outcomes.Answer
     return item_id
 
 
-def refresh_ask(found: target.ModelTarget) -> runs.Ask:
-    return runs.Ask("refresh", found.arguments(), own=found.own, change=instructions.change("refresh", item=found.model_id))
+def refresh_ask(found: target.ModelTarget, full_tables: list[str] | None = None) -> runs.Ask:
+    request = {layout.tools()["requests"]["refresh"]["full_tables"]: full_tables} if full_tables else None
+    return runs.Ask("refresh", found.arguments(), request=request, own=found.own, change=instructions.change("refresh", item=found.model_id))
+
+
+def changed_policy_tables(project: Project, fingerprints: dict[str, str]) -> list[str]:
+    recorded = (state.item(project, MODEL_KIND) or {}).get(layout.names()["records"]["policy_tables"]) or {}
+    return sorted(name for name, found in fingerprints.items() if name in recorded and recorded[name] != found)
 
 
 def refreshed(answer: outcomes.Answers) -> dict:
@@ -226,8 +232,12 @@ def delete_ask(found: target.ModelTarget, foreign: str | None = None) -> runs.As
     return runs.Ask("delete", found.arguments(), own=found.own, foreign=foreign, change=instructions.change("delete", item=found.model_id))
 
 
-def deploy_model(project: Project, work: target.Work, refresh: bool = True, replace: dict | None = None, built: dict | None = None) -> dict:
-    built = built or build_model(project)
+def deploy_model(
+    project: Project, work: target.Work, refresh: bool = True, replace: dict | None = None, built: dict | None = None, model: Model | None = None
+) -> dict:
+    if built is None:
+        loaded = load_model(project)
+        built, model = build_model(project, loaded), loaded[0]
     workspace = project.workspace
     ask, parts, name = deploy_ask(work, lambda: deploy_decision(project, MODEL_KIND, workspace, replace), MODEL_KIND, workspace, built["folder"])
     item = ask.arguments["item"] or runs.Later(ask, "item_id")
@@ -243,11 +253,11 @@ def deploy_model(project: Project, work: target.Work, refresh: bool = True, repl
         **({"card_companions": built["card_companions"]} if "card_companions" in built else {}),
         "warnings": built["warnings"],
     }
-    result.update(
-        bind_and_refresh(
-            project, work, target.ModelTarget(workspace, item_id, MODEL_KIND), connect.plan(sources, connections, project), True, refresh, bind_empty=False
-        )
-    )
+    fingerprints = policy.fingerprints(model or load_model(project)[0])
+    full = work.decide(layout.names()["decisions"]["full_refresh"], lambda: [] if deployed.value("created") else changed_policy_tables(project, fingerprints))
+    found = target.ModelTarget(workspace, item_id, MODEL_KIND)
+    plan = connect.plan(sources, connections, project)
+    result.update(bind_and_refresh(project, work, found, plan, True, refresh, bind_empty=False, full_tables=full, fingerprints=fingerprints))
     return result
 
 
@@ -260,11 +270,13 @@ def bind_and_refresh(
     refresh: bool,
     kind: str = MODEL_KIND,
     bind_empty: bool = True,
+    full_tables: list[str] | None = None,
+    fingerprints: dict[str, str] | None = None,
 ) -> dict:
     if not (rebind or refresh):
         return {}
     binds = rebind and (bind_empty or bool(matches))
-    asks = ([connect.bind_ask(found, matches)] if binds else []) + ([refresh_ask(found)] if refresh else [])
+    asks = ([connect.bind_ask(found, matches)] if binds else []) + ([refresh_ask(found, full_tables)] if refresh else [])
     answers = work.round(asks) if asks else []
     result = {}
     keys, records = layout.names()["result"], layout.names()["records"]
@@ -278,7 +290,9 @@ def bind_and_refresh(
             state.record(project, kind, **recorded)
     if refresh:
         result[keys["refresh"]] = refreshed(answers[-1])
-        work.apply(answers[-1], lambda: record_refresh(project, result[keys["refresh"]], kind))
+        if full_tables:
+            result[keys["full_refresh"]] = full_tables
+        work.apply(answers[-1], lambda: record_refresh(project, result[keys["refresh"]], kind, fingerprints))
     return result
 
 
@@ -286,7 +300,7 @@ def refresh_succeeded(status) -> bool:
     return status in layout.names()["members"]["refresh_succeeded"]
 
 
-def record_refresh(project: Project, refresh: dict, kind: str = MODEL_KIND) -> None:
+def record_refresh(project: Project, refresh: dict, kind: str = MODEL_KIND, fingerprints: dict[str, str] | None = None) -> None:
     status = refresh.get(target.member("refresh_status"))
     if refresh_succeeded(status):
         keys = layout.names()["records"]
@@ -295,6 +309,7 @@ def record_refresh(project: Project, refresh: dict, kind: str = MODEL_KIND) -> N
             keys["refresh_id"]: refresh.get(target.member("refresh_id")),
             keys["refresh_request_id"]: refresh.get(target.member("refresh_request")),
             keys["refresh_status"]: status,
+            **({keys["policy_tables"]: fingerprints} if fingerprints is not None else {}),
         }
         state.record(project, kind, **recorded)
 

@@ -87,6 +87,7 @@ decisions:
   report_unchanged: report_unchanged
   binding_recorded: binding_recorded
   refresh_recorded: refresh_recorded
+  full_refresh: full_refresh
   profile: profile
   profile_refresh: profile_refresh
   probe_first: probe_first
@@ -147,6 +148,7 @@ records:
   refresh_id: refresh_id
   refresh_request_id: refresh_request_id
   refresh_status: refresh_status
+  policy_tables: policy_tables
   connection_setting: connection_setting
   connection_ids: connection_ids
   profiled_refresh_id: profiled_refresh_id
@@ -470,6 +472,7 @@ result:
   unchanged: unchanged
   connections: connections
   refresh: refresh
+  full_refresh: full_refresh
   pages: pages
   visuals: visuals
   warnings: warnings

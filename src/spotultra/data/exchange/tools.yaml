@@ -70,6 +70,8 @@ requests:
   deploy:
     display_name: display_name
     payload: payload
+  refresh:
+    full_tables: full_tables
   bind:
     bindings: bindings
     connection_id: connection_id

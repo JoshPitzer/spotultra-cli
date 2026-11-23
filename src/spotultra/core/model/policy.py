@@ -1,3 +1,5 @@
+import hashlib
+import json
 import re
 
 from ... import config
@@ -68,3 +70,12 @@ def assigned(t: Table) -> dict[str, str]:
 def features(model: Model) -> dict[str, bool]:
     held = [t.policy for t in model.tables if t.policy]
     return {"import_refresh_policy": bool(held), "hybrid_refresh_policy": any(p.hybrid for p in held)}
+
+
+def fingerprints(model: Model) -> dict[str, str]:
+    return {t.name: _fingerprint(t) for t in model.tables if t.policy}
+
+
+def _fingerprint(t: Table) -> str:
+    read = [[c.name, c.type, c.source or c.name] for c in t.columns if not c.expr]
+    return hashlib.sha256(json.dumps([t.m, read]).encode()).hexdigest()

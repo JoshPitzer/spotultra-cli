@@ -228,7 +228,7 @@ def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, r
             latest = _latest(history)
         if latest.get(target.member("refresh_status")) == target.member("refresh_completed") and _covers(latest, recorded):
             return _skipped(project, work, known, existing, name, sources, connections, rebind, refresh)
-    return publish.deploy_model(project, work, refresh=True, replace=replace, built=built)
+    return publish.deploy_model(project, work, refresh=True, replace=replace, built=built, model=loaded[0])
 
 
 def _skipped(
