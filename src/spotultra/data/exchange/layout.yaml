@@ -1,6 +1,7 @@
 work:
   run: run
   run_file: run.json
+  payload: payload
   extension: .json
   project_file: project.json
 endpoints:

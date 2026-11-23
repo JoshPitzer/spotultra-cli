@@ -89,6 +89,10 @@ def run_file(subject: Subject) -> Path:
     return subject.work / str(work["run"]) / str(work["run_file"])
 
 
+def payload_root(subject: Subject) -> Path:
+    return subject.work / str(names()["work"]["payload"])
+
+
 def endpoints_folder() -> Path:
     return roots.data_folder().joinpath(*names()["endpoints"]["folder"])
 

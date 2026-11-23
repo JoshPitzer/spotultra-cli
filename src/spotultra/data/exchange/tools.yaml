@@ -36,7 +36,7 @@ subject:
 reply:
   run_id: run_id
   status: status
-  answers: answers
+  files: files
   values: values
   error: error
   code: code
@@ -70,7 +70,7 @@ requests:
     fallback: fallback
   deploy:
     display_name: display_name
-    parts: parts
+    payload: payload
   refresh:
     full_tables: full_tables
   bind:

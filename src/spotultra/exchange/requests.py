@@ -1,15 +1,34 @@
+import base64
 import hashlib
 import json
+import shutil
 
 from ..core import pbip
 from . import layout
 
 
-def digest(request: dict | None, payload: list[dict] | None) -> str | None:
+def digest(request: dict | None, payload: tuple[str, list[dict]] | None) -> str | None:
     if request is None and payload is None:
         return None
-    parts = [request, *([pbip.digest(payload)] if payload is not None else [])]
+    parts = [request, *([payload[0], pbip.digest(payload[1])] if payload is not None else [])]
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def write_payload(subject: layout.Subject, payload: tuple[str, list[dict]]) -> None:
+    folder = layout.payload_root(subject) / payload[0]
+    if folder.exists():
+        shutil.rmtree(folder)
+    keys = layout.names()["definition_part"]
+    for part in payload[1]:
+        target = folder / part[keys["path"]]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(base64.b64decode(part[keys["payload"]]))
+
+
+def clear(subject: layout.Subject) -> None:
+    folder = layout.payload_root(subject)
+    if folder.exists():
+        shutil.rmtree(folder)
 
 
 def _joined(parts: tuple) -> str:

@@ -17,7 +17,7 @@ class Ask:
     tool: str
     arguments: dict = field(default_factory=dict)
     request: dict | None = None
-    payload: list[dict] | None = None
+    payload: tuple[str, list[dict]] | None = None
     own: str | None = None
     foreign: str | None = None
     change: str | None = None
@@ -133,6 +133,7 @@ class Run:
 
     def _start(self) -> None:
         k = self.keys
+        requests.clear(self.subject)
         self.record = {
             k["command"]: self.command,
             k["arguments"]: self.arguments,
@@ -202,6 +203,8 @@ class Run:
             entry = {k["step"]: ask.step, k["round"]: self.rounds, k["tool"]: layout.tool_name(ask.tool), k["step_arguments"]: current, k["digest"]: digest}
             self.record[k["steps"]].append({**entry, k["settled"]: False, k["applied"]: False})
             self._save()
+            if ask.payload is not None:
+                requests.write_payload(self.subject, ask.payload)
             reply = self._send(ask, current)
         while outcomes.status(reply) == "running":
             reply = self._status(ask, current)
@@ -231,9 +234,8 @@ class Run:
             self._save()
 
     def _send(self, ask: Ask, current: dict) -> dict:
-        parts = {layout.tools()["requests"]["deploy"]["parts"]: ask.payload} if ask.payload is not None else {}
         while True:
-            reply = self._client().call(layout.tool_name(ask.tool), {**self._controls(ask.step), **current, **(ask.request or {}), **parts})
+            reply = self._client().call(layout.tool_name(ask.tool), {**self._controls(ask.step), **current, **(ask.request or {})})
             if outcomes.is_error(reply, "run_in_progress"):
                 self._await_previous(outcomes.field(reply, "run_id"))
                 continue

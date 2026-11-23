@@ -189,6 +189,7 @@ class Tenant:
         self.runs: dict[str, dict] = {}
         self.statuses = 0
         self.sent: list[tuple[str, str, list[dict]]] = []
+        self.written: list[Path] = []
 
     def mark(self):
         return None
@@ -204,52 +205,69 @@ class Tenant:
             target.write_bytes(base64.b64decode(part["payload"]))
         return folder
 
+    def _subject(self, subject: dict) -> tuple[Path, Path]:
+        if subject["kind"] == "project":
+            return self.root / "project" / subject["project_kind"] / subject["project"], (
+                self.catalog / "projects" / subject["project_kind"] / subject["project"] / ".spotultra"
+            )
+        if subject["kind"] == "connection":
+            return self.root / "non-project" / "sources" / "connections" / subject["connection"], (
+                self.catalog / "data-sources" / "connections" / subject["connection"] / ".spotultra"
+            )
+        return self.root / "non-project" / "design" / "template-preview", self.catalog / "_settings" / "preview" / ".spotultra"
+
+    def _reply(self, run_id: str, step: int, entry: dict) -> dict:
+        reply = {"run_id": run_id, "step": step, "status": entry["status"], "values": entry.get("values", {}), "files": [str(f) for f in self.written]}
+        return {**reply, "error": entry["error"]} if "error" in entry else reply
+
+    @staticmethod
+    def _refused(run_id, step: int, code: str) -> dict:
+        return {"run_id": run_id, "step": step, "status": "failed", "values": {}, "files": [], "error": {"code": code}}
+
     def call(self, tool: str, arguments: dict) -> dict:
+        self.written = []
         if "subject" not in arguments:
-            answers: dict = {}
-            entry = self._run(tool, 1, dict(arguments), answers, None, "inline")
-            return {
-                "run_id": "inline",
-                "step": 1,
-                "status": entry["status"],
-                "values": entry.get("values", {}),
-                "answers": answers,
-                **({"error": entry["error"]} if "error" in entry else {}),
-            }
+            return self._reply("inline", 1, self._run(tool, 1, dict(arguments), self.root / "non-project" / tool, None, "inline"))
         subject = json.dumps(arguments["subject"], sort_keys=True)
         step = arguments["step"]
         held = self.runs.get(subject)
         if tool.endswith("_status"):
             self.statuses += 1
             if held is None or held["run_id"] != arguments.get("run_id"):
-                return {"run_id": arguments.get("run_id"), "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "run_unknown"}}
+                return self._refused(arguments.get("run_id"), step, "run_unknown")
             if step not in held["steps"]:
-                return {"run_id": held["run_id"], "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "step_not_started"}}
+                return self._refused(held["run_id"], step, "step_not_started")
             return held["steps"][step]
         if arguments.get("run_id") is None and not (held is not None and held.get("start_token") == arguments.get("start_token")):
             held = self.runs[subject] = {"run_id": uuid.uuid4().hex, "start_token": arguments.get("start_token"), "steps": {}}
         elif held is None or (arguments.get("run_id") is not None and held["run_id"] != arguments["run_id"]):
-            return {"run_id": arguments.get("run_id"), "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "run_unknown"}}
+            return self._refused(arguments.get("run_id"), step, "run_unknown")
         if step in held["steps"]:
-            return {"run_id": held["run_id"], "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "step_already_done"}}
+            return self._refused(held["run_id"], step, "step_already_done")
         own = {k: v for k, v in arguments.items() if k not in ("subject", "step", "run_id", "start_token")}
-        answers: dict = {}
-        entry = self._run(tool, step, own, answers, None, held["run_id"])
-        reply = {"run_id": held["run_id"], "step": step, "status": entry["status"], "values": entry.get("values", {}), "answers": answers}
-        if "error" in entry:
-            reply["error"] = entry["error"]
-        held["steps"][step] = reply
+        downloads, work = self._subject(arguments["subject"])
+        entry = self._run(tool, step, own, downloads / "run" / f"{step:03d}", work, held["run_id"])
+        reply = held["steps"][step] = self._reply(held["run_id"], step, entry)
         return reply
 
-    def _file(self, folder: dict, parts: tuple, run_id: str, answer=None, error=None, seconds=None, error_code=None) -> None:
+    def _file(self, folder: Path, parts: tuple, run_id: str, answer=None, error=None, seconds=None, error_code=None) -> None:
+        path = folder.joinpath(*parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
         failed = {"error": error, "error_code": error_code}
         body = {"run_id": run_id, **(failed if error is not None else {"answer": answer}), **({"seconds": seconds} if seconds is not None else {})}
-        folder["/".join(parts)] = json.loads(json.dumps(body))
+        path.write_text(json.dumps(body))
+        self.written.append(path)
 
-    def _run(self, tool: str, step: int, arguments: dict, folder: dict, work, run_id: str) -> dict:
+    def _run(self, tool: str, step: int, arguments: dict, folder: Path, work, run_id: str) -> dict:
         self.calls.append((tool, {k: v for k, v in arguments.items() if k in ("workspace", "item", "type")}))
         if tool == "deploy_item":
-            self.sent.append((arguments["type"], arguments["display_name"], arguments["parts"]))
+            source = work / "payload" / arguments["payload"]
+            parts = [
+                {"path": f.relative_to(source).as_posix(), "payload": base64.b64encode(f.read_bytes()).decode(), "payloadType": "InlineBase64"}
+                for f in sorted(source.rglob("*"))
+                if f.is_file()
+            ]
+            self.sent.append((arguments["type"], arguments["display_name"], parts))
         if tool in self.failures:
             return {"tool": tool, "status": "failed", "values": {}, "error": self.failures[tool]}
         values = {}

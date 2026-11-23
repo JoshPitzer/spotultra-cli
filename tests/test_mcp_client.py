@@ -13,7 +13,7 @@ from spotultra.errors import ServiceError
 from spotultra.exchange import client, endpoint, layout
 
 KEY = "secret"
-REPLY = {"run_id": "r1", "step": 1, "status": "completed", "values": {}, "answers": {"properties.json": {"answer": {"displayName": "W"}}}}
+REPLY = {"run_id": "r1", "step": 1, "status": "completed", "values": {}, "files": ["/data/downloads/cli/run/001/properties.json"]}
 
 
 class _Handler(BaseHTTPRequestHandler):

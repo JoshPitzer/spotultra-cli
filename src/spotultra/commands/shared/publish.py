@@ -199,8 +199,8 @@ def deploy_ask(
     ask = runs.Ask(
         "deploy",
         {arguments["workspace"]: workspace, arguments["type"]: item_type, arguments["item"]: item},
-        request={request_keys["display_name"]: name},
-        payload=parts,
+        request={request_keys["display_name"]: name, request_keys["payload"]: Path(folder).name},
+        payload=(Path(folder).name, parts),
         own=kind if item and not decision.get(keys["replaced"]) else None,
         foreign=instructions.text("foreign_item", kind=kind, item=item) if decision.get(keys["replaced"]) else None,
         change=instructions.change("update" if item else "create", type=item_type, name=name, item=item),

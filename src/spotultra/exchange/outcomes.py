@@ -1,4 +1,5 @@
-from pathlib import PurePosixPath
+import json
+from pathlib import Path
 
 from ..errors import ServiceError
 from . import instructions, layout
@@ -56,9 +57,14 @@ class Answers:
             raise self.failure
         return self
 
-    def _held(self) -> dict:
-        found = field(self.ok().reply or {}, "answers")
-        return found if isinstance(found, dict) else {}
+    def _files(self) -> list[str]:
+        found = field(self.ok().reply or {}, "files")
+        return [str(f) for f in found] if isinstance(found, list) else []
+
+    def _path(self, parts: tuple[str, ...]) -> Path | None:
+        key = _key(parts)
+        ending = str(layout.names()["answer"]["separator"]) + key
+        return next((Path(f) for f in self._files() if f == key or f.endswith(ending)), None)
 
     @property
     def values(self) -> dict:
@@ -68,14 +74,18 @@ class Answers:
         return value(self.ok().reply or {}, role)
 
     def exists(self, *parts: str) -> bool:
-        return _key(parts) in self._held()
+        path = self._path(parts)
+        return path is not None and path.is_file()
 
     def document(self, *parts: str) -> dict:
-        key = _key(parts)
-        found = self._held().get(key)
-        if found is None:
-            raise ServiceError(instructions.text("answer_unreadable", path=key, error=instructions.text("answer_missing")))
-        return found if isinstance(found, dict) else {}
+        path = self._path(parts)
+        if path is None:
+            raise ServiceError(instructions.text("answer_unreadable", path=_key(parts), error=instructions.text("answer_missing")))
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError) as e:
+            raise ServiceError(instructions.text("answer_unreadable", path=path, error=e)) from None
+        return data if isinstance(data, dict) else {}
 
     def answer(self, *parts: str):
         found = self.document(*parts)
@@ -88,9 +98,9 @@ class Answers:
         value = self.document(*parts).get(layout.names()["answer"]["seconds"])
         return float(value) if isinstance(value, (int, float)) else 0.0
 
-    def listing(self, *parts: str) -> list[PurePosixPath]:
-        folder = PurePosixPath(_key(parts))
-        return sorted(p for p in map(PurePosixPath, self._held()) if p.parent == folder)
+    def listing(self, *parts: str) -> list[Path]:
+        ending = str(layout.names()["answer"]["separator"]) + _key(parts)
+        return sorted(Path(f) for f in self._files() if str(Path(f).parent).endswith(ending) or str(Path(f).parent) == _key(parts))
 
     def rows(self, file: tuple) -> list[dict]:
         found = self.answer(layout.queries_folder(), *file)
