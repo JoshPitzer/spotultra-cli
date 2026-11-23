@@ -385,3 +385,14 @@ evidence:
   error: "{code}: {description}{more}"
   no_code: error
   more: "…"
+known_errors:
+  form: "{error}\n{advice}"
+  codes:
+    "3242262754": |-
+      Error code 3242262754: a Power Query step of this DirectQuery or Dual table does not fold into one native query to the source, so the service cannot query the table.
+      Microsoft's practice for DirectQuery models (learn.microsoft.com/power-bi/guidance/directquery-model-guidance): the source is the preferred layer to prepare the data, and each query maps to a single source table or view.
+      Tell the human that practice and these options, and let them choose for their use case:
+      cast the column in a view in the source and point the table at the view
+      give the column `source_type: true`, so that no change-type step is sent for it and the source's own type is kept
+      store the table in Import, if its size and freshness needs allow; a Dual table still sends DirectQuery queries
+      write the table as `m:` with steps that fold, and test it

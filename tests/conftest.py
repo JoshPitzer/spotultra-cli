@@ -227,10 +227,11 @@ class Tenant:
             return held[value["value"]]
         return value
 
-    def _file(self, folder: Path, parts: tuple, run_id: str, answer=None, error=None, seconds=None) -> None:
+    def _file(self, folder: Path, parts: tuple, run_id: str, answer=None, error=None, seconds=None, error_code=None) -> None:
         path = folder.joinpath(*parts)
         path.parent.mkdir(parents=True, exist_ok=True)
-        body = {"run_id": run_id, **({"error": error} if error is not None else {"answer": answer}), **({"seconds": seconds} if seconds is not None else {})}
+        failed = {"error": error, "error_code": error_code}
+        body = {"run_id": run_id, **(failed if error is not None else {"answer": answer}), **({"seconds": seconds} if seconds is not None else {})}
         path.write_text(json.dumps(body))
 
     def _run(self, tool: str, step: int, arguments: dict, folder: Path, work: Path, run_id: str) -> dict:
@@ -287,7 +288,7 @@ class Tenant:
         try:
             rows = self.query(entry["query"])
         except Exception as error:
-            self._file(folder, ("queries", *entry["file"].split("/")), run_id, error=str(error), seconds=0.1)
+            self._file(folder, ("queries", *entry["file"].split("/")), run_id, error=str(error), seconds=0.1, error_code=getattr(error, "error_code", None))
             return True
         self._file(folder, ("queries", *entry["file"].split("/")), run_id, rows, seconds=0.1)
         return False

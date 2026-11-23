@@ -63,6 +63,7 @@ answer:
   run_id: run_id
   answer: answer
   error: error
+  error_code: error_code
   seconds: seconds
 run:
   command: command

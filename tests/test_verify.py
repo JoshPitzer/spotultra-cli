@@ -12,6 +12,7 @@ from spotultra.commands.shared import publish, session, state, target
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.report import query as report_query
+from spotultra.exchange import layout
 
 MODEL_ID = "00000000-0000-4000-8000-0000000000d1"
 
@@ -143,6 +144,29 @@ def test_query_error_names_title_fields_and_message(built_report, tenant):
     _stub(tenant, fail=lambda q: "'Order'[Id]" in q)
     result = _verify(tenant, built_report, parts=("visuals",))
     assert result["visuals"]["errors"] == ['Overview / tableEx "Orders" [Id, Revenue]: boom']
+
+
+class _Coded(Exception):
+    def __init__(self, message: str, error_code: str | None):
+        super().__init__(message)
+        self.error_code = error_code
+
+
+@pytest.mark.parametrize(("code", "guided"), [("3242262754", True), ("3241803821", False), (None, False)])
+def test_a_query_error_with_a_known_code_carries_its_guidance(built_report, tenant, code, guided):
+    message = "Unable to convert an M query in table 'Order' into a native source query." + " Details." * 50
+
+    def execute(query):
+        if "'Order'[Id]" in query:
+            raise _Coded(message, code)
+        return _rows(query)
+
+    tenant.query = execute
+    [error] = _verify(tenant, built_report, parts=("visuals",))["visuals"]["errors"]
+    advice = layout.texts()["known_errors"]["codes"]["3242262754"]
+    shown = f'Overview / tableEx "Orders" [Id, Revenue]: {message[: layout.names()["limits"]["error_chars"]]}'
+    assert error == (f"{shown}\n{advice}" if guided else shown)
+    assert ("give the column `source_type: true`" in error) is guided
 
 
 def test_details_keep_structured_entries(built_report, tenant):

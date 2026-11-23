@@ -59,6 +59,13 @@ def value(entry: dict, role: str):
     return values(entry).get(layout.tools()["values"][role])
 
 
+def explained(found: dict, limit: int | None = None) -> str:
+    keys, known = layout.names()["answer"], layout.texts()["known_errors"]
+    error = str(found.get(keys["error"]))[:limit]
+    advice = known["codes"].get(str(found.get(keys["error_code"])))
+    return error if advice is None else known["form"].format(error=error, advice=advice)
+
+
 class Answers:
     def __init__(self, subject: layout.Subject, step: int, entry: dict | None, failure: ServiceError | None = None):
         self.subject, self.step, self.entry, self.failure = subject, step, entry, failure
@@ -97,7 +104,7 @@ class Answers:
         found = self.document(*parts)
         keys = layout.names()["answer"]
         if keys["error"] in found:
-            raise ServiceError(str(found[keys["error"]]))
+            raise ServiceError(explained(found))
         return found.get(keys["answer"])
 
     def seconds(self, *parts: str) -> float:
@@ -112,9 +119,9 @@ class Answers:
         found = self.answer(layout.queries_folder(), *file)
         return found if isinstance(found, list) else []
 
-    def query_error(self, file: tuple) -> str | None:
-        error = self.document(layout.queries_folder(), *file).get(layout.names()["answer"]["error"])
-        return None if error is None else str(error)
+    def query_error(self, file: tuple, limit: int | None = None) -> str | None:
+        found = self.document(layout.queries_folder(), *file)
+        return None if found.get(layout.names()["answer"]["error"]) is None else explained(found, limit)
 
     def query_seconds(self, file: tuple) -> float:
         return self.seconds(layout.queries_folder(), *file)
