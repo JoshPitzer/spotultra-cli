@@ -11,7 +11,7 @@ from .....core.project import is_guid
 from .....core.report import slots, writer
 from .....errors import ProjectError, ServiceError
 from .....exchange import instructions, layout, requests, runs
-from ....shared import publish, report_members, session, state, target
+from ....shared import publish, report_members, session, target
 from ...example import texts as example_texts
 from ..library import appearance, loading, references
 from . import assembly, stored
@@ -89,7 +89,7 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
 
             def recorded() -> None:
                 known.pop(saved["model_sha256"], None)
-                known.update({records["model_id"]: deployed[result["id"]], saved["model_pending_sha256"]: digest, saved["model_deployed_at"]: state.now()})
+                known.update({records["model_id"]: deployed[result["id"]], saved["model_pending_sha256"]: digest, saved["model_deployed_at"]: config.now()})
                 stored.write(home, known)
 
             work.apply(made, recorded)
@@ -131,7 +131,7 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
             {
                 saved["report_id"]: report_id,
                 saved["report_template"]: record[names["template_record"]["report_template"]],
-                saved["report_deployed_at"]: state.now(),
+                saved["report_deployed_at"]: config.now(),
                 saved["report_build"]: {
                     saved["folder"]: built[result["folder"]].name,
                     saved["sha256"]: pbip.digest(report_parts),

@@ -218,8 +218,8 @@ def discover(
             raise ProjectError(_options()["param_form"].format(item=item))
         values[key.strip()] = value
     file, given = session.source_file(source_file, values) if source_file else (None, None)
-    config = given_source(given) if given is not None else _config(template, values)
-    project = Project(folder, _project_name(source_name, connection_id), workspace, config, connection_id)
+    source_config = given_source(given) if given is not None else _config(template, values)
+    project = Project(folder, _project_name(source_name, connection_id), workspace, source_config, connection_id)
     result = discover_cmd.run(project, work, say, replace)
     draft = folder / MODEL_FILE
     if draft.is_file():
@@ -239,7 +239,7 @@ def discover(
         / names["item_folder"].format(name=naming.item(DISCOVERY_KIND, project.dir, project.name), type=layout.item_type(DISCOVERY_KIND))
     )
     profile = {
-        record_keys["profiled_utc"]: raw.now(),
+        record_keys["profiled_utc"]: config.now(),
         **(
             {record_keys["source"]: given, record_keys["source_file"]: str(file)}
             if given is not None
@@ -311,7 +311,7 @@ def probe(
     say(texts["probe"].format(entries=summary[record_keys["entries"]], reason=reason, formats=formats or texts["no_formats"]))
     contents = project.work / PROBE_DIR / names["work_files"]["probe_contents"]
     found = {
-        record_keys["probed_utc"]: raw.now(),
+        record_keys["probed_utc"]: config.now(),
         record_keys["workspace"]: workspace,
         record_keys["entries"]: summary[record_keys["entries"]],
         record_keys["formats"]: summary[record_keys["formats"]],
@@ -328,7 +328,7 @@ def probe(
         raw.write_json(
             contents,
             {
-                record_keys["probed_utc"]: raw.now(),
+                record_keys["probed_utc"]: config.now(),
                 record_keys["workspace"]: workspace,
                 record_keys["connection_type"]: connection_type,
                 **summary,

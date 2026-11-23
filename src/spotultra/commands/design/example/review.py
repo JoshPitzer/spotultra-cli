@@ -55,7 +55,7 @@ def run(stage: Path, context: visual_vocabulary.DesignCatalog) -> dict:
         record.pop(staging.REVIEWED, None)
         staging.write(stage, record)
         raise ProjectError(_messages()["missing"].format(files=config.listed(missing)))
-    record[staging.REVIEWED] = staging.now()
+    record[staging.REVIEWED] = config.now()
     record[stage_keys["warnings_at_review"]] = warning.projection(record)[stage_keys["warnings"]]
     staging.write(stage, record)
     return {result["reviewed"]: record[staging.REVIEWED], result["warnings_at_review"]: record[stage_keys["warnings_at_review"]]}

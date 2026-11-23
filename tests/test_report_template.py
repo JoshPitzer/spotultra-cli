@@ -7,6 +7,7 @@ import pytest
 import yaml
 from conftest import BOUND_MODEL, REPORT_PROJECT, WORKSPACE, install_data_folder
 
+from spotultra import config
 from spotultra.cli import app
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.design.templates import assignments as template_assignments
@@ -144,7 +145,7 @@ def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_cat
     root = at_catalog
     folder = catalog_records.report_template_dir(root)
     before = _files(folder)
-    monkeypatch.setattr(catalog_layout, "now", lambda: "2030-01-02T03:04:05Z")
+    monkeypatch.setattr(config, "now", lambda: "2030-01-02T03:04:05Z")
     result = report_template.run(
         "set",
         catalog_layout.DEFAULT_TEMPLATE,
@@ -168,7 +169,7 @@ def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_cat
     assert _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
     read = settings.report_template_here()
     assert read["theme"]["colors"]["accent"] == "#112233" and read["rules"]["limits"]["views"] == 6
-    monkeypatch.setattr(catalog_layout, "now", lambda: "2031-01-01T00:00:00Z")
+    monkeypatch.setattr(config, "now", lambda: "2031-01-01T00:00:00Z")
     unchanged = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "theme.colors.accent=#112233"])
     assert unchanged["changed"] == [] and unchanged["files"] == [] and _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
     partly = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "rules.limits.strip_max=5"])

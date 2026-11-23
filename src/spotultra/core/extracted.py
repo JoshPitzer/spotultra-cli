@@ -53,7 +53,7 @@ def check(home: Path, kinds: Sequence[str], extra: Callable[[Path, Mapping, str,
 
 
 def write(home: Path, collected: dict[str, list[dict]], label: str) -> dict:
-    checked = raw.now()
+    checked = config.now()
     record, keys, result = _files()["extracted_record"], _record(), config.data(*LAYOUT_PATH)["extracted_result"]
     for kind, items in collected.items():
         (home / EXTRACTED_DIR / kind).mkdir(parents=True, exist_ok=True)

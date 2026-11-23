@@ -143,7 +143,7 @@ def _typography(entry: dict, spec: dict, value: str) -> dict:
 def _layer_entry(regions: list, excludes: list, chosen: bool, held: list, names: dict | None) -> dict:
     keys = _records()["target"]
     if not regions:
-        return {keys["status"]: staging.ABSENT, keys["chosen"]: chosen, keys["at"]: staging.now()}
+        return {keys["status"]: staging.ABSENT, keys["chosen"]: chosen, keys["at"]: config.now()}
     detail = {keys["regions"]: [list(r) for r in regions], keys["excludes"]: [list(r) for r in excludes], keys["chosen"]: chosen, keys["elements"]: held}
     return staging.captured(None, {**detail, **({keys["names"]: names} if names is not None else {})})
 

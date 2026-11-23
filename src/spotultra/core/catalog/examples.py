@@ -43,7 +43,7 @@ def add_example(root: Path, source: str | Path) -> dict:
             if restored:
                 storage.atomic_write(raw, data)
             return {**same, "already_stored": True, "raw_restored": restored, "examples": listed}
-        entry = {keys["example"]: str(uuid.uuid4()), keys["extension"]: path.suffix.lower(), keys["sha256"]: digest, keys["shared_utc"]: layout.now()}
+        entry = {keys["example"]: str(uuid.uuid4()), keys["extension"]: path.suffix.lower(), keys["sha256"]: digest, keys["shared_utc"]: config.now()}
         raw = example_raw(root, entry)
         try:
             storage.atomic_write(raw, data)

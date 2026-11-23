@@ -76,7 +76,7 @@ def run(
     if layer or edits:
         if layer not in by_layer or len(edits) != 1:
             raise ProjectError(_messages()["refine_one"].format(layers="|".join(by_layer)))
-        record.setdefault(stage_keys["layers_run"], staging.now())
+        record.setdefault(stage_keys["layers_run"], config.now())
         target = by_layer[layer]
         touched = refine.apply(
             record,
@@ -90,7 +90,7 @@ def run(
             context.authoring,
         )
     else:
-        record[stage_keys["layers_run"]] = staging.now()
+        record[stage_keys["layers_run"]] = config.now()
         for target in by_layer.values():
             for name in record[stage_keys["targets"]][target].get(keys["header_assets"], {}):
                 staging.discard(stage, name)
@@ -234,7 +234,7 @@ def render_files(stage: Path, canvas, back, record: dict, touched: list[str], sp
             entry[keys["file"]] = file
             entry[keys["mode"]] = "RGBA"
             entry[keys["size"]] = list(canvas.size)
-            entry[keys["rendered_utc"]] = staging.now()
+            entry[keys["rendered_utc"]] = config.now()
             wrote.append(file)
         else:
             for name in entry.pop(keys["header_assets"], {}):

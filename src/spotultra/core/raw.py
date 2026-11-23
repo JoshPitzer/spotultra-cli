@@ -1,7 +1,6 @@
 import hashlib
 import json
 import shutil
-from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import config
@@ -78,7 +77,7 @@ def _store(home: Path, content: bytes, pattern: str, kind: str, name: str, origi
             raise ProjectError(texts["held_elsewhere"].format(sha=sha, label=label))
     file = f"{RAW_DIR}/{pattern.format(sha=sha)}"
     write(home / file)
-    entry = {keys["sha256"]: sha, keys["file"]: file, keys["kind"]: kind, keys["name"]: name, keys["added_utc"]: now(), keys["from"]: origin}
+    entry = {keys["sha256"]: sha, keys["file"]: file, keys["kind"]: kind, keys["name"]: name, keys["added_utc"]: config.now(), keys["from"]: origin}
     data[keys["documents"]].append(entry)
     write_json(home / RAW_DIR / MANIFEST_FILE, data)
     return entry
@@ -96,11 +95,6 @@ def read_json(path: Path) -> dict:
 
 def write_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, indent=config.data(*LAYOUT_PATH)["output"]["json_indent"], ensure_ascii=False) + "\n")
-
-
-def now() -> str:
-    times = config.data(*LAYOUT_PATH)["time_format"]
-    return datetime.now(timezone.utc).isoformat(timespec=times["record_timespec"]).replace(times["utc_offset"], times["utc_suffix"])
 
 
 def _keys() -> dict:

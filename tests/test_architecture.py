@@ -84,7 +84,7 @@ DEPENDS_ON = {
     },
 }
 SHIPPED_DATA_ONLY = {unit for unit in DEPENDS_ON if unit.startswith("core.") and unit not in ("core.catalog", "core.library")} | {"cli"}
-SHIPPED_DATA_READERS = {"data", "listed"}
+SHIPPED_DATA_READERS = {"data", "listed", "now", "stamp", "parse"}
 FORMAT_IDENTIFIERS = {
     "https://developer.microsoft.com/json-schemas/fabric/item/report/definition",
     "00000000-0000-0000-0000-000000000000",

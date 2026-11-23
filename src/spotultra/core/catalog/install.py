@@ -4,6 +4,7 @@ from pathlib import Path
 
 import yaml
 
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout, logos, packaged, records, roots
@@ -20,7 +21,7 @@ def create(force: bool = False) -> dict:
         raise ProjectError(layout.messages("install")["not_empty"].format(root=root))
     for name in layout.DIRS:
         (root / name).mkdir(parents=True, exist_ok=True)
-    scaffold = {keys["scaffold_version"]: layout.SCAFFOLD_VERSION, keys["created_utc"]: layout.now()}
+    scaffold = {keys["scaffold_version"]: layout.SCAFFOLD_VERSION, keys["created_utc"]: config.now()}
     marker.write_text(json.dumps(scaffold, indent=layout.json_indent()) + "\n")
     for path, empty in ((root / layout.INVENTORY_FILE, {names["inventory"]["deployed"]: []}), (root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE, {})):
         if not path.exists() or force:
@@ -59,7 +60,7 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
         else:
             (folder / f"{kind}.yaml").write_text((shipped / f"{kind}.yaml").read_text())
     (folder / layout.ASSETS_DIR).mkdir(exist_ok=True)
-    now = layout.now()
+    now = config.now()
     created = now
     keys = layout.exchange_names()["template_record"]
     if (folder / layout.TEMPLATE_RECORD).is_file():

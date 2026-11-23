@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from ... import config
 from . import layout
 
 
@@ -29,7 +30,7 @@ def record_deployment(root: Path, project: str, kind: str, name: str, values: di
     if requirement:
         entry[keys["requirement"]] = requirement
     entry.update({k: values[k] for k in layout.INVENTORY_KEYS if values.get(k) is not None})
-    entry[keys["recorded_utc"]] = layout.now()
+    entry[keys["recorded_utc"]] = config.now()
     _write_inventory(root, data)
     return entry
 

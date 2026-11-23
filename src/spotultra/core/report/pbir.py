@@ -9,7 +9,6 @@ from ...errors import SpecError
 FORMATS_DIR = "formats"
 PBIR_FILE = "pbir.yaml"
 VALUES_PATH = ("report", "pbir.yaml")
-TIME_FORMAT_PATH = ("exchange", "layout.yaml")
 MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
@@ -49,11 +48,10 @@ def solid(hex_color: str) -> dict:
 
 def datetime_literal(value) -> dict:
     forms, query, written = names()["literals"], names()["query"], _values()["datetime"]
-    times = config.data(*TIME_FORMAT_PATH)["time_format"]
     try:
         if not isinstance(value, (str, datetime)):
             raise ValueError
-        parsed = datetime.fromisoformat(value.replace(times["utc_suffix"], times["utc_offset"])) if isinstance(value, str) else value
+        parsed = config.parse(value) if isinstance(value, str) else value
         if parsed.tzinfo is not None:
             parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
         encoded = parsed.isoformat(timespec=written["timespec"])

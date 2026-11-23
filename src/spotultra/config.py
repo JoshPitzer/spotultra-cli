@@ -2,6 +2,7 @@ import os
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
+from datetime import datetime, timezone
 from functools import cache
 from pathlib import Path
 
@@ -15,6 +16,8 @@ INSTALL_FILE = "settings"
 MESSAGES_DIR = "messages"
 LISTS_FILE = "lists.yaml"
 MESSAGES_FILE = "cli.yaml"
+LAYOUT_PATH = ("exchange", "layout.yaml")
+TIME_FORMAT = "time_format"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
 
@@ -80,6 +83,24 @@ def data(*parts: str) -> dict:
 
 def listed(items) -> str:
     return data(MESSAGES_DIR, LISTS_FILE)["item_separator"].join(items)
+
+
+def _times() -> dict:
+    return data(*LAYOUT_PATH)[TIME_FORMAT]
+
+
+def stamp(moment: datetime, timespec: str | None = None) -> str:
+    times = _times()
+    return moment.isoformat(timespec=timespec or times["timespec"]).replace(times["utc_offset"], times["utc_suffix"])
+
+
+def now() -> str:
+    return stamp(datetime.now(timezone.utc), _times()["record_timespec"])
+
+
+def parse(text: str) -> datetime:
+    times = _times()
+    return datetime.fromisoformat(text.replace(times["utc_suffix"], times["utc_offset"]))
 
 
 def _texts() -> dict:

@@ -33,7 +33,7 @@ def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, a
         keys["aliases"]: aliases,
         keys["kind"]: kind,
         keys["about"]: about or "",
-        keys["created_utc"]: raw.now(),
+        keys["created_utc"]: config.now(),
     }
     raw.write_json(home / RECORD_FILE, record)
     mapping = catalog_mapping.mapping(root)

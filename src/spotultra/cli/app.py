@@ -3,6 +3,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from .. import config
 from ..commands.setup import capabilities
 from ..commands.shared import session
 from ..errors import Pause, SpotUltraError, Uncertain
@@ -22,7 +23,7 @@ def main(argv: list[str] | None = None) -> None:
     project = getattr(args, session.dest("project"), None)
     logged = args.logged and args.catalog_project_scope and project
     if logged:
-        session.begin_run(project, args.command, argv_used, _iso(started))
+        session.begin_run(project, args.command, argv_used, config.stamp(started))
     names = session.exchange_names()
     outcomes = names["run_log"]["outcomes"]
     as_json = getattr(args, session.dest("json"))
@@ -53,9 +54,4 @@ def main(argv: list[str] | None = None) -> None:
             ended = datetime.now(timezone.utc)
             failure = sys.exc_info()[1]
             partial = result if result is not None else getattr(failure, "partial", None)
-            session.record_run(project, args.command, argv_used, _iso(started), _iso(ended), time.monotonic() - clock, outcome, partial)
-
-
-def _iso(moment: datetime) -> str:
-    times = session.exchange_names()["time_format"]
-    return moment.isoformat(timespec=times["timespec"]).replace(times["utc_offset"], times["utc_suffix"])
+            session.record_run(project, args.command, argv_used, config.stamp(started), config.stamp(ended), time.monotonic() - clock, outcome, partial)

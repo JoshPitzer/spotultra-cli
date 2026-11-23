@@ -2,11 +2,11 @@ import dataclasses
 import json
 import math
 import sys
-from datetime import datetime
 from pathlib import Path
 
 import yaml
 
+from ... import config
 from ...core import library, project
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
@@ -133,7 +133,7 @@ class Authorized:
 
     def record(self, workspace: str) -> None:
         keys = _record_keys()
-        self._write({keys["authorized_utc"]: state.now(), keys["authorized_workspace"]: workspace})
+        self._write({keys["authorized_utc"]: config.now(), keys["authorized_workspace"]: workspace})
 
 
 def project_authorization(found: project.Project) -> Authorized:
@@ -239,8 +239,7 @@ def _entry(line: str) -> dict | None:
 
 def _aware(text) -> bool:
     try:
-        times = layout.names()["time_format"]
-        return isinstance(text, str) and datetime.fromisoformat(text.replace(times["utc_suffix"], times["utc_offset"])).tzinfo is not None
+        return isinstance(text, str) and config.parse(text).tzinfo is not None
     except ValueError:
         return False
 

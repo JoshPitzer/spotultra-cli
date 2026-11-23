@@ -114,7 +114,7 @@ def _error(raw: str) -> str:
 
 def run(project: Project, work: target.Work, ship_result: dict | None = None, gathered: dict | None = None) -> dict:
     names, texts = layout.names(), _texts()
-    laid, times = names["evidence"], names["time_format"]
+    laid = names["evidence"]
     gathered = gathered or gather(project, work)
     inspected, binding = gathered["inspected"], gathered["binding"]
     folder = project.work / laid["folder"]
@@ -132,9 +132,9 @@ def run(project: Project, work: target.Work, ship_result: dict | None = None, ga
     kept = [texts["kept"].format(file=laid["ship"])] if ship_result is None and (folder / laid["ship"]).exists() else []
     now = datetime.now(timezone.utc)
     started = session.current_start()
-    elapsed = (now - _time(started)).total_seconds() if started else None
+    elapsed = (now - config.parse(started)).total_seconds() if started else None
     stages = (ship_result or {}).get(names["result"]["stages"])
-    runs_logged = session.run_log(project, now.isoformat(timespec=times["timespec"]).replace(times["utc_offset"], times["utc_suffix"]), elapsed, stages)
+    runs_logged = session.run_log(project, config.stamp(now), elapsed, stages)
     readme = laid["readme"]
     (folder / readme).write_text(_readme(project, inspected, binding, verified, runs_logged))
     return {names["result"]["evidence"]: str(folder), names["result"]["files"]: sorted([*files, readme]) + kept}
@@ -237,7 +237,7 @@ def _readme(project: Project, inspected: dict, binding, verified: dict | None, r
             )
             for r in runs
         ]
-        total = (max(_time(r[log["end"]]) for r in runs) - min(_time(r[log["start"]]) for r in runs)).total_seconds()
+        total = (max(config.parse(r[log["end"]]) for r in runs) - min(config.parse(r[log["start"]]) for r in runs)).total_seconds()
         lines += ["", texts["wall_time"].format(total=round(total), inside=round(sum(r[log["seconds"]] for r in runs)))]
         lines.append(texts["tokens"])
         shipped = next((r for r in reversed(runs) if r.get(log["stages"])), None)
@@ -272,11 +272,6 @@ def _argv(run: dict) -> str:
 def _cell(text) -> str:
     texts = _texts()
     return texts["space"].join(str(text).split()).replace(texts["cell_pipe"], texts["cell_pipe_escaped"])
-
-
-def _time(text: str) -> datetime:
-    times = layout.names()["time_format"]
-    return datetime.fromisoformat(text.replace(times["utc_suffix"], times["utc_offset"]))
 
 
 def register(command) -> None:

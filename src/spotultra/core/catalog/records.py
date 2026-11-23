@@ -2,6 +2,7 @@ import json
 import uuid
 from pathlib import Path
 
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout
@@ -75,6 +76,6 @@ def is_uuid(text: str) -> bool:
 
 
 def touch_report_template(folder: Path) -> dict:
-    record = {**template_record(folder), layout.exchange_names()["template_record"]["modified_utc"]: layout.now()}
+    record = {**template_record(folder), layout.exchange_names()["template_record"]["modified_utc"]: config.now()}
     (folder / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=layout.json_indent()) + "\n")
     return record

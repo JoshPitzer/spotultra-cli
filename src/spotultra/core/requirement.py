@@ -29,7 +29,7 @@ def create(root: Path) -> dict:
     extracted.create(home, KINDS)
     names = config.data(*LAYOUT_PATH)
     keys = names["requirement_listing"]
-    return {keys["requirement"]: requirement_id, names["result"]["path"]: str(home), keys["created_utc"]: raw.now()}
+    return {keys["requirement"]: requirement_id, names["result"]["path"]: str(home), keys["created_utc"]: config.now()}
 
 
 def locate(root: Path, requirement_id: str) -> Path:

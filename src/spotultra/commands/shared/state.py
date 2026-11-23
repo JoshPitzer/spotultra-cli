@@ -1,5 +1,4 @@
 import json
-from datetime import datetime, timezone
 from pathlib import Path
 
 from ... import config
@@ -13,8 +12,7 @@ MESSAGES = ("messages", "shared.yaml")
 
 
 def now() -> str:
-    times = layout.names()["time_format"]
-    return datetime.now(timezone.utc).isoformat(timespec=times["record_timespec"]).replace(times["utc_offset"], times["utc_suffix"])
+    return config.now()
 
 
 def _path(project: Project):

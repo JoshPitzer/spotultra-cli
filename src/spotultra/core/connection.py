@@ -29,7 +29,7 @@ def store(root: Path, record: dict, data_source_id: str, tenant_id: str) -> dict
         keys["connection_id"]: connection_id,
         keys["data_source"]: data_source_id,
         keys["tenant_id"]: tenant_id,
-        keys["observed_utc"]: raw.now(),
+        keys["observed_utc"]: config.now(),
         keys["connection"]: record,
     }
     raw.write_json(home / RECORD_FILE, stored)

@@ -94,7 +94,7 @@ def begin(
     records = constants.records()
     keys = records["generation"]
     path = stage / records["stage_files"]["generation"]
-    generation = {keys["action"]: action, keys["started_utc"]: staging.now(), **({keys["box"]: box} if box is not None else {})}
+    generation = {keys["action"]: action, keys["started_utc"]: config.now(), **({keys["box"]: box} if box is not None else {})}
     if colour is not None:
         generation[keys["colour"]] = colour
     if surfaces:

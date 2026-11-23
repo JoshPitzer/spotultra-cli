@@ -119,7 +119,7 @@ def write(stage: Path, record: dict) -> None:
 
 
 def captured(file: str | None, detail: dict) -> dict:
-    return {"status": CAPTURED, **({"file": file} if file else {}), **detail, "at": now()}
+    return {"status": CAPTURED, **({"file": file} if file else {}), **detail, "at": config.now()}
 
 
 def discard(stage: Path, *names: str) -> None:
@@ -146,7 +146,3 @@ def publish_png(image, path: Path, kind: str) -> None:
         storage.atomic_write(path, buffer.getvalue())
     except OSError as e:
         raise ProjectError(f"{path}: could not write {kind}: {e}") from None
-
-
-def now() -> str:
-    return catalog_layout.now()

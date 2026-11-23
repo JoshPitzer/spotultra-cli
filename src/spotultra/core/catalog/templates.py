@@ -96,7 +96,7 @@ def new_report_template(root: Path, name: str | None, source: Path | None = None
     source = source or records.report_template_dir(root)
     template_id = str(uuid.uuid4())
     folder = index.parent / template_id
-    now = layout.now()
+    now = config.now()
     record = {keys["report_template"]: template_id, keys["name"]: name, keys["created_utc"]: now, keys["modified_utc"]: now}
     if default:
         previous = records.index_data(index)
@@ -116,7 +116,7 @@ def new_report_template(root: Path, name: str | None, source: Path | None = None
 
 
 def update_report_template(folder: Path, prepare: Callable[[Path], dict]) -> dict:
-    record = {**records.template_record(folder), layout.exchange_names()["template_record"]["modified_utc"]: layout.now()}
+    record = {**records.template_record(folder), layout.exchange_names()["template_record"]["modified_utc"]: config.now()}
     return publish_report_template(folder, folder, record, prepare)
 
 

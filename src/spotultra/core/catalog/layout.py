@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from ... import config
 
 EXCHANGE_NAMES = ("exchange", "layout.yaml")
@@ -89,8 +87,3 @@ def not_mapping(path) -> str:
 
 def json_indent() -> int:
     return exchange_names()["output"]["json_indent"]
-
-
-def now() -> str:
-    times = exchange_names()["time_format"]
-    return datetime.now(timezone.utc).isoformat(timespec=times["record_timespec"]).replace(times["utc_offset"], times["utc_suffix"])
