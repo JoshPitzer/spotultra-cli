@@ -6,6 +6,11 @@ modes:
   direct_query: directQuery
   dual: dual
   direct_lake: directLake
+direct_lake:
+  sources: {Sql.Database: sql, AzureStorage.DataLake: onelake}
+  single_source: [sql]
+  calculated_refused: [sql]
+  calculated_warned: [onelake]
 kinds:
   m:
     keyword: m

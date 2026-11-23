@@ -1,0 +1,44 @@
+from ... import dax, mcode, specyaml
+from ..semantic import Model, Table
+from . import terms
+
+
+def check(model: Model, spec: dict, errors: specyaml.Errors, warnings: list[str]) -> None:
+    words, texts = terms.storage(), terms.texts()["model"]
+    lake, tables = words["direct_lake"], spec[terms.keys()["tables"]]
+    read = {t.name: _source(t.expression, model.expressions, lake["sources"], frozenset()) for t in model.tables if t.mode == words["modes"]["direct_lake"]}
+    single = next(((name, found) for name, found in read.items() if found and found[0] in lake["single_source"]), None)
+    for t in model.tables:
+        named = _lakes(t, read)
+        if any(read[n][0] in lake["calculated_refused"] for n in named):
+            errors.add(tables, t.name, texts["lake_calculated"].format(table=t.name, tables=terms.listed(named)))
+        elif any(read[n][0] in lake["calculated_warned"] for n in named):
+            warnings.append(texts["lake_calculated_warned"].format(table=t.name, tables=terms.listed(named)))
+        if single is None or t.dax is not None or t.fields is not None or t.name == single[0]:
+            continue
+        found = read.get(t.name)
+        if t.name not in read:
+            mode = t.mode or words["modes"][words["kinds"][terms.keys()["m"]]["mode"]]
+            errors.add(tables, t.name, texts["lake_mixed"].format(table=t.name, mode=mode, lake=single[0]))
+        elif found is not None and found[0] != single[1][0]:
+            errors.add(tables, t.name, texts["lake_mixed"].format(table=t.name, mode=texts["lake_flavours"][found[0]], lake=single[0]))
+        elif found is not None and found != single[1]:
+            errors.add(tables, t.name, texts["lake_source"].format(table=t.name, lake=single[0], expression=t.expression))
+
+
+def _source(name: str | None, expressions: dict[str, str], sources: dict, seen: frozenset) -> tuple[str, str] | None:
+    text = expressions.get(name) if name is not None else None
+    if text is None or name in seen:
+        return None
+    named = mcode.references(str(text))
+    flavour = next((sources[f] for f in sorted(named) if f in sources), None)
+    if flavour is not None:
+        return flavour, str(text).strip()
+    return next((found for r in sorted(named) if (found := _source(r, expressions, sources, seen | {name}))), None)
+
+
+def _lakes(t: Table, read: dict) -> list[str]:
+    if t.dax is None:
+        return []
+    quoted = {text.casefold() for _, _, text in dax.tokens(t.dax)}
+    return [name for name, found in read.items() if found and dax.table(name).casefold() in quoted]

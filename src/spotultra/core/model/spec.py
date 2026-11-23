@@ -3,7 +3,7 @@ from pathlib import Path
 from ...errors import SpecError
 from .. import specyaml
 from . import declare
-from .parsing import member_spec, model_checks, policy_spec, table_spec, terms
+from .parsing import member_spec, model_checks, policy_spec, storage_checks, table_spec, terms
 from .semantic import Column, Model, Table
 
 
@@ -71,6 +71,7 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
     model = Model(str(specyaml.raw(spec, "name")), tables, expressions, relationships, culture)
     if not errors.messages:
         model_checks.check_model(model, spec, measures_table, errors)
+        storage_checks.check(model, spec, errors, warnings)
     return model, warnings, errors.messages, _locations(path, spec)
 
 
