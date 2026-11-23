@@ -8,49 +8,53 @@ from . import design
 
 
 def fingerprint(entry: dict) -> str:
+    keys = design.records()
+    element = keys["element"]
+    looked = (element["box"], element["fill"], element["around"], element["outline"], element["ink"])
     measured = [
         {
-            **{key: item[key] for key in ("box", "fill", "around", "outline", "ink") if key in item},
-            "parts": [{key: part[key] for key in ("box", "fill", "around", "outline", "ink") if key in part} for part in item.get("parts", [])],
+            **{key: item[key] for key in looked if key in item},
+            "parts": [{key: part[key] for key in looked if key in part} for part in item.get(element["parts"], [])],
         }
         for item in design.layer_elements(entry)
     ]
-    return hashlib.sha256(json.dumps({"design": entry.get("design"), "elements": measured}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    source = {"design": entry.get(keys["target"]["design"]), "elements": measured}
+    return hashlib.sha256(json.dumps(source, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def problems(entry: dict, modes: dict) -> list[str]:
-    if entry.get("status") != "captured":
+    keys, texts = design.records(), design.messages()
+    target, styled, choice = keys["target"], keys["style_record"], keys["slicer_design"]
+    if entry.get(target["status"]) != keys["statuses"]["captured"]:
         return []
     try:
-        chosen = design.validate(entry, entry.get("design"), modes)
+        chosen = design.validate(entry, entry.get(target["design"]), modes)
     except ProjectError as error:
         return [str(error)]
     out = []
-    if entry.get("slicer_styles_source") != fingerprint(entry):
-        out.append("slicer styles are missing or stale for the current staged design")
-    records = entry.get("slicer_styles")
+    if entry.get(target["slicer_styles_source"]) != fingerprint(entry):
+        out.append(texts["styles_stale"])
+    records = entry.get(target["slicer_styles"])
     if not isinstance(records, list):
-        return [*out, "slicer styles must be a list of measured boxes and compiled styles"]
-    expected = {tuple(item["box"]): item for item in chosen}
+        return [*out, texts["styles_list"]]
+    expected = {tuple(item[choice["box"]]): item for item in chosen}
     seen = set()
     for item in records:
-        if not isinstance(item, dict) or set(item) != {"box", "style"} or design.as_box(item["box"]) not in expected:
-            out.append("slicer styles must name only current measured boxes")
+        if not isinstance(item, dict) or set(item) != {styled["box"], styled["style"]} or design.as_box(item[styled["box"]]) not in expected:
+            out.append(texts["styles_box"])
             continue
-        box = tuple(item["box"])
+        box = tuple(item[styled["box"]])
         if box in seen:
-            out.append("slicer styles must name each element once")
+            out.append(texts["styles_once"])
         seen.add(box)
-        style = item["style"]
+        style = item[styled["style"]]
         if not isinstance(style, dict) or not {"objects", "container"} <= set(style) or set(style) - set(slots.SLICER_KEYS):
-            out.append(
-                "each compiled slicer style contains objects, container, its interpreted mode and field_type, and a label when the header sits beside the input"
-            )
+            out.append(texts["styles_keys"])
             continue
-        if any(style.get(key) != expected[box][key] for key in ("mode", "field_type")):
-            out.append("slicer styles must preserve the interpreted mode and field_type")
+        if any(style.get(key) != expected[box][choice[key]] for key in ("mode", "field_type")):
+            out.append(texts["styles_mode"])
         for part in ("objects", "container"):
-            out += template_objects.object_problems(f"slicer.{part}", style[part])
+            out += template_objects.object_problems(texts["styles_part"].format(part=part), style[part])
     if seen != set(expected):
-        out.append("slicer styles must cover exactly the current elements")
+        out.append(texts["styles_cover"])
     return out

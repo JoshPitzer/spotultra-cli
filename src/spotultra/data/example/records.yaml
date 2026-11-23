@@ -195,6 +195,9 @@ design_choice:
   radius: radius
   surface: surface
   palette: palette
+  coverage: coverage
+  component_roles: component_roles
+  visual_kinds: visual_kinds
 palette:
   value: value
   source: source
@@ -393,6 +396,8 @@ visual_kind:
   kind: kind
   visual: visual
   options: options
+  family: family
+  native: native
 figure_card:
   unassigned: unassigned
   unsupported: unsupported
@@ -403,12 +408,92 @@ figure_component:
   reason: reason
   role: role
   parts: parts
+  ink: ink
+  fill: fill
+  radius: radius
+  track: track
 visual_panel:
   visual: visual
   unrepresented: unrepresented
+  box: box
+  kind: kind
+  palette: palette
+  surface: surface
+  title: title
+  subtitle: subtitle
+  chart: chart
+  grid: grid
+  appearance: appearance
+  preview_component: preview_component
 unrepresented:
   feature: feature
   box: box
+visual_role:
+  box: box
+  alignment: alignment
+  typography: typography
+  background: background
+  outline: outline
+  position: position
+  binding: binding
+visual_outline:
+  edges: edges
+  color: color
+  width: width
+visual_edges:
+  top: top
+  bottom: bottom
+  left: left
+  right: right
+visual_surface:
+  background: background
+  border: border
+  radius: radius
+  shadow: shadow
+  padding: padding
+visual_shadow:
+  evidence: evidence
+  position: position
+  color: color
+  angle: angle
+  blur: blur
+  distance: distance
+  spread: spread
+  transparency: transparency
+visual_chart:
+  marks: marks
+  axis: axis
+  legend: legend
+  labels: labels
+visual_marks:
+  transparency: transparency
+  border: border
+  gradient: gradient
+visual_grid:
+  header: header
+  values: values
+  alternate: alternate
+  total: total
+  lines: lines
+  heatmap: heatmap
+  columns: columns
+visual_lines:
+  horizontal: horizontal
+  vertical: vertical
+  width: width
+visual_column:
+  index: index
+  type: type
+  databars: databars
+visual_databars:
+  positive: positive
+  negative: negative
+  axis: axis
+  hide_text: hide_text
+  reverse: reverse
+visual_observation:
+  observe: observe
+  appearance_controls: appearance_controls
 style_record:
   box: box
   style: style
@@ -462,3 +547,51 @@ header_content:
   intent: intent
   binding: binding
   preview: preview
+slicer_design:
+  box: box
+  mode: mode
+  field_type: field_type
+  surface: surface
+  header: header
+  items: items
+  slider: slider
+  layout: layout
+slicer_surface:
+  background: background
+  border: border
+  radius: radius
+  shadow: shadow
+  padding: padding
+slicer_role:
+  box: box
+  alignment: alignment
+  typography: typography
+slicer_items:
+  box: box
+  text: text
+  radius: radius
+slicer_slider:
+  box: box
+slicer_layout:
+  rows: rows
+  columns: columns
+  gap: gap
+figure_design:
+  box: box
+  radius: radius
+  shadow: shadow
+  padding: padding
+  spacing: spacing
+  vertical_alignment: vertical_alignment
+  label_position: label_position
+  value: value
+  label: label
+  components: components
+figure_role:
+  box: box
+  alignment: alignment
+  typography: typography
+figure_ids:
+  part_key: "{left}_{top}_{width}_{height}"
+  part: "p{key}"
+  component: "{role}_{key}"

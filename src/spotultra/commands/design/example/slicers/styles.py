@@ -4,104 +4,138 @@ from . import design
 
 
 def _entry(properties: dict, *, state: bool = False) -> list[dict]:
-    return [{"properties": properties, **({"selector": {"id": "default"}} if state else {})}]
+    names = pbir.names()
+    objects = names["objects"]
+    return [{objects["properties"]: properties, **({objects["selector"]: {names["selector"]["id"]: names["selector_values"]["default"]}} if state else {})}]
 
 
 def _colour(layer, box: list, *, stroke: bool = False) -> str:
+    keys = design.records()["element"]
     look = elements.look(layer, tuple(box))
-    return look.get("outline", look.get("ink", look["fill"])) if stroke else look["fill"]
+    return look.get(keys["outline"], look.get(keys["ink"], look[keys["fill"]])) if stroke else look[keys["fill"]]
 
 
 def _text(role: dict, layer, *, advanced: bool = False) -> dict:
-    style = role["typography"]
-    look = elements.look(layer, tuple(role["box"]))
+    keys, names = design.records(), pbir.names()
+    role_keys, element = keys["slicer_role"], keys["element"]
+    props, style_keys, named = names["properties"], names["text_style"], names["text_style_values"]
+    style = role[role_keys["typography"]]
+    look = elements.look(layer, tuple(role[role_keys["box"]]))
     return {
-        "fontFamily": style["fontFamily"],
-        "fontSize" if advanced else "textSize": pbir.points(style["fontSize"]),
-        "fontColor": {"solid": look.get("ink", look["fill"])},
-        "bold": style["fontWeight"] == "bold",
-        "italic": style["fontStyle"] in ("italic", "oblique"),
-        "underline": style["textDecoration"] == "underline",
-        **({"horizontalAlignment": role["alignment"]} if advanced else {}),
+        props["font_family"]: style[style_keys["font_family"]],
+        props["font_size"] if advanced else props["text_size"]: pbir.points(style[style_keys["font_size"]]),
+        props["font_color"]: {names["fill"]["solid"]: look.get(element["ink"], look[element["fill"]])},
+        props["bold"]: style[style_keys["font_weight"]] == named["bold"],
+        props["italic"]: style[style_keys["font_style"]] in named["slanted"],
+        props["underline"]: style[style_keys["text_decoration"]] == named["underline"],
+        **({props["horizontal_alignment"]: role[role_keys["alignment"]]} if advanced else {}),
     }
 
 
 def materialize(entry: dict, layer, modes: dict) -> list[dict]:
+    keys, names = design.records(), pbir.names()
+    choice, surface_keys, items_keys, role_keys, element = (
+        keys["slicer_design"],
+        keys["slicer_surface"],
+        keys["slicer_items"],
+        keys["slicer_role"],
+        keys["element"],
+    )
+    layout_keys, slider_keys, styled = keys["slicer_layout"], keys["slicer_slider"], keys["style_record"]
+    named, props, solid, shapes = names["objects"], names["properties"], names["fill"]["solid"], names["tile_shape_values"]
+    show = props["show"]
     found = []
-    for chosen in design.validate(entry, entry.get("design"), modes):
-        _, advanced = design.resolved_mode(chosen["mode"], modes)
-        surface, header, items = (chosen[key] for key in ("surface", "header", "items"))
-        background = _colour(layer, surface["background"]) if surface["background"] else None
-        border = _colour(layer, surface["border"], stroke=True) if surface["border"] else None
+    for chosen in design.validate(entry, entry.get(keys["target"]["design"]), modes):
+        _, advanced = design.resolved_mode(chosen[choice["mode"]], modes)
+        surface, header, items = (chosen[choice[key]] for key in ("surface", "header", "items"))
+        background = _colour(layer, surface[surface_keys["background"]]) if surface[surface_keys["background"]] else None
+        border = _colour(layer, surface[surface_keys["border"]], stroke=True) if surface[surface_keys["border"]] else None
         container = {
-            "background": _entry(
-                {"show": background is not None, "transparency": 0 if background else 100, **({"color": {"solid": background}} if background else {})}
+            named["background"]: _entry(
+                {show: background is not None, props["transparency"]: 0 if background else 100, **({props["color"]: {solid: background}} if background else {})}
             ),
-            "border": _entry({"show": border is not None, "radius": surface["radius"], **({"color": {"solid": border}} if border else {})}),
-            "dropShadow": _entry({"show": surface["shadow"]}),
-            "padding": _entry({side: surface["padding"] for side in ("left", "top", "right", "bottom")}),
-            "title": _entry({"show": False}),
+            named["border"]: _entry(
+                {show: border is not None, props["radius"]: surface[surface_keys["radius"]], **({props["color"]: {solid: border}} if border else {})}
+            ),
+            named["drop_shadow"]: _entry({show: surface[surface_keys["shadow"]]}),
+            named["padding"]: _entry({props[side]: surface[surface_keys["padding"]] for side in ("left", "top", "right", "bottom")}),
+            named["title"]: _entry({show: False}),
         }
-        look = elements.look(layer, tuple(items["box"]))
+        look = elements.look(layer, tuple(items[items_keys["box"]]))
+        outline = element["outline"]
         if advanced:
-            radius, grid = items["radius"], chosen["layout"]
+            radius, grid = items[items_keys["radius"]], chosen[choice["layout"]]
             objects = {
-                "layout": _entry(
-                    {"orientation": 2, "rowCount": grid["rows"], "columnCount": grid["columns"], "cellPadding": grid["gap"], "backgroundShow": False}
+                named["layout"]: _entry(
+                    {
+                        props["orientation"]: names["tile_layout_values"]["orientation"],
+                        props["row_count"]: grid[layout_keys["rows"]],
+                        props["column_count"]: grid[layout_keys["columns"]],
+                        props["cell_padding"]: grid[layout_keys["gap"]],
+                        props["background_show"]: False,
+                    }
                 ),
-                "value": _entry(_text(items["text"], layer, advanced=True), state=True),
-                "fillCustom": _entry({"show": True, "fillColor": {"solid": look["fill"]}, "transparency": 0}, state=True),
-                "outline": _entry(
-                    {"show": bool(look.get("outline")), **({"lineColor": {"solid": look["outline"]}} if look.get("outline") else {})}, state=True
+                named["value"]: _entry(_text(items[items_keys["text"]], layer, advanced=True), state=True),
+                named["fill_custom"]: _entry({show: True, props["fill_color"]: {solid: look[element["fill"]]}, props["transparency"]: 0}, state=True),
+                named["outline"]: _entry(
+                    {show: bool(look.get(outline)), **({props["line_color"]: {solid: look[outline]}} if look.get(outline) else {})},
+                    state=True,
                 ),
-                "shapeCustomRectangle": _entry({"tileShape": "rectangle" if radius == 0 else "rectangleRoundedByPixel", "rectangleRoundedCurve": radius}),
+                named["shape_custom_rectangle"]: _entry(
+                    {props["tile_shape"]: shapes["rectangle"] if radius == 0 else shapes["rounded"], props["rectangle_rounded_curve"]: radius}
+                ),
             }
             if header:
-                container["title"] = _entry(
+                container[named["title"]] = _entry(
                     {
-                        "show": True,
-                        **{("alignment" if key == "horizontalAlignment" else key): value for key, value in _text(header, layer, advanced=True).items()},
+                        show: True,
+                        **{
+                            (props["alignment"] if key == props["horizontal_alignment"] else key): value
+                            for key, value in _text(header, layer, advanced=True).items()
+                        },
                     }
                 )
         else:
-            item_text = _text(items["text"], layer)
+            item_text = _text(items[items_keys["text"]], layer)
             objects = {
-                "header": _entry(
+                named["header"]: _entry(
                     {
-                        "show": header is not None,
-                        "outlineStyle": 0,
-                        **({**_text(header, layer), "background": {"solid": _colour(layer, header["box"])}} if header else {}),
+                        show: header is not None,
+                        props["outline_style"]: 0,
+                        **({**_text(header, layer), props["background"]: {solid: _colour(layer, header[role_keys["box"]])}} if header else {}),
                     }
                 ),
-                "items": _entry({**item_text, "background": {"solid": look["fill"]}, "padding": 0}),
-                "date": _entry({**item_text, "background": {"solid": look["fill"]}}),
-                "numericInputStyle": _entry({**item_text, "background": {"solid": look["fill"]}}),
-                "dropdown": _entry(
+                named["items"]: _entry({**item_text, props["background"]: {solid: look[element["fill"]]}, props["padding"]: 0}),
+                named["date"]: _entry({**item_text, props["background"]: {solid: look[element["fill"]]}}),
+                named["numeric_input_style"]: _entry({**item_text, props["background"]: {solid: look[element["fill"]]}}),
+                named["dropdown"]: _entry(
                     {
-                        "borderRadius": items["radius"],
-                        "borderIndividualCorners": False,
-                        "iconColor": item_text["fontColor"],
-                        **({"borderColor": {"solid": look["outline"]}} if look.get("outline") else {}),
+                        props["border_radius"]: items[items_keys["radius"]],
+                        props["border_individual_corners"]: False,
+                        props["icon_color"]: item_text[props["font_color"]],
+                        **({props["border_color"]: {solid: look[outline]}} if look.get(outline) else {}),
                     }
                 ),
-                "general": _entry(
-                    {"outlineWeight": 1 if look.get("outline") else 0, **({"outlineColor": {"solid": look["outline"]}} if look.get("outline") else {})}
+                named["general"]: _entry(
+                    {
+                        props["outline_weight"]: 1 if look.get(outline) else 0,
+                        **({props["outline_color"]: {solid: look[outline]}} if look.get(outline) else {}),
+                    }
                 ),
-                "slider": _entry({"show": chosen["slider"] is not None}),
+                named["slider"]: _entry({show: chosen[choice["slider"]] is not None}),
             }
-            if chosen["slider"]:
-                colour = _colour(layer, chosen["slider"]["box"])
-                objects["slider"] = _entry(
-                    {"show": True, **{key: {"solid": colour} for key in ("color", "handleFillColor", "handleBorderColor", "secondaryLineColor")}}
-                )
-        label = None if advanced or not header or not _beside(header["box"], items["box"]) else _label(header, items, layer)
+            if chosen[choice["slider"]]:
+                colour = _colour(layer, chosen[choice["slider"]][slider_keys["box"]])
+                slider = (props["color"], props["handle_fill_color"], props["handle_border_color"], props["secondary_line_color"])
+                objects[named["slider"]] = _entry({show: True, **{key: {solid: colour} for key in slider}})
+        label = None if advanced or not header or not _beside(header[role_keys["box"]], items[items_keys["box"]]) else _label(header, items, layer)
         if label:
-            objects["header"] = _entry({"show": False})
+            objects[named["header"]] = _entry({show: False})
         found.append(
             {
-                "box": list(chosen["box"]),
-                "style": {
-                    **{key: chosen[key] for key in ("mode", "field_type") if chosen[key] is not None},
+                styled["box"]: list(chosen[choice["box"]]),
+                styled["style"]: {
+                    **{key: chosen[choice[key]] for key in ("mode", "field_type") if chosen[choice[key]] is not None},
                     "objects": objects,
                     "container": container,
                     **({"label": label} if label else {}),
@@ -116,17 +150,19 @@ def _beside(header: list, items: list) -> bool:
 
 
 def _label(header: dict, items: dict, layer) -> dict:
-    text, style = _text(header, layer), header["typography"]
+    keys, names = design.records(), pbir.names()
+    role_keys, style_keys = keys["slicer_role"], names["text_style"]
+    text, style = _text(header, layer), header[role_keys["typography"]]
     return {
-        "box": list(header["box"]),
-        "input": list(items["box"]),
+        "box": list(header[role_keys["box"]]),
+        "input": list(items[keys["slicer_items"]["box"]]),
         "style": {
-            "fontFamily": style["fontFamily"],
-            "fontSize": style["fontSize"],
-            "color": text["fontColor"]["solid"],
-            "fontWeight": style["fontWeight"],
-            "fontStyle": style["fontStyle"],
-            "textDecoration": style["textDecoration"],
-            "alignment": header["alignment"],
+            style_keys["font_family"]: style[style_keys["font_family"]],
+            style_keys["font_size"]: style[style_keys["font_size"]],
+            style_keys["color"]: text[names["properties"]["font_color"]][names["fill"]["solid"]],
+            style_keys["font_weight"]: style[style_keys["font_weight"]],
+            style_keys["font_style"]: style[style_keys["font_style"]],
+            style_keys["text_decoration"]: style[style_keys["text_decoration"]],
+            "alignment": header[role_keys["alignment"]],
         },
     }

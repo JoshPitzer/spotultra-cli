@@ -180,6 +180,15 @@ objects:
   x_axis_reference_line: xAxisReferenceLine
   y1_axis_reference_line: y1AxisReferenceLine
   column_formatting: columnFormatting
+  fill_custom: fillCustom
+  shape_custom_rectangle: shapeCustomRectangle
+  date: date
+  numeric_input_style: numericInputStyle
+  dropdown: dropdown
+  slider: slider
+  spacing: spacing
+  row_headers: rowHeaders
+  total: total
 properties:
   show: show
   radius: radius
@@ -245,6 +254,44 @@ properties:
   back_color: backColor
   data_bars: dataBars
   line_weight: lineWeight
+  orientation: orientation
+  alignment: alignment
+  outline_style: outlineStyle
+  background: background
+  padding: padding
+  border_radius: borderRadius
+  border_individual_corners: borderIndividualCorners
+  icon_color: iconColor
+  border_color: borderColor
+  outline_weight: outlineWeight
+  outline_color: outlineColor
+  handle_fill_color: handleFillColor
+  handle_border_color: handleBorderColor
+  secondary_line_color: secondaryLineColor
+  position: position
+  match_value_alignment: matchValueAlignment
+  vertical_spacing: verticalSpacing
+  background_fill_color: backgroundFillColor
+  background_transparency: backgroundTransparency
+  preset: preset
+  angle: angle
+  shadow_blur: shadowBlur
+  shadow_distance: shadowDistance
+  shadow_spread: shadowSpread
+  fill_transparency: fillTransparency
+  border_show: borderShow
+  border_color_match_fill: borderColorMatchFill
+  label_color: labelColor
+  label_position: labelPosition
+  back_color_primary: backColorPrimary
+  back_color_secondary: backColorSecondary
+  totals: totals
+  grid_horizontal: gridHorizontal
+  grid_horizontal_weight: gridHorizontalWeight
+  grid_horizontal_color: gridHorizontalColor
+  grid_vertical: gridVertical
+  grid_vertical_weight: gridVerticalWeight
+  grid_vertical_color: gridVerticalColor
 text_run:
   value: value
   text_style: textStyle
@@ -382,6 +429,7 @@ visual_types:
   donut: donutChart
   action_button: actionButton
   page_navigator: pageNavigator
+  advanced_slicer: advancedSlicerVisual
 visual_roles:
   data: Data
   y: "Y"
@@ -414,6 +462,8 @@ tile_shape_values:
 button_states: [default, hover, press, disabled]
 vertical_alignment_values:
   middle: middle
+  top: top
+  bottom: bottom
 icon_values:
   shapes: [information, reset, back, help, leftArrow, rightArrow, upArrow, downArrow, blank, bookmarks, applyAllSlicers, clearAllSlicers]
   placement: custom
@@ -444,10 +494,16 @@ gradient_values:
   null_strategies: [asZero, asNull]
 label_position_values:
   pie: [Auto, InsideEnd, InsideCenter, InsideBase, OutsideEnd]
+  below_value: belowValue
+  above_value: aboveValue
+  chart: [Auto, InsideEnd, OutsideEnd, InsideCenter, InsideBase, Above, Under]
+  inside_prefix: Inside
 slicer_mode_values:
   range: [between, before, after, lessthan, greaterthan]
   relative: [relative, relativetime, relativedatepicker]
   dropdown: Dropdown
+  range_cased: [Between, Before, After]
+  relative_cased: [Relative, RelativeTime, RelativeDatePicker]
 sort_definition:
   sort: sort
   field: field
@@ -481,8 +537,19 @@ data_bars_values:
 visual_type_suffixes:
   bar: BarChart
   column: ColumnChart
+visual_legend_positions: [Top, TopCenter, TopRight, Left, Right, LeftCenter, RightCenter, Bottom, BottomCenter, BottomRight]
+visual_shadow_values:
+  preset: Custom
+  positions: [Outer, Inner]
+visual_outline_bits:
+  top: 1
+  right: 2
+  bottom: 4
+  left: 8
 icon_placement_values:
   left: left
   right: right
   above: above
   below: below
+tile_layout_values:
+  orientation: 2

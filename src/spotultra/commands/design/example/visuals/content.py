@@ -1,100 +1,112 @@
 import math
 
 from ..... import config
-from .....core.report import slots
+from .....core.report import pbir, slots
 from .....errors import ProjectError
 from . import samples
 
-LEGEND_POSITIONS = ("Top", "TopCenter", "TopRight", "Left", "Right", "LeftCenter", "RightCenter", "Bottom", "BottomCenter", "BottomRight")
-LABEL_POSITIONS = ("Auto", "InsideEnd", "OutsideEnd", "InsideCenter", "InsideBase", "Above", "Under")
+LEGEND_POSITIONS = tuple(pbir.names()["visual_legend_positions"])
+LABEL_POSITIONS = tuple(pbir.names()["label_position_values"]["chart"])
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 
 
-def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["visuals"]
-
-
 def chart_appearance(value: object, parent: tuple) -> dict:
-    if not isinstance(value, dict) or set(value) != {"marks", "axis", "legend", "labels"}:
-        raise ProjectError(_messages()["chart_keys"])
-    marks = value["marks"]
-    if not isinstance(marks, dict) or set(marks) != {"transparency", "border", "gradient"}:
-        raise ProjectError(_messages()["marks"])
-    transparency = marks["transparency"]
+    texts, keys = samples.messages(), samples.records()
+    chart, marks_keys, role = keys["visual_chart"], keys["visual_marks"], keys["visual_role"]
+    if not isinstance(value, dict) or set(value) != set(chart.values()):
+        raise ProjectError(texts["chart_keys"])
+    marks = value[chart["marks"]]
+    if not isinstance(marks, dict) or set(marks) != set(marks_keys.values()):
+        raise ProjectError(texts["marks"])
+    transparency = marks[marks_keys["transparency"]]
     if type(transparency) not in (int, float) or not math.isfinite(transparency) or not 0 <= transparency <= 100:
-        raise ProjectError("--design: chart mark transparency must be a number from zero to 100")
-    if any(type(marks[key]) is not bool for key in ("border", "gradient")):
-        raise ProjectError("--design: chart mark border and gradient are true or false")
-    found = {"marks": dict(marks)}
-    for key in ("axis", "legend", "labels"):
-        role = value[key]
-        if role is None:
+        raise ProjectError(texts["mark_transparency"])
+    if any(type(marks[marks_keys[name]]) is not bool for name in ("border", "gradient")):
+        raise ProjectError(texts["mark_flags"])
+    found = {chart["marks"]: dict(marks)}
+    for name in ("axis", "legend", "labels"):
+        key = chart[name]
+        given = value[key]
+        if given is None:
             found[key] = None
             continue
-        if key == "axis":
-            found[key] = samples.text_role(role, parent, key)
+        if name == "axis":
+            found[key] = samples.text_role(given, parent, key)
             continue
-        positions = LEGEND_POSITIONS if key == "legend" else LABEL_POSITIONS
-        optional = {"binding"} if key == "legend" else set()
-        if not isinstance(role, dict) or set(role) - optional != samples.ROLE_KEYS | {"position"} or role["position"] not in positions:
-            raise ProjectError(_messages()["chart_role"].format(key=key, positions=config.listed(positions)))
-        found[key] = {**samples.text_role({name: role[name] for name in samples.ROLE_KEYS}, parent, key), "position": role["position"]}
-        if "binding" in role:
-            if role["binding"] not in slots.LEGEND_BINDINGS:
-                raise ProjectError(_messages()["legend_binding"].format(bindings=config.listed(slots.LEGEND_BINDINGS)))
-            found[key]["binding"] = role["binding"]
+        positions = LEGEND_POSITIONS if name == "legend" else LABEL_POSITIONS
+        optional = {role["binding"]} if name == "legend" else set()
+        if not isinstance(given, dict) or set(given) - optional != samples.ROLE_KEYS | {role["position"]} or given[role["position"]] not in positions:
+            raise ProjectError(texts["chart_role"].format(key=key, positions=config.listed(positions)))
+        found[key] = {**samples.text_role({item: given[item] for item in samples.ROLE_KEYS}, parent, key), role["position"]: given[role["position"]]}
+        if role["binding"] in given:
+            if given[role["binding"]] not in slots.LEGEND_BINDINGS:
+                raise ProjectError(texts["legend_binding"].format(bindings=config.listed(slots.LEGEND_BINDINGS)))
+            found[key][role["binding"]] = given[role["binding"]]
     return found
 
 
 def _columns(value: object, parent: tuple) -> list[dict]:
+    texts, keys, values = samples.messages(), samples.records(), config.data(*slots.VALUES_PATH)
+    column, bars_keys = keys["visual_column"], keys["visual_databars"]
     if not isinstance(value, list):
-        raise ProjectError(_messages()["columns"])
+        raise ProjectError(texts["columns"])
     found = {}
     for item in value:
-        if not isinstance(item, dict) or set(item) != {"index", "type", "databars"}:
-            raise ProjectError(_messages()["column_keys"])
-        index, kind = item["index"], item["type"]
+        if not isinstance(item, dict) or set(item) != set(column.values()):
+            raise ProjectError(texts["column_keys"])
+        index, kind = item[column["index"]], item[column["type"]]
         if type(index) is not int or index < 0 or index in found:
-            raise ProjectError("--design: grid column indexes are unique whole numbers zero or above in displayed field order")
-        if kind not in ("text", "number", "date"):
-            raise ProjectError(_messages()["column_type"])
-        bars = item["databars"]
+            raise ProjectError(texts["column_index"])
+        if kind not in values["field_types"].values():
+            raise ProjectError(texts["column_type"])
+        bars = item[column["databars"]]
         if bars is not None:
-            if kind != "number":
-                raise ProjectError("--design: data bars require a numeric grid column")
-            if not isinstance(bars, dict) or set(bars) != {"positive", "negative", "axis", "hide_text", "reverse"}:
-                raise ProjectError(_messages()["databars"])
-            if any(type(bars[key]) is not bool for key in ("hide_text", "reverse")):
-                raise ProjectError("--design: column data-bar hide_text and reverse are true or false")
-            positive = samples.sampled(bars["positive"], parent, "positive data bar")
+            if kind != values["databar_type"]:
+                raise ProjectError(texts["databars_number"])
+            if not isinstance(bars, dict) or set(bars) != set(bars_keys.values()):
+                raise ProjectError(texts["databars"])
+            if any(type(bars[bars_keys[name]]) is not bool for name in ("hide_text", "reverse")):
+                raise ProjectError(texts["databars_flags"])
+            positive = samples.sampled(bars[bars_keys["positive"]], parent, texts["positive_name"])
             if positive is None:
-                raise ProjectError("--design: data bars require a positive color sample")
+                raise ProjectError(texts["databars_positive"])
             bars = {
-                "positive": positive,
-                **{key: samples.sampled(bars[key], parent, f"data-bar {key}") for key in ("negative", "axis")},
-                **{key: bars[key] for key in ("hide_text", "reverse")},
+                bars_keys["positive"]: positive,
+                **{
+                    bars_keys[name]: samples.sampled(bars[bars_keys[name]], parent, texts["databar_name"].format(key=bars_keys[name]))
+                    for name in ("negative", "axis")
+                },
+                **{bars_keys[name]: bars[bars_keys[name]] for name in ("hide_text", "reverse")},
             }
-        found[index] = {"index": index, "type": kind, "databars": bars}
+        found[index] = {column["index"]: index, column["type"]: kind, column["databars"]: bars}
     return [found[index] for index in sorted(found)]
 
 
 def grid_appearance(value: object, parent: tuple) -> dict:
-    if not isinstance(value, dict) or set(value) != {"header", "values", "alternate", "total", "lines", "heatmap", "columns"}:
-        raise ProjectError(_messages()["grid_keys"])
-    if type(value["heatmap"]) is not bool:
-        raise ProjectError("--design: grid heatmap is true or false")
-    lines = value["lines"]
-    if not isinstance(lines, dict) or set(lines) != {"horizontal", "vertical", "width"}:
-        raise ProjectError(_messages()["lines"])
-    width = lines["width"]
+    texts, keys = samples.messages(), samples.records()
+    grid, lines_keys = keys["visual_grid"], keys["visual_lines"]
+    if not isinstance(value, dict) or set(value) != set(grid.values()):
+        raise ProjectError(texts["grid_keys"])
+    if type(value[grid["heatmap"]]) is not bool:
+        raise ProjectError(texts["heatmap"])
+    lines = value[grid["lines"]]
+    if not isinstance(lines, dict) or set(lines) != set(lines_keys.values()):
+        raise ProjectError(texts["lines"])
+    width = lines[lines_keys["width"]]
     if type(width) not in (int, float) or not math.isfinite(width) or width < 0:
-        raise ProjectError("--design: grid line width must be a number zero or above")
+        raise ProjectError(texts["line_width"])
     return {
-        **{key: samples.text_role(value[key], parent, key, True) for key in ("header", "values")},
-        "alternate": samples.sampled(value["alternate"], parent, "alternate"),
-        "total": samples.text_role(value["total"], parent, "total", True) if value["total"] is not None else None,
-        "lines": {"width": width, **{key: samples.sampled(lines[key], parent, f"{key} line") for key in ("horizontal", "vertical")}},
-        "heatmap": value["heatmap"],
-        "columns": _columns(value["columns"], parent),
+        **{grid[name]: samples.text_role(value[grid[name]], parent, grid[name], True) for name in ("header", "values")},
+        grid["alternate"]: samples.sampled(value[grid["alternate"]], parent, grid["alternate"]),
+        grid["total"]: samples.text_role(value[grid["total"]], parent, grid["total"], True) if value[grid["total"]] is not None else None,
+        grid["lines"]: {
+            lines_keys["width"]: width,
+            **{
+                lines_keys[name]: samples.sampled(lines[lines_keys[name]], parent, texts["line_name"].format(key=lines_keys[name]))
+                for name in ("horizontal", "vertical")
+            },
+        },
+        grid["heatmap"]: value[grid["heatmap"]],
+        grid["columns"]: _columns(value[grid["columns"]], parent),
     }

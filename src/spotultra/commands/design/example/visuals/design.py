@@ -2,24 +2,20 @@ from copy import deepcopy
 
 from ..... import config
 from .....core.report import authoring as native_authoring
-from .....core.report import slots
+from .....core.report import pbir, slots
 from .....core.report.template import options as template_options
 from .....errors import ProjectError, SpecError
 from . import content, samples
 
-CHOICE_KEYS = {"box", "kind", "visual", "palette", "surface", "title", "subtitle", "chart", "grid"}
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 RECORDS_DIR = "example"
 RECORDS_FILE = "records.yaml"
-
-
-def _records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
-
-
-def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["visuals"]
+HELP_PATH = ("help", "commands", "example.yaml")
+CHOICE_KEYS = {
+    config.data(RECORDS_DIR, RECORDS_FILE)["visual_panel"][name]
+    for name in ("box", "kind", "visual", "palette", "surface", "title", "subtitle", "chart", "grid")
+}
 
 
 def _design_messages() -> dict:
@@ -30,120 +26,146 @@ def authoring_definition(visual: str, registry: dict | None, authoring: dict | N
     native = (registry or {}).get(visual, {}).get("visual")
     definition = (authoring or {}).get(native)
     if not isinstance(definition, dict):
-        raise ProjectError("--design: named appearance requires the selected visual's installed YAML authoring definition")
+        raise ProjectError(samples.messages()["authoring"])
     return definition
 
 
 def named_appearance(chosen: dict, registry: dict | None, authoring: dict | None) -> dict:
-    values = chosen.get("appearance", {})
+    texts, choice = samples.messages(), samples.records()["visual_panel"]
+    values = chosen.get(choice["appearance"], {})
     if not isinstance(values, dict):
-        raise ProjectError("--design: visual appearance maps named slot ids to control values")
+        raise ProjectError(texts["appearance"])
     if not values:
         return {"objects": {}, "container": {}}
     try:
-        return native_authoring.materialize(authoring_definition(chosen["visual"], registry, authoring), values, context=chosen)
+        return native_authoring.materialize(authoring_definition(chosen[choice["visual"]], registry, authoring), values, context=chosen)
     except SpecError as error:
-        raise ProjectError(f"--design: {error}") from None
+        raise ProjectError(texts["error"].format(error=error)) from None
 
 
 def validate(entry: dict, given: object, registry: dict | None = None, authoring: dict | None = None) -> list[dict]:
-    if entry.get("status") != "captured":
-        raise ProjectError("--design requires a captured chart-area layer; set its regions and elements first")
+    keys, texts, design_texts, vocab = samples.records(), samples.messages(), _design_messages(), pbir.names()
+    choice, kinds = keys["visual_panel"], config.data(*slots.VALUES_PATH)["visual_kinds"]
+    objects, label_position = vocab["objects"], vocab["properties"]["label_position"]
+    chart_keys, marks_keys, grid_keys, column_keys, role, gap_keys = (
+        keys["visual_chart"],
+        keys["visual_marks"],
+        keys["visual_grid"],
+        keys["visual_column"],
+        keys["visual_role"],
+        keys["unrepresented"],
+    )
+    if entry.get(keys["target"]["status"]) != keys["statuses"]["captured"]:
+        raise ProjectError(texts["not_captured"])
     if not isinstance(given, list):
-        raise ProjectError("--design for chart-area is a list of complete per-panel designs")
-    boxes = [tuple(item["box"]) for item in samples.panels(entry)]
+        raise ProjectError(texts["not_list"])
+    boxes = [tuple(item[keys["element"]["box"]]) for item in samples.panels(entry)]
     found = {}
+    optional = {choice["appearance"], choice["preview_component"], choice["unrepresented"]}
     for item in given:
-        if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - {"appearance", "preview_component", "unrepresented"}:
-            raise ProjectError(_messages()["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
-        box = samples.boxed(item["box"])
+        if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - optional:
+            raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
+        box = samples.boxed(item[choice["box"]])
         if box is None or box not in boxes or box in found:
-            why = (
-                _design_messages()["named_twice"]
-                if box in found
-                else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
-            )
-            raise ProjectError(_messages()["panel_box"].format(box=item[_records()["element"]["box"]], why=why))
-        kind = item["kind"]
-        if kind not in ("chart", "grid", "plain"):
-            raise ProjectError(_messages()["kind"])
-        visual = item["visual"]
+            why = design_texts["named_twice"] if box in found else design_texts["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
+            raise ProjectError(texts["panel_box"].format(box=item[choice["box"]], why=why))
+        kind = item[choice["kind"]]
+        if kind not in kinds.values():
+            raise ProjectError(texts["kind"])
+        visual = item[choice["visual"]]
         if not isinstance(visual, str) or not visual.strip():
-            raise ProjectError("--design: visual names an exact kind from visual_kinds")
+            raise ProjectError(texts["visual_name"])
         if registry is not None and (visual not in registry or registry[visual].get("style") != kind):
-            raise ProjectError(f"--design: visual {visual!r} must name a catalog visual kind in the {kind} family")
-        if not isinstance(item["palette"], list):
-            raise ProjectError("--design: panel palette is an ordered list of source sample boxes; [] deliberately retains the global palette")
-        palette = [samples.sampled(sample, box, "palette") for sample in item["palette"]]
+            raise ProjectError(texts["family"].format(visual=visual, kind=kind))
+        if not isinstance(item[choice["palette"]], list):
+            raise ProjectError(texts["palette"])
+        palette = [samples.sampled(sample, box, choice["palette"]) for sample in item[choice["palette"]]]
         if any(sample is None for sample in palette):
-            raise ProjectError("--design: every panel palette entry requires a source sample box")
-        if kind == "grid" and palette:
-            raise ProjectError("--design: grids record conditional-formatting colors on their columns, and palette is []")
+            raise ProjectError(texts["palette_sample"])
+        if kind == kinds["grid"] and palette:
+            raise ProjectError(texts["grid_palette"])
         for other in ("chart", "grid"):
-            if other != kind and item[other] is not None:
-                raise ProjectError(f"--design: a {kind} panel states {other} as null")
+            if kinds[other] != kind and item[choice[other]] is not None:
+                raise ProjectError(texts["null_other"].format(kind=kind, other=choice[other]))
         found[box] = {
-            "box": list(box),
-            "kind": kind,
-            "visual": visual,
-            "palette": palette,
-            "surface": samples.panel_surface(item["surface"], box, entry.get("size")),
-            **{key: samples.text_role(item[key], box, key) if item[key] is not None else None for key in ("title", "subtitle")},
-            "chart": content.chart_appearance(item["chart"], box) if kind == "chart" else None,
-            "grid": content.grid_appearance(item["grid"], box) if kind == "grid" else None,
+            choice["box"]: list(box),
+            choice["kind"]: kind,
+            choice["visual"]: visual,
+            choice["palette"]: palette,
+            choice["surface"]: samples.panel_surface(item[choice["surface"]], box, entry.get(keys["target"]["size"])),
+            **{
+                choice[name]: samples.text_role(item[choice[name]], box, choice[name]) if item[choice[name]] is not None else None
+                for name in ("title", "subtitle")
+            },
+            choice["chart"]: content.chart_appearance(item[choice["chart"]], box) if kind == kinds["chart"] else None,
+            choice["grid"]: content.grid_appearance(item[choice["grid"]], box) if kind == kinds["grid"] else None,
         }
-        if "preview_component" in item:
-            pin = item["preview_component"]
+        if choice["preview_component"] in item:
+            pin = item[choice["preview_component"]]
             if (
                 not isinstance(pin, str)
                 or not pin.strip()
                 or (registry is not None and (pin not in registry or registry[pin]["visual"] != registry[visual]["visual"]))
             ):
-                raise ProjectError("--design: preview_component must name a catalog component for the selected native visual")
-            found[box]["preview_component"] = pin
-        if "unrepresented" in item:
-            problems = slots.appearance_gaps(item["unrepresented"], "--design")
+                raise ProjectError(texts["preview_component"])
+            found[box][choice["preview_component"]] = pin
+        if choice["unrepresented"] in item:
+            problems = slots.appearance_gaps(item[choice["unrepresented"]], config.data(*HELP_PATH)["options"]["design"])
             if problems:
                 raise ProjectError(config.listed(problems))
-            found[box]["unrepresented"] = [
-                {"feature": gap["feature"].strip(), "box": samples.sampled(gap["box"], box, "unrepresented feature")} for gap in item["unrepresented"]
+            found[box][choice["unrepresented"]] = [
+                {
+                    gap_keys["feature"]: gap[gap_keys["feature"]].strip(),
+                    gap_keys["box"]: samples.sampled(gap[gap_keys["box"]], box, texts["unrepresented_name"]),
+                }
+                for gap in item[choice["unrepresented"]]
             ]
-        if "appearance" in item:
-            found[box]["appearance"] = deepcopy(item["appearance"])
+        if choice["appearance"] in item:
+            found[box][choice["appearance"]] = deepcopy(item[choice["appearance"]])
             named_appearance(found[box], registry, authoring)
-            if not found[box]["appearance"]:
-                found[box].pop("appearance")
+            if not found[box][choice["appearance"]]:
+                found[box].pop(choice["appearance"])
         if registry is not None:
             chosen = found[box]
-            chart, grid = chosen["chart"], chosen["grid"]
+            chart, grid = chosen[choice["chart"]], chosen[choice["grid"]]
             effects = {
                 "visual": visual,
-                "gradient": chart["marks"]["gradient"] if chart else False,
-                "heatmap": grid["heatmap"] if grid else False,
-                "databars": [column for column in grid["columns"] if column["databars"] is not None] if grid else [],
-                "objects": {"labels": [{"properties": {"labelPosition": chart["labels"]["position"]}}]} if chart and chart["labels"] else {},
+                "gradient": chart[chart_keys["marks"]][marks_keys["gradient"]] if chart else False,
+                "heatmap": grid[grid_keys["heatmap"]] if grid else False,
+                "databars": [column for column in grid[grid_keys["columns"]] if column[column_keys["databars"]] is not None] if grid else [],
+                "objects": (
+                    {objects["labels"]: [{objects["properties"]: {label_position: chart[chart_keys["labels"]][role["position"]]}}]}
+                    if chart and chart[chart_keys["labels"]]
+                    else {}
+                ),
             }
             problems = template_options.visual_effect_problems(effects, registry)
             if problems:
-                raise ProjectError(_design_messages()["problems"].format(problems=config.listed(problems)))
+                raise ProjectError(design_texts["problems"].format(problems=config.listed(problems)))
     if set(found) != set(boxes):
-        raise ProjectError("--design: state every current visual panel exactly once")
+        raise ProjectError(texts["coverage"])
     return [found[box] for box in boxes]
 
 
 def suggest(entry: dict, registry: dict | None = None) -> dict:
+    keys = samples.records()
+    choice, suggested, kinds = keys["visual_panel"], keys["design_choice"], keys["visual_kind"]
     measured = samples.panels(entry)
     return {
-        "value": [
-            {"box": list(item["box"]), **dict.fromkeys(("kind", "visual", "palette", "surface", "title", "subtitle", "chart", "grid")), "appearance": {}}
+        suggested["value"]: [
+            {
+                choice["box"]: list(item[keys["element"]["box"]]),
+                **dict.fromkeys(choice[name] for name in ("kind", "visual", "palette", "surface", "title", "subtitle", "chart", "grid")),
+                choice["appearance"]: {},
+            }
             for item in measured
         ],
-        "candidates": measured,
-        "uncertainties": ["visual_design"],
+        suggested["candidates"]: measured,
+        suggested["uncertainties"]: ["visual_design"],
         **(
             {
-                "visual_kinds": {
-                    name: {"family": item["style"], "native": item["visual"], "options": sorted(template_options.visual_options(item))}
+                suggested["visual_kinds"]: {
+                    name: {kinds["family"]: item["style"], kinds["native"]: item["visual"], kinds["options"]: sorted(template_options.visual_options(item))}
                     for name, item in registry.items()
                 }
             }
@@ -154,6 +176,7 @@ def suggest(entry: dict, registry: dict | None = None) -> dict:
 
 
 def observations(definition: dict, guidance: list[dict]) -> list[dict]:
+    shown = samples.records()["visual_observation"]
     result = []
     for observation in guidance:
         if observation.get("requires_slot") and observation["requires_slot"] not in definition.get("slots", {}):
@@ -167,5 +190,5 @@ def observations(definition: dict, guidance: list[dict]) -> list[dict]:
             if selected:
                 controls[name] = selected
         if controls:
-            result.append({"observe": observation["observe"], "appearance_controls": controls})
+            result.append({shown["observe"]: observation["observe"], shown["appearance_controls"]: controls})
     return result

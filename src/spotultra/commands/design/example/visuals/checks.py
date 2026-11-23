@@ -3,121 +3,133 @@ import json
 from copy import deepcopy
 
 from .....core.report import authoring as native_authoring
-from .....core.report import pbir
+from .....core.report import pbir, slots
 from .....core.report.template import objects as template_objects
 from .....core.report.template import scalars as template_scalars
 from .....errors import ProjectError
 from . import design, samples, styles
 
-STYLE_KEYS = {"kind", "visual", "palette", "objects", "container", "gradient", "heatmap", "databars"}
+STYLE_KEYS = set(slots.VISUAL_KEYS) - {"preview_component", "legend_binding", "unrepresented"}
 
 
 def fingerprint(entry: dict, registry: dict | None = None, authoring: dict | None = None) -> str:
-    measured = [{key: item[key] for key in ("box", "fill", "around", "outline", "ink", "marks", "parts") if key in item} for item in samples.panels(entry)]
-    source = {"design": entry.get("design"), "elements": measured}
-    named = [item for item in entry.get("design") or [] if isinstance(item, dict) and item.get("appearance")]
+    keys = samples.records()
+    element, choice, target = keys["element"], keys["visual_panel"], keys["target"]
+    looked = tuple(element[name] for name in ("box", "fill", "around", "outline", "ink", "marks", "parts"))
+    measured = [{key: item[key] for key in looked if key in item} for item in samples.panels(entry)]
+    source = {"design": entry.get(target["design"]), "elements": measured}
+    named = [item for item in entry.get(target["design"]) or [] if isinstance(item, dict) and item.get(choice["appearance"])]
     if named:
         source["authoring"] = [
             {
-                "visual": item["visual"],
-                "slots": {name: design.authoring_definition(item["visual"], registry, authoring)["slots"][name] for name in item["appearance"]},
+                "visual": item[choice["visual"]],
+                "slots": {name: design.authoring_definition(item[choice["visual"]], registry, authoring)["slots"][name] for name in item[choice["appearance"]]},
             }
             for item in named
         ]
     if authoring is not None:
+        container = pbir.names()["visual_config"]["container_objects"]
         source["native_formatting"] = [
             {
-                "visual": item["visual"],
-                "objects": native_authoring.native_capabilities(design.authoring_definition(item["visual"], registry, authoring)),
-                "container": native_authoring.native_capabilities(design.authoring_definition(item["visual"], registry, authoring), "visualContainerObjects"),
+                "visual": item[choice["visual"]],
+                "objects": native_authoring.native_capabilities(design.authoring_definition(item[choice["visual"]], registry, authoring)),
+                "container": native_authoring.native_capabilities(design.authoring_definition(item[choice["visual"]], registry, authoring), container),
             }
-            for item in entry.get("design") or []
-            if isinstance(item, dict) and isinstance(item.get("visual"), str)
+            for item in entry.get(target["design"]) or []
+            if isinstance(item, dict) and isinstance(item.get(choice["visual"]), str)
         ]
     return hashlib.sha256(json.dumps(source, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _databar_problems(value: object, grid: dict | None) -> list[str]:
-    columns = [column for column in grid["columns"] if column["databars"] is not None] if grid else []
+    keys, texts = samples.records(), samples.messages()
+    grid_keys, column_keys, bars_keys = keys["visual_grid"], keys["visual_column"], keys["visual_databars"]
+    columns = [column for column in grid[grid_keys["columns"]] if column[column_keys["databars"]] is not None] if grid else []
     if not isinstance(value, list) or len(value) != len(columns):
-        return ["compiled data bars must cover exactly their reviewed columns"]
+        return [texts["styles_databars"]]
     out = []
-    keys = {"index", "type", "positive", "negative", "axis", "hide_text", "reverse"}
+    compiled = set(slots.DATABAR_KEYS)
     for item, column in zip(value, columns, strict=True):
-        if not isinstance(item, dict) or set(item) != keys:
-            out.append("compiled data bars must state index, type, colors, hide_text and reverse")
+        if not isinstance(item, dict) or set(item) != compiled:
+            out.append(texts["styles_databar_keys"])
             continue
-        if item["index"] != column["index"] or item["type"] != column["type"]:
-            out.append("compiled data bars must retain their reviewed column index and type")
+        if item["index"] != column[column_keys["index"]] or item["type"] != column[column_keys["type"]]:
+            out.append(texts["styles_databar_column"])
+        bars = column[column_keys["databars"]]
         for key in ("positive", "negative", "axis"):
-            if (column["databars"][key] is None) != (item[key] is None) or (item[key] is not None and not template_scalars.colour(item[key])):
-                out.append("compiled data-bar colors must retain every reviewed sample")
+            if (bars[bars_keys[key]] is None) != (item[key] is None) or (item[key] is not None and not template_scalars.colour(item[key])):
+                out.append(texts["styles_databar_colours"])
         for key in ("hide_text", "reverse"):
-            if type(item[key]) is not bool or item[key] != column["databars"][key]:
-                out.append("compiled data bars must retain their reviewed flags")
+            if type(item[key]) is not bool or item[key] != bars[bars_keys[key]]:
+                out.append(texts["styles_databar_flags"])
     return out
 
 
 def problems(entry: dict, registry: dict | None = None, authoring: dict | None = None) -> list[str]:
-    if entry.get("status") != "captured":
+    keys, texts, vocab = samples.records(), samples.messages(), pbir.names()
+    target, styled, choice = keys["target"], keys["style_record"], keys["visual_panel"]
+    chart_keys, marks_keys, grid_keys, role_keys = keys["visual_chart"], keys["visual_marks"], keys["visual_grid"], keys["visual_role"]
+    objects = vocab["objects"]
+    if entry.get(target["status"]) != keys["statuses"]["captured"]:
         return []
     try:
-        chosen = design.validate(entry, entry.get("design"), registry, authoring)
+        chosen = design.validate(entry, entry.get(target["design"]), registry, authoring)
     except ProjectError as error:
         return [str(error)]
     out = []
-    if entry.get("visual_styles_source") != fingerprint(entry, registry, authoring):
-        out.append("visual styles are missing or stale for the current staged design")
-    records = entry.get("visual_styles")
+    if entry.get(target["visual_styles_source"]) != fingerprint(entry, registry, authoring):
+        out.append(texts["styles_stale"])
+    records = entry.get(target["visual_styles"])
     if not isinstance(records, list):
-        return [*out, "visual styles must be a list of measured panel boxes and compiled styles"]
-    expected, seen = {tuple(item["box"]): item for item in chosen}, set()
+        return [*out, texts["styles_list"]]
+    expected, seen = {tuple(item[choice["box"]]): item for item in chosen}, set()
     for item in records:
-        if not isinstance(item, dict) or set(item) != {"box", "style"} or samples.boxed(item["box"]) not in expected:
-            out.append("visual styles must name only current measured panel boxes")
+        if not isinstance(item, dict) or set(item) != {styled["box"], styled["style"]} or samples.boxed(item[styled["box"]]) not in expected:
+            out.append(texts["styles_box"])
             continue
-        box = tuple(item["box"])
+        box = tuple(item[styled["box"]])
         if box in seen:
-            out.append("visual styles must name each panel once")
+            out.append(texts["styles_once"])
         seen.add(box)
-        style = item["style"]
+        style = item[styled["style"]]
         if not isinstance(style, dict) or set(style) - {"preview_component", "legend_binding", "unrepresented"} != STYLE_KEYS:
-            out.append("each compiled visual style must contain kind, visual, palette, objects, container, gradient, heatmap and databars")
+            out.append(texts["styles_keys"])
             continue
         original = expected[box]
-        if any(style.get(key) != original.get(key) for key in ("preview_component", "unrepresented")):
-            out.append("compiled visual must preserve the reviewed preview component and unrepresented features")
-        if style.get("legend_binding") != (((original.get("chart") or {}).get("legend") or {}).get("binding")):
-            out.append("compiled visual must retain the reviewed legend binding")
-        if style["kind"] != original["kind"]:
-            out.append("compiled visual kind must retain its interpreted panel family")
-        if style["visual"] != original["visual"]:
-            out.append("compiled visual identity must retain its reviewed catalog kind")
+        if any(style.get(key) != original.get(choice[key]) for key in ("preview_component", "unrepresented")):
+            out.append(texts["styles_preserved"])
+        if style.get("legend_binding") != (((original.get(choice["chart"]) or {}).get(chart_keys["legend"]) or {}).get(role_keys["binding"])):
+            out.append(texts["styles_legend"])
+        if style["kind"] != original[choice["kind"]]:
+            out.append(texts["styles_kind"])
+        if style["visual"] != original[choice["visual"]]:
+            out.append(texts["styles_identity"])
         palette = style["palette"]
-        if not isinstance(palette, list) or len(palette) != len(original["palette"]) or any(not template_scalars.colour(color) for color in palette):
-            out.append("compiled panel palette must contain the measured colors for every reviewed sample")
-        out += _databar_problems(style["databars"], original["grid"])
-        for key in ("gradient", "heatmap"):
-            expected_flag = (
-                original["chart"]["marks"][key] if key == "gradient" and original["chart"] else original["grid"].get(key, False) if original["grid"] else False
-            )
+        if not isinstance(palette, list) or len(palette) != len(original[choice["palette"]]) or any(not template_scalars.colour(color) for color in palette):
+            out.append(texts["styles_palette"])
+        out += _databar_problems(style["databars"], original[choice["grid"]])
+        chart, grid = original[choice["chart"]], original[choice["grid"]]
+        for key, expected_flag in (
+            ("gradient", chart[chart_keys["marks"]][marks_keys["gradient"]] if chart else False),
+            ("heatmap", grid.get(grid_keys["heatmap"], False) if grid else False),
+        ):
             if type(style[key]) is not bool or style[key] != expected_flag:
-                out.append(f"compiled visual {key} must retain its interpreted choice")
+                out.append(texts["styles_flag"].format(key=key))
         for part in ("objects", "container"):
-            out += template_objects.object_problems(f"visual.{part}", style[part])
+            out += template_objects.object_problems(texts["styles_part"].format(part=part), style[part])
         explicit = design.named_appearance(original, registry, authoring)
         for part in ("objects", "container"):
             actual = style[part] if isinstance(style[part], dict) else {}
             for group, entries in explicit[part].items():
                 for wanted in entries:
-                    held = next((item for item in actual.get(group, []) if item.get("selector") == wanted.get("selector")), {})
-                    if any(held.get("properties", {}).get(key) != value for key, value in wanted["properties"].items()):
-                        out.append("compiled visual appearance must retain its reviewed named slot values")
-        shadow = {"dropShadow": styles.single(styles.shadow_properties(original["surface"]["shadow"]))}
+                    held = next((item for item in actual.get(group, []) if item.get(objects["selector"]) == wanted.get(objects["selector"])), {})
+                    if any(held.get(objects["properties"], {}).get(key) != value for key, value in wanted[objects["properties"]].items()):
+                        out.append(texts["styles_appearance"])
+        shadow = {objects["drop_shadow"]: styles.single(styles.shadow_properties(original[choice["surface"]][keys["visual_surface"]["shadow"]]))}
         for group, entries in explicit["container"].items():
             pbir.merge_entries(shadow, group, deepcopy(entries))
-        if isinstance(style["container"], dict) and style["container"].get("dropShadow") != shadow["dropShadow"]:
-            out.append("compiled visual shadow must retain its reviewed settings")
+        if isinstance(style["container"], dict) and style["container"].get(objects["drop_shadow"]) != shadow[objects["drop_shadow"]]:
+            out.append(texts["styles_shadow"])
     if seen != set(expected):
-        out.append("visual styles must cover exactly the current visual panels")
+        out.append(texts["styles_cover"])
     return out
