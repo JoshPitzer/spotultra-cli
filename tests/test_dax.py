@@ -250,7 +250,7 @@ def test_query_error_on_info_function_explains_and_keeps_service_text(project_di
         _query(tenant, project_dir, text)
     message = str(e.value)
     assert message.startswith("Failed to execute the DAX query.\nINFO functions are not available on this model; instead, do one of:\n")
-    assert "\nread its shape with `read_model_shape` on server spotultra/cli" in message
+    assert "\nrun `spotultra dictionary`, which writes the model's tables, columns and measures to dictionary.md" in message
     assert message.endswith("\nuse SUMMARIZECOLUMNS over the table") and "wrapped as" not in message
 
 

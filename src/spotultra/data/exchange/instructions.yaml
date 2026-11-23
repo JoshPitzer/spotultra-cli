@@ -301,9 +301,7 @@ refusals:
 
     INFO functions are not available on this model; instead, do one of:
 
-    read its shape with `read_model_shape` on server spotultra/cli through `spotultra_gateway`
-
-    read the model with `read_model` on server spotultra/cli through `spotultra_gateway`
+    run `spotultra dictionary`, which writes the model's tables, columns and measures to dictionary.md
 
     use SUMMARIZECOLUMNS over the table
   query_wrapped: >-
