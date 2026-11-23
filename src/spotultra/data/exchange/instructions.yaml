@@ -363,7 +363,8 @@ run_log:
 init:
   wrote: "wrote {path}"
   table_m: "table_m (what an `m:` table uses to reach a source table):\n{table_m}"
-  next: "next: `spotultra discover`; it prints the model guide"
+  next: "next: `spotultra discover`; it prints the model guide. Tables known: write {model}, then `spotultra check`"
+  next_model: "next: `spotultra check`; {path} already exists, and `spotultra discover` leaves it alone"
   next_requirement: "next: `spotultra catalog`; it prints the Brief to give a fresh agent that builds this project"
 guide:
   template_source: "## This project's source template: {template}\n\n```yaml\n{source}\n```"

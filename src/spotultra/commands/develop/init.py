@@ -11,7 +11,7 @@ from ...core.catalog import layout as catalog_layout
 from ...core.catalog import records as catalog_records
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog import templates as catalog_templates
-from ...core.project import PROJECT_FILE, WORKFLOWS, is_guid
+from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, is_guid
 from ...errors import ProjectError
 from ...exchange import instructions, layout
 from ..shared import session
@@ -119,8 +119,16 @@ def run(
     told = layout.texts()["init"]
     lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
     lines.append(_texts()["workflow"].format(workflow=loaded.workflow))
-    lines.append(told["next_requirement"] if link else told["next"])
+    lines.append(_next(told, link, root / MODEL_FILE))
     return "\n".join(line for line in lines if line) + "\n"
+
+
+def _next(told: dict, link: dict | None, model: Path) -> str:
+    if link:
+        return told["next_requirement"]
+    if model.exists():
+        return told["next_model"].format(path=model)
+    return told["next"].format(model=MODEL_FILE)
 
 
 def _templated(template: str, values: dict) -> dict:
