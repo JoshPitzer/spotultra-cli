@@ -632,14 +632,13 @@ binding_record:
   model_workspace: model_workspace
   managed_here: managed_here
   note: note
-project_files:
-  dictionary: dictionary.md
 project_paths:
   project: spotultra.yaml
   model: model.yaml
   report: report.yaml
   checks: checks.yaml
   profile: profile.md
+  dictionary: dictionary.md
   build: build
   work: ".spotultra"
 data_source_record:

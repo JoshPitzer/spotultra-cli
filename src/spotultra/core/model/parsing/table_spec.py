@@ -1,3 +1,4 @@
+from .... import config
 from ....errors import SpecError, SpotUltraError
 from ... import dax, specyaml
 from .. import declare
@@ -141,7 +142,7 @@ def _unfolded(table_name: str, column_specs: dict, parsed: list, context: dict) 
     key, texts = terms.keys()["strict"], terms.texts()
     found = [name for name, s in column_specs.items() if isinstance(s, dict) and key in s]
     if found:
-        context["warnings"].append(texts["table"]["strict"].format(table=table_name, columns=terms.listed(found)))
+        context["warnings"].append(texts["table"]["strict"].format(table=table_name, columns=config.listed(found)))
     for _, c, extra in parsed:
         if extra["parse"] is not None and extra["m"] is None:
             context["warnings"].append(texts["column"]["no_fold"].format(table=table_name, column=c.name))

@@ -39,7 +39,7 @@ def run(project: Project, work: target.Work) -> dict:
             for r in model.relationships
         ] + [""]
     text = "\n".join(lines)
-    path = project.path(layout.names()["project_files"]["dictionary"])
+    path = project.path(layout.names()["project_paths"]["dictionary"])
     path.write_text(text)
     return {
         keys["dictionary"]: str(path),

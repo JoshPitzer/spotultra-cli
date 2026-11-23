@@ -23,20 +23,20 @@ def chart_appearance(value: object, parent: tuple) -> dict:
     if any(type(marks[marks_keys[name]]) is not bool for name in ("border", "gradient")):
         raise ProjectError(texts["mark_flags"])
     found = {chart["marks"]: dict(marks)}
-    for name in ("axis", "legend", "labels"):
+    for name, shown in (("axis", "axis_name"), ("legend", "legend_name"), ("labels", "labels_name")):
         key = chart[name]
         given = value[key]
         if given is None:
             found[key] = None
             continue
         if name == "axis":
-            found[key] = samples.text_role(given, parent, key)
+            found[key] = samples.text_role(given, parent, texts[shown])
             continue
         positions = LEGEND_POSITIONS if name == "legend" else LABEL_POSITIONS
         optional = {role["binding"]} if name == "legend" else set()
         if not isinstance(given, dict) or set(given) - optional != samples.ROLE_KEYS | {role["position"]} or given[role["position"]] not in positions:
             raise ProjectError(texts["chart_role"].format(key=key, positions=config.listed(positions)))
-        found[key] = {**samples.text_role({item: given[item] for item in samples.ROLE_KEYS}, parent, key), role["position"]: given[role["position"]]}
+        found[key] = {**samples.text_role({item: given[item] for item in samples.ROLE_KEYS}, parent, texts[shown]), role["position"]: given[role["position"]]}
         if role["binding"] in given:
             if given[role["binding"]] not in slots.LEGEND_BINDINGS:
                 raise ProjectError(texts["legend_binding"].format(bindings=config.listed(slots.LEGEND_BINDINGS)))
@@ -95,7 +95,10 @@ def grid_appearance(value: object, parent: tuple) -> dict:
     if type(width) not in (int, float) or not math.isfinite(width) or width < 0:
         raise ProjectError(texts["line_width"])
     return {
-        **{grid[name]: samples.text_role(value[grid[name]], parent, grid[name], True) for name in ("header", "values")},
+        **{
+            grid[name]: samples.text_role(value[grid[name]], parent, texts[shown], True)
+            for name, shown in (("header", "header_name"), ("values", "values_name"))
+        },
         grid["alternate"]: samples.sampled(value[grid["alternate"]], parent, texts["alternate_name"]),
         grid["total"]: samples.text_role(value[grid["total"]], parent, texts["total_name"], True) if value[grid["total"]] is not None else None,
         grid["lines"]: {

@@ -330,7 +330,7 @@ def test_source_table_warns_once_for_strict_and_per_parsed_column(project_dir, s
     """
     _, warnings = _built(project_dir, model, SOURCES[source][0])
     assert warnings == [
-        "table Orders: `strict` has no effect now, since a value that does not convert is an error in its cell; it is set on Shipped, Amount, Late",
+        "table Orders: `strict` has no effect now, since a value that does not convert is an error in its cell; it is set on:\nShipped\nAmount\nLate",
         "Orders[Ordered]: the step that converts its text with `format` does not fold to the source; Power Query runs it after reading the column",
         "Orders[Shipped]: the step that converts its text with `format` does not fold to the source; Power Query runs it after reading the column",
     ]

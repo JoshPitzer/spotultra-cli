@@ -106,7 +106,7 @@ def query(check: dict, column_types: dict[tuple[str, str], str] | None = None) -
     if kind(check) == keys["in"]:
         string = config.data(*TMDL_PATH)["data_types"]["string"]
         text = (column_types or {}).get((table.lower(), column.lower()), string) == string
-        separator = config.data(*LANGUAGE_PATH)["visual_queries"]["separator"]
+        separator = config.data(*LANGUAGE_PATH)["syntax"]["list_separator"]
         literals = separator.join(dax.string(v) if text else _literal(v) for v in check[keys["in"]])
         blanks = forms["not_blank"].format(column=ref) if check.get(keys["blank"]) else ""
         return forms["in_query"].format(column=ref, alias=alias, table=dax.table(table), blanks=blanks, literals=literals)

@@ -48,21 +48,22 @@ def _surface_problems(surface: dict, source: dict) -> list[str]:
     out = []
     if _properties(objects, shown["shape"]) != {props["tile_shape"]: shape, props["rectangle_rounded_curve"]: radius}:
         out.append(texts["surface_shape"])
-    for kind, sample, color in (
-        (shown["fill"], keys["background"], props["fill_color"]),
-        (shown["outline"], keys["border"], props["line_color"]),
+    shared = config.data(design.MESSAGES_DIR, design.MESSAGES_FILE)["example"]["design"]
+    for kind, sample, color, label in (
+        (shown["fill"], keys["background"], props["fill_color"], shared["surface_background_name"]),
+        (shown["outline"], keys["border"], props["line_color"], shared["surface_border_name"]),
     ):
         present = source[sample] is not None
         if _properties(objects, kind).get(props["show"]) is not present:
-            out.append(texts["surface_visibility"].format(sample=sample))
+            out.append(texts["surface_visibility"].format(sample=label))
         properties = _properties(objects, kind, True)
         if present:
             fill = properties.get(color)
             if not isinstance(fill, dict) or set(fill) != {solid} or not template_scalars.colour(fill[solid]):
-                out.append(texts["surface_colour"].format(sample=sample))
+                out.append(texts["surface_colour"].format(sample=label))
         filled = kind == shown["fill"]
         if properties.get(props["transparency"] if filled else props["weight"]) != (0 if filled else 1):
-            out.append(texts["surface_appearance"].format(sample=sample))
+            out.append(texts["surface_appearance"].format(sample=label))
     for key in (shown["title"], shown["background"], shown["border"], shown["drop_shadow"], shown["visual_header"]):
         if _properties(container, key).get(props["show"]) is not False:
             out.append(texts["container_shown"].format(key=key))

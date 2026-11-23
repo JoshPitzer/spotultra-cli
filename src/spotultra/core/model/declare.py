@@ -11,7 +11,8 @@ LANGUAGE = ("languages", "m.yaml")
 DAX_PATH = ("languages", "dax.yaml")
 FORMAT_PATH = ("formats", "tmdl.yaml")
 SPEC_PATH = ("project", "spec-keys.yaml")
-SPEC_FILE = "model.yaml"
+LAYOUT_PATH = ("exchange", "layout.yaml")
+SPEC_FILE = config.data(*LAYOUT_PATH)["project_paths"]["model"]
 VALUES_PATH = ("model", "declare.yaml")
 MESSAGES_PATH = ("messages", "core", "model.yaml")
 M_TYPES = config.data(*LANGUAGE)["column_types"]
@@ -185,20 +186,20 @@ def key(raw: str, column_type: str, blank_allowed: bool = True) -> tuple[str, ob
 
 
 def labels(table: str, key_column: str, pairs: list[tuple[str, str]], otherwise: str | None, else_sort: str) -> tuple[str, str]:
-    shape = config.data(*DAX_PATH)["labels"]
+    shape, separator = config.data(*DAX_PATH)["labels"], config.data(*DAX_PATH)["syntax"]["list_separator"]
     first = config.data(*SPEC_PATH)[SPEC_FILE]["else_sorts"]["first"]
     ref = dax.column(table, key_column)
     order = list(dict.fromkeys(label.lower() for _, label in pairs))
     if otherwise is not None and otherwise.lower() not in order:
         order = [otherwise.lower(), *order] if else_sort == first else [*order, otherwise.lower()]
-    cases = shape["separator"].join(shape["case"].format(key=lit, value=dax.string(label)) for lit, label in pairs)
-    sort_cases = shape["separator"].join(shape["case"].format(key=lit, value=order.index(label.lower()) + 1) for lit, label in pairs)
+    cases = separator.join(shape["case"].format(key=lit, value=dax.string(label)) for lit, label in pairs)
+    sort_cases = separator.join(shape["case"].format(key=lit, value=order.index(label.lower()) + 1) for lit, label in pairs)
     if otherwise is not None:
         fallback, sort_fallback = dax.string(otherwise), str(order.index(otherwise.lower()) + 1)
         label_expr = shape["switched"].format(ref=ref, fallback=fallback, cases=cases)
         sort_expr = shape["switched"].format(ref=ref, fallback=sort_fallback, cases=sort_cases)
         return label_expr, sort_expr
-    by_label = shape["separator"].join(
+    by_label = separator.join(
         shape["case"].format(key=dax.string(label), value=order.index(label.lower()) + 1) for label in dict.fromkeys(label for _, label in pairs)
     )
     label_expr = shape["open_label"].format(ref=ref, cases=cases)

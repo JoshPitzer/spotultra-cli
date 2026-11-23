@@ -600,7 +600,7 @@ def test_no_error_replacement_anywhere(project_dir, navigation):
     built, warnings = _navigated(project_dir, navigation, _orders(columns))
     lenient, lenient_warnings = _navigated(project_dir, navigation, _orders(columns.replace(", strict: true", "")))
     assert built.table("Orders").m == lenient.table("Orders").m
-    strict = _texts()["table"]["strict"].format(table="Orders", columns=_texts()["joins"]["list"].join(["Order ID", "Ordered Strict", "Day"]))
+    strict = _texts()["table"]["strict"].format(table="Orders", columns=config.listed(["Order ID", "Ordered Strict", "Day"]))
     assert warnings == [strict, *_no_fold("Ordered", "Ordered Strict")] and lenient_warnings == _no_fold("Ordered", "Ordered Strict")
     assert list(_steps(built.table("Orders").m))[-1] == "Selected" and built.table("Orders").m.endswith("\nin\n    Selected")
     written = tmdl.write(built, project_dir / "out")

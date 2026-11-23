@@ -154,7 +154,7 @@ def _errors(answer, planned: list) -> dict:
 
 def _measures(chunk: list[str]) -> str:
     query = config.data(*LANGUAGE)["requests"]
-    pairs = query["pair_separator"].join(query["measure_pair"].format(name=dax.string(n), reference=_ref(n)) for n in chunk)
+    pairs = config.data(*LANGUAGE)["syntax"]["list_separator"].join(query["measure_pair"].format(name=dax.string(n), reference=_ref(n)) for n in chunk)
     return query["row"].format(pairs=pairs)
 
 
@@ -165,7 +165,7 @@ def _measure(name: str) -> str:
 
 def _columns(chunk: list[tuple[str, str]]) -> str:
     query = config.data(*LANGUAGE)["requests"]
-    pairs = query["pair_separator"].join(
+    pairs = config.data(*LANGUAGE)["syntax"]["list_separator"].join(
         query["named_pair"].format(alias=query["column_alias"].format(index=j), expression=_probe(t, c)) for j, (t, c) in enumerate(chunk)
     )
     return query["row"].format(pairs=pairs)
@@ -191,7 +191,7 @@ def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | No
     size = _chunk()
     for i in range(0, len(scalar), size):
         chunk = scalar[i : i + size]
-        pairs = query["pair_separator"].join(
+        pairs = config.data(*LANGUAGE)["syntax"]["list_separator"].join(
             query["check_pair"].format(alias=query["column_alias"].format(index=j), expression=c[_check_keys()["dax"]]) for j, c in enumerate(chunk)
         )
         whole = query["row"].format(pairs=pairs)

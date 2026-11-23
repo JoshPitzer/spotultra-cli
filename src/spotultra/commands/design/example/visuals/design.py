@@ -94,8 +94,8 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
             choice["palette"]: palette,
             choice["surface"]: samples.panel_surface(item[choice["surface"]], box, entry.get(keys["target"]["size"])),
             **{
-                choice[name]: samples.text_role(item[choice[name]], box, choice[name]) if item[choice[name]] is not None else None
-                for name in ("title", "subtitle")
+                choice[name]: samples.text_role(item[choice[name]], box, texts[shown]) if item[choice[name]] is not None else None
+                for name, shown in (("title", "title_name"), ("subtitle", "subtitle_name"))
             },
             choice["chart"]: content.chart_appearance(item[choice["chart"]], box) if kind == kinds["chart"] else None,
             choice["grid"]: content.grid_appearance(item[choice["grid"]], box) if kind == kinds["grid"] else None,

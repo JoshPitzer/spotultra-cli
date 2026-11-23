@@ -1,3 +1,4 @@
+from .... import config
 from ... import dax, mcode, specyaml
 from ..semantic import Model, Table
 from . import terms
@@ -14,7 +15,7 @@ def check(model: Model, spec: dict, errors: specyaml.Errors, warnings: list[str]
         if any(read[n][0] in lake["calculated_refused"] for n in named):
             errors.add(tables, t.name, texts["lake_calculated"].format(table=t.name, tables=terms.listed(named)))
         elif any(read[n][0] in lake["calculated_warned"] for n in named):
-            warnings.append(texts["lake_calculated_warned"].format(table=t.name, tables=terms.listed(named)))
+            warnings.append(texts["lake_calculated_warned"].format(table=t.name, tables=config.listed(named)))
         if single is None or t.dax is not None or t.fields is not None or t.name == single[0]:
             continue
         found = read.get(t.name)

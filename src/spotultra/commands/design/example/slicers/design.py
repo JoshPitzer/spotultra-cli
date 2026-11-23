@@ -137,7 +137,10 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
         if type(surface[surface_keys["shadow"]]) is not bool:
             raise ProjectError(texts["shadow"])
         surface = {
-            **{key: _sample(surface[key], box, key) if surface[key] is not None else None for key in (surface_keys["background"], surface_keys["border"])},
+            **{
+                surface_keys[name]: _sample(surface[surface_keys[name]], box, _design_messages()[shown]) if surface[surface_keys[name]] is not None else None
+                for name, shown in (("background", "surface_background_name"), ("border", "surface_border_name"))
+            },
             surface_keys["radius"]: _integer(surface[surface_keys["radius"]], texts["surface_radius"], min(box[2] - box[0], box[3] - box[1]) // 2),
             surface_keys["shadow"]: surface[surface_keys["shadow"]],
             surface_keys["padding"]: _integer(surface[surface_keys["padding"]], texts["surface_padding"], min(box[2] - box[0], box[3] - box[1]) // 2),

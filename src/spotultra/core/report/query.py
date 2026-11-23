@@ -97,14 +97,14 @@ def _named(measures: list[str]) -> list[str]:
 
 def _query(columns: list[str], measures: list[str], filters: list[str]) -> str:
     if columns:
-        forms = _forms()
-        return forms["top"].format(rows=forms["top_rows"], arguments=forms["separator"].join(columns + filters + _named(measures)))
+        forms, separator = _forms(), config.data(*LANGUAGE_PATH)["syntax"]["list_separator"]
+        return forms["top"].format(rows=forms["top_rows"], arguments=separator.join(columns + filters + _named(measures)))
     return _row(measures, filters)
 
 
 def _row(measures: list[str], filters: list[str]) -> str:
-    forms = _forms()
-    return forms["row"].format(measures=forms["separator"].join(_named(measures)), filters="".join(forms["separator"] + f for f in filters))
+    forms, separator = _forms(), config.data(*LANGUAGE_PATH)["syntax"]["list_separator"]
+    return forms["row"].format(measures=separator.join(_named(measures)), filters="".join(separator + f for f in filters))
 
 
 def _ref(fx: dict) -> tuple[str, str, str]:
@@ -141,7 +141,9 @@ def _filters(container: dict) -> list[str]:
         condition = condition[query["not"]][query["expression"]] if negate else condition
         column = f[keys["field"]][query["column"]]
         ref = dax.column(column[query["expression"]][query["source_ref"]][query["entity"]], column[query["property"]])
-        values = forms["separator"].join(_value(v[0][query["literal"]][query["value"]]) for v in condition[query["in"]][query["values"]])
+        values = config.data(*LANGUAGE_PATH)["syntax"]["list_separator"].join(
+            _value(v[0][query["literal"]][query["value"]]) for v in condition[query["in"]][query["values"]]
+        )
         out.append(forms["keep_filter"].format(column=ref, negation=forms["negation"] if negate else "", values=values))
     return out
 

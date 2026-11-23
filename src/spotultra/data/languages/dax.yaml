@@ -7,7 +7,6 @@ requests:
   evaluate_table: "EVALUATE '{table}'"
   row: "EVALUATE ROW({pairs})"
   palette_values: "EVALUATE SELECTCOLUMNS(VALUES({column}), \"{alias}\", {column}) ORDER BY [{alias}]"
-  pair_separator: ", "
   measure_pair: "{name}, {reference}"
   named_pair: "\"{alias}\", {expression}"
   check_pair: "\"{alias}\", {expression}\n"
@@ -25,7 +24,6 @@ query:
 visual_queries:
   alias: "m{index}"
   named: '"{alias}", {measure}'
-  separator: ", "
   top: "EVALUATE TOPN({rows}, SUMMARIZECOLUMNS({arguments}))"
   top_rows: 5
   row: "EVALUATE CALCULATETABLE(ROW({measures}){filters})"
@@ -44,6 +42,7 @@ syntax:
   word_start: "_"
   word_before: "_.'\"["
   table_followers: ["[", ")", ","]
+  list_separator: ", "
   simple: '[A-Za-z_][A-Za-z0-9_]*'
   word: '[A-Za-z_][\w.]*|\d[\w.]*'
   variable: '\bVAR\s+([A-Za-z_]\w*)\s*='
@@ -131,7 +130,6 @@ key_literals:
   decimal: "{value:f}"
 labels:
   case: "{key}, {value}"
-  separator: ", "
   switched: "VAR k = {ref} RETURN IF(ISBLANK(k), {fallback}, SWITCH(k, {cases}, {fallback}))"
   open_label: 'VAR k = {ref} RETURN IF(ISBLANK(k), BLANK(), SWITCH(k, {cases}, "" & k))'
   open_sort: 'VAR k = {ref} RETURN IF(ISBLANK(k), BLANK(), SWITCH(k, {cases}, SWITCH("" & k, {labels}, {unknown})))'

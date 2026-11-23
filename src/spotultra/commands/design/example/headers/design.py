@@ -70,7 +70,14 @@ def _surface(value: object, parent: tuple) -> dict:
     radius = value[keys["radius"]]
     if type(radius) is not int or not 0 <= radius <= min(parent[2] - parent[0], parent[3] - parent[1]) // 2:
         raise ProjectError(messages()["radius"])
-    return {keys["radius"]: radius, **{key: _sample(value[key], parent, key) for key in (keys["background"], keys["border"])}}
+    texts = _design_messages()
+    return {
+        keys["radius"]: radius,
+        **{
+            keys[name]: _sample(value[keys[name]], parent, texts[shown])
+            for name, shown in (("background", "surface_background_name"), ("border", "surface_border_name"))
+        },
+    }
 
 
 def _content(value: object) -> dict:
