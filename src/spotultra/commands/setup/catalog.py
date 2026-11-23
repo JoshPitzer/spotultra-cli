@@ -221,7 +221,7 @@ def brief(found: dict, context: dict) -> str | None:
         return None
     names = layout.names()
     root = Path(found[names["catalog_report"]["catalog"]])
-    settings = _project_settings(Path(folder))
+    settings = project.settings(Path(folder))
     config_keys = spec = library.spec_keys()[project.PROJECT_FILE]
     project_id = settings.get(config_keys["project"])
     rid = settings.get(spec["requirement"]) or context.get("requirement")
@@ -251,15 +251,6 @@ def brief(found: dict, context: dict) -> str | None:
             workspace=settings.get(config_keys["model_workspace"]) or settings.get(config_keys["workspace"]) or "(see spotultra.yaml)",
         )
     )
-
-
-def _project_settings(folder: Path) -> dict:
-    path = folder / project.PROJECT_FILE
-    try:
-        data = yaml.safe_load(path.read_text()) or {}
-    except (OSError, yaml.YAMLError):
-        return {}
-    return data if isinstance(data, dict) else {}
 
 
 def report(as_json: bool = False):

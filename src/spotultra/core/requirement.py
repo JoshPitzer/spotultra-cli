@@ -102,6 +102,14 @@ def register_project(home: Path, kind: str, project_id: str) -> None:
     raw.write_json(home / PROJECTS_FILE, data)
 
 
+def unregister_project(home: Path, project_id: str) -> bool:
+    data = projects_of(home)
+    if not any(project_id in ids for ids in data.values()):
+        return False
+    raw.write_json(home / PROJECTS_FILE, {kind: [i for i in ids if i != project_id] for kind, ids in data.items()})
+    return True
+
+
 def homes(root: Path) -> list[Path]:
     folder = root / catalog_layout.REQUIREMENTS_DIR
     return sorted(p for p in folder.iterdir() if p.is_dir() and raw.present(p)) if folder.is_dir() else []

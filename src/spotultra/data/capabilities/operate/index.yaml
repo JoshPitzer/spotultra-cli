@@ -9,3 +9,5 @@ subcategories:
     does: run a DAX query against the model to diagnose a failure
   remove:
     does: delete a deployed semantic model
+  remove-project:
+    does: remove a project from the catalog, offline

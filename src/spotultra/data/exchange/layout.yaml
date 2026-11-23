@@ -510,6 +510,10 @@ result:
   requested_model: requested_model
   deleted: deleted
   forgotten: forgotten
+  removed_project: project
+  removed_folders: removed
+  kept_folder: kept
+  unregistered: requirements
   association: association
   template: template
   params: params
@@ -633,6 +637,8 @@ binding_record:
   model_workspace: model_workspace
   managed_here: managed_here
   note: note
+remove_project:
+  authored: [model, report, checks]
 project_paths:
   project: spotultra.yaml
   model: model.yaml

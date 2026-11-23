@@ -261,6 +261,13 @@ refusals:
     {keys}
   foreign_item: "the {kind} {item}, which this subject did not author"
   remove_model_needs: "remove-model needs --model with the dataset GUID of the semantic model to delete."
+  remove_project_unknown: "remove-project: no project {project} in the catalog. Looked in:\n{folders}"
+  remove_project_deployed: "remove-project: project {project} still has deployed items recorded, so it is not removed. Delete them first with the commands that own them, such as `spotultra remove-model -p {folder} --model <dataset GUID>`, or forget them there. The recorded items:\n{items}"
+  remove_project_running: "remove-project: project {project} has a run the Spotultra MCP is still working on, so it is not removed. Let the run finish, then run remove-project again. The running steps:\n{steps}"
+  remove_project_authored: "remove-project: project {project} holds files written for it, and removing the project deletes them. Confirm with the human, then run again with --force. The files:\n{files}"
+  remove_project_item: "{kind} {name} ({item})"
+  remove_project_step: "step {step}: {tool}"
+  remove_project_named: "remove-project: report projects name model project {project} as their model project, so it is not removed. Remove them first. The report projects:\n{reports}"
   bind_missing: >-
     model data sources must each be bound to a connection in the tenant; nothing was bound or refreshed:
 

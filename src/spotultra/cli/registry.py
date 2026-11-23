@@ -2,7 +2,7 @@ from ..commands.design.example import command as example
 from ..commands.design.templates import command as report_template
 from ..commands.design.visuals import visual_catalog
 from ..commands.develop import check, deploy, dictionary, edit, evidence, guide, init, model, report, ship, verify, workflow
-from ..commands.operate import query, remove_model
+from ..commands.operate import query, remove_model, remove_project
 from ..commands.requirements import datasource, requirement
 from ..commands.setup import about, capabilities, catalog
 from ..commands.sources import connection, connections, discover, sources
@@ -13,5 +13,5 @@ CATEGORIES = {
     "sources": (connection, connections, sources, discover),
     "develop": (init, guide, workflow, model, report, deploy, check, edit, ship, verify, evidence, dictionary),
     "design": (example, report_template, visual_catalog),
-    "operate": (query, remove_model),
+    "operate": (query, remove_model, remove_project),
 }

@@ -1,0 +1,3 @@
+ask: [the user's explicit confirmation of which project to remove, and with --force that its model.yaml, report.yaml and checks.yaml may be deleted]
+run: ["spotultra remove-project <project GUID>"]
+more: "offline: it deletes the project's catalog folder and its MCP downloads and takes the project out of its requirement's projects.json; a project folder the human chose outside the catalog is kept and named as `kept`; it refuses while deployed items are recorded, while the Spotultra MCP is still running a step, while a report project names the model project, and, without --force, while the catalog folder holds files written for the project; nothing in the tenant is touched"

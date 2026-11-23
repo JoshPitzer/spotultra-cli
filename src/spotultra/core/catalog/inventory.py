@@ -45,6 +45,10 @@ def forget_kind(root: Path, project: str, kind: str) -> list[dict]:
     return gone
 
 
+def entries_of(root: Path, project: str) -> list[dict]:
+    return [e for e in inventory(root)[layout.exchange_names()["inventory"]["deployed"]] if e.get(layout.INVENTORY_PROJECT) == project]
+
+
 def forget_deployment(root: Path, workspace_id: str, item_id: str) -> list[dict]:
     data = inventory(root)
     names = layout.exchange_names()

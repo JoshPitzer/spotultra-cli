@@ -253,3 +253,12 @@ def _keys() -> dict:
 
 def _spec() -> dict:
     return library.spec_keys()["source"]
+
+
+def settings(folder: Path) -> dict:
+    path = folder / PROJECT_FILE
+    try:
+        data = yaml.safe_load(path.read_text()) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}

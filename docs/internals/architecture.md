@@ -17,7 +17,7 @@ spotultra/
         library/      the catalog's shared visual library: terms (kinds, modes, field types), validation (each entry checked against the model), catalog (the validated library and its accessors), selection (the visual, figure or slicer a slot takes), references (a preview report's catalog references resolved), appearance (a slot's style laid over its definition), loading (the library read from a catalog)
         preview/      the template preview: assembly (the template as the writer's library, the composed pages, the gallery), deploy (build, then the steps that deploy and refresh it in the user's workspace), stored (what the preview deployed, per tenant)
       visuals/        visual_catalog (`visual-catalog`: inspection, validation, managed installation and the gallery preview)
-    operate/          query, remove_model
+    operate/          query, remove_model, remove_project
   exchange/           how a command asks the Spotultra MCP for tenant work and picks up the answers; no network: runs (the run record, the steps and rounds, decisions taken once, the pause), requests (request files, payloads and their digests, the run_queries request), instructions (the needs_mcp and needs_user instructions and the refusals, from data/exchange/instructions.yaml), outcomes (outcome.json and the answer files of a step), layout (the names and locations of the downloads/cli layout and of the work folder, from data/exchange/)
   core/
     project.py        spotultra.yaml, source resolution, {{placeholder}} filling
