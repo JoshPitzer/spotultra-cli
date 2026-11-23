@@ -1,4 +1,3 @@
-import json
 import textwrap
 
 import pytest
@@ -49,8 +48,7 @@ def served(project_dir, tenant):
 
     def run(tool, step, arguments, folder, work, run_id):
         if tool == "refresh_model":
-            request = work / "request" / f"{step:03d}-{tool}.json"
-            tenant.refresh_requests.append(json.loads(request.read_text()) if request.exists() else None)
+            tenant.refresh_requests.append({k: v for k, v in arguments.items() if k == "full_tables"} or None)
         return original(tool, step, arguments, folder, work, run_id)
 
     tenant._run = run

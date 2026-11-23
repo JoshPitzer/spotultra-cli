@@ -6,7 +6,7 @@ from ...core.catalog import inventory
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
 from ...errors import ProjectError
-from ...exchange import instructions, layout, outcomes
+from ...exchange import instructions, layout, runs
 from ..shared import session
 
 KINDS = (catalog_layout.SEMANTIC_MODELS_DIR, catalog_layout.INTERACTIVE_REPORTS_DIR)
@@ -58,12 +58,7 @@ def _refuse_deployed(root: Path, guid: str, folder: Path) -> None:
 
 
 def _refuse_running(guid: str, subject: layout.Subject) -> None:
-    steps = (outcomes.read(subject).get(layout.names()["outcome"]["steps"])) or {}
-    running = [
-        instructions.text("remove_project_step", step=step, tool=outcomes.field(entry, "tool"))
-        for step, entry in steps.items()
-        if isinstance(entry, dict) and outcomes.status(entry) == "running"
-    ]
+    running = [instructions.text("remove_project_step", step=step, tool=tool) for step, tool in runs.unsettled(subject)]
     if running:
         raise ProjectError(instructions.text("remove_project_running", project=guid, steps="\n".join(running)))
 

@@ -4,12 +4,10 @@ from copy import deepcopy
 from conftest import WORKSPACE, drive
 
 from spotultra.commands.design.templates.library import loading as library_loading
-from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.core import settings
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report.fields import Fields, field_list
-from spotultra.exchange import layout as exchange_layout
 
 
 def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catalog_root, tenant, capsys):
@@ -57,8 +55,7 @@ def test_prebound_treemap_preview_keeps_bindings_and_colours_actual_groups(catal
     assert code == 0 and result["warnings"] == [] and result["url"] == tenant.report["webUrl"]
     assert [arguments for tool, arguments in tenant.calls if tool == "run_queries"] == [{"workspace": WORKSPACE, "item": result["model"]["id"]}]
     assert queries == ["EVALUATE SELECTCOLUMNS(VALUES('Product'[Category]), \"value\", 'Product'[Category]) ORDER BY [value]"]
-    subject = exchange_layout.preview_subject(catalog_content.preview_dir(catalog_root) / preview_stored.WORK_DIR)
-    report = next(exchange_layout.payload_root(subject).glob("*.Report"))
+    report = tenant.unpacked("Report", catalog_root.parent / "sent")
     natives = [json.loads(path.read_text())["visual"] for path in sorted(report.rglob("visual.json"))]
     treemaps = [visual for visual in natives if visual["visualType"] == "treemap"]
     assert treemaps

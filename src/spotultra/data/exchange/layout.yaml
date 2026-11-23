@@ -1,18 +1,18 @@
 work:
   run: run
   run_file: run.json
-  request: request
-  payload: payload
-  step_digits: 3
-  request_separator: "-"
   extension: .json
   project_file: project.json
+endpoints:
+  folder: [endpoints, cli]
+  endpoint: endpoint
+  key: key
+  pid: pid
+  started_utc: started_utc
 downloads:
   project: [project]
   connection: [non-project, sources, connections]
   preview: [non-project, design, template-preview]
-  outcome: outcome.json
-  run: run
   connection_list: list.json
   workspace: properties.json
   queries: queries
@@ -60,7 +60,7 @@ shape:
   measures: measures.json
   relationships: relationships.json
 answer:
-  run_id: run_id
+  separator: /
   answer: answer
   error: error
   error_code: error_code
@@ -70,6 +70,8 @@ run:
   arguments: arguments
   run_id: run_id
   start_token: start_token
+  endpoint: endpoint
+  finished: finished
   steps: steps
   decisions: decisions
   stage_times: stage_times
@@ -77,8 +79,8 @@ run:
   round: round
   tool: tool
   step_arguments: arguments
-  request: request
   digest: digest
+  settled: settled
   applied: applied
   start_token_bytes: 16
 decisions:
@@ -100,9 +102,6 @@ project_record:
   directory: directory
   authorized_utc: authorized_utc
   authorized_workspace: authorized_workspace
-outcome:
-  run_id: run_id
-  steps: steps
 single_sign_on:
   connectivity: [PersonalCloud]
   types: [AnalysisServices]

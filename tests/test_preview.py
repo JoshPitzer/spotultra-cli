@@ -39,8 +39,8 @@ def _subject(root: Path) -> exchange_layout.Subject:
     return exchange_layout.preview_subject(_preview(root) / preview_stored.WORK_DIR)
 
 
-def _sent(root: Path) -> Path:
-    return next(exchange_layout.payload_root(_subject(root)).glob("*.Report"))
+def _sent(tenant, root: Path) -> Path:
+    return tenant.unpacked("Report", root.parent / "sent")
 
 
 def _theme_name(folder: Path) -> str:
@@ -57,10 +57,6 @@ def _steps(tenant) -> list[tuple[str, str | None]]:
 
 def _preview_run(tenant, capsys, *words: str, workspace: str | None = WORKSPACE):
     return drive(["report-template", "preview", *words, *(["--workspace", workspace] if workspace else [])], tenant, capsys)
-
-
-def _run_id(root: Path) -> str:
-    return json.loads(exchange_layout.run_file(_subject(root)).read_text())[exchange_layout.names()["run"]["run_id"]]
 
 
 def _kinds_used(spec: dict, visuals: dict) -> set[str]:
@@ -203,8 +199,8 @@ def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(c
     assert first["tenant_id"] == TENANT and report_id == tenant.items["SpotUltra Template Preview Report"]
     assert first["report_template"] == catalog_records.report_template_dir(catalog_root).name and first["name"] == catalog_layout.DEFAULT_TEMPLATE
     assert "report-template compare" in first["next"] and "--example <reviewed-example-id>" in first["next"]
-    assert _theme_name(_sent(catalog_root)) == "SpotUltra"
-    emitted = {native["visual"]["visualType"] for native in _visuals(_sent(catalog_root))}
+    assert _theme_name(_sent(tenant, catalog_root)) == "SpotUltra"
+    emitted = {native["visual"]["visualType"] for native in _visuals(_sent(tenant, catalog_root))}
     assert {"textbox", "slicer", "advancedSlicerVisual", "cardVisual", "clusteredColumnChart", "clusteredBarChart", "donutChart", "lineChart"} == emitted
     recorded = json.loads((_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).read_text())["tenants"][TENANT]
     assert recorded["model_id"] == model_id and recorded["report_id"] == report_id and recorded["workspace_id"] == WORKSPACE
@@ -219,8 +215,8 @@ def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(c
     assert second["model"] == {"name": MODEL_NAME, "id": model_id, "unchanged": True}
     assert second["report_template"] == house["report_template"] and second["name"] == "House" and second["url"] == tenant.report["webUrl"]
     assert second["report"]["id"] == report_id
-    assert _theme_name(_sent(catalog_root)) == "House"
-    emitted = [native["visual"] for native in _visuals(_sent(catalog_root))]
+    assert _theme_name(_sent(tenant, catalog_root)) == "House"
+    emitted = [native["visual"] for native in _visuals(_sent(tenant, catalog_root))]
     assert any(
         visual["visualType"] == "cardVisual"
         and any(
@@ -246,7 +242,7 @@ def test_preview_changes_foreign_items_only_with_approval_refuses_a_failed_refre
     code, _, err = drive(words, tenant, capsys)
     assert code == 2 and "did not author" in err and FOREIGN_REPORT in err
     assert _steps(tenant) == [("read_workspace", None)]
-    code, approved, _ = drive([*words, "--run-id", _run_id(catalog_root), "--approved-by-user"], tenant, capsys)
+    code, approved, _ = drive([*words, "--approved-by-user"], tenant, capsys)
     assert code == 0 and approved["report"]["id"] == FOREIGN_REPORT and approved["model"]["unchanged"] is True
     assert tenant.calls[-1] == ("deploy_item", {"workspace": WORKSPACE, "type": "Report", "item": FOREIGN_REPORT})
     tenant.calls.clear()
@@ -318,22 +314,16 @@ def test_reverting_a_failed_update_redeploys_the_previous_definition(catalog_roo
     path = home / "model.yaml"
     original = path.read_text()
     path.write_text(original.replace("Six products", "Six wares"))
-    serve = tenant.serve
+    call = tenant.call
 
-    def interrupted(needs):
-        run_id = serve(needs)
-        outcome_file = exchange_layout.outcome_file(_subject(catalog_root))
-        outcome = json.loads(outcome_file.read_text())
-        for entry in outcome["steps"].values():
-            if entry["status"] == "failed":
-                entry["status"] = "uncertain"
-        outcome_file.write_text(json.dumps(outcome))
-        return run_id
+    def interrupted(tool, arguments):
+        reply = call(tool, arguments)
+        return {**reply, "status": "uncertain"} if reply["status"] == "failed" else reply
 
     with monkeypatch.context() as patch:
         if failure == "deploy_response_lost":
             tenant.failures["deploy_item"] = {"code": "outcome_uncertain", "message": "connection lost during deploy"}
-            patch.setattr(tenant, "serve", interrupted)
+            patch.setattr(tenant, "call", interrupted)
         tenant.refresh_status = "Failed"
         code, _, err = _preview_run(tenant, capsys, workspace=None)
         assert code == 2 and re.search(r"connection lost|did not refresh", err)
@@ -453,7 +443,7 @@ def test_preview_deploys_staged_numeric_columns_using_the_same_synthetic_model(c
     code, result, _ = _preview_run(tenant, capsys)
     assert code == 0 and result["report"]["visuals"] == 1
     assert (_preview(catalog_root) / "model.yaml").read_bytes() == model_bytes
-    native = _visuals(_sent(catalog_root))[0]
+    native = _visuals(_sent(tenant, catalog_root))[0]
     values = native["visual"]["query"]["queryState"]["Values"]["projections"]
     bars = [item for item in native["visual"]["objects"]["columnFormatting"] if "dataBars" in item.get("properties", {})]
     assert {item["selector"]["metadata"] for item in bars} == {values[index]["queryRef"] for index in [1, 2, 3]}

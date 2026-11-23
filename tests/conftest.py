@@ -1,3 +1,5 @@
+import base64
+import contextlib
 import json
 import shutil
 import textwrap
@@ -184,64 +186,63 @@ class Tenant:
         self.failures: dict[str, dict] = {}
         self.items: dict[str, str] = {}
         self.query = lambda query: []
+        self.runs: dict[str, dict] = {}
+        self.statuses = 0
+        self.sent: list[tuple[str, str, list[dict]]] = []
 
-    def _subject(self, subject: dict) -> tuple[Path, Path]:
-        if subject["kind"] == "project":
-            return self.root / "project" / subject["project_kind"] / subject["project"], (
-                self.catalog / "projects" / subject["project_kind"] / subject["project"] / ".spotultra"
-            )
-        if subject["kind"] == "connection":
-            return self.root / "non-project" / "sources" / "connections" / subject["connection"], (
-                self.catalog / "data-sources" / "connections" / subject["connection"] / ".spotultra"
-            )
-        return self.root / "non-project" / "design" / "template-preview", self.catalog / "_settings" / "preview" / ".spotultra"
+    def mark(self):
+        return None
 
-    def serve(self, needs: dict) -> str:
-        folder, work = self._subject(needs["subject"])
-        outcome_file = folder / "outcome.json"
-        run_id = needs["run_id"]
-        if run_id is None:
-            run_id = uuid.uuid4().hex
-            shutil.rmtree(folder / "run", ignore_errors=True)
-            outcome = {"run_id": run_id, "start_token": needs.get("start_token"), "steps": {}}
-        else:
-            outcome = json.loads(outcome_file.read_text())
-        values_of = {}
-        for step in needs["steps"]:
-            arguments = {k: self._value(v, outcome, values_of) for k, v in step["arguments"].items()}
-            if step["tool"].endswith("_status"):
-                continue
-            entry = self._run(step["tool"], step["step"], arguments, folder / "run" / f"{step['step']:03d}", work, run_id)
-            outcome["steps"][str(step["step"])] = entry
-            values_of[step["step"]] = entry.get("values", {})
-            if entry["status"] != "completed":
-                break
-        folder.mkdir(parents=True, exist_ok=True)
-        outcome_file.write_text(json.dumps(outcome))
-        return run_id
+    def unpacked(self, item_type: str, into: Path) -> Path:
+        kind, name, parts = [sent for sent in self.sent if sent[0] == item_type][-1]
+        folder = into / f"{name}.{kind}"
+        if folder.exists():
+            shutil.rmtree(folder)
+        for part in parts:
+            target = folder / part["path"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(base64.b64decode(part["payload"]))
+        return folder
 
-    @staticmethod
-    def _value(value, outcome: dict, values_of: dict):
-        if isinstance(value, dict) and set(value) == {"from_step", "value"}:
-            held = values_of.get(value["from_step"]) or outcome["steps"][str(value["from_step"])].get("values", {})
-            return held[value["value"]]
-        return value
+    def call(self, tool: str, arguments: dict) -> dict:
+        subject = json.dumps(arguments["subject"], sort_keys=True)
+        step = arguments["step"]
+        held = self.runs.get(subject)
+        if tool.endswith("_status"):
+            self.statuses += 1
+            if held is None or held["run_id"] != arguments.get("run_id"):
+                return {"run_id": arguments.get("run_id"), "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "run_unknown"}}
+            if step not in held["steps"]:
+                return {"run_id": held["run_id"], "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "step_not_started"}}
+            return held["steps"][step]
+        if arguments.get("run_id") is None and not (held is not None and held.get("start_token") == arguments.get("start_token")):
+            held = self.runs[subject] = {"run_id": uuid.uuid4().hex, "start_token": arguments.get("start_token"), "steps": {}}
+        elif held is None or (arguments.get("run_id") is not None and held["run_id"] != arguments["run_id"]):
+            return {"run_id": arguments.get("run_id"), "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "run_unknown"}}
+        if step in held["steps"]:
+            return {"run_id": held["run_id"], "step": step, "status": "failed", "values": {}, "answers": {}, "error": {"code": "step_already_done"}}
+        own = {k: v for k, v in arguments.items() if k not in ("subject", "step", "run_id", "start_token")}
+        answers: dict = {}
+        entry = self._run(tool, step, own, answers, None, held["run_id"])
+        reply = {"run_id": held["run_id"], "step": step, "status": entry["status"], "values": entry.get("values", {}), "answers": answers}
+        if "error" in entry:
+            reply["error"] = entry["error"]
+        held["steps"][step] = reply
+        return reply
 
-    def _file(self, folder: Path, parts: tuple, run_id: str, answer=None, error=None, seconds=None, error_code=None) -> None:
-        path = folder.joinpath(*parts)
-        path.parent.mkdir(parents=True, exist_ok=True)
+    def _file(self, folder: dict, parts: tuple, run_id: str, answer=None, error=None, seconds=None, error_code=None) -> None:
         failed = {"error": error, "error_code": error_code}
         body = {"run_id": run_id, **(failed if error is not None else {"answer": answer}), **({"seconds": seconds} if seconds is not None else {})}
-        path.write_text(json.dumps(body))
+        folder["/".join(parts)] = json.loads(json.dumps(body))
 
-    def _run(self, tool: str, step: int, arguments: dict, folder: Path, work: Path, run_id: str) -> dict:
-        self.calls.append((tool, arguments))
-        folder.mkdir(parents=True, exist_ok=True)
+    def _run(self, tool: str, step: int, arguments: dict, folder: dict, work, run_id: str) -> dict:
+        self.calls.append((tool, {k: v for k, v in arguments.items() if k in ("workspace", "item", "type")}))
+        if tool == "deploy_item":
+            self.sent.append((arguments["type"], arguments["display_name"], arguments["parts"]))
         if tool in self.failures:
-            return {"tool": tool, "status": "failed", "files": [], "values": {}, "error": self.failures[tool]}
+            return {"tool": tool, "status": "failed", "values": {}, "error": self.failures[tool]}
         values = {}
-        request = next(iter(sorted((work / "request").glob(f"{step:03d}-{tool}.json"))), None)
-        held = json.loads(request.read_text()) if request else {}
+        held = arguments
         if tool == "read_workspace":
             self._file(folder, ("properties.json",), run_id, self.workspace)
         elif tool == "read_connections":
@@ -282,9 +283,9 @@ class Tenant:
             self._file(folder, ("model", "properties.json"), run_id, self.model)
         elif tool == "read_report":
             self._file(folder, ("report", "properties.json"), run_id, self.report)
-        return {"tool": tool, "status": "completed", "files": [], "values": values}
+        return {"tool": tool, "status": "completed", "values": values}
 
-    def _query(self, folder: Path, entry: dict, run_id: str) -> bool:
+    def _query(self, folder: dict, entry: dict, run_id: str) -> bool:
         try:
             rows = self.query(entry["query"])
         except Exception as error:
@@ -294,31 +295,42 @@ class Tenant:
         return False
 
 
-def replay(tenant: "Tenant", project_dir: Path, call, command: str = "ship", approved: bool = False, rounds: int = 40):
+@contextlib.contextmanager
+def serving(tenant: "Tenant"):
+    from spotultra.exchange import client
+
+    held = client.connect
+    client.connect = lambda mark=None: tenant
+    try:
+        yield tenant
+    finally:
+        client.connect = held
+
+
+def replay(tenant: "Tenant", project_dir: Path, call, command: str = "ship", approved: bool = False):
     from argparse import Namespace
 
     from spotultra.commands.shared import session, target
-    from spotultra.errors import NeedsMcp
+    from spotultra.exchange import runs
 
-    run_id = None
-    for _ in range(rounds):
-        found = session.open_project(project_dir)
-        args = Namespace(command=command, run_id=run_id, authorized_by_user=True, approved_by_user=approved, argv=[command], project=str(project_dir))
-        work = target.Work(session.project_run(found, args), found.report_only)
+    found = session.open_project(project_dir)
+    args = Namespace(command=command, authorized_by_user=True, approved_by_user=approved, argv=[command], project=str(project_dir))
+    work = target.Work(session.project_run(found, args), found.report_only)
+    with serving(tenant):
         try:
             return call(found, work)
-        except NeedsMcp as pause:
-            run_id = tenant.serve(pause.content)
-    raise AssertionError("the command did not finish")
+        finally:
+            runs.finish()
 
 
-def drive(argv: list[str], tenant: "Tenant", capsys, authorize: bool = True, rounds: int = 30):
+def drive(argv: list[str], tenant: "Tenant", capsys, authorize: bool = True, rounds: int = 5):
     from spotultra.cli import app
 
     words = [*argv, "--json"]
     for _ in range(rounds):
         try:
-            app.main(words)
+            with serving(tenant):
+                app.main(words)
             code = 0
         except SystemExit as stop:
             code = stop.code
@@ -330,18 +342,17 @@ def drive(argv: list[str], tenant: "Tenant", capsys, authorize: bool = True, rou
         if isinstance(printed, dict) and "needs_user" in printed and authorize:
             words = [w for w in printed["needs_user"]["then"][1:]] + ["--json"]
             continue
-        if isinstance(printed, dict) and "needs_mcp" in printed:
-            needs = printed["needs_mcp"]
-            run_id = tenant.serve(needs)
-            words = [w if isinstance(w, str) else run_id for w in needs["then"][1:]] + ["--json"]
-            continue
         return code, printed, out.err
     raise AssertionError("the command did not finish")
 
 
 @pytest.fixture
-def tenant(catalog_root: Path) -> Tenant:
-    return Tenant(catalog_root.parent)
+def tenant(catalog_root: Path, monkeypatch) -> Tenant:
+    from spotultra.exchange import client
+
+    served = Tenant(catalog_root.parent)
+    monkeypatch.setattr(client, "connect", lambda mark=None: served)
+    return served
 
 
 def template_rules() -> dict:

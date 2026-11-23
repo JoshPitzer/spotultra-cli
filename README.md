@@ -2,7 +2,7 @@
 
 Build Power BI semantic models and interactive reports from a business requirement and the source system's documentation, for any data source. Power BI does the data work and the validation; the client agent reads one profile and writes small YAML specs; SpotUltra builds them locally, has them deployed, refreshed and verified through the Spotultra MCP, and hands back a link to review.
 
-SpotUltra and the Spotultra MCP are one product, and the client agent runs both. SpotUltra does local development: it never signs in, reaches the network or looks anything up in the tenant. When a command needs the tenant it returns an instruction (`needs_mcp`) naming the steps to call on the MCP's `spotultra/cli` server and the command to run next; the MCP saves the tenant's answers as files in its data folder, and the command, run again with `--run-id`, reads them there. [docs/internals/tenant-work.md](docs/internals/tenant-work.md) explains the mechanism.
+SpotUltra and the Spotultra MCP are one product, and the client agent runs both. SpotUltra does local development and never signs in. When a command needs the tenant it calls the tools of the MCP's `spotultra/cli` server itself, through the local endpoint the MCP publishes in its data folder, and the MCP, which holds the sign-in, does the work. [docs/internals/tenant-work.md](docs/internals/tenant-work.md) explains the mechanism.
 
 Everything SpotUltra is given and everything it builds lives in a catalog: the `catalog` folder of the Spotultra MCP's data folder (`spotultra-data/catalog`). The first delivery is a prototype for the user and their stakeholders to review; hardening follows once the design is agreed.
 

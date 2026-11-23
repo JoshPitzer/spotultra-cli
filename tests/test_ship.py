@@ -3,7 +3,7 @@ import json
 import re
 
 import pytest
-from conftest import MODEL_PROJECT, TENANT, WORKSPACE, drive, replay
+from conftest import MODEL_PROJECT, TENANT, WORKSPACE, drive, replay, serving
 
 from spotultra import config
 from spotultra.cli import app
@@ -129,23 +129,25 @@ def test_skip_uses_service_refresh_ids_not_clocks(project_dir, served):
     assert "deploy_item" in _deploys(served)
 
 
-def test_in_progress_refresh_is_awaited_then_skipped(project_dir, served):
+def test_in_progress_refresh_is_awaited_then_skipped(project_dir, served, monkeypatch):
+    from spotultra.exchange import runs
+
     _ship(served, project_dir)
     served.history.insert(0, {"status": "Unknown"})
     served.calls.clear()
-    asked = []
-    original = served.serve
+    waited = []
+    original = served._run
 
-    def serve(needs):
-        asked.append(([s["tool"] for s in needs["steps"]], needs.get("wait_seconds")))
-        run_id = original(needs)
-        if served.history[0]["status"] == "Unknown":
+    def run(tool, step, arguments, folder, work, run_id):
+        entry = original(tool, step, arguments, folder, work, run_id)
+        if tool == "read_refresh_history" and served.history[0]["status"] == "Unknown":
             served.history[0] = {"status": "Completed", "id": 102, "requestId": "scheduled-1"}
-        return run_id
+        return entry
 
-    served.serve = serve
+    served._run = run
+    monkeypatch.setattr(runs.time, "sleep", waited.append)
     result = _ship(served, project_dir)
-    assert (["read_refresh_history"], 10) in asked and _deploys(served) == [] and result["model"]["skipped"]
+    assert waited == [10] and _deploys(served) == [] and result["model"]["skipped"]
     assert _rounds(project_dir) == [*UNCHANGED, ["read_refresh_history"], *CHECKS, *EVIDENCE]
 
 
@@ -296,8 +298,6 @@ def test_stage_seconds_are_unrounded_and_sum_with_outside_row(project_dir, serve
     assert all(isinstance(v, float) for v in stages.values())
     data = json.loads((_work(project_dir) / "evidence" / "ship.json").read_text())
     assert set(data["stages"]) >= {"model", "verify save"}
-    held = json.loads((_work(project_dir) / "run" / "run.json").read_text())["stage_times"]
-    assert {"check", "build", "model"} <= set(held) and all(held[name] <= stages[name] for name in held)
 
 
 def test_cli_ship_readme_has_stage_table(project_dir, served, capsys):
@@ -412,8 +412,8 @@ def test_evidence_lists_the_kept_ship_json(project_dir, served):
 
 def test_cli_text_rounds_stage_seconds(project_dir, served, capsys):
     drive(["ship", "-p", str(project_dir)], served, capsys)
-    run_id = json.loads((_work(project_dir) / "run" / "run.json").read_text())["run_id"]
-    app.main(["ship", "-p", str(project_dir), "--run-id", run_id])
+    with serving(served):
+        app.main(["ship", "-p", str(project_dir)])
     out = capsys.readouterr().out
     stage_lines = out.split("stages:\n")[1].split("\n")
     shown = list(itertools.takewhile(lambda line: line.startswith("  "), stage_lines))

@@ -63,18 +63,17 @@ def test_recorded_deployed_items_are_refused_and_nothing_is_removed(project_dir,
     assert f"semantic_model Shop ({OTHER})" in str(refused.value).splitlines() and project_dir.is_dir()
 
 
-def test_a_step_the_mcp_is_still_running_is_refused(project_dir, catalog_root):
+def test_a_step_of_an_unfinished_run_is_refused(project_dir, catalog_root):
     kind = catalog_layout.SEMANTIC_MODELS_DIR
-    downloads = _downloads(kind, MODEL_PROJECT, session.project_home(catalog_root, kind, MODEL_PROJECT))
-    downloads.mkdir(parents=True)
-    reply, statuses = layout.tools()["reply"], layout.tools()["statuses"]
-    steps = {
-        "1": {reply["tool"]: "deploy_item", reply["status"]: statuses["running"]},
-        "2": {reply["tool"]: "read_model", reply["status"]: statuses["completed"]},
-    }
-    layout.outcome_file(layout.project_subject(kind, MODEL_PROJECT, project_dir / project.WORK_DIR)).write_text(
-        json.dumps({layout.names()["outcome"]["steps"]: steps})
-    )
+    home = session.project_home(catalog_root, kind, MODEL_PROJECT)
+    keys = layout.names()["run"]
+    steps = [
+        {keys["step"]: 1, keys["tool"]: "deploy_item", keys["settled"]: False},
+        {keys["step"]: 2, keys["tool"]: "read_model", keys["settled"]: True},
+    ]
+    record = layout.run_file(layout.project_subject(kind, MODEL_PROJECT, home / project.WORK_DIR))
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({keys["finished"]: False, keys["steps"]: steps}))
     with pytest.raises(ProjectError, match="still working on") as refused:
         remove_project.run(MODEL_PROJECT, force=True)
     assert "step 1: deploy_item" in str(refused.value).splitlines() and "read_model" not in str(refused.value)

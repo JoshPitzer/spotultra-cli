@@ -63,7 +63,7 @@ def test_reference_lists_every_command_and_flag():
             continue
         line = next(line for line in text.splitlines() if line.startswith(f"- `spotultra {name}"))
         for action in command._actions:
-            if action.option_strings and action.dest not in ("help", "project", "json", "run_id", "authorized_by_user", "approved_by_user"):
+            if action.option_strings and action.dest not in ("help", "project", "json", "authorized_by_user", "approved_by_user"):
                 assert max(action.option_strings, key=len) in line, (name, action.dest)
 
 

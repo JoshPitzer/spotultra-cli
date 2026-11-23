@@ -229,8 +229,8 @@ def _deploy_ask(folder: Path, parts: list[dict], workspace_id: str, choice: dict
     return runs.Ask(
         "deploy",
         {arguments["workspace"]: workspace_id, arguments["type"]: item_type, arguments["item"]: item},
-        request={request["display_name"]: name, request["payload"]: Path(folder).name},
-        payload=(Path(folder).name, parts),
+        request={request["display_name"]: name},
+        payload=parts,
         own=key if item and not choice.get(decision["replaced"]) else None,
         foreign=instructions.text("foreign_item", kind=key, item=item) if choice.get(decision["replaced"]) else None,
         change=instructions.change("update" if item else "create", type=item_type, name=name, item=item),

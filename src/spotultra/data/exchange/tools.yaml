@@ -22,6 +22,8 @@ controls:
   run_id: run_id
   start_token: start_token
   step: step
+  hold_seconds: hold_seconds
+hold_seconds: 60
 subject:
   kind: kind
   project: project
@@ -32,9 +34,9 @@ subject:
     connection: connection
     preview: template-preview
 reply:
-  tool: tool
+  run_id: run_id
   status: status
-  files: files
+  answers: answers
   values: values
   error: error
   code: code
@@ -49,16 +51,15 @@ statuses:
 errors:
   item_not_found: item_not_found
   step_already_done: step_already_done
+  run_in_progress: run_in_progress
+  run_unknown: run_unknown
+  step_not_started: step_not_started
 values:
   item_id: item_id
   created: created
   url: url
   status: status
   bound: bound
-  run_id: run_id
-placeholder:
-  from_step: from_step
-  value: value
 requests:
   queries:
     clear: clear
@@ -69,7 +70,7 @@ requests:
     fallback: fallback
   deploy:
     display_name: display_name
-    payload: payload
+    parts: parts
   refresh:
     full_tables: full_tables
   bind:
@@ -78,3 +79,42 @@ requests:
     connectivity_type: connectivity_type
     type: type
     path: path
+client:
+  name: spotultra
+  version: "1"
+  protocol_version: "2025-11-25"
+  jsonrpc: "2.0"
+  methods:
+    initialize: initialize
+    initialized: notifications/initialized
+    call: tools/call
+  members:
+    jsonrpc: jsonrpc
+    id: id
+    method: method
+    params: params
+    result: result
+    error: error
+    message: message
+    code: code
+    protocol_version: protocolVersion
+    capabilities: capabilities
+    client_info: clientInfo
+    name: name
+    version: version
+    arguments: arguments
+    content: content
+    text: text
+  headers:
+    content_type: Content-Type
+    accept: Accept
+    authorization: Authorization
+    protocol: MCP-Protocol-Version
+  values:
+    json: application/json
+    accept: application/json, text/event-stream
+    event_stream: text/event-stream
+    bearer: "Bearer {key}"
+    event_data: "data:"
+  refusals:
+    denied: denied

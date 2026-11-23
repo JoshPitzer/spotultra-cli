@@ -23,7 +23,7 @@ One environment variable is not a settings key: `SPOTULTRA_WORKSPACE` overrides 
 
 ## Tenant work
 
-The CLI never signs in and never reaches the network. A command that needs the tenant returns an instruction for the Spotultra MCP and continues when it is run again with `--run-id` ([tenant work](../internals/tenant-work.md)). The texts, wait intervals, tool names and the `downloads/cli` layout it uses are data in `src/spotultra/data/exchange/`.
+The CLI never signs in. A command that needs the tenant calls the Spotultra MCP's `spotultra/cli` tools itself, through the endpoint the running MCP publishes in `spotultra-data/endpoints/cli/` ([tenant work](../internals/tenant-work.md)). The texts, wait intervals, tool names, protocol names and the endpoint layout it uses are data in `src/spotultra/data/exchange/`.
 
 ## Data source connections
 

@@ -38,8 +38,8 @@ Deployed items are named from the catalog's naming convention, `_settings/naming
 - `.spotultra/state.json` in each project's catalog folder records what it deployed, by item kind (`semantic_model`, `report`, `discovery`, `probe`): the item's GUID and workspace GUID, its name as a label, definition hashes, refresh ids, bound connections. A deploy creates the item when its kind has no GUID and updates that GUID when it has; `ship` uses it to skip an unchanged model or report. `--replace <kind>=<GUID>` with `--approved-by-user` updates an item this project did not deploy.
 - `inventory.json` at the catalog root is the catalog-wide view: one entry per deployed item with its project GUID and kind, requirement, workspace and item GUIDs, its name as a label, and deploy and refresh times. Every deploy and refresh passes through one function that keeps it; `remove-model` drops the entry with the item.
 - `.spotultra/evidence/` holds the README, bindings, verify results and the run log table from the last ship; `remediation.json` lists every failure with its kind and detail.
-- `.spotultra/runlog.jsonl` records every project command with its arguments, timing and outcome (`needs_mcp` and `needs_user` for a pause).
-- `.spotultra/run/run.json`, `request/` and `payload/` hold the current run of a command that needs the tenant ([tenant work](../internals/tenant-work.md)).
+- `.spotultra/runlog.jsonl` records every project command with its arguments, timing and outcome (`needs_user` for a pause).
+- `.spotultra/run/run.json` holds the current run of a command that needs the tenant ([tenant work](../internals/tenant-work.md)).
 
 ## Workflow
 

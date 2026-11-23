@@ -69,7 +69,7 @@ def run(args):
     found = [c for c in available if str(c.get(names["members"]["connection_id"])) == connection_id]
     if not found:
         _discard(root, connection_id)
-        raise ProjectError(instructions.text("connection_not_listed", connection=connection_id, path=listed.path(names["downloads"]["connection_list"])))
+        raise ProjectError(instructions.text("connection_not_listed", connection=connection_id))
     stored = connection.store(root, found[0], home.name, tenant)
     stored[names["result"]["next"]] = (
         f"`spotultra connection` lists stored connections; {datasource.record(home)['name']} now has this connection in {catalog_layout.MAPPING_FILE}"

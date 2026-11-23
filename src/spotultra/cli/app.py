@@ -6,9 +6,16 @@ from datetime import datetime, timezone
 from .. import config
 from ..commands.setup import capabilities
 from ..commands.shared import session
-from ..errors import Pause, SpotUltraError, Uncertain
+from ..errors import Pause, Restart, SpotUltraError, Uncertain
 from . import parser, reference
 from .render import render
+
+
+def _handled(args):
+    try:
+        return args.handler(args)
+    except Restart:
+        return args.handler(args)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -27,9 +34,10 @@ def main(argv: list[str] | None = None) -> None:
     names = session.exchange_names()
     outcomes = names["run_log"]["outcomes"]
     as_json = getattr(args, session.dest("json"))
-    result, outcome = None, outcomes["failed"]
+    result, outcome, closed = None, outcomes["failed"], False
     try:
-        result = args.handler(args)
+        result = _handled(args)
+        closed = True
         stopped = result.get(names["result"]["stopped"]) if isinstance(result, dict) else None
         outcome = outcomes["stopped"].format(stopped=stopped) if stopped else outcomes["ok"]
         print(render(result, args))
@@ -39,10 +47,12 @@ def main(argv: list[str] | None = None) -> None:
         outcome = e.key
         print(json.dumps({e.key: e.content}, indent=names["output"]["json_indent"], default=str) if as_json else e.text)
     except Uncertain as e:
+        closed = True
         outcome = session.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
         print(session.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
         sys.exit(names["exit_codes"]["uncertain"])
     except SpotUltraError as e:
+        closed = True
         result = getattr(e, "partial", None)
         outcome = session.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
         if as_json and result is not None:
@@ -50,6 +60,8 @@ def main(argv: list[str] | None = None) -> None:
         print(session.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
         sys.exit(names["exit_codes"]["error"])
     finally:
+        if closed:
+            session.finish_runs()
         if logged:
             ended = datetime.now(timezone.utc)
             failure = sys.exc_info()[1]

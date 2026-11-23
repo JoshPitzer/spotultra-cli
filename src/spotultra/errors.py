@@ -28,13 +28,13 @@ class Pause(BaseException):
         self.key, self.content, self.text = key, content, text
 
 
-class NeedsMcp(Pause):
-    pass
-
-
 class NeedsUser(Pause):
     pass
 
 
 class Uncertain(BaseException):
+    pass
+
+
+class Restart(BaseException):
     pass

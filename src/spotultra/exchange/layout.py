@@ -76,10 +76,6 @@ def preview_subject(work: Path) -> Subject:
     return Subject({keys["kind"]: keys["kinds"]["preview"]}, work, tuple(names()["downloads"]["preview"]))
 
 
-def step_name(step: int) -> str:
-    return str(step).zfill(int(names()["work"]["step_digits"]))
-
-
 def numbered(index: int, fallback: int | None = None) -> str:
     digits = int(names()["queries"]["numbered_digits"])
     stem = str(index).zfill(digits)
@@ -88,33 +84,13 @@ def numbered(index: int, fallback: int | None = None) -> str:
     return stem + str(names()["work"]["extension"])
 
 
-def run_dir(subject: Subject) -> Path:
-    return subject.work / str(names()["work"]["run"])
-
-
 def run_file(subject: Subject) -> Path:
-    return run_dir(subject) / str(names()["work"]["run_file"])
-
-
-def request_dir(subject: Subject) -> Path:
-    return subject.work / str(names()["work"]["request"])
-
-
-def payload_root(subject: Subject) -> Path:
-    return subject.work / str(names()["work"]["payload"])
-
-
-def request_file(subject: Subject, step: int, tool: str) -> Path:
     work = names()["work"]
-    return request_dir(subject) / f"{step_name(step)}{work['request_separator']}{tool}{work['extension']}"
+    return subject.work / str(work["run"]) / str(work["run_file"])
 
 
-def outcome_file(subject: Subject) -> Path:
-    return subject.downloads / str(names()["downloads"]["outcome"])
-
-
-def step_dir(subject: Subject, step: int) -> Path:
-    return subject.downloads / str(names()["downloads"]["run"]) / step_name(step)
+def endpoints_folder() -> Path:
+    return roots.data_folder().joinpath(*names()["endpoints"]["folder"])
 
 
 def item_place(name: str) -> tuple[str, ...]:

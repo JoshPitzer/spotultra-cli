@@ -5,7 +5,7 @@ from ..commands.setup import capabilities
 from ..commands.shared import session
 from . import registry, render
 
-EXCHANGE = ("run_id", "authorized", "approved")
+EXCHANGE = ("authorized", "approved")
 
 
 class _TopLevel(argparse.Action):
@@ -57,9 +57,7 @@ def _factory(sub, handler):
         if model:
             p.add_argument(session.option("model"), help=help.option("model"))
         if exchange:
-            run_id, *flags = EXCHANGE
-            p.add_argument(session.option(run_id), metavar=session.exchange_texts()["metavars"][run_id], help=help.option(session.option(run_id).lstrip("-")))
-            for flag in flags:
+            for flag in EXCHANGE:
                 p.add_argument(session.option(flag), action="store_true", help=help.option(session.option(flag).lstrip("-")))
         return Command(p, name)
 

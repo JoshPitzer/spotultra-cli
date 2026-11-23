@@ -1,5 +1,6 @@
 import json
 import secrets
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -7,8 +8,8 @@ from typing import Protocol
 
 from .. import config
 from ..core import storage
-from ..errors import ProjectError, ServiceError, Uncertain
-from . import instructions, layout, outcomes, requests
+from ..errors import ProjectError, Restart, ServiceError, Uncertain
+from . import client, instructions, layout, outcomes, requests
 
 
 @dataclass(eq=False)
@@ -16,7 +17,7 @@ class Ask:
     tool: str
     arguments: dict = field(default_factory=dict)
     request: dict | None = None
-    payload: tuple[str, list[dict]] | None = None
+    payload: list[dict] | None = None
     own: str | None = None
     foreign: str | None = None
     change: str | None = None
@@ -31,7 +32,6 @@ class Later:
 
 @dataclass(frozen=True)
 class Options:
-    run_id: str | None
     authorized: bool
     approved: bool
     argv: list[str]
@@ -46,12 +46,36 @@ class Authorization(Protocol):
 
 def options(args, project: Path | None) -> Options:
     return Options(
-        getattr(args, instructions.dest("run_id"), None),
         bool(getattr(args, instructions.dest("authorized"), False)),
         bool(getattr(args, instructions.dest("approved"), False)),
         list(getattr(args, instructions.ARGV, None) or []),
         project,
     )
+
+
+_open: list["Run"] = []
+
+
+def finish() -> None:
+    for run in _open:
+        run.finish()
+    _open.clear()
+
+
+def _read(subject: layout.Subject) -> dict | None:
+    try:
+        data = json.loads(layout.run_file(subject).read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def unsettled(subject: layout.Subject) -> list[tuple[int, str]]:
+    k = layout.names()["run"]
+    found = _read(subject) or {}
+    if found.get(k["finished"]):
+        return []
+    return [(s[k["step"]], s[k["tool"]]) for s in found.get(k["steps"]) or [] if not s.get(k["settled"])]
 
 
 class Run:
@@ -69,45 +93,45 @@ class Run:
         self.authorization, self.forget = authorization, forget
         self.keys = layout.names()["run"]
         self.count, self.rounds, self.decided = 0, 0, {}
-        self.record = self._read() if given.run_id else None
-        self.outcome = outcomes.read(subject) if given.run_id else {}
-        if given.run_id:
-            self._resume(given.run_id)
+        self.replies: dict[int, dict] = {}
+        self.calls: client.Client | None = None
+        found = _read(subject)
+        self.record = found if self._resumes(found) else None
+        self.previous = None if self.record is not None else found
+        _open.append(self)
 
-    def _read(self) -> dict | None:
-        try:
-            data = json.loads(layout.run_file(self.subject).read_text())
-        except (OSError, ValueError):
-            return None
-        return data if isinstance(data, dict) else None
+    def _resumes(self, found: dict | None) -> bool:
+        k = self.keys
+        return found is not None and not found.get(k["finished"]) and found.get(k["command"]) == self.command and found.get(k["arguments"]) == self.arguments
 
     def _save(self) -> None:
         path = layout.run_file(self.subject)
         path.parent.mkdir(parents=True, exist_ok=True)
         storage.atomic_json(path, self.record)
 
-    def _resume(self, given: str) -> None:
-        k = self.keys
-        if self.record is None:
-            raise ProjectError(instructions.text("run_not_this", run_id=given, reason=instructions.text("reason_no_record")))
-        if self.record.get(k["command"]) != self.command or self.record.get(k["arguments"]) != self.arguments:
-            raise ProjectError(instructions.text("run_other_command", run_id=given, command=self.record.get(k["command"])))
-        if outcomes.run_id(self.outcome) != given:
-            raise ProjectError(instructions.text("run_not_this", run_id=given, reason=instructions.text("reason_outcome")))
-        if self.record.get(k["run_id"]) is None:
-            self.record[k["run_id"]] = given
+    def finish(self) -> None:
+        if self.record is not None and not self.record.get(self.keys["finished"]) and layout.run_file(self.subject).parent.is_dir():
+            self.record[self.keys["finished"]] = True
             self._save()
-        elif self.record[k["run_id"]] != given:
-            raise ProjectError(instructions.text("run_not_this", run_id=given, reason=instructions.text("reason_record")))
+
+    def _restart(self):
+        self.finish()
+        return Restart()
+
+    def _client(self) -> client.Client:
+        if self.calls is None:
+            self.calls = client.connect((self.record or self.previous or {}).get(self.keys["endpoint"]))
+        return self.calls
 
     def _start(self) -> None:
         k = self.keys
-        requests.clear(self.subject)
         self.record = {
             k["command"]: self.command,
             k["arguments"]: self.arguments,
             k["run_id"]: None,
             k["start_token"]: secrets.token_hex(int(k["start_token_bytes"])),
+            k["endpoint"]: None,
+            k["finished"]: False,
             k["steps"]: [],
             k["decisions"]: self.decided,
             k["stage_times"]: {},
@@ -117,29 +141,14 @@ class Run:
     def _steps(self) -> dict[int, dict]:
         return {s[self.keys["step"]]: s for s in (self.record or {}).get(self.keys["steps"]) or []}
 
-    def _entry(self, ask: Ask) -> dict | None:
-        return outcomes.entry(self.outcome, ask.step) if self.given.run_id else None
-
     def _value(self, value):
         if not isinstance(value, Later):
             return value
-        entry = self._entry(value.ask)
-        if entry is not None and outcomes.status(entry) == "completed":
-            found = outcomes.value(entry, value.key)
-            if found is not None:
-                return found
-        return instructions.placeholder(value.ask.step, value.key)
+        return outcomes.value(self.replies.get(value.ask.step) or {}, value.key)
 
     def arguments_of(self, ask: Ask) -> dict:
         names = layout.tools()["arguments"]
         return {names[role]: self._value(value) for role, value in ask.arguments.items() if value is not None}
-
-    @staticmethod
-    def _same(recorded: dict, current: dict) -> bool:
-        if set(recorded) != set(current):
-            return False
-        held = set(layout.tools()["placeholder"].values())
-        return all(recorded[k] == current[k] or (isinstance(recorded[k], dict) and set(recorded[k]) == held) for k in recorded)
 
     def round(self, asks: list[Ask], wait: str | None = None) -> list[outcomes.Answers]:
         self.rounds += 1
@@ -149,35 +158,114 @@ class Run:
         recorded = self._steps()
         fresh = [a for a in asks if a.step not in recorded]
         self._permitted(fresh)
-        k = self.keys
+        if fresh and wait:
+            time.sleep(instructions.wait(wait))
+        found, failure = [], None
         for ask in asks:
-            current = self.arguments_of(ask)
-            digest = requests.digest(ask.request, ask.payload)
-            known = recorded.get(ask.step)
-            if known is not None:
-                if (
-                    known.get(k["tool"]) != layout.tool_name(ask.tool)
-                    or not self._same(known.get(k["step_arguments"]) or {}, current)
-                    or known.get(k["digest"]) != digest
-                ):
-                    raise ProjectError(instructions.text("changed", step=ask.step, tool=layout.tool_name(ask.tool)))
+            if failure is not None:
+                found.append(outcomes.Answers(self.subject, ask.step, None, failure))
                 continue
+            reply = self._reply(ask, recorded.get(ask.step))
+            status = outcomes.status(reply)
+            if status == "completed":
+                found.append(outcomes.Answers(self.subject, ask.step, reply))
+                continue
+            if status == "uncertain":
+                raise Uncertain(instructions.text("uncertain", step=ask.step, tool=layout.tool_name(ask.tool), error=outcomes.error(reply)[1]))
+            code, message = outcomes.error(reply)
+            if ask.own and outcomes.is_error(reply, "item_not_found") and self.forget is not None:
+                self.forget(ask.own)
+                raise ProjectError(instructions.text("item_gone", kind=ask.own, item=ask.arguments.get("item")))
+            failure = ServiceError(message or str(code))
+            found.append(outcomes.Answers(self.subject, ask.step, reply, failure))
+        return found
+
+    def _reply(self, ask: Ask, known: dict | None) -> dict:
+        k = self.keys
+        current = self.arguments_of(ask)
+        digest = requests.digest(ask.request, ask.payload)
+        if known is not None:
+            if known.get(k["tool"]) != layout.tool_name(ask.tool) or known.get(k["step_arguments"]) != current or known.get(k["digest"]) != digest:
+                raise self._restart()
+            reply = self._status(ask, current)
+        else:
             if self.record is None:
                 self._start()
-            name = requests.write(self.subject, ask.step, layout.tool_name(ask.tool), ask.request, ask.payload)
-            self.record[k["steps"]].append(
-                {
-                    k["step"]: ask.step,
-                    k["round"]: self.rounds,
-                    k["tool"]: layout.tool_name(ask.tool),
-                    k["step_arguments"]: current,
-                    k["request"]: name,
-                    k["digest"]: digest,
-                    k["applied"]: False,
-                }
-            )
+            entry = {k["step"]: ask.step, k["round"]: self.rounds, k["tool"]: layout.tool_name(ask.tool), k["step_arguments"]: current, k["digest"]: digest}
+            self.record[k["steps"]].append({**entry, k["settled"]: False, k["applied"]: False})
             self._save()
-        return self._answers(asks, wait)
+            reply = self._send(ask, current)
+        while outcomes.status(reply) == "running":
+            reply = self._status(ask, current)
+        self._steps()[ask.step][k["settled"]] = True
+        self._save()
+        self.replies[ask.step] = reply
+        return reply
+
+    def _controls(self, step: int) -> dict:
+        controls, k = layout.tools()["controls"], self.keys
+        run_id = self.record[k["run_id"]]
+        held = {controls["run_id"]: run_id} if run_id else {controls["start_token"]: self.record[k["start_token"]]}
+        return {controls["subject"]: self.subject.value, controls["step"]: step, **held}
+
+    def _take(self, reply: dict) -> None:
+        k = self.keys
+        run_id = outcomes.field(reply, "run_id")
+        changed = False
+        if run_id and self.record[k["run_id"]] is None:
+            self.record[k["run_id"]] = run_id
+            changed = True
+        mark = self._client().mark()
+        if mark and self.record.get(k["endpoint"]) != mark:
+            self.record[k["endpoint"]] = mark
+            changed = True
+        if changed:
+            self._save()
+
+    def _send(self, ask: Ask, current: dict) -> dict:
+        parts = {layout.tools()["requests"]["deploy"]["parts"]: ask.payload} if ask.payload is not None else {}
+        while True:
+            reply = self._client().call(layout.tool_name(ask.tool), {**self._controls(ask.step), **current, **(ask.request or {}), **parts})
+            if outcomes.is_error(reply, "run_in_progress"):
+                self._await_previous(outcomes.field(reply, "run_id"))
+                continue
+            self._take(reply)
+            if outcomes.is_error(reply, "step_already_done"):
+                return self._status(ask, current)
+            return reply
+
+    def _ask_status(self, tool: str, run_id: str, step: int) -> dict:
+        controls = layout.tools()["controls"]
+        arguments = {
+            controls["subject"]: self.subject.value,
+            controls["run_id"]: run_id,
+            controls["step"]: step,
+            controls["hold_seconds"]: int(layout.tools()["hold_seconds"]),
+        }
+        return self._client().call(tool, arguments)
+
+    def _status(self, ask: Ask, current: dict) -> dict:
+        run_id = self.record[self.keys["run_id"]]
+        if run_id is None:
+            return self._send(ask, current)
+        reply = self._ask_status(layout.status_tool(ask.tool), run_id, ask.step)
+        if outcomes.is_error(reply, "step_not_started"):
+            return self._send(ask, current)
+        if outcomes.is_error(reply, "run_unknown"):
+            raise self._restart()
+        return reply
+
+    def _await_previous(self, run_id: str | None) -> None:
+        k = self.keys
+        held = self.previous if self.previous and run_id and self.previous.get(k["run_id"]) == run_id else {}
+        steps = [s for s in held.get(k["steps"]) or [] if not s.get(k["settled"])]
+        statuses = {layout.tool_name(role): layout.status_tool(role) for role in layout.tools()["tools"]}
+        for step in steps:
+            while outcomes.status(self._ask_status(statuses[step[k["tool"]]], run_id, step[k["step"]])) == "running":
+                pass
+        self.previous = None
+        if not steps:
+            time.sleep(instructions.wait("status"))
 
     def _permitted(self, fresh: list[Ask]) -> None:
         foreign = [a.foreign for a in fresh if a.foreign]
@@ -192,54 +280,8 @@ class Run:
         if self.given.authorized:
             self.authorization.record(workspace)
             return
-        run_id = (self.record or {}).get(self.keys["run_id"])
-        command = instructions.authorized(instructions.again(self.given.argv, self.given.project), run_id, self.given.approved)
+        command = instructions.authorized(instructions.again(self.given.argv, self.given.project), self.given.approved)
         raise instructions.needs_user(self.subject, workspace, [a.change or layout.tool_name(a.tool) for a in changing], command)
-
-    def _answers(self, asks: list[Ask], wait: str | None) -> list[outcomes.Answers]:
-        found, pending, failure = [], [], None
-        for ask in asks:
-            if failure is not None:
-                found.append(outcomes.Answers(self.subject, ask.step, None, failure))
-                continue
-            entry = self._entry(ask)
-            if entry is None:
-                pending.append((ask, None))
-                continue
-            if outcomes.field(entry, "tool") != layout.tool_name(ask.tool):
-                raise ProjectError(instructions.text("run_not_this", run_id=self.given.run_id, reason=instructions.text("reason_tool", step=ask.step)))
-            status = outcomes.status(entry)
-            if status == "running":
-                pending.append((ask, entry))
-            elif status == "completed":
-                found.append(outcomes.Answers(self.subject, ask.step, entry))
-            elif status == "uncertain":
-                raise Uncertain(instructions.text("uncertain", step=ask.step, tool=layout.tool_name(ask.tool), error=outcomes.error(entry)[1]))
-            else:
-                code, message = outcomes.error(entry)
-                if ask.own and outcomes.is_error(entry, "item_not_found") and self.forget is not None:
-                    self.forget(ask.own)
-                    raise ProjectError(instructions.text("item_gone", kind=ask.own, item=ask.arguments.get("item")))
-                failure = ServiceError(message or str(code))
-                found.append(outcomes.Answers(self.subject, ask.step, entry, failure))
-        if pending:
-            raise self._pause(pending, wait)
-        return found
-
-    def _pause(self, pending: list[tuple[Ask, dict | None]], wait: str | None):
-        steps = []
-        for ask, entry in pending:
-            if entry is None:
-                steps.append({"step": ask.step, "tool": layout.tool_name(ask.tool), "arguments": self.arguments_of(ask)})
-            else:
-                steps.append({"step": ask.step, "tool": layout.status_tool(ask.tool), "arguments": {}, "of": layout.tool_name(ask.tool)})
-        running = any(entry is not None for _, entry in pending)
-        seconds = instructions.wait("status") if running else (instructions.wait(wait) if wait else None)
-        k = self.keys
-        run_id = self.record.get(k["run_id"])
-        first = (self.record.get(k["steps"]) or [{}])[0].get(k["step"])
-        command = instructions.then(instructions.again(self.given.argv, self.given.project), run_id, first)
-        return instructions.needs_mcp(self.subject, run_id, self.record[k["start_token"]], steps, seconds, command)
 
     def decide(self, key: str, compute: Callable[[], object]):
         store = self.record.setdefault(self.keys["decisions"], {}) if self.record is not None else self.decided

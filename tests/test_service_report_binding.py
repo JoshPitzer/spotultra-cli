@@ -8,10 +8,9 @@ from conftest import BOUND_MODEL, WORKSPACE, drive, replay
 
 from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.commands.develop import ship
-from spotultra.commands.shared import publish, session, target
+from spotultra.commands.shared import publish, target
 from spotultra.core import pbip
 from spotultra.core.catalog import content as catalog_content
-from spotultra.exchange import layout as exchange_layout
 
 
 def _part(path, value):
@@ -22,8 +21,8 @@ def _binding(parts):
     return json.loads(base64.b64decode(next(part["payload"] for part in parts if part["path"] == "definition.pbir")))
 
 
-def _sent(subject, folder):
-    return json.loads((exchange_layout.payload_root(subject) / folder / "definition.pbir").read_text())
+def _sent(tenant):
+    return _binding(tenant.sent[-1][2])
 
 
 def _report(folder):
@@ -65,9 +64,7 @@ def test_direct_report_publication_uses_service_binding_and_preserves_local_buil
     local = Path(built["folder"], "definition.pbir").read_bytes()
     monkeypatch.setattr(publish, "build_report", lambda *args: built)
     replay(tenant, report_dir, lambda project, work: publish.deploy_report(project, work), command="report")
-    found = session.open_project(report_dir)
-    subject = exchange_layout.project_subject(found.kind, found.guid, found.work)
-    assert _sent(subject, "Publication.Report")["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={BOUND_MODEL}"}}
+    assert _sent(tenant)["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={BOUND_MODEL}"}}
     assert Path(built["folder"], "definition.pbir").read_bytes() == local
 
 
@@ -75,8 +72,7 @@ def test_preview_publication_uses_service_binding_and_preserves_local_build(cata
     code, result, _ = drive(["report-template", "preview", "--workspace", WORKSPACE], tenant, capsys)
     assert code == 0
     home = catalog_content.preview_dir(catalog_root)
-    subject = exchange_layout.preview_subject(home / preview_stored.WORK_DIR)
-    sent = _sent(subject, f"{result['report']['name']}.Report")
+    sent = _sent(tenant)
     assert sent["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={result['model']['id']}"}}
     folder = home / preview_stored.WORK_DIR / preview_stored.BUILD_DIR / f"{result['report']['name']}.Report"
     local = json.loads((folder / "definition.pbir").read_text())

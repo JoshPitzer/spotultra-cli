@@ -4,7 +4,6 @@ from conftest import Tenant, drive
 
 from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.core.catalog import content as catalog_content
-from spotultra.exchange import layout as exchange_layout
 
 TENANT_A = "00000000-0000-4000-8000-00000000000a"
 TENANT_B = "00000000-0000-4000-8000-00000000000b"
@@ -22,11 +21,6 @@ def _home(root):
 
 def _state_path(root):
     return _home(root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE
-
-
-def _run_id(root) -> str:
-    subject = exchange_layout.preview_subject(_home(root) / preview_stored.WORK_DIR)
-    return json.loads(exchange_layout.run_file(subject).read_text())[exchange_layout.names()["run"]["run_id"]]
 
 
 def _select(root, tenant_id):
@@ -93,10 +87,7 @@ def test_unattributed_state_does_not_grant_ownership_and_requires_explicit_repla
     code, _, err = _preview(tenant, capsys, *words)
     assert code == 2 and "did not author" in err and EXISTING_MODEL in err
     assert tenant.calls == [] and path.read_bytes() == original
-    code, _, err = _preview(tenant, capsys, *words, "--approved-by-user", "--authorized-by-user")
-    assert code == 2 and "did not author" in err and EXISTING_REPORT in err
-    assert [tool for tool, _ in tenant.calls] == ["deploy_item", "refresh_model", "read_workspace"]
-    code, result, _ = _preview(tenant, capsys, *words, "--run-id", _run_id(catalog_root), "--approved-by-user")
+    code, result, _ = _preview(tenant, capsys, *words, "--approved-by-user", "--authorized-by-user")
     assert code == 0
     assert result["model"]["id"] == EXISTING_MODEL
     assert result["report"]["id"] == EXISTING_REPORT

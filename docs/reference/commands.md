@@ -73,10 +73,9 @@ The shared `_settings/visual-authoring/` folder holds one YAML definition per st
 
 ## Commands that need the tenant
 
-`connections`, `connection add|probe|discover`, `discover`, `model deploy`, `deploy`, `report build|deploy` (report project), `check` and `dictionary` (report project), `verify`, `ship`, `evidence`, `query`, `remove-model`, `report-template preview` and `visual-catalog preview` do their local work and, where they need the tenant, return `needs_mcp`: the steps to call on the Spotultra MCP's `spotultra/cli` server, through `spotultra_gateway`, and the `then` command to run when they are done. Each also takes:
+`connections`, `connection add|probe|discover`, `discover`, `model deploy`, `deploy`, `report build|deploy` (report project), `check` and `dictionary` (report project), `verify`, `ship`, `evidence`, `query`, `remove-model`, `report-template preview` and `visual-catalog preview` do their local work and, where they need the tenant, call the Spotultra MCP's `spotultra/cli` tools themselves and carry on with the answers. A command that was cut off carries on where it stopped when it is run again with the same arguments. Each also takes:
 
-- `--run-id <id>`: carry on the run the `then` command names. A run id that is not the subject's current run, or that belongs to another command or other arguments, is refused; so is a run whose local files changed after it started.
 - `--authorized-by-user`: the human has authorized this subject's changes in the tenant for the workspace in use. A command about to ask for a change without a recorded authorization returns `needs_user` instead, whose `then` adds this option.
-- `--approved-by-user`: the human has explicitly approved changing an item this subject did not author (`--replace`, `remove-model` of another model), on the run that first asks for that step.
+- `--approved-by-user`: the human has explicitly approved changing an item this subject did not author (`--replace`, `remove-model` of another model), on the command that asks for that step.
 
-A pause exits 0 and prints `{"needs_mcp": …}` or `{"needs_user": …}` with `--json`, its text otherwise; an `uncertain` change exits 2. [Tenant work](../internals/tenant-work.md) explains the run record, the steps and the answers.
+A pause for the human exits 0 and prints `{"needs_user": …}` with `--json`, its text otherwise; an `uncertain` change exits 2, and so does a command that finds no running Spotultra MCP. [Tenant work](../internals/tenant-work.md) explains the run record, the steps and the answers.
