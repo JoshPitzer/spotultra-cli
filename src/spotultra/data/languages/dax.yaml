@@ -3,6 +3,8 @@ references:
   close: "]"
   close_escaped: "]]"
   member: "{table}[{column}]"
+  constructor_open: "{"
+  constructed_column: "Value[0-9]*"
 requests:
   evaluate_table: "EVALUATE '{table}'"
   row: "EVALUATE ROW({pairs})"

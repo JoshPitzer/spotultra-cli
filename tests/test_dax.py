@@ -75,6 +75,7 @@ def test_references_split_qualified_bare_and_strings():
     assert found["qualified"] == [("Order Line", "Qty"), ("Engagement Band", "Band")]
     assert found["bare"] == ["n", "Revenue"]
     assert found["strings"] == {"n"}
+    assert found["constructed"] is False
 
 
 def test_check_fails_offline_on_unknown_references(project_dir):
@@ -90,6 +91,17 @@ def test_check_fails_offline_on_unknown_references(project_dir):
     assert "check 'bad column': unknown column Order[Missing]" in message
     assert "check 'bad table': unknown table 'Foo'" in message
     assert "rows" not in message and "added" not in message
+
+
+def test_table_constructor_columns_are_not_unknown_references(project_dir):
+    (project_dir / "checks.yaml").write_text(
+        '- {name: one, dax: "MAXX({1, 2, 3}, [Value])", source: structural}\n'
+        '- {name: two, dax: "SUMX({(1, 2), (3, 4)}, [Value1] * [Value2])", source: structural}\n'
+        '- {name: plain, dax: "COUNTROWS(Order) + [Value]", source: structural}\n'
+    )
+    result = check.run(session.open_project(project_dir), None)
+    assert result["warnings"] == ["checks.yaml:3:3: check 'plain': [Value] is not a measure or column in the model"]
+    assert dax.references("MAXX({1}, [Value])", TABLES)["constructed"] is True
 
 
 def test_check_passes_and_warns_on_unresolved_bare_reference(project_dir):

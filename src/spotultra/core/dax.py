@@ -146,7 +146,7 @@ def skip_comments(expr: str) -> str:
 
 def references(expr: str, tables: list[str]) -> dict:
     syntax, closing = _syntax(), config.data(*LANGUAGE_PATH)["references"]
-    found = {"qualified": [], "bare": [], "strings": set()}
+    found = {"qualified": [], "bare": [], "strings": set(), "constructed": False}
     spaced = sorted((t for t in tables if not _simple().fullmatch(t)), key=len, reverse=True)
     pending, i = None, 0
     while i < len(expr):
@@ -161,6 +161,8 @@ def references(expr: str, tables: list[str]) -> dict:
             continue
         if kind == "string":
             found["strings"].add(text[1:-1].replace(syntax["string_escaped"], syntax["string"]))
+        if kind == "other" and text == closing["constructor_open"]:
+            found["constructed"] = True
         if kind == "bracket":
             column = text[1:-1].replace(closing["close_escaped"], closing["close"])
             (found["qualified"].append((pending, column)) if pending is not None else found["bare"].append(column))
@@ -171,6 +173,10 @@ def references(expr: str, tables: list[str]) -> dict:
             continue
         pending = None
     return found
+
+
+def constructed_column(name: str) -> bool:
+    return bool(re.fullmatch(config.data(*LANGUAGE_PATH)["references"]["constructed_column"], name, re.IGNORECASE))
 
 
 def string(value: str) -> str:

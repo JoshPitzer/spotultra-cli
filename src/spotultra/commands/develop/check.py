@@ -140,6 +140,8 @@ def _resolve(model: Model, where: str, owner: str, expr: str, errors: list[str],
             errors.append(texts["unknown_column"].format(prefix=prefix, table=by_lower[key], name=name))
     strings = {s.lower() for s in found["strings"]}
     for name in found["bare"]:
+        if found["constructed"] and dax.constructed_column(name):
+            continue
         if name.lower() not in measures and name.lower() not in column_names and name.lower() not in strings:
             warnings.append(texts["unknown_reference"].format(prefix=prefix, name=name))
 
