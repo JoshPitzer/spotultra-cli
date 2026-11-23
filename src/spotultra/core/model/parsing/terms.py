@@ -8,6 +8,7 @@ MODEL_SECTION = "model.yaml"
 SOURCE_SECTION = "source"
 MESSAGES_PATH = ("messages", "core", "model.yaml")
 FORMAT_PATH = ("formats", "tmdl.yaml")
+LAYOUT_PATH = ("exchange", "layout.yaml")
 
 
 def keys() -> dict:
@@ -20,6 +21,10 @@ def texts() -> dict:
 
 def storage() -> dict:
     return config.data(*FORMAT_PATH)
+
+
+def member(table: str, column: str) -> str:
+    return config.data(*LAYOUT_PATH)["dax"]["member"].format(table=table, column=column)
 
 
 def source_name() -> str:
@@ -86,41 +91,10 @@ def listed(items) -> str:
     return texts()["joins"]["list"].join(str(item) for item in items)
 
 
-TYPES = {
-    "string": "string",
-    "text": "string",
-    "int64": "int64",
-    "int": "int64",
-    "integer": "int64",
-    "double": "double",
-    "number": "double",
-    "decimal": "decimal",
-    "currency": "decimal",
-    "datetime": "dateTime",
-    "date": "dateTime",
-    "boolean": "boolean",
-    "bool": "boolean",
-}
-RELATIONSHIP = re.compile(r"^\s*(.+?)\[(.+?)\]\s*(->|<->)\s*(.+?)\[(.+?)\]\s*(inactive)?\s*$")
-COLUMN_KEYS = {
-    "type",
-    "expr",
-    "format",
-    "hidden",
-    "folder",
-    "category",
-    "summarize",
-    "sort_by",
-    "desc",
-    "from",
-    "m",
-    "culture",
-    "strict",
-    "labels",
-    "else",
-    "else_sort",
-}
-COLUMN_FIELDS = {"type", "expr", "format", "hidden", "folder", "category", "summarize", "sort_by", "desc"}
+TYPES = {name: storage()["data_types"][kind] for name, kind in storage()["column_types"].items()}
+RELATIONSHIP = re.compile(keys()["relationship"])
+COLUMN_KEYS = set(keys()["column_keys"])
+COLUMN_FIELDS = set(keys()["column_fields"])
 MODEL_FUNCTIONS = {
     "related",
     "relatedtable",
@@ -183,8 +157,7 @@ MODEL_FUNCTIONS = {
     "userprincipalname",
     "username",
 }
-KINDS = {"string": "string", "text": "string", "int64": "int64", "int": "int64", "integer": "int64", "double": "double", "number": "double"}
-KINDS |= {"decimal": "decimal", "currency": "decimal", "datetime": "datetime", "date": "date", "boolean": "boolean", "bool": "boolean"}
-MEASURE_KEYS = {"name", "expr", "format", "folder", "hidden", "desc"}
+KINDS = dict(storage()["column_types"])
+MEASURE_KEYS = set(keys()["measure_keys"])
 TABLE_KEYS = table_keys()
-MODEL_KEYS = {"name", "culture", "expressions", "tables", "measures", "relationships", "measures_table", "compare"}
+MODEL_KEYS = set(keys()["model_keys"])

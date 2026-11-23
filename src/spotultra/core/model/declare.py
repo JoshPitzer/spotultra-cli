@@ -7,21 +7,14 @@ from ...errors import SpecError
 from .. import dax, mcode
 from .semantic import Measure
 
-M_TYPES = {
-    "string": "type text",
-    "int64": "Int64.Type",
-    "double": "type number",
-    "decimal": "Currency.Type",
-    "date": "type date",
-    "datetime": "type datetime",
-    "boolean": "type logical",
-}
-_TIME_PART = re.compile(r"[Hhms]")
-_ZERO_VARIABLE = "_v"
-_ZERO_DISPLAY = re.compile(r"^\s*VAR\s+(_\w*)\s*=\s*\[((?:[^\]]|\]\])+)\]\s+RETURN\s+IF\s*\(\s*ISBLANK\s*\(\s*\1\s*\)\s*,\s*0\s*,\s*\1\s*\)\s*$", re.I | re.S)
-_TRUE = {"true", "yes", "y", "1", "t"}
-_FALSE = {"false", "no", "n", "0", "f"}
 LANGUAGE = ("languages", "m.yaml")
+DAX_PATH = ("languages", "dax.yaml")
+FORMAT_PATH = ("formats", "tmdl.yaml")
+SPEC_PATH = ("project", "spec-keys.yaml")
+SPEC_FILE = "model.yaml"
+VALUES_PATH = ("model", "declare.yaml")
+MESSAGES_PATH = ("messages", "core", "model.yaml")
+M_TYPES = config.data(*LANGUAGE)["column_types"]
 
 
 def m_text(value: str) -> str:
@@ -34,7 +27,7 @@ def converter(kind: str, culture: str, fmt: str) -> str:
     options = words["options"].format(format=m_text(fmt), culture=m_text(culture))
     if words["zone_specifier"] in fmt:
         parsed = words["zoned"]
-    elif "untimed" in shape and not _TIME_PART.search(fmt):
+    elif "untimed" in shape and not re.search(words["time_part"], fmt):
         parsed = shape["untimed"]
     else:
         parsed = words["timed"]
@@ -70,8 +63,9 @@ def _refused(words: dict, reason: str, **values: object) -> tuple[None, str]:
 
 def _sorts(fmt: str, pattern: dict) -> bool:
     order, specifiers = pattern["order"], pattern["specifiers"]
-    literals = [f"{re.escape(q)}[^{re.escape(q)}]*{re.escape(q)}?" for q in pattern["quotes"]]
-    token = re.compile("|".join([*literals, f"{re.escape(pattern['escape'])}.", *(f"{re.escape(c)}+" for c in specifiers)]), re.S)
+    literals = [pattern["literal"].format(quote=re.escape(q)) for q in pattern["quotes"]]
+    pieces = [*literals, pattern["escaped"].format(escape=re.escape(pattern["escape"])), *(pattern["run"].format(specifier=re.escape(c)) for c in specifiers)]
+    token = re.compile(pattern["either"].join(pieces), re.S)
     fields = [(t[0], len(t)) for t in (m.group() for m in token.finditer(fmt)) if t[0] in specifiers]
     expected = list(order)[: len(fields)]
     return bool(fields) and [letter for letter, _ in fields] == expected and all(width in order[letter] for letter, width in fields)
@@ -117,8 +111,7 @@ def table_m(
         previous = _step(steps, step["derived"].format(index=k), expression)
     ordered = [c["name"] for c in columns] + [c["name"] for c in derived]
     result = _step(steps, step["selected"], form["selected"].format(previous=previous, columns=_list(language, [m_text(n) for n in ordered])))
-    body = ",\n".join(f"    {name} = {_indent(expr)}" for name, expr in steps)
-    return f"let\n{body}\nin\n    {result}"
+    return _let(language, steps, result)
 
 
 def _step(steps: list[tuple[str, str]], name: str, expression: str) -> str:
@@ -135,75 +128,90 @@ def _pairs(language: dict, pairs: list[tuple[str, str]]) -> str:
     return _list(language, [_list(language, [m_text(a), m_text(b)]) for a, b in pairs])
 
 
+def _let(language: dict, steps: list[tuple[str, str]], result: str) -> str:
+    shape = language["let"]
+    body = shape["separator"].join(shape["step"].format(name=name, expression=_indent(expr)) for name, expr in steps)
+    return shape["form"].format(steps=body, result=result)
+
+
 def renamed(m: str, old: str, new: str) -> str:
-    return f"let\n    Renamed = {_indent(m.strip())}\nin\n    Table.RenameColumns(Renamed, {{{{{m_text(old)}, {m_text(new)}}}}})"
+    language = config.data(*LANGUAGE)
+    step = language["steps"]["renamed"]
+    return _let(language, [(step, m.strip())], language["forms"]["rename"].format(previous=step, pairs=_pairs(language, [(old, new)])))
 
 
 def _indent(expr: str) -> str:
-    return expr.replace("\n", "\n        ")
+    shape = config.data(*LANGUAGE)["let"]
+    return expr.replace(shape["line"], shape["nested"])
 
 
-_INT64 = re.compile(r"[+-]?[0-9]+")
-_REAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _CURRENCY = Decimal("922337203685477.5807")
 
 
 def key(raw: str, column_type: str, blank_allowed: bool = True) -> tuple[str, object]:
     text = str(raw)
-    if column_type == "int64":
-        if not _INT64.fullmatch(text.strip()):
-            raise ValueError(f"label key '{raw}' is not an integer, but the key column is int64")
+    types, accepted = config.data(*FORMAT_PATH)["data_types"], config.data(*VALUES_PATH)["label_keys"]
+    literals, texts = config.data(*DAX_PATH)["key_literals"], _texts()["label_keys"]
+    if column_type == types["int64"]:
+        if not re.fullmatch(accepted["integer"], text.strip()):
+            raise ValueError(texts["integer"].format(raw=raw))
         number = int(text.strip())
         if not -(2**63) <= number < 2**63:
-            raise ValueError(f"label key '{raw}' is outside the int64 range")
+            raise ValueError(texts["int64_range"].format(raw=raw))
         return str(number), number
-    if column_type == "double":
-        number = float(text.strip()) if _REAL.fullmatch(text.strip()) else None
+    if column_type == types["double"]:
+        number = float(text.strip()) if re.fullmatch(accepted["real"], text.strip()) else None
         if number is None or not math.isfinite(number):
-            raise ValueError(f"label key '{raw}' is not a finite number, but the key column is double")
+            raise ValueError(texts["finite"].format(raw=raw))
         return repr(number + 0.0), number
-    if column_type == "decimal":
-        if not _REAL.fullmatch(text.strip()):
-            raise ValueError(f"label key '{raw}' is not a number, but the key column is decimal")
+    if column_type == types["decimal"]:
+        if not re.fullmatch(accepted["real"], text.strip()):
+            raise ValueError(texts["number"].format(raw=raw))
         number = Decimal(text.strip())
         if abs(number) > _CURRENCY or number != number.quantize(Decimal("0.0001")):
-            raise ValueError(f"label key '{raw}' must fit a decimal column: at most 4 decimal places, within ±{_CURRENCY}")
-        return format(number.normalize() + 0, "f"), number
-    if column_type == "boolean":
-        if text.strip().lower() in _TRUE:
-            return "TRUE()", True
-        if text.strip().lower() in _FALSE:
-            return "FALSE()", False
-        raise ValueError(f"label key '{raw}' is not true/false, but the key column is boolean")
-    if column_type == "dateTime":
-        raise ValueError("labels on date or datetime key columns are not supported; use expr")
+            raise ValueError(texts["decimal"].format(raw=raw, limit=_CURRENCY))
+        return literals["decimal"].format(value=number.normalize() + 0), number
+    if column_type == types["boolean"]:
+        if text.strip().lower() in accepted["true"]:
+            return literals["true"], True
+        if text.strip().lower() in accepted["false"]:
+            return literals["false"], False
+        raise ValueError(texts["boolean"].format(raw=raw))
+    if column_type == types["datetime"]:
+        raise ValueError(texts["dated"])
     if not blank_allowed and not text.strip():
-        raise ValueError("a blank label key never matches: blank codes take `else`")
+        raise ValueError(texts["blank"])
     return dax.string(text), text.lower()
 
 
 def labels(table: str, key_column: str, pairs: list[tuple[str, str]], otherwise: str | None, else_sort: str) -> tuple[str, str]:
+    shape = config.data(*DAX_PATH)["labels"]
+    first = config.data(*SPEC_PATH)[SPEC_FILE]["else_sorts"]["first"]
     ref = dax.column(table, key_column)
     order = list(dict.fromkeys(label.lower() for _, label in pairs))
     if otherwise is not None and otherwise.lower() not in order:
-        order = [otherwise.lower(), *order] if else_sort == "first" else [*order, otherwise.lower()]
-    cases = ", ".join(f"{lit}, {dax.string(label)}" for lit, label in pairs)
-    sort_cases = ", ".join(f"{lit}, {order.index(label.lower()) + 1}" for lit, label in pairs)
+        order = [otherwise.lower(), *order] if else_sort == first else [*order, otherwise.lower()]
+    cases = shape["separator"].join(shape["case"].format(key=lit, value=dax.string(label)) for lit, label in pairs)
+    sort_cases = shape["separator"].join(shape["case"].format(key=lit, value=order.index(label.lower()) + 1) for lit, label in pairs)
     if otherwise is not None:
         fallback, sort_fallback = dax.string(otherwise), str(order.index(otherwise.lower()) + 1)
-        label_expr = f"VAR k = {ref} RETURN IF(ISBLANK(k), {fallback}, SWITCH(k, {cases}, {fallback}))"
-        sort_expr = f"VAR k = {ref} RETURN IF(ISBLANK(k), {sort_fallback}, SWITCH(k, {sort_cases}, {sort_fallback}))"
+        label_expr = shape["switched"].format(ref=ref, fallback=fallback, cases=cases)
+        sort_expr = shape["switched"].format(ref=ref, fallback=sort_fallback, cases=sort_cases)
         return label_expr, sort_expr
-    by_label = ", ".join(f"{dax.string(label)}, {order.index(label.lower()) + 1}" for label in dict.fromkeys(label for _, label in pairs))
-    label_expr = f'VAR k = {ref} RETURN IF(ISBLANK(k), BLANK(), SWITCH(k, {cases}, "" & k))'
-    sort_expr = f'VAR k = {ref} RETURN IF(ISBLANK(k), BLANK(), SWITCH(k, {sort_cases}, SWITCH("" & k, {by_label}, {len(order) + 1})))'
+    by_label = shape["separator"].join(
+        shape["case"].format(key=dax.string(label), value=order.index(label.lower()) + 1) for label in dict.fromkeys(label for _, label in pairs)
+    )
+    label_expr = shape["open_label"].format(ref=ref, cases=cases)
+    sort_expr = shape["open_sort"].format(ref=ref, cases=sort_cases, labels=by_label, unknown=len(order) + 1)
     return label_expr, sort_expr
 
 
 def count_measure(expr: str, functions: list[str], counts: set[str] | None = None) -> bool:
+    language = config.data(*DAX_PATH)
+    words, references = language["counting"], language["references"]
     tokens = [(kind, text) for kind, _, text in dax.tokens(expr) if kind != "comment" and not (kind == "other" and text.isspace())]
     i = 0
-    while i < len(tokens) and (tokens[i] == ("other", "(") or (tokens[i][0] == "word" and tokens[i][1].lower() == "calculate")):
+    while i < len(tokens) and (tokens[i] == ("other", words["open"]) or (tokens[i][0] == "word" and tokens[i][1].lower() == words["wrapper"])):
         i += 1
     if i >= len(tokens):
         return False
@@ -213,7 +221,7 @@ def count_measure(expr: str, functions: list[str], counts: set[str] | None = Non
     if kind != "bracket":
         return False
     following = tokens[i + 1][1] if i + 1 < len(tokens) else ""
-    return text[1:-1].replace("]]", "]") in (counts or set()) and following in (",", ")", "")
+    return text[1:-1].replace(references["close_escaped"], references["close"]) in (counts or set()) and following in (*words["followers"], "")
 
 
 def count_measures(measures: list[Measure], functions: list[str]) -> set[str]:
@@ -230,19 +238,30 @@ def count_measures(measures: list[Measure], functions: list[str]) -> set[str]:
 
 
 def zero_display(base: str) -> str:
-    reference = "[" + base.replace("]", "]]") + "]"
-    return f"VAR {_ZERO_VARIABLE} = {reference} RETURN IF(ISBLANK({_ZERO_VARIABLE}), 0, {_ZERO_VARIABLE})"
+    shape = config.data(*DAX_PATH)["zero_display"]
+    return shape["form"].format(variable=shape["variable"], reference=_reference(base))
 
 
 def zero_display_base(expr: str) -> str | None:
-    match = _ZERO_DISPLAY.match(expr or "")
-    return match.group(2).replace("]]", "]") if match else None
+    language = config.data(*DAX_PATH)
+    references = language["references"]
+    match = re.match(language["zero_display"]["pattern"], expr or "", re.I | re.S)
+    return match.group(2).replace(references["close_escaped"], references["close"]) if match else None
+
+
+def _reference(name: str) -> str:
+    references = config.data(*DAX_PATH)["references"]
+    return references["measure"].format(name=name.replace(references["close"], references["close_escaped"]))
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)
 
 
 def companions(measures: list[Measure], rules: dict) -> list[Measure]:
     settings = rules.get("card_zero")
     if not isinstance(settings, dict) or not settings.get("functions") or not settings.get("suffix"):
-        raise SpecError("the report template's rules.yaml needs `card_zero` with `suffix` and `functions`")
+        raise SpecError(_texts()["template_rules"]["card_zero"])
     functions, suffix = settings["functions"], str(settings["suffix"])
     counts = count_measures(measures, functions)
     return [
@@ -253,33 +272,34 @@ def companions(measures: list[Measure], rules: dict) -> list[Measure]:
 
 
 def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list[Measure]:
-    names = (spec or {}).get("prior_year") or []
+    names = (spec or {}).get(config.data(*SPEC_PATH)[SPEC_FILE]["prior_year"]) or []
     if not names:
         return []
     words, draft = rules.get("prior_year"), rules.get("draft")
     if not isinstance(words, dict) or not isinstance(draft, dict):
-        raise SpecError("compare: prior_year needs the report template's rules.yaml `prior_year` and `draft` sections")
+        raise SpecError(_texts()["template_rules"]["prior_year"])
+    forms, percent = config.data(*DAX_PATH)["compare"], config.data(*VALUES_PATH)["percent"]
     by_name = {m.name: m for m in measures}
     out: list[Measure] = []
     for name in names:
         m = by_name.get(str(name))
         if m is None:
             continue
-        base = "[" + m.name.replace("]", "]]") + "]"
+        base = _reference(m.name)
         folder = str(words["folder"]) or m.folder
         prior = Measure(
             str(words["name"]).format(measure=m.name),
-            f"CALCULATE({base}, SAMEPERIODLASTYEAR('{str(draft['date_table']).replace(chr(39), chr(39) * 2)}'[{draft['date_column']}]))",
+            forms["prior"].format(base=base, table=str(draft["date_table"]).replace(chr(39), chr(39) * 2), column=draft["date_column"]),
             m.format,
             folder,
             False,
             str(words["description"]).format(measure=m.name),
         )
-        prior_ref = "[" + prior.name.replace("]", "]]") + "]"
-        if "%" in (m.format or ""):
+        prior_ref = _reference(prior.name)
+        if percent in (m.format or ""):
             delta = Measure(
                 str(words["change_name"]).format(measure=m.name),
-                f"({base} - {prior_ref}) * {words['points_scale']}",
+                forms["points"].format(base=base, prior=prior_ref, scale=words["points_scale"]),
                 str(words["points_format"]),
                 folder,
                 False,
@@ -288,7 +308,7 @@ def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list
         else:
             delta = Measure(
                 str(words["change_name"]).format(measure=m.name),
-                f"DIVIDE({base} - {prior_ref}, {prior_ref})",
+                forms["change"].format(base=base, prior=prior_ref),
                 str(words["change_format"]),
                 folder,
                 False,

@@ -1,10 +1,13 @@
 import copy
 
+from ... import config
 from ...errors import SpecError
 from .editing import changes, relationships, renames
 from .parsing import terms
 
-OPERATIONS = {
+EDIT_PATH = ("model", "edit.yaml")
+DEVELOP_MESSAGES = ("messages", "develop.yaml")
+_HANDLERS = {
     "rename_table": renames.rename_table,
     "rename_column": renames.rename_column,
     "set_measure": changes.set_measure,
@@ -20,43 +23,39 @@ OPERATIONS = {
     "set_expression": changes.set_expression,
     "set": changes.set_scalar,
 }
-FORMS = {
-    "rename_table": "{from, to}",
-    "rename_column": "{table, from, to}",
-    "set_measure": "{name, expr, format, folder, desc, hidden}",
-    "set_column": "{table, column, <column keys>}",
-    "unset_column": "{table, column, keys: [...]}",
-    "put_column": "{table, column, <column entry>}",
-    "put_table": terms.texts()["edit"]["put_table"].format(forms=terms.texts()["joins"]["either"].join(terms.keys()["forms"])),
-    "remove": "{table} or {table, column} or {measure}",
-    "activate": '"A[x] -> B[y]"',
-    "deactivate": '"A[x] -> B[y]"',
-    "add_relationship": '"A[x] -> B[y] [inactive]"',
-    "remove_relationship": '"A[x] -> B[y]"',
-    "set_expression": "{name, m}",
-    "set": "{name, culture, measures_table}",
-}
+
+
+def _forms() -> dict:
+    texts, names = terms.texts(), config.data(*EDIT_PATH)["operations"]
+    put_table = texts["edit"]["put_table"].format(forms=texts["joins"]["either"].join(terms.keys()["forms"]))
+    return {names[key]: put_table if key == "put_table" else texts["edit"]["forms"][key] for key in _HANDLERS}
+
+
+OPERATIONS = {config.data(*EDIT_PATH)["operations"][key]: handler for key, handler in _HANDLERS.items()}
+FORMS = _forms()
 
 
 def apply(model: dict, operations: list[dict]) -> tuple[dict, list[str]]:
-    if not isinstance(model, dict) or not isinstance(model.get("tables"), dict):
-        raise SpecError("model.yaml: needs `name` and `tables`")
+    texts = terms.texts()["edit"]
+    if not isinstance(model, dict) or not isinstance(model.get(terms.keys()["tables"]), dict):
+        raise SpecError(texts["model_needs"])
     if not isinstance(operations, list) or not operations:
-        raise SpecError("edits: a list of operations, each a mapping {<operation>: <arguments>}")
+        raise SpecError(texts["operations_needed"])
     out, changes = copy.deepcopy(model), []
     for i, op in enumerate(operations, 1):
         name, args = _operation(i, op)
         try:
-            changes.append(f"{i} {name}: {OPERATIONS[name](out, args)}")
+            changes.append(texts["change"].format(number=i, operation=name, change=OPERATIONS[name](out, args)))
         except SpecError as e:
-            raise SpecError(f"operation {i} ({name}): {e}") from None
+            raise SpecError(config.data(*DEVELOP_MESSAGES)["edit"]["operation"].format(number=i, operation=name, error=e)) from None
     return out, changes
 
 
 def _operation(i: int, op) -> tuple[str, object]:
+    texts = terms.texts()
     if not isinstance(op, dict) or len(op) != 1:
-        raise SpecError(f"operation {i}: write one mapping {{<operation>: <arguments>}}, got {op!r}")
+        raise SpecError(texts["edit"]["one_mapping"].format(number=i, operation=op))
     name, args = next(iter(op.items()))
     if name not in OPERATIONS:
-        raise SpecError(f"operation {i}: unknown operation '{name}'; operations: {', '.join(OPERATIONS)} (`spotultra edit -h` shows their forms)")
+        raise SpecError(texts["edit"]["unknown_operation"].format(number=i, name=name, operations=texts["joins"]["list"].join(OPERATIONS)))
     return name, args

@@ -42,6 +42,7 @@ converter:
   timed: "DateTime.FromText(v, {options})"
   options: "[Format = {format}, Culture = {culture}]"
   zone_specifier: z
+  time_part: '[Hhms]'
 bound:
   kinds:
     datetime: "{parameter}"
@@ -54,6 +55,10 @@ bound:
     specifiers: yMdHhmsfFtzKg
     quotes: "'\""
     escape: "\\"
+    literal: "{quote}[^{quote}]*{quote}?"
+    escaped: "{escape}."
+    run: "{specifier}+"
+    either: "|"
     order:
       y: [4]
       M: [2]
@@ -112,3 +117,64 @@ lexical:
   modifiers: [optional]
   blank: " "
   keywords: [and, as, each, else, error, "false", if, in, is, let, meta, not, "null", or, otherwise, section, shared, then, "true", try, type]
+template:
+  placeholder: '\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}'
+escapes:
+  start: "#("
+  start_escaped: "#(#)"
+  character: "#({code:04X})"
+  characters: ["\x7F", "\x85", " ", " "]
+measures_table:
+  m: "#table(type table [{column} = text], {{}})"
+  column: x
+type_names:
+  suffix: ".Type"
+  numeric: [Int64.Type, Double.Type, Decimal.Type, Currency.Type, Number.Type, Int32.Type, Int16.Type, Int8.Type, Percentage.Type]
+  text: Text
+  any: Any
+  native: {int64: Int64, double: Double, boolean: Boolean, datetime: DateTime, date: Date, decimal: Decimal}
+value_kinds: {number: number, logical: logical}
+date_formats:
+  separators: {iso: "'T'", space: " "}
+  hours: {two: HH, one: H}
+  seconds: ":ss{fraction}"
+  fraction: ".{digits}"
+  digit: f
+  time: "{sep}{hours}:mm{seconds}"
+  zone: zzz
+  compact: yyyyMMdd
+  years: {four: yyyy, two: yy}
+  year_first: "yyyy{sep}MM{sep}dd{time}{zone}"
+  day_first: "dd{sep}MM{sep}{years}{tail}"
+  month_first: "MM{sep}dd{sep}{years}{tail}"
+draft:
+  calendar: |-
+    let
+        D = List.Dates(#date({start}, 1, 1), {days}, #duration(1, 0, 0, 0)),
+        T = Table.FromList(D, Splitter.SplitByNothing(), type table [{date} = date]),
+        Y = Table.AddColumn(T, "{year}", each Date.Year([{date}]), Int64.Type),
+        Q = Table.AddColumn(Y, "{quarter}", each {quarter_m}, type text),
+        M = Table.AddColumn(Q, "{month}", each Date.ToText([{date}], [Format = "{month_format}", Culture = "{culture}"]), type text),
+        S = Table.AddColumn(M, "{month_sort}", each Date.Year([{date}]) * 100 + Date.Month([{date}]), Int64.Type),
+        B = Table.AddColumn(S, "{month_start}", each Date.StartOfMonth([{date}]), type date)
+    in
+        B
+  date_part: "DateTime.Date([{column}])"
+  year: "Text.From(Date.Year([{date}]))"
+  quarter: "Text.From(Date.QuarterOfYear([{date}]))"
+  join: " & "
+  empty: '""'
+column_types:
+  string: type text
+  int64: Int64.Type
+  double: type number
+  decimal: Currency.Type
+  date: type date
+  datetime: type datetime
+  boolean: type logical
+let:
+  form: "let\n{steps}\nin\n    {result}"
+  step: "    {name} = {expression}"
+  separator: ",\n"
+  line: "\n"
+  nested: "\n        "

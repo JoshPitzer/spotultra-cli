@@ -3,9 +3,8 @@ import yaml
 from ... import specyaml
 from ..parsing import terms
 
-TEXT_KEYS = {"name", "desc", "folder", "format", "expr", "m", "source", "from", "else", "else_sort", "sort_by", "culture", "category", "summarize", "type"}
-TEXT_MAPS = {"labels", "source", "expressions"}
-TEXT_KEYS = TEXT_KEYS | terms.table_texts()
+TEXT_KEYS = set(terms.keys()["text_keys"]) | terms.table_texts()
+TEXT_MAPS = set(terms.keys()["text_maps"])
 
 
 def plain(value, text: bool = False):
@@ -56,18 +55,22 @@ def _shaped(value):
 def _shaped_table(table):
     if not isinstance(table, dict):
         return table
+    keys = terms.keys()
+    columns, measures = keys["columns"], keys["measures"]
     out = dict(table)
-    if isinstance(out.get("columns"), dict):
-        out["columns"] = {c: _shaped(s) for c, s in out["columns"].items()}
-    if isinstance(out.get("measures"), list):
-        out["measures"] = [_shaped(m) for m in out["measures"]]
+    if isinstance(out.get(columns), dict):
+        out[columns] = {c: _shaped(s) for c, s in out[columns].items()}
+    if isinstance(out.get(measures), list):
+        out[measures] = [_shaped(m) for m in out[measures]]
     return out
 
 
 def text(model: dict, head: list[str]) -> str:
-    shaped = {**model, "tables": {n: _shaped_table(t) for n, t in model["tables"].items()}}
-    if isinstance(model.get("measures"), list):
-        shaped["measures"] = [_shaped(m) for m in model["measures"]]
+    keys = terms.keys()
+    tables, measures = keys["tables"], keys["measures"]
+    shaped = {**model, tables: {n: _shaped_table(t) for n, t in model[tables].items()}}
+    if isinstance(model.get(measures), list):
+        shaped[measures] = [_shaped(m) for m in model[measures]]
     body = yaml.dump(shaped, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=float("inf"), default_flow_style=False)
     return "\n".join([*head, body])
 

@@ -82,3 +82,80 @@ refresh_policy:
     source: sourceExpression
   modes: {import: import, hybrid: hybrid}
   granularities: {day: day, month: month, quarter: quarter, year: year}
+data_types:
+  string: string
+  int64: int64
+  double: double
+  decimal: decimal
+  datetime: dateTime
+  date: dateTime
+  boolean: boolean
+column_types:
+  string: string
+  text: string
+  int64: int64
+  int: int64
+  integer: int64
+  double: double
+  number: double
+  decimal: decimal
+  currency: decimal
+  datetime: datetime
+  date: date
+  boolean: boolean
+  bool: boolean
+column_defaults:
+  summarize: none
+model_defaults:
+  culture: en-US
+files:
+  definition: definition
+  tables: tables
+  pbism: definition.pbism
+  database: database.tmdl
+  model: model.tmdl
+  expressions: expressions.tmdl
+  relationships: relationships.tmdl
+pbism: {version: "4.0", settings: {}}
+file_names:
+  unsafe: '[^A-Za-z0-9_ -]'
+  replacement: _
+  trimmed: " "
+  length: 100
+  empty: _
+  hashed: "{name}-{digest}"
+  digest: 8
+identifier:
+  plain: '[A-Za-z_][A-Za-z0-9_]*'
+  quote: "'"
+  quote_escaped: "''"
+line: "\n"
+indent: "\t"
+model_head: ["model Model", "\tculture: {culture}", "\tdefaultPowerBIDataSourceVersion: powerBI_V3", "\tsourceQueryCulture: {culture}", "\tdiscourageImplicitMeasures", ""]
+objects:
+  table: "table {name}"
+  table_reference: "ref table {name}"
+  measure: "measure {name}"
+  expression: "expression {name}"
+  relationship: "relationship r{index:03d}"
+lineage_tag: "\tlineageTag: {name}"
+relationship_lines:
+  inactive: "\tisActive: false"
+  both_directions: "\tcrossFilteringBehavior: bothDirections"
+  from: "\tfromColumn: {table}.{column}"
+  to: "\ttoColumn: {table}.{column}"
+properties:
+  data_type: dataType
+  format: formatString
+  hidden: isHidden
+  folder: displayFolder
+  category: dataCategory
+  summarize: summarizeBy
+  sort_by: sortByColumn
+assignment:
+  block: "{head} ="
+  inline: "{head} = {body}"
+property: "{key}: {value}"
+doc:
+  prefix: "/// "
+  separator: " "

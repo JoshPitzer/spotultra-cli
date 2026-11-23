@@ -7,6 +7,7 @@ from ..theme import fill
 from .base import Base
 
 SLOTS_PATH = ("report", "slots.yaml")
+TMDL_PATH = ("formats", "tmdl.yaml")
 RANGE_MODES = tuple(pbir.names()["slicer_mode_values"]["range"])
 RELATIVE_MODES = tuple(pbir.names()["slicer_mode_values"]["relative"])
 
@@ -54,8 +55,10 @@ class Slicers(Base):
         texts, types, syntax, vocab = self._texts(), config.data(*SLOTS_PATH)["field_types"], self._values()["slicer"], pbir.names()
         names, props, visual_keys, query_keys = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_query"]
         override = override or {}
-        field_type = types["date"] if ref.type == "dateTime" else types["number"] if ref.type in ("int64", "double", "decimal") else types["text"]
-        usual = rule["date"] if ref.type == "dateTime" else rule["default"]
+        data_types = config.data(*TMDL_PATH)["data_types"]
+        numeric = (data_types["int64"], data_types["double"], data_types["decimal"])
+        field_type = types["date"] if ref.type == data_types["datetime"] else types["number"] if ref.type in numeric else types["text"]
+        usual = rule["date"] if ref.type == data_types["datetime"] else rule["default"]
         held = override.get("mode")
         if (override.get("field_type") and override["field_type"] != field_type) or (held and not self._mode_fits(rule, held, field_type)):
             override, held = {}, None

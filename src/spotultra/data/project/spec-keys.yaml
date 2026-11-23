@@ -343,3 +343,29 @@ model.yaml:
     filter: filter
     polling: polling
     hybrid: hybrid
+  name: name
+  culture: culture
+  expressions: expressions
+  columns: columns
+  relationships: relationships
+  compare: compare
+  prior_year: prior_year
+  type: type
+  format: format
+  hidden: hidden
+  desc: desc
+  folder: folder
+  sort_by: sort_by
+  else: else
+  else_sort: else_sort
+  else_sorts: {first: first, last: last}
+  column_keys: [type, expr, format, hidden, folder, category, summarize, sort_by, desc, from, m, culture, strict, labels, else, else_sort]
+  column_fields: [type, expr, format, hidden, folder, category, summarize, sort_by, desc]
+  measure_keys: [name, expr, format, folder, hidden, desc]
+  model_keys: [name, culture, expressions, tables, measures, relationships, measures_table, compare]
+  shorthand: "{type} {hidden}"
+  relationship: '^\s*(.+?)\[(.+?)\]\s*(->|<->)\s*(.+?)\[(.+?)\]\s*(inactive)?\s*$'
+  both_directions: "<->"
+  scalar_order: [name, culture, measures_table]
+  text_keys: [name, desc, folder, format, expr, m, source, from, else, else_sort, sort_by, culture, category, summarize, type]
+  text_maps: [labels, source, expressions]

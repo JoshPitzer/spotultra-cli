@@ -45,7 +45,7 @@ def _columns(columns: dict) -> list[Column]:
 
 
 def list_columns(source: dict) -> list[str]:
-    return source.get("list_columns") or [COLUMNS["name"]]
+    return source.get(library.spec_keys()["spotultra.yaml"]["list_columns"]) or [COLUMNS["name"]]
 
 
 def kind_column(column: str) -> str:
@@ -72,7 +72,8 @@ def listing(name: str, source: dict) -> Model:
 
 
 def _listed(source: dict, named: dict) -> dict:
-    return {**source["expressions"], named["list"]: source["list_m"].strip(), **{named[k]: _m(k, named) for k in _KEYS["listing_helpers"]}}
+    list_m = library.spec_keys()["spotultra.yaml"]["list_m"]
+    return {**source["expressions"], named["list"]: source[list_m].strip(), **{named[k]: _m(k, named) for k in _KEYS["listing_helpers"]}}
 
 
 def profiling(name: str, source: dict, sample_rows: int | None, listed: list[dict], filled: list[str]) -> Model:

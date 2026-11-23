@@ -10,6 +10,7 @@ RESULT_PATH = ("exchange", "layout.yaml")
 SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
 LANGUAGE_PATH = ("languages", "dax.yaml")
 DEVELOP_MESSAGES_PATH = ("messages", "develop.yaml")
+TMDL_PATH = ("formats", "tmdl.yaml")
 BUDGET = config.data(*RESULT_PATH)["core_limits"]["check_budget"]
 
 
@@ -103,7 +104,8 @@ def query(check: dict, column_types: dict[tuple[str, str], str] | None = None) -
     table, column = field(str(check[keys["column"]]))
     ref = dax.column(table, column)
     if kind(check) == keys["in"]:
-        text = (column_types or {}).get((table.lower(), column.lower()), "string") == "string"
+        string = config.data(*TMDL_PATH)["data_types"]["string"]
+        text = (column_types or {}).get((table.lower(), column.lower()), string) == string
         separator = config.data(*LANGUAGE_PATH)["visual_queries"]["separator"]
         literals = separator.join(dax.string(v) if text else _literal(v) for v in check[keys["in"]])
         blanks = forms["not_blank"].format(column=ref) if check.get(keys["blank"]) else ""

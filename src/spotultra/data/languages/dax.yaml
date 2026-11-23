@@ -112,3 +112,25 @@ discovery:
   join_values: 'CALCULATETABLE(VALUES({value}), {item} = {position}, {column} = {name}, {value} <> "", {readable})'
   orphans: "ROW({index}, {i}, {orphans}, COUNTROWS(EXCEPT({values}, {keys})))"
   table: "'{table}'"
+key_literals:
+  "true": "TRUE()"
+  "false": "FALSE()"
+  decimal: "{value:f}"
+labels:
+  case: "{key}, {value}"
+  separator: ", "
+  switched: "VAR k = {ref} RETURN IF(ISBLANK(k), {fallback}, SWITCH(k, {cases}, {fallback}))"
+  open_label: 'VAR k = {ref} RETURN IF(ISBLANK(k), BLANK(), SWITCH(k, {cases}, "" & k))'
+  open_sort: 'VAR k = {ref} RETURN IF(ISBLANK(k), BLANK(), SWITCH(k, {cases}, SWITCH("" & k, {labels}, {unknown})))'
+counting:
+  wrapper: calculate
+  open: "("
+  followers: [",", ")"]
+zero_display:
+  variable: _v
+  form: "VAR {variable} = {reference} RETURN IF(ISBLANK({variable}), 0, {variable})"
+  pattern: '^\s*VAR\s+(_\w*)\s*=\s*\[((?:[^\]]|\]\])+)\]\s+RETURN\s+IF\s*\(\s*ISBLANK\s*\(\s*\1\s*\)\s*,\s*0\s*,\s*\1\s*\)\s*$'
+compare:
+  prior: "CALCULATE({base}, SAMEPERIODLASTYEAR('{table}'[{column}]))"
+  points: "({base} - {prior}) * {scale}"
+  change: "DIVIDE({base} - {prior}, {prior})"

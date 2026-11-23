@@ -8,6 +8,7 @@ from . import pbir
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
 VALUES_PATH = ("report", "fields.yaml")
+TMDL_PATH = ("formats", "tmdl.yaml")
 
 
 def _values() -> dict:
@@ -16,6 +17,10 @@ def _values() -> dict:
 
 def _texts() -> dict:
     return config.data(*MESSAGES_PATH)["fields"]
+
+
+def _types() -> dict:
+    return config.data(*TMDL_PATH)["data_types"]
 
 
 @dataclass(frozen=True)
@@ -46,10 +51,11 @@ class Fields:
         self.measures = model.measures()
         self.companions = {m.zero_for: m.name for t in model.tables for m in t.measures if m.zero_for}
         self.formats = {m.name: m.format or "" for t in model.tables for m in t.measures}
-        self.date_tables = {r.to_table for r in model.relationships if getattr(self.columns.get((r.to_table, r.to_column)), "type", None) == "dateTime"}
+        moment = _types()["datetime"]
+        self.date_tables = {r.to_table for r in model.relationships if getattr(self.columns.get((r.to_table, r.to_column)), "type", None) == moment}
 
     def is_time(self, ref: Ref) -> bool:
-        return ref.kind == pbir.names()["query"]["column"] and (ref.type == "dateTime" or ref.entity in self.date_tables)
+        return ref.kind == pbir.names()["query"]["column"] and (ref.type == _types()["datetime"] or ref.entity in self.date_tables)
 
     def ref(self, text: str) -> Ref:
         query, texts = pbir.names()["query"], _texts()
@@ -62,7 +68,7 @@ class Fields:
         name = str(text).strip().strip(_values()["measure_brackets"])
         if name not in self.measures:
             raise SpecError(texts["unknown_measure"].format(name=name))
-        return Ref(query["measure"], self.measures[name], name, "double")
+        return Ref(query["measure"], self.measures[name], name, _types()["double"])
 
     def labelled(self, item) -> tuple[Ref, str | None]:
         if isinstance(item, dict):
@@ -112,11 +118,11 @@ class Fields:
 
 
 def _typed(value: str, data_type: str) -> str:
-    literals = pbir.names()["literals"]
-    if data_type == "int64":
+    literals, types = pbir.names()["literals"], _types()
+    if data_type == types["int64"]:
         return literals["integer"].format(value=int(value))
-    if data_type in ("double", "decimal"):
+    if data_type in (types["double"], types["decimal"]):
         return literals["number"].format(value=float(value))
-    if data_type == "boolean":
+    if data_type == types["boolean"]:
         return literals["true_value"] if value.lower() == literals["true_value"] else literals["false_value"]
     return literals["text"].format(value=value.strip(_values()["value_quotes"]).replace(literals["quote"], literals["quote_escaped"]))

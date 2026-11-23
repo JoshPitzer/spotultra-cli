@@ -3,27 +3,33 @@ import re
 from .. import config
 
 LANGUAGE = ("languages", "m.yaml")
-PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
-_ESCAPED = {"\u007f", "\u0085", " ", " "}
+PLACEHOLDER = re.compile(config.data(*LANGUAGE)["template"]["placeholder"])
+
+
+def _language() -> dict:
+    return config.data(*LANGUAGE)
 
 
 def escape(value) -> str:
+    lexical, escapes = _language()["lexical"], _language()["escapes"]
+    quote, start, characters = lexical["quote"], escapes["start"], set(escapes["characters"])
     text = str(value)
     out = []
     for i, ch in enumerate(text):
-        if ch == '"':
-            out.append('""')
-        elif ch == "#" and text[i + 1 : i + 2] == "(":
-            out.append("#(#)")
-        elif ord(ch) < 32 or ch in _ESCAPED:
-            out.append(f"#({ord(ch):04X})")
+        if ch == quote:
+            out.append(lexical["escaped_quote"])
+        elif text.startswith(start, i):
+            out.append(escapes["start_escaped"])
+        elif ord(ch) < 32 or ch in characters:
+            out.append(escapes["character"].format(code=ord(ch)))
         else:
             out.append(ch)
     return "".join(out)
 
 
 def text(value) -> str:
-    return '"' + escape(value) + '"'
+    quote = _language()["lexical"]["quote"]
+    return quote + escape(value) + quote
 
 
 def bare_placeholders(m: str, syntax: dict) -> set[int]:
@@ -46,9 +52,10 @@ def bare_placeholders(m: str, syntax: dict) -> set[int]:
 
 
 def _closing(m: str, j: int) -> int:
+    quote = _language()["lexical"]["quote"]
     while j < len(m):
-        if m[j] == '"':
-            if m[j + 1 : j + 2] == '"':
+        if m[j] == quote:
+            if m[j + 1 : j + 2] == quote:
                 j += 2
                 continue
             return j + 1

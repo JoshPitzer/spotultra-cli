@@ -1,13 +1,14 @@
 from datetime import date
 
 from ... import config
-from .. import dax, library
+from .. import dax, library, mcode
 from . import models, typehints
 
 _C = models.COLUMNS
 _A = library.spec_keys()["discovery"]["aliases"]
 _P = library.exchange_names()["profile_record"]
-_NUMERIC = {"Int64.Type", "Double.Type", "Decimal.Type", "Currency.Type", "Number.Type", "Int32.Type", "Int16.Type", "Int8.Type", "Percentage.Type"}
+_T = config.data(*mcode.LANGUAGE)["type_names"]
+_NUMERIC = set(_T["numeric"])
 
 
 def _forms() -> dict:
@@ -146,7 +147,7 @@ def summarize(
             key = (position, c[_C["name"]])
             s = by_column.get(key, {})
             numeric = c[_C["type_name"]] in _NUMERIC
-            native = c[_C["type_name"]].replace(".Type", "")
+            native = c[_C["type_name"]].replace(_T["suffix"], "")
             hint = ""
             low, high = _single(s.get(found_as["min"])), _single(s.get(found_as["max"]))
             if native in typehints.TEXT_TYPES:
@@ -168,7 +169,7 @@ def summarize(
                 present = sum(kinds.get(key, {}).values())
                 column[_P["null"]] = total - present
                 column[_P["empty"]] = empty.get(key, 0)
-                if native == "Any":
+                if native == _T["any"]:
                     column[_P["kinds"]] = typehints.kinds(kinds.get(key, {}))
             columns.append(column)
         entry = {_P["name"]: name, _P["rows"]: total, _P["last_modified_utc"]: freshness.get(name), _P["source"]: dict(t), _P["columns"]: columns}

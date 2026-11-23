@@ -163,10 +163,11 @@ def _reading(table_name: str, form: str, parsed: list, declared: bool, errors: s
 
 def _parsed(table_name: str, spec: dict, context: dict, parent, form: str) -> Table | None:
     errors: specyaml.Errors = context["errors"]
+    keys, texts = terms.keys(), terms.texts()["table"]
     for message in specyaml.unknown_keys(spec, terms.TABLE_KEYS):
-        errors.add(parent, table_name, f"table {table_name}: {message}")
-    declared = "source" in spec
-    column_specs = spec.get("columns") or {}
+        errors.add(parent, table_name, texts["prefixed"].format(table=table_name, message=message))
+    declared = keys["source"] in spec
+    column_specs = spec.get(keys["columns"]) or {}
     parsed = [
         (name, *found) for name, s in column_specs.items() if (found := column_spec.parsed_column(table_name, name, s, context, column_specs, declared, form))
     ]
@@ -195,35 +196,36 @@ def _parsed(table_name: str, spec: dict, context: dict, parent, form: str) -> Ta
         _unfolded(table_name, column_specs, parsed, context)
     if not _reading(table_name, form, parsed, declared, errors, parent):
         return None
-    measure_specs = spec.get("measures") or []
+    measure_specs = spec.get(keys["measures"]) or []
     measures = [m for i, s in enumerate(measure_specs) if (m := member_spec.parsed_measure(s, context["names"], context["warnings"], errors, measure_specs, i))]
     refresh = policy_spec.parsed_policy(table_name, spec, declared, context)
-    m = spec.get("m")
+    m = spec.get(keys["m"])
     if declared:
         m = _navigate(table_name, spec, plain, context, parent, derived, refresh)
         if m is None:
             return None
-    return Table(table_name, m, columns, measures, bool(spec.get("hidden")), spec.get("desc"), policy=refresh)
+    return Table(table_name, m, columns, measures, bool(spec.get(keys["hidden"])), spec.get(keys["desc"]), policy=refresh)
 
 
 def _navigate(
     table_name: str, spec: dict, plain: list[dict], context: dict, parent, derived: list[dict] | None = None, refresh: RefreshPolicy | None = None
 ) -> str | None:
     errors: specyaml.Errors = context["errors"]
+    key, texts = terms.keys()["source"], terms.texts()["table"]
     source = context["source"] or {}
     if not source.get("navigate"):
-        reason = source.get("error") or "spotultra.yaml has no `source`"
-        errors.add(spec, "source", f"table {table_name}: `source:` needs the project's source template: {reason}")
+        reason = source.get("error") or texts["no_source"]
+        errors.add(spec, key, texts["source_template"].format(table=table_name, reason=reason))
         return None
-    value = spec["source"]
-    reference = {k: specyaml.raw(value, k) for k in value} if isinstance(value, dict) else specyaml.raw(spec, "source")
+    value = spec[key]
+    reference = {k: specyaml.raw(value, k) for k in value} if isinstance(value, dict) else specyaml.raw(spec, key)
     try:
         navigation = source["navigate"](reference)
     except SpotUltraError as e:
-        errors.add(spec, "source", f"table {table_name}: {e}")
+        errors.add(spec, key, texts["prefixed"].format(table=table_name, message=e))
         return None
     if not plain:
-        errors.add(parent, table_name, f"table {table_name}: a `source:` table needs at least one column")
+        errors.add(parent, table_name, texts["source_columns"].format(table=table_name))
         return None
     if refresh is None:
         return declare.table_m(navigation, plain, derived)
@@ -235,47 +237,49 @@ def _labels(
     table_name: str, column: Column, extra: dict, columns: list[Column], plain: list[dict], taken: set[str], declared: bool, context: dict, parent
 ) -> list[Column]:
     errors: specyaml.Errors = context["errors"]
+    texts, words, where = terms.texts()["table"], terms.storage(), terms.member(table_name, column.name)
     origin = extra["from"]
     added: list[Column] = []
     if not origin:
-        errors.add(parent, column.name, f"{table_name}[{column.name}]: `labels:` needs `from:` (the code column)")
+        errors.add(parent, column.name, texts["labels_from"].format(where=where))
         return added
     key = next((p for p in plain if p["from"] == origin), None) if declared else None
     if declared and key is None:
         key_name = origin if origin not in taken else f"{origin}{context['rules']['model']['key_suffix']}"
         if key_name in taken:
-            errors.add(parent, column.name, f"{table_name}[{column.name}]: cannot add hidden key column '{key_name}': the name is taken")
+            errors.add(parent, column.name, texts["key_taken"].format(where=where, key=key_name))
             return added
-        key = {"name": key_name, "from": origin, "kind": "string", "culture": context["culture"], "format": None, "strict": False}
+        key = {"name": key_name, "from": origin, "kind": words["column_types"]["string"], "culture": context["culture"], "format": None, "strict": False}
         plain.append(key)
         taken.add(key_name)
-        added.append(Column(key_name, "string", hidden=True, folder=str(context["rules"]["model"]["codes_folder"])))
+        added.append(Column(key_name, words["data_types"]["string"], hidden=True, folder=str(context["rules"]["model"]["codes_folder"])))
     key_name = key["name"] if key else origin
     key_column = next((c for c in [*columns, *added] if c.name == key_name), None)
     if key_column is None:
-        errors.add(parent, column.name, f"{table_name}[{column.name}]: `from: {origin}` is not a column of this table")
+        errors.add(parent, column.name, texts["from_unknown"].format(where=where, origin=origin))
         return added
     sort_name = column.sort_by or f"{column.name}{context['rules']['model']['sort_suffix']}"
     if not column.sort_by and sort_name in taken:
-        errors.add(parent, column.name, f"{table_name}[{column.name}]: cannot add sort column '{sort_name}': the name is taken; set sort_by")
+        errors.add(parent, column.name, texts["sort_taken"].format(where=where, sort=sort_name))
         return added
-    pairs = _typed_keys(f"{table_name}[{column.name}]", extra, key_column.type, declared, errors)
+    pairs = _typed_keys(where, extra, key_column.type, declared, errors)
     if pairs is None:
         return added
     label_expr, sort_expr = declare.labels(table_name, key_name, pairs, extra["else"], extra["else_sort"])
     column.expr, column.sort_by = label_expr, sort_name
     if sort_name not in taken:
         taken.add(sort_name)
-        added.append(Column(sort_name, "int64", expr=sort_expr, hidden=True, folder=column.folder))
+        added.append(Column(sort_name, words["data_types"]["int64"], expr=sort_expr, hidden=True, folder=column.folder))
     return added
 
 
 def _cycle(table_name: str, name: str, links: dict[str, str | None], errors: specyaml.Errors, parent) -> bool:
     seen, current = [name], links.get(name)
+    texts = terms.texts()["table"]
     while current in links:
         if current in seen:
-            path = " -> ".join([*seen, current])
-            errors.add(parent, name, f"{table_name}[{name}]: `from:` makes a cycle ({path}); `from` must lead to the code column")
+            path = texts["cycle_step"].join([*seen, current])
+            errors.add(parent, name, texts["cycle"].format(where=terms.member(table_name, name), path=path))
             return True
         seen.append(current)
         current = links[current]
@@ -284,17 +288,19 @@ def _cycle(table_name: str, name: str, links: dict[str, str | None], errors: spe
 
 def _typed_keys(where: str, extra: dict, key_type: str, declared: bool, errors: specyaml.Errors) -> list[tuple[str, str]] | None:
     mapping = extra["label_map"]
+    texts = terms.texts()
     pairs, seen, failed = [], {}, False
     for raw, label in extra["labels"]:
         try:
             literal, typed = declare.key(raw, key_type, blank_allowed=not declared)
         except ValueError as e:
-            errors.add(mapping, raw, f"{where}: {e}")
+            errors.add(mapping, raw, texts["column"]["prefixed"].format(where=where, message=e))
             failed = True
             continue
         if typed in seen:
-            same = "differ only in case, and the model matches text without case" if key_type == "string" else f"are the same {key_type} value"
-            errors.add(mapping, raw, f"{where}: label codes '{seen[typed]}' and '{raw}' {same}; keep one")
+            table = texts["table"]
+            same = table["codes_case"] if key_type == terms.storage()["data_types"]["string"] else table["codes_same"].format(type=key_type)
+            errors.add(mapping, raw, table["codes_duplicate"].format(where=where, first=seen[typed], code=raw, same=same))
             failed = True
             continue
         seen[typed] = raw

@@ -12,6 +12,7 @@ MESSAGES_PATH = ("messages", "core", "report.yaml")
 VALUES_PATH = ("report", "palette.yaml")
 PBIR_VALUES_PATH = ("report", "pbir.yaml")
 PATTERNS_PATH = ("report", "patterns.yaml")
+TMDL_PATH = ("formats", "tmdl.yaml")
 
 
 def _texts() -> dict:
@@ -94,17 +95,18 @@ def requirements(refs: dict[str, list[Ref]], profile: dict) -> list[Ref]:
 
 def _literal(value: object, ref: Ref) -> str:
     forms, written = pbir.names()["literals"], config.data(*PBIR_VALUES_PATH)["datetime"]
+    types = config.data(*TMDL_PATH)["data_types"]
     if value is None:
         return forms["null_value"]
-    if ref.type == "string" and isinstance(value, str):
+    if ref.type == types["string"] and isinstance(value, str):
         return forms["text"].format(value=value.replace(forms["quote"], forms["quote_escaped"]))
-    if ref.type == "boolean" and type(value) is bool:
+    if ref.type == types["boolean"] and type(value) is bool:
         return forms["true_value"] if value else forms["false_value"]
-    if ref.type == "int64" and type(value) is int:
+    if ref.type == types["int64"] and type(value) is int:
         return forms["integer"].format(value=value)
-    if ref.type in ("double", "decimal") and type(value) in (int, float, Decimal) and math.isfinite(value):
-        return (forms["decimal"] if ref.type == "decimal" else forms["number"]).format(value=value)
-    if ref.type == "dateTime":
+    if ref.type in (types["double"], types["decimal"]) and type(value) in (int, float, Decimal) and math.isfinite(value):
+        return (forms["decimal"] if ref.type == types["decimal"] else forms["number"]).format(value=value)
+    if ref.type == types["datetime"]:
         try:
             parsed = datetime.fromisoformat(value.replace(written["utc_designator"], written["utc_offset"])) if isinstance(value, str) else value
             if isinstance(parsed, datetime):

@@ -1,3 +1,4 @@
+from .... import config
 from ....errors import SpecError
 from ... import dax, specyaml
 from ..semantic import Model, Table
@@ -8,44 +9,36 @@ def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.
     columns = model.columns()
     names = [t.name for t in model.tables]
     column_names: dict[str, str] = {}
-    keys = terms.keys()
+    keys, texts = terms.keys(), terms.texts()["model"]
+    tables = spec[keys["tables"]]
     for t in model.tables:
         for c in t.columns:
-            if t.name in spec[keys["tables"]]:
-                column_names.setdefault(c.name.lower(), f"{t.name}[{c.name}]")
+            if t.name in tables:
+                column_names.setdefault(c.name.lower(), terms.member(t.name, c.name))
     seen: set[str] = set()
     for t in model.tables:
-        column_specs = (spec["tables"].get(t.name) or {}).get("columns") or {} if t.name in spec["tables"] else {}
+        column_specs = (tables.get(t.name) or {}).get(keys["columns"]) or {} if t.name in tables else {}
         for c in t.columns:
+            where = terms.member(t.name, c.name)
             if c.sort_by and (t.name, c.sort_by) not in columns:
-                errors.add(column_specs, c.name, f"{t.name}[{c.name}]: sort_by column '{c.sort_by}' is not in the table")
+                errors.add(column_specs, c.name, texts["sort_missing"].format(where=where, sort_by=c.sort_by))
             elif c.sort_by:
                 sorter = next(s for s in t.columns if s.name == c.sort_by)
                 if sorter.expr and c.name.lower() in _columns_mentioned(sorter.expr, names):
-                    errors.add(
-                        column_specs,
-                        c.name,
-                        f"{t.name}[{c.name}]: sort_by column '{c.sort_by}' is computed from {t.name}[{c.name}], a circular dependency the engine "
-                        "rejects at refresh; sort by a column that does not depend on it",
-                    )
+                    errors.add(column_specs, c.name, texts["sort_circular"].format(where=where, sort_by=c.sort_by))
         own, top = _measure_specs(t, spec, measures_table)
         for i, m in enumerate(t.measures):
             holder, index = _placed(own, top, i)
             if m.name in seen:
-                taken = f"; SpotUltra adds '{m.name}' as the card companion of '{m.zero_for}', so rename the authored measure" if m.zero_for else ""
-                errors.add(holder, index, terms.texts()["model"]["duplicate_measure"].format(name=m.name, taken=taken))
+                taken = texts["companion_taken"].format(name=m.name, zero_for=m.zero_for) if m.zero_for else ""
+                errors.add(holder, index, texts["duplicate_measure"].format(name=m.name, taken=taken))
             elif m.name.lower() in column_names:
-                errors.add(
-                    holder,
-                    index,
-                    f"measure '{m.name}' has the name of column {column_names[m.name.lower()]}; the engine refuses a measure named like a column at deploy, "
-                    "so rename one of them",
-                )
+                errors.add(holder, index, texts["measure_named_column"].format(name=m.name, column=column_names[m.name.lower()]))
             seen.add(m.name)
     for i, r in enumerate(model.relationships):
         for side in ((r.from_table, r.from_column), (r.to_table, r.to_column)):
             if side not in columns:
-                errors.add(spec.get("relationships"), i, f"relationship column not found: {side[0]}[{side[1]}]")
+                errors.add(spec.get(keys["relationships"]), i, texts["relationship_column"].format(where=terms.member(*side)))
     _expressions(model, spec, errors)
     _fields(model, spec, errors)
 
@@ -102,7 +95,7 @@ def _expressions(model: Model, spec: dict, errors: specyaml.Errors) -> None:
 
 
 def builds_on_dax_columns(where: str, tables: list[Table], names: list[str]) -> bool:
-    table_name, _, column_name = where[:-1].rpartition("[")
+    table_name, _, column_name = where[:-1].rpartition(config.data(*dax.LANGUAGE_PATH)["syntax"]["bracket"])
     table = next((t for t in tables if t.name == table_name), None)
     column = next((c for c in table.columns if c.name == column_name), None) if table else None
     if column is None or not column.expr:

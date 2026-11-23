@@ -5,21 +5,11 @@ from datetime import date
 import yaml
 
 from ... import config
-from .. import dax, library
+from .. import dax, library, mcode
 
 MESSAGES_PATH = ("messages", "core", "discovery.yaml")
+TMDL_PATH = ("formats", "tmdl.yaml")
 _WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[_\s]+")
-_NATIVE = {"Int64": "int64", "Double": "double", "Boolean": "boolean", "DateTime": "datetime", "Date": "date", "Decimal": "decimal"}
-_CALENDAR = """let
-    D = List.Dates(#date({start}, 1, 1), {days}, #duration(1, 0, 0, 0)),
-    T = Table.FromList(D, Splitter.SplitByNothing(), type table [{date} = date]),
-    Y = Table.AddColumn(T, "{year}", each Date.Year([{date}]), Int64.Type),
-    Q = Table.AddColumn(Y, "{quarter}", each {quarter_m}, type text),
-    M = Table.AddColumn(Q, "{month}", each Date.ToText([{date}], [Format = "{month_format}", Culture = "{culture}"]), type text),
-    S = Table.AddColumn(M, "{month_sort}", each Date.Year([{date}]) * 100 + Date.Month([{date}]), Int64.Type),
-    B = Table.AddColumn(S, "{month_start}", each Date.StartOfMonth([{date}]), type date)
-in
-    B"""
 
 
 def _texts() -> dict:
@@ -34,9 +24,27 @@ def _profiled() -> dict:
     return library.exchange_names()["profile_record"]
 
 
+def _types() -> dict:
+    return config.data(*TMDL_PATH)["column_types"]
+
+
+def _m() -> dict:
+    return config.data(*mcode.LANGUAGE)
+
+
 def _hinted() -> dict:
-    kinds = library.exchange_names()["profile_hints"]["kinds"]
-    return {kinds["datetime"]: "datetime", kinds["datetimezone"]: "datetime", kinds["date"]: "date", "number": "double", "logical": "boolean"}
+    kinds, types, values = library.exchange_names()["profile_hints"]["kinds"], _types(), _m()["value_kinds"]
+    return {
+        kinds["datetime"]: types["datetime"],
+        kinds["datetimezone"]: types["datetime"],
+        kinds["date"]: types["date"],
+        values["number"]: types["double"],
+        values["logical"]: types["boolean"],
+    }
+
+
+def _native() -> dict:
+    return {name: _types()[kind] for kind, name in _m()["type_names"]["native"].items()}
 
 
 def words(name: str, split: bool = True) -> str:
@@ -47,7 +55,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     draft, culture = rules["draft"], str(rules["model"]["culture"])
     split = bool(draft["split_words"])
     date_table, date_column, calendar, freshness_table = (str(draft[k]) for k in ("date_table", "date_column", "calendar_expression", "freshness_table"))
-    p, lines, keys = _profiled(), _lines(), library.spec_keys()["model.yaml"]
+    p, lines, keys, types = _profiled(), _lines(), library.spec_keys()["model.yaml"], _types()
     member, members = library.exchange_names()["dax"]["member"], library.exchange_names()["members"]
     fresh_m = library.spec_keys()["spotultra.yaml"]["freshness_m"]
     tables = [t for t in profile.get(p["tables"]) or [] if t.get(p["columns"])]
@@ -56,9 +64,9 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     names = {t[p["name"]]: words(t[p["name"]], split) for t in tables}
     calendar_m = _calendar(tables, draft, culture, date_column)
     out = [
-        lines["entry"].format(key="name", value=_scalar(name)),
-        lines["entry"].format(key="culture", value=culture),
-        lines["section"].format(key="expressions"),
+        lines["entry"].format(key=keys["name"], value=_scalar(name)),
+        lines["entry"].format(key=keys["culture"], value=culture),
+        lines["section"].format(key=keys["expressions"]),
         lines["expression"].format(name=_key(calendar)),
         *(lines["expression_line"].format(line=line) for line in calendar_m.splitlines()),
         lines["section"].format(key=keys["tables"]),
@@ -67,45 +75,45 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     column_names: dict[tuple[str, str], str] = {}
     for table in tables:
         out.append(lines["table"].format(name=_key(names[table[p["name"]]])))
-        out.append(lines["table_entry"].format(key="source", value=_source(table)))
-        out.append(lines["table_section"].format(key="columns"))
+        out.append(lines["table_entry"].format(key=keys["source"], value=_source(table)))
+        out.append(lines["table_section"].format(key=keys["columns"]))
         for column in table[p["columns"]]:
             for display, spec, note in _column(table, column, member.format(table=table[p["name"]], column=column[p["name"]]) in refs, draft):
                 held = (table[p["name"]], column[p["name"]])
                 column_names[held] = column_names.get(held, display)
                 line = lines["column"].format(name=_key(display), spec=spec)
                 out.append(lines["noted"].format(line=line, note=note) if note else line)
-                if spec_type(spec) == "date":
+                if spec_type(spec) == types["date"]:
                     dates.append((names[table[p["name"]]], display))
     if source.get(fresh_m):
-        columns = _flow({members["freshness_name"]: "string", members["freshness_modified"]: "datetime"})
+        columns = _flow({members["freshness_name"]: types["string"], members["freshness_modified"]: types["datetime"]})
         out += [
             lines["table"].format(name=_key(freshness_table)),
-            lines["table_block"].format(key="m"),
+            lines["table_block"].format(key=keys["m"]),
             *(lines["table_block_line"].format(line=line) for line in str(source[fresh_m]).strip().splitlines()),
-            lines["table_entry"].format(key="columns", value=columns),
+            lines["table_entry"].format(key=keys["columns"], value=columns),
         ]
     date_columns = {
-        date_column: "date",
-        str(draft["year"]): "int64",
-        str(draft["quarter"]): "string",
-        str(draft["month"]): {"type": "string", "sort_by": str(draft["month_sort"])},
-        str(draft["month_sort"]): "int64 hidden",
-        str(draft["month_start"]): {"type": "date", "format": str(draft["month_start_format"])},
+        date_column: types["date"],
+        str(draft["year"]): types["int64"],
+        str(draft["quarter"]): types["string"],
+        str(draft["month"]): {keys["type"]: types["string"], keys["sort_by"]: str(draft["month_sort"])},
+        str(draft["month_sort"]): keys["shorthand"].format(type=types["int64"], hidden=keys["hidden"]),
+        str(draft["month_start"]): {keys["type"]: types["date"], keys["format"]: str(draft["month_start_format"])},
     }
     out += [
         lines["table"].format(name=_key(date_table)),
-        lines["table_entry"].format(key="m", value=_scalar(calendar)),
-        lines["table_entry"].format(key="columns", value=_flow(date_columns)),
+        lines["table_entry"].format(key=keys["m"], value=_scalar(calendar)),
+        lines["table_entry"].format(key=keys["columns"], value=_flow(date_columns)),
     ]
     out.append(lines["section"].format(key=keys["measures"]))
     if source.get(fresh_m):
         fresh = draft["freshness"]
         expression = config.data(*dax.LANGUAGE_PATH)["discovery"]["min"].format(value=dax.column(freshness_table, members["freshness_modified"]))
-        freshness = {"name": str(fresh["name"]), keys["expr"]: expression, "format": str(fresh["format"]), "folder": str(fresh["folder"])}
-        out.append(lines["item"].format(value=_flow(freshness | {"desc": str(fresh["description"])})))
+        freshness = {keys["name"]: str(fresh["name"]), keys["expr"]: expression, keys["format"]: str(fresh["format"]), keys["folder"]: str(fresh["folder"])}
+        out.append(lines["item"].format(value=_flow(freshness | {keys["desc"]: str(fresh["description"])})))
     out.append(lines["commented"].format(line=lines["add_measures"]))
-    out.append(lines["section"].format(key="relationships"))
+    out.append(lines["section"].format(key=keys["relationships"]))
     rows = {t[p["name"]]: t.get(p["rows"]) or 0 for t in tables}
     connected: dict[str, str] = {}
 
@@ -141,7 +149,7 @@ def spec_type(spec: str) -> str | None:
 
 
 def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[str, str, str | None]]:
-    p, keys = _profiled(), library.spec_keys()["model.yaml"]
+    p, keys, types = _profiled(), library.spec_keys()["model.yaml"], _types()
     raw, display = column[p["name"]], words(column[p["name"]], bool(draft["split_words"]))
     kind, fmt = _kind(column)
     hours = next((t[p["hours"]] for t in table.get(p["times"]) or [] if t[p["column"]] == raw), None)
@@ -149,31 +157,31 @@ def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[
     if display != raw:
         spec[keys["from"]] = raw
     note = None
-    if kind in ("datetime", "date"):
-        date_only = kind == "date" or (hours is not None and set(hours) <= {"0"})
+    if kind in (types["datetime"], types["date"]):
+        date_only = kind == types["date"] or (hours is not None and set(hours) <= {"0"})
         if date_only:
-            spec |= {"type": "date"} | ({"format": fmt} if fmt else {})
+            spec |= {keys["type"]: types["date"]} | ({keys["format"]: fmt} if fmt else {})
             return [(display, _flow({keys["from"]: raw} | spec if display == raw else spec), None)]
         base = re.sub(r"\s*Date(Time)?$", "", display) or display
-        stamp = {**({keys["from"]: raw}), "type": "datetime", **({"format": fmt} if fmt else {})}
+        stamp = {**({keys["from"]: raw}), keys["type"]: types["datetime"], **({keys["format"]: fmt} if fmt else {})}
         stamp_name, date_name = f"{base}{draft['datetime_suffix']}", f"{base}{draft['date_suffix']}"
         return [
             (stamp_name, _flow(stamp), None),
-            (date_name, _flow({"m": f"DateTime.Date([{stamp_name}])", "type": "date"}), None),
+            (date_name, _flow({keys["m"]: _m()["draft"]["date_part"].format(column=stamp_name), keys["type"]: types["date"]}), None),
         ]
-    if kind and kind != "string":
-        spec["type"] = kind
-    if fmt and kind in ("double", "boolean"):
-        spec["format"] = fmt
+    if kind and kind != types["string"]:
+        spec[keys["type"]] = kind
+    if fmt and kind in (types["double"], types["boolean"]):
+        spec[keys["format"]] = fmt
     if is_key or (column.get(p["distinct"]) == table.get(p["rows"]) and raw.upper().endswith("ID")):
-        spec["hidden"] = True
+        spec[keys["hidden"]] = True
     values = column.get(p["values"])
     listed = library.exchange_names()["profile_limits"]["listed_values"]
-    if values and kind in (None, "string") and len(values) <= listed and (column.get(p["maxlen"]) or 0) <= 8:
+    if values and kind in (None, types["string"]) and len(values) <= listed and (column.get(p["maxlen"]) or 0) <= 8:
         texts = _texts()
         shown = library.exchange_texts()["joins"]["list"].join(texts["profile"]["value"].format(value=v[p["value"]], count=v[p["count"]]) for v in values)
         note = texts["draft"]["codes"].format(values=shown)
-    return [(display, _flow(spec) if spec else "string", note)]
+    return [(display, _flow(spec) if spec else types["string"], note)]
 
 
 def _kind(column: dict) -> tuple[str | None, str | None]:
@@ -186,9 +194,9 @@ def _kind(column: dict) -> tuple[str | None, str | None]:
         hinted = _hinted()
         if kind in hinted:
             return hinted[kind], fmt or None
-    if native == "Double" and _integral(column) and str(column[p["name"]]).upper().endswith("ID"):
-        return "int64", None
-    return _NATIVE.get(native), None
+    if native == _m()["type_names"]["native"]["double"] and _integral(column) and str(column[p["name"]]).upper().endswith("ID"):
+        return _types()["int64"], None
+    return _native().get(native), None
 
 
 def _integral(column: dict) -> bool:
@@ -213,7 +221,7 @@ def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -
     for table in [t for t in tables if (t.get(p["rows"]) or 0) * 10 >= largest]:
         for column in table[p["columns"]]:
             kind, _ = _kind(column)
-            if kind in ("date", "datetime"):
+            if kind in (_types()["date"], _types()["datetime"]):
                 for bound in (column.get(p["min"]), column.get(p["max"])):
                     year = _year(bound)
                     if year:
@@ -221,23 +229,27 @@ def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -
     start = min(years) if years else date.today().year - 2
     end = max(years) + 1 if years else date.today().year + 1
     days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
-    names = {k: str(draft[k]).replace('"', '""') for k in ("year", "quarter", "month", "month_format", "month_sort", "month_start")}
-    column = date_column.replace('"', '""')
-    return _CALENDAR.format(
-        start=start, days=days, culture=culture.replace('"', '""'), date=column, quarter_m=_quarter_m(str(draft["quarter_label"]), column), **names
+    lexical = _m()["lexical"]
+    quote, escaped = lexical["quote"], lexical["escaped_quote"]
+    names = {k: str(draft[k]).replace(quote, escaped) for k in ("year", "quarter", "month", "month_format", "month_sort", "month_start")}
+    column = date_column.replace(quote, escaped)
+    return _m()["draft"]["calendar"].format(
+        start=start, days=days, culture=culture.replace(quote, escaped), date=column, quarter_m=_quarter_m(str(draft["quarter_label"]), column), **names
     )
 
 
 def _quarter_m(label: str, date: str) -> str:
+    forms, lexical = _m()["draft"], _m()["lexical"]
+    quote, escaped = lexical["quote"], lexical["escaped_quote"]
     parts = []
     for literal, field, _, _ in string.Formatter().parse(label):
         if literal:
-            parts.append('"' + literal.replace('"', '""') + '"')
+            parts.append(quote + literal.replace(quote, escaped) + quote)
         if field == "year":
-            parts.append(f"Text.From(Date.Year([{date}]))")
+            parts.append(forms["year"].format(date=date))
         elif field == "quarter":
-            parts.append(f"Text.From(Date.QuarterOfYear([{date}]))")
-    return " & ".join(parts) or '""'
+            parts.append(forms["quarter"].format(date=date))
+    return forms["join"].join(parts) or forms["empty"]
 
 
 def _year(value) -> int | None:

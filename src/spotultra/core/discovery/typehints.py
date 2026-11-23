@@ -2,10 +2,10 @@ import re
 from datetime import date
 
 from ... import config
-from .. import library
+from .. import library, mcode
 
 MESSAGES_PATH = ("messages", "core", "discovery.yaml")
-TEXT_TYPES = {"Text", "Any"}
+TEXT_TYPES = {config.data(*mcode.LANGUAGE)["type_names"][k] for k in ("text", "any")}
 
 
 def _hints() -> dict:
@@ -14,6 +14,10 @@ def _hints() -> dict:
 
 def _texts() -> dict:
     return config.data(*MESSAGES_PATH)["hints"]
+
+
+def _formats() -> dict:
+    return config.data(*mcode.LANGUAGE)["date_formats"]
 
 
 def _valid(y: int, m: int, d: int) -> bool:
@@ -27,10 +31,12 @@ def _valid(y: int, m: int, d: int) -> bool:
 def _time_format(match: re.Match) -> str:
     if not match.group("time"):
         return ""
-    sep = "'T'" if match.group("time")[0] == _hints()["time_separator"] else " "
-    hours = "HH" if len(match.group("h")) == 2 else "H"
-    seconds = ":ss" + ("." + "f" * (len(match.group("frac")) - 1) if match.group("frac") else "") if match.group("s") else ""
-    return f"{sep}{hours}:mm{seconds}"
+    forms = _formats()
+    sep = forms["separators"]["iso"] if match.group("time")[0] == _hints()["time_separator"] else forms["separators"]["space"]
+    hours = forms["hours"]["two"] if len(match.group("h")) == 2 else forms["hours"]["one"]
+    fraction = forms["fraction"].format(digits=forms["digit"] * (len(match.group("frac")) - 1)) if match.group("frac") else ""
+    seconds = forms["seconds"].format(fraction=fraction) if match.group("s") else ""
+    return forms["time"].format(sep=sep, hours=hours, seconds=seconds)
 
 
 def _date_kind(match: re.Match) -> str:
@@ -52,27 +58,28 @@ def _classify(value: str) -> list[tuple[str, str]]:
         out = [(kinds["integer"], "")]
         compact = re.match(hints["compact"], text)
         if compact and _valid(int(compact["y"]), int(compact["a"]), int(compact["b"])):
-            out.append((kinds["date"], "yyyyMMdd"))
+            out.append((kinds["date"], _formats()["compact"]))
         return out
     if re.match(hints["decimal_point"], text):
         return [(kinds["decimal"], "")]
     if re.match(hints["decimal_comma"], text):
         return [(kinds["decimal"], _texts()["comma_decimal"])]
     ymd = re.match(hints["ymd"] + hints["time_tail"], text)
+    forms = _formats()
     if ymd and _valid(int(ymd["y"]), int(ymd["a"]), int(ymd["b"])):
         sep = ymd["sep"]
-        zone = "zzz" if ymd["zone"] else ""
-        return [(_date_kind(ymd), f"yyyy{sep}MM{sep}dd{_time_format(ymd)}{zone}")]
+        zone = forms["zone"] if ymd["zone"] else ""
+        return [(_date_kind(ymd), forms["year_first"].format(sep=sep, time=_time_format(ymd), zone=zone))]
     xyy = re.match(hints["xyy"] + hints["time_tail"], text)
     if xyy:
         a, b, y, sep = int(xyy["a"]), int(xyy["b"]), int(xyy["y"]), xyy["sep"]
-        years = "yyyy" if len(xyy["y"]) == 4 else "yy"
-        tail = _time_format(xyy) + ("zzz" if xyy["zone"] else "")
+        years = forms["years"]["four"] if len(xyy["y"]) == 4 else forms["years"]["two"]
+        tail = _time_format(xyy) + (forms["zone"] if xyy["zone"] else "")
         out = []
         if _valid(y, b, a):
-            out.append((_date_kind(xyy), f"dd{sep}MM{sep}{years}{tail}"))
+            out.append((_date_kind(xyy), forms["day_first"].format(sep=sep, years=years, tail=tail)))
         if _valid(y, a, b):
-            out.append((_date_kind(xyy), f"MM{sep}dd{sep}{years}{tail}"))
+            out.append((_date_kind(xyy), forms["month_first"].format(sep=sep, years=years, tail=tail)))
         return out
     return []
 

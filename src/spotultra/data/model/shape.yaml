@@ -1,0 +1,37 @@
+fields:
+  name: Name
+  table: Table
+  hidden: IsHidden
+  description: Description
+  type: Type
+  data_type: DataType
+  format: FormatString
+  folder: DisplayFolder
+  category: DataCategory
+  summarize: SummarizeBy
+  sort_by: SortByColumn
+  expression: Expression
+  from_table: FromTable
+  from_column: FromColumn
+  to_table: ToTable
+  to_column: ToColumn
+  active: IsActive
+  cross_filtering: CrossFilteringBehavior
+generated_tables: [LocalDateTable_, DateTableTemplate_]
+generated_column_types: [rownumber]
+data_types:
+  text: string
+  string: string
+  integer: int64
+  int64: int64
+  double: double
+  number: double
+  decimal: decimal
+  currency: decimal
+  datetime: datetime
+  date: date
+  boolean: boolean
+unknown_data_type: string
+plain_category: regular
+both_directions: bothdirections
+flags: ["true", "1"]

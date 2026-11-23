@@ -1,16 +1,37 @@
 from dataclasses import dataclass, field
 
+from ... import config
+
+FORMAT_PATH = ("formats", "tmdl.yaml")
+LAYOUT_PATH = ("exchange", "layout.yaml")
+
+
+def _storage() -> dict:
+    return config.data(*FORMAT_PATH)
+
+
+def _string() -> str:
+    return _storage()["data_types"]["string"]
+
+
+def _summarize() -> str:
+    return _storage()["column_defaults"]["summarize"]
+
+
+def _culture() -> str:
+    return _storage()["model_defaults"]["culture"]
+
 
 @dataclass
 class Column:
     name: str
-    type: str = "string"
+    type: str = field(default_factory=_string)
     expr: str | None = None
     format: str | None = None
     hidden: bool = False
     folder: str | None = None
     category: str | None = None
-    summarize: str = "none"
+    summarize: str = field(default_factory=_summarize)
     sort_by: str | None = None
     desc: str | None = None
     source: str | None = None
@@ -72,7 +93,7 @@ class Model:
     tables: list[Table]
     expressions: dict[str, str] = field(default_factory=dict)
     relationships: list[Relationship] = field(default_factory=list)
-    culture: str = "en-US"
+    culture: str = field(default_factory=_culture)
 
     def table(self, name: str) -> Table | None:
         return next((t for t in self.tables if t.name == name), None)
@@ -88,4 +109,5 @@ class Model:
 
     def counts(self) -> dict[str, int]:
         companions = len(self.companions())
-        return {"measures": len(self.measures()) - companions, **({"card_companions": companions} if companions else {})}
+        keys = config.data(*LAYOUT_PATH)["result"]
+        return {keys["measures"]: len(self.measures()) - companions, **({"card_companions": companions} if companions else {})}
