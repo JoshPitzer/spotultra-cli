@@ -7,7 +7,8 @@ no_raw: >-
   a PDF, or their own words), with `spotultra requirement add {requirement} --file <path>` or `--text "<their words>"`, one item each.
 no_data_source: >-
   requirement {requirement} ({title}) names no data source yet. For each source system it draws on, use its registered ID from State.
-  If absent, ask the user its name and kind and run `spotultra data-source new --name "<name>" --kind <kind>`.
+  If absent, run `spotultra data-source new --name "<name>" --kind <kind>` with the name and kind the requirement or its source documentation gives;
+  ask the user only when they do not say.
   Then run `spotultra requirement set {requirement} --data-source <id>` for each, then `spotultra catalog`.
 no_connection: >-
   requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. Call

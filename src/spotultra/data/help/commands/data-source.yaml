@@ -1,10 +1,10 @@
-help: list the catalog's data sources; `new` registers one under the name and kind the user gives you (ask them; never name a source yourself), `add <id|name|alias>` stores a document the user handed over or their words about it
+help: list the catalog's data sources; `new` registers one under the name and kind the requirement, its source documentation or the user gives (ask the user only when none of them says), `add <id|name|alias>` stores a document the user handed over or their words about it
 group: catalog
 arguments:
   action: "new: register a source (existing names and aliases are refused, ignoring case); add: store a raw item"
   data-source: "add: the data source's id, name or alias"
-  --name: "new: what the user calls this data source; ask them, never take it from a requirement or a connection"
-  --kind: "new: the kind the user says it is, in their words; ask them (for example {kinds})"
+  --name: "new: what the data source is called, as the requirement, its source documentation or the user names it; ask the user only when none of them does"
+  --kind: "new: the kind it is, in the words of the material or the user (for example {kinds}); ask the user only when the material does not say"
   --no-connection: "new: the source needs no connection because its data is entered in the model or the model only computes it; the catalog then asks no connection and no profile for it"
   --alias: "new: another name it goes by; repeatable"
   --about: "new: one line on what it is the system of record for"
@@ -13,10 +13,9 @@ arguments:
 kinds: [relational, files, api, static, streaming]
 separator: ", "
 ask: >-
-  The user names the data source. Ask them what it is called and what kind it is, in their own words (for example {kinds}),
-  then run `spotultra data-source new --name <their name> --kind <their kind>`. Never name a source from a requirement or a connection yourself,
-  and never pick its kind: a source registered under a name the user did not give is a source nobody will find again.
+  Take the data source's name and kind (for example {kinds}) from the requirement or its source documentation, and run
+  `spotultra data-source new --name <name> --kind <kind>`. Ask the user only when neither says what the source is called or what kind it is.
 refusals:
-  answers: "data-source new needs the user's answers. {ask}"
-  name: "data-source new needs --name, what the user calls this data source. {ask}"
-  kind: "data-source new needs --kind, the kind the user says it is. {ask}"
+  answers: "data-source new needs --name and --kind. {ask}"
+  name: "data-source new needs --name, what the data source is called. {ask}"
+  kind: "data-source new needs --kind, the kind it is. {ask}"

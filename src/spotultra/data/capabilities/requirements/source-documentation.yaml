@@ -1,4 +1,4 @@
-ask: [the name and kind of the data source, the source documentation]
+ask: [the source documentation, when the user has not handed it over; the data source's name and kind, only when the material does not say]
 more: >-
   Use the registered source ID from State. Existing names and aliases match regardless of case; `new` refuses duplicates. For a new source run `spotultra data-source new --name "<name>" --kind <kind>`.
   Store the document with `spotultra data-source add <id> --file "<document>"`.

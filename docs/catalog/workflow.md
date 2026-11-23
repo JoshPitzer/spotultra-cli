@@ -7,7 +7,7 @@
 | the catalog folder has no scaffold | `catalog init` |
 | no requirement | `requirement new --name`, then `requirement add` |
 | a requirement with no raw items | `requirement add --file` or `--text` |
-| the requirement links no data source | ask the user the source's name and kind; `data-source new`; `requirement set --data-source` |
+| the requirement links no data source | take the source's name and kind from the requirement or its documentation (ask the user only when they do not say); `data-source new`; `requirement set --data-source` |
 | a named data source with no stored connection | list the tenant's connections with the Spotultra MCP (`read_connections`); ask which reach it; `connection add` |
 | a data source with no profiled connection | ask which connection the model reads from and which workspace; `connection discover` |
 | a data source without documents | ask the user for the source documentation; `data-source add` |
@@ -17,7 +17,7 @@
 | a report project without shipped evidence | hand the report Brief to a fresh build subagent |
 | every project built | give the user the URL, ids and decisions; wait for review |
 
-Where a step needs the user's decision (a source's name, the workspace, the connection, where a project is developed), the text tells the agent to ask and never to choose. A command that needs the tenant returns `needs_mcp`: the agent does its steps with the Spotultra MCP and runs its `then` command; `needs_user` asks for the human's authorization of the project's changes in its workspace ([tenant work](../internals/tenant-work.md)).
+Where a step needs the user's decision (the workspace, the connection, where a project is developed), the text tells the agent to ask and never to choose. A data source's name and kind come from the requirement or its documentation; the user is asked only when they do not say. A command that needs the tenant returns `needs_mcp`: the agent does its steps with the Spotultra MCP and runs its `then` command; `needs_user` asks for the human's authorization of the project's changes in its workspace ([tenant work](../internals/tenant-work.md)).
 
 ## The Brief
 

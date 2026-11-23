@@ -31,7 +31,7 @@ data-sources/
       connection.json    the connection as the service reports it, the data source it reaches, tenant, and when it was observed
       profile.md         the data as it actually is through this connection, written by `spotultra connection discover`
       .spotultra/        that discovery's model definition (the deployed model is deleted after profiling), profile.json and draft
-  <data-source-id>/      one folder per data source the requirements name, of the kind the user names (for example a database, files, an api, static or streaming data)
+  <data-source-id>/      one folder per data source the requirements draw on, of the kind the material or the user names (for example a database, files, an api, static or streaming data)
     data-source.json     name, aliases, kind, what it is the system of record for; `spotultra data-source` lists them
     raw/                 what was received about it, never modified
       manifest.json      each raw item: sha256, file, kind (document or transcript), name, added_utc, from

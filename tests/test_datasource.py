@@ -53,13 +53,11 @@ def test_new_registers_a_data_source_once(root):
     for clash in ("Halverson CRM", "crm", "DYNAMICS"):
         with pytest.raises(ProjectError, match="already names data source"):
             datasource_cmd.run("new", None, clash, "files", None, None, None, None)
-    with pytest.raises(ProjectError, match=r"needs the user's answers. The user names the data source. Ask them what it is called and what kind it is"):
+    with pytest.raises(ProjectError, match=r"needs --name and --kind. Take the data source.s name and kind .* from the requirement"):
         datasource_cmd.run("new", None, None, None, None, None, None, None)
-    with pytest.raises(
-        ProjectError, match=r"needs --name, what the user calls this data source.*Never name a source from a requirement or a connection yourself"
-    ):
+    with pytest.raises(ProjectError, match=r"needs --name, what the data source is called.*Ask the user only when neither says"):
         datasource_cmd.run("new", None, "  ", "files", None, None, None, None)
-    with pytest.raises(ProjectError, match=r"needs --kind, the kind the user says it is.*\(for example relational, files, api, static, streaming\)"):
+    with pytest.raises(ProjectError, match=r"needs --kind, the kind it is.*\(for example relational, files, api, static, streaming\)"):
         datasource_cmd.run("new", None, "ERP", "  ", None, None, None, None)
     status = catalog_cmd.status()
     assert (
