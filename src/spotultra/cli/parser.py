@@ -48,9 +48,9 @@ class Command:
 
 
 def _factory(sub, handler):
-    def command(name: str, project: bool = True, model: bool = False, logged: bool = True, text=None, exchange: bool = False) -> Command:
+    def command(name: str, project: bool = True, model: bool = False, logged: bool = True, renderer=None, exchange: bool = False) -> Command:
         p = sub.add_parser(name, help=help.command(name).get("help"))
-        p.set_defaults(catalog_project_scope=project, handler=handler, logged=logged, text=text)
+        p.set_defaults(catalog_project_scope=project, handler=handler, logged=logged, renderer=renderer)
         options = session.exchange_texts()["options"]
         p.add_argument(session.option("json"), action="store_true", default=argparse.SUPPRESS, help=help.option("json"))
         p.add_argument(*options["project"], default=".", help=help.option("project") if project else argparse.SUPPRESS)

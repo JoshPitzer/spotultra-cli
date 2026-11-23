@@ -11,9 +11,9 @@ def render(result, args) -> str:
         return result
     if getattr(args, session.dest("json")):
         return json.dumps(result, indent=session.exchange_names()["output"]["json_indent"], default=str)
-    text = getattr(args, "text", None)
-    if text:
-        return text(result, args)
+    renderer = getattr(args, "renderer", None)
+    if renderer:
+        return renderer(result, args)
     return config.listed(_lines(result))
 
 

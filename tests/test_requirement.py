@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from conftest import install_data_folder
 
+from spotultra.cli import app as cli_app
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
@@ -47,6 +48,12 @@ def test_new_creates_the_requirement_structure(root):
     assert requirement_cmd.run(None, None, None, None) == [
         {"requirement": result["requirement"], "name": None, "about": None, "documents": 0, "items": 0, "projects": 0}
     ]
+
+
+def test_add_text_through_the_cli_prints_the_stored_item(root, capsys):
+    rid = requirement_cmd.run("new", None, None, None)["requirement"]
+    cli_app.main(["requirement", "add", rid, "--text", "we need pipeline by stage"])
+    assert hashlib.sha256(b"we need pipeline by stage").hexdigest() in capsys.readouterr().out
 
 
 def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):

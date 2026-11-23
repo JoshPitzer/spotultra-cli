@@ -81,7 +81,7 @@ def table(rows: list[dict], args) -> str:
 
 def register(command) -> None:
     names = layout.names()
-    c = command("query", model=True, text=table, exchange=True)
+    c = command("query", model=True, renderer=table, exchange=True)
     c.arg(names["arguments"]["dax"])
     c.arg(instructions.option("max_rows"), type=int, default=names["limits"]["query_rows"])
 
