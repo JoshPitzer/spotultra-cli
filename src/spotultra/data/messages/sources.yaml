@@ -5,7 +5,6 @@ connection:
   needs_data_source: "connection add needs --data-source <id|name|alias>, the data source this connection reaches; `spotultra data-source` lists them"
   not_stored: "connection {connection} is not stored in the catalog; `spotultra connection add <id> --data-source <name>` records it first"
   template_reason: "template {template}: {reason}"
-  param_form: "--param {item}: use NAME=VALUE"
   discovery_deleted: "Discovery model {model} deleted from the workspace; its definition stays under the connection"
 discover:
   profiled: "profiled {count} tables"

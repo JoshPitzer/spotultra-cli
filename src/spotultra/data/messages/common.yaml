@@ -6,3 +6,5 @@ files:
   lock_suffix: ".lock"
 values:
   blank: BLANK
+options:
+  param_form: "--param {item}: use NAME=VALUE"

@@ -122,7 +122,6 @@ init:
   no_project_name: >-
     requirement {requirement} has no project name: its extracted/{kind} has no `{field}: {name}` item. Add one (what the deliverable will be
     called; ask the user when the material does not say) to {path}, run `spotultra requirement check {requirement}`, then init again
-  param_form: "--param {item}: use NAME=VALUE"
   exists: "{path} already exists; pass --force to overwrite it"
   no_data_source: >-
     requirement {requirement} names no data source: add `data_source: <id>` to its extracted/sources items and run `spotultra requirement

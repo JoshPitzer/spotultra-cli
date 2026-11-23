@@ -17,11 +17,16 @@ from . import discover as discover_cmd
 
 PROBE_KIND, DISCOVERY_KIND = catalog_layout.NAMING_KINDS[3], catalog_layout.NAMING_KINDS[2]
 MESSAGES = ("messages", "sources.yaml")
+COMMON = ("messages", "common.yaml")
 DAX = ("languages", "dax.yaml")
 
 
 def _texts() -> dict:
     return config.data(*MESSAGES)["connection"]
+
+
+def _options() -> dict:
+    return config.data(*COMMON)["options"]
 
 
 def run(args):
@@ -210,7 +215,7 @@ def discover(
     for item in params:
         key, sep, value = item.partition(names["param_separator"])
         if not sep or not key.strip():
-            raise ProjectError(_texts()["param_form"].format(item=item))
+            raise ProjectError(_options()["param_form"].format(item=item))
         values[key.strip()] = value
     file, given = session.source_file(source_file, values) if source_file else (None, None)
     config = given_source(given) if given is not None else _config(template, values)
