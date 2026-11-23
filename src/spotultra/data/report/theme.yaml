@@ -32,3 +32,75 @@ style_kinds:
   - reference_line
 theme_keys: [name, data_colors, colors, fonts, brand]
 override_extra_keys: [layout]
+brand_keys: [company, logo, logo_width]
+font_numbers:
+  - visual_title
+  - visual_subtitle
+  - data_label
+  - axis
+  - legend
+  - grid
+  - card_value
+  - card_label
+  - card_reference
+  - slicer_header
+  - slicer_item
+  - banner
+  - button
+  - headline
+font_runs: [page_title, company, subtitle, heading, text]
+visual_entry_keys: [visual, style, roles, options, labels, axis]
+rule_keys:
+  card_zero: [suffix, functions]
+  grid_cost: [style, min_columns, min_tables]
+  recency: [gap_days]
+  labels: [default, time_category, series, several_measures]
+  slicers: [default, date, modes]
+  limits: [views, strip_min, strip_max, reference_labels, label_fit]
+  behaviour: [slicers_sync, buttons_filter_other_visuals, charts_show_card_tooltips, charts_value_gradient, visual_titles, report]
+  prior_year: [name, description, change_name, change_description, change_format, points_description, points_format, points_scale, folder]
+  formats: [date]
+  model: [culture, measures_table, measures_description, codes_folder, key_suffix, sort_suffix, else_sort]
+  draft:
+    - date_table
+    - date_column
+    - calendar_expression
+    - year
+    - quarter
+    - quarter_label
+    - month
+    - month_format
+    - month_sort
+    - month_start
+    - month_start_format
+    - split_words
+    - datetime_suffix
+    - date_suffix
+    - freshness_table
+    - freshness
+  verify: [slow_seconds]
+freshness_keys: [name, format, folder, description]
+prior_year_words: [name, description, change_name, change_description, points_description]
+report_behaviours: [use_stylable_visual_container_header, default_drill_filter_other_visuals, allow_change_filter_types]
+sync_keys: [enabled, field_changes, filter_changes]
+section_keys:
+  heatmap: [objects, low, high, nulls]
+  chart: [objects, container, low, high, nulls]
+  logo: [container, scaling]
+wording:
+  open_button_label: [name]
+  view_button: [label]
+  view_button_active: [label]
+  open_button: [name]
+  back_button: [name]
+  back_button_tooltip: [name]
+  tooltip_page: [name]
+  overflow_view: ["n"]
+  overflow_page: [name, "n"]
+text_run_names: [page_title, page_subtitle, company, heading, lead, body]
+text_run_keys:
+  styles: [font_family, font_size, font_style, font_weight, color, text_decoration]
+  settings: [transform, character_spacing, alignment]
+typography_keys:
+  styles: [font_family, font_size, font_weight]
+  settings: [transform, character_spacing]

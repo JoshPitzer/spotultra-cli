@@ -1,7 +1,11 @@
 import math
 import re
 
-COLOUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+from .... import config
+
+PATTERNS_PATH = ("report", "patterns.yaml")
+THEME_PATH = ("report", "theme.yaml")
+COLOUR = re.compile(config.data(*PATTERNS_PATH)["anchored_hex_colour"])
 
 
 def colour(value: object) -> bool:
@@ -40,6 +44,6 @@ def number(value: object) -> bool:
 
 def at(data: dict, path: str) -> object:
     node: object = data
-    for part in path.split("."):
+    for part in path.split(config.data(*THEME_PATH)["slots"]["separator"]):
         node = node.get(part) if isinstance(node, dict) else None
     return node

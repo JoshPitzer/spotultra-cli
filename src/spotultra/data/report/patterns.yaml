@@ -1,1 +1,2 @@
 hex_colour: '#[0-9A-Fa-f]{6}'
+anchored_hex_colour: '^#[0-9A-Fa-f]{6}$'

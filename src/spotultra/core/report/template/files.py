@@ -6,141 +6,147 @@ from .. import theme as theming
 from . import options, scalars
 
 MESSAGES_PATH = ("messages", "core", "report.yaml")
-BRAND_KEYS = ("company", "logo", "logo_width")
-FONT_NUMBERS = (
-    "visual_title",
-    "visual_subtitle",
-    "data_label",
-    "axis",
-    "legend",
-    "grid",
-    "card_value",
-    "card_label",
-    "card_reference",
-    "slicer_header",
-    "slicer_item",
-    "banner",
-    "button",
-    "headline",
-)
-FONT_POINTS = re.compile(r"^\d+(\.\d+)?pt$")
-FONT_RUNS = ("page_title", "company", "subtitle", "heading", "text")
-COMMON_KEYS = {"sort", "filters", "width", "labels", "top", "reference", "subtitle"}
-RESERVED_KINDS = {"text", "catalog_component"}
-VISUAL_ENTRY_KEYS = ("visual", "style", "roles", "options", "labels", "axis")
+SCHEMA_PATH = ("report", "theme.yaml")
+VALUES_PATH = ("report", "template.yaml")
+SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
+HEADERS_PATH = ("report", "headers.yaml")
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["template"]
+
+
+def _region_texts() -> dict:
+    return config.data(*MESSAGES_PATH)["regions"]
+
+
+def _named(group: str) -> set[str]:
+    given = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    return {given[name] for name in given[group]}
+
+
+BRAND_KEYS = tuple(config.data(*SCHEMA_PATH)["brand_keys"])
+FONT_NUMBERS = tuple(config.data(*SCHEMA_PATH)["font_numbers"])
+FONT_POINTS = re.compile(config.data(*VALUES_PATH)["patterns"]["font_points"])
+FONT_RUNS = tuple(config.data(*SCHEMA_PATH)["font_runs"])
+COMMON_KEYS = _named("common_visual_keys")
+RESERVED_KINDS = _named("reserved_kinds")
+VISUAL_ENTRY_KEYS = tuple(config.data(*SCHEMA_PATH)["visual_entry_keys"])
 
 
 def theme_problems(theme: dict) -> list[str]:
+    texts = _texts()
     out: list[str] = []
     if not isinstance(theme.get("data_colors"), list) or not theme["data_colors"]:
-        out.append("`data_colors` must be a list of colours")
+        out.append(texts["theme_data_colors"])
     for key in ("colors", "fonts", "brand"):
         if not isinstance(theme.get(key), dict):
-            out.append(f"`{key}` must be a mapping")
+            out.append(_region_texts()["mapping"].format(where=key))
     if out:
         return out
-    out += [
-        config.data(*MESSAGES_PATH)["template"]["brand_key"].format(key=key, keys=config.listed(BRAND_KEYS)) for key in theme["brand"] if key not in BRAND_KEYS
-    ]
+    out += [texts["brand_key"].format(key=key, keys=config.listed(BRAND_KEYS)) for key in theme["brand"] if key not in BRAND_KEYS]
     if not isinstance(theme["brand"].get("company"), str):
-        out.append("`brand.company` must be text, empty for none")
+        out.append(texts["theme_company"])
     if not (isinstance(theme["brand"].get("logo"), str) and theme["brand"]["logo"]):
-        out.append("`brand.logo` must be none or the name of an image in the template's assets folder")
+        out.append(texts["theme_logo"])
     if not (scalars.whole(theme["brand"].get("logo_width")) and theme["brand"]["logo_width"] > 0):
-        out.append("`brand.logo_width` must be a whole number above zero")
-    if not isinstance(theme.get("name"), str) or not re.match(r"^[A-Za-z0-9 _-]+$", theme["name"]):
-        out.append(config.data(*MESSAGES_PATH)["template"]["name"])
+        out.append(texts["theme_logo_width"])
+    if not isinstance(theme.get("name"), str) or not re.match(config.data(*VALUES_PATH)["patterns"]["theme_name"], theme["name"]):
+        out.append(texts["name"])
     for key in ("family", "family_semibold"):
         if not isinstance(theme["fonts"].get(key), str) or not theme["fonts"][key]:
-            out.append(f"`fonts.{key}` must be a font family as text")
-    out += [f"`fonts.{key}` must be a number above zero (a visual property)" for key in FONT_NUMBERS if not scalars.positive(theme["fonts"].get(key))]
+            out.append(texts["theme_font_family"].format(key=key))
+    out += [texts["theme_font_number"].format(key=key) for key in FONT_NUMBERS if not scalars.positive(theme["fonts"].get(key))]
     out += [
-        f"`fonts.{key}` must be points such as 9pt (a text run)"
+        texts["theme_font_run"].format(key=key)
         for key in FONT_RUNS
         if not (isinstance(theme["fonts"].get(key), str) and FONT_POINTS.match(theme["fonts"][key]))
     ]
     out += [
-        f"`fonts.{key}` must be a number (visual properties) or points such as 9pt (text runs)"
+        texts["theme_font_other"].format(key=key)
         for key, value in theme["fonts"].items()
         if key not in ("family", "family_semibold", *FONT_NUMBERS, *FONT_RUNS)
         and not scalars.positive(value)
         and not (isinstance(value, str) and FONT_POINTS.match(value))
     ]
-    out += [f"`colors.{key}` must be a colour such as #1B8CF5" for key, value in theme["colors"].items() if not scalars.colour(value)]
+    out += [texts["theme_colour"].format(key=key) for key, value in theme["colors"].items() if not scalars.colour(value)]
     if any(not scalars.colour(value) for value in theme["data_colors"]):
-        out.append("`data_colors` must be colours such as #1B8CF5")
+        out.append(texts["theme_data_colours"])
     return out
 
 
 def visual_entry_problems(visuals: object) -> list[str]:
+    texts = _texts()
     if not isinstance(visuals, dict) or not visuals:
-        return ["must be a mapping of visual kinds"]
+        return [texts["visual_kinds"]]
     out: list[str] = []
+    given = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    text_keys = (given["text_box"], given["text_box_body"])
     role_keys = {k for e in visuals.values() if isinstance(e, dict) and isinstance(e.get("roles"), dict) for k in e["roles"]}
     option_names = {option for entry in visuals.values() if isinstance(entry, dict) for option in options.visual_options(entry)}
     for name, entry in visuals.items():
         if not isinstance(name, str) or not name:
-            out.append("every visual kind needs a name")
+            out.append(texts["visual_name"])
             continue
         if name in COMMON_KEYS or name in RESERVED_KINDS or name in role_keys or name in option_names:
-            out.append(config.data(*MESSAGES_PATH)["template"]["visual_kind"].format(name=name))
+            out.append(texts["visual_kind"].format(name=name))
             continue
         if not isinstance(entry, dict):
-            out.append(f"`{name}` must be a mapping")
+            out.append(_region_texts()["mapping"].format(where=name))
             continue
-        out += [f"`{name}.{key}` is not a key a visual kind takes" for key in entry if key not in VISUAL_ENTRY_KEYS]
+        out += [texts["visual_key"].format(name=name, key=key) for key in entry if key not in VISUAL_ENTRY_KEYS]
         roles_here = set(entry["roles"]) if isinstance(entry.get("roles"), dict) else set()
-        out += [
-            config.data(*MESSAGES_PATH)["template"]["role_key"].format(name=name, key=key)
-            for key in roles_here
-            if key in COMMON_KEYS or key in option_names or key in ("text", "body")
-        ]
+        out += [texts["role_key"].format(name=name, key=key) for key in roles_here if key in COMMON_KEYS or key in option_names or key in text_keys]
         for option in entry.get("options") if isinstance(entry.get("options"), list) else []:
             if option not in options.KNOWN_OPTIONS:
-                out.append(config.data(*MESSAGES_PATH)["template"]["option"].format(name=name, option=option, options=config.listed(options.KNOWN_OPTIONS)))
+                out.append(texts["option"].format(name=name, option=option, options=config.listed(options.KNOWN_OPTIONS)))
             elif entry.get("style") != "grid":
-                out.append(f"`{name}.options`: `{option}` applies to the grid style only")
+                out.append(texts["visual_option_grid"].format(name=name, option=option))
             elif option in roles_here or option in COMMON_KEYS:
-                out.append(f"`{name}.options`: `{option}` collides with a field key or a key every visual takes")
+                out.append(texts["visual_option_collides"].format(name=name, option=option))
         if not isinstance(entry.get("visual"), str) or not entry["visual"]:
-            out.append(f"`{name}.visual` must be a Power BI visual type as text")
+            out.append(texts["visual_type"].format(name=name))
         if entry.get("style") not in options.VISUAL_STYLES:
-            out.append(config.data(*MESSAGES_PATH)["template"]["visual_style"].format(name=name, styles=config.listed(options.VISUAL_STYLES)))
+            out.append(texts["visual_style"].format(name=name, styles=config.listed(options.VISUAL_STYLES)))
         roles = entry.get("roles")
         if not isinstance(roles, dict) or not roles or not scalars.texts(list(roles)) or not scalars.texts(list(roles.values())):
-            out.append(f"`{name}.roles` must map report.yaml keys to Power BI roles, both text")
+            out.append(texts["visual_roles"].format(name=name))
         if "options" in entry and not scalars.texts(entry["options"]):
-            out.append(f"`{name}.options` must be a list of option names")
-        out += [f"`{name}.{key}` must be true or false" for key in ("axis", "labels") if key in entry and not isinstance(entry[key], bool)]
+            out.append(texts["visual_options"].format(name=name))
+        out += [texts["visual_flag"].format(name=name, key=key) for key in ("axis", "labels") if key in entry and not isinstance(entry[key], bool)]
     return out
 
 
 def asset_problems(values: dict, assets: dict) -> list[tuple[str, str]]:
-    named = (("theme", "brand.logo", values["brand"]["logo"]), ("layout", "canvas.background.image", values["layout"]["canvas"]["background"]["image"]))
+    texts, image = _texts(), config.data(*HEADERS_PATH)["item_kinds"]["image"]
+    named = (
+        ("theme", texts["where_logo"], values["brand"]["logo"]),
+        ("layout", texts["where_background_image"], values["layout"]["canvas"]["background"]["image"]),
+    )
     named = [
         *named,
         *(
-            ("layout", f"slots[{index}].navigation.selected_asset", slot["navigation"]["selected_asset"])
+            ("layout", texts["where_selected_asset"].format(index=index), slot["navigation"]["selected_asset"])
             for index, slot in enumerate(values["layout"].get("slots") or [])
             if slot.get("navigation", {}).get("selected_asset")
         ),
         *(
-            ("layout", f"slots[{index}].header.{child['id']}.asset", child["asset"])
+            ("layout", texts["where_header_asset"].format(index=index, id=child["id"]), child["asset"])
             for index, slot in enumerate(values["layout"].get("slots") or [])
             for child in slot.get("header", {}).get("items", [])
-            if child.get("kind") == "image"
+            if child.get("kind") == image
         ),
     ]
-    texts = config.data(*MESSAGES_PATH)["template"]
     known = config.listed(sorted(assets)) or texts["no_assets"]
     return [(kind, texts["asset"].format(where=where, name=name, known=known)) for kind, where, name in named if name != regions.NONE and name not in assets]
 
 
 def background_problems(values: dict) -> list[str]:
+    texts = _texts()
     missing: list[str] = []
     for name, region in regions.Layout(values["layout"]).bands():
         if region["background"] != regions.NONE:
-            filled = theming.fill_value({"background": region["background"]}, values, f"regions.{name}", missing)
+            filled = theming.fill_value({"background": region["background"]}, values, _region_texts()["region_path"].format(name=name), missing)
             if not missing and not scalars.colour(filled["background"]):
-                missing.append(f"regions.{name}.background: `{region['background']}` is not a colour")
+                missing.append(texts["region_background"].format(name=name, background=region["background"]))
     return missing

@@ -11,22 +11,17 @@ MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 def template_problems(template: dict, override: dict | None = None) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
+    texts = config.data(*MESSAGES_PATH)["template"]
     theme, layout = template.get("theme"), template.get("layout")
     if not isinstance(theme, dict):
-        return [("theme", "must be a mapping")]
-    found += [
-        ("theme", config.data(*MESSAGES_PATH)["template"]["theme_key"].format(key=key, keys=config.listed(theming.THEME_KEYS)))
-        for key in theme
-        if key not in theming.THEME_KEYS
-    ]
+        return [("theme", config.data(*MESSAGES_PATH)["regions"]["layout_mapping"])]
+    found += [("theme", texts["theme_key"].format(key=key, keys=config.listed(theming.THEME_KEYS))) for key in theme if key not in theming.THEME_KEYS]
     if override:
         found += [
-            ("theme", config.data(*MESSAGES_PATH)["template"]["override_key"].format(key=key, keys=config.listed(theming.THEME_KEYS)))
-            for key in override
-            if key not in theming.OVERRIDE_KEYS
+            ("theme", texts["override_key"].format(key=key, keys=config.listed(theming.THEME_KEYS))) for key in override if key not in theming.OVERRIDE_KEYS
         ]
     if not isinstance(layout, dict):
-        found.append(("layout", "must be a mapping"))
+        found.append(("layout", config.data(*MESSAGES_PATH)["regions"]["layout_mapping"]))
     if found:
         return found
     values = theming.values_of(theme, layout, override)
@@ -44,7 +39,7 @@ def template_problems(template: dict, override: dict | None = None) -> list[tupl
         nav = slot.get("navigation") if isinstance(slot, dict) else None
         if isinstance(nav, dict) and isinstance(nav.get("label"), dict):
             found.extend(
-                ("layout", f"`slots[{index}].navigation.label.typography{problem}")
+                ("layout", texts["navigation_typography"].format(index=index, problem=problem))
                 for problem in text_runs.text_run_problems(nav["label"].get("typography"), require_typography=True)
             )
     if not any(kind in ("theme", "layout") for kind, _ in found):

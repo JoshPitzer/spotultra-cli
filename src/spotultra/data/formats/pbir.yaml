@@ -309,6 +309,10 @@ text_style_values:
   underline: underline
   none: none
   bold_weights: [bold, bolder, "600", "700", "800", "900"]
+  lighter: lighter
+  bolder: bolder
+  overline: overline
+  line_through: line-through
 shape:
   radii: [*rectangle_rounded_curve, roundEdge]
 image_source:
@@ -336,6 +340,10 @@ visual_types:
   card: cardVisual
   hundred_percent_stacked_bar: hundredPercentStackedBarChart
   slicer: slicer
+  table: tableEx
+  matrix: pivotTable
+  pie: pieChart
+  donut: donutChart
 visual_roles:
   data: Data
   y: "Y"
@@ -387,3 +395,9 @@ link_types:
   clear_all_slicers: ClearAllSlicers
   apply_all_slicers: ApplyAllSlicers
   back: Back
+gradient_values:
+  null_strategies: [asZero, asNull]
+label_position_values:
+  pie: [Auto, InsideEnd, InsideCenter, InsideBase, OutsideEnd]
+slicer_mode_values:
+  range: [between, before, after, lessthan, greaterthan]

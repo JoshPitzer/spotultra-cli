@@ -104,7 +104,7 @@ def write(
             n = ids["first_overflow"]
             while leftover:
                 more = {
-                    **{k: page_spec[k] for k in given["carried"] if k in page_spec},
+                    **{k: page_spec[k] for k in (given[name] for name in given["carried"]) if k in page_spec},
                     name: str(wording["overflow_page"]).format(name=page_spec[name], n=n),
                     given["visuals"]: leftover,
                 }

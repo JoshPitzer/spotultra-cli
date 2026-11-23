@@ -5,6 +5,7 @@ from .base import Base
 
 HEADERS_PATH = ("report", "headers.yaml")
 PBIR_PATH = ("formats", "pbir.yaml")
+REGIONS_PATH = ("report", "regions.yaml")
 
 
 class Slicers(Base):
@@ -49,7 +50,7 @@ class Slicers(Base):
     def _slicer_lines(self, region: dict, count: int) -> int:
         width = self.frame.content_width - 2 * int(region["padding"])
         capacity = regions.per_line(width, int(region["width"]), self.frame.gap)
-        if count > capacity and region["overflow"] == "refuse":
+        if count > capacity and region["overflow"] == config.data(*REGIONS_PATH)["slicer_overflow"]["refuse"]:
             given = self._keys()
             self.errors.add(
                 self.spec,

@@ -18,9 +18,16 @@ chrome_items:
   open: open
   back: back
 flexible: [title, banner]
-figure_styles: [panels, strip]
-slicer_overflow: [wrap, refuse]
-body_overflow: [builder, views, pages]
+figure_styles:
+  panels: panels
+  strip: strip
+slicer_overflow:
+  wrap: wrap
+  refuse: refuse
+body_overflow:
+  builder: builder
+  views: views
+  pages: pages
 band_keys: [side, height, padding, background]
 region_keys:
   header: [left, right, capacity]

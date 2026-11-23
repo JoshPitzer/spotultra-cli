@@ -1,7 +1,10 @@
+from .... import config
 from ....errors import SpecError
 from .. import layout, regions
 from ..fields import Ref
 from .base import Base
+
+REGIONS_PATH = ("report", "regions.yaml")
 
 
 class Figures(Base):
@@ -47,7 +50,10 @@ class Figures(Base):
         region = self.layout.region("figures")
         limits = self.factory.rule("limits")
         return (
-            bool(region) and region["style"] == "strip" and not self._with_context(items) and int(limits["strip_min"]) <= len(items) <= int(limits["strip_max"])
+            bool(region)
+            and region["style"] == config.data(*REGIONS_PATH)["figure_styles"]["strip"]
+            and not self._with_context(items)
+            and int(limits["strip_min"]) <= len(items) <= int(limits["strip_max"])
         )
 
     def _card_lines(self, region: dict, width: int, count: int) -> int:

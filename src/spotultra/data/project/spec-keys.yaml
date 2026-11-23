@@ -41,6 +41,17 @@ report.yaml:
     height: height
     theme: theme
     size: size
+  visual_sort: sort
+  visual_filters: filters
+  visual_labels: labels
+  visual_top: top
+  visual_reference: reference
+  visual_subtitle: subtitle
+  common_visual_keys: [visual_sort, visual_filters, visual_width, visual_labels, visual_top, visual_reference, visual_subtitle]
+  text_box: text
+  text_box_body: body
+  catalog_component: catalog_component
+  reserved_kinds: [text_box, catalog_component]
 spotultra.yaml:
   sample_rows: sample_rows
   freshness_m: freshness_m

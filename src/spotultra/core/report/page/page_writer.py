@@ -1,3 +1,4 @@
+from .... import config
 from ..fields import field_list
 from . import keys as spec_keys
 from .body import Body
@@ -7,6 +8,8 @@ from .figures import Figures
 from .header_slots import HeaderSlots
 from .slicers import Slicers
 from .slotted import Slotted
+
+REGIONS_PATH = ("report", "regions.yaml")
 
 
 class PageWriter(Slotted, HeaderSlots, ControlSlots, Chrome, Slicers, Figures, Body):
@@ -42,8 +45,9 @@ class PageWriter(Slotted, HeaderSlots, ControlSlots, Chrome, Slicers, Figures, B
             fit = self._capacity(room, count)
             groups = self._groups(chunks, self._rows_fit(room), fit)
             if len(groups) > 1:
-                policy = str(self.layout.body["overflow"]) if not views else "builder"
-                if policy == "views":
+                overflow = config.data(*REGIONS_PATH)["body_overflow"]
+                policy = str(self.layout.body["overflow"]) if not views else overflow["builder"]
+                if policy == overflow["views"]:
                     groups = self._groups(chunks, self._rows_fit(room - buttons), self._capacity(room - buttons, count))
                     wording = str(self.theme.style("wording")["overflow_view"])
                     views = [
@@ -51,7 +55,7 @@ class PageWriter(Slotted, HeaderSlots, ControlSlots, Chrome, Slicers, Figures, B
                         for i, group in enumerate(groups)
                     ]
                     chunks, shown = [], 0
-                elif policy == "pages":
+                elif policy == overflow["pages"]:
                     chunks = groups[0]
                     shown = sum(len(chunk) for chunk in chunks)
                     leftover = [v for group in groups[1:] for chunk in group for v in chunk]

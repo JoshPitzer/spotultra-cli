@@ -25,7 +25,7 @@ def _texts() -> dict:
 ROLES = tuple(_values()["roles"].values())
 PANELS = tuple(_values()["roles"][name] for name in _values()["panels"])
 PAGE_KEYS = {_values()["roles"][role]: _spec()[key] for role, key in _values()["page_keys"].items()}
-UNPLACED = tuple(_spec()["unplaced"])
+UNPLACED = tuple(_spec()[name] for name in _spec()["unplaced"])
 KEYS = tuple(_values()["keys"])
 NUMBERS = KEYS[1:]
 SLICER_KEYS = tuple(_values()["slicer_keys"])
