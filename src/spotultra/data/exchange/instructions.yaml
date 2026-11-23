@@ -90,6 +90,7 @@ refusals:
     the Spotultra MCP is connected in your client and call `spotultra_status`, then run this command again.
   mcp_refused: "the Spotultra MCP refused the call ({code}): {message}"
   mcp_unreadable: "the Spotultra MCP gave a reply the CLI cannot read"
+  mcp_tool_error: "the Spotultra MCP refused the call to {tool}: {message}"
   answer_missing: "the reply carries no answer there"
   screenshot_missing: "rendered screenshot does not exist: {path}"
   answer_unreadable: "{path}: {error}"

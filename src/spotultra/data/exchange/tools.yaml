@@ -105,6 +105,7 @@ client:
     arguments: arguments
     content: content
     text: text
+    is_error: isError
   headers:
     content_type: Content-Type
     accept: Accept

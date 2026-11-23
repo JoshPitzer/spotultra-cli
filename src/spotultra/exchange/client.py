@@ -100,14 +100,16 @@ class Connection:
     def call(self, tool: str, arguments: dict) -> dict:
         members = _settings()["members"]
         result = self._request(_settings()["methods"]["call"], {members["name"]: tool, members["arguments"]: arguments})
-        texts = [c.get(members["text"]) for c in result.get(members["content"]) or [] if isinstance(c, dict)]
+        texts = [t for t in (c.get(members["text"]) for c in result.get(members["content"]) or [] if isinstance(c, dict)) if isinstance(t, str)]
         try:
-            reply = json.loads(next(t for t in texts if isinstance(t, str)))
-        except (StopIteration, ValueError):
-            raise ServiceError(instructions.text("mcp_unreadable")) from None
-        if not isinstance(reply, dict):
-            raise ServiceError(instructions.text("mcp_unreadable"))
-        return reply
+            reply = json.loads(texts[0])
+        except (IndexError, ValueError):
+            reply = None
+        if isinstance(reply, dict):
+            return reply
+        if result.get(members["is_error"]) and texts:
+            raise ServiceError(instructions.text("mcp_tool_error", tool=tool, message=texts[0]))
+        raise ServiceError(instructions.text("mcp_unreadable"))
 
 
 class Client:

@@ -42,6 +42,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if message["method"] == "initialize":
             result = {"protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": {"name": "cli"}}
+        elif message["params"]["arguments"].get("hold_seconds", 1) > 60:
+            result = {"content": [{"type": "text", "text": "Input validation error: hold_seconds must be at most 60"}], "isError": True}
         else:
             result = {"content": [{"type": "text", "text": json.dumps(REPLY)}], "isError": False}
         body = {"jsonrpc": "2.0", "id": message["id"], "result": result}
@@ -114,3 +116,10 @@ def test_a_resumed_run_prefers_the_process_it_started_with(mcp):
     assert [e.url for e in endpoint.live(folder)] == ["http://127.0.0.1:1/second", "http://127.0.0.1:1/first"]
     mark = {"pid": os.getpid(), "started_utc": "2026-11-23T10:00:00Z"}
     assert next(e.url for e in endpoint.live(folder, mark)) == "http://127.0.0.1:1/first"
+
+
+def test_a_tool_error_in_plain_text_is_passed_on(mcp):
+    folder, url = mcp
+    _publish(folder, url)
+    with pytest.raises(ServiceError, match="refused the call to read_status: Input validation error: hold_seconds must be at most 60"):
+        client.connect().call("read_status", {"hold_seconds": 61})
