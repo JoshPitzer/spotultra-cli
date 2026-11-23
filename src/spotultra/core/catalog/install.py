@@ -12,23 +12,22 @@ from . import layout, logos, packaged, records, roots
 def create(force: bool = False) -> dict:
     root = roots.catalog_folder()
     marker = root / layout.SCAFFOLD_FILE
+    names = layout.exchange_names()
+    keys = names["scaffold"]
     if marker.exists() and not force:
-        raise ProjectError(
-            f"{root} is already a SpotUltra catalog (scaffold version {roots.read(root)['scaffold_version']}); pass --force to rewrite its scaffold"
-        )
+        raise ProjectError(layout.messages("install")["already"].format(root=root, version=roots.read(root)[keys["scaffold_version"]]))
     if root.exists() and any(root.iterdir()) and not marker.exists() and not force:
-        raise ProjectError(f"{root} exists and is not empty; choose another location or pass --force")
+        raise ProjectError(layout.messages("install")["not_empty"].format(root=root))
     for name in layout.DIRS:
         (root / name).mkdir(parents=True, exist_ok=True)
-    keys = layout.exchange_names()["scaffold"]
     scaffold = {keys["scaffold_version"]: layout.SCAFFOLD_VERSION, keys["created_utc"]: layout.now()}
-    marker.write_text(json.dumps(scaffold, indent=1) + "\n")
-    for path, empty in ((root / layout.INVENTORY_FILE, {"deployed": []}), (root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE, {})):
+    marker.write_text(json.dumps(scaffold, indent=layout.json_indent()) + "\n")
+    for path, empty in ((root / layout.INVENTORY_FILE, {names["inventory"]["deployed"]: []}), (root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE, {})):
         if not path.exists() or force:
-            path.write_text(json.dumps(empty, indent=1) + "\n")
+            path.write_text(json.dumps(empty, indent=layout.json_indent()) + "\n")
     (root / layout.README_FILE).write_text(roots.readme())
     write_settings(root, force)
-    return {"catalog": str(root), **scaffold}
+    return {names["catalog_report"]["catalog"]: str(root), **scaffold}
 
 
 def write_settings(root: Path, force: bool = False) -> Path:
@@ -62,16 +61,17 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     (folder / layout.ASSETS_DIR).mkdir(exist_ok=True)
     now = layout.now()
     created = now
+    keys = layout.exchange_names()["template_record"]
     if (folder / layout.TEMPLATE_RECORD).is_file():
         try:
-            created = str(json.loads((folder / layout.TEMPLATE_RECORD).read_text()).get("created_utc") or now)
+            created = str(json.loads((folder / layout.TEMPLATE_RECORD).read_text()).get(keys["created_utc"]) or now)
         except ValueError:
             created = now
-    record = {"report_template": template_id, "name": layout.DEFAULT_TEMPLATE, "created_utc": created, "modified_utc": now}
-    (folder / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
+    record = {keys["report_template"]: template_id, keys["name"]: layout.DEFAULT_TEMPLATE, keys["created_utc"]: created, keys["modified_utc"]: now}
+    (folder / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=layout.json_indent()) + "\n")
     current = records.default_id(index) if index.is_file() else None
     if not (current and (templates / current / layout.TEMPLATE_RECORD).is_file()):
-        index.write_text(json.dumps({"default": template_id}, indent=1) + "\n")
+        index.write_text(json.dumps({layout.exchange_names()["template_index"]["default"]: template_id}, indent=layout.json_indent()) + "\n")
     return templates
 
 
@@ -89,7 +89,7 @@ def _shipped_id(templates: Path) -> str | None:
         return None
     for home in sorted(p for p in templates.iterdir() if not p.name.startswith(".") and p.is_dir() and (p / layout.TEMPLATE_RECORD).is_file()):
         try:
-            if json.loads((home / layout.TEMPLATE_RECORD).read_text()).get("name") == layout.DEFAULT_TEMPLATE:
+            if json.loads((home / layout.TEMPLATE_RECORD).read_text()).get(layout.exchange_names()["template_record"]["name"]) == layout.DEFAULT_TEMPLATE:
                 return home.name
         except ValueError:
             continue

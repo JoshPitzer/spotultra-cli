@@ -9,8 +9,9 @@ def inventory(root: Path) -> dict:
         data = json.loads((root / layout.INVENTORY_FILE).read_text())
     except (OSError, ValueError):
         data = {}
-    deployed = data.get("deployed") if isinstance(data, dict) else None
-    return {"deployed": [e for e in deployed if isinstance(e, dict)] if isinstance(deployed, list) else []}
+    key = layout.exchange_names()["inventory"]["deployed"]
+    deployed = data.get(key) if isinstance(data, dict) else None
+    return {key: [e for e in deployed if isinstance(e, dict)] if isinstance(deployed, list) else []}
 
 
 def _key(entry: dict) -> tuple:
@@ -19,15 +20,16 @@ def _key(entry: dict) -> tuple:
 
 def record_deployment(root: Path, project: str, kind: str, name: str, values: dict, requirement: str | None = None) -> dict:
     data = inventory(root)
-    entry = next((e for e in data[layout.exchange_names()["inventory"]["deployed"]] if _key(e) == (project, kind)), None)
+    keys = layout.exchange_names()["inventory"]
+    entry = next((e for e in data[keys["deployed"]] if _key(e) == (project, kind)), None)
     if entry is None:
         entry = {layout.INVENTORY_PROJECT: project, layout.INVENTORY_KIND: kind}
-        data["deployed"].append(entry)
+        data[keys["deployed"]].append(entry)
     entry[layout.INVENTORY_NAME] = name
     if requirement:
-        entry["requirement"] = requirement
+        entry[keys["requirement"]] = requirement
     entry.update({k: values[k] for k in layout.INVENTORY_KEYS if values.get(k) is not None})
-    entry["recorded_utc"] = layout.now()
+    entry[keys["recorded_utc"]] = layout.now()
     _write_inventory(root, data)
     return entry
 
@@ -44,15 +46,17 @@ def forget_kind(root: Path, project: str, kind: str) -> list[dict]:
 
 def forget_deployment(root: Path, workspace_id: str, item_id: str) -> list[dict]:
     data = inventory(root)
-    gone = [e for e in data["deployed"] if e.get("workspace_id") == workspace_id and e.get("item_id") == item_id]
+    names = layout.exchange_names()
+    deployed, records = names["inventory"]["deployed"], names["records"]
+    gone = [e for e in data[deployed] if e.get(records["workspace_id"]) == workspace_id and e.get(records["item_id"]) == item_id]
     if gone:
-        data["deployed"] = [e for e in data["deployed"] if e not in gone]
+        data[deployed] = [e for e in data[deployed] if e not in gone]
         _write_inventory(root, data)
     return gone
 
 
 def _write_inventory(root: Path, data: dict) -> None:
-    (root / layout.INVENTORY_FILE).write_text(json.dumps(data, indent=1) + "\n")
+    (root / layout.INVENTORY_FILE).write_text(json.dumps(data, indent=layout.json_indent()) + "\n")
 
 
 def deployed_model(root: Path, project: str) -> tuple[str | None, str | None, str | None]:

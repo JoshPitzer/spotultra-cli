@@ -23,13 +23,13 @@ def read_report_template(base: Path, authoring: bool = True, visuals: dict | Non
             continue
         path = records.template_path(base / f"{kind}.yaml")
         if not path.is_file():
-            raise ProjectError(f"{path} is missing: the report template is incomplete; `spotultra catalog init` writes every file of the default")
+            raise ProjectError(layout.messages("content")["incomplete"].format(path=path))
         try:
             data = yaml.safe_load(path.read_text())
         except yaml.YAMLError as e:
-            raise ProjectError(f"{path}: invalid YAML: {e}") from None
+            raise ProjectError(layout.messages("files")["invalid_yaml"].format(path=path, error=e)) from None
         if data is not None and not isinstance(data, dict):
-            raise ProjectError(f"{path}: expected a mapping")
+            raise ProjectError(layout.not_mapping(path))
         found[kind] = data or {}
     found["assets"] = read_assets(base)
     if authoring:
@@ -40,20 +40,17 @@ def read_report_template(base: Path, authoring: bool = True, visuals: dict | Non
 def read_visual_authoring(folder: Path) -> dict:
     path = folder / layout.VISUAL_AUTHORING_FILE
     if not path.is_file():
-        raise ProjectError(f"{path} is missing; `spotultra visual-catalog install` installs the visual authoring definitions")
+        raise ProjectError(layout.messages("content")["no_authoring"].format(path=path))
     data = _authoring_mapping(path)
     if not isinstance(data.get("shared_slots"), dict) or not isinstance(data.get("visuals"), dict):
-        raise ProjectError(f"{path}: visual authoring definitions need shared_slots and visuals mappings")
+        raise ProjectError(layout.messages("content")["authoring_mappings"].format(path=path))
     result = {}
     for native, filename in data["visuals"].items():
         if not isinstance(native, str) or not isinstance(filename, str):
-            raise ProjectError(f"{path}: each native visual must name its authoring YAML file")
+            raise ProjectError(layout.messages("content")["authoring_file"].format(path=path))
         source = (path.parent / filename).resolve()
         if not source.is_relative_to(path.parent.resolve()) or not source.is_file():
-            raise ProjectError(
-                f"{path}: authoring file {filename!r} must exist inside the visual-authoring directory; "
-                "`spotultra visual-catalog install` restores the installed definitions"
-            )
+            raise ProjectError(layout.messages("content")["authoring_outside"].format(path=path, filename=filename))
         entry = _authoring_mapping(source)
         if entry.get("native") != native or not isinstance(entry.get("slots"), dict) or not isinstance(entry.get("palette"), dict):
             raise ProjectError(layout.messages("content")["visual_entry"].format(source=source))
@@ -76,14 +73,14 @@ def _authoring_mapping(path: Path) -> dict:
     return _visual_authoring(str(path), stat.st_mtime_ns, stat.st_size)
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=layout.VISUAL_AUTHORING_CACHE)
 def _visual_authoring(path: str, modified: int, size: int) -> dict:
     try:
         data = yaml.load(Path(path).read_text(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     except (OSError, yaml.YAMLError) as error:
-        raise ProjectError(f"{path}: cannot read visual authoring definitions: {error}") from None
+        raise ProjectError(layout.messages("content")["authoring_unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict):
-        raise ProjectError(f"{path}: visual authoring YAML must contain a mapping")
+        raise ProjectError(layout.messages("content")["authoring_not_mapping"].format(path=path))
     return data
 
 
@@ -97,16 +94,17 @@ def read_assets(base: Path) -> dict[str, bytes]:
 def add_asset(folder: Path, source: str | Path, replace: bool = False) -> dict:
     path = Path(source).expanduser()
     if not path.is_file():
-        raise ProjectError(f"{path} not found")
+        raise ProjectError(layout.not_found(path))
     if path.suffix.lower() not in layout.IMAGE_SUFFIXES:
         raise ProjectError(layout.messages("content")["not_image"].format(name=path.name, suffixes=config.listed(layout.IMAGE_SUFFIXES)))
     home = records.template_path(folder / layout.ASSETS_DIR)
     home.mkdir(exist_ok=True)
     target = records.template_path(storage.child_path(home, path.name))
     if target.exists() and not replace:
-        raise ProjectError(f"{folder.name} already holds an asset called {path.name}; pass --replace to overwrite it")
+        raise ProjectError(layout.messages("content")["asset_held"].format(folder=folder.name, name=path.name))
     target.write_bytes(path.read_bytes())
-    return {**records.touch_report_template(folder), "asset": path.name, "assets": sorted(read_assets(folder))}
+    keys = layout.exchange_names()["template_result"]
+    return {**records.touch_report_template(folder), keys["asset"]: path.name, keys["assets"]: sorted(read_assets(folder))}
 
 
 def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:
@@ -118,7 +116,8 @@ def remove_asset(folder: Path, name: str, used_by: list[str]) -> dict:
     if used_by:
         raise ProjectError(layout.messages("content")["named_by"].format(name=name, users=config.listed(used_by)))
     target.unlink()
-    return {**records.touch_report_template(folder), "removed": name, "assets": sorted(read_assets(folder))}
+    keys = layout.exchange_names()["template_result"]
+    return {**records.touch_report_template(folder), keys["removed"]: name, keys["assets"]: sorted(read_assets(folder))}
 
 
 def report_template(root: Path) -> dict:

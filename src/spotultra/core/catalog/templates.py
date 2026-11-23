@@ -16,14 +16,15 @@ def locate_report_template(root: Path, reference: str | None) -> Path:
     if not reference:
         return records.report_template_dir(root)
     templates = records.report_templates(root)
-    by_id = [t for t in templates if t["report_template"] == reference]
-    by_name = [t for t in templates if t["name"].casefold() == reference.casefold()]
+    keys = layout.exchange_names()["template_record"]
+    by_id = [t for t in templates if t[keys["report_template"]] == reference]
+    by_name = [t for t in templates if t[keys["name"]].casefold() == reference.casefold()]
     found = by_id or by_name
     if found:
-        return records.report_templates_index(root).parent / found[0]["report_template"]
-    by_prefix = [t for t in templates if t["report_template"].startswith(reference)]
+        return records.report_templates_index(root).parent / found[0][keys["report_template"]]
+    by_prefix = [t for t in templates if t[keys["report_template"]].startswith(reference)]
     if len(by_prefix) == 1:
-        return records.report_templates_index(root).parent / by_prefix[0]["report_template"]
+        return records.report_templates_index(root).parent / by_prefix[0][keys["report_template"]]
     texts = layout.messages("templates")
     if by_prefix:
         several = config.listed(_shown(texts["several_item"], t) for t in by_prefix)
@@ -40,18 +41,20 @@ def _shown(item: str, template: dict) -> str:
 @contextmanager
 def template_lock(root: Path):
     index = records.report_templates_index(root)
-    with storage.lock(index.with_suffix(".lock")):
+    names = layout.exchange_names()
+    keys = names["template_index"]
+    with storage.lock(index.with_suffix(names["template_preview"]["lock_suffix"])):
         for target in storage.pending_directories(index.parent):
             if records.is_uuid(target.name):
                 storage.recover_directory(target)
         data = records.index_data(index)
-        if "pending_default" in data:
-            pending = data.pop("pending_default")
+        if keys["pending_default"] in data:
+            pending = data.pop(keys["pending_default"])
             if not isinstance(pending, str) or not records.is_uuid(pending):
-                raise ProjectError(f"{index}: invalid pending default template id")
+                raise ProjectError(layout.messages("templates")["pending_default"].format(index=index))
             target = index.parent / pending
             if target.is_dir():
-                data["default"] = records.template_record(target)["report_template"]
+                data[keys["default"]] = records.template_record(target)[names["template_record"]["report_template"]]
             storage.atomic_json(index, data)
         yield
 
@@ -73,28 +76,31 @@ def publish_report_template(source: Path, folder: Path, record: dict, prepare: C
             record = {**record, example_source: changes[example_source]}
         elif source != folder and (origin := records.template_record(source).get(example_source)):
             record = {**record, example_source: origin}
-        (staged / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=1) + "\n")
+        (staged / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=layout.json_indent()) + "\n")
     return {**record, **changes}
 
 
 def new_report_template(root: Path, name: str | None, source: Path | None = None, default: bool = False, prepare: Callable[[Path], dict] | None = None) -> dict:
     name = (name or "").strip()
+    texts = layout.messages("templates")
     if not name:
-        raise ProjectError("name the template: `--name <what the user calls this house style>`")
+        raise ProjectError(texts["unnamed"])
     if records.is_uuid(name):
-        raise ProjectError(f"{name!r} is an id, not a name: a template's name is what the user calls it")
+        raise ProjectError(texts["id_as_name"].format(name=name))
+    names = layout.exchange_names()
+    keys = names["template_record"]
     index = records.report_templates_index(root)
-    taken = [t for t in records.report_templates(root) if t["name"].casefold() == name.casefold()]
+    taken = [t for t in records.report_templates(root) if t[keys["name"]].casefold() == name.casefold()]
     if taken:
-        raise ProjectError(f"a report template is already called {name!r} ({taken[0]['report_template']}); `spotultra report-template set` changes it")
+        raise ProjectError(texts["taken"].format(name=name, id=taken[0][keys["report_template"]]))
     source = source or records.report_template_dir(root)
     template_id = str(uuid.uuid4())
     folder = index.parent / template_id
     now = layout.now()
-    record = {"report_template": template_id, "name": name, "created_utc": now, "modified_utc": now}
+    record = {keys["report_template"]: template_id, keys["name"]: name, keys["created_utc"]: now, keys["modified_utc"]: now}
     if default:
         previous = records.index_data(index)
-        storage.atomic_json(index, {**previous, "pending_default": template_id})
+        storage.atomic_json(index, {**previous, names["template_index"]["pending_default"]: template_id})
     try:
         made = publish_report_template(source, folder, record, prepare)
         if default:
@@ -105,15 +111,17 @@ def new_report_template(root: Path, name: str | None, source: Path | None = None
                 shutil.rmtree(folder)
             storage.atomic_json(index, previous)
         raise
-    return {**made, "default": default, "from": source.name}
+    shown = names["template_result"]
+    return {**made, shown["default"]: default, shown["from"]: source.name}
 
 
 def update_report_template(folder: Path, prepare: Callable[[Path], dict]) -> dict:
-    record = {**records.template_record(folder), "modified_utc": layout.now()}
+    record = {**records.template_record(folder), layout.exchange_names()["template_record"]["modified_utc"]: layout.now()}
     return publish_report_template(folder, folder, record, prepare)
 
 
 def set_default_report_template(root: Path, folder: Path) -> dict:
     index = records.report_templates_index(root)
-    storage.atomic_json(index, {"default": folder.name})
-    return {"default": folder.name}
+    names = layout.exchange_names()
+    storage.atomic_json(index, {names["template_index"]["default"]: folder.name})
+    return {names["template_result"]["default"]: folder.name}

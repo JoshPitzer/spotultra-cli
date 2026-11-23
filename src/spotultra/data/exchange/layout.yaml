@@ -156,6 +156,8 @@ inventory:
   deployed: deployed
   project: project
   kind: kind
+  requirement: requirement
+  recorded_utc: recorded_utc
 scaffold:
   scaffold_version: scaffold_version
   created_utc: created_utc
@@ -276,12 +278,18 @@ template_record:
   report_template: report_template
   name: name
   example_source: example_source
+  created_utc: created_utc
+  modified_utc: modified_utc
 template_result:
   example: example
   assets: assets
   logos: logos
   ok: ok
   refreshed: refreshed
+  default: default
+  from: from
+  asset: asset
+  removed: removed
 template_values:
   separator: "="
   path_separator: "."
@@ -628,6 +636,9 @@ catalog_report:
   instructions: instructions
   state: state
   brief: brief
+  counts: counts
+  current_version: current_version
+  missing: missing
 stages:
   shape: model shape
   check: check
@@ -711,9 +722,14 @@ sources_listing:
   about: about
 logo_listing:
   logo: logo
+  file: file
+  default: default
 example_manifest:
   example: example
   sha256: sha256
+  images: images
+  extension: extension
+  shared_utc: shared_utc
 raw_manifest:
   documents: documents
 probe_dataset:
@@ -726,3 +742,44 @@ example_source:
   example: example
   raw_sha256: raw_sha256
   stage_sha256: stage_sha256
+template_index:
+  default: default
+  pending_default: pending_default
+mapping_record:
+  connections: connections
+catalog_files:
+  scaffold: scaffold.json
+  readme: README.md
+  inventory: inventory.json
+  data_sources: data-sources
+  connections: connections
+  mapping: mapping.json
+  data_source: data-source.json
+  requirements: requirements
+  projects: projects
+  semantic_models: semantic-models
+  interactive_reports: interactive-reports
+  settings: _settings
+  report_templates: report-templates.json
+  palette_baseline: palette-baseline.yaml
+  template_record: report-template.json
+  assets: assets
+  examples: _processing/_images
+  examples_raw: _raw
+  examples_stage: _stage
+  examples_manifest: manifest.json
+  examples_locks: _locks
+  manifest_lock: manifest.lock
+  raw_example: "{example}{extension}"
+  image_suffixes:
+    png: &image_png .png
+    jpg: &image_jpg .jpg
+    jpeg: &image_jpeg .jpeg
+    gif: &image_gif .gif
+    svg: .svg
+  example_suffixes:
+    png: *image_png
+    jpg: *image_jpg
+    jpeg: *image_jpeg
+    gif: *image_gif
+    webp: .webp

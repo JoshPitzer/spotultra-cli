@@ -14,18 +14,18 @@ def naming_path(root: Path) -> Path:
 def naming(root: Path) -> dict:
     path = naming_path(root)
     if not path.is_file():
-        raise ProjectError(f"{path} is missing: the catalog has no naming convention; `spotultra catalog init` writes it, with SpotUltra's default")
+        raise ProjectError(layout.messages("naming")["no_file"].format(path=path))
     try:
         data = yaml.safe_load(path.read_text())
     except yaml.YAMLError as e:
-        raise ProjectError(f"{path}: invalid YAML: {e}") from None
+        raise ProjectError(layout.messages("files")["invalid_yaml"].format(path=path, error=e)) from None
     return _naming(data, path)
 
 
 def naming_default() -> dict:
     path = packaged.settings_source() / layout.NAMING_FILE
     if not path.exists():
-        raise ProjectError(f"naming convention missing: {path}")
+        raise ProjectError(layout.messages("naming")["no_default"].format(path=path))
     return _naming(yaml.safe_load(path.read_text()), path)
 
 
@@ -37,7 +37,7 @@ def _naming(data, path: Path) -> dict:
         if kind not in layout.NAMING_KINDS:
             raise ProjectError(layout.messages("naming")["unknown_kind"].format(path=path, kind=kind, kinds=config.listed(layout.NAMING_KINDS)))
         if not isinstance(pattern, str) or "{name}" not in pattern:
-            raise ProjectError(f"{path}: {kind} must be a text pattern containing {{name}}, the project name")
+            raise ProjectError(layout.messages("naming")["pattern"].format(path=path, kind=kind))
         out[kind] = pattern
     missing = [kind for kind in layout.NAMING_KINDS if kind not in out]
     if missing:

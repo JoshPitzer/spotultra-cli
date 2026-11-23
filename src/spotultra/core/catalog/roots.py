@@ -15,9 +15,9 @@ def read(root: str | Path) -> dict:
     try:
         data = json.loads(marker.read_text())
     except (OSError, ValueError) as e:
-        raise ProjectError(f"{marker}: unreadable scaffold: {e}") from None
-    if not isinstance(data, dict) or not isinstance(data.get("scaffold_version"), int):
-        raise ProjectError(f"{marker}: expected a scaffold with scaffold_version")
+        raise ProjectError(layout.messages("roots")["unreadable"].format(marker=marker, error=e)) from None
+    if not isinstance(data, dict) or not isinstance(data.get(layout.exchange_names()["scaffold"]["scaffold_version"]), int):
+        raise ProjectError(layout.messages("roots")["not_scaffold"].format(marker=marker))
     return data
 
 
@@ -75,18 +75,20 @@ def readme() -> str:
 
 def status(root: Path) -> dict:
     scaffold = read(root)
+    names = layout.exchange_names()
+    keys, version = names["catalog_report"], names["scaffold"]["scaffold_version"]
     counts = {name: sum(1 for p in (root / name).iterdir() if p.is_dir()) if (root / name).is_dir() else None for name in layout.DIRS}
     data_sources = root / layout.DATA_SOURCES_DIR
     counts[layout.DATA_SOURCES_DIR] = (
-        sum(1 for p in data_sources.iterdir() if p.is_dir() and (p / "data-source.json").is_file()) if data_sources.is_dir() else None
+        sum(1 for p in data_sources.iterdir() if p.is_dir() and (p / layout.DATA_SOURCE_FILE).is_file()) if data_sources.is_dir() else None
     )
-    deployed = len(inventory.inventory(root)["deployed"]) if (root / layout.INVENTORY_FILE).is_file() else None
+    deployed = len(inventory.inventory(root)[names["inventory"]["deployed"]]) if (root / layout.INVENTORY_FILE).is_file() else None
     missing = [name for name, n in counts.items() if n is None]
     return {
-        "catalog": str(root),
-        "scaffold_version": scaffold["scaffold_version"],
-        "current_version": layout.SCAFFOLD_VERSION,
-        "counts": {name: n for name, n in counts.items() if n is not None},
-        "deployed": deployed,
-        **({"missing": missing} if missing else {}),
+        keys["catalog"]: str(root),
+        version: scaffold[version],
+        keys["current_version"]: layout.SCAFFOLD_VERSION,
+        keys["counts"]: {name: n for name, n in counts.items() if n is not None},
+        keys["deployed"]: deployed,
+        **({keys["missing"]: missing} if missing else {}),
     }

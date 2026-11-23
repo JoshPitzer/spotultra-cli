@@ -19,10 +19,10 @@ def catalog_vocabulary() -> dict:
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as e:
-        raise ProjectError(f"{path}: cannot read the shipped visual catalog: {e}") from None
+        raise ProjectError(layout.messages("packaged")["unreadable"].format(path=path, error=e)) from None
     vocabulary = data.get("vocabulary") if isinstance(data, dict) else None
     if not isinstance(vocabulary, dict) or not vocabulary:
-        raise ProjectError(f"{path}: the visual catalog declares no vocabulary for the default report template")
+        raise ProjectError(layout.messages("packaged")["no_vocabulary"].format(path=path))
     return vocabulary
 
 
