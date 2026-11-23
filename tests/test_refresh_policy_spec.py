@@ -241,3 +241,35 @@ def test_the_range_names_without_a_policy_are_warned(project_dir, place, user):
         model = without.format(start="Since", end="#datetime(2030, 1, 1, 0, 0, 0)") + "expressions:\n  Since: RangeStart\n"
     _, warnings = publish.load_model(_project(project_dir, model))
     assert any(w.startswith("no table has `refresh_policy`") and w.endswith(f"They are used by:\n{user}") for w in warnings), warnings
+
+
+@ON_EVERY_NAVIGATION
+@pytest.mark.parametrize(
+    ("pattern", "start"),
+    [
+        ("yyyyMMdd", "Date.Year(RangeStart) * 10000 + Date.Month(RangeStart) * 100 + Date.Day(RangeStart)"),
+        ("yyyyMM", "Date.Year(RangeStart) * 100 + Date.Month(RangeStart)"),
+        ("yyyyMMddHH", "Date.Year(RangeStart) * 1000000 + Date.Month(RangeStart) * 10000 + Date.Day(RangeStart) * 100 + Time.Hour(RangeStart)"),
+    ],
+)
+def test_an_integer_date_key_is_filtered_on_the_range_converted_to_its_pattern(project_dir, navigation, pattern, start):
+    built, _ = _source_model(project_dir, navigation, ordered=f"type: int64, format: {pattern}")
+    orders = built.table("Orders")
+    end = start.replace("RangeStart", "RangeEnd")
+    assert f'Filtered = Table.SelectRows(Raw, each [#"OrderDate"] >= {start} and [#"OrderDate"] < {end}),\n' in orders.m
+    assert '{"Ordered", Int64.Type}' in orders.m and "DateTime.ToText" not in orders.m
+    assert next(c for c in orders.columns if c.name == "Ordered").format is None
+
+
+@pytest.mark.parametrize("pattern", ["ddMMyyyy", "yyyyMMddHHmmssfff", "yyMMdd"])
+def test_an_integer_key_whose_pattern_does_not_run_from_the_year_down_is_refused(project_dir, pattern):
+    errors = _errors(project_dir, SOURCE_TABLE.format(source="dbo.Orders", policy=POLICY, ordered=f"type: int64, format: {pattern}"))
+    assert f"is an integer key in the pattern `{pattern}`" in errors and "leave the table without incremental refresh" in errors, errors
+
+
+def test_an_integer_with_a_display_format_keeps_it_and_names_the_date_pattern_option(project_dir):
+    errors = _errors(project_dir, SOURCE_TABLE.format(source="dbo.Orders", policy=POLICY, ordered="type: int64, format: '#,0'"))
+    assert "is an integer with no declared date pattern" in errors and "declare its pattern as the column's `format`, for example yyyyMMdd" in errors
+    plain = SOURCE_TABLE.replace(WITHOUT_POLICY, "").format(source="dbo.Orders", ordered="type: int64, format: '#,0'")
+    built, _ = publish.load_model(_project(project_dir, plain, profile=PROFILE))
+    assert next(c for c in built.table("Orders").columns if c.name == "Ordered").format == "#,0"

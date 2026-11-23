@@ -43,6 +43,8 @@ def bound(parameter: str, column: dict | None) -> tuple[str | None, str | None]:
         return _refused(words, "unread", parameter=parameter)
     kind, fmt = column["kind"], column.get("format")
     named = {"parameter": parameter, "column": column["from"], "kind": kind, "format": fmt}
+    if column.get("key"):
+        return _key(words, parameter, column["key"], named)
     if kind in words["held"]:
         return _refused(words, words["held"][kind], **named)
     if fmt:
@@ -62,12 +64,49 @@ def _refused(words: dict, reason: str, **values: object) -> tuple[None, str]:
     return None, config.listed([held["text"].format(**values), *(o.format(**values) for o in held.get("options") or [])])
 
 
-def _sorts(fmt: str, pattern: dict) -> bool:
-    order, specifiers = pattern["order"], pattern["specifiers"]
+def key_pattern(kind: str, fmt: str) -> bool:
+    words = config.data(*LANGUAGE)["bound"]
+    return kind in words["keys"]["kinds"] and _pure(fmt, words["pattern"])
+
+
+def _key(words: dict, parameter: str, fmt: str, named: dict) -> tuple[str | None, str | None]:
+    keys = words["keys"]
+    fields = _fields(fmt, words["pattern"])
+    if not _sorts(fmt, words["pattern"]) or any(letter not in keys["parts"] for letter, _ in fields):
+        return _refused(words, "key_unsorted", **{**named, "format": fmt})
+    widths = [sum(width for _, width in fields[i + 1 :]) for i in range(len(fields))]
+    parts = [
+        keys["scaled"].format(part=keys["parts"][letter].format(parameter=parameter), scale=keys["base"] ** later)
+        if later
+        else keys["parts"][letter].format(parameter=parameter)
+        for (letter, _), later in zip(fields, widths, strict=True)
+    ]
+    return keys["joined"].join(parts), None
+
+
+def _tokens(fmt: str, pattern: dict) -> list[str]:
     literals = [pattern["literal"].format(quote=re.escape(q)) for q in pattern["quotes"]]
-    pieces = [*literals, pattern["escaped"].format(escape=re.escape(pattern["escape"])), *(pattern["run"].format(specifier=re.escape(c)) for c in specifiers)]
+    pieces = [
+        *literals,
+        pattern["escaped"].format(escape=re.escape(pattern["escape"])),
+        *(pattern["run"].format(specifier=re.escape(c)) for c in pattern["specifiers"]),
+    ]
     token = re.compile(pattern["either"].join(pieces), re.S)
-    fields = [(t[0], len(t)) for t in (m.group() for m in token.finditer(fmt)) if t[0] in specifiers]
+    return [m.group() for m in token.finditer(fmt)]
+
+
+def _fields(fmt: str, pattern: dict) -> list[tuple[str, int]]:
+    return [(t[0], len(t)) for t in _tokens(fmt, pattern) if t[0] in pattern["specifiers"]]
+
+
+def _pure(fmt: str, pattern: dict) -> bool:
+    fields = _fields(fmt, pattern)
+    return bool(fields) and "".join(letter * width for letter, width in fields) == fmt
+
+
+def _sorts(fmt: str, pattern: dict) -> bool:
+    order = pattern["order"]
+    fields = _fields(fmt, pattern)
     expected = list(order)[: len(fields)]
     return bool(fields) and [letter for letter, _ in fields] == expected and all(width in order[letter] for letter, width in fields)
 

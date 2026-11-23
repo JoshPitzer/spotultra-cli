@@ -49,6 +49,18 @@ bound:
   text: "DateTime.ToText({parameter}, {options})"
   held:
     int64: integer
+  keys:
+    kinds: [int64]
+    parts:
+      y: "Date.Year({parameter})"
+      M: "Date.Month({parameter})"
+      d: "Date.Day({parameter})"
+      H: "Time.Hour({parameter})"
+      m: "Time.Minute({parameter})"
+      s: "Time.Second({parameter})"
+    scaled: "{part} * {scale}"
+    joined: " + "
+    base: 10
   unformatted:
     date: date
   pattern:
@@ -78,6 +90,13 @@ bound:
         - "leave the table without incremental refresh"
     integer:
       text: "The filter column {column} is an integer with no declared date pattern, so the table cannot filter it on {parameter}. Options to put to the human:"
+      options:
+        - "when {column} is a date key such as 20240131, declare its pattern as the column's `format`, for example yyyyMMdd"
+        - "store or expose {column} in the source as a date or a datetime, for example through a view"
+        - "filter on another date column"
+        - "leave the table without incremental refresh"
+    key_unsorted:
+      text: "The filter column {column} is an integer key in the pattern `{format}`, and only a key whose digits run from the year down (year, month, day, hour, minute, second, each in full) can be compared with {parameter} in date order. Options to put to the human:"
       options:
         - "store or expose {column} in the source as a date or a datetime, for example through a view"
         - "filter on another date column"

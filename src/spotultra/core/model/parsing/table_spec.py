@@ -181,6 +181,7 @@ def _parsed(table_name: str, spec: dict, context: dict, parent, form: str) -> Ta
             "kind": extra["kind"],
             "culture": extra["culture"],
             "format": extra["parse"],
+            "key": extra["key"],
             "strict": extra["strict"],
         }
         for _, c, extra in parsed
