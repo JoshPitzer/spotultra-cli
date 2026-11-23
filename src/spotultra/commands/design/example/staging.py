@@ -1,5 +1,4 @@
 import json
-from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -150,4 +149,4 @@ def publish_png(image, path: Path, kind: str) -> None:
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return catalog_layout.now()
