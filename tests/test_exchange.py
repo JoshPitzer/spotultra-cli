@@ -86,6 +86,31 @@ def test_local_files_changed_before_a_resumed_run_start_a_new_run(project_dir, t
     assert [tool for tool, _ in tenant.calls].count("deploy_item") == 2 and _record(project_dir)["run_id"] != first
 
 
+def test_a_lost_run_with_no_change_left_unrecorded_starts_again(project_dir, tenant, capsys):
+    drive(["model", "deploy", "-p", str(project_dir)], tenant, capsys)
+    query = ["query", 'EVALUATE ROW("n", 1)', "-p", str(project_dir)]
+    _interrupt(tenant, "run_queries", after=False)
+    with pytest.raises(KeyboardInterrupt), serving(tenant):
+        app.main(query)
+    first = _record(project_dir)["run_id"]
+    tenant.runs.clear()
+    code, _, _ = drive(query, tenant, capsys)
+    assert code == 0 and [tool for tool, _ in tenant.calls].count("run_queries") == 1 and _record(project_dir)["run_id"] != first
+
+
+@pytest.mark.parametrize("tool", ["read_data_sources", "refresh_model"])
+def test_a_lost_run_with_a_change_not_recorded_stops_as_uncertain(project_dir, tenant, capsys, tool):
+    _interrupt(tenant, tool, after=True)
+    with pytest.raises(KeyboardInterrupt):
+        _deploy(project_dir, tenant)
+    tenant.runs.clear()
+    sent = [name for name, _ in tenant.calls]
+    with pytest.raises(SystemExit) as stopped:
+        _deploy(project_dir, tenant)
+    assert stopped.value.code == 2 and "no longer knows run" in capsys.readouterr().err
+    assert [name for name, _ in tenant.calls] == sent and _record(project_dir)["finished"] is True
+
+
 def test_an_uncertain_change_stops_with_exit_code_2(project_dir, tenant, capsys):
     call = tenant.call
     tenant.call = lambda tool, arguments: {**call(tool, arguments), "status": "uncertain", "error": {"code": "outcome_uncertain", "message": "sent"}}

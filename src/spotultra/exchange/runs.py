@@ -252,8 +252,17 @@ class Run:
         if outcomes.is_error(reply, "step_not_started"):
             return self._send(ask, current)
         if outcomes.is_error(reply, "run_unknown"):
-            raise self._restart()
+            self._lost(run_id)
         return reply
+
+    def _lost(self, run_id: str) -> None:
+        k = self.keys
+        roles = {layout.tool_name(role): role for role in layout.tools()["tools"]}
+        sent = [s for s in self.record[k["steps"]] if layout.changes(roles[s[k["tool"]]]) and not s.get(k["applied"])]
+        if not sent:
+            raise self._restart()
+        self.finish()
+        raise Uncertain(instructions.text("run_lost", run_id=run_id, step=sent[0][k["step"]], tool=sent[0][k["tool"]]))
 
     def _await_previous(self, run_id: str | None) -> None:
         k = self.keys
