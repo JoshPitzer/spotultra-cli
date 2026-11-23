@@ -354,3 +354,48 @@ def test_renaming_the_measures_table_of_a_direct_lake_model_follows_it():
     out, _ = edit.apply(model, [{"rename_table": {"from": "Sales", "to": "Fact Sales"}}])
     assert out["measures_table"] == "Fact Sales" and list(out["tables"]) == ["Fact Sales"]
     assert out["measures"] == [{"name": "Revenue", "expr": "SUM('Fact Sales'[Amount])"}]
+
+
+OWN_MEASURES = """
+name: Shop
+tables:
+  Orders:
+    source: {source}
+{mode}    columns:
+      Order ID: {{from: OrderID, type: int64}}
+      Amount: decimal
+  Figures:
+    m: '#table(type table [Key = number], {{}})'
+{mode}    hidden: true
+    columns: {{Key: {{type: int64, hidden: true}}}}
+measures:
+  - {{name: Revenue, expr: "SUM(Orders[Amount])"}}
+measures_table: {owner}
+"""
+
+
+@ON_EVERY_SOURCE
+@pytest.mark.parametrize("mode", ["", "import", "directQuery", "dual"])
+@pytest.mark.parametrize("owner", ["Figures", "Orders"])
+def test_measures_table_naming_a_table_of_the_model_holds_the_measures_and_none_is_added(project_dir, source, mode, owner):
+    text = OWN_MEASURES.format(source=SOURCES[source][1], mode=f"    mode: {mode}\n" if mode else "", owner=owner)
+    model, _ = _built(project_dir, text, SOURCES[source][0])
+    assert [t.name for t in model.tables] == ["Orders", "Figures"]
+    assert [m.name for m in model.table(owner).measures if m.zero_for is None] == ["Revenue"]
+    assert all(t.measures == [] for t in model.tables if t.name != owner)
+    tables, _, _ = _written(project_dir, model)
+    assert "\tmeasure Revenue = SUM('Orders'[Amount])\n" in tables[owner]
+
+
+def test_measures_table_naming_no_table_of_the_model_is_the_table_spotultra_adds(project_dir):
+    model, _ = _built(project_dir, OWN_MEASURES.format(source=SOURCES["sql"][1], mode="", owner="Totals"))
+    assert [t.name for t in model.tables] == ["Orders", "Figures", "Totals"]
+    assert [m.name for m in model.table("Totals").measures if m.zero_for is None] == ["Revenue"]
+
+
+def test_a_model_table_with_the_default_measures_table_name_is_refused_with_both_choices(project_dir):
+    text = OWN_MEASURES.format(source=SOURCES["sql"][1], mode="", owner="x").replace("Figures", "_Measures").replace("measures_table: x\n", "")
+    assert _errors(project_dir, text) == [
+        "model.yaml:12:1: measures: '_Measures', the measures table SpotUltra adds, is also a table of the model; "
+        "set measures_table to '_Measures' to hold the measures on that table, or to another name for the table SpotUltra adds"
+    ]

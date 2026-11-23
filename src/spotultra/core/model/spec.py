@@ -43,13 +43,14 @@ def parse(
     if row_level:
         warnings.append(texts["model"]["row_level"].format(columns=config.listed(row_level)))
     lake = _lake(tables)
-    if spec.get(keys["measures"]) and lake:
+    named = keys["measures_table"] in spec and specyaml.raw(spec, keys["measures_table"]) in spec[keys["tables"]]
+    if spec.get(keys["measures"]) and (lake or named):
         _owned(spec, tables, names, warnings, errors, lake)
     elif spec.get(keys["measures"]):
         listed = spec[keys["measures"]]
         measures = [m for i, s in enumerate(listed) if (m := member_spec.parsed_measure(s, names, warnings, errors, listed, i))]
         if measures_table in {t.name for t in tables}:
-            errors.add(spec, keys["measures"], texts["model"]["measures_is_table"].format(name=measures_table))
+            errors.add(spec, keys["measures"], texts["model"]["measures_is_table"].format(name=measures_table, key=keys["measures_table"]))
         shape = config.data(*mcode.LANGUAGE)["measures_table"]
         column = Column(shape["column"], hidden=True)
         tables.append(Table(measures_table, shape["m"].format(column=shape["column"]), [column], measures, desc=str(words["measures_description"])))
@@ -107,7 +108,7 @@ def _lake(tables: list[Table]) -> str | None:
     return next((t.mode for t in tables if t.mode in held), None)
 
 
-def _owned(spec: dict, tables: list[Table], names: list[str], warnings: list[str], errors: specyaml.Errors, mode: str) -> None:
+def _owned(spec: dict, tables: list[Table], names: list[str], warnings: list[str], errors: specyaml.Errors, mode: str | None) -> None:
     keys, texts = terms.keys(), terms.texts()["model"]
     listed = spec[keys["measures"]]
     measures = [m for i, s in enumerate(listed) if (m := member_spec.parsed_measure(s, names, warnings, errors, listed, i))]
