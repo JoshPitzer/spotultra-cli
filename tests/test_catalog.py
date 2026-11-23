@@ -480,6 +480,7 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tm
         "requirement": rid,
     }
     assert requirement_core.projects_of(home)[catalog_layout.INTERACTIVE_REPORTS_DIR] == [written["project"]]
+    assert "unregistered_projects" not in catalog_cmd.state()
     assert session.open_project(elsewhere).home == root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / written["project"]
     with pytest.raises(ProjectError, match="no requirement is 'nope'"):
         init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref="nope")

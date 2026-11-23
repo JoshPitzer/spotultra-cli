@@ -75,8 +75,8 @@ def state() -> dict:
         found[report_keys["projects"]] = {
             name: _count(root / catalog_layout.PROJECTS_DIR / name) for name in (catalog_layout.SEMANTIC_MODELS_DIR, catalog_layout.INTERACTIVE_REPORTS_DIR)
         }
-        registered = {p[report_keys["folder"]] for r in found[report_keys["requirements"]] for kind in r[report_keys["projects"]].values() for p in kind}
-        orphans = [str(p) for p in _project_folders(root) if str(p) not in registered]
+        registered = {p[report_keys["project"]] for r in found[report_keys["requirements"]] for kind in r[report_keys["projects"]].values() for p in kind}
+        orphans = [str(p) for p in _project_folders(root) if p.name not in registered]
         if orphans:
             found[report_keys["unregistered_projects"]] = orphans
         found[report_keys["deployed"]] = catalog_inventory.inventory(root)[names["inventory"]["deployed"]]
