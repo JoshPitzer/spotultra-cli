@@ -7,39 +7,42 @@ from ... import specyaml
 from .. import authoring, cost, palette, pbir, slots
 from ..fields import Ref, field_list
 from ..template.files import COMMON_KEYS
-from ..template.options import visual_effect_problems, visual_options
+from ..template.options import KNOWN_OPTIONS, visual_effect_problems, visual_options
 from ..theme import fill
 from .base import Base
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-_SORT = re.compile(r"^(.*?)(?:\s+(asc|desc))?$", re.I)
+SLOTS_PATH = ("report", "slots.yaml")
+TEMPLATE_PATH = ("report", "template.yaml")
 
 
 class Data(Base):
     def data_visual(
         self, spec: dict, filter_prefix: str, hover: list[Ref] = (), tooltip_page: str | None = None, override: dict | None = None
     ) -> tuple[dict, list[dict], bool]:
+        texts, given, vocab = self._texts(), self._keys(), pbir.names()
+        visual_keys, query_keys, names, props = vocab["visual_config"], vocab["visual_query"], vocab["objects"], vocab["properties"]
+        objects_key, container_key = visual_keys["objects"], visual_keys["container_objects"]
         kind = self._kind(spec)
-        if kind == "catalog_component":
-            unknown = specyaml.unknown_keys(spec, {"catalog_component", "width"})
+        if kind == given["catalog_component"]:
+            unknown = specyaml.unknown_keys(spec, {given["catalog_component"], given["visual_width"]})
             if unknown:
-                raise SpecError(f"catalog component: {unknown[0]}; allowed catalog_component, width")
+                raise SpecError(texts["catalog_keys"].format(unknown=unknown[0]))
             identity = spec[kind]
             component = self.catalog_components.get(identity)
             if component is None:
-                raise SpecError(f"catalog component {identity!r} is not installed")
+                raise SpecError(texts["catalog_missing"].format(identity=identity))
             visual = deepcopy(component["definition"])
-            for part, target in (("objects", "objects"), ("container", "visualContainerObjects")):
+            for part, target in (("objects", objects_key), ("container", container_key)):
                 for key, entries in pbir.styled(fill((override or {}).get(part) or {}, self.theme.values())).items():
                     pbir.merge_entries(visual.setdefault(target, {}), key, entries)
-            definition = self.visual_authoring.get(visual["visualType"])
-            for part in ("objects", "visualContainerObjects"):
+            definition = self.visual_authoring.get(visual[visual_keys["visual_type"]])
+            for part in (objects_key, container_key):
                 if part in visual:
                     visual[part] = authoring.native_objects(definition, visual[part], part)
-            return visual, [], bool(visual.get("query", {}).get("queryState"))
+            return visual, [], bool(visual.get(visual_keys["query"], {}).get(query_keys["query_state"]))
         held = override or {}
         if not self._fits(kind, held):
-            override = {"container": held["container"]} if kind != "text" and held.get("container") else None
+            override = {"container": held["container"]} if kind != given["text_box"] and held.get("container") else None
         preset = deepcopy(self.catalog_defaults.get(kind) or {})
         for part in ("objects", "container"):
             base = preset.setdefault(part, {})
@@ -49,98 +52,104 @@ class Data(Base):
             override = {**preset, **{key: value for key, value in (override or {}).items() if key not in ("objects", "container")}}
         gaps = (override or {}).get("unrepresented", [])
         override = fill({key: value for key, value in (override or {}).items() if key not in ("unrepresented", "preview_component")}, self.theme.values())
-        if kind == "text":
-            unknown = specyaml.unknown_keys(spec, {"text", "body", "width"})
+        if kind == given["text_box"]:
+            text, body = given["text_box"], given["text_box_body"]
+            unknown = specyaml.unknown_keys(spec, {text, body, given["visual_width"]})
             if unknown:
-                raise SpecError(f"text '{spec['text']}': {unknown[0]}; allowed body, width")
-            return self.text(str(spec["text"]), None if spec.get("body") is None else str(spec["body"])), [], False
+                raise SpecError(texts["text_keys"].format(text=spec[text], unknown=unknown[0]))
+            return self.text(str(spec[text]), None if spec.get(body) is None else str(spec[body])), [], False
         entry = self.registry[kind]
         problems = visual_effect_problems({**override, "visual": kind}, self.registry)
         if problems:
-            raise SpecError(config.data(*MESSAGES_PATH)["visuals"]["effects"].format(kind=kind, value=spec[kind], problems=config.listed(problems)))
+            raise SpecError(texts["effects"].format(kind=kind, value=spec[kind], problems=config.listed(problems)))
         definition = self.visual_authoring.get(entry["visual"])
         override["objects"] = authoring.native_objects(definition, override.get("objects") or {})
-        override["container"] = authoring.native_objects(definition, override.get("container") or {}, "visualContainerObjects")
+        override["container"] = authoring.native_objects(definition, override.get("container") or {}, container_key)
         spec = dict(spec)
-        for option in ("heatmap", "databars"):
+        for option in KNOWN_OPTIONS:
             if option not in override:
                 continue
             if option in visual_options(entry):
-                spec[option] = False if option == "databars" else override[option]
+                spec[option] = False if option == config.data(*TEMPLATE_PATH)["options"]["databars"] else override[option]
             elif override[option]:
-                raise SpecError(f"{kind} '{spec[kind]}': the template slot requests {option}; choose a visual supporting that effect")
+                raise SpecError(texts["slot_option"].format(kind=kind, value=spec[kind], option=option))
         allowed = {kind, *entry["roles"], *COMMON_KEYS, *visual_options(entry)}
         unknown = specyaml.unknown_keys(spec, allowed)
         if unknown:
-            raise SpecError(
-                config.data(*MESSAGES_PATH)["visuals"]["allowed"].format(
-                    kind=kind, value=spec[kind], unknown=unknown[0], allowed=config.listed(sorted(allowed - {kind}))
-                )
-            )
+            raise SpecError(texts["allowed"].format(kind=kind, value=spec[kind], unknown=unknown[0], allowed=config.listed(sorted(allowed - {kind}))))
         refs: dict[str, list[tuple[Ref, str | None]]] = {}
         for key, role in entry["roles"].items():
             if key in spec:
                 refs.setdefault(role, []).extend(self.fields.labelled(v) for v in field_list(spec[key]))
         if not refs:
-            raise SpecError(config.data(*MESSAGES_PATH)["visuals"]["no_fields"].format(kind=kind, value=spec[kind], roles=config.listed(entry["roles"])))
+            raise SpecError(texts["no_fields"].format(kind=kind, value=spec[kind], roles=config.listed(entry["roles"])))
         for gap in gaps:
-            note = f"{kind} {spec[kind]!r}: unrepresented source feature {gap['feature']!r} at {gap['box']}"
+            note = texts["unrepresented"].format(kind=kind, value=spec[kind], feature=gap["feature"], box=gap["box"])
             if note not in self.notes:
                 self.notes.append(note)
         binding = override.get("legend_binding")
         if binding and not slots.supports_legend(binding, refs, (definition or {}).get("palette", {})):
-            note = f"{kind} {spec[kind]!r}: the current fields cannot show the reviewed {binding} legend"
+            note = texts["legend"].format(kind=kind, value=spec[kind], binding=binding)
             if note not in self.notes:
                 self.notes.append(note)
         plotted = {r.prop for items in refs.values() for r, _ in items}
-        if entry["style"] == "chart" and hover and self.rule("behaviour")["charts_show_card_tooltips"]:
+        chart, tooltips = config.data(*SLOTS_PATH)["visual_kinds"]["chart"], vocab["visual_roles"]["tooltips"]
+        if entry["style"] == chart and hover and self.rule("behaviour")["charts_show_card_tooltips"]:
             extra = [(r, None) for r in hover if r.prop not in plotted]
             if extra:
-                refs["Tooltips"] = [*refs.get("Tooltips", []), *extra]
-        state = {role: {"projections": [r.projection(label) for r, label in items]} for role, items in refs.items()}
+                refs[tooltips] = [*refs.get(tooltips, []), *extra]
+        state = {role: {query_keys["projections"]: [r.projection(label) for r, label in items]} for role, items in refs.items()}
         note = cost.grid_warning(kind, str(spec[kind]), entry, state, self.rules)
         if note:
             self.notes.append(note)
-        visual = {"visualType": entry["visual"], "query": {"queryState": state}}
-        if spec.get("sort"):
-            visual["query"]["sortDefinition"] = self._sort(spec["sort"])
+        visual = {visual_keys["visual_type"]: entry["visual"], visual_keys["query"]: {query_keys["query_state"]: state}}
+        if spec.get(given["visual_sort"]):
+            visual[visual_keys["query"]][query_keys["sort_definition"]] = self._sort(spec[given["visual_sort"]])
         bare = {role: [r for r, _ in items] for role, items in refs.items()}
-        visual["objects"] = self._style(entry, spec, bare, override.get("gradient"), override.get("objects"), override.get("palette"))
-        if spec.get("reference"):
-            visual["objects"] |= self._reference_line(kind, spec, entry)
+        visual[objects_key] = self._style(entry, spec, bare, override.get("gradient"), override.get("objects"), override.get("palette"))
+        if spec.get(given["visual_reference"]):
+            visual[objects_key] |= self._reference_line(kind, spec, entry)
         section = (
             entry["style"] if isinstance(self.theme.styles.get(entry["style"]), dict) and "container" in self.theme.styles[entry["style"]] else "container"
         )
-        visual["visualContainerObjects"] = self._container(section, spec[kind] if isinstance(spec[kind], str) else "")
-        if spec.get("subtitle") is not None:
-            if not isinstance(spec["subtitle"], str):
-                raise SpecError(f"{kind} '{spec[kind]}': subtitle must be text")
-            pbir.properties(visual["visualContainerObjects"], "subTitle").update({"show": pbir.literal(True), "text": pbir.literal(spec["subtitle"])})
-        if entry["style"] == "chart" and tooltip_page:
-            visual["visualContainerObjects"]["visualTooltip"] = [
-                {"properties": {"show": pbir.literal(True), "type": pbir.literal("Canvas"), "section": pbir.literal(tooltip_page)}}
+        visual[container_key] = self._container(section, spec[kind] if isinstance(spec[kind], str) else "")
+        subtitle = given["visual_subtitle"]
+        if spec.get(subtitle) is not None:
+            if not isinstance(spec[subtitle], str):
+                raise SpecError(texts["subtitle"].format(kind=kind, value=spec[kind]))
+            pbir.properties(visual[container_key], names["subtitle"]).update({props["show"]: pbir.literal(True), props["text"]: pbir.literal(spec[subtitle])})
+        if entry["style"] == chart and tooltip_page:
+            canvas = vocab["visual_tooltip_values"]["canvas"]
+            visual[container_key][names["visual_tooltip"]] = [
+                {names["properties"]: {props["show"]: pbir.literal(True), props["type"]: pbir.literal(canvas), props["section"]: pbir.literal(tooltip_page)}}
             ]
         styled = pbir.styled(override.get("objects") or {})
+        query, paint, data_point = vocab["query"], vocab["fill"], names["data_point"]
         gradient = any(
-            "FillRule" in item.get("properties", {}).get("fill", {}).get("solid", {}).get("color", {}).get("expr", {})
-            for item in [*visual["objects"].get("dataPoint", []), *styled.get("dataPoint", [])]
+            query["fill_rule"]
+            in item.get(names["properties"], {}).get(props["fill"], {}).get(paint["solid"], {}).get(paint["color"], {}).get(query["expr"], {})
+            for item in [*visual[objects_key].get(data_point, []), *styled.get(data_point, [])]
         )
         if override.get("palette") and not gradient:
             profile = (self.visual_authoring.get(entry["visual"]) or {}).get("palette")
             for key, entries in palette.objects(override["palette"], bare, self.palette_members, profile).items():
-                pbir.merge_entries(visual["objects"], key, entries)
+                pbir.merge_entries(visual[objects_key], key, entries)
         for key, entries in styled.items():
-            pbir.merge_entries(visual["objects"], key, entries)
+            pbir.merge_entries(visual[objects_key], key, entries)
         if override.get("databars"):
-            self._scoped_databars(visual["objects"], bare.get("Values", []), override["databars"], kind, str(spec[kind]))
-        self._complete_databar_colors(visual["objects"])
+            self._scoped_databars(visual[objects_key], bare.get(vocab["visual_roles"]["values"], []), override["databars"], kind, str(spec[kind]))
+        self._complete_databar_colors(visual[objects_key])
         for key, entries in pbir.panel_container(override.get("container") or {}).items():
-            pbir.merge_entries(visual["visualContainerObjects"], key, entries)
-        visual["objects"] = authoring.native_objects(definition, visual["objects"])
-        visual["visualContainerObjects"] = authoring.native_objects(definition, visual["visualContainerObjects"], "visualContainerObjects")
-        filters = [self.fields.filter(f, f"{filter_prefix}_f{i}") for i, f in enumerate(field_list(spec.get("filters") or []))]
-        if spec.get("top") is not None:
-            filters.append(self._top(kind, spec, bare, f"{filter_prefix}_top"))
+            pbir.merge_entries(visual[container_key], key, entries)
+        visual[objects_key] = authoring.native_objects(definition, visual[objects_key])
+        visual[container_key] = authoring.native_objects(definition, visual[container_key], container_key)
+        named = self._values()["filter_names"]
+        filters = [
+            self.fields.filter(f, named["field"].format(prefix=filter_prefix, index=i))
+            for i, f in enumerate(field_list(spec.get(given["visual_filters"]) or []))
+        ]
+        if spec.get(given["visual_top"]) is not None:
+            filters.append(self._top(kind, spec, bare, named["top"].format(prefix=filter_prefix)))
         return visual, filters, True
 
     def _fits(self, kind: str, held: dict) -> bool:
@@ -153,27 +162,38 @@ class Data(Base):
         return held.get("kind") == entry["style"] and (not identity or (identity in self.registry and self.registry[identity]["visual"] == entry["visual"]))
 
     def _reference_line(self, kind: str, spec: dict, entry: dict) -> dict:
-        ref = self.fields.ref(str(spec["reference"]))
-        if entry["style"] != "chart" or ref.kind != "Measure":
-            raise SpecError(f"{kind} '{spec[kind]}': reference names a measure drawn as a line across a chart")
-        props = pbir.properties(self._objects("reference_line"), "line")
-        props = {"show": props.pop("show", pbir.literal(True)), "displayName": pbir.literal(ref.prop), "value": {"expr": ref.field()}, **props}
-        horizontal = entry["visual"].endswith("BarChart") and not entry["visual"].endswith("ColumnChart")
-        return {("xAxisReferenceLine" if horizontal else "y1AxisReferenceLine"): [{"properties": props, "selector": {"id": "0"}}]}
+        vocab = pbir.names()
+        names, props, query, suffixes = vocab["objects"], vocab["properties"], vocab["query"], vocab["visual_type_suffixes"]
+        ref = self.fields.ref(str(spec[self._keys()["visual_reference"]]))
+        if entry["style"] != config.data(*SLOTS_PATH)["visual_kinds"]["chart"] or ref.kind != query["measure"]:
+            raise SpecError(self._texts()["reference_line"].format(kind=kind, value=spec[kind]))
+        line = pbir.properties(self._objects("reference_line"), "line")
+        line = {
+            props["show"]: line.pop(props["show"], pbir.literal(True)),
+            props["display_name"]: pbir.literal(ref.prop),
+            props["value"]: {query["expr"]: ref.field()},
+            **line,
+        }
+        horizontal = entry["visual"].endswith(suffixes["bar"]) and not entry["visual"].endswith(suffixes["column"])
+        axis = names["x_axis_reference_line"] if horizontal else names["y1_axis_reference_line"]
+        return {axis: [{names["properties"]: line, names["selector"]: {vocab["selector"]["id"]: vocab["selector_values"]["reference_line"]}}]}
 
     def _top(self, kind: str, spec: dict, refs: dict[str, list[Ref]], name: str) -> dict:
-        columns = [r for role in refs.values() for r in role if r.kind == "Column"]
+        column = pbir.names()["query"]["column"]
+        columns = [r for role in refs.values() for r in role if r.kind == column]
         if not columns:
-            raise SpecError(f"{kind} '{spec[kind]}': top needs a column to rank (the category, or the first column of a table)")
-        return self.fields.top(spec["top"], columns[0], name)
+            raise SpecError(self._texts()["top_column"].format(kind=kind, value=spec[kind]))
+        return self.fields.top(spec[self._keys()["visual_top"]], columns[0], name)
 
     def _kind(self, spec: dict) -> str:
         kinds = [k for k in spec if k in self.kinds()]
         if len(kinds) != 1:
-            raise SpecError(config.data(*MESSAGES_PATH)["visuals"]["type_key"].format(spec=spec, kinds=config.listed(sorted(self.kinds()))))
+            raise SpecError(self._texts()["type_key"].format(spec=spec, kinds=config.listed(sorted(self.kinds()))))
         return kinds[0]
 
     def _sort(self, text: str) -> dict:
-        match = _SORT.match(str(text).strip())
-        direction = "Descending" if (match.group(2) or "").lower() == "desc" else "Ascending"
-        return {"sort": [{"field": self.fields.ref(match.group(1)).field(), "direction": direction}], "isDefaultSort": True}
+        vocab, written = pbir.names(), self._values()["sort"]
+        keys, directions = vocab["sort_definition"], vocab["sort_definition_values"]
+        match = re.match(written["pattern"], str(text).strip(), re.I)
+        direction = directions["descending"] if (match.group(2) or "").lower() == written["descending"] else directions["ascending"]
+        return {keys["sort"]: [{keys["field"]: self.fields.ref(match.group(1)).field(), keys["direction"]: direction}], keys["is_default_sort"]: True}

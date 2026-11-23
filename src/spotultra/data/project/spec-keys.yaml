@@ -54,6 +54,8 @@ report.yaml:
   reserved_kinds: [text_box, catalog_component]
   banner_color: color
   reference_detail: detail
+  visual_matrix: matrix
+  visual_table: table
 spotultra.yaml:
   sample_rows: sample_rows
   freshness_m: freshness_m

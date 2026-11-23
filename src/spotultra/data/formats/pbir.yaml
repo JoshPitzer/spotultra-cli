@@ -100,6 +100,7 @@ query:
   aggregation: Aggregation
   hierarchy: Hierarchy
   hierarchy_level: HierarchyLevel
+  expression_name: ExpressionName
 query_values:
   version: 2
   descending: 2
@@ -172,6 +173,13 @@ objects:
   reference_label: referenceLabel
   reference_label_title: referenceLabelTitle
   reference_label_detail: referenceLabelDetail
+  data: data
+  header: header
+  items: items
+  visual_tooltip: visualTooltip
+  x_axis_reference_line: xAxisReferenceLine
+  y1_axis_reference_line: y1AxisReferenceLine
+  column_formatting: columnFormatting
 properties:
   show: show
   radius: radius
@@ -230,6 +238,12 @@ properties:
   title_content_type: titleContentType
   title_text: titleText
   detail_value: detailValue
+  mode: mode
+  text_size: textSize
+  display_name: displayName
+  section: section
+  back_color: backColor
+  data_bars: dataBars
 text_run:
   value: value
   text_style: textStyle
@@ -349,6 +363,7 @@ visual_config:
   objects: objects
   container_objects: visualContainerObjects
   drill_filter_other_visuals: drillFilterOtherVisuals
+  sync_group: syncGroup
 visual_query:
   query_state: queryState
   projections: projections
@@ -373,6 +388,8 @@ visual_roles:
   series: Series
   category: Category
   trend: TrendVisualCategory
+  values: Values
+  tooltips: Tooltips
 selector:
   id: id
   data: data
@@ -385,6 +402,7 @@ selector_values:
   press: press
   disabled: disabled
   selected: selected
+  reference_line: "0"
 alignment_values:
   left: left
   center: center
@@ -426,15 +444,38 @@ label_position_values:
   pie: [Auto, InsideEnd, InsideCenter, InsideBase, OutsideEnd]
 slicer_mode_values:
   range: [between, before, after, lessthan, greaterthan]
+  relative: [relative, relativetime, relativedatepicker]
+  dropdown: Dropdown
 sort_definition:
   sort: sort
   field: field
   direction: direction
+  is_default_sort: isDefaultSort
 sort_definition_values:
   ascending: Ascending
+  descending: Descending
 selector_data:
   data_view_wildcard: dataViewWildcard
 data_view_wildcard:
   matching_option: matchingOption
 title_content_type_values:
   custom: custom
+sync_group:
+  group_name: groupName
+  field_changes: fieldChanges
+  filter_changes: filterChanges
+visual_tooltip_values:
+  canvas: Canvas
+data_bars:
+  positive_color: positiveColor
+  negative_color: negativeColor
+  axis_color: axisColor
+  hide_text: hideText
+  reverse_direction: reverseDirection
+data_bars_values:
+  positive_color: maxColor
+  negative_color: minColor
+  axis_color: foreground
+visual_type_suffixes:
+  bar: BarChart
+  column: ColumnChart
