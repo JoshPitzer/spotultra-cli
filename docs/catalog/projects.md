@@ -31,7 +31,7 @@ projects/
 
 ## Names
 
-Deployed items are named from the catalog's naming convention, `_settings/naming-conventions.yaml`, rendered over the project name: by default `{name} Semantic Model`, `{name} Report`, `{name} Discovery` and `{name} Probe`. `discover` writes the model name into the draft, a report project's report takes its name from the convention, and `check` refuses a `model.yaml` or `report.yaml` whose name departs from it. See [settings](settings.md).
+Deployed items are named from the catalog's naming convention, `_settings/naming-conventions.yaml`, rendered over the project name: by default `{name} Semantic Model`, `{name} Report`, `{name} Discovery` and `{name} Probe`. `discover` writes the model name into the draft, a `model.yaml` that leaves out `name` and a report project's report take theirs from the convention, and `check` refuses a `model.yaml` or `report.yaml` whose written name departs from it. See [settings](settings.md).
 
 ## Records
 

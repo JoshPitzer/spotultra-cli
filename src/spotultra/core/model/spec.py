@@ -8,14 +8,16 @@ from .parsing import member_spec, model_checks, policy_spec, storage_checks, tab
 from .semantic import Column, Model, Table
 
 
-def load(path: Path, source: dict | None = None, text: str | None = None, rules: dict | None = None) -> tuple[Model, list[str]]:
-    model, warnings, messages, _ = parse(path, source, text, rules)
+def load(path: Path, source: dict | None = None, text: str | None = None, rules: dict | None = None, name: str | None = None) -> tuple[Model, list[str]]:
+    model, warnings, messages, _ = parse(path, source, text, rules, name)
     if messages:
         raise SpecError(config.listed(dict.fromkeys(messages)))
     return model, warnings
 
 
-def parse(path: Path, source: dict | None = None, text: str | None = None, rules: dict | None = None) -> tuple[Model, list[str], list[str], dict]:
+def parse(
+    path: Path, source: dict | None = None, text: str | None = None, rules: dict | None = None, name: str | None = None
+) -> tuple[Model, list[str], list[str], dict]:
     texts = terms.texts()
     if not isinstance(rules, dict) or not isinstance(rules.get("model"), dict):
         raise SpecError(texts["model"]["rules_needed"])
@@ -25,8 +27,8 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
         raise SpecError(texts["model"]["not_found"].format(path=path))
     keys = terms.keys()
     spec = specyaml.load(path, text) or {}
-    if not isinstance(spec, dict) or keys["name"] not in spec or not spec.get(keys["tables"]):
-        raise SpecError(texts["model"]["name_tables"].format(path=path))
+    if not isinstance(spec, dict) or (keys["name"] not in spec and name is None) or not spec.get(keys["tables"]):
+        raise SpecError(texts["model"]["name_tables" if name is None else "tables_needed"].format(path=path))
     errors = specyaml.Errors(path)
     for message in specyaml.unknown_keys(spec, terms.MODEL_KEYS):
         unknown_key = next(k for k in spec if k not in terms.MODEL_KEYS)
@@ -71,7 +73,8 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
     given = spec.get(keys["relationships"]) or []
     relationships = [r for i, text in enumerate(given) if (r := member_spec.parsed_relationship(text, errors, spec[keys["relationships"]], i))]
     expressions = policy_spec.checked_range(spec, source, tables, _expressions(spec, source, warnings), errors, warnings)
-    model = Model(str(specyaml.raw(spec, keys["name"])), tables, expressions, relationships, culture)
+    written = str(specyaml.raw(spec, keys["name"])) if keys["name"] in spec else name
+    model = Model(written, tables, expressions, relationships, culture)
     if not errors.messages:
         model_checks.check_model(model, spec, measures_table, errors)
         storage_checks.check(model, spec, errors, warnings)

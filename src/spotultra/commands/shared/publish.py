@@ -25,7 +25,8 @@ def _texts() -> dict:
 
 def load_model(project: Project) -> tuple[Model, list[str]]:
     target.refuse_model_commands(project, MODEL_FILE)
-    return model_spec.load(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement, project.report_template))
+    rules = settings.rules(project.dir, project.requirement, project.report_template)
+    return model_spec.load(project.path(MODEL_FILE), model_source(project), rules=rules, name=model_name(project))
 
 
 def model_for_report(project: Project, work: target.Work, also: list[runs.Ask] | None = None) -> tuple[Model, target.ModelTarget | None, list]:
@@ -37,7 +38,12 @@ def model_for_report(project: Project, work: target.Work, also: list[runs.Ask] |
 
 
 def parse_model(project: Project) -> tuple[Model, list[str], list[str], dict]:
-    return model_spec.parse(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement, project.report_template))
+    rules = settings.rules(project.dir, project.requirement, project.report_template)
+    return model_spec.parse(project.path(MODEL_FILE), model_source(project), rules=rules, name=model_name(project))
+
+
+def model_name(project: Project) -> str:
+    return naming.item(MODEL_KIND, project.dir, project.name, project.requirement)
 
 
 def model_source(project: Project) -> dict | None:

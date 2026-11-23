@@ -10,7 +10,7 @@ from ...core.report import writer as report_writer
 from ...errors import ServiceError, SpecError
 from ...exchange import layout
 from ..shared import session, target
-from ..shared.publish import parse_model, report_palette_members
+from ..shared.publish import MODEL_KIND, REPORT_KIND, model_name, parse_model, report_palette_members
 
 MESSAGES = ("messages", "develop.yaml")
 SPEC_KEYS = ("project", "spec-keys.yaml")
@@ -40,16 +40,16 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
     if model is not None and not project.report_only:
         result.update({keys["tables"]: len(model.tables), **model.counts()})
         resolve(model, locations, errors, warnings)
-        expected = naming.item("semantic_model", project.dir, project.name, project.requirement)
+        expected = model_name(project)
         if model.name != expected:
-            errors.append(naming.mismatch(governing, "semantic_model", project.path(MODEL_FILE), model.name, expected))
+            errors.append(naming.mismatch(governing, MODEL_KIND, project.path(MODEL_FILE), model.name, expected))
     if model is not None and project.path(REPORT_FILE).exists():
         try:
             spec = report_writer.load(project.path(REPORT_FILE))
             report_name = config.data(*SPEC_KEYS)[REPORT_FILE]["name"]
-            expected = naming.item("report", project.dir, project.name, project.requirement)
+            expected = naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
             if project.report_only and (spec.get(report_name) or expected) != expected:
-                errors.append(naming.mismatch(governing, "report", project.path(REPORT_FILE), str(spec.get(report_name)), expected))
+                errors.append(naming.mismatch(governing, REPORT_KIND, project.path(REPORT_FILE), str(spec.get(report_name)), expected))
             template = settings.report_template(project.dir, project.requirement, chosen=project.report_template)
             problems = settings.template_problems(project.dir, project.requirement, project.theme, template, project.report_template)
             errors += problems

@@ -98,7 +98,7 @@ def _errors(project: Project, path: Path, text: str) -> tuple[list[str], list[st
     location = _location()
     try:
         model, warnings, messages, locations = model_spec.parse(
-            path, publish.model_source(project), text, settings.rules(project.dir, project.requirement, project.report_template)
+            path, publish.model_source(project), text, settings.rules(project.dir, project.requirement, project.report_template), publish.model_name(project)
         )
     except SpecError as e:
         return [location.sub("", m) for m in str(e).splitlines()], []

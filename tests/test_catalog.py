@@ -629,6 +629,8 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
         r"expected 'Sales Semantic Model'",
     ):
         check.run(session.open_project(folder), None)
+    (folder / "model.yaml").write_text("tables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
+    assert check.run(session.open_project(folder), None)["model"] == "Sales Semantic Model"
     (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
     assert check.run(session.open_project(folder), None)["model"] == "Sales Semantic Model"
 

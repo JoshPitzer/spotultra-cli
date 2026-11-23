@@ -1,0 +1,81 @@
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+from conftest import replay, template_rules
+
+from spotultra.commands.develop import check
+from spotultra.commands.develop import edit as edit_flow
+from spotultra.commands.shared import publish, session
+from spotultra.core import naming, pbip
+from spotultra.core.catalog import naming as catalog_naming
+from spotultra.core.model import spec as model_spec
+from spotultra.core.model.parsing import terms
+from spotultra.errors import SpecError
+from spotultra.exchange import layout
+
+
+def _convention(catalog_root: Path) -> None:
+    catalog_naming.naming_path(catalog_root).write_text(yaml.safe_dump(catalog_naming.naming_default()))
+
+
+def _unnamed(project_dir: Path) -> Path:
+    path = project_dir / "model.yaml"
+    lead = f"{terms.keys()['name']}:"
+    path.write_text("".join(line for line in path.read_text().splitlines(keepends=True) if not line.startswith(lead)))
+    return path
+
+
+def _expected(project) -> str:
+    return naming.item(publish.MODEL_KIND, project.dir, project.name, project.requirement)
+
+
+def test_a_model_without_a_name_builds_deploys_and_checks_under_the_conventional_name(project_dir, catalog_root, tenant):
+    _convention(catalog_root)
+    _unnamed(project_dir)
+    project = session.open_project(project_dir)
+    expected = _expected(project)
+    assert expected != project.name and publish.model_name(project) == expected
+    assert publish.load_model(project)[0].name == expected and publish.parse_model(project)[0].name == expected
+    built = publish.build_model(project)
+    assert pbip.identify(Path(built[layout.names()["result"]["folder"]]))[1] == expected
+    assert check.run(project, None)[layout.names()["result"]["model"]] == expected
+    replay(tenant, project_dir, lambda found, work: publish.deploy_all(found, work))
+    assert list(tenant.items) == [expected]
+
+
+def test_a_written_name_outside_the_convention_still_fails_check(project_dir, catalog_root):
+    _convention(catalog_root)
+    project = session.open_project(project_dir)
+    assert publish.load_model(project)[0].name == project.name
+    with pytest.raises(SpecError, match=rf"name '{re.escape(project.name)}' does not follow .* expected '{re.escape(_expected(project))}'"):
+        check.run(project, None)
+
+
+def test_edit_checks_a_model_without_a_name_and_keeps_it_unwritten(project_dir, catalog_root):
+    _convention(catalog_root)
+    path = _unnamed(project_dir)
+    found = session.open_project(project_dir)
+    ok = layout.names()["check_status"]["ok"]
+    assert edit_flow.run(found, op="{set: {culture: en-GB}}").endswith(ok)
+    edited = yaml.safe_load(path.read_text())
+    assert terms.keys()["name"] not in edited and edited[terms.keys()["culture"]] == "en-GB"
+
+
+def test_the_spec_takes_the_given_name_only_when_it_writes_none(project_dir):
+    path = _unnamed(project_dir)
+    refused = terms.texts()["model"]["name_tables"].format(path=path)
+    with pytest.raises(SpecError, match=re.escape(refused)):
+        model_spec.load(path, rules=template_rules())
+    given = project_dir.name
+    tableless = project_dir / "tableless.yaml"
+    tableless.write_text(f"{terms.keys()['culture']}: en-GB\n")
+    with pytest.raises(SpecError, match=re.escape(terms.texts()["model"]["tables_needed"].format(path=tableless))):
+        model_spec.load(tableless, rules=template_rules(), name=given)
+    assert model_spec.load(path, rules=template_rules(), name=given)[0].name == given
+    assert model_spec.parse(path, rules=template_rules(), name=given)[0].name == given
+    named = project_dir / "named.yaml"
+    written = {terms.keys()["name"]: path.stem, **yaml.safe_load(path.read_text())}
+    named.write_text(yaml.safe_dump(written, sort_keys=False))
+    assert model_spec.load(named, rules=template_rules(), name=given)[0].name == path.stem

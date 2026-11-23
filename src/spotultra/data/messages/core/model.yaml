@@ -77,6 +77,7 @@ model:
   rules_needed: "model.yaml needs the report template's rules.yaml with its `model` section (the catalog's _settings/report-templates)"
   not_found: "{path} not found: write model.yaml (name, tables, measures, relationships; see `spotultra guide`)"
   name_tables: "{path}: needs `name` and `tables`"
+  tables_needed: "{path}: needs `tables`"
   unknown_keys: "model: {message}; model keys: {keys}"
   row_level: "calculated columns that use only their own row; derive them in Power Query (a column `m:` in a `source:` table, a step in an `m:` table) so they are computed at refresh and any error is reported:\n{columns}"
   measures_is_table: "measures: the measures table '{name}' is also a table of the model; set measures_table to another name"
@@ -111,7 +112,7 @@ refresh_policy:
 edit:
   put_table: "{{name, {forms}, columns, ...}}"
   keeps_source: "; from: {source} keeps the source column"
-  model_needs: "model.yaml: needs `name` and `tables`"
+  model_needs: "model.yaml: needs `tables`"
   operations_needed: "edits: a list of operations, each a mapping {<operation>: <arguments>}"
   change: "{number} {operation}: {change}"
   one_mapping: "operation {number}: write one mapping {{<operation>: <arguments>}}, got {operation!r}"
