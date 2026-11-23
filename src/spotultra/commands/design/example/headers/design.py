@@ -1,26 +1,24 @@
-import re
-
 from ..... import config
-from .....core.report import slots
+from .....core.report import headers, pbir, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
-GROUP_KEYS = {"box", "surface", "items"}
-SURFACE_KEYS = {"background", "border", "radius"}
-TEXT_KEYS = {"id", "kind", "box", "alignment", "typography", "content"}
-IMAGE_KEYS = {"id", "kind", "box", "logo"}
-IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 RECORDS_DIR = "example"
 RECORDS_FILE = "records.yaml"
+GROUP_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["header_design"].values())
+SURFACE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["header_surface"].values())
+TEXT_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["header_item"][name] for name in ("id", "kind", "box", "alignment", "typography", "content")}
+IMAGE_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["header_item"][name] for name in ("id", "kind", "box", "logo")}
+IDENTIFIER = headers.IDENTIFIER
 
 
-def _records() -> dict:
+def records() -> dict:
     return config.data(RECORDS_DIR, RECORDS_FILE)
 
 
-def _messages() -> dict:
+def messages() -> dict:
     return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["headers"]
 
 
@@ -29,10 +27,11 @@ def _design_messages() -> dict:
 
 
 def layer_elements(entry: dict) -> list[dict]:
+    keys = records()
     found = {}
-    for region in entry.get("elements", []):
-        for item in region["items"]:
-            found.setdefault(tuple(item["box"]), item)
+    for region in entry.get(keys["target"]["elements"], []):
+        for item in region[keys["element_group"]["items"]]:
+            found.setdefault(tuple(item[keys["element"]["box"]]), item)
     return [found[box] for box in slots.reading_order(list(found))]
 
 
@@ -47,9 +46,10 @@ def _contains(outer: tuple, inner: tuple) -> bool:
 
 
 def remaining(entry: dict) -> list[dict]:
-    names = entry.get("names", {})
-    named = {as_box(names.get(key)) for key in ("title", "subtitle")} if isinstance(names, dict) else set()
-    return [item for item in layer_elements(entry) if tuple(item["box"]) not in named]
+    keys, roles = records(), config.data(*slots.VALUES_PATH)["roles"]
+    names = entry.get(keys["target"]["names"], {})
+    named = {as_box(names.get(key)) for key in (roles["title"], roles["subtitle"])} if isinstance(names, dict) else set()
+    return [item for item in layer_elements(entry) if tuple(item[keys["element"]["box"]]) not in named]
 
 
 def _sample(value: object, parent: tuple, name: str) -> list | None:
@@ -57,106 +57,129 @@ def _sample(value: object, parent: tuple, name: str) -> list | None:
         return None
     box = as_box(value)
     if box is None or not _contains(parent, box):
-        raise ProjectError(f"--design: header {name} box must lie within its measured group: {value} is not inside {list(parent)}")
+        raise ProjectError(messages()["sample_box"].format(name=name, value=value, parent=list(parent)))
     return list(box)
 
 
 def _surface(value: object, parent: tuple) -> dict:
+    keys = records()["header_surface"]
     if not isinstance(value, dict) or set(value) != SURFACE_KEYS:
-        raise ProjectError(_messages()["surface"])
-    radius = value["radius"]
+        raise ProjectError(messages()["surface"])
+    radius = value[keys["radius"]]
     if type(radius) is not int or not 0 <= radius <= min(parent[2] - parent[0], parent[3] - parent[1]) // 2:
-        raise ProjectError("--design: header radius must be a whole number fitting within its group")
-    return {"radius": radius, **{key: _sample(value[key], parent, key) for key in ("background", "border")}}
+        raise ProjectError(messages()["radius"])
+    return {keys["radius"]: radius, **{key: _sample(value[key], parent, key) for key in (keys["background"], keys["border"])}}
 
 
 def _content(value: object) -> dict:
+    keys, texts = records()["header_content"], messages()
     if not isinstance(value, dict):
-        raise ProjectError(_messages()["content"])
-    if set(value) == {"text"}:
-        if not isinstance(value["text"], str) or not value["text"].strip():
-            raise ProjectError("--design: literal header text must be nonempty")
-    elif set(value) == {"intent", "binding", "preview"}:
-        if any(not isinstance(value[key], str) or not value[key].strip() for key in ("intent", "preview")):
-            raise ProjectError("--design: dynamic header content requires descriptive intent and explicit sample preview text")
-        if value["binding"] is not None and (not isinstance(value["binding"], str) or not value["binding"].strip()):
-            raise ProjectError("--design: header binding is a measure name or null when unresolved")
+        raise ProjectError(texts["content"])
+    if set(value) == {keys["text"]}:
+        if not isinstance(value[keys["text"]], str) or not value[keys["text"]].strip():
+            raise ProjectError(texts["literal"])
+    elif set(value) == {keys["intent"], keys["binding"], keys["preview"]}:
+        if any(not isinstance(value[key], str) or not value[key].strip() for key in (keys["intent"], keys["preview"])):
+            raise ProjectError(texts["dynamic"])
+        binding = value[keys["binding"]]
+        if binding is not None and (not isinstance(binding, str) or not binding.strip()):
+            raise ProjectError(texts["binding"])
     else:
-        raise ProjectError(_messages()["content_keys"])
+        raise ProjectError(texts["content_keys"])
     return dict(value)
 
 
 def _item(value: object, parent: tuple, used: set[str]) -> dict:
-    if not isinstance(value, dict) or value.get("kind") not in ("text", "image"):
-        raise ProjectError("--design: a header child kind is text or image")
-    keys = TEXT_KEYS if value["kind"] == "text" else IMAGE_KEYS
-    if set(value) != keys:
-        raise ProjectError(_messages()["child_keys"].format(kind=value["kind"], keys=config.listed(sorted(keys))))
-    identity = value["id"]
+    keys, texts, vocab = records()["header_item"], messages(), pbir.names()
+    kinds, style_keys, named = config.data(*headers.VALUES_PATH)["item_kinds"], vocab["text_style"], vocab["text_style_values"]
+    if not isinstance(value, dict) or value.get(keys["kind"]) not in (kinds["text"], kinds["image"]):
+        raise ProjectError(texts["kind"])
+    found_keys = TEXT_KEYS if value[keys["kind"]] == kinds["text"] else IMAGE_KEYS
+    if set(value) != found_keys:
+        raise ProjectError(texts["child_keys"].format(kind=value[keys["kind"]], keys=config.listed(sorted(found_keys))))
+    identity = value[keys["id"]]
     if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity) or identity.casefold() in used:
-        raise ProjectError("--design: header child ids must be unique identifiers starting with a letter")
+        raise ProjectError(texts["child_id"])
     used.add(identity.casefold())
-    box = _sample(value["box"], parent, "child")
+    box = _sample(value[keys["box"]], parent, texts["child"])
     if box is None:
-        raise ProjectError("--design: a header child needs a measured box")
-    found = {"id": identity, "kind": value["kind"], "box": box}
-    if value["kind"] == "image":
-        if type(value["logo"]) is not bool:
-            raise ProjectError("--design: a header image child states logo true for a company or product logo, or false for other artwork")
-        return {**found, "logo": value["logo"]}
-    if value["alignment"] not in ("left", "center", "right"):
-        raise ProjectError(_messages()["alignment"])
-    style = value["typography"]
+        raise ProjectError(texts["child_box"])
+    found = {keys["id"]: identity, keys["kind"]: value[keys["kind"]], keys["box"]: box}
+    if value[keys["kind"]] == kinds["image"]:
+        if type(value[keys["logo"]]) is not bool:
+            raise ProjectError(texts["logo"])
+        return {**found, keys["logo"]: value[keys["logo"]]}
+    if value[keys["alignment"]] not in vocab["alignment_values"].values():
+        raise ProjectError(texts["alignment"])
+    style = value[keys["typography"]]
     problems = template_text_runs.text_run_problems(style, require_typography=True)
     if problems:
-        raise ProjectError(_messages()["typography"].format(problems=config.listed(problems)))
-    if "color" in style:
-        raise ProjectError("--design: header text colour is measured from its source box")
-    if style["fontWeight"] not in ("normal", "bold") or style.get("textDecoration", "none") not in ("none", "underline"):
-        raise ProjectError("--design: header text supports normal or bold weight and none or underline decoration")
-    content = _content(value["content"])
-    if "intent" in content and (style["transform"] != "none" or style["character_spacing"]):
-        raise ProjectError("--design: dynamic header text requires transform none and empty character_spacing")
+        raise ProjectError(texts["typography"].format(problems=config.listed(problems)))
+    if style_keys["color"] in style:
+        raise ProjectError(texts["colour"])
+    weights, decorations = (named["normal"], named["bold"]), (named["none"], named["underline"])
+    if style[style_keys["font_weight"]] not in weights or style.get(style_keys["text_decoration"], named["none"]) not in decorations:
+        raise ProjectError(texts["weight"])
+    content = _content(value[keys["content"]])
+    none = config.data(*headers.PBIR_VALUES_PATH)["text"]["transforms"]["none"]
+    if records()["header_content"]["intent"] in content and (style["transform"] != none or style["character_spacing"]):
+        raise ProjectError(texts["dynamic_style"])
     return {
         **found,
-        "alignment": value["alignment"],
-        "typography": {"fontStyle": "normal", "textDecoration": "none", **style},
-        "content": content,
+        keys["alignment"]: value[keys["alignment"]],
+        keys["typography"]: {style_keys["font_style"]: named["normal"], style_keys["text_decoration"]: named["none"], **style},
+        keys["content"]: content,
     }
 
 
 def validate(entry: dict, given: object) -> list[dict]:
-    if entry.get("status") != "captured":
-        raise ProjectError("--design requires a captured header layer; set its regions and named text first")
-    boxes = [tuple(item["box"]) for item in remaining(entry)]
+    keys, texts = records(), messages()
+    group_keys = keys["header_design"]
+    if entry.get(keys["target"]["status"]) != keys["statuses"]["captured"]:
+        raise ProjectError(texts["not_captured"])
+    boxes = [tuple(item[keys["element"]["box"]]) for item in remaining(entry)]
     if given is None and not boxes:
         return []
     if not isinstance(given, list):
-        raise ProjectError("--design for header is a list covering every element beyond its named title and subtitle")
+        raise ProjectError(texts["not_list"])
     found, used = {}, set()
     for group in given:
         if not isinstance(group, dict) or set(group) != GROUP_KEYS:
-            raise ProjectError(_messages()["group_keys"])
-        box = as_box(group["box"])
+            raise ProjectError(texts["group_keys"])
+        box = as_box(group[group_keys["box"]])
         if box is None or box not in boxes or box in found:
             why = (
                 _design_messages()["named_twice"]
                 if box in found
                 else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
             )
-            raise ProjectError(_messages()["group_box"].format(box=group[_records()["element"]["box"]], why=why))
-        if not isinstance(group["items"], list) or not group["items"]:
-            raise ProjectError("--design: every header group needs interpreted text or image children")
-        found[box] = {"box": list(box), "surface": _surface(group["surface"], box), "items": [_item(item, box, used) for item in group["items"]]}
+            raise ProjectError(texts["group_box"].format(box=group[group_keys["box"]], why=why))
+        items = group[group_keys["items"]]
+        if not isinstance(items, list) or not items:
+            raise ProjectError(texts["no_items"])
+        found[box] = {
+            group_keys["box"]: list(box),
+            group_keys["surface"]: _surface(group[group_keys["surface"]], box),
+            group_keys["items"]: [_item(item, box, used) for item in items],
+        }
     if set(found) != set(boxes):
-        raise ProjectError("--design: interpret every current header element beyond the named title and subtitle exactly once")
+        raise ProjectError(texts["coverage"])
     return [found[box] for box in boxes]
 
 
 def suggest(entry: dict) -> dict:
+    keys = records()
+    choice, group_keys, surface_keys = keys["design_choice"], keys["header_design"], keys["header_surface"]
     measured = remaining(entry)
     return {
-        "value": [{"box": list(item["box"]), "surface": {"background": None, "border": None, "radius": 0}, "items": []} for item in measured],
-        "candidates": measured,
-        "uncertainties": ["header_design"] if measured else [],
+        choice["value"]: [
+            {
+                group_keys["box"]: list(item[keys["element"]["box"]]),
+                group_keys["surface"]: {surface_keys["background"]: None, surface_keys["border"]: None, surface_keys["radius"]: 0},
+                group_keys["items"]: [],
+            }
+            for item in measured
+        ],
+        choice["candidates"]: measured,
+        choice["uncertainties"]: ["header_design"] if measured else [],
     }

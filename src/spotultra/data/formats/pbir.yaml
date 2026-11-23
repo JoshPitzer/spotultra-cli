@@ -244,6 +244,7 @@ properties:
   section: section
   back_color: backColor
   data_bars: dataBars
+  line_weight: lineWeight
 text_run:
   value: value
   text_style: textStyle
@@ -416,6 +417,7 @@ vertical_alignment_values:
 icon_values:
   shapes: [information, reset, back, help, leftArrow, rightArrow, upArrow, downArrow, blank, bookmarks, applyAllSlicers, clearAllSlicers]
   placement: custom
+  blank: blank
 filter_config:
   property: filterConfig
   filters: filters
@@ -479,3 +481,8 @@ data_bars_values:
 visual_type_suffixes:
   bar: BarChart
   column: ColumnChart
+icon_placement_values:
+  left: left
+  right: right
+  above: above
+  below: below

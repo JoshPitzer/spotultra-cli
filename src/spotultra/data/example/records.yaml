@@ -371,6 +371,7 @@ stage_files:
     neutral: navigation-neutral-background.png
     marker: navigation-selected-surface.png
   image_format: PNG
+  header_asset: "header-{identity}.png"
 look_files:
   figure_parts: figure-parts.png
   crop: "{image}-{bounds}.png"
@@ -413,3 +414,51 @@ style_record:
   style: style
   items: items
   surface: surface
+control_design:
+  box: box
+  items: items
+control_item:
+  id: id
+  kind: kind
+  box: box
+  radius: radius
+  shadow: shadow
+  state: state
+  label: label
+  icon: icon
+  action: action
+control_label:
+  text: text
+  box: box
+  alignment: alignment
+  typography: typography
+control_icon:
+  name: name
+  box: box
+  size: size
+  placement: placement
+  weight: weight
+control_action:
+  intent: intent
+  binding: binding
+header_design:
+  box: box
+  surface: surface
+  items: items
+header_surface:
+  background: background
+  border: border
+  radius: radius
+header_item:
+  id: id
+  kind: kind
+  box: box
+  alignment: alignment
+  typography: typography
+  content: content
+  logo: logo
+header_content:
+  text: text
+  intent: intent
+  binding: binding
+  preview: preview
