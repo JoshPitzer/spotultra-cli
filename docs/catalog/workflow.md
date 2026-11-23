@@ -8,16 +8,16 @@
 | no requirement | `requirement new --name`, then `requirement add` |
 | a requirement with no raw items | `requirement add --file` or `--text` |
 | the requirement links no data source | take the source's name and kind from the requirement or its documentation (ask the user only when they do not say); `data-source new`; `requirement set --data-source` |
-| a named data source with no stored connection | list the tenant's connections with the Spotultra MCP (`read_connections`); ask which reach it; `connection add` |
-| a data source with no profiled connection | ask which connection the model reads from and which workspace; `connection discover` |
+| a named data source with no stored connection | list the tenant's connections with the Spotultra MCP (`read_connections`); record those whose path is the source's location (ask the user only when unclear); `connection add` |
+| a data source with no profiled connection | the connection and the workspace the user named (ask only for what they have not said); `connection discover` |
 | a data source without documents | ask the user for the source documentation; `data-source add` |
-| a documented requirement without a model project | ask the workspace, the connection and where the project is developed; `init --requirement` |
+| a documented requirement without a model project | the workspace, connection and folder already given (ask, in one question, only for what is missing); `init --requirement` |
 | a model project without shipped evidence | hand the Brief to a fresh build subagent |
-| a built model project without a report project | ask where it is developed; `init --requirement ... --model <dataset GUID>` |
+| a built model project without a report project | develop it where the user said the work goes (ask only when they have not); `init --requirement ... --model <dataset GUID>` |
 | a report project without shipped evidence | hand the report Brief to a fresh build subagent |
 | every project built | give the user the URL, ids and decisions; wait for review |
 
-Where a step needs the user's decision (the workspace, the connection, where a project is developed), the text tells the agent to ask and never to choose. A data source's name and kind come from the requirement or its documentation; the user is asked only when they do not say. A command that needs the tenant returns `needs_mcp`: the agent does its steps with the Spotultra MCP and runs its `then` command; `needs_user` asks for the human's authorization of the project's changes in its workspace ([tenant work](../internals/tenant-work.md)).
+Where a step needs the user's decision (the workspace, the connection, where a project is developed), the text tells the agent to use what the user has already said and to ask, in one question, only for what they have not; it never chooses for them. A data source's name and kind come from the requirement or its documentation; the user is asked only when they do not say. A command that needs the tenant returns `needs_mcp`: the agent does its steps with the Spotultra MCP and runs its `then` command; `needs_user` asks for the human's authorization of the project's changes in its workspace ([tenant work](../internals/tenant-work.md)).
 
 ## The Brief
 

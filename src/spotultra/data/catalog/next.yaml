@@ -12,16 +12,18 @@ no_data_source: >-
   Then run `spotultra requirement set {requirement} --data-source <id>` for each, then `spotultra catalog`.
 no_connection: >-
   requirement {requirement} ({title}) names the data source {data_source}, and the catalog records no connection that reaches it. Call
-  `read_connections` on server spotultra/cli through `spotultra_gateway`: it saves the tenant's connections as a file and gives its path. Ask the
-  user which reach this source and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each. When none reaches
+  `read_connections` on server spotultra/cli through `spotultra_gateway`: it saves the tenant's connections as a file and gives its path. Read it
+  and run `spotultra connection add <connection-guid> --data-source "{data_source}"` for each connection whose path is the source's location (the
+  requirement or its source documentation says where the data is); ask the user only when it is unclear which reach it. When none reaches
   it, take the route for its credential that `spotultra capabilities sources connect` describes: created through the Spotultra MCP when nothing secret is typed,
   the user's own sign-in set on the item's data source through the MCP, or created and named by the user in the Power BI service; then run
   `connection add` for a connection created either way. The CLI never handles a credential.
 no_profile: >-
   requirement {requirement} ({title}) names the data source {data_source}, reached by connection(s) {connections}, and none is profiled yet.
-  Ask which connection the model reads from and which workspace may hold temporary models: their personal workspace
+  Profile through the connection the model reads from (ask the user only when several are recorded and nothing says which), in the workspace the user
+  named for this work, which the project deploys to as well; ask for one only when they named none: their personal workspace
   (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
-  Obtain the chosen workspace's GUID with the Spotultra MCP and run `spotultra connection discover <connection-guid> --workspace <workspace GUID>`.
+  Obtain the workspace's GUID with the Spotultra MCP and run `spotultra connection discover <connection-guid> --workspace <workspace GUID>`.
   It has the Spotultra MCP deploy a temporary Discovery model through that connection. Write the source as M in a file and pass `--source-file <file>`
   (set `sample_rows` there for a large source), or pass `--template <name>` when a shipped template reads it; with neither, it probes to pick a template. Check the returned profile.md path and Discovery model deletion
   status. Rerun to refresh the profile. Continue with `spotultra catalog`.
@@ -39,10 +41,11 @@ no_source_documentation: >-
   Partial is fine: store what they have, and their own words count as documentation. For each item run `spotultra data-source add "<name>" --file <document>`
   or `--text "<their words>"`, then run `spotultra catalog` again for the next step.
 no_project: >-
-  requirement {requirement} ({title}) is documented and has no project. Tell the user what State holds and ask them three things: whether to
-  deploy into their personal workspace (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace, which connection the model
-  reads from (its data sources, connections and their profiles are in State), and whether to develop the project in the Spotultra catalog
-  or in another directory of their choosing. Obtain the workspace's GUID with the Spotultra MCP. Then run
+  requirement {requirement} ({title}) is documented and has no project. Use what the user has already said: the workspace they named (the one
+  profiling used), the profiled connection, and where the project's files go. Ask only for what they have not said, in one question: the workspace
+  (their personal workspace, https://app.powerbi.com/groups/me/list?ctid={tenant}, or another), the connection when several are profiled (State
+  lists them), and whether to develop the project in the Spotultra catalog or in another directory. Obtain the workspace's GUID with the Spotultra
+  MCP. Then run
   `spotultra init --requirement {requirement} --source-file <the source file its profile records> --workspace <workspace GUID>` with
   `--in-catalog`, or `--directory <the folder they named>`; for a profile that records a template instead, pass `--template <that template>
   --param <each of its parameters>=<its value from the connection's path>` in place of `--source-file`. It creates the project's folder in the catalog, names the project after the requirement, records the
@@ -57,8 +60,8 @@ build: >-
   review.
 no_report_project: >-
   the semantic model of requirement {requirement} ({title}) is built and deployed as "{model_name}" (dataset {model}) in workspace {workspace};
-  its interactive report is a project of its own, bound to that deployed model, and none exists yet. Ask the user whether to develop it in the
-  Spotultra catalog or in another directory of their choosing, then run `spotultra init --requirement {requirement} --model {model} --workspace
+  its interactive report is a project of its own, bound to that deployed model, and none exists yet. Develop it where the user said the work goes,
+  in the Spotultra catalog or another directory (ask only when they have not said), then run `spotultra init --requirement {requirement} --model {model} --workspace
   {workspace}` with `--in-catalog`, or `--directory <the folder they named>`: it creates the report project's folder in the catalog, with a
   spotultra.yaml naming the model, and registers it in the requirement's projects.json. Never put report.yaml in the model project. Then run
   `spotultra catalog` again: it hands the report build to a fresh subagent with its own Brief.
