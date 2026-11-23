@@ -8,6 +8,7 @@ def check(model: Model, spec: dict, errors: specyaml.Errors, warnings: list[str]
     lake, tables = words["direct_lake"], spec[terms.keys()["tables"]]
     read = {t.name: _source(t.expression, model.expressions, lake["sources"], frozenset()) for t in model.tables if t.mode == words["modes"]["direct_lake"]}
     single = next(((name, found) for name, found in read.items() if found and found[0] in lake["single_source"]), None)
+    _entity_queries(model, tables, errors)
     for t in model.tables:
         named = _lakes(t, read)
         if any(read[n][0] in lake["calculated_refused"] for n in named):
@@ -24,6 +25,15 @@ def check(model: Model, spec: dict, errors: specyaml.Errors, warnings: list[str]
             errors.add(tables, t.name, texts["lake_mixed"].format(table=t.name, mode=texts["lake_flavours"][found[0]], lake=single[0]))
         elif found is not None and found != single[1]:
             errors.add(tables, t.name, texts["lake_source"].format(table=t.name, lake=single[0], expression=t.expression))
+
+
+def _entity_queries(model: Model, tables: dict, errors: specyaml.Errors) -> None:
+    words, texts = terms.storage(), terms.texts()["model"]
+    refused = words["entity_direct_query"]["refused"]
+    for t in model.tables:
+        found = _source(t.expression, model.expressions, dict(zip(refused, refused, strict=True)), frozenset()) if t.entity else None
+        if found is not None and t.mode == words["modes"]["direct_query"]:
+            errors.add(tables, t.name, texts["entity_direct_query"].format(table=t.name, function=found[0], expression=t.expression))
 
 
 def _source(name: str | None, expressions: dict[str, str], sources: dict, seen: frozenset) -> tuple[str, str] | None:

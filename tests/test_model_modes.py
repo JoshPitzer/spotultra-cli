@@ -19,6 +19,10 @@ SOURCES = {
     "delta": (DELTA_PROJECT, "Orders", ["SourceUrl", "Source"], "AzureStorage.DataLake(SourceUrl, [HierarchicalNavigation = true])"),
 }
 ON_EVERY_SOURCE = pytest.mark.parametrize("source", list(SOURCES))
+PUBLISHED = """expressions:
+  Published: 'AnalysisServices.Database("powerbi://api.powerbi.com/v1.0/myorg/Sales Workspace", "Sales Model")'
+tables:
+"""
 ONELAKE = """
 expressions:
   WorkspaceId: '"11111111-2222-3333-4444-555555555555" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = true]'
@@ -107,7 +111,8 @@ def test_entity_table_reads_through_a_model_expression_without_the_project_sourc
 
 @ON_EVERY_SOURCE
 def test_direct_query_entity_model_keeps_the_added_measures_table(project_dir, source):
-    model_text = PRODUCT.format(extra="    mode: directQuery\n") + 'measures:\n  - {name: Products, expr: "COUNTROWS(Product)"}\n'
+    model_text = PRODUCT.format(extra="    expression: Published\n    mode: directQuery\n").replace("tables:\n", PUBLISHED, 1)
+    model_text += 'measures:\n  - {name: Products, expr: "COUNTROWS(Product)"}\n'
     model, _ = _built(project_dir, model_text, SOURCES[source][0])
     assert [t.name for t in model.tables] == ["Product", "_Measures"] and model.table("Product").mode == "directQuery"
     assert next(m.name for m in model.table("_Measures").measures) == "Products"

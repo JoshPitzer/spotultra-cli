@@ -20,6 +20,10 @@ SOURCES = {
     "delta": (DELTA_PROJECT, "Orders", ["SourceUrl", "Source"]),
 }
 ON_EVERY_SOURCE = pytest.mark.parametrize("source", list(SOURCES))
+PUBLISHED = """expressions:
+  Published: 'AnalysisServices.Database("powerbi://api.powerbi.com/v1.0/myorg/Sales Workspace", "Sales Model")'
+tables:
+"""
 BASE = """
 name: Shop
 tables:
@@ -216,6 +220,7 @@ def test_model_mixes_m_source_entity_dax_and_fields_tables(project_dir, source):
     extra = """
     Product:
       entity: DimProduct
+      expression: Published
       mode: directQuery
       columns:
         Product: {from: ProductName}
@@ -228,7 +233,7 @@ def test_model_mixes_m_source_entity_dax_and_fields_tables(project_dir, source):
         - {field: "Series[Value]", label: Step}
         - {field: "[Revenue]"}
     """
-    model, warnings = _built(project_dir, _base(source, extra), SOURCES[source][0])
+    model, warnings = _built(project_dir, _base(source, extra).replace("tables:\n", PUBLISHED, 1), SOURCES[source][0])
     assert warnings == []
     assert [(t.name, t.mode) for t in model.tables] == [
         ("Orders", None),
@@ -238,7 +243,7 @@ def test_model_mixes_m_source_entity_dax_and_fields_tables(project_dir, source):
         ("Pick", "import"),
         ("_Measures", None),
     ]
-    assert list(model.expressions) == SOURCES[source][2]
+    assert list(model.expressions) == [*SOURCES[source][2], "Published"]
     tables, database = _written(project_dir, model)
     assert "\tpartition Orders = m\n\t\tmode: import\n\t\tsource =\n" in tables["Orders"]
     assert "\tpartition 'Exchange Rates' = m\n\t\tmode: import\n\t\tsource =\n" in tables["Exchange Rates"]

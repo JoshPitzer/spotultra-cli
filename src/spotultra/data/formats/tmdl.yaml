@@ -12,6 +12,8 @@ direct_lake:
   single_source: [sql]
   calculated_refused: [sql]
   calculated_warned: [onelake]
+entity_direct_query:
+  refused: [Sql.Database]
 kinds:
   m:
     keyword: m

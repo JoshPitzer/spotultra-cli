@@ -18,6 +18,7 @@ expressions:
   Other: 'Sql.Database("endpoint.example", "lh")'
   Copy: 'Sql.Database("endpoint.example", "wh")'
   Through: 'Warehouse'
+  Published: 'AnalysisServices.Database("powerbi://api.powerbi.com/v1.0/myorg/Sales Workspace", "Sales Model")'
 """
 BASE = """
 name: Shop
@@ -123,3 +124,35 @@ def test_direct_lake_on_onelake_takes_import_and_directquery_tables(project_dir,
 def test_a_calculated_table_that_reads_a_direct_lake_on_onelake_table_is_warned_about(project_dir):
     _, warnings = _built(project_dir, _model("OneLake", COLORS))
     assert warnings == [_texts()["lake_calculated_warned"].format(table="Colors", tables="Product")]
+
+
+def _queried(expression: str) -> str:
+    return f"""
+name: Shop
+{ONELAKE}tables:
+  Product:
+    entity: DimProduct
+    expression: {expression}
+    mode: directQuery
+    columns:
+      Product Key: {{from: ProductKey, type: int64}}
+measures:
+  - {{name: Products, expr: "COUNTROWS(Product)"}}
+"""
+
+
+@pytest.mark.parametrize(("expression", "function"), [("Warehouse", "Sql.Database"), ("Through", "Sql.Database")])
+def test_a_directquery_entity_table_over_a_refused_source_is_refused(project_dir, expression, function):
+    expected = _texts()["entity_direct_query"].format(table="Product", function=function, expression=expression)
+    assert expected in _errors(project_dir, _queried(expression))
+
+
+def test_a_directquery_entity_table_over_the_project_sql_source_is_refused(project_dir):
+    model = _queried("Source").replace(ONELAKE, "")
+    expected = _texts()["entity_direct_query"].format(table="Product", function="Sql.Database", expression="Source")
+    assert expected in _errors(project_dir, model, SQL_PROJECT)
+
+
+def test_a_directquery_entity_table_over_a_published_semantic_model_is_accepted(project_dir):
+    model, warnings = _built(project_dir, _queried("Published"))
+    assert model.table("Product").mode == "directQuery" and warnings == []
