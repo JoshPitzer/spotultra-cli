@@ -590,3 +590,20 @@ def test_a_model_whose_only_source_is_signed_on_sends_no_bind(project_dir, serve
     served.item_connections = [SIGNED_ON]
     result = _ship(served, project_dir)
     assert "bind_connections" not in [tool for tool, _ in served.calls] and result["model"]["refresh"]["status"] == "Completed"
+
+
+def test_evidence_last_refresh_is_the_newest_refresh_of_a_documented_type_not_the_direct_lake_framing(project_dir, served):
+    _deployed(project_dir)
+    framing = {"status": "Completed", "refreshType": "DirectLakeFraming", "startTime": "2026-01-01T10:00:05Z", "endTime": "2026-01-01T10:00:06Z"}
+    refreshed = {"status": "Completed", "refreshType": "ViaApi", "startTime": "2026-01-01T10:00:00Z", "endTime": "2026-01-01T10:00:04Z"}
+    served.history = [framing, refreshed]
+    _evidence(served, project_dir)
+    line = next(line for line in _readme(project_dir).splitlines() if line.startswith("- Last refresh"))
+    assert refreshed["startTime"] in line and framing["startTime"] not in line
+
+
+def test_evidence_last_refresh_falls_back_to_the_newest_entry(project_dir, served):
+    _deployed(project_dir)
+    served.history = [{"status": "Failed", "startTime": "2026-01-01T10:00:00Z", "endTime": "2026-01-01T10:00:01Z"}]
+    _evidence(served, project_dir)
+    assert any(line.startswith("- Last refresh: Failed") for line in _readme(project_dir).splitlines())

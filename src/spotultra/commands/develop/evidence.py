@@ -182,7 +182,7 @@ def _readme(project: Project, inspected: dict, binding, verified: dict | None, r
             lines.append(texts["report_url"].format(url=report[members["report_url"]]))
     refreshes = inspected.get(evidence["refresh_history"]) or []
     if refreshes:
-        last = refreshes[0]
+        last = next((r for r in refreshes if r.get(members["refresh_type"]) in members["refresh_types"]), next(iter(refreshes)))
         lines.append(
             texts["last_refresh"].format(
                 status=last.get(members["refresh_status"]), start=last.get(members["refresh_start"], ""), end=last.get(members["refresh_end"], "")

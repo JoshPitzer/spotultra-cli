@@ -124,7 +124,9 @@ members:
   report_id: &report_member_id id
   report_name: &report_member_name name
   model_evidence: [*model_name, configuredBy, isRefreshable, createdDate, targetStorageMode]
-  refresh_evidence: [*refresh_status, refreshType, *refresh_start, *refresh_end]
+  refresh_type: &refresh_type refreshType
+  refresh_types: [Scheduled, OnDemand, ViaApi, ViaXmlaEndpoint, ViaEnhancedApi, OnDemandTraining]
+  refresh_evidence: [*refresh_status, *refresh_type, *refresh_start, *refresh_end]
   schedule_evidence: [enabled, days, times, localTimeZoneId]
   report_evidence: [*report_member_id, *report_member_name, *report_url, deployed]
   datasource_type: datasourceType
