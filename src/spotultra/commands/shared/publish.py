@@ -216,7 +216,7 @@ def recorded_deploy(project: Project, work: target.Work, answer: outcomes.Answer
         keys["workspace_id"]: workspace,
         keys["item_id"]: item_id,
         keys["definition_sha256"]: pbip.digest(parts),
-        keys["deployed_at"]: state.now(),
+        keys["deployed_at"]: config.now(),
         **more,
     }
     if layout.item_type(kind) == layout.item_type(MODEL_KIND):
@@ -322,7 +322,7 @@ def record_refresh(project: Project, refresh: dict, kind: str = MODEL_KIND, fing
     if refresh_succeeded(status):
         keys = layout.names()["records"]
         recorded = {
-            keys["refreshed_at"]: state.now(),
+            keys["refreshed_at"]: config.now(),
             keys["refresh_id"]: refresh.get(target.member("refresh_id")),
             keys["refresh_request_id"]: refresh.get(target.member("refresh_request")),
             keys["refresh_status"]: status,

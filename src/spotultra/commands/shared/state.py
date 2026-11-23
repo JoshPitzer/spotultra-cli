@@ -11,10 +11,6 @@ from ...exchange import layout
 MESSAGES = ("messages", "shared.yaml")
 
 
-def now() -> str:
-    return config.now()
-
-
 def _path(project: Project):
     return project.work / layout.names()["records"]["file"]
 
