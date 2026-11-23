@@ -113,8 +113,9 @@ def _owned(spec: dict, tables: list[Table], names: list[str], warnings: list[str
 def _expressions(spec: dict, source: dict | None, warnings: list[str]) -> dict[str, str]:
     expressions = dict(spec.get("expressions") or {})
     injected = (source or {}).get("expressions") or {}
-    uses = any(isinstance(t, dict) and ("source" in t or terms.USES_SOURCE.search(str(t.get("m") or ""))) for t in spec["tables"].values())
-    uses = uses or any(terms.reads_source(t) for t in spec[terms.keys()["tables"]].values())
+    keys = terms.keys()
+    uses = any(isinstance(t, dict) and (keys["source"] in t or terms.reads_m_source(t.get(keys["m"]))) for t in spec[keys["tables"]].values())
+    uses = uses or any(terms.reads_source(t) for t in spec[keys["tables"]].values())
     if not injected or not uses:
         return expressions
     if "Source" in expressions:

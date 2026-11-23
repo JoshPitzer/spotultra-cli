@@ -78,6 +78,36 @@ def test_source_table_resolves_list_columns_from_profile_and_injects_expressions
     assert warnings == _no_fold("Ordered", "Created")
 
 
+ENTERED = """
+name: Shop
+tables:
+  Region:
+    m: 'let Source = Table.FromRows({{"North"}, {"South"}}, type table [Region = text]), #"Kept" = Table.SelectColumns(Source, {"Region"}) in #"Kept"'
+    columns:
+      Region: string
+"""
+READS = """
+name: Shop
+tables:
+  Region:
+    m: 'let Rows = Source{[Name = "regions"]}[Data], Kept = Table.SelectColumns(Rows, {"Region"}) in Kept'
+    columns:
+      Region: string
+"""
+
+
+@pytest.mark.parametrize("project", [SQL_PROJECT, CSV_PROJECT, EXCEL_PROJECT])
+def test_an_m_table_that_names_its_own_step_source_gets_no_project_source(project_dir, project):
+    model, _ = publish.load_model(_project(project_dir, ENTERED, project))
+    assert model.expressions == {}
+
+
+@pytest.mark.parametrize("project", [SQL_PROJECT, CSV_PROJECT, EXCEL_PROJECT])
+def test_an_m_table_that_reads_the_project_source_gets_it_injected(project_dir, project):
+    model, _ = publish.load_model(_project(project_dir, READS, project))
+    assert "Source" in model.expressions
+
+
 @ON_EVERY_NAVIGATION
 def test_generated_m_selects_renames_and_types_in_folding_steps(project_dir, navigation):
     model, _ = _navigated(project_dir, navigation, ORDERS)

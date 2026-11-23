@@ -1,5 +1,8 @@
 import re
 
+from .. import config
+
+LANGUAGE = ("languages", "m.yaml")
 PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _ESCAPED = {"\u007f", "\u0085", " ", " "}
 
@@ -51,3 +54,157 @@ def _closing(m: str, j: int) -> int:
             return j + 1
         j += 1
     return len(m)
+
+
+def references(m: str) -> set[str]:
+    lexical = config.data(*LANGUAGE)["lexical"]
+    reader = _Reader(tokens(m, lexical), lexical)
+    reader.walk(0, len(reader.found), ())
+    return reader.free
+
+
+def tokens(m: str, lexical: dict) -> list[tuple[str, bool]]:
+    comments, texts, quoted, quote = lexical["comments"], lexical["texts"], lexical["quoted"], lexical["quote"]
+    symbols = sorted(lexical["symbols"], key=len, reverse=True)
+    identifier, skipped, keywords = re.compile(lexical["identifier"]), re.compile(lexical["skipped"]), set(lexical["keywords"])
+    found, i = [], 0
+    while i < len(m):
+        comment = next((c for c in comments if m.startswith(c, i)), None)
+        text = next((t for t in texts if m.startswith(t, i)), None)
+        symbol = next((s for s in symbols if m.startswith(s, i)), None)
+        if comment is not None:
+            j = m.find(comments[comment], i + len(comment))
+            i = len(m) if j < 0 else j + len(comments[comment])
+        elif m.startswith(quoted, i):
+            j = _closing(m, i + len(quoted))
+            found.append((m[i + len(quoted) : j - len(quote)].replace(lexical["escaped_quote"], quote), True))
+            i = j
+        elif text is not None:
+            i = _closing(m, i + len(text))
+        elif match := skipped.match(m, i):
+            i = match.end()
+        elif match := identifier.match(m, i):
+            found.append((match.group(), match.group() not in keywords))
+            i = match.end()
+        elif symbol is not None:
+            found.append((symbol, False))
+            i += len(symbol)
+        else:
+            i += 1
+    return found
+
+
+def _pairs(found: list[tuple[str, bool]], groups: dict) -> dict[int, int]:
+    pairs, open_at = {}, []
+    for i, (text, name) in enumerate(found):
+        if not name and text in groups:
+            open_at.append(i)
+        elif not name and open_at and text == groups[found[open_at[-1]][0]]:
+            pairs[open_at.pop()] = i
+    return pairs | dict.fromkeys(open_at, len(found))
+
+
+class _Reader:
+    def __init__(self, found: list[tuple[str, bool]], lexical: dict):
+        self.found, self.words = found, lexical
+        self.pairs = _pairs(found, lexical["groups"])
+        self.free: set[str] = set()
+
+    def walk(self, start: int, end: int, scopes: tuple[frozenset, ...]) -> None:
+        i = start
+        while i < end:
+            text, name = self.found[i]
+            if name and not any(text in scope for scope in scopes):
+                self.free.add(text)
+            if name:
+                i += 1
+            elif i in self.pairs:
+                i = self._group(i, end, scopes)
+            elif self._is(i, "let"):
+                i = self._let(i, end, scopes)
+            elif text == self.words["each"]["keyword"]:
+                stop = self._stop(i + 1, end, True)
+                self.walk(i + 1, stop, (*scopes, frozenset({self.words["each"]["defines"]})))
+                i = stop
+            else:
+                i += 1
+
+    def _is(self, i: int, word: str) -> bool:
+        return i < len(self.found) and not self.found[i][1] and self.found[i][0] == self.words[word]
+
+    def _group(self, i: int, end: int, scopes: tuple[frozenset, ...]) -> int:
+        close = min(self.pairs[i], end)
+        arrow = self._arrow(close + 1, end)
+        if self.found[i][0] == self.words["parameters"] and arrow is not None:
+            stop = self._stop(arrow + 1, end, True)
+            self.walk(arrow + 1, stop, (*scopes, self._parameters(i + 1, close)))
+            return stop
+        if self.found[i][0] == self.words["record"]:
+            self._record(i + 1, close, scopes)
+        else:
+            self.walk(i + 1, close, scopes)
+        return close + 1
+
+    def _arrow(self, j: int, end: int) -> int | None:
+        while j < end and (self.found[j][1] or self._is(j, "as")):
+            j += 1
+        return j if j < end and self._is(j, "function") else None
+
+    def _parameters(self, start: int, close: int) -> frozenset:
+        names = set()
+        for a, b in self._segments(start, close):
+            head = next((k for k in range(a, b) if self._is(k, "as")), b)
+            given = [self.found[k][0] for k in range(a, head) if self.found[k][1] and self.found[k][0] not in self.words["modifiers"]]
+            names.update(given[-1:])
+        return frozenset(names)
+
+    def _let(self, i: int, end: int, scopes: tuple[frozenset, ...]) -> int:
+        body = self._stop(i + 1, end, False)
+        parts = [(self._definition(a, b), b) for a, b in self._segments(i + 1, body)]
+        inner = (*scopes, frozenset(name for (name, _), _ in parts if name is not None))
+        for (_, begin), b in parts:
+            self.walk(begin, b, inner)
+        stop = self._stop(min(body + 1, end), end, True)
+        self.walk(min(body + 1, end), stop, inner)
+        return stop
+
+    def _record(self, start: int, close: int, scopes: tuple[frozenset, ...]) -> None:
+        parts = [(self._definition(a, b), b) for a, b in self._segments(start, close)]
+        inner = (*scopes, frozenset(name for (name, _), _ in parts if name is not None))
+        for (name, begin), b in parts:
+            if name is not None:
+                self.walk(begin, b, inner)
+
+    def _definition(self, a: int, b: int) -> tuple[str | None, int]:
+        k = a
+        while k < b and self.found[k][1]:
+            k += 1
+        if k < b and self._is(k, "define"):
+            return self.words["blank"].join(self.found[j][0] for j in range(a, k)), k + 1
+        return None, b
+
+    def _segments(self, start: int, end: int) -> list[tuple[int, int]]:
+        parts = []
+        while True:
+            stop = self._stop(start, end, True)
+            parts.append((start, stop))
+            if stop >= end:
+                return parts
+            start = stop + 1
+
+    def _stop(self, start: int, end: int, separators: bool) -> int:
+        lets, i = 0, start
+        while i < end:
+            if i in self.pairs:
+                i = self.pairs[i] + 1
+                continue
+            if self._is(i, "let"):
+                lets += 1
+            elif self._is(i, "in") and lets == 0:
+                return i
+            elif self._is(i, "in"):
+                lets -= 1
+            elif separators and lets == 0 and self._is(i, "separator"):
+                return i
+            i += 1
+        return end

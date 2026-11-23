@@ -1,7 +1,7 @@
 import re
 
 from .... import config
-from ... import specyaml
+from ... import mcode, specyaml
 
 SPEC_KEYS = ("project", "spec-keys.yaml")
 MODEL_SECTION = "model.yaml"
@@ -59,6 +59,10 @@ def own_source(spec, name: str) -> str:
         return name
     shape = storage()["calculated_column"]
     return shape["source"].format(name=name.replace(shape["close"], shape["close_escaped"]))
+
+
+def reads_m_source(m) -> bool:
+    return source_name() in mcode.references(str(m or ""))
 
 
 def reads_source(spec) -> bool:
@@ -181,7 +185,6 @@ MODEL_FUNCTIONS = {
 }
 KINDS = {"string": "string", "text": "string", "int64": "int64", "int": "int64", "integer": "int64", "double": "double", "number": "double"}
 KINDS |= {"decimal": "decimal", "currency": "decimal", "datetime": "datetime", "date": "date", "boolean": "boolean", "bool": "boolean"}
-USES_SOURCE = re.compile(r"\bSource\b")
 MEASURE_KEYS = {"name", "expr", "format", "folder", "hidden", "desc"}
 TABLE_KEYS = table_keys()
 MODEL_KEYS = {"name", "culture", "expressions", "tables", "measures", "relationships", "measures_table", "compare"}

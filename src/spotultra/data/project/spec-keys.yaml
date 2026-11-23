@@ -288,6 +288,8 @@ discovery:
 model.yaml:
   tables: tables
   measures: measures
+  m: m
+  source: source
   measures_table: measures_table
   mode: mode
   entity: entity
