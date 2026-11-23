@@ -15,6 +15,7 @@ from .report.template import scalars as template_scalars
 from .report.template import validation as template_validation
 
 MESSAGES_PATH = ("messages", "core", "core.yaml")
+LAYOUT_PATH = ("exchange", "layout.yaml")
 
 
 def template_digest(template: dict) -> str:
@@ -28,12 +29,12 @@ def palette_baseline(root: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as error:
-        raise SpecError(f"{path}: cannot read the catalog's palette baseline: {error}") from None
+        raise SpecError(_texts()["baseline_unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict) or not isinstance(data.get("colors"), dict) or not data["colors"]:
-        raise SpecError(f"{path}: the palette baseline needs a primary color and a nonempty colors mapping")
+        raise SpecError(_texts()["baseline_shape"].format(path=path))
     for name, value in [("primary", data.get("primary")), *data["colors"].items()]:
         if not isinstance(name, str) or not isinstance(value, str) or not template_scalars.COLOUR.fullmatch(value):
-            raise SpecError(f"{path}: {name!r} must name a six-digit hex color")
+            raise SpecError(_texts()["not_hex"].format(path=path, name=name))
     return data
 
 
@@ -42,7 +43,7 @@ def report_template(project_dir: Path | None, requirement: str | None = None, ov
     template = catalog_content.read_report_template(folder)
     problems = problems_in(folder, template, override)
     if problems:
-        raise SpecError("\n".join(problems))
+        raise SpecError(config.listed(problems))
     return template
 
 
@@ -63,18 +64,19 @@ def report_template_in(folder: Path) -> dict:
     template = catalog_content.read_report_template(folder)
     problems = problems_in(folder, template)
     if problems:
-        raise SpecError("\n".join(problems))
+        raise SpecError(config.listed(problems))
     return template
 
 
 def problems_in(folder: Path, template: dict | None = None, override: dict | None = None) -> list[str]:
     template = template if template is not None else catalog_content.read_report_template(folder)
-    return [f"{folder / f'{kind}.yaml'}: {message}" for kind, message in template_validation.template_problems(template, override)]
+    located = config.data(*MESSAGES_PATH)["specyaml"]["located"]
+    return [located.format(location=folder / f"{kind}.yaml", message=message) for kind, message in template_validation.template_problems(template, override)]
 
 
 def set_values(folder: Path, values: dict) -> dict:
     result = write_values(folder, values, catalog_content.read_report_template(folder), folder)
-    record = catalog_records.touch_report_template(folder) if result["files"] else catalog_records.template_record(folder)
+    record = catalog_records.touch_report_template(folder) if result[_result_keys()["files"]] else catalog_records.template_record(folder)
     return {**record, **result}
 
 
@@ -92,13 +94,13 @@ def write_values(folder: Path, values: dict, current: dict, destination: Path) -
     changed = [kind for kind in catalog_layout.TEMPLATE_FILES if merged[kind] != current[kind]]
     for kind in changed:
         (destination / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
-    return {"changed": changes(current, merged), "files": [f"{kind}.yaml" for kind in changed]}
+    return {config.data(*LAYOUT_PATH)["template_set"]["changed"]: changes(current, merged), _result_keys()["files"]: [f"{kind}.yaml" for kind in changed]}
 
 
 def changes(before: dict, after: dict, prefix: str = "") -> list[str]:
     out: list[str] = []
     for key, value in after.items():
-        here = f"{prefix}.{key}" if prefix else str(key)
+        here = f"{prefix}{_separator()}{key}" if prefix else str(key)
         if key not in before:
             out += paths(value, here) if isinstance(value, dict) and value else [here]
         elif isinstance(value, dict) and isinstance(before[key], dict):
@@ -110,13 +112,13 @@ def changes(before: dict, after: dict, prefix: str = "") -> list[str]:
 
 def dump(kind: str, data: dict) -> str:
     body = yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=float("inf"), default_flow_style=False)
-    return f"# {kind}.yaml, maintained by `spotultra report-template set`: change it with that command, do not retype it\n{body}"
+    return _texts()["header"].format(kind=kind, body=body)
 
 
 def paths(values: dict, prefix: str = "") -> list[str]:
     out: list[str] = []
     for key, value in values.items():
-        here = f"{prefix}.{key}" if prefix else str(key)
+        here = f"{prefix}{_separator()}{key}" if prefix else str(key)
         out += paths(value, here) if isinstance(value, dict) and value else [here]
     return out
 
@@ -144,6 +146,14 @@ def visuals(project_dir: Path | None = None, requirement: str | None = None, cho
 
 def _root(project_dir: Path | None, requirement: str | None) -> Path:
     return catalog_roots.catalog_root()
+
+
+def _separator() -> str:
+    return config.data(*LAYOUT_PATH)["template_values"]["path_separator"]
+
+
+def _result_keys() -> dict:
+    return config.data(*LAYOUT_PATH)["result"]
 
 
 def _texts() -> dict:

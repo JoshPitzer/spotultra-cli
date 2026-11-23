@@ -75,6 +75,13 @@ checks.yaml:
   column: column
   in: in
   between: between
+  expect: expect
+  tolerance: tolerance
+  relative: relative
+  blank: blank
+  where: where
+  nonblank: nonblank
+  sources: [documentation, structural, requirement]
 source:
   parameters: parameters
   table_m: table_m

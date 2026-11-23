@@ -9,7 +9,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path, PureWindowsPath
 
+from .. import config
 from ..errors import ProjectError
+
+LAYOUT_PATH = ("exchange", "layout.yaml")
+MESSAGES_PATH = ("messages", "core", "core.yaml")
 
 
 def child_path(parent: Path, name: str, suffix: str = "") -> Path:
@@ -22,29 +26,30 @@ def child_path(parent: Path, name: str, suffix: str = "") -> Path:
         or Path(name).name != name
         or (os.name == "nt" and (":" in name or PureWindowsPath(name + suffix).is_reserved()))
     ):
-        raise ProjectError(f"{name!r}: expected a single file name inside {parent}")
+        raise ProjectError(_texts()["not_child"].format(name=name, parent=parent))
     return Path(parent) / (name + suffix)
 
 
 def _directory_or_missing(path: Path) -> bool:
     if path.is_symlink() or (path.exists() and not path.is_dir()):
-        raise ProjectError(f"{path}: expected a directory and cannot replace a file or symbolic link")
+        raise ProjectError(_texts()["not_directory"].format(path=path))
     return path.is_dir()
 
 
 def pending_directories(parent: Path) -> Iterator[Path]:
-    for path in parent.glob(".*.pending"):
-        yield parent / path.name[1:].removesuffix(".pending")
+    pending = _files()["pending"]
+    for path in parent.glob(f".*{pending}"):
+        yield parent / path.name[1:].removesuffix(pending)
 
 
 def _recover_directory(target: Path, backup: Path, journal: Path) -> None:
     exists = _directory_or_missing(target)
     pending = journal.exists()
     if journal.is_symlink() or (pending and (not journal.is_file() or journal.read_bytes() != os.fsencode(target.name))):
-        raise ProjectError(f"{journal}: unrecognized directory publication record")
+        raise ProjectError(_texts()["unrecognized"].format(journal=journal))
     if _directory_or_missing(backup):
         if not pending:
-            raise ProjectError(f"{backup}: an existing directory occupies the backup path")
+            raise ProjectError(_texts()["backup_held"].format(backup=backup))
         if exists:
             shutil.rmtree(backup)
         else:
@@ -58,9 +63,10 @@ def _directory_transaction(target: Path):
     parent = target.parent
     _directory_or_missing(parent)
     parent.mkdir(parents=True, exist_ok=True)
-    backup = parent / f".{target.name}.previous"
-    journal = parent / f".{target.name}.pending"
-    with lock(parent / f".{target.name}.lock"):
+    files, lock_suffix = _files(), config.data(*LAYOUT_PATH)["template_preview"]["lock_suffix"]
+    backup = parent / f".{target.name}{files['previous']}"
+    journal = parent / f".{target.name}{files['pending']}"
+    with lock(parent / f".{target.name}{lock_suffix}"):
         _recover_directory(target, backup, journal)
         yield backup, journal
 
@@ -73,7 +79,7 @@ def recover_directory(target: Path) -> None:
 @contextmanager
 def staged_directory(target: Path):
     target = Path(target)
-    with _directory_transaction(target) as (backup, journal), tempfile.TemporaryDirectory(prefix=".staging-", dir=target.parent) as directory:
+    with _directory_transaction(target) as (backup, journal), tempfile.TemporaryDirectory(prefix=_files()["staging"], dir=target.parent) as directory:
         stage = Path(directory)
         yield stage
         if not _directory_or_missing(target):
@@ -97,7 +103,8 @@ def staged_directory(target: Path):
 
 
 @contextmanager
-def lock(path: Path, timeout: float = 120.0):
+def lock(path: Path, timeout: float | None = None):
+    timeout = _limits()["lock_timeout"] if timeout is None else timeout
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout
@@ -114,9 +121,10 @@ def lock(path: Path, timeout: float = 120.0):
 def _held(path: Path, deadline: float):
     while True:
         if path.is_symlink():
-            raise ProjectError(f"{path}: cannot lock a symbolic link")
+            raise ProjectError(_texts()["symlink"].format(path=path))
+        files = _files()
         flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-        stream = os.fdopen(os.open(path, flags, 0o666), "a+b")
+        stream = os.fdopen(os.open(path, flags, files["mode"]), files["lock_open"])
         try:
             stream.seek(0, os.SEEK_END)
             if stream.tell() == 0:
@@ -125,8 +133,8 @@ def _held(path: Path, deadline: float):
             while not _acquire(stream):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise ProjectError(f"{path}: another SpotUltra process is still using this transaction; retry when it finishes")
-                time.sleep(min(0.05, remaining))
+                    raise ProjectError(_texts()["busy"].format(path=path))
+                time.sleep(min(_limits()["lock_poll"], remaining))
             if _current(stream, path):
                 return stream
             _release(stream)
@@ -182,10 +190,11 @@ def _release(stream) -> None:
 def atomic_write(path: Path, data: bytes) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    files = _files()
+    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=files["temporary"], dir=path.parent)
     temporary = Path(name)
     try:
-        with os.fdopen(descriptor, "wb") as stream:
+        with os.fdopen(descriptor, files["write_open"]) as stream:
             if os.name != "nt" and path.exists():
                 os.fchmod(stream.fileno(), stat.S_IMODE(path.stat().st_mode))
             stream.write(data)
@@ -199,8 +208,20 @@ def atomic_write(path: Path, data: bytes) -> None:
 
 
 def atomic_text(path: Path, text: str) -> None:
-    atomic_write(path, text.encode("utf-8"))
+    atomic_write(path, text.encode(_files()["encoding"]))
 
 
 def atomic_json(path: Path, data) -> None:
-    atomic_text(path, json.dumps(data, indent=1) + "\n")
+    atomic_text(path, json.dumps(data, indent=config.data(*LAYOUT_PATH)["output"]["json_indent"]) + "\n")
+
+
+def _files() -> dict:
+    return config.data(*LAYOUT_PATH)["storage_files"]
+
+
+def _limits() -> dict:
+    return config.data(*LAYOUT_PATH)["core_limits"]
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["storage"]

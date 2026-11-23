@@ -2,7 +2,11 @@ from pathlib import Path
 
 import yaml
 
+from .. import config
 from ..errors import SpecError
+
+MESSAGES_PATH = ("messages", "core", "core.yaml")
+CATALOG_MESSAGES_PATH = ("messages", "core", "catalog.yaml")
 
 
 class Mapping(dict):
@@ -42,7 +46,7 @@ class _Builder:
                     out.complex.add(key)
                 if key in out:
                     line, column = _position(key_node.start_mark)
-                    self.errors.append(f"{self.path}:{line}:{column}: duplicate key '{key}'")
+                    self.errors.append(_texts()["duplicate"].format(path=self.path, line=line, column=column, key=key))
                 out[key] = self.build(value_node)
                 out.marks[key] = _position(key_node.start_mark)
                 if isinstance(value_node, yaml.ScalarNode):
@@ -70,14 +74,15 @@ def load(path: Path, text: str | None = None):
             loader.dispose()
     except yaml.MarkedYAMLError as e:
         mark = e.problem_mark or e.context_mark
-        where = f"{path.name}:{mark.line + 1}:{mark.column + 1}" if mark else path.name
+        texts = _texts()
+        where = texts["location"].format(name=path.name, line=mark.line + 1, column=mark.column + 1) if mark else path.name
         problem = str(e.problem or e.context)
         hint = ""
         if "expected ',' or ']'" in problem:
-            hint = "; a flow list [...] cannot hold Table[Column] items unquoted: write the field list as one comma-separated string, or quote each item"
-        raise SpecError(f"{where}: invalid YAML: {problem}{hint}") from None
+            hint = texts["flow_list"]
+        raise SpecError(config.data(*CATALOG_MESSAGES_PATH)["files"]["invalid_yaml"].format(path=where, error=problem + hint)) from None
     if builder.errors:
-        raise SpecError("\n".join(builder.errors))
+        raise SpecError(config.listed(builder.errors))
     return data
 
 
@@ -91,7 +96,9 @@ def where(path: Path | str | None, container, key=None) -> str:
     elif isinstance(container, Sequence):
         position = container.mark
     if position:
-        return f"{name}:{position[0]}:{position[1]}" if name else f"line {position[0]}:{position[1]}"
+        line, column = position
+        texts = _texts()
+        return texts["location"].format(name=name, line=line, column=column) if name else texts["line_location"].format(line=line, column=column)
     return name
 
 
@@ -114,9 +121,9 @@ def unknown_keys(container: dict, allowed: set[str]) -> list[str]:
             continue
         hint = ""
         if isinstance(container, Mapping) and container.flow and container[key] is None and i:
-            hint = f"; if '{key}' is part of the '{keys[i - 1]}' value, quote that value (a comma inside {{...}} starts a new key)"
+            hint = _texts()["flow_key"].format(key=key, previous=keys[i - 1])
         found.append((key, hint))
-    return [f"unknown keys {sorted(k for k, _ in found)}" + "".join(h for _, h in found)] if found else []
+    return [_texts()["unknown_keys"].format(keys=sorted(k for k, _ in found)) + "".join(h for _, h in found)] if found else []
 
 
 class Errors:
@@ -126,15 +133,19 @@ class Errors:
 
     def add(self, container, key, message: str) -> None:
         location = where(self.path, container, key)
-        self.messages.append(f"{location}: {message}" if location else message)
+        self.messages.append(_texts()["located"].format(location=location, message=message) if location else message)
 
     def extend(self, messages: list[str]) -> None:
         self.messages += messages
 
     def check(self) -> None:
         if self.messages:
-            raise SpecError("\n".join(dict.fromkeys(self.messages)))
+            raise SpecError(config.listed(dict.fromkeys(self.messages)))
 
 
 def quoted(container, key) -> bool:
     return isinstance(container, Mapping) and key in container.quoted
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["specyaml"]

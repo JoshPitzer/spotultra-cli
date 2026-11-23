@@ -229,6 +229,9 @@ connection_record:
   formats: formats
   format: format
   datasets: datasets
+  connection_id: connection_id
+  tenant_id: tenant_id
+  observed_utc: observed_utc
 profile_source:
   laid_over: custom
   compared:
@@ -585,11 +588,19 @@ project_files:
   dictionary: dictionary.md
 data_source_record:
   name: name
+  data_source: data_source
+  aliases: aliases
+  kind: kind
+  about: about
+  created_utc: created_utc
 requirement_listing:
   requirement: requirement
   name: name
   documents: documents
   projects: projects
+  about: about
+  items: items
+  created_utc: created_utc
 guide_sections:
   model: model
   report_project: report-project
@@ -639,6 +650,9 @@ catalog_report:
   counts: counts
   current_version: current_version
   missing: missing
+  observed_utc: observed_utc
+  aliases: aliases
+  items: items
 stages:
   shape: model shape
   check: check
@@ -732,12 +746,25 @@ example_manifest:
   shared_utc: shared_utc
 raw_manifest:
   documents: documents
+  sha256: sha256
+  file: file
+  kind: kind
+  name: name
+  added_utc: added_utc
+  from: from
+  kinds:
+    document: document
+    transcript: transcript
+  transcript_name: transcript
+  transcript_from: conversation
 probe_dataset:
   name: name
   format: format
 definition_part:
   path: path
   payload: payload
+  payload_type: payloadType
+  inline: InlineBase64
 example_source:
   example: example
   raw_sha256: raw_sha256
@@ -747,6 +774,7 @@ template_index:
   pending_default: pending_default
 mapping_record:
   connections: connections
+  name: name
 catalog_files:
   scaffold: scaffold.json
   readme: README.md
@@ -783,3 +811,78 @@ catalog_files:
     jpeg: *image_jpeg
     gif: *image_gif
     webp: .webp
+  connection_record: connection.json
+  raw: raw
+  raw_manifest: manifest.json
+  raw_document: "{{sha}}.{extension}"
+  raw_transcript: "{sha}.transcript.md"
+  raw_extension: bin
+  extracted: extracted
+  extracted_items: "{kind}.yaml"
+  extracted_glob: "*.yaml"
+  extracted_empty: "[]\n"
+  extracted_record: "{kind}.json"
+  requirement_projects: projects.json
+  feedback: feedback
+extracted_item:
+  id: id
+  kind: kind
+  text: text
+  sources: sources
+  sha256: sha256
+  where: where
+  data_source: data_source
+  field: field
+extracted_record:
+  kind: kind
+  items: items
+  checked_utc: checked_utc
+extracted_result:
+  items: items
+  total: total
+  checked_utc: checked_utc
+extracted_kinds:
+  data_source:
+    entities: entities
+    attributes: attributes
+    relationships: relationships
+    codes: codes
+    temporal: temporal
+    metrics: metrics
+    controls: controls
+    operations: operations
+  requirement:
+    overview: overview
+    objectives: objectives
+    stakeholders: stakeholders
+    questions: questions
+    definitions: definitions
+    rules: rules
+    constraints: constraints
+    sources: sources
+    acceptance: acceptance
+overview_fields:
+  name: name
+  summary: summary
+core_limits:
+  check_budget: 60
+  check_shown: 10
+  check_tolerance: 1.0e-09
+  requirement_name: 100
+  lock_timeout: 120.0
+  lock_poll: 0.05
+storage_files:
+  pending: .pending
+  previous: .previous
+  staging: .staging-
+  temporary: .tmp
+  mode: 438
+  lock_open: a+b
+  write_open: wb
+  encoding: utf-8
+connection_path:
+  placeholder: '{(\w+)}'
+  last: '(?P<{name}>.+)'
+  other: '(?P<{name}>.+?)'
+template_set:
+  changed: changed

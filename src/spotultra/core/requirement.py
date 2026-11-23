@@ -7,20 +7,17 @@ from ..errors import ProjectError
 from . import datasource, extracted, raw, specyaml
 from .catalog import layout as catalog_layout
 
+LAYOUT_PATH = ("exchange", "layout.yaml")
+MESSAGES_PATH = ("messages", "core", "core.yaml")
 RAW_DIR = raw.RAW_DIR
 MANIFEST_FILE = raw.MANIFEST_FILE
 EXTRACTED_DIR = extracted.EXTRACTED_DIR
-PROJECTS_FILE = "projects.json"
-FEEDBACK_DIR = "feedback"
-OVERVIEW_KIND = "overview"
-KINDS = (OVERVIEW_KIND, "objectives", "stakeholders", "questions", "definitions", "rules", "constraints", "sources", "acceptance")
-DATA_SOURCE_KEY = "data_source"
-FIELD_KEY = "field"
-NAME_FIELD = "name"
-SUMMARY_FIELD = "summary"
-SINGLE_FIELDS = (NAME_FIELD, SUMMARY_FIELD)
-NAME_MAX = 100
-MESSAGES_PATH = ("messages", "core", "core.yaml")
+PROJECTS_FILE = config.data(*LAYOUT_PATH)["catalog_files"]["requirement_projects"]
+FEEDBACK_DIR = config.data(*LAYOUT_PATH)["catalog_files"]["feedback"]
+OVERVIEW_KIND = config.data(*LAYOUT_PATH)["extracted_kinds"]["requirement"]["overview"]
+KINDS = tuple(config.data(*LAYOUT_PATH)["extracted_kinds"]["requirement"].values())
+FIELD_KEY = config.data(*LAYOUT_PATH)["extracted_item"]["field"]
+NAME_FIELD = config.data(*LAYOUT_PATH)["overview_fields"]["name"]
 
 
 def create(root: Path) -> dict:
@@ -30,20 +27,22 @@ def create(root: Path) -> dict:
     (home / FEEDBACK_DIR).mkdir()
     raw.write_json(home / PROJECTS_FILE, {catalog_layout.SEMANTIC_MODELS_DIR: [], catalog_layout.INTERACTIVE_REPORTS_DIR: []})
     extracted.create(home, KINDS)
-    return {"requirement": requirement_id, "path": str(home), "created_utc": raw.now()}
+    names = config.data(*LAYOUT_PATH)
+    keys = names["requirement_listing"]
+    return {keys["requirement"]: requirement_id, names["result"]["path"]: str(home), keys["created_utc"]: raw.now()}
 
 
 def locate(root: Path, requirement_id: str) -> Path:
     home = root / catalog_layout.REQUIREMENTS_DIR / requirement_id
     if not raw.present(home):
-        raise ProjectError(f"{home} is not a requirement in this catalog ({RAW_DIR}/{MANIFEST_FILE} missing); `spotultra requirement` lists them")
+        raise ProjectError(_texts()["not_requirement"].format(home=home, raw=RAW_DIR, manifest=MANIFEST_FILE))
     return home
 
 
 def find(root: Path, reference: str) -> Path:
     reference = (reference or "").strip()
     if not reference:
-        raise ProjectError("name the requirement: its id or name; `spotultra requirement` lists them")
+        raise ProjectError(_texts()["unnamed"])
     candidates = homes(root)
     exact = [h for h in candidates if h.name == reference]
     prefix = [h for h in candidates if h.name.startswith(reference)]
@@ -53,13 +52,14 @@ def find(root: Path, reference: str) -> Path:
             return found[0]
         if len(found) > 1:
             raise ProjectError(_texts()["several"].format(reference=reference, requirements=config.listed(h.name for h in found)))
-    raise ProjectError(f"no requirement is {reference!r}; `spotultra requirement` lists them")
+    raise ProjectError(_texts()["unknown"].format(reference=reference))
 
 
 def named_sources(home: Path) -> list[str]:
+    key = _item_keys()["data_source"]
     out = []
-    for item in _items(home, "sources"):
-        linked = item.get(DATA_SOURCE_KEY)
+    for item in _items(home, _kinds()["sources"]):
+        linked = item.get(key)
         if isinstance(linked, str) and linked not in out:
             out.append(linked)
     return out
@@ -67,8 +67,9 @@ def named_sources(home: Path) -> list[str]:
 
 def overview(home: Path) -> dict[str, str]:
     found: dict[str, str] = {}
+    text_key = _item_keys()["text"]
     for item in _items(home, OVERVIEW_KIND):
-        field, text = item.get(FIELD_KEY), item.get("text")
+        field, text = item.get(FIELD_KEY), item.get(text_key)
         if isinstance(field, str) and isinstance(text, str) and field not in found:
             found[field] = text
     return found
@@ -79,12 +80,13 @@ def name(home: Path) -> str | None:
 
 
 def summary(home: Path) -> str | None:
-    return overview(home).get(SUMMARY_FIELD)
+    return overview(home).get(_fields()["summary"])
 
 
 def _items(home: Path, kind: str) -> list[dict]:
-    path = home / EXTRACTED_DIR / kind / f"{kind}.json"
-    items = raw.read_json(path).get("items", []) if path.is_file() else []
+    names = config.data(*LAYOUT_PATH)
+    path = home / EXTRACTED_DIR / kind / names["catalog_files"]["extracted_record"].format(kind=kind)
+    items = raw.read_json(path).get(names["extracted_record"]["items"], []) if path.is_file() else []
     return [item for item in items if isinstance(item, dict)]
 
 
@@ -106,14 +108,16 @@ def homes(root: Path) -> list[Path]:
 
 
 def listing(root: Path) -> list[dict]:
+    names = config.data(*LAYOUT_PATH)
+    keys, documents = names["requirement_listing"], names["raw_manifest"]["documents"]
     return [
         {
-            "requirement": home.name,
-            "name": name(home),
-            "about": summary(home),
-            "documents": len(raw.manifest(home)["documents"]),
-            "items": extracted.count(home, KINDS),
-            "projects": sum(len(v) for v in raw.read_json(home / PROJECTS_FILE).values()),
+            keys["requirement"]: home.name,
+            keys["name"]: name(home),
+            keys["about"]: summary(home),
+            keys["documents"]: len(raw.manifest(home)[documents]),
+            keys["items"]: extracted.count(home, KINDS),
+            keys["projects"]: sum(len(v) for v in raw.read_json(home / PROJECTS_FILE).values()),
         }
         for home in homes(root)
     ]
@@ -126,45 +130,58 @@ def check(home: Path, root: Path) -> dict:
     def extra(path: Path, item: Mapping, kind: str, errors: list[str]) -> bool:
         return _links(path, item, kind, errors, data_sources) and _overview(path, item, kind, errors, seen_fields)
 
-    return extracted.write(home, extracted.check(home, KINDS, extra), "requirement")
+    return extracted.write(home, extracted.check(home, KINDS, extra), config.data(*LAYOUT_PATH)["requirement_listing"]["requirement"])
 
 
 def _links(path: Path, item: Mapping, kind: str, errors: list[str], data_sources: set[str]) -> bool:
-    if DATA_SOURCE_KEY not in item:
+    key = _item_keys()["data_source"]
+    if key not in item:
         return True
-    linked = item[DATA_SOURCE_KEY]
-    if kind != "sources":
-        errors.append(f"{specyaml.where(path, item, DATA_SOURCE_KEY)}: `{DATA_SOURCE_KEY}` belongs on sources items only")
+    linked = item[key]
+    if kind != _kinds()["sources"]:
+        errors.append(_texts()["sources_only"].format(where=specyaml.where(path, item, key), key=key))
         return False
     if not isinstance(linked, str) or linked not in data_sources:
-        errors.append(f"{specyaml.where(path, item, DATA_SOURCE_KEY)}: data source {linked!r} is not in this catalog; `spotultra data-source` lists them")
+        errors.append(_texts()["not_in_catalog"].format(where=specyaml.where(path, item, key), linked=linked))
         return False
     return True
 
 
 def _overview(path: Path, item: Mapping, kind: str, errors: list[str], seen_fields: dict[str, str]) -> bool:
+    texts = _texts()
     if kind != OVERVIEW_KIND:
         if FIELD_KEY in item:
-            errors.append(f"{specyaml.where(path, item, FIELD_KEY)}: `{FIELD_KEY}` belongs on {OVERVIEW_KIND} items only")
+            errors.append(texts["overview_only"].format(where=specyaml.where(path, item, FIELD_KEY), key=FIELD_KEY, kind=OVERVIEW_KIND))
             return False
         return True
-    where = specyaml.where(path, item, FIELD_KEY) if FIELD_KEY in item else specyaml.where(path, item, "id")
+    keys, fields = _item_keys(), _fields()
+    where = specyaml.where(path, item, FIELD_KEY) if FIELD_KEY in item else specyaml.where(path, item, keys["id"])
     field = item.get(FIELD_KEY)
     if not isinstance(field, str) or not field.strip():
-        errors.append(_texts()["field"].format(where=where, kind=OVERVIEW_KIND, key=FIELD_KEY, name=NAME_FIELD, summary=SUMMARY_FIELD))
+        errors.append(texts["field"].format(where=where, kind=OVERVIEW_KIND, key=FIELD_KEY, name=NAME_FIELD, summary=fields["summary"]))
         return False
-    if field in SINGLE_FIELDS and field in seen_fields:
-        errors.append(f"{where}: `{FIELD_KEY}: {field}` is already given in {seen_fields[field]}; a requirement has one {field}")
+    if field in (NAME_FIELD, fields["summary"]) and field in seen_fields:
+        errors.append(texts["repeated"].format(where=where, key=FIELD_KEY, field=field, first=seen_fields[field]))
         return False
     seen_fields.setdefault(field, where)
-    text = item.get("text")
-    if field == NAME_FIELD and isinstance(text, str) and ("\n" in text.strip() or len(text.strip()) > NAME_MAX):
-        errors.append(
-            f"{specyaml.where(path, item, 'text')}: the {NAME_FIELD} is one line of at most {NAME_MAX} characters; "
-            "it names the project and the items deployed from it"
-        )
+    text = item.get(keys["text"])
+    limit = config.data(*LAYOUT_PATH)["core_limits"]["requirement_name"]
+    if field == NAME_FIELD and isinstance(text, str) and ("\n" in text.strip() or len(text.strip()) > limit):
+        errors.append(texts["name_line"].format(where=specyaml.where(path, item, keys["text"]), name=NAME_FIELD, max=limit))
         return False
     return True
+
+
+def _item_keys() -> dict:
+    return config.data(*LAYOUT_PATH)["extracted_item"]
+
+
+def _kinds() -> dict:
+    return config.data(*LAYOUT_PATH)["extracted_kinds"]["requirement"]
+
+
+def _fields() -> dict:
+    return config.data(*LAYOUT_PATH)["overview_fields"]
 
 
 def _texts() -> dict:

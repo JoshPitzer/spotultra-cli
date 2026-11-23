@@ -1,16 +1,21 @@
-from dataclasses import dataclass
+from dataclasses import field, make_dataclass
 
 from .. import config
 
-
-@dataclass(frozen=True)
-class Match:
-    type: str
-    path: str
-    connection_id: str | None
-    connection_name: str | None
-    connectivity: str | None
-    reason: str = ""
+LAYOUT_PATH = ("exchange", "layout.yaml")
+_FIELDS = config.data(*LAYOUT_PATH)["binding_record"]
+Match = make_dataclass(
+    "Match",
+    [
+        (_FIELDS["type"], str),
+        (_FIELDS["path"], str),
+        (_FIELDS["connection_id"], str | None),
+        (_FIELDS["connection_name"], str | None),
+        (_FIELDS["connectivity"], str | None),
+        (_FIELDS["reason"], str, field(default="")),
+    ],
+    frozen=True,
+)
 
 
 def normalize(path: str, end: str) -> str:

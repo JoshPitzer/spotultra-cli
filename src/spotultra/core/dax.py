@@ -1,53 +1,34 @@
 import re
+from functools import cache
 
+from .. import config
 from ..errors import SpecError
 
-_SIMPLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_WORD = re.compile(r"[A-Za-z_][\w.]*|\d[\w.]*")
-_VAR = re.compile(r"\bVAR\s+([A-Za-z_]\w*)\s*=", re.I)
-_CLOSE = {'"': '"', "'": "'", "[": "]"}
-KEYWORDS = {
-    "year",
-    "quarter",
-    "month",
-    "week",
-    "day",
-    "hour",
-    "minute",
-    "second",
-    "asc",
-    "desc",
-    "skip",
-    "dense",
-    "abs",
-    "rel",
-    "both",
-    "none",
-    "oneway",
-    "oneway_leftfilters",
-    "oneway_rightfilters",
-    "blanks",
-    "keep",
-    "defined",
-    "first",
-    "last",
-}
+LANGUAGE_PATH = ("languages", "dax.yaml")
+LAYOUT_PATH = ("exchange", "layout.yaml")
+MESSAGES_PATH = ("messages", "core", "core.yaml")
+KEYWORDS = set(config.data(*LANGUAGE_PATH)["syntax"]["keywords"])
+SEPARATOR = config.data(*LANGUAGE_PATH)["joined"]["separator"]
+LONG = config.data(*LANGUAGE_PATH)["joined"]["long"]
 
 
 def table(name: str) -> str:
-    return "'" + name.replace("'", "''") + "'"
+    syntax = _syntax()
+    return syntax["quoted"] + name.replace(syntax["quoted"], syntax["quoted_escaped"]) + syntax["quoted"]
 
 
 def column(table_name: str, column_name: str) -> str:
-    return f"{table(table_name)}[{column_name.replace(']', ']]')}]"
+    references = config.data(*LANGUAGE_PATH)["references"]
+    escaped = column_name.replace(references["close"], references["close_escaped"])
+    return config.data(*LAYOUT_PATH)["dax"]["member"].format(table=table(table_name), column=escaped)
 
 
 def simple(name: str) -> bool:
-    return bool(_SIMPLE.fullmatch(name))
+    return bool(_simple().fullmatch(name))
 
 
 def pieces(expr: str, tables: list[str]):
-    spaced = sorted((t for t in tables if not _SIMPLE.fullmatch(t)), key=len, reverse=True)
+    spaced = sorted((t for t in tables if not _simple().fullmatch(t)), key=len, reverse=True)
     i = 0
     while i < len(expr):
         name = next((t for t in spaced if _spaced_at(expr, i, t)), None) if _starts_word(expr, i) else None
@@ -65,19 +46,22 @@ def tokens(expr: str):
 
 
 def token_at(expr: str, i: int) -> tuple[str, str]:
+    lexer = _lexer()
     ch = expr[i]
-    if ch in _CLOSE:
-        j = _closing(expr, i + 1, _CLOSE[ch])
+    if ch in lexer["delimited"]:
+        kind, close = lexer["delimited"][ch]
+        j = _closing(expr, i + 1, close)
         if j is None:
-            raise SpecError(f"unterminated {ch} in DAX starting at character {i + 1}: {expr[i : i + 40]}")
-        return {'"': "string", "'": "quoted", "[": "bracket"}[ch], expr[i:j]
-    if expr.startswith(("//", "--"), i):
-        j = expr.find("\n", i)
+            raise SpecError(config.data(*MESSAGES_PATH)["dax"]["unterminated"].format(delimiter=ch, position=i + 1, snippet=expr[i:]))
+        return kind, expr[i:j]
+    if expr.startswith(lexer["line_comments"], i):
+        j = expr.find(lexer["line_end"], i)
         return "comment", expr[i : len(expr) if j < 0 else j]
-    if expr.startswith("/*", i):
-        j = expr.find("*/", i + 2)
-        return "comment", expr[i : len(expr) if j < 0 else j + 2]
-    match = _WORD.match(expr, i)
+    opening, closing = lexer["block_comment"]
+    if expr.startswith(opening, i):
+        j = expr.find(closing, i + len(opening))
+        return "comment", expr[i : len(expr) if j < 0 else j + len(closing)]
+    match = lexer["word"].match(expr, i)
     if match:
         return "word", match.group(0)
     return "other", ch
@@ -95,10 +79,11 @@ def _closing(expr: str, j: int, close: str) -> int | None:
 
 
 def _next_code(expr: str, j: int) -> str:
+    comments = _lexer()["comments"]
     while j < len(expr):
         if expr[j].isspace():
             j += 1
-        elif expr.startswith(("//", "--", "/*"), j):
+        elif expr.startswith(comments, j):
             j += len(token_at(expr, j)[1])
         else:
             return expr[j]
@@ -107,12 +92,13 @@ def _next_code(expr: str, j: int) -> str:
 
 def variables(expr: str) -> set[str]:
     code = " ".join(text for kind, _, text in tokens(expr) if kind in ("word", "other"))
-    return {v.lower() for v in _VAR.findall(code)}
+    return {v.lower() for v in _variable().findall(code)}
 
 
 def quote_tables(expr: str, tables: list[str]) -> str:
-    simple = {t.lower() for t in tables if _SIMPLE.fullmatch(t)}
-    spaced = sorted((t for t in tables if not _SIMPLE.fullmatch(t)), key=len, reverse=True)
+    syntax, pattern = _syntax(), _simple()
+    simple = {t.lower() for t in tables if pattern.fullmatch(t)}
+    spaced = sorted((t for t in tables if not pattern.fullmatch(t)), key=len, reverse=True)
     declared = variables(_without_spaced(expr, spaced))
     out, i = [], 0
     while i < len(expr):
@@ -124,8 +110,8 @@ def quote_tables(expr: str, tables: list[str]) -> str:
         kind, text = token_at(expr, i)
         following = _next_code(expr, i + len(text)) if kind == "word" else ""
         lowered = text.lower()
-        is_table = kind == "word" and lowered in simple and lowered not in declared and following in ("[", ")", ",")
-        if is_table and (following == "[" or lowered not in KEYWORDS):
+        is_table = kind == "word" and lowered in simple and lowered not in declared and following in syntax["table_followers"]
+        if is_table and (following == syntax["bracket"] or lowered not in KEYWORDS):
             text = table(text)
         out.append(text)
         i += len(token_at(expr, i)[1])
@@ -133,18 +119,20 @@ def quote_tables(expr: str, tables: list[str]) -> str:
 
 
 def _starts_word(expr: str, i: int) -> bool:
-    return (expr[i].isalpha() or expr[i] == "_") and (i == 0 or not (expr[i - 1].isalnum() or expr[i - 1] in "_.'\"["))
+    lexer = _lexer()
+    return (expr[i].isalpha() or expr[i] == lexer["word_start"]) and (i == 0 or not (expr[i - 1].isalnum() or expr[i - 1] in lexer["word_before"]))
 
 
 def _without_spaced(expr: str, spaced: list[str]) -> str:
+    quote = _syntax()["quoted"]
     for name in spaced:
-        expr = re.sub(re.escape(name), lambda m: table(m.group(0)), expr, flags=re.I) if "'" in name else expr
+        expr = re.sub(re.escape(name), lambda m: table(m.group(0)), expr, flags=re.I) if quote in name else expr
     return expr
 
 
 def _spaced_at(expr: str, start: int, name: str) -> bool:
     end = start + len(name)
-    return expr[start:end].lower() == name.lower() and not (end < len(expr) and (expr[end].isalnum() or expr[end] == "_"))
+    return expr[start:end].lower() == name.lower() and not (end < len(expr) and (expr[end].isalnum() or expr[end] == _lexer()["word_start"]))
 
 
 def skip_comments(expr: str) -> str:
@@ -158,13 +146,14 @@ def skip_comments(expr: str) -> str:
 
 
 def references(expr: str, tables: list[str]) -> dict:
+    syntax, closing = _syntax(), config.data(*LANGUAGE_PATH)["references"]
     found = {"qualified": [], "bare": [], "strings": set()}
-    spaced = sorted((t for t in tables if not _SIMPLE.fullmatch(t)), key=len, reverse=True)
+    spaced = sorted((t for t in tables if not _simple().fullmatch(t)), key=len, reverse=True)
     pending, i = None, 0
     while i < len(expr):
         name = next((t for t in spaced if _spaced_at(expr, i, t)), None) if _starts_word(expr, i) else None
         if name:
-            pending = expr[i : i + len(name)] if _next_code(expr, i + len(name)) == "[" else None
+            pending = expr[i : i + len(name)] if _next_code(expr, i + len(name)) == syntax["bracket"] else None
             i += len(name)
             continue
         kind, text = token_at(expr, i)
@@ -172,39 +161,34 @@ def references(expr: str, tables: list[str]) -> dict:
         if kind == "comment" or (kind == "other" and text.isspace()):
             continue
         if kind == "string":
-            found["strings"].add(text[1:-1].replace('""', '"'))
+            found["strings"].add(text[1:-1].replace(syntax["string_escaped"], syntax["string"]))
         if kind == "bracket":
-            column = text[1:-1].replace("]]", "]")
+            column = text[1:-1].replace(closing["close_escaped"], closing["close"])
             (found["qualified"].append((pending, column)) if pending is not None else found["bare"].append(column))
             pending = None
             continue
-        if kind in ("word", "quoted") and _next_code(expr, i) == "[":
-            pending = text[1:-1].replace("''", "'") if kind == "quoted" else text
+        if kind in ("word", "quoted") and _next_code(expr, i) == syntax["bracket"]:
+            pending = text[1:-1].replace(syntax["quoted_escaped"], syntax["quoted"]) if kind == "quoted" else text
             continue
         pending = None
     return found
 
 
 def string(value: str) -> str:
-    return '"' + str(value).replace('"', '""') + '"'
-
-
-ESCAPES = (("\\", "\\"), ("\t", "t"))
-SEPARATOR = "\t"
-LONG = "\\L"
-_UNESCAPE = {code: raw for raw, code in ESCAPES}
-_ESCAPED = re.compile(r"\\(.)", re.S)
+    syntax = _syntax()
+    return syntax["string"] + str(value).replace(syntax["string"], syntax["string_escaped"]) + syntax["string"]
 
 
 def _text(value: str) -> str:
-    return f"UNICHAR({ord(value)})" if len(value) == 1 and ord(value) < 32 else string(value)
+    return _joined()["unichar"].format(code=ord(value)) if len(value) == 1 and ord(value) < 32 else string(value)
 
 
 def escaped(expr: str, limit: int | None = None) -> str:
+    forms = _joined()
     chain = expr
-    for raw, code in ESCAPES:
-        chain = f"SUBSTITUTE({chain}, {_text(raw)}, {string(chr(92) + code)})"
-    return chain if limit is None else f"IF(LEN({expr}) > {limit}, {string(LONG)}, {chain})"
+    for raw, code in forms["escapes"]:
+        chain = forms["substitute"].format(text=chain, old=_text(raw), new=string(chr(92) + code))
+    return chain if limit is None else forms["limited"].format(text=expr, limit=limit, long=string(LONG), chain=chain)
 
 
 def separator() -> str:
@@ -212,11 +196,12 @@ def separator() -> str:
 
 
 def joined(table_expr: str, item: str, order: str) -> str:
-    return f"CONCATENATEX({table_expr}, {item}, {separator()}, {order}, ASC)"
+    return _joined()["concatenate"].format(table=table_expr, item=item, separator=separator(), order=order)
 
 
 def unescape(text: str) -> str:
-    return _ESCAPED.sub(lambda m: _UNESCAPE.get(m.group(1), m.group(0)), text)
+    unescaped = {code: raw for raw, code in _joined()["escapes"]}
+    return re.compile(_joined()["escaped"], re.S).sub(lambda m: unescaped.get(m.group(1), m.group(0)), text)
 
 
 def split_joined(text: str | None) -> tuple[list[str], int]:
@@ -225,53 +210,48 @@ def split_joined(text: str | None) -> tuple[list[str], int]:
 
 
 def evaluate_union(rows: list[str]) -> str:
-    return "EVALUATE " + (rows[0] if len(rows) == 1 else "UNION(\n" + ",\n".join(rows) + ")")
-
-
-_FUNCTION_NAMES = """
-abs accrint accrintm acos acosh acot acoth addcolumns addmissingitems all allcrossfiltered allexcept allnoblankrow
-allselected amordegrc amorlinc and approximatedistinctcount asin asinh atan atanh average averagea averagex
-beta.dist beta.inv bitand bitlshift bitor bitrshift bitxor blank calculate calculatetable calendar calendarauto
-ceiling chisq.dist chisq.dist.rt chisq.inv chisq.inv.rt closingbalancemonth closingbalancequarter closingbalanceyear
-coalesce collapse collapseall columnstatistics combin combina combinevalues concatenate concatenatex confidence.norm
-confidence.t contains containsrow containsstring containsstringexact convert cos cosh cot coth count counta countax
-countblank countrows countx coupdaybs coupdays coupdaysnc coupncd coupnum couppcd crossfilter crossjoin cumipmt
-cumprinc currency currentgroup customdata datatable date dateadd datediff datesbetween datesinperiod datesmtd datesqtd
-datesytd datevalue day db ddb degrees detailrows disc distinct distinctcount distinctcountnoblank divide dollarde
-dollarfr duration earlier earliest edate effect endofmonth endofquarter endofyear eomonth error evaluateandlog even
-exact except exp expand expandall expon.dist fact false filter filters find firstdate firstnonblank firstnonblankvalue
-fixed floor format fv gcd generate generateall generateseries geomean geomeanx groupby hash hasonefilter hasonevalue
-hour if if.eager iferror ignore index int intersect intrate ipmt isafter isblank iscrossfiltered isempty iserror iseven
-isfiltered isinscope islogical isnontext isnumber iso.ceiling isodd isonorafter isselectedmeasure issubtotal istext
-keepfilters keyworddata lastdate lastnonblank lastnonblankvalue lcm left len linest linestx ln log log10 lookupvalue
-lower matchby max maxa maxx mduration median medianx mid min mina minute minx mod moving mround month nameof
-naturalinnerjoin naturalleftouterjoin networkdays nextday nextmonth nextquarter nextyear nominal nonvisual norm.dist
-norm.inv norm.s.dist norm.s.inv not now nper odd oddfprice oddfyield oddlprice oddlyield offset openingbalancemonth
-openingbalancequarter openingbalanceyear or orderby parallelperiod partitionby path pathcontains pathitem pathitemreverse
-pathlength pduration percentile.exc percentile.inc percentilex.exc percentilex.inc permut pi pmt poisson.dist power
-ppmt previousday previousmonth previousquarter previousyear price pricedisc pricemat product productx pv quarter
-quotient radians rand randbetween rank rank.eq rankx rate received related relatedtable removefilters replace rept
-right rollup rollupaddissubtotal rollupgroup rolluppissubtotal round rounddown roundup row rownumber rri sameperiodlastyear
-sample sampleaxiswithlocalminmax search second selectcolumns selectedmeasure selectedmeasureformatstring
-selectedmeasurename selectedvalue sign sin sinh sln sqrt sqrtpi startofmonth startofquarter startofyear stdev.p
-stdev.s stdevx.p stdevx.s substitute substitutewithindex sum summarize summarizecolumns sumx switch syd t.dist
-t.dist.2t t.dist.rt t.inv t.inv.2t tan tanh tbilleq tbillprice tbillyield time timevalue tocsv today tojson topn
-topnperlevel topnskip totalmtd totalqtd totalytd treatas trim true trunc union unichar unicode upper userculture
-userelationship username userobjectid userprincipalname utcnow utctoday value values var.p var.s varx.p varx.s vdb
-weekday weeknum window xirr xnpv year yearfrac yield yielddisc yieldmat
-"""
-_KEYWORD_NAMES = """
-define evaluate measure column table var return order by start at asc desc in not mparameter datatable integer double
-string boolean currency datetime null blank true false skip dense both none oneway abs rel keep first last
-id status
-"""
-RESERVED = frozenset(_FUNCTION_NAMES.split()) | frozenset(_KEYWORD_NAMES.split())
+    forms = config.data(*LANGUAGE_PATH)["union"]
+    return forms["evaluate"].format(rows=rows[0] if len(rows) == 1 else forms["union"].format(rows=forms["separator"].join(rows)))
 
 
 def reserved_variables(expr: str) -> list[str]:
+    names = config.data(*LANGUAGE_PATH)["reserved"]
+    reserved = frozenset(names["functions"]) | frozenset(names["keywords"])
     code = " ".join(text for kind, _, text in tokens(expr) if kind in ("word", "other"))
     seen: dict[str, str] = {}
-    for name in _VAR.findall(code):
-        if name.lower() in RESERVED and name.lower() not in seen:
+    for name in _variable().findall(code):
+        if name.lower() in reserved and name.lower() not in seen:
             seen[name.lower()] = name
     return list(seen.values())
+
+
+@cache
+def _lexer() -> dict:
+    syntax = _syntax()
+    close = config.data(*LANGUAGE_PATH)["references"]["close"]
+    return {
+        "delimited": {syntax["string"]: ("string", syntax["string"]), syntax["quoted"]: ("quoted", syntax["quoted"]), syntax["bracket"]: ("bracket", close)},
+        "line_comments": tuple(syntax["line_comments"]),
+        "line_end": syntax["line_end"],
+        "block_comment": tuple(syntax["block_comment"]),
+        "comments": (*syntax["line_comments"], syntax["block_comment"][0]),
+        "word": re.compile(syntax["word"]),
+        "word_start": syntax["word_start"],
+        "word_before": syntax["word_before"],
+    }
+
+
+def _simple() -> re.Pattern:
+    return re.compile(_syntax()["simple"])
+
+
+def _variable() -> re.Pattern:
+    return re.compile(_syntax()["variable"], re.I)
+
+
+def _syntax() -> dict:
+    return config.data(*LANGUAGE_PATH)["syntax"]
+
+
+def _joined() -> dict:
+    return config.data(*LANGUAGE_PATH)["joined"]

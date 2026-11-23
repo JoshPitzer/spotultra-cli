@@ -41,8 +41,8 @@ def sources() -> dict[str, dict]:
 def source_text(name: str) -> str:
     template = sources().get(name)
     if template is None:
-        raise ProjectError(f"unknown source template '{name}'; run `spotultra sources`")
-    return yaml.safe_dump(template, sort_keys=False, width=200)
+        raise ProjectError(_texts()["unknown_source"].format(name=name))
+    return yaml.safe_dump(template, sort_keys=False, width=exchange_names()["output"]["yaml_width"])
 
 
 def templates_for(connection_type: str | None) -> dict[str, list[str]]:
@@ -60,14 +60,15 @@ def connection_params(template_name: str, path: str) -> dict[str, str]:
     shape, params = declared.get("path"), declared.get("params")
     if not shape or not params:
         raise ConfigError(_texts()["no_path_shape"].format(name=template_name, parameters=listed(template.get("parameters") or {})))
-    names = re.findall(r"{(\w+)}", shape)
+    forms = exchange_names()["connection_path"]
+    names = re.findall(forms["placeholder"], shape)
     pattern = "".join(
-        re.escape(part) if i % 2 == 0 else (f"(?P<{part}>.+)" if part == names[-1] else f"(?P<{part}>.+?)")
-        for i, part in enumerate(re.split(r"{(\w+)}", shape))
+        re.escape(part) if i % 2 == 0 else (forms["last"] if part == names[-1] else forms["other"]).format(name=part)
+        for i, part in enumerate(re.split(forms["placeholder"], shape))
     )
     match = re.fullmatch(pattern, path or "")
     if not match:
-        raise ConfigError(f"connection path {path!r} does not have the shape {shape!r} that template {template_name} binds to")
+        raise ConfigError(_texts()["path_shape"].format(path=path, shape=shape, name=template_name))
     return {name: str(value).format_map(match.groupdict()) for name, value in params.items()}
 
 
