@@ -7,6 +7,7 @@ stage:
   warning_details: warning_details
   canvas_size: canvas_size
   warnings_at_review: warnings_at_review
+  reviewed_utc: reviewed_utc
 target:
   status: status
   file: file
@@ -57,6 +58,8 @@ target:
   at: at
 statuses:
   captured: captured
+  pending: pending
+  absent: absent
 element_group:
   items: items
   region: region
@@ -336,6 +339,13 @@ warning_ids:
   role_overlap: "role-{first}-{second}"
 target_suffixes:
   excludes: _excludes
+child_excludes:
+  controls: control_excludes
+  slicers: slicer_excludes
+  figures: figure_excludes
+  navigation: navigation_excludes
+option_words:
+  none: none
 design_node:
   box: box
   typography: typography
@@ -371,6 +381,8 @@ stage_files:
     neutral: navigation-neutral-background.png
     marker: navigation-selected-surface.png
   image_format: PNG
+  stage: stage.json
+  look: _look
   header_asset: "header-{identity}.png"
 look_files:
   figure_parts: figure-parts.png

@@ -16,14 +16,20 @@ from . import texts
 
 TARGETS_FILE = "targets.yaml"
 RECORDS_FILE = "records.yaml"
-STAGE_FILE = "stage.json"
-ACTIONS = ("canvas", "background", "layers", "render", "review", "measure")
-LOOK_DIR = "_look"
-REVIEWED = "reviewed_utc"
-NONE = "none"
-PENDING, ABSENT = "pending", "absent"
-CAPTURED = config.data(texts.TEXT_DIR, RECORDS_FILE)["statuses"]["captured"]
-CHILD_EXCLUDES = {"controls": "control_excludes", "slicers": "slicer_excludes", "figures": "figure_excludes", "navigation": "navigation_excludes"}
+
+
+def _records() -> dict:
+    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+
+
+STAGE_FILE = _records()["stage_files"]["stage"]
+ACTIONS = tuple(_records()["actions"].values())
+LOOK_DIR = _records()["stage_files"]["look"]
+REVIEWED = _records()["stage"]["reviewed_utc"]
+NONE = _records()["option_words"]["none"]
+PENDING, ABSENT = _records()["statuses"]["pending"], _records()["statuses"]["absent"]
+CAPTURED = _records()["statuses"]["captured"]
+CHILD_EXCLUDES = dict(_records()["child_excludes"])
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 LAYOUT_PATH = ("exchange", "layout.yaml")
@@ -36,42 +42,37 @@ def _messages() -> dict:
 
 def targets() -> dict:
     data = yaml.safe_load((config.data_root() / texts.TEXT_DIR / TARGETS_FILE).read_text()) or {}
+    messages, layers, designs = _messages(), _records()["actions"]["layers"], tuple(_records()["designs"].values())
     if not isinstance(data, dict):
-        raise ProjectError(f"{TARGETS_FILE}: expected a target mapping")
+        raise ProjectError(messages["not_mapping"].format(file=TARGETS_FILE))
     for name, target in data.items():
-        if not isinstance(target, dict) or target.get("step") not in ACTIONS or (target["step"] == "layers" and target.get("layer") not in constants.LAYERS):
-            raise ProjectError(f"{TARGETS_FILE}: target {name} names a step or layer the writer does not have")
+        if not isinstance(target, dict) or target.get("step") not in ACTIONS or (target["step"] == layers and target.get("layer") not in constants.LAYERS):
+            raise ProjectError(messages["step_or_layer"].format(file=TARGETS_FILE, name=name))
         if "slot" in target and target["slot"] not in slots.ROLES:
-            raise ProjectError(_messages()["slot_role"].format(file=TARGETS_FILE, name=name, roles=config.listed(slots.ROLES)))
+            raise ProjectError(messages["slot_role"].format(file=TARGETS_FILE, name=name, roles=config.listed(slots.ROLES)))
         labels = target.get("names", [])
         if not isinstance(labels, list) or any(label not in slots.ROLES for label in labels) or (labels and "slot" not in target):
-            raise ProjectError(_messages()["name_roles"].format(file=TARGETS_FILE, name=name, roles=config.listed(slots.ROLES)))
+            raise ProjectError(messages["name_roles"].format(file=TARGETS_FILE, name=name, roles=config.listed(slots.ROLES)))
         text_runs = target.get("text_runs", {})
         if not isinstance(text_runs, dict) or any(label not in labels or run not in template_text_runs.TEXT_RUNS for label, run in text_runs.items()):
-            raise ProjectError(f"{TARGETS_FILE}: target {name} maps named elements to text runs the report writer uses")
-        if "design" in target and (
-            target["step"] != "layers"
-            or target["design"] not in ("header", "navigation", "slicer", "figure", "visual", "control")
-            or target.get("slot") != target["design"]
-        ):
-            raise ProjectError(_messages()["design_slot"].format(file=TARGETS_FILE, name=name))
+            raise ProjectError(messages["text_runs"].format(file=TARGETS_FILE, name=name))
+        if "design" in target and (target["step"] != layers or target["design"] not in designs or target.get("slot") != target["design"]):
+            raise ProjectError(messages["design_slot"].format(file=TARGETS_FILE, name=name, designs=config.listed(designs)))
         for measured in ("parts", "marks"):
             if not isinstance(target.get(measured, False), bool):
-                raise ProjectError(
-                    f"{TARGETS_FILE}: target {name} says whether its elements' {measured} are measured with `{measured}: true` or `{measured}: false`"
-                )
+                raise ProjectError(messages["measured"].format(file=TARGETS_FILE, name=name, measured=measured))
         children = target.get("cutouts", [])
         if not isinstance(children, list):
-            raise ProjectError(f"{TARGETS_FILE}: target {name} needs a list of child targets for cutouts")
+            raise ProjectError(messages["cutouts_list"].format(file=TARGETS_FILE, name=name))
         for child in children:
             spec = data.get(child) if isinstance(child, str) else None
-            if target["step"] != "layers" or not isinstance(spec, dict) or spec.get("step") != "layers" or spec.get("layer") not in CHILD_EXCLUDES:
-                raise ProjectError(f"{TARGETS_FILE}: target {name} names an invalid child layer {child}")
+            if target["step"] != layers or not isinstance(spec, dict) or spec.get("step") != layers or spec.get("layer") not in CHILD_EXCLUDES:
+                raise ProjectError(messages["child_layer"].format(file=TARGETS_FILE, name=name, child=child))
     settled = set()
 
     def visit(name: str, ancestors: tuple[str, ...]) -> None:
         if name in ancestors:
-            raise ProjectError(f"{TARGETS_FILE}: cutout hierarchy contains a cycle through {name}")
+            raise ProjectError(messages["cutout_cycle"].format(file=TARGETS_FILE, name=name))
         if name not in settled:
             for child in data[name].get("cutouts", []):
                 visit(child, (*ancestors, name))
@@ -89,18 +90,20 @@ def manifest(stage: Path) -> dict:
         try:
             data = json.loads(path.read_text())
         except ValueError as e:
-            raise ProjectError(f"{path}: invalid JSON: {e}") from None
+            raise ProjectError(catalog_layout.messages("files")["invalid_json"].format(path=path, error=e)) from None
         record = data if isinstance(data, dict) else {}
-    listed = record.get("targets") if isinstance(record.get("targets"), dict) else {}
-    record["targets"] = {name: listed.get(name) or {"status": PENDING} for name in targets()}
+    key, status = _records()["stage"]["targets"], _records()["target"]["status"]
+    listed = record.get(key) if isinstance(record.get(key), dict) else {}
+    record[key] = {name: listed.get(name) or {status: PENDING} for name in targets()}
     return record
 
 
 def entry(root: Path, example: str) -> dict:
     listed = catalog_examples.examples(root)
-    found = [e for e in listed if e["example"] == example or e["example"].startswith(example)]
+    key = config.data(*LAYOUT_PATH)["example_manifest"]["example"]
+    found = [e for e in listed if e[key] == example or e[key].startswith(example)]
     if len(found) != 1:
-        known = config.listed(e[config.data(*LAYOUT_PATH)["example_manifest"]["example"]] for e in listed) or _messages()["none_known"]
+        known = config.listed(e[key] for e in listed) or _messages()["none_known"]
         raise ProjectError(_messages()["unknown"].format(example=example, known=known))
     return found[0]
 
@@ -113,13 +116,14 @@ def lock(root: Path, example: str):
 def write(stage: Path, record: dict) -> None:
     path = stage / STAGE_FILE
     try:
-        storage.atomic_text(path, json.dumps(record, indent=1) + "\n")
+        storage.atomic_json(path, record)
     except OSError as e:
-        raise ProjectError(f"{path}: could not write image stage: {e}") from None
+        raise ProjectError(_messages()["not_written"].format(path=path, error=e)) from None
 
 
 def captured(file: str | None, detail: dict) -> dict:
-    return {"status": CAPTURED, **({"file": file} if file else {}), **detail, "at": config.now()}
+    keys = _records()["target"]
+    return {keys["status"]: CAPTURED, **({keys["file"]: file} if file else {}), **detail, keys["at"]: config.now()}
 
 
 def discard(stage: Path, *names: str) -> None:
@@ -129,20 +133,20 @@ def discard(stage: Path, *names: str) -> None:
             if path.exists():
                 path.unlink()
         except OSError as e:
-            raise ProjectError(f"{path}: could not discard image: {e}") from None
+            raise ProjectError(_messages()["not_discarded"].format(path=path, error=e)) from None
 
 
 def staged_asset(stage: Path, name: str) -> Path:
     path = storage.child_path(stage, name)
     if path.is_symlink():
-        raise ProjectError(f"{path}: a reviewed image asset cannot be a symbolic link")
+        raise ProjectError(_messages()["asset_symlink"].format(path=path))
     return path
 
 
 def publish_png(image, path: Path, kind: str) -> None:
     try:
         buffer = BytesIO()
-        image.save(buffer, "PNG")
+        image.save(buffer, _records()["stage_files"]["image_format"])
         storage.atomic_write(path, buffer.getvalue())
     except OSError as e:
-        raise ProjectError(f"{path}: could not write {kind}: {e}") from None
+        raise ProjectError(_messages()["image_not_written"].format(path=path, kind=kind, error=e)) from None
