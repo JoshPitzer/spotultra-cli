@@ -1,43 +1,53 @@
 import json
 import unicodedata
 
+from ... import config
 from .. import library
 
+MESSAGES_PATH = ("messages", "core", "discovery.yaml")
 _QUOTED = set('|\\"')
-_LISTED = _QUOTED | set(",()")
+
+
+def _keys() -> dict:
+    return library.exchange_names()["profile_record"]
+
+
+def _limits() -> dict:
+    return library.exchange_names()["profile_limits"]
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["profile"]
+
+
+def _joins() -> dict:
+    return library.exchange_texts()["joins"]
 
 
 def markdown(title: str, profile: dict) -> str:
-    lines = [
-        f"# Source profile: {title}",
-        "",
-        "type = native source type. Text profile: null and empty apart, len = min-max length, values when 15 or fewer. "
-        "parses as (Text/Any): sample share and `format:`; Any adds value kinds. Quoted = JSON string; … = cut, exact in profile.json. "
-        "Time of day: hours present in each datetime column (00:00 on every row means date only). Equal columns: datetime columns equal row by row.",
-        "",
-    ]
-    lines += [*profile.get("notes", []), ""] if profile.get("notes") else []
-    lines += _unreadable(profile.get(library.exchange_names()["profile_record"]["unreadable"]) or [])
-    for t in profile["tables"]:
-        modified = f", last modified {t['last_modified_utc']} UTC" if t.get("last_modified_utc") else ""
-        lines += [
-            f"## {cell(t['name'])} ({t['rows']:,} rows{modified})",
-            "",
-            "| column | type | null | empty | distinct | min | max | len | parses as | values |",
-            "|---|---|---|---|---|---|---|---|---|---|",
-        ]
-        lines += [_row(c) for c in t["columns"]]
-        if t.get("times"):
-            lines.append("Time of day: " + "; ".join(f"{cell(x['column'])} {_hours(x['hours'])}" for x in t["times"]))
-        matching = [e for e in t.get("equal") or [] if e["equal"]]
+    k, texts, joined = _keys(), _texts(), _joins()["items"]
+    lines = [texts["title"].format(title=title), "", texts["legend"], ""]
+    lines += [*profile.get(k["notes"], []), ""] if profile.get(k["notes"]) else []
+    lines += _unreadable(profile.get(k["unreadable"]) or [])
+    for t in profile[k["tables"]]:
+        modified = texts["modified"].format(modified=t[k["last_modified_utc"]]) if t.get(k["last_modified_utc"]) else ""
+        lines += [texts["table"].format(name=cell(t[k["name"]]), rows=t[k["rows"]], modified=modified), "", texts["columns_header"], texts["columns_rule"]]
+        lines += [_row(c) for c in t[k["columns"]]]
+        if t.get(k["times"]):
+            times = joined.join(texts["time"].format(column=cell(x[k["column"]]), hours=_hours(x[k["hours"]])) for x in t[k["times"]])
+            lines.append(texts["times"].format(columns=times))
+        matching = [e for e in t.get(k["equal"]) or [] if e[k["equal"]]]
         if matching:
-            lines.append("Equal columns: " + "; ".join(f"{cell(e['column'])} = {cell(e['other'])} on {e['equal']:,} of {e['rows']:,} rows" for e in matching))
+            pairs = joined.join(
+                texts["equal_pair"].format(column=cell(e[k["column"]]), other=cell(e[k["other"]]), equal=e[k["equal"]], rows=e[k["rows"]]) for e in matching
+            )
+            lines.append(texts["equal"].format(columns=pairs))
         lines.append("")
-    if profile.get("recency"):
-        lines += _recency(profile["recency"])
-    if profile.get("joins"):
-        lines += ["## Join candidates (every non-blank value exists in a unique column)", ""]
-        lines += [f"- {cell(j['from'])} -> {cell(j['to'])}" for j in profile["joins"]] + [""]
+    if profile.get(k["recency"]):
+        lines += _recency(profile[k["recency"]])
+    if profile.get(k["joins"]):
+        lines += [texts["joins_heading"], ""]
+        lines += [texts["join"].format(source=cell(j[k["from"]]), target=cell(j[k["to"]])) for j in profile[k["joins"]]] + [""]
     return "\n".join(lines)
 
 
@@ -56,23 +66,21 @@ def failed(unreadable: dict) -> str:
 
 
 def _recency(recency: dict) -> list[str]:
-    lines = [
-        "## Data recency (file write date against the latest date value in the data)",
-        "",
-        "| table | files written | latest data date | column | gap (days) |",
-        "|---|---|---|---|---|",
-    ]
-    lines += [f"| {cell(r['table'])} | {r['written']} | {r['latest']} | {cell(r['column'])} | {r['gap_days']} |" for r in recency["tables"]]
-    if recency["decision_needed"]:
-        lines.append(
-            f"The files were written more than {recency['threshold_days']} days after the latest data value, so the data is a snapshot older than the load: "
-            "the as-of date is a requirement decision, not a fact in the data. Say which one you anchor to, and why."
+    k, texts = _keys(), _texts()
+    lines = [texts["recency_heading"], "", texts["recency_header"], texts["recency_rule"]]
+    lines += [
+        texts["recency_row"].format(
+            table=cell(r[k["table"]]), written=r[k["written"]], latest=r[k["latest"]], column=cell(r[k["column"]]), gap=r[k["gap_days"]]
         )
+        for r in recency[k["tables"]]
+    ]
+    if recency[k["decision_needed"]]:
+        lines.append(texts["snapshot"].format(threshold=recency[k["threshold_days"]]))
     return [*lines, ""]
 
 
 def to_json(profile: dict) -> str:
-    return json.dumps(profile, indent=1, default=str)
+    return json.dumps(profile, indent=library.exchange_names()["output"]["json_indent"], default=str)
 
 
 def cell(value, special: set[str] = _QUOTED) -> str:
@@ -87,36 +95,50 @@ def cell(value, special: set[str] = _QUOTED) -> str:
 
 
 def _row(c: dict) -> str:
-    return (
-        f"| {cell(c['name'])} | {c['type']} | {c.get('null', c.get('blank')) or 0} | {c.get('empty') or 0} | {c.get('distinct')} "
-        f"| {_cut(cell(c.get('min')))} | {_cut(cell(c.get('max')))} | {c.get('minlen')}-{c.get('maxlen')} "
-        f"| {'; '.join(x for x in (c.get('parses_as'), c.get('kinds')) if x)} | {_values(c.get('values'))} |"
+    k = _keys()
+    return _texts()["column_row"].format(
+        name=cell(c[k["name"]]),
+        type=c[k["type"]],
+        null=c.get(k["null"], c.get(k["blank"])) or 0,
+        empty=c.get(k["empty"]) or 0,
+        distinct=c.get(k["distinct"]),
+        min=_cut(cell(c.get(k["min"]))),
+        max=_cut(cell(c.get(k["max"]))),
+        minlen=c.get(k["minlen"]),
+        maxlen=c.get(k["maxlen"]),
+        parses=_joins()["items"].join(x for x in (c.get(k["parses_as"]), c.get(k["kinds"])) if x),
+        values=_values(c.get(k["values"])),
     )
 
 
-def _values(listed, limit: int = 120) -> str:
+def _values(listed, limit: int | None = None) -> str:
+    limit = _limits()["values_chars"] if limit is None else limit
     if not isinstance(listed, list):
         return _cut(cell(listed), limit)
+    k, texts, separator = _keys(), _texts(), _joins()["list"]
+    special = _QUOTED | set(texts["listing_marks"])
     shown = []
     for v in listed:
-        entry = f"{cell(v['value'], _LISTED)} ({v['count']})"
-        if shown and len(", ".join([*shown, entry])) > limit:
-            return ", ".join(shown) + f", … +{len(listed) - len(shown)} more"
+        entry = texts["value"].format(value=cell(v[k["value"]], special), count=v[k["count"]])
+        if shown and len(separator.join([*shown, entry])) > limit:
+            return separator.join(shown) + texts["more"].format(count=len(listed) - len(shown))
         shown.append(entry)
-    return ", ".join(shown)
+    return separator.join(shown)
 
 
-def _cut(text: str, limit: int = 32) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+def _cut(text: str, limit: int | None = None) -> str:
+    limit = _limits()["cell_chars"] if limit is None else limit
+    return text if len(text) <= limit else text[: limit - 1] + _texts()["cut"]
 
 
 def _hours(hours: dict) -> str:
+    texts = _texts()
     present = sorted(int(h) for h in hours)
     total = sum(hours.values())
     if present == [0]:
-        return f"00:00 on every row (date only, {total:,} rows)"
-    span = f"hours {present[0]:02d}-{present[-1]:02d}"
+        return texts["date_only"].format(total=total)
+    span = texts["hours"].format(first=present[0], last=present[-1])
     if len(present) < present[-1] - present[0] + 1:
-        span += f", {len(present)} distinct"
+        span += texts["distinct"].format(count=len(present))
     midnight = hours.get("0", 0)
-    return f"{span} ({total:,} rows" + (f", {midnight:,} at 00:00)" if midnight and len(present) > 1 else ")")
+    return texts["span"].format(span=span, total=total) + (texts["midnight"].format(count=midnight) if midnight and len(present) > 1 else texts["close"])

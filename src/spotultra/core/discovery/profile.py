@@ -1,66 +1,104 @@
 from datetime import date
 
+from ... import config
 from .. import dax, library
 from . import models, typehints
 
-_MAX_LISTED_VALUES = 15
-_SAMPLE = 40
-_LIMIT = 64
 _C = models.COLUMNS
 _A = library.spec_keys()["discovery"]["aliases"]
 _P = library.exchange_names()["profile_record"]
 _NUMERIC = {"Int64.Type", "Double.Type", "Decimal.Type", "Currency.Type", "Number.Type", "Int32.Type", "Int16.Type", "Int8.Type", "Percentage.Type"}
 
 
+def _forms() -> dict:
+    return config.data(*dax.LANGUAGE_PATH)["discovery"]
+
+
+def _limits() -> dict:
+    return library.exchange_names()["profile_limits"]
+
+
+def _table(name: str) -> str:
+    return _forms()["table"].format(table=name)
+
+
+def _columns(table: str, *keys: str) -> tuple[str, ...]:
+    member = library.exchange_names()["dax"]["member"]
+    return tuple(member.format(table=table, column=_C[k]) for k in keys)
+
+
 def readable(table: str) -> str:
-    failed = f"{table}[{_C['failed']}]"
-    return f"FILTER(ALL({failed}), ISBLANK({failed}))"
+    [failed] = _columns(table, "failed")
+    return _forms()["readable"].format(failed=failed)
 
 
 def failures_query(table: str) -> str:
-    return f"EVALUATE FILTER('{table}', NOT ISBLANK('{table}'[{_C['failed']}]))"
+    quoted = _table(table)
+    [failed] = _columns(quoted, "failed")
+    return _forms()["failures"].format(table=quoted, failed=failed)
 
 
 def stats_query() -> str:
-    v = f"'{models.VALUES}'"
-    value = f"{v}[{_C['value']}]"
-    low, high = dax.escaped(f"MIN({value})", _LIMIT), dax.escaped(f"MAX({value})", _LIMIT)
-    counted = f"{dax.escaped(value)} & {dax.separator()} & CALCULATE(COUNTROWS({v}))"
-    return (
-        f'EVALUATE SUMMARIZECOLUMNS({v}[{_C["item"]}], {v}[{_C["column"]}], {readable(v)}, FILTER(ALL({value}), {value} <> ""),\n'
-        f'    "nonblank", COUNTROWS({v}), "distinct", DISTINCTCOUNT({value}),\n'
-        f'    "min", {low}, "max", {high},\n'
-        f'    "nmin", MINX({v}, IFERROR(VALUE({value}), BLANK())), "nmax", MAXX({v}, IFERROR(VALUE({value}), BLANK())),\n'
-        f'    "minlen", MINX({v}, LEN({value})), "maxlen", MAXX({v}, LEN({value})),\n'
-        f'    "values", IF(DISTINCTCOUNT({value}) <= {_MAX_LISTED_VALUES} && MAXX({v}, LEN({value})) <= {_LIMIT}, '
-        f"{dax.joined(f'VALUES({value})', counted, value)}))"
+    forms, limits = _forms(), _limits()
+    v = _table(models.VALUES)
+    item, column, value = _columns(v, "item", "column", "value")
+    low, high = (dax.escaped(forms[k].format(value=value), limits["value_chars"]) for k in ("min", "max"))
+    counted = forms["counted"].format(value=dax.escaped(value), separator=dax.separator(), table=v)
+    return forms["stats"].format(
+        item=item,
+        column=column,
+        readable=readable(v),
+        value=value,
+        table=v,
+        a={k: dax.string(alias) for k, alias in forms["stats_aliases"].items()},
+        low=low,
+        high=high,
+        listed=limits["listed_values"],
+        limit=limits["value_chars"],
+        joined=dax.joined(forms["values"].format(value=value), counted, value),
     )
 
 
 def presence_query() -> str:
-    v = f"'{models.VALUES}'"
-    item, column, kind, value = (f"{v}[{_C[k]}]" for k in ("item", "column", "kind", "value"))
-    present, empty = dax.string(_A["present"]), dax.string(_A["empty"])
-    counted = f"{present}, COUNTROWS({v}), {empty}, CALCULATE(COUNTROWS({v}), LEN({value}) = 0)"
-    return f"EVALUATE SUMMARIZECOLUMNS({item}, {column}, {kind}, {readable(v)}, {counted})"
+    v = _table(models.VALUES)
+    item, column, kind, value = _columns(v, "item", "column", "kind", "value")
+    return _forms()["presence"].format(
+        item=item, column=column, kind=kind, readable=readable(v), present=dax.string(_A["present"]), empty=dax.string(_A["empty"]), table=v, value=value
+    )
 
 
 def recency_query() -> str:
-    v, t = f"'{models.VALUES}'", f"'{models.TIMES}'"
-    item, column, value = (f"{v}[{_C[k]}]" for k in ("item", "column", "value"))
-    dated = f"TREATAS(CALCULATETABLE(SUMMARIZE({t}, {t}[{_C['item']}], {t}[{_C['column']}]), {readable(t)}), {item}, {column})"
-    latest = f"{dax.string(_A['latest'])}, MAXX({v}, IFERROR(DATEVALUE({value}), BLANK()))"
-    return f"EVALUATE SUMMARIZECOLUMNS({item}, {column}, {dated}, {readable(v)}, {latest})"
+    v, t = _table(models.VALUES), _table(models.TIMES)
+    item, column, value = _columns(v, "item", "column", "value")
+    times_item, times_column = _columns(t, "item", "column")
+    return _forms()["recency"].format(
+        item=item,
+        column=column,
+        times=t,
+        times_item=times_item,
+        times_column=times_column,
+        times_readable=readable(t),
+        readable=readable(v),
+        latest=dax.string(_A["latest"]),
+        table=v,
+        value=value,
+    )
 
 
 def sample_query() -> str:
-    v = f"'{models.VALUES}'"
-    item, column, kind, value = (f"{v}[{_C[k]}]" for k in ("item", "column", "kind", "value"))
-    sampled = f"SAMPLE({_SAMPLE}, VALUES({value}), {value}, ASC)"
-    text = dax.string(library.spec_keys()["discovery"]["text_kind"])
-    return (
-        f"EVALUATE SUMMARIZECOLUMNS({item}, {column}, {readable(v)}, FILTER(ALL({kind}), {kind} = {text}), FILTER(ALL({value}), LEN({value}) > 0),\n"
-        f'    "sample", {dax.joined(sampled, dax.escaped(value, _LIMIT), value)})'
+    forms, limits = _forms(), _limits()
+    v = _table(models.VALUES)
+    item, column, kind, value = _columns(v, "item", "column", "kind", "value")
+    sampled = forms["sampled"].format(count=limits["sample_values"], value=value)
+    return forms["sample"].format(
+        item=item,
+        column=column,
+        readable=readable(v),
+        kind=kind,
+        text=dax.string(library.spec_keys()["discovery"]["text_kind"]),
+        value=value,
+        sample=dax.string(_A["sample"]),
+        joined=dax.joined(sampled, dax.escaped(value, limits["value_chars"]), value),
     )
 
 
@@ -77,6 +115,7 @@ def summarize(
     latest: list[dict] | None = None,
 ) -> list[dict]:
     item, col = _C["item"], _C["column"]
+    found_as = _forms()["stats_aliases"]
     counts = {r[item]: r[_C["rows"]] or 0 for r in rows}
     by_column = {(s[item], s[col]): s for s in stats}
     kinds: dict[tuple[str, str], dict[str, int]] = {}
@@ -84,7 +123,7 @@ def summarize(
     for r in presence or []:
         key = (r[item], r[col])
         kinds.setdefault(key, {})[r[_C["kind"]]] = r[_A["present"]] or 0
-        empty[key] = empty.get(key, 0) + (r["empty"] or 0)
+        empty[key] = empty.get(key, 0) + (r[_A["empty"]] or 0)
     sampled = {(r[item], r[col]): dax.split_joined(r[_A["sample"]]) for r in samples or []}
     hours: dict[str, dict[str, dict[str, int]]] = {}
     for r in times or []:
@@ -106,33 +145,33 @@ def summarize(
         for c in sorted((s for s in schema if s[item] == position), key=lambda s: s[_C["position"]]):
             key = (position, c[_C["name"]])
             s = by_column.get(key, {})
-            numeric = c["TypeName"] in _NUMERIC
-            native = c["TypeName"].replace(".Type", "")
+            numeric = c[_C["type_name"]] in _NUMERIC
+            native = c[_C["type_name"]].replace(".Type", "")
             hint = ""
-            low, high = _single(s.get("min")), _single(s.get("max"))
+            low, high = _single(s.get(found_as["min"])), _single(s.get(found_as["max"]))
             if native in typehints.TEXT_TYPES:
                 values, unparsed = sampled.get(key, ([], 0))
                 hint = typehints.infer([low, high, *values], unparsed)
             column = {
-                "name": c["Name"],
-                "type": native,
-                "blank": total - (s.get("nonblank") or 0),
-                "distinct": s.get("distinct") or 0,
-                "min": s.get("nmin") if numeric else low,
-                "max": s.get("nmax") if numeric else high,
-                "minlen": s.get("minlen"),
-                "maxlen": s.get("maxlen"),
-                "values": _listed(s.get("values")),
-                "parses_as": hint,
+                _P["name"]: c[_C["name"]],
+                _P["type"]: native,
+                _P["blank"]: total - (s.get(found_as["nonblank"]) or 0),
+                _P["distinct"]: s.get(found_as["distinct"]) or 0,
+                _P["min"]: s.get(found_as["nmin"]) if numeric else low,
+                _P["max"]: s.get(found_as["nmax"]) if numeric else high,
+                _P["minlen"]: s.get(found_as["minlen"]),
+                _P["maxlen"]: s.get(found_as["maxlen"]),
+                _P["values"]: _listed(s.get(found_as["values"])),
+                _P["parses_as"]: hint,
             }
             if presence is not None:
                 present = sum(kinds.get(key, {}).values())
-                column["null"] = total - present
-                column["empty"] = empty.get(key, 0)
+                column[_P["null"]] = total - present
+                column[_P["empty"]] = empty.get(key, 0)
                 if native == "Any":
-                    column["kinds"] = typehints.kinds(kinds.get(key, {}))
+                    column[_P["kinds"]] = typehints.kinds(kinds.get(key, {}))
             columns.append(column)
-        entry = {"name": name, "rows": total, "last_modified_utc": freshness.get(name), "source": dict(t), "columns": columns}
+        entry = {_P["name"]: name, _P["rows"]: total, _P["last_modified_utc"]: freshness.get(name), _P["source"]: dict(t), _P["columns"]: columns}
         entry[_P["position"]] = position
         if position in hours:
             entry[_P["times"]] = [{_P["column"]: c, _P["hours"]: h} for c, h in hours[position].items()]
@@ -147,17 +186,23 @@ def summarize(
 def recency(profiles: list[dict], gap_days: int) -> dict | None:
     rows = []
     for t in profiles:
-        if not t.get("last_modified_utc") or not t.get("latest_date"):
+        if not t.get(_P["last_modified_utc"]) or not t.get(_P["latest_date"]):
             continue
-        written = _date(str(t["last_modified_utc"]))
-        gap = (written - _date(t["latest_date"])).days if written else None
+        written = _date(str(t[_P["last_modified_utc"]]))
+        gap = (written - _date(t[_P["latest_date"]])).days if written else None
         rows.append(
-            {"table": t["name"], "written": written.isoformat() if written else None, "latest": t["latest_date"], "column": t["latest_column"], "gap_days": gap}
+            {
+                _P["table"]: t[_P["name"]],
+                _P["written"]: written.isoformat() if written else None,
+                _P["latest"]: t[_P["latest_date"]],
+                _P["column"]: t[_P["latest_column"]],
+                _P["gap_days"]: gap,
+            }
         )
     if not rows:
         return None
-    widest = max((r["gap_days"] for r in rows if r["gap_days"] is not None), default=0)
-    return {"threshold_days": gap_days, "tables": rows, "decision_needed": widest > gap_days}
+    widest = max((r[_P["gap_days"]] for r in rows if r[_P["gap_days"]] is not None), default=0)
+    return {_P["threshold_days"]: gap_days, _P["tables"]: rows, _P["decision_needed"]: widest > gap_days}
 
 
 def _date(text: str) -> date | None:
@@ -176,4 +221,4 @@ def _listed(text: str | None) -> list[dict] | None:
     if text is None:
         return None
     parts, _ = dax.split_joined(text)
-    return [{"value": value, "count": int(count)} for value, count in zip(parts[::2], parts[1::2], strict=False)]
+    return [{_P["value"]: value, _P["count"]: int(count)} for value, count in zip(parts[::2], parts[1::2], strict=False)]

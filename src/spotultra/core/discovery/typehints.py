@@ -1,20 +1,24 @@
 import re
 from datetime import date
 
+from ... import config
+from .. import library
+
+MESSAGES_PATH = ("messages", "core", "discovery.yaml")
 TEXT_TYPES = {"Text", "Any"}
-_INTEGER = re.compile(r"^[+-]?\d+$")
-_DECIMAL_POINT = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?\.\d+$|^[+-]?\d{1,3}(?:,\d{3})+$")
-_DECIMAL_COMMA = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$")
-_BOOLEAN = {"true", "false", "yes", "no", "y", "n"}
-_TIME = r"(?P<time>[T ](?P<h>\d{1,2}):(?P<mi>\d{2})(?::(?P<s>\d{2})(?P<frac>\.\d+)?)?)?(?P<zone>Z|[+-]\d{2}:?\d{2})?"
-_YMD = re.compile(r"^(?P<y>\d{4})(?P<sep>[-/.])(?P<a>\d{1,2})(?P=sep)(?P<b>\d{1,2})" + _TIME + "$")
-_XYY = re.compile(r"^(?P<a>\d{1,2})(?P<sep>[-/.])(?P<b>\d{1,2})(?P=sep)(?P<y>\d{4}|\d{2})" + _TIME + "$")
-_COMPACT = re.compile(r"^(?P<y>\d{4})(?P<a>\d{2})(?P<b>\d{2})$")
+
+
+def _hints() -> dict:
+    return library.exchange_names()["profile_hints"]
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["hints"]
 
 
 def _valid(y: int, m: int, d: int) -> bool:
     try:
-        date(y if y > 99 else 2000 + y, m, d)
+        date(y if y > 99 else _hints()["century"] + y, m, d)
         return True
     except ValueError:
         return False
@@ -23,40 +27,43 @@ def _valid(y: int, m: int, d: int) -> bool:
 def _time_format(match: re.Match) -> str:
     if not match.group("time"):
         return ""
-    sep = "'T'" if match.group("time")[0] == "T" else " "
+    sep = "'T'" if match.group("time")[0] == _hints()["time_separator"] else " "
     hours = "HH" if len(match.group("h")) == 2 else "H"
     seconds = ":ss" + ("." + "f" * (len(match.group("frac")) - 1) if match.group("frac") else "") if match.group("s") else ""
     return f"{sep}{hours}:mm{seconds}"
 
 
 def _date_kind(match: re.Match) -> str:
+    kinds = _hints()["kinds"]
     if match.group("zone"):
-        return "datetimezone"
-    return "datetime" if match.group("time") else "date"
+        return kinds["datetimezone"]
+    return kinds["datetime"] if match.group("time") else kinds["date"]
 
 
 def _classify(value: str) -> list[tuple[str, str]]:
+    hints = _hints()
+    kinds = hints["kinds"]
     text = value.strip()
-    if text.lower() in _BOOLEAN:
-        return [("boolean", "")]
-    if _INTEGER.match(text):
-        if re.match(r"^[+-]?0\d", text):
+    if text.lower() in hints["booleans"]:
+        return [(kinds["boolean"], "")]
+    if re.match(hints["integer"], text):
+        if re.match(hints["leading_zero"], text):
             return [("text", "leading zeros")]
-        out = [("integer", "")]
-        compact = _COMPACT.match(text)
+        out = [(kinds["integer"], "")]
+        compact = re.match(hints["compact"], text)
         if compact and _valid(int(compact["y"]), int(compact["a"]), int(compact["b"])):
-            out.append(("date", "yyyyMMdd"))
+            out.append((kinds["date"], "yyyyMMdd"))
         return out
-    if _DECIMAL_POINT.match(text):
-        return [("decimal", "")]
-    if _DECIMAL_COMMA.match(text):
-        return [("decimal", "comma decimal")]
-    ymd = _YMD.match(text)
+    if re.match(hints["decimal_point"], text):
+        return [(kinds["decimal"], "")]
+    if re.match(hints["decimal_comma"], text):
+        return [(kinds["decimal"], _texts()["comma_decimal"])]
+    ymd = re.match(hints["ymd"] + hints["time_tail"], text)
     if ymd and _valid(int(ymd["y"]), int(ymd["a"]), int(ymd["b"])):
         sep = ymd["sep"]
         zone = "zzz" if ymd["zone"] else ""
         return [(_date_kind(ymd), f"yyyy{sep}MM{sep}dd{_time_format(ymd)}{zone}")]
-    xyy = _XYY.match(text)
+    xyy = re.match(hints["xyy"] + hints["time_tail"], text)
     if xyy:
         a, b, y, sep = int(xyy["a"]), int(xyy["b"]), int(xyy["y"]), xyy["sep"]
         years = "yyyy" if len(xyy["y"]) == 4 else "yy"
@@ -81,29 +88,33 @@ def infer(values: list[str], unparsed: int = 0) -> str:
             counts[candidate] = counts.get(candidate, 0) + 1
     if not counts:
         return ""
+    hints, texts = _hints(), _texts()
+    integer = hints["kinds"]["integer"]
     if ("text", "leading zeros") in counts:
-        covered = counts.pop(("text", "leading zeros")) + counts.pop(("integer", ""), 0)
+        covered = counts.pop(("text", "leading zeros")) + counts.pop((integer, ""), 0)
         share = round(100 * covered / total)
-        return f"text code with leading zeros, keep as text ({share}%)" if share >= 50 else ""
+        return texts["leading_zeros"].format(share=share) if share >= hints["share"] else ""
     best = max(counts.values())
     share = round(100 * best / total)
-    if share < 50:
+    if share < hints["share"]:
         return ""
     leaders = [c for c, n in counts.items() if n == best]
     kinds = list(dict.fromkeys(k for k, _ in leaders))
-    if "integer" in kinds and len(leaders) > 1:
-        leaders = [c for c in leaders if c[0] == "integer"] + [c for c in leaders if c[0] != "integer"]
+    if integer in kinds and len(leaders) > 1:
+        leaders = [c for c in leaders if c[0] == integer] + [c for c in leaders if c[0] != integer]
         alternatives = [f for k, f in leaders[1:] if f]
-        return f"integer ({share}%){'; or date ' + ', '.join(alternatives) if alternatives else ''}"
+        if alternatives:
+            return texts["alternatives"].format(kind=integer, share=share, formats=", ".join(alternatives))
+        return texts["single"].format(kind=integer, share=share)
     kind = kinds[0]
     formats = [f for k, f in leaders if k == kind and f]
     if len(formats) > 1:
-        return f"{kind} {' or '.join(formats)}: ambiguous ({share}%)"
-    return f"{kind}{' ' + formats[0] if formats else ''} ({share}%)"
+        return texts["ambiguous"].format(kind=kind, formats=texts["either"].join(formats), share=share)
+    return texts["formatted"].format(kind=kind, format=formats[0], share=share) if formats else texts["single"].format(kind=kind, share=share)
 
 
 def kinds(counts: dict[str, int]) -> str:
     total = sum(counts.values())
-    if not total or set(counts) <= {"text"}:
+    if not total or set(counts) <= {library.spec_keys()["discovery"]["text_kind"]}:
         return ""
-    return ", ".join(f"{k} {round(100 * n / total)}%" for k, n in sorted(counts.items(), key=lambda kv: -kv[1]))
+    return ", ".join(_texts()["kind_share"].format(kind=k, share=round(100 * n / total)) for k, n in sorted(counts.items(), key=lambda kv: -kv[1]))

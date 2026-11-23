@@ -88,3 +88,27 @@ checks:
   between_query: 'EVALUATE ROW("{low}", MIN({column}), "{high}", MAX({column}))'
   low: lo
   high: hi
+discovery:
+  readable: "FILTER(ALL({failed}), ISBLANK({failed}))"
+  failures: "EVALUATE FILTER({table}, NOT ISBLANK({failed}))"
+  stats_aliases: {nonblank: nonblank, distinct: distinct, min: min, max: max, nmin: nmin, nmax: nmax, minlen: minlen, maxlen: maxlen, values: values}
+  min: "MIN({value})"
+  max: "MAX({value})"
+  counted: "{value} & {separator} & CALCULATE(COUNTROWS({table}))"
+  values: "VALUES({value})"
+  stats: |-
+    EVALUATE SUMMARIZECOLUMNS({item}, {column}, {readable}, FILTER(ALL({value}), {value} <> ""),
+        {a[nonblank]}, COUNTROWS({table}), {a[distinct]}, DISTINCTCOUNT({value}),
+        {a[min]}, {low}, {a[max]}, {high},
+        {a[nmin]}, MINX({table}, IFERROR(VALUE({value}), BLANK())), {a[nmax]}, MAXX({table}, IFERROR(VALUE({value}), BLANK())),
+        {a[minlen]}, MINX({table}, LEN({value})), {a[maxlen]}, MAXX({table}, LEN({value})),
+        {a[values]}, IF(DISTINCTCOUNT({value}) <= {listed} && MAXX({table}, LEN({value})) <= {limit}, {joined}))
+  presence: "EVALUATE SUMMARIZECOLUMNS({item}, {column}, {kind}, {readable}, {present}, COUNTROWS({table}), {empty}, CALCULATE(COUNTROWS({table}), LEN({value}) = 0))"
+  recency: "EVALUATE SUMMARIZECOLUMNS({item}, {column}, TREATAS(CALCULATETABLE(SUMMARIZE({times}, {times_item}, {times_column}), {times_readable}), {item}, {column}), {readable}, {latest}, MAXX({table}, IFERROR(DATEVALUE({value}), BLANK())))"
+  sampled: "SAMPLE({count}, VALUES({value}), {value}, ASC)"
+  sample: |-
+    EVALUATE SUMMARIZECOLUMNS({item}, {column}, {readable}, FILTER(ALL({kind}), {kind} = {text}), FILTER(ALL({value}), LEN({value}) > 0),
+        {sample}, {joined})
+  join_values: 'CALCULATETABLE(VALUES({value}), {item} = {position}, {column} = {name}, {value} <> "", {readable})'
+  orphans: "ROW({index}, {i}, {orphans}, COUNTROWS(EXCEPT({values}, {keys})))"
+  table: "'{table}'"

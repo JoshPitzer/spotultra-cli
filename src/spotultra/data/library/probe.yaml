@@ -35,3 +35,22 @@ walker_m: |
               Table.Combine({Empty, here} & children)
   in
       Walk(Source, 0, "")
+columns:
+  kind: kind
+  name: name
+  path: path
+  extension: extension
+  leaf: leaf
+  depth: depth
+column_types:
+  kind: string
+  name: string
+  path: string
+  extension: string
+  leaf: boolean
+  depth: int64
+dataset_kinds: [table, view]
+kinds:
+  folder: folder
+  file: file
+delta_format: delta
