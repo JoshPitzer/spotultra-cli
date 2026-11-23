@@ -6,6 +6,7 @@ modes:
   direct_query: directQuery
   dual: dual
   direct_lake: directLake
+read_at_query: [direct_query, direct_lake]
 direct_lake:
   sources: {Sql.Database: sql, AzureStorage.DataLake: onelake}
   single_source: [sql]

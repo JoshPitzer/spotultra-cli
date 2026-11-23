@@ -201,6 +201,51 @@ def test_failing_calculated_column_probe_is_named_with_its_error(built, tenant):
     assert details["column_errors"] == {"Customer[Broken]": "boom"}
 
 
+LAKE = """
+name: Shop
+expressions:
+  Lake: 'AzureStorage.DataLake("https://onelake.dfs.fabric.microsoft.com/w/l", [HierarchicalNavigation = true])'
+  Warehouse: 'Sql.Database("endpoint.example", "wh")'
+tables:
+  Customer:
+    entity: DimCustomer
+    expression: Lake
+    columns:
+      Id: {from: CustomerID, type: int64}
+      Segment: {from: SegmentName}
+  Order:
+    m: 'Warehouse{[Schema = "dbo", Item = "FactOrder"]}[Data]'
+    mode: directQuery
+    columns:
+      Id: int64
+      Amount: decimal
+measures_table: Order
+measures:
+  - {name: Revenue, expr: "SUM(Order[Amount])"}
+"""
+
+
+def _probes(sent: list[str]) -> set[str]:
+    return {probe for q in sent for probe in re.findall(r"VALUES\(('\w+'\[\w+\])\)", q)}
+
+
+@pytest.mark.parametrize("mode", ["directQuery"])
+def test_the_columns_of_a_table_read_at_query_time_are_probed_and_import_columns_are_not(built, tenant, mode):
+    path = built.path("model.yaml")
+    path.write_text(path.read_text().replace("  Customer:\n", f"  Customer:\n    mode: {mode}\n"))
+    sent = _stub(tenant)
+    assert _verify(tenant, built, include_report=False)["column_errors"] == {}
+    assert _probes(sent) == {"'Customer'[Id]", "'Customer'[Segment]", "'Customer'[SegmentSort]"}
+
+
+def test_direct_lake_and_directquery_columns_are_probed_and_a_column_the_source_lacks_is_named(built, tenant):
+    built.path("model.yaml").write_text(LAKE)
+    sent = _stub(tenant, fail=lambda q: "'Order'[Amount]" in q)
+    result = _verify(tenant, built, include_report=False)
+    assert _probes(sent) == {"'Customer'[Id]", "'Customer'[Segment]", "'Order'[Id]", "'Order'[Amount]"}
+    assert result["column_errors"] == {"Order[Amount]": "boom"}
+
+
 def test_model_without_calculated_columns_reports_no_column_errors(built, tenant):
     sent = _stub(tenant)
     assert _verify(tenant, built, include_report=False)["column_errors"] == {}

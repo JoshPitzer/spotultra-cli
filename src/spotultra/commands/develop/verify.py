@@ -12,8 +12,10 @@ from ..shared.publish import REPORT_KIND, load_model
 
 VERIFY_FILE = "verify.json"
 PARTS = ("columns", "measures", "checks", "visuals")
+COLUMNS, MEASURES, CHECKS, VISUALS = PARTS
 MESSAGES = ("messages", "develop.yaml")
 LANGUAGE = ("languages", "dax.yaml")
+STORAGE = ("formats", "tmdl.yaml")
 
 
 def _check_keys() -> dict:
@@ -40,7 +42,7 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
     names = list(model.measures()) if model else []
     planned = {}
     if "columns" in parts:
-        planned["columns"] = _chunked(queries, "columns", [(t.name, c.name) for t in model.tables for c in t.columns if c.expr], _columns, _column)
+        planned[COLUMNS] = _chunked(queries, COLUMNS, _probed(model), _columns, _column)
     if "measures" in parts:
         planned["measures"] = _chunked(queries, "measures", names, _measures, _measure)
     if "checks" in parts and project.path(CHECKS_FILE).exists():
@@ -114,6 +116,12 @@ def _sent(answer, queries: requests.Queries) -> int:
     if answer is None:
         return 0
     return sum(1 + (len(spare) if answer.query_error(main) is not None else 0) for main, spare in queries.files)
+
+
+def _probed(model) -> list[tuple[str, str]]:
+    storage = config.data(*STORAGE)
+    queried = {storage["modes"][key] for key in storage["read_at_query"]}
+    return [(t.name, c.name) for t in model.tables for c in t.columns if c.expr or t.mode in queried]
 
 
 def _chunked(queries: requests.Queries, place: str, members: list, whole, single) -> list:
