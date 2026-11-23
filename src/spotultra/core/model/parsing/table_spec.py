@@ -173,6 +173,10 @@ def _parsed(table_name: str, spec: dict, context: dict, parent, form: str) -> Ta
         (name, *found) for name, s in column_specs.items() if (found := column_spec.parsed_column(table_name, name, s, context, column_specs, declared, form))
     ]
     columns = [c for _, c, _ in parsed]
+    for _, c, extra in parsed:
+        extra["key"] = extra["shown"] if declared and extra["shown"] is not None and declare.key_pattern(extra["kind"], str(extra["shown"])) else None
+        if extra["key"] is not None:
+            c.format = None
     taken = {c.name for c in columns}
     plain = [
         {

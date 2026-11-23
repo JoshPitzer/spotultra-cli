@@ -1,6 +1,5 @@
 from ....errors import SpecError
 from ... import dax, specyaml
-from .. import declare
 from ..semantic import Column
 from . import terms
 
@@ -57,17 +56,9 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
         return None
     values = {k: v for k, v in spec.items() if k in terms.COLUMN_FIELDS}
     values["type"] = terms.TYPES[raw_type]
-    parse_format = key = None
+    parse_format = None
     if declared and keys["format"] in spec and raw_type in (types["date"], types["datetime"]) and not spec.get(keys["expr"]):
         parse_format = specyaml.raw(spec, keys["format"])
-        values.pop("format")
-    elif (
-        declared
-        and keys["format"] in spec
-        and not spec.get(keys["expr"])
-        and declare.key_pattern(terms.KINDS[raw_type], str(specyaml.raw(spec, keys["format"])))
-    ):
-        key = specyaml.raw(spec, keys["format"])
         values.pop("format")
     if raw_type == types["date"] and "format" not in values:
         values["format"] = str(context["rules"]["formats"]["date"])
@@ -85,7 +76,7 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
         "kind": terms.KINDS[raw_type],
         "culture": specyaml.raw(spec, keys["culture"]) or context["culture"],
         "parse": parse_format,
-        "key": key,
+        "shown": None if parse_format is not None or spec.get(keys["expr"]) else specyaml.raw(spec, keys["format"]),
         "source_type": spec.get(keys["source_type"]) is True,
         "strict": bool(spec.get(keys["strict"])),
         "labels": [(str(k), specyaml.raw(labels, k)) for k in labels] if isinstance(labels, dict) else None,
