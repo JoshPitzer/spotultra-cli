@@ -25,6 +25,12 @@ legend_bindings:
   measures: measures
   category: category
 databar_keys: [index, type, positive, negative, axis, hide_text, reverse]
-field_types: [date, number, text]
-visual_kinds: [chart, grid, plain]
+field_types:
+  date: date
+  number: number
+  text: text
+visual_kinds:
+  chart: chart
+  grid: grid
+  plain: plain
 databar_type: number

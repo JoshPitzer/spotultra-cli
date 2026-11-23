@@ -164,6 +164,14 @@ objects:
   data_point: dataPoint
   text: text
   icon: icon
+  subtitle: subTitle
+  column_headers: columnHeaders
+  values: values
+  grid: grid
+  visual_link: visualLink
+  reference_label: referenceLabel
+  reference_label_title: referenceLabelTitle
+  reference_label_detail: referenceLabelDetail
 properties:
   show: show
   radius: radius
@@ -214,6 +222,14 @@ properties:
   navigation_section: navigationSection
   web_url: webUrl
   tooltip: tooltip
+  label_precision: labelPrecision
+  row_count: rowCount
+  column_count: columnCount
+  cell_padding: cellPadding
+  value: value
+  title_content_type: titleContentType
+  title_text: titleText
+  detail_value: detailValue
 text_run:
   value: value
   text_style: textStyle
@@ -265,6 +281,8 @@ visual:
 theme:
   name: name
   data_colors: dataColors
+  visual_styles: visualStyles
+  all_styles: "*"
 definition:
   version: version
   dataset_reference: datasetReference
@@ -330,9 +348,11 @@ visual_config:
   query: query
   objects: objects
   container_objects: visualContainerObjects
+  drill_filter_other_visuals: drillFilterOtherVisuals
 visual_query:
   query_state: queryState
   projections: projections
+  sort_definition: sortDefinition
 visual_types:
   shape: shape
   image: image
@@ -344,22 +364,27 @@ visual_types:
   matrix: pivotTable
   pie: pieChart
   donut: donutChart
+  action_button: actionButton
+  page_navigator: pageNavigator
 visual_roles:
   data: Data
   y: "Y"
   y2: "Y2"
   series: Series
   category: Category
+  trend: TrendVisualCategory
 selector:
   id: id
   data: data
   scope_id: scopeId
   metadata: metadata
+  order: order
 selector_values:
   default: default
   hover: hover
   press: press
   disabled: disabled
+  selected: selected
 alignment_values:
   left: left
   center: center
@@ -401,3 +426,15 @@ label_position_values:
   pie: [Auto, InsideEnd, InsideCenter, InsideBase, OutsideEnd]
 slicer_mode_values:
   range: [between, before, after, lessthan, greaterthan]
+sort_definition:
+  sort: sort
+  field: field
+  direction: direction
+sort_definition_values:
+  ascending: Ascending
+selector_data:
+  data_view_wildcard: dataViewWildcard
+data_view_wildcard:
+  matching_option: matchingOption
+title_content_type_values:
+  custom: custom

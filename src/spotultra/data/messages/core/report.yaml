@@ -441,6 +441,16 @@ visuals:
   allowed: "{kind} '{value}': {unknown}; allowed:\n{allowed}"
   no_fields: "{kind} '{value}' has no fields; use:\n{roles}"
   type_key: "visual {spec} needs exactly one type key:\n{kinds}"
+  rules_section: "rules.yaml has no `{section}` section"
+  card_design: "a staged figure design holds its reviewed value and label; `with` references and `trend` need a design with those areas"
+  card_label: "card '{caption}': the label is {length} characters and the card fits about {fits} on one line; shorten it, the date basis belongs in the visual titles"
+  card_trend: "card '{caption}': trend needs a column such as Date[Month Start]"
+  strip_count: "strip: {count} values; a strip holds {low} to {high} related figures"
+  strip_label: "strip '{caption}': the label is {length} characters and its callout fits about {fits}; shorten it"
+  reference_labels: "card '{caption}': {count} reference labels; a card fits {most}"
+  reference_measure: "card '{caption}': reference label '{text}' must be a measure"
+  headline: "headline '{measure}': name a text measure"
+  control_shape: "control shape {key} must be a whole number, zero or above"
 pbir:
   datetime: "dateTime appearance values must be valid ISO date/time literals"
 writer:

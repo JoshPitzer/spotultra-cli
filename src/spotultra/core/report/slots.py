@@ -159,7 +159,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
                 out += [texts["slicer_setting"].format(where=where, key=key, keys=config.listed(SLICER_KEYS)) for key in chosen if key not in SLICER_KEYS]
                 if "mode" in chosen and (not isinstance(chosen["mode"], str) or not chosen["mode"]):
                     out.append(texts["slicer_mode"].format(where=where))
-                if "field_type" in chosen and chosen["field_type"] not in values["field_types"]:
+                if "field_type" in chosen and chosen["field_type"] not in values["field_types"].values():
                     out.append(texts["field_type"].format(where=where))
                 out += [
                     texts["slicer_key"].format(where=where, key=key) for key in ("objects", "container") if key in chosen and not isinstance(chosen[key], dict)
@@ -179,7 +179,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
                 out.append(texts["visual_mapping"].format(where=where, keys=config.listed(VISUAL_KEYS)))
             else:
                 out += [texts["visual_setting"].format(where=where, key=key, keys=config.listed(VISUAL_KEYS)) for key in chosen if key not in VISUAL_KEYS]
-                if chosen.get("kind") not in values["visual_kinds"]:
+                if chosen.get("kind") not in values["visual_kinds"].values():
                     out.append(texts["visual_kind"].format(where=where))
                 if "visual" in chosen and (not isinstance(chosen["visual"], str) or not chosen["visual"]):
                     out.append(texts["visual_visual"].format(where=where))

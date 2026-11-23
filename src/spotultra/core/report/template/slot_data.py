@@ -6,6 +6,7 @@ from . import options, scalars
 MESSAGES_PATH = ("messages", "core", "report.yaml")
 PBIR_PATH = ("formats", "pbir.yaml")
 PBIR_VALUES_PATH = ("report", "pbir.yaml")
+SLOTS_PATH = ("report", "slots.yaml")
 
 
 def _texts() -> dict:
@@ -32,7 +33,7 @@ def slicer_problems(layout: dict, rules: object, values: dict) -> list[str]:
             out.append(texts["slicer_mode"].format(where=where, modes=config.listed(modes)))
         mode = modes.get(chosen.get("mode")) if isinstance(chosen.get("mode"), str) else None
         native = mode.get("mode") if isinstance(mode, dict) else mode
-        if str(native or "").lower() in ranges and chosen.get("field_type") == "text":
+        if str(native or "").lower() in ranges and chosen.get("field_type") == config.data(*SLOTS_PATH)["field_types"]["text"]:
             out.append(texts["slot_range_mode"].format(where=where))
         for part in ("objects", "container"):
             if part not in chosen:

@@ -10,6 +10,7 @@ SCHEMA_PATH = ("report", "theme.yaml")
 VALUES_PATH = ("report", "template.yaml")
 SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
 HEADERS_PATH = ("report", "headers.yaml")
+SLOTS_PATH = ("report", "slots.yaml")
 
 
 def _texts() -> dict:
@@ -100,7 +101,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
         for option in entry.get("options") if isinstance(entry.get("options"), list) else []:
             if option not in options.KNOWN_OPTIONS:
                 out.append(texts["option"].format(name=name, option=option, options=config.listed(options.KNOWN_OPTIONS)))
-            elif entry.get("style") != "grid":
+            elif entry.get("style") != config.data(*SLOTS_PATH)["visual_kinds"]["grid"]:
                 out.append(texts["visual_option_grid"].format(name=name, option=option))
             elif option in roles_here or option in COMMON_KEYS:
                 out.append(texts["visual_option_collides"].format(name=name, option=option))

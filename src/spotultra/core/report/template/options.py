@@ -5,14 +5,14 @@ VALUES_PATH = ("report", "template.yaml")
 SLOTS_PATH = ("report", "slots.yaml")
 PBIR_PATH = ("formats", "pbir.yaml")
 KNOWN_OPTIONS = tuple(config.data(*VALUES_PATH)["options"].values())
-VISUAL_STYLES = tuple(config.data(*SLOTS_PATH)["visual_kinds"])
+VISUAL_STYLES = tuple(config.data(*SLOTS_PATH)["visual_kinds"].values())
 
 
 def visual_options(entry: dict) -> set[str]:
     declared = entry.get("options")
     options = {option for option in declared if isinstance(option, str)} if isinstance(declared, list) else set()
     types = config.data(*PBIR_PATH)["visual_types"]
-    if entry.get("style") == "grid" and entry.get("visual") in (types["table"], types["matrix"]):
+    if entry.get("style") == config.data(*SLOTS_PATH)["visual_kinds"]["grid"] and entry.get("visual") in (types["table"], types["matrix"]):
         options.update(KNOWN_OPTIONS)
     return options
 
