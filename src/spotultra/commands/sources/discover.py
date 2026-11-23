@@ -15,12 +15,20 @@ from ...exchange import instructions, layout, requests, runs
 from ..develop import guide
 from ..shared import connect, publish, session, state, target
 
-PROFILE_JSON = "profile.json"
 DISCOVERY_KIND = NAMING_KINDS[2]
+MESSAGES = ("messages", "sources.yaml")
 
 
 def _source_keys() -> dict:
     return config.data("project", "spec-keys.yaml")["spotultra.yaml"]
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES)["discover"]
+
+
+def _profile_json() -> str:
+    return layout.names()["work_files"]["profile_json"]
 
 
 def run(project: Project, work: target.Work, log: Callable[[str], None] = print, replace: dict | None = None) -> dict:
@@ -83,7 +91,7 @@ def _pass(project: Project, work: target.Work, model, folder_work: Path, replace
     ask, parts, name = publish.deploy_ask(
         work, lambda: publish.deploy_decision(project, DISCOVERY_KIND, workspace, replace), DISCOVERY_KIND, workspace, folder, decision=decision
     )
-    item = ask.arguments["item"] or runs.Later(ask, "item_id")
+    item = ask.arguments[layout.tools()["arguments"]["item"]] or runs.Later(ask, "item_id")
     deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, DISCOVERY_KIND)])
     model_id = publish.recorded_deploy(project, work, deployed, DISCOVERY_KIND, name, workspace, parts)
     found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
@@ -171,7 +179,7 @@ def profiled(
     profiles = profile.summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, latest) if latest is not None else first
     for entry in profiles:
         entry[keys["source_kinds"]] = values[entry[keys["position"]]][1]
-    log(f"profiled {len(profiles)} tables")
+    log(_texts()["profiled"].format(count=len(profiles)))
     return profiles, {keys["notes"]: notes, keys["tables"]: profiles, keys["joins"]: found_joins, keys["unreadable"]: unreadable}
 
 
@@ -209,10 +217,11 @@ def _digest(model, folder_work: Path) -> str:
 
 
 def _write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None]) -> dict:
+    names, texts = layout.names(), _texts()
     work.mkdir(parents=True, exist_ok=True)
     project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
-    (work / PROFILE_JSON).write_text(render.to_json(summary))
-    drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / "model.draft.yaml"
+    (work / _profile_json()).write_text(render.to_json(summary))
+    drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / names["work_files"]["model_draft"]
     drafted.write_text(
         draft.model_yaml(
             naming.item("semantic_model", project.dir, project.name, project.requirement),
@@ -221,12 +230,13 @@ def _write(project: Project, source: dict, work: Path, summary: dict, log: Calla
             settings.rules(project.dir, project.requirement, project.report_template),
         )
     )
-    log(f"model draft: {drafted} (typed columns, relationships, Date and freshness tables; rename, drop, label, then add measures)")
+    log(texts["drafted"].format(path=drafted, holds=config.listed(texts["draft_holds"]), steps=config.listed(texts["draft_steps"])))
     log(guide.leaf("model", project))
+    shown, profiled = names["result"], names["profile_record"]
     return {
-        "tables": len(summary.get("tables") or []),
-        "joins": len(summary.get("joins") or []),
-        "profile": str(project.path(PROFILE_FILE)),
+        shown["tables"]: len(summary.get(profiled["tables"]) or []),
+        shown["joins"]: len(summary.get(profiled["joins"]) or []),
+        shown["profile"]: str(project.path(PROFILE_FILE)),
         "draft": str(drafted),
     }
 
@@ -255,10 +265,10 @@ def _candidates(project: Project):
     for ds in project.data_sources:
         for connection_id in catalog_mapping.usable_connections(root, ds, tenant, mapping):
             home = connection.home(root, connection_id)
-            record_file, saved = home / connection.RECORD_FILE, home / WORK_DIR / DISCOVERY_DIR / PROFILE_JSON
+            record_file, saved = home / connection.RECORD_FILE, home / WORK_DIR / DISCOVERY_DIR / _profile_json()
             if not record_file.is_file() or not saved.is_file():
                 continue
-            profile_info = raw.read_json(record_file).get("profile") or {}
+            profile_info = raw.read_json(record_file).get(layout.names()["connection_record"]["profile"]) or {}
             if not _same_source(project.source, profile_info):
                 continue
             yield connection_id, home, profile_info, saved
@@ -294,7 +304,8 @@ def _known_refresh(known: dict):
 
 
 def _refresh_key(refreshed: dict):
-    return refreshed.get("id") if refreshed.get("id") is not None else refreshed.get("requestId")
+    refresh_id = target.member("refresh_id")
+    return refreshed.get(refresh_id) if refreshed.get(refresh_id) is not None else refreshed.get(target.member("refresh_request"))
 
 
 def _failures(unreadable: dict, keys: dict) -> str:
@@ -303,7 +314,8 @@ def _failures(unreadable: dict, keys: dict) -> str:
 
 
 def _short(error: Exception) -> str:
-    return " ".join(str(error).split())[:300]
+    space = config.data("messages", "develop.yaml")["evidence"]["space"]
+    return space.join(str(error).split())[: int(layout.names()["limits"]["error_chars"])]
 
 
 def completed(result: dict) -> dict:

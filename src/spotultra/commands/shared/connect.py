@@ -1,3 +1,4 @@
+from ... import config
 from ...core import connections as matcher
 from ...core import library
 from ...core.catalog import mapping as catalog_mapping
@@ -29,13 +30,14 @@ def named(project: Project) -> str | None:
 
 def reads(found: ModelTarget | runs.Later, workspace: str, own: str | None = None) -> list[runs.Ask]:
     item = found.model_id if isinstance(found, ModelTarget) else found
-    return [runs.Ask("data_sources", {"workspace": workspace, "item": item}, own=own), runs.Ask("connections")]
+    arguments = layout.tools()["arguments"]
+    return [runs.Ask("data_sources", {arguments["workspace"]: workspace, arguments["item"]: item}, own=own), runs.Ask("connections")]
 
 
 def bind_ask(found: ModelTarget, matches: list[matcher.Match]) -> runs.Ask:
     missing = [m for m in matches if not m.connection_id]
     if missing:
-        lines = "\n".join(instructions.text("bind_missing_line", type=m.type, path=m.path, reason=m.reason) for m in missing)
+        lines = config.listed(instructions.text("bind_missing_line", type=m.type, path=m.path, reason=m.reason) for m in missing)
         raise ServiceError(instructions.text("bind_missing", lines=lines))
     keys = layout.tools()["requests"]["bind"]
     bindings = [

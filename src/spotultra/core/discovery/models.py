@@ -60,8 +60,9 @@ def _listing(source: dict, named: dict) -> list[Table]:
     texts = m["field_separator"].join(_m("text_pair", named, column=mcode.text(c)) for c in columns)
     listed = _m("listed", named, added=added, texts=texts)
     tables = [Table(TABLES, listed, [Column(c) for c in [*columns, *(kind_column(c) for c in columns)]])]
-    if source.get("freshness_m"):
-        tables.append(Table(FRESHNESS, source["freshness_m"], [Column(n, t) for n, t in _KEYS["freshness_columns"].items()]))
+    freshness_m = library.spec_keys()["spotultra.yaml"]["freshness_m"]
+    if source.get(freshness_m):
+        tables.append(Table(FRESHNESS, source[freshness_m], [Column(n, t) for n, t in _KEYS["freshness_columns"].items()]))
     return tables
 
 
