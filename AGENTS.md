@@ -24,7 +24,7 @@ The catalog is product. Its structure, what `catalog init` creates, how SpotUltr
 
 ## How we test
 
-Scope verification to the changed behaviour and its consumers: the relevant existing tests, the architecture checks when imports change, and Ruff check and format on the affected files, with real exit codes checked. The full suite runs before a commit.
+Scope verification to the changed behaviour and its consumers: the relevant existing tests, the architecture checks when imports change, and Ruff check and format on the affected files, with real exit codes checked. The full suite is not run for a targeted change.
 
 The tests create a throwaway catalog with the real `catalog init` in a temporary directory and put every project inside it. They must never touch a real catalog and must never write into the repository.
 
