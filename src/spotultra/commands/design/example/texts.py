@@ -11,6 +11,7 @@ DESIGN_FILE = "design.yaml"
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 HELP_PATH = ("help", "commands", "example.yaml")
+RECORDS_FILE = "records.yaml"
 
 
 def _messages() -> dict:
@@ -23,14 +24,14 @@ def guidance() -> dict:
 
 def steps(topic: str) -> str:
     walkthrough = (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
-    if topic == "all":
+    if topic == config.data(TEXT_DIR, RECORDS_FILE)["option_words"]["all"]:
         return walkthrough
     overview, *sections = walkthrough.split("\n## ")
     topics = dict(section.split("\n", 1) for section in sections)
     if topic == config.data(*HELP_PATH)["defaults"]["steps"]:
         return _messages()["topics"].format(overview=overview.rstrip(), topics=config.listed(topics))
     if topic not in topics:
-        raise ProjectError(f"unknown walkthrough topic {topic!r}; `spotultra example --steps` lists the topics")
+        raise ProjectError(_messages()["unknown_topic"].format(topic=topic))
     return f"## {topic}\n{topics[topic].strip()}"
 
 

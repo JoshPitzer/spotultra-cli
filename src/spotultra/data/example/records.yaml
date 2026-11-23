@@ -346,6 +346,7 @@ child_excludes:
   navigation: navigation_excludes
 option_words:
   none: none
+  all: all
 design_node:
   box: box
   typography: typography

@@ -51,6 +51,7 @@ example:
     canvas: "{where} must lie inside the canvas"
   texts:
     topics: "{overview}\n\nTopics:\n{topics}"
+    unknown_topic: "unknown walkthrough topic {topic!r}; `spotultra example --steps` lists the topics"
   refine:
     names: "--names states every name the {layer} layer takes, each an element box or null:\n{labels}"
     typography: "--typography states every present named text element:\n{labels}"
