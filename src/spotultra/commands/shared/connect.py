@@ -14,7 +14,10 @@ def plan(data_sources: outcomes.Answers, connections: outcomes.Answers, project:
     tenant = connections.answer(layout.names()["downloads"]["connection_list"]) or []
     reasons = {key: layout.texts()["refusals"][name] for key, name in layout.texts()["bind_reasons"].items()}
     keys = library.spec_keys()[PROJECT_FILE]
-    return matcher.match(listed, tenant, project.connections, named(project), members=layout.names()["members"], keys=keys, reasons=reasons)
+    names = layout.names()
+    return matcher.match(
+        listed, tenant, project.connections, named(project), members=names["members"], keys=keys, reasons=reasons, signed=names["single_sign_on"]
+    )
 
 
 def named(project: Project) -> str | None:
@@ -35,21 +38,32 @@ def reads(found: ModelTarget | runs.Later, workspace: str, own: str | None = Non
 
 
 def bind_ask(found: ModelTarget, matches: list[matcher.Match]) -> runs.Ask:
-    missing = [m for m in matches if not m.connection_id]
+    missing = [m for m in matches if not m.connection_id and not kept(m)]
     if missing:
         lines = config.listed(instructions.text("bind_missing_line", type=m.type, path=m.path, reason=m.reason) for m in missing)
         raise ServiceError(instructions.text("bind_missing", lines=lines))
     keys = layout.tools()["requests"]["bind"]
     bindings = [
-        {keys["connection_id"]: m.connection_id, keys["connectivity_type"]: m.connectivity, keys["type"]: m.type, keys["path"]: m.path} for m in matches
+        {keys["connection_id"]: m.connection_id, keys["connectivity_type"]: m.connectivity, keys["type"]: m.type, keys["path"]: m.path}
+        for m in matches
+        if not kept(m)
     ]
     return runs.Ask("bind", found.arguments(), request={keys["bindings"]: bindings}, own=found.own, change=instructions.change("bind", item=found.model_id))
+
+
+def kept(m: matcher.Match) -> bool:
+    return not m.connection_id and bool(m.connectivity)
 
 
 def bound(matches: list[matcher.Match]) -> list[dict]:
     keys = layout.names()["result"]["binding"]
     return [
-        {keys["type"]: m.type, keys["path"]: m.path, keys["connection"]: m.connection_name or m.connection_id, keys["connection_id"]: m.connection_id}
+        {
+            keys["type"]: m.type,
+            keys["path"]: m.path,
+            keys["connection"]: m.connection_name or m.connection_id or m.reason,
+            keys["connection_id"]: m.connection_id,
+        }
         for m in matches
     ]
 

@@ -9,6 +9,7 @@ from spotultra.cli import app
 from spotultra.commands.develop import check, evidence, ship
 from spotultra.commands.shared import publish, session, state
 from spotultra.errors import ProjectError, ServiceError
+from spotultra.exchange import layout
 
 CONNECTION = "00000000-0000-4000-8000-0000000000c1"
 OTHER_CONNECTION = "00000000-0000-4000-8000-0000000000c2"
@@ -571,3 +572,21 @@ def test_an_entry_that_is_not_a_listed_guid_is_refused(project_dir, served):
     _settings(project_dir, "connections:\n  - {type: SQL, path: x, connection: lake}\n")
     with pytest.raises(ProjectError, match="must hold a GUID"):
         _ship(served, project_dir)
+
+
+PUBLISHED = {"type": "AnalysisServices", "path": "powerbi://api.powerbi.com/v1.0/myorg/Sales%20Workspace;Sales Model"}
+SIGNED_ON = {"id": "p", "connectivityType": "PersonalCloud", "connectionDetails": PUBLISHED}
+
+
+def test_a_composite_model_on_a_published_semantic_model_binds_its_other_sources_and_keeps_the_single_sign_on(project_dir, served):
+    served.item_connections = [*served.item_connections, SIGNED_ON]
+    result = _ship(served, project_dir)
+    assert served.bindings == [{"connection_id": CONNECTION, "connectivity_type": "ShareableCloud", **SQL}]
+    reason = layout.texts()["refusals"]["bind_single_sign_on"]
+    assert result["model"]["connections"][-1] == {**PUBLISHED, "connection": reason, "connection_id": None}
+
+
+def test_a_model_whose_only_source_is_signed_on_sends_no_bind(project_dir, served):
+    served.item_connections = [SIGNED_ON]
+    result = _ship(served, project_dir)
+    assert "bind_connections" not in [tool for tool, _ in served.calls] and result["model"]["refresh"]["status"] == "Completed"

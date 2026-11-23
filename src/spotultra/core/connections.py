@@ -31,6 +31,7 @@ def match(
     members: dict,
     keys: dict,
     reasons: dict,
+    signed: dict,
 ) -> list[Match]:
     listed = {c.get(members["connection_id"]): c for c in connections}
     short = preferred if len(sources) == 1 else None
@@ -42,6 +43,9 @@ def match(
         named = next(
             (e.get(keys["connection_guid"]) for e in entries if e.get(keys["connection_type"]) == kind and e.get(keys["connection_path"]) == path), None
         )
+        if not named and _signed_on(source, kind, path, members, signed):
+            results.append(Match(kind, path, None, None, source.get(members["connectivity"]), reasons["single_sign_on"]))
+            continue
         if named or short:
             results.append(_named(kind, path, listed.get(named or short), named or short, reasons, members))
             continue
@@ -59,6 +63,11 @@ def match(
 
 def _details(item: dict, members: dict) -> dict:
     return item.get(members["connection_details"]) or {}
+
+
+def _signed_on(source: dict, kind: str, path: str, members: dict, signed: dict) -> bool:
+    held = source.get(members["connectivity"]) in signed["connectivity"] and kind in signed["types"]
+    return held and any(normalize(path, members["details_path_end"]).startswith(start) for start in signed["paths"])
 
 
 def _same(connection: dict, target: str, members: dict) -> bool:

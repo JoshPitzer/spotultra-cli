@@ -8,6 +8,8 @@ from spotultra.exchange import layout
 MEMBERS = layout.names()["members"]
 KEYS = spec_keys()[PROJECT_FILE]
 REASONS = {key: layout.texts()["refusals"][name] for key, name in layout.texts()["bind_reasons"].items()}
+SIGNED = layout.names()["single_sign_on"]
+PUBLISHED = {"type": "AnalysisServices", "path": "powerbi://api.powerbi.com/v1.0/myorg/Sales%20Workspace;Sales Model"}
 SOURCES = [
     {"type": "SQL", "path": "srv.database.windows.net;Sales"},
     {"type": "Snowflake", "path": "acme.snowflakecomputing.com;WH"},
@@ -31,7 +33,7 @@ def _entry(details, cid):
 
 def _match(sources, found, entries=(), preferred=None):
     listed = [_source(d, f"ds{n}") for n, d in enumerate(sources)]
-    return connections.match(listed, found, list(entries), preferred, members=MEMBERS, keys=KEYS, reasons=REASONS)
+    return connections.match(listed, found, list(entries), preferred, members=MEMBERS, keys=KEYS, reasons=REASONS, signed=SIGNED)
 
 
 @pytest.mark.parametrize("details", SOURCES)
@@ -105,3 +107,26 @@ def test_the_single_connection_is_ignored_for_a_model_with_several_data_sources(
 def test_a_named_connection_the_tenant_does_not_list_is_refused(entries, preferred):
     [m] = _match([SOURCES[0]], [_conn("a", SOURCES[0]["type"], SOURCES[0]["path"])], entries, preferred)
     assert m.connection_id is None and m.reason == REASONS["named_unlisted"].format(connection="gone")
+
+
+def test_a_published_semantic_model_the_service_connected_by_single_sign_on_is_left_as_it_is():
+    [kept] = _match([PUBLISHED], [_conn("c", "SQL", "srv;db")])
+    assert (kept.connection_id, kept.connectivity, kept.reason) == (None, "PersonalCloud", REASONS["single_sign_on"])
+
+
+def test_a_connection_named_for_the_published_semantic_model_is_bound_as_named():
+    [bound] = _match([PUBLISHED], [_conn("c", PUBLISHED["type"], PUBLISHED["path"])], [_entry(PUBLISHED, "c")])
+    assert bound.connection_id == "c"
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"id": "ds", "connectivityType": "Automatic", "connectionDetails": PUBLISHED},
+        _source({"type": "AnalysisServices", "path": "asazure://westus.asazure.windows.net/server;Sales"}),
+        _source({"type": "SQL", "path": "powerbi://api.powerbi.com/v1.0/myorg/Sales%20Workspace"}),
+    ],
+)
+def test_only_a_single_sign_on_connection_to_a_published_semantic_model_is_left_as_it_is(item):
+    [m] = connections.match([item], [], [], None, members=MEMBERS, keys=KEYS, reasons=REASONS, signed=SIGNED)
+    assert m.connection_id is None and m.connectivity is None and m.reason == REASONS["no_match"]

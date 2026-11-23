@@ -99,6 +99,7 @@ bind_reasons:
   no_match: bind_no_match
   several_match: bind_several_match
   named_unlisted: bind_named_unlisted
+  single_sign_on: bind_single_sign_on
 refusals:
   not_set_up: >-
     the SpotUltra CLI is not set up: {detail}. The CLI keeps its catalog inside the Spotultra MCP's data folder and learns where that is when it is
@@ -275,6 +276,7 @@ refusals:
     created and named by the user in the Power BI service
   bind_no_match: "no connection in the tenant has this type and path; add the data source to `connections` with the GUID of the connection that reaches it"
   bind_several_match: "several connections match; add the data source to `connections` with the GUID of the one to bind:\n{names}"
+  bind_single_sign_on: "connected by the service with the deploying user's single sign-on, as Power BI connects every composite model to a published semantic model; left as it is. Learn names one case that needs a shareable cloud connection instead: calculated tables or columns over this DirectQuery table (https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models)"
   bind_named_unlisted: "the connection {connection} named for this data source is not in the tenant's connection list; name a listed connection's GUID"
   bind_missing_line: "- `type: {type}` `path: {path}`: {reason}"
   connections_invalid: >-

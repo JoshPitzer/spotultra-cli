@@ -275,7 +275,7 @@ def bind_and_refresh(
 ) -> dict:
     if not (rebind or refresh):
         return {}
-    binds = rebind and (bind_empty or bool(matches))
+    binds = rebind and (bind_empty or any(not connect.kept(m) for m in matches))
     asks = ([connect.bind_ask(found, matches)] if binds else []) + ([refresh_ask(found, full_tables)] if refresh else [])
     answers = work.round(asks) if asks else []
     result = {}

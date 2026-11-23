@@ -102,6 +102,10 @@ project_record:
 outcome:
   run_id: run_id
   steps: steps
+single_sign_on:
+  connectivity: [PersonalCloud]
+  types: [AnalysisServices]
+  paths: ["powerbi://"]
 members:
   workspace_name: displayName
   model_name: &model_name name
