@@ -8,7 +8,7 @@ arguments:
   --no-connection: "new: the source needs no connection because its data is entered in the model or the model only computes it; the catalog then asks no connection and no profile for it"
   --alias: "new: another name it goes by; repeatable"
   --about: "new: one line on what it is the system of record for"
-  --file: "add: a document the user handed over; copied into raw/ under its sha256, refused if already held anywhere in the catalog"
+  --file: "add: a document the user handed over, or a folder of them (every file in it, recursively); repeatable. Each is copied into raw/ under its sha256; a single document already held anywhere in the catalog is refused, and in a folder or several files it is skipped and listed"
   --text: "add: what the user said about it, stored in raw/ as a transcript under its sha256"
 kinds: [relational, files, api, static, streaming]
 separator: ", "

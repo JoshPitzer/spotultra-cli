@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from ... import config
 from ...core import datasource, raw, requirement
 from ...core.catalog import roots as catalog_roots
@@ -36,7 +38,7 @@ def run(
     kind: str | None,
     aliases: list[str] | None,
     about: str | None,
-    file: str | None,
+    file: str | list[str] | None,
     text: str | None,
     no_connection: bool = False,
 ):
@@ -46,16 +48,19 @@ def run(
     actions = layout.names()["actions"]
     if action == actions["new"]:
         result = datasource.create(root, *_answers((name or "").strip(), (kind or "").strip()), aliases, about, no_connection)
-        result[layout.names()["result"]["next"]] = (
-            f'add what the user handed over about it with `spotultra data-source add "{result["name"]}" --file <path>` or `--text "<their words>"`'
-        )
+        result[layout.names()["result"]["next"]] = config.data(*MESSAGES)["data_source"]["next_new"].format(name=result["name"])
         return result
     home = datasource.locate(root, reference or "")
     texts = config.data(*MESSAGES)
-    if bool(file) == bool(text):
+    files = [file] if isinstance(file, str) else list(file or [])
+    if bool(files) == bool(text):
         raise ProjectError(texts["data_source"]["file_or_text"])
     others = {**datasource.elsewhere(root), **{texts["requirement"]["label"].format(name=h.name): h for h in requirement.homes(root)}}
-    return raw.add_document(home, file, others) if file else raw.add_transcript(home, text, others)
+    if not files:
+        return raw.add_transcript(home, text, others)
+    if len(files) == 1 and Path(files[0]).expanduser().is_file():
+        return raw.add_document(home, files[0], others)
+    return raw.add_documents(home, files, others)
 
 
 def register(command) -> None:
@@ -69,7 +74,7 @@ def register(command) -> None:
     c.arg(instructions.option("no_connection"), action="store_true")
     c.arg(instructions.option("alias"), action="append")
     c.arg(instructions.option("about"))
-    c.arg(instructions.long_option("file"))
+    c.arg(instructions.long_option("file"), action="append")
     c.arg(instructions.option("text"))
 
 

@@ -112,10 +112,41 @@ def test_cli_parses_data_source_commands_and_keeps_them_out_of_the_guide():
         ["data-source", "new", "--name", "Halverson CRM", "--kind", "relational", "--alias", "CRM", "--alias", "Dynamics", "--about", "x"]
     )
     assert (args.action, args.name, args.kind, args.alias, args.about) == ("new", "Halverson CRM", "relational", ["CRM", "Dynamics"], "x")
-    args = cli_parser.build().parse_args(["data-source", "add", "CRM", "--file", "/tmp/x.md"])
-    assert (args.action, args.data_source, args.file) == ("add", "CRM", "/tmp/x.md")
+    args = cli_parser.build().parse_args(["data-source", "add", "CRM", "--file", "/tmp/x.md", "--file", "/tmp/docs"])
+    assert (args.action, args.data_source, args.file) == ("add", "CRM", ["/tmp/x.md", "/tmp/docs"])
     assert cli_parser.build().parse_args(["data-source"]).action is None
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "spreadsheet on a share"]).kind == "spreadsheet on a share"
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static", "--no-connection"]).no_connection is True
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static"]).no_connection is False
     assert "spotultra data-source" not in cli_reference.text()
+
+
+def test_add_stores_a_folder_and_several_files_in_one_call(root, tmp_path):
+    from spotultra.commands.requirements import requirement as requirement_cmd
+
+    created = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)
+    home = Path(created["path"])
+    docs = tmp_path / "crm"
+    (docs / "entities").mkdir(parents=True)
+    (docs / "entities" / "account.md").write_text("Account: one row per account.\n")
+    (docs / "entities" / "opportunity.md").write_text("Opportunity: one row per deal.\n")
+    (docs / "codes.md").write_text("Stage codes: QUAL, DEV, PROP, NEG, CW, CL.\n")
+    (docs / "copy-of-codes.md").write_text("Stage codes: QUAL, DEV, PROP, NEG, CW, CL.\n")
+    (docs / ".hidden").write_text("not documentation\n")
+    loose = tmp_path / "glossary.md"
+    loose.write_text("Open pipeline: stages QUAL to NEG.\n")
+    rid = requirement_cmd.run("new", None, None, None, "Sales Analytics")["requirement"]
+    requirement_cmd.run("add", rid, str(docs / "entities" / "opportunity.md"), None)
+    result = datasource_cmd.run("add", "CRM", None, None, None, None, [str(docs), str(loose)], None)
+    assert result["added"] == 3 and result["manifest"] == str(home / raw.RAW_DIR / raw.MANIFEST_FILE)
+    assert [line.split(":")[0] for line in result["already_held"]] == [str(docs / "copy-of-codes.md"), str(docs / "entities" / "opportunity.md")]
+    assert "this raw/" in result["already_held"][0] and f"requirement {rid}" in result["already_held"][1]
+    names = [d["name"] for d in json.loads((home / raw.RAW_DIR / raw.MANIFEST_FILE).read_text())["documents"]]
+    assert names == ["codes.md", "account.md", "glossary.md"]
+    again = datasource_cmd.run("add", "CRM", None, None, None, None, [str(docs)], None)
+    assert again["added"] == 0 and len(again["already_held"]) == 4
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(ProjectError, match="holds no files"):
+        datasource_cmd.run("add", "CRM", None, None, None, None, [str(tmp_path / "empty")], None)
+    with pytest.raises(ProjectError, match="is not a file"):
+        datasource_cmd.run("add", "CRM", None, None, None, None, [str(tmp_path / "missing")], None)

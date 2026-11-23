@@ -38,8 +38,8 @@ no_source_documentation: >-
   in review. Ask the user for whatever exists about the source, in this order of value: the code lists and their labels (status codes, stage codes, types;
   the profile tells you which columns need them), the metric or KPI definitions the source team uses, the control totals or reconciliation figures the
   business trusts, the operational facts (refresh cadence, retention, known data issues), and any field descriptions that add meaning the profile lacks.
-  Partial is fine: store what they have, and their own words count as documentation. For each item run `spotultra data-source add "<name>" --file <document>`
-  or `--text "<their words>"`, then run `spotultra catalog` again for the next step.
+  Partial is fine: store what they have, and their own words count as documentation. Store it with `spotultra data-source add "<name>" --file <document
+  or folder>` (repeatable; a folder stores every file in it) or `--text "<their words>"`, then run `spotultra catalog` again for the next step.
 no_project: >-
   requirement {requirement} ({title}) is documented and has no project. Use what the user has already said: the workspace they named (the one
   profiling used), the profiled connection, and where the project's files go. Ask only for what they have not said, in one question: the workspace

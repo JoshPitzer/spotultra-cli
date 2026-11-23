@@ -46,6 +46,19 @@ def add_document(home: Path, path: str | Path, elsewhere: dict[str, Path] | None
     return _store(home, content, pattern, kind, source.name, str(source), lambda target: shutil.copyfile(source, target), elsewhere or {})
 
 
+def add_documents(home: Path, paths: list[str], elsewhere: dict[str, Path] | None = None) -> dict:
+    names, texts = config.data(*LAYOUT_PATH)["raw_batch"], _texts()
+    added, held = 0, []
+    for source in _expand(paths):
+        holder = _holder(home, hashlib.sha256(source.read_bytes()).hexdigest(), elsewhere or {})
+        if holder:
+            held.append(texts["held_by"].format(source=source, holder=holder))
+            continue
+        add_document(home, source, elsewhere)
+        added += 1
+    return {names["added"]: added, names["held"]: held, names["manifest"]: str(home / RAW_DIR / MANIFEST_FILE)}
+
+
 def add_transcript(home: Path, text: str, elsewhere: dict[str, Path] | None = None) -> dict:
     if not text.strip():
         raise ProjectError(_texts()["empty_transcript"])
@@ -81,6 +94,28 @@ def _store(home: Path, content: bytes, pattern: str, kind: str, name: str, origi
     data[keys["documents"]].append(entry)
     write_json(home / RAW_DIR / MANIFEST_FILE, data)
     return entry
+
+
+def _expand(paths: list[str]) -> list[Path]:
+    found: list[Path] = []
+    for path in paths:
+        source = Path(path).expanduser().resolve()
+        if source.is_dir():
+            files = sorted(p for p in source.rglob("*") if p.is_file() and not any(part.startswith(".") for part in p.relative_to(source).parts))
+            if not files:
+                raise ProjectError(_texts()["empty_folder"].format(source=source))
+            found += [f for f in files if f not in found]
+        elif source.is_file():
+            found += [] if source in found else [source]
+        else:
+            raise ProjectError(_texts()["not_file"].format(source=source))
+    return found
+
+
+def _holder(home: Path, sha: str, elsewhere: dict[str, Path]) -> str | None:
+    if sha in hashes(home):
+        return _texts()["held_here"].format(raw=RAW_DIR)
+    return next((label for label, other in elsewhere.items() if other != home and present(other) and sha in hashes(other)), None)
 
 
 def read_json(path: Path) -> dict:

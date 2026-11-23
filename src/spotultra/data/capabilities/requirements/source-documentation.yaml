@@ -1,6 +1,6 @@
 ask: [the source documentation, when the user has not handed it over; the data source's name and kind, only when the material does not say]
 more: >-
   Use the registered source ID from State. Existing names and aliases match regardless of case; `new` refuses duplicates. For a new source run `spotultra data-source new --name "<name>" --kind <kind>`.
-  Store the document with `spotultra data-source add <id> --file "<document>"`.
+  Store the documentation with `spotultra data-source add <id> --file "<document or folder>"` (repeatable; a folder stores every file in it).
   Link it to the requirement with `spotultra requirement set <requirement-id> --data-source <id>`.
 related: [sources connect]

@@ -809,6 +809,10 @@ raw_manifest:
     transcript: transcript
   transcript_name: transcript
   transcript_from: conversation
+raw_batch:
+  added: added
+  held: already_held
+  manifest: manifest
 probe_dataset:
   name: name
   format: format

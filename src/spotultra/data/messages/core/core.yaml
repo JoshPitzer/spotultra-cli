@@ -69,6 +69,9 @@ pbip:
 raw:
   no_documents: "{path}: expected a documents list"
   not_file: "{source} is not a file"
+  empty_folder: "{source} holds no files; nothing stored"
+  held_by: "{source}: already held by {holder}; not stored again"
+  held_here: "this {raw}/"
   empty_transcript: "the transcript is empty; nothing stored"
   held: "already in {raw}/ as {name} ({kind}, added {added}): identical content, sha256 {sha:.12}…; nothing stored"
   held_elsewhere: "identical content (sha256 {sha:.12}…) is already held by {label}; a document is stored once, under the data source or requirement it belongs to; nothing stored"
