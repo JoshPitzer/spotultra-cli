@@ -1,3 +1,4 @@
+from ... import config
 from ...core import dax, library
 from ...core.model.semantic import Model
 from ...core.project import REPORT_FILE
@@ -36,8 +37,8 @@ def queries(spec: dict, model: Model, template: dict) -> list[tuple[str, str]]:
     found = []
     for ref in required(spec, model, template):
         column = dax.column(ref.entity, ref.prop)
-        alias = layout.names()["dax"]["palette_alias"]
-        query = layout.names()["dax"]["palette_values"].format(column=column, alias=alias)
+        alias = config.data(*dax.LANGUAGE_PATH)["requests"]["palette_alias"]
+        query = config.data(*dax.LANGUAGE_PATH)["requests"]["palette_values"].format(column=column, alias=alias)
         found.append((palette.key(ref), query))
     return found
 
@@ -45,7 +46,7 @@ def queries(spec: dict, model: Model, template: dict) -> list[tuple[str, str]]:
 def values(answered: dict[str, list]) -> dict[str, list]:
     found = {}
     for key, rows in answered.items():
-        alias = layout.names()["dax"]["palette_alias"]
+        alias = config.data(*dax.LANGUAGE_PATH)["requests"]["palette_alias"]
         if not isinstance(rows, list) or any(not isinstance(row, dict) or alias not in row for row in rows):
             raise ServiceError(instructions.text("palette_rows", key=key))
         found[key] = [row[alias] for row in rows]

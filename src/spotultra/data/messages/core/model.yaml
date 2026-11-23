@@ -76,7 +76,7 @@ model:
   not_found: "{path} not found: write model.yaml (name, tables, measures, relationships; see `spotultra guide`)"
   name_tables: "{path}: needs `name` and `tables`"
   unknown_keys: "model: {message}; model keys: {keys}"
-  row_level: "calculated columns that use only their own row; derive them in Power Query (a column `m:` in a `source:` table, a step in an `m:` table) so they are computed at refresh and any error is reported: {columns}"
+  row_level: "calculated columns that use only their own row; derive them in Power Query (a column `m:` in a `source:` table, a step in an `m:` table) so they are computed at refresh and any error is reported:\n{columns}"
   measures_is_table: "measures: the measures table '{name}' is also a table of the model; set measures_table to another name"
   own_source: "model.yaml defines its own {source} expression, so spotultra.yaml's source is not injected"
 measure:

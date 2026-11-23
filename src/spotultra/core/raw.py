@@ -9,7 +9,7 @@ from ..errors import ProjectError
 
 LAYOUT_PATH = ("exchange", "layout.yaml")
 MESSAGES_PATH = ("messages", "core", "core.yaml")
-CATALOG_MESSAGES_PATH = ("messages", "core", "catalog.yaml")
+COMMON_PATH = ("messages", "common.yaml")
 RAW_DIR = config.data(*LAYOUT_PATH)["catalog_files"]["raw"]
 MANIFEST_FILE = config.data(*LAYOUT_PATH)["catalog_files"]["raw_manifest"]
 
@@ -88,7 +88,7 @@ def read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError) as e:
-        raise ProjectError(config.data(*CATALOG_MESSAGES_PATH)["mapping"]["unreadable"].format(path=path, error=e)) from None
+        raise ProjectError(config.data(*COMMON_PATH)["files"]["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
         raise ProjectError(_texts()["not_object"].format(path=path))
     return data

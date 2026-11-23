@@ -176,7 +176,7 @@ def child(item: dict, text: str | None = None, ref=None) -> dict:
     properties = {
         props["font_family"]: style[keys["font_family"]],
         props["font_size"]: pbir.points(style[keys["font_size"]]),
-        props["font_color"]: {"solid": style[keys["color"]]},
+        props["font_color"]: {vocab["fill"]["solid"]: style[keys["color"]]},
         props["bold"]: style.get(keys["font_weight"]) == written["bold"],
         props["italic"]: style.get(keys["font_style"]) in written["slanted"],
         props["underline"]: style.get(keys["text_decoration"]) == written["underline"],

@@ -9,7 +9,7 @@ MESSAGES_PATH = ("messages", "core", "core.yaml")
 RESULT_PATH = ("exchange", "layout.yaml")
 SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
 LANGUAGE_PATH = ("languages", "dax.yaml")
-DEVELOP_MESSAGES_PATH = ("messages", "develop.yaml")
+COMMON_PATH = ("messages", "common.yaml")
 TMDL_PATH = ("formats", "tmdl.yaml")
 BUDGET = config.data(*RESULT_PATH)["core_limits"]["check_budget"]
 
@@ -188,7 +188,7 @@ def _forms() -> dict:
 
 
 def _alias() -> str:
-    return config.data(*RESULT_PATH)["dax"]["single_alias"]
+    return config.data(*LANGUAGE_PATH)["requests"]["single_alias"]
 
 
 def _limits() -> dict:
@@ -211,7 +211,7 @@ def _number(value):
 
 
 def _show(value) -> str:
-    return config.data(*DEVELOP_MESSAGES_PATH)["verify"]["blank"] if value is None else str(value)
+    return config.data(*COMMON_PATH)["values"]["blank"] if value is None else str(value)
 
 
 def _expected(text: str):

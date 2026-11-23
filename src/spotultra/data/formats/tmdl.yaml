@@ -131,6 +131,7 @@ identifier:
   quote_escaped: "''"
 line: "\n"
 indent: "\t"
+expression_depth: 2
 model_head: ["model Model", "\tculture: {culture}", "\tdefaultPowerBIDataSourceVersion: powerBI_V3", "\tsourceQueryCulture: {culture}", "\tdiscourageImplicitMeasures", ""]
 objects:
   table: "table {name}"

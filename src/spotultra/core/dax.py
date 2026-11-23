@@ -5,7 +5,6 @@ from .. import config
 from ..errors import SpecError
 
 LANGUAGE_PATH = ("languages", "dax.yaml")
-LAYOUT_PATH = ("exchange", "layout.yaml")
 MESSAGES_PATH = ("messages", "core", "core.yaml")
 KEYWORDS = set(config.data(*LANGUAGE_PATH)["syntax"]["keywords"])
 SEPARATOR = config.data(*LANGUAGE_PATH)["joined"]["separator"]
@@ -20,7 +19,7 @@ def table(name: str) -> str:
 def column(table_name: str, column_name: str) -> str:
     references = config.data(*LANGUAGE_PATH)["references"]
     escaped = column_name.replace(references["close"], references["close_escaped"])
-    return config.data(*LAYOUT_PATH)["dax"]["member"].format(table=table(table_name), column=escaped)
+    return references["member"].format(table=table(table_name), column=escaped)
 
 
 def simple(name: str) -> bool:

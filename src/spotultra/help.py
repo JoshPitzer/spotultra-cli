@@ -9,6 +9,7 @@ from .errors import ConfigError
 HELP_DIR = "help"
 ROOT_FILE = "spotultra.yaml"
 COMMANDS_DIR = "commands"
+COMMON_FILE = "common.yaml"
 
 
 def _read(path: Path) -> dict:
@@ -16,7 +17,7 @@ def _read(path: Path) -> dict:
         raise ConfigError(f"help text missing: {path} (set SPOTULTRA_DATA_ROOT)")
     data = yaml.safe_load(path.read_text()) or {}
     if not isinstance(data, dict):
-        raise ConfigError(_texts()["not_mapping"].format(path=path))
+        raise ConfigError(config.data(config.MESSAGES_DIR, COMMON_FILE)["files"]["not_mapping"].format(path=path))
     return data
 
 

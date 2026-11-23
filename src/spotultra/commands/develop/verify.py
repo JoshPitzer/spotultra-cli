@@ -13,6 +13,7 @@ from ..shared.publish import REPORT_KIND, load_model
 PARTS = ("columns", "measures", "checks", "visuals")
 COLUMNS, MEASURES, CHECKS, VISUALS = PARTS
 MESSAGES = ("messages", "develop.yaml")
+COMMON = ("messages", "common.yaml")
 LANGUAGE = ("languages", "dax.yaml")
 STORAGE = ("formats", "tmdl.yaml")
 
@@ -146,24 +147,24 @@ def _errors(answer, planned: list) -> dict:
         for member, file in zip(chunk, spare, strict=True):
             error = answer.query_error(file)
             if error is not None:
-                about = names["dax"]["member"].format(table=member[0], column=member[1]) if isinstance(member, tuple) else member
+                about = config.data(*LANGUAGE)["references"]["member"].format(table=member[0], column=member[1]) if isinstance(member, tuple) else member
                 errors[about] = error[: int(names["limits"]["error_chars"])]
     return errors
 
 
 def _measures(chunk: list[str]) -> str:
-    query = layout.names()["dax"]
+    query = config.data(*LANGUAGE)["requests"]
     pairs = query["pair_separator"].join(query["measure_pair"].format(name=dax.string(n), reference=_ref(n)) for n in chunk)
     return query["row"].format(pairs=pairs)
 
 
 def _measure(name: str) -> str:
-    query = layout.names()["dax"]
+    query = config.data(*LANGUAGE)["requests"]
     return query["row"].format(pairs=query["measure_pair"].format(name=dax.string(name), reference=_ref(name)))
 
 
 def _columns(chunk: list[tuple[str, str]]) -> str:
-    query = layout.names()["dax"]
+    query = config.data(*LANGUAGE)["requests"]
     pairs = query["pair_separator"].join(
         query["named_pair"].format(alias=query["column_alias"].format(index=j), expression=_probe(t, c)) for j, (t, c) in enumerate(chunk)
     )
@@ -171,7 +172,7 @@ def _columns(chunk: list[tuple[str, str]]) -> str:
 
 
 def _column(member: tuple[str, str]) -> str:
-    query = layout.names()["dax"]
+    query = config.data(*LANGUAGE)["requests"]
     return query["row"].format(pairs=query["named_pair"].format(alias=query["single_alias"], expression=_probe(*member)))
 
 
@@ -186,7 +187,7 @@ def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | No
         for c in checks
         if checks_spec.kind(c) != _check_keys()["scalar_kind"]
     ]
-    chunks, query = [], layout.names()["dax"]
+    chunks, query = [], config.data(*LANGUAGE)["requests"]
     size = _chunk()
     for i in range(0, len(scalar), size):
         chunk = scalar[i : i + size]
@@ -204,7 +205,7 @@ def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | No
 
 
 def _checks(answer, planned: dict) -> list[dict]:
-    results, alias = [], layout.names()["dax"]["column_alias"]
+    results, alias = [], config.data(*LANGUAGE)["requests"]["column_alias"]
     for chunk, main, spare in planned["chunks"]:
         if answer.query_error(main) is not None:
             results += [_check(answer, c, file) for c, file in zip(chunk, spare, strict=True)]
@@ -232,7 +233,7 @@ def _check(answer, check: dict, file) -> dict:
     error = answer.query_error(file)
     if error is not None:
         return _failed(check, error)
-    return checks_spec.evaluate(check, answer.rows(file)[0][layout.names()["dax"]["single_alias"]])
+    return checks_spec.evaluate(check, answer.rows(file)[0][config.data(*LANGUAGE)["requests"]["single_alias"]])
 
 
 def _failed(check: dict, error: str) -> dict:
@@ -295,7 +296,7 @@ def _tally(result: dict, visual: report_query.Visual, rows: list[dict] | None) -
     if any(v is not None for r in rows for v in r.values()):
         result[keys["ok"]] += 1
     else:
-        result[keys["empty"]].append(_entry(visual, texts["blank"] if visual.fields == visual.measures else texts["no_rows"]))
+        result[keys["empty"]].append(_entry(visual, config.data(*COMMON)["values"]["blank"] if visual.fields == visual.measures else texts["no_rows"]))
 
 
 def _record(visual: report_query.Visual) -> dict:

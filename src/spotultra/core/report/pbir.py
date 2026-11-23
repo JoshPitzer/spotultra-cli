@@ -144,8 +144,8 @@ def styled(node, where: str = ""):
     if isinstance(node, dict):
         if set(node) == {"resource"}:
             return resource(node["resource"])
-        if set(node) == {"solid"}:
-            return solid(node["solid"])
+        if set(node) == {names()["fill"]["solid"]}:
+            return solid(node[names()["fill"]["solid"]])
         if set(node) == {"dateTime"}:
             return datetime_literal(node["dateTime"])
         selector, member = names()["objects"]["selector"], _values()["styled"]["member"]

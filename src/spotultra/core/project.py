@@ -11,18 +11,19 @@ from .. import config
 from ..errors import ProjectError
 from . import library, mcode
 
-PROJECT_FILE = "spotultra.yaml"
-MODEL_FILE = "model.yaml"
-REPORT_FILE = "report.yaml"
-CHECKS_FILE = "checks.yaml"
-PROFILE_FILE = "profile.md"
-BUILD_DIR = "build"
-WORK_DIR = ".spotultra"
+PROJECT_FILE = library.exchange_names()["project_paths"]["project"]
+MODEL_FILE = library.exchange_names()["project_paths"]["model"]
+REPORT_FILE = library.exchange_names()["project_paths"]["report"]
+CHECKS_FILE = library.exchange_names()["project_paths"]["checks"]
+PROFILE_FILE = library.exchange_names()["project_paths"]["profile"]
+BUILD_DIR = library.exchange_names()["project_paths"]["build"]
+WORK_DIR = library.exchange_names()["project_paths"]["work"]
 DISCOVERY_DIR = library.exchange_names()["work_files"]["discovery"]
 PROBE_DIR = library.exchange_names()["work_files"]["probe"]
 WORKFLOWS = tuple(library.spec_keys()[PROJECT_FILE]["workflows"])
 MESSAGES_PATH = ("messages", "core", "core.yaml")
-CATALOG_MESSAGES_PATH = ("messages", "core", "catalog.yaml")
+COMMON_PATH = ("messages", "common.yaml")
+THEME_PATH = ("report", "theme.yaml")
 
 
 @dataclass
@@ -68,7 +69,7 @@ def load(project_dir: str | Path) -> Project:
         mark = e.problem_mark or e.context_mark
         location = config.data(*MESSAGES_PATH)["specyaml"]["location"]
         where = location.format(name=config_file, line=mark.line + 1, column=mark.column + 1) if mark else str(config_file)
-        raise ProjectError(config.data(*CATALOG_MESSAGES_PATH)["files"]["invalid_yaml"].format(path=where, error=e.problem or e.context)) from None
+        raise ProjectError(config.data(*COMMON_PATH)["files"]["invalid_yaml"].format(path=where, error=e.problem or e.context)) from None
     if not isinstance(given, dict):
         raise ProjectError(texts["not_mapping"].format(path=config_file))
     workspace = os.environ.get("SPOTULTRA_WORKSPACE") or given.get(keys["workspace"])
@@ -134,7 +135,8 @@ def _theme(value, root: Path, config_file: Path) -> dict:
         if not path.exists():
             raise ProjectError(_texts()["theme_missing"].format(path=config_file, theme=path))
         value = yaml.safe_load(path.read_text()) or {}
-    allowed = set(_keys()["theme_keys"])
+    theme = config.data(*THEME_PATH)
+    allowed = {key for key in (*theme["theme_keys"], *theme["override_extra_keys"]) if key != "brand"}
     if not isinstance(value, dict) or set(value) - allowed:
         raise ProjectError(_texts()["theme_keys"].format(path=config_file, keys=config.listed(sorted(allowed))))
     return value
@@ -168,7 +170,7 @@ def resolve_source(project: Project) -> dict:
     held = {name.casefold() for name in keys["reserved"]}
     reserved = sorted(name for name in set(declared) | set(values) if name.casefold() in held)
     if reserved:
-        raise ProjectError(library.refusal("source_params_reserved", reserved=reserved))
+        raise ProjectError(library.refusal("source_params_reserved", reserved=config.listed(reserved)))
     absent = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and keys["parameter_default"] in v)]
     if absent:
         raise ProjectError(_texts()["params_needed"].format(params=config.listed(absent)))
@@ -191,8 +193,7 @@ def given_source(source: dict) -> dict:
 def parameter(value, m_type: str, name: str) -> str:
     keys = _spec()
     if m_type not in keys["types"]:
-        listed = library.exchange_texts()["joins"]["list"].join(keys["types"])
-        raise ProjectError(library.refusal("source_param_type_unknown", name=name, type=m_type, types=listed))
+        raise ProjectError(library.refusal("source_param_type_unknown", name=name, type=m_type, types=config.listed(keys["types"])))
     found = literal(value, m_type)
     if found is None:
         raise ProjectError(library.refusal("source_param_invalid", name=name, value=value, type=m_type, form=keys["types"][m_type]["form"]))

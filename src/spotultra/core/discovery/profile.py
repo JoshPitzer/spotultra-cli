@@ -4,8 +4,9 @@ from ... import config
 from .. import dax, library, mcode
 from . import models, typehints
 
+PROFILE_PATH = ("discovery", "profile.yaml")
 _C = models.COLUMNS
-_A = library.spec_keys()["discovery"]["aliases"]
+_A = config.data(*dax.LANGUAGE_PATH)["discovery"]["aliases"]
 _P = library.exchange_names()["profile_record"]
 _T = config.data(*mcode.LANGUAGE)["type_names"]
 _NUMERIC = set(_T["numeric"])
@@ -16,7 +17,7 @@ def _forms() -> dict:
 
 
 def _limits() -> dict:
-    return library.exchange_names()["profile_limits"]
+    return config.data(*PROFILE_PATH)["limits"]
 
 
 def _table(name: str) -> str:
@@ -24,7 +25,7 @@ def _table(name: str) -> str:
 
 
 def _columns(table: str, *keys: str) -> tuple[str, ...]:
-    member = library.exchange_names()["dax"]["member"]
+    member = config.data(*dax.LANGUAGE_PATH)["references"]["member"]
     return tuple(member.format(table=table, column=_C[k]) for k in keys)
 
 
@@ -51,7 +52,7 @@ def stats_query() -> str:
         readable=readable(v),
         value=value,
         table=v,
-        a={k: dax.string(alias) for k, alias in forms["stats_aliases"].items()},
+        a={k: dax.string(alias) for k, alias in forms["aliases"].items()},
         low=low,
         high=high,
         listed=limits["listed_values"],
@@ -116,7 +117,7 @@ def summarize(
     latest: list[dict] | None = None,
 ) -> list[dict]:
     item, col = _C["item"], _C["column"]
-    found_as = _forms()["stats_aliases"]
+    found_as = _forms()["aliases"]
     counts = {r[item]: r[_C["rows"]] or 0 for r in rows}
     by_column = {(s[item], s[col]): s for s in stats}
     kinds: dict[tuple[str, str], dict[str, int]] = {}

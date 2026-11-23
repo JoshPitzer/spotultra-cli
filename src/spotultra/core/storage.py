@@ -14,6 +14,7 @@ from ..errors import ProjectError
 
 LAYOUT_PATH = ("exchange", "layout.yaml")
 MESSAGES_PATH = ("messages", "core", "core.yaml")
+COMMON_PATH = ("messages", "common.yaml")
 
 
 def child_path(parent: Path, name: str, suffix: str = "") -> Path:
@@ -63,7 +64,7 @@ def _directory_transaction(target: Path):
     parent = target.parent
     _directory_or_missing(parent)
     parent.mkdir(parents=True, exist_ok=True)
-    files, lock_suffix = _files(), config.data(*LAYOUT_PATH)["template_preview"]["lock_suffix"]
+    files, lock_suffix = _files(), config.data(*COMMON_PATH)["files"]["lock_suffix"]
     backup = parent / f".{target.name}{files['previous']}"
     journal = parent / f".{target.name}{files['pending']}"
     with lock(parent / f".{target.name}{lock_suffix}"):

@@ -150,9 +150,9 @@ class Styling(Base):
                 raise SpecError(texts["databar_type"].format(kind=kind, title=title, index=index, entity=ref.entity, prop=ref.prop, type=ref.type))
             properties = {
                 vocab["properties"]["data_bars"]: {
-                    keys["positive_color"]: {"solid": column["positive"]},
-                    **({keys["negative_color"]: {"solid": column["negative"]}} if column["negative"] is not None else {}),
-                    **({keys["axis_color"]: {"solid": column["axis"]}} if column["axis"] is not None else {}),
+                    keys["positive_color"]: {vocab["fill"]["solid"]: column["positive"]},
+                    **({keys["negative_color"]: {vocab["fill"]["solid"]: column["negative"]}} if column["negative"] is not None else {}),
+                    **({keys["axis_color"]: {vocab["fill"]["solid"]: column["axis"]}} if column["axis"] is not None else {}),
                     keys["hide_text"]: column["hide_text"],
                     keys["reverse_direction"]: column["reverse"],
                 }

@@ -68,8 +68,7 @@ NO_CATALOG = "no_catalog"
 NO_SCAFFOLD = "no_scaffold"
 NO_TENANT = "no_tenant"
 MESSAGES_PATH = ("messages", "core", "catalog.yaml")
-CLI_MESSAGES = ("messages", "cli.yaml")
-DESIGN_MESSAGES = ("messages", "design.yaml")
+COMMON_MESSAGES = ("messages", "common.yaml")
 
 
 def exchange_names() -> dict:
@@ -81,11 +80,11 @@ def messages(section: str) -> dict:
 
 
 def not_found(path) -> str:
-    return config.data(*DESIGN_MESSAGES)["templates"]["assignments"]["not_found"].format(path=path)
+    return config.data(*COMMON_MESSAGES)["files"]["not_found"].format(path=path)
 
 
 def not_mapping(path) -> str:
-    return config.data(*CLI_MESSAGES)["help"]["not_mapping"].format(path=path)
+    return config.data(*COMMON_MESSAGES)["files"]["not_mapping"].format(path=path)
 
 
 def json_indent() -> int:

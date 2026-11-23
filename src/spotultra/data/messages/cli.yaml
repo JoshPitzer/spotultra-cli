@@ -8,6 +8,5 @@ config:
   not_configured: "setting {section}.{key} is not configured"
   scope_not_mapping: "scoped settings must map section names to mappings"
 help:
-  not_mapping: "{path}: expected a mapping"
   no_option: "{path}: no help for option {name}"
   no_argument: "{path}: no help for argument {flag}"

@@ -9,6 +9,7 @@ from .. import dax, library, mcode
 
 MESSAGES_PATH = ("messages", "core", "discovery.yaml")
 TMDL_PATH = ("formats", "tmdl.yaml")
+PROFILE_PATH = ("discovery", "profile.yaml")
 _WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[_\s]+")
 
 
@@ -33,7 +34,7 @@ def _m() -> dict:
 
 
 def _hinted() -> dict:
-    kinds, types, values = library.exchange_names()["profile_hints"]["kinds"], _types(), _m()["value_kinds"]
+    kinds, types, values = config.data(*PROFILE_PATH)["hints"]["kinds"], _types(), _m()["value_kinds"]
     return {
         kinds["datetime"]: types["datetime"],
         kinds["datetimezone"]: types["datetime"],
@@ -56,7 +57,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     split = bool(draft["split_words"])
     date_table, date_column, calendar, freshness_table = (str(draft[k]) for k in ("date_table", "date_column", "calendar_expression", "freshness_table"))
     p, lines, keys, types = _profiled(), _lines(), library.spec_keys()["model.yaml"], _types()
-    member, members = library.exchange_names()["dax"]["member"], library.exchange_names()["members"]
+    member, members = config.data(*dax.LANGUAGE_PATH)["references"]["member"], library.exchange_names()["members"]
     fresh_m = library.spec_keys()["spotultra.yaml"]["freshness_m"]
     tables = [t for t in profile.get(p["tables"]) or [] if t.get(p["columns"])]
     joins = profile.get(p["joins"]) or []
@@ -176,7 +177,7 @@ def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[
     if is_key or (column.get(p["distinct"]) == table.get(p["rows"]) and raw.upper().endswith("ID")):
         spec[keys["hidden"]] = True
     values = column.get(p["values"])
-    listed = library.exchange_names()["profile_limits"]["listed_values"]
+    listed = config.data(*PROFILE_PATH)["limits"]["listed_values"]
     if values and kind in (None, types["string"]) and len(values) <= listed and (column.get(p["maxlen"]) or 0) <= 8:
         texts = _texts()
         shown = library.exchange_texts()["joins"]["list"].join(texts["profile"]["value"].format(value=v[p["value"]], count=v[p["count"]]) for v in values)

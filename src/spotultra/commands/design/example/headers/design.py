@@ -7,6 +7,7 @@ MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 RECORDS_DIR = "example"
 RECORDS_FILE = "records.yaml"
+TARGETS_FILE = "targets.yaml"
 GROUP_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["header_design"].values())
 SURFACE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["header_surface"].values())
 TEXT_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["header_item"][name] for name in ("id", "kind", "box", "alignment", "typography", "content")}
@@ -46,9 +47,10 @@ def _contains(outer: tuple, inner: tuple) -> bool:
 
 
 def remaining(entry: dict) -> list[dict]:
-    keys, roles = records(), config.data(*slots.VALUES_PATH)["roles"]
+    keys = records()
+    header = next(spec for spec in config.data(RECORDS_DIR, TARGETS_FILE).values() if spec.get("design") == keys["designs"]["header"])
     names = entry.get(keys["target"]["names"], {})
-    named = {as_box(names.get(key)) for key in (roles["title"], roles["subtitle"])} if isinstance(names, dict) else set()
+    named = {as_box(names.get(key)) for key in header["names"]} if isinstance(names, dict) else set()
     return [item for item in layer_elements(entry) if tuple(item[keys["element"]["box"]]) not in named]
 
 

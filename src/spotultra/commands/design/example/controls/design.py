@@ -98,7 +98,7 @@ def _icon(value: object, parent: tuple) -> dict | None:
 def _item(value: object, parent: tuple, used: set[str]) -> dict:
     texts, keys, action_keys = messages(), records()["control_item"], records()["control_action"]
     values = config.data(*controls.VALUES_PATH)
-    kinds = values["item_kinds"]
+    kinds, states = values["item_kinds"], values["item_states"]
     if not isinstance(value, dict) or set(value) != ITEM_KEYS:
         raise ProjectError(texts["item_keys"].format(keys=config.listed(sorted(ITEM_KEYS))))
     identity = value[keys["id"]]
@@ -113,12 +113,12 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
     radius = value[keys["radius"]]
     if type(radius) is not int or radius < 0 or radius > min(box[2] - box[0], box[3] - box[1]) // 2:
         raise ProjectError(texts["radius"])
-    if type(value[keys["shadow"]]) is not bool or value[keys["state"]] not in values["item_states"]:
+    if type(value[keys["shadow"]]) is not bool or value[keys["state"]] not in states.values():
         raise ProjectError(texts["shadow_state"])
     label, icon = _label(value[keys["label"]], box), _icon(value[keys["icon"]], box)
     action = value[keys["action"]]
     if value[keys["kind"]] == kinds["text"]:
-        if label is None or icon is not None or action is not None or radius or value[keys["shadow"]] or value[keys["state"]] != "normal":
+        if label is None or icon is not None or action is not None or radius or value[keys["shadow"]] or value[keys["state"]] != states["normal"]:
             raise ProjectError(texts["text_control"])
     else:
         if label is None and icon is None:

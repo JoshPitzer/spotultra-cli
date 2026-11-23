@@ -5,11 +5,12 @@ from ... import config
 from .. import library, mcode
 
 MESSAGES_PATH = ("messages", "core", "discovery.yaml")
+PROFILE_PATH = ("discovery", "profile.yaml")
 TEXT_TYPES = {config.data(*mcode.LANGUAGE)["type_names"][k] for k in ("text", "any")}
 
 
 def _hints() -> dict:
-    return library.exchange_names()["profile_hints"]
+    return config.data(*PROFILE_PATH)["hints"]
 
 
 def _texts() -> dict:

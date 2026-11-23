@@ -1,14 +1,13 @@
 import re
 
 from .... import config
-from ... import mcode, specyaml
+from ... import dax, mcode, specyaml
 
 SPEC_KEYS = ("project", "spec-keys.yaml")
 MODEL_SECTION = "model.yaml"
 SOURCE_SECTION = "source"
 MESSAGES_PATH = ("messages", "core", "model.yaml")
 FORMAT_PATH = ("formats", "tmdl.yaml")
-LAYOUT_PATH = ("exchange", "layout.yaml")
 
 
 def keys() -> dict:
@@ -24,7 +23,7 @@ def storage() -> dict:
 
 
 def member(table: str, column: str) -> str:
-    return config.data(*LAYOUT_PATH)["dax"]["member"].format(table=table, column=column)
+    return config.data(*dax.LANGUAGE_PATH)["references"]["member"].format(table=table, column=column)
 
 
 def source_name() -> str:
@@ -95,68 +94,7 @@ TYPES = {name: storage()["data_types"][kind] for name, kind in storage()["column
 RELATIONSHIP = re.compile(keys()["relationship"])
 COLUMN_KEYS = set(keys()["column_keys"])
 COLUMN_FIELDS = set(keys()["column_fields"])
-MODEL_FUNCTIONS = {
-    "related",
-    "relatedtable",
-    "lookupvalue",
-    "calculate",
-    "calculatetable",
-    "earlier",
-    "earliest",
-    "all",
-    "allexcept",
-    "allselected",
-    "filter",
-    "values",
-    "distinct",
-    "countrows",
-    "sumx",
-    "countx",
-    "maxx",
-    "minx",
-    "averagex",
-    "productx",
-    "concatenatex",
-    "rankx",
-    "topn",
-    "summarize",
-    "summarizecolumns",
-    "addcolumns",
-    "selectcolumns",
-    "treatas",
-    "userelationship",
-    "crossfilter",
-    "path",
-    "pathitem",
-    "pathlength",
-    "pathcontains",
-    "sum",
-    "count",
-    "counta",
-    "min",
-    "max",
-    "average",
-    "distinctcount",
-    "generate",
-    "crossjoin",
-    "union",
-    "except",
-    "intersect",
-    "naturalinnerjoin",
-    "naturalleftouterjoin",
-    "selectedvalue",
-    "hasonevalue",
-    "isfiltered",
-    "iscrossfiltered",
-    "isinscope",
-    "now",
-    "today",
-    "utcnow",
-    "utctoday",
-    "rand",
-    "userprincipalname",
-    "username",
-}
+MODEL_FUNCTIONS = set(config.data(*dax.LANGUAGE_PATH)["row_level"]["model_functions"])
 KINDS = dict(storage()["column_types"])
 MEASURE_KEYS = set(keys()["measure_keys"])
 TABLE_KEYS = table_keys()

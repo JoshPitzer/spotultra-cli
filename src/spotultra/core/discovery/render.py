@@ -5,6 +5,7 @@ from ... import config
 from .. import library
 
 MESSAGES_PATH = ("messages", "core", "discovery.yaml")
+PROFILE_PATH = ("discovery", "profile.yaml")
 _QUOTED = set('|\\"')
 
 
@@ -13,7 +14,7 @@ def _keys() -> dict:
 
 
 def _limits() -> dict:
-    return library.exchange_names()["profile_limits"]
+    return config.data(*PROFILE_PATH)["limits"]
 
 
 def _texts() -> dict:

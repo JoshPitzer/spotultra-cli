@@ -17,6 +17,7 @@ from ..shared import connect, publish, session, state, target
 
 DISCOVERY_KIND = NAMING_KINDS[2]
 MESSAGES = ("messages", "sources.yaml")
+DAX = ("languages", "dax.yaml")
 
 
 def _source_keys() -> dict:
@@ -103,7 +104,7 @@ def _pass(project: Project, work: target.Work, model, folder_work: Path, replace
 
 
 def _listed(project: Project, work: target.Work, found: target.ModelTarget, source: dict) -> tuple[list[dict], dict]:
-    names, evaluate = layout.names(), layout.names()["dax"]["evaluate_table"]
+    names, evaluate = layout.names(), config.data(*DAX)["requests"]["evaluate_table"]
     queries = requests.Queries().folders("discovery")
     asked = {"tables": evaluate.format(table=models.TABLES)}
     if source.get(_source_keys()["freshness_m"]):
@@ -130,7 +131,7 @@ def profiled(
     if not listed:
         return [], {keys["notes"]: [], keys["tables"]: [], keys["joins"]: [], keys["unreadable"]: []}
     names = layout.names()["discovery"]
-    evaluate = layout.names()["dax"]["evaluate_table"]
+    evaluate = config.data(*DAX)["requests"]["evaluate_table"]
     queries = requests.Queries().folders("discovery", "joins")
     asked = {"schema": evaluate.format(table=models.SCHEMA), "rows": evaluate.format(table=models.ROWS), "failures": profile.failures_query(models.VALUES)}
     asked["stats"] = profile.stats_query()

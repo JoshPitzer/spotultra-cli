@@ -41,12 +41,12 @@ def _style(properties):
     vocab = pbir.names()
     props, keys, written = vocab["properties"], vocab["text_style"], vocab["text_style_values"]
     color = properties.get(props["font_color"])
-    if not isinstance(color, dict) or "solid" not in color or not all(key in properties for key in (props["font_family"], props["font_size"])):
+    if not isinstance(color, dict) or vocab["fill"]["solid"] not in color or not all(key in properties for key in (props["font_family"], props["font_size"])):
         raise SpecError(_texts()["font"])
     return {
         keys["font_family"]: properties[props["font_family"]],
         keys["font_size"]: _points(properties[props["font_size"]]),
-        keys["color"]: properties[props["font_color"]]["solid"],
+        keys["color"]: properties[props["font_color"]][vocab["fill"]["solid"]],
         keys["font_weight"]: written["bold"] if properties.get(props["bold"]) else written["normal"],
         keys["font_style"]: written["italic"] if properties.get(props["italic"]) else written["normal"],
         keys["text_decoration"]: written["underline"] if properties.get(props["underline"]) else written["none"],
@@ -68,7 +68,7 @@ def _surface(color, radius, border, shadow=None):
         objects["shape"]: [{entry: {props["tile_shape"]: shapes["rounded"] if radius else shapes["rectangle"], props["rectangle_rounded_curve"]: radius}}],
         objects["fill"]: [
             {entry: {props["show"]: True}},
-            {entry: {props["fill_color"]: {"solid": color}, props["transparency"]: 0}, selector: {identity: default}},
+            {entry: {props["fill_color"]: {vocab["fill"]["solid"]: color}, props["transparency"]: 0}, selector: {identity: default}},
         ],
         objects["outline"]: [
             {entry: {props["show"]: bool(border.get(props["show"]))}},
@@ -107,7 +107,10 @@ def _progress(fields, binding, component):
     objects = {name: [{entry: {props["show"]: False}}] for name in (axis, names["value_axis"], names["legend"], names["labels"])}
     objects[axis][0][entry].update({props["inner_padding"]: 0, props["outer_padding"]: 0})
     objects[names["data_point"]] = [
-        {entry: {props["fill"]: {"solid": component[key]}}, names["selector"]: {vocab["selector"]["metadata"]: ref[vocab["projection"]["query_ref"]]}}
+        {
+            entry: {props["fill"]: {vocab["fill"]["solid"]: component[key]}},
+            names["selector"]: {vocab["selector"]["metadata"]: ref[vocab["projection"]["query_ref"]]},
+        }
         for key, ref in zip(("fill", "track"), values, strict=True)
     ]
     return {
@@ -155,10 +158,10 @@ def visuals(box, style, item, fields, notes):
     if set(item[components]) != dynamic:
         raise SpecError(texts["dynamic"].format(field=field, children=config.listed(sorted(dynamic))))
     face = _props(style.get("container", {}), objects["background"]).get(keys["color"], {})
-    if not isinstance(face, dict) or not isinstance(face.get("solid"), str):
+    if not isinstance(face, dict) or not isinstance(face.get(vocab["fill"]["solid"]), str):
         raise SpecError(texts["surface"])
     border = _props(style["container"], objects["border"])
-    yield box, _surface(face["solid"], border.get(keys["radius"], 0), border, style["container"].get(objects["drop_shadow"]))
+    yield box, _surface(face[vocab["fill"]["solid"]], border.get(keys["radius"], 0), border, style["container"].get(objects["drop_shadow"]))
     outer = box.x, box.y, box.right, box.bottom
     regions = [tuple(rect) for rect in (style["value_box"], style.get("label_box"), *(child["box"] for child in children)) if rect]
     for role, rect, measure, text in (

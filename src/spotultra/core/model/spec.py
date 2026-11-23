@@ -39,7 +39,7 @@ def parse(path: Path, source: dict | None = None, text: str | None = None, rules
     tables = [table for n, s in spec[keys["tables"]].items() if (table := table_spec.parsed_table(n, s, context, spec[keys["tables"]]))]
     row_level = [where for where in context["row_level"] if not model_checks.builds_on_dax_columns(where, tables, names)]
     if row_level:
-        warnings.append(texts["model"]["row_level"].format(columns=terms.listed(row_level)))
+        warnings.append(texts["model"]["row_level"].format(columns=config.listed(row_level)))
     lake = _lake(tables)
     if spec.get(keys["measures"]) and lake:
         _owned(spec, tables, names, warnings, errors, lake)

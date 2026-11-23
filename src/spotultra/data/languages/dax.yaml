@@ -2,6 +2,18 @@ references:
   measure: "[{name}]"
   close: "]"
   close_escaped: "]]"
+  member: "{table}[{column}]"
+requests:
+  evaluate_table: "EVALUATE '{table}'"
+  row: "EVALUATE ROW({pairs})"
+  palette_values: "EVALUATE SELECTCOLUMNS(VALUES({column}), \"{alias}\", {column}) ORDER BY [{alias}]"
+  pair_separator: ", "
+  measure_pair: "{name}, {reference}"
+  named_pair: "\"{alias}\", {expression}"
+  check_pair: "\"{alias}\", {expression}\n"
+  column_alias: "c{index}"
+  single_alias: v
+  palette_alias: value
 verify:
   column_probe: "COUNTROWS(FILTER(VALUES({column}), TRUE()))"
 query:
@@ -91,7 +103,8 @@ checks:
 discovery:
   readable: "FILTER(ALL({failed}), ISBLANK({failed}))"
   failures: "EVALUATE FILTER({table}, NOT ISBLANK({failed}))"
-  stats_aliases: {nonblank: nonblank, distinct: distinct, min: min, max: max, nmin: nmin, nmax: nmax, minlen: minlen, maxlen: maxlen, values: values}
+  aliases: {nonblank: nonblank, distinct: distinct, min: min, max: max, nmin: nmin, nmax: nmax, minlen: minlen, maxlen: maxlen, values: values, present: present,
+    empty: empty, latest: latest, sample: sample, index: i, orphans: orphans}
   min: "MIN({value})"
   max: "MAX({value})"
   counted: "{value} & {separator} & CALCULATE(COUNTROWS({table}))"
@@ -134,3 +147,11 @@ compare:
   prior: "CALCULATE({base}, SAMEPERIODLASTYEAR('{table}'[{column}]))"
   points: "({base} - {prior}) * {scale}"
   change: "DIVIDE({base} - {prior}, {prior})"
+row_level:
+  model_functions: [related, relatedtable, lookupvalue, calculate, calculatetable, earlier, earliest, all, allexcept, allselected, filter, values, distinct,
+    countrows, sumx, countx, maxx, minx, averagex, productx, concatenatex, rankx, topn, summarize, summarizecolumns, addcolumns, selectcolumns, treatas,
+    userelationship, crossfilter, path, pathitem, pathlength, pathcontains, sum, count, counta, min, max, average, distinctcount, generate, crossjoin, union,
+    except, intersect, naturalinnerjoin, naturalleftouterjoin, selectedvalue, hasonevalue, isfiltered, iscrossfiltered, isinscope, now, today, utcnow,
+    utctoday, rand, userprincipalname, username]
+measure_checks:
+  zero_ended: '\+\s*0\s*$'

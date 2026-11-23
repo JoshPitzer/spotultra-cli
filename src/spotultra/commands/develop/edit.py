@@ -16,6 +16,7 @@ from . import check
 
 FORMS = editor.FORMS
 MESSAGES = ("messages", "develop.yaml")
+COMMON = ("messages", "common.yaml")
 HELP = ("help", "commands", "edit.yaml")
 
 
@@ -79,7 +80,7 @@ def _operations(file: str | None, op: str | None) -> list:
     try:
         found = yaml.safe_load(text)
     except yaml.YAMLError as e:
-        raise SpecError(texts["invalid_yaml"].format(name=name, error=e)) from None
+        raise SpecError(config.data(*COMMON)["files"]["invalid_yaml"].format(path=name, error=e)) from None
     return [found] if isinstance(found, dict) else found
 
 

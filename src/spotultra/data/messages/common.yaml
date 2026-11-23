@@ -1,0 +1,8 @@
+files:
+  not_found: "{path} not found"
+  not_mapping: "{path}: expected a mapping"
+  unreadable: "{path}: unreadable: {error}"
+  invalid_yaml: "{path}: invalid YAML: {error}"
+  lock_suffix: ".lock"
+values:
+  blank: BLANK

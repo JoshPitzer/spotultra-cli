@@ -170,7 +170,7 @@ def _partition(t: Table, words: dict) -> list[str]:
         return head + _assign(kind["source"], _calculation(t, words), 2)
     head.append(words["indent"] * 2 + kind["source"])
     if not t.entity:
-        return [*head, _indent(t.m, 4)]
+        return [*head, _indent(t.m, 2 + words["expression_depth"])]
     source = words["entity_source"]
     return head + _props({source["entity"]: t.entity, source["schema"]: t.schema, source["expression"]: t.expression}, 3)
 
@@ -215,7 +215,7 @@ def _assign(head: str, expr: str, depth: int) -> list[str]:
     line, forms = words["line"], words["assignment"]
     body = textwrap.dedent(str(expr)).strip(line)
     if line in body:
-        return [words["indent"] * depth + forms["block"].format(head=head), _indent(body, depth + 2)]
+        return [words["indent"] * depth + forms["block"].format(head=head), _indent(body, depth + words["expression_depth"])]
     return [words["indent"] * depth + forms["inline"].format(head=head, body=body.strip())]
 
 

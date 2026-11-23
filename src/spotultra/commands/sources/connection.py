@@ -17,6 +17,7 @@ from . import discover as discover_cmd
 
 PROBE_KIND, DISCOVERY_KIND = catalog_layout.NAMING_KINDS[3], catalog_layout.NAMING_KINDS[2]
 MESSAGES = ("messages", "sources.yaml")
+DAX = ("languages", "dax.yaml")
 
 
 def _texts() -> dict:
@@ -367,7 +368,9 @@ def _run_probe(project: Project, model, replace: dict, say: Callable[[str], None
         say(instructions.text("discover_connection", path=bound[binding["path"]], connection=bound[binding["connection"]]))
     discover_cmd.completed(made[names["result"]["refresh"]])
     queries = requests.Queries().folders("probe")
-    file = queries.named("probe", str(names["queries"]["probe_file"]), names["dax"]["evaluate_table"].format(table=probe_model.settings()["table"]), PROBE_KIND)
+    file = queries.named(
+        "probe", str(names["queries"]["probe_file"]), config.data(*DAX)["requests"]["evaluate_table"].format(table=probe_model.settings()["table"]), PROBE_KIND
+    )
     [listed] = work.round([runs.Ask("queries", found.arguments(), request=queries.request(), own=PROBE_KIND)])
     rows = listed.rows(file)
     [removed] = work.round([publish.delete_ask(found)])

@@ -8,6 +8,7 @@ from ....exchange import layout
 
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
+COMMON_FILE = "common.yaml"
 
 
 def _messages() -> dict:
@@ -20,7 +21,7 @@ def parse(values: list[str], file: str | None) -> dict:
     if file:
         path = Path(file)
         if not path.is_file():
-            raise ProjectError(_messages()["not_found"].format(path=path))
+            raise ProjectError(config.data(MESSAGES_DIR, COMMON_FILE)["files"]["not_found"].format(path=path))
         try:
             data = yaml.safe_load(path.read_text())
         except (OSError, ValueError, yaml.YAMLError) as e:

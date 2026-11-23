@@ -78,7 +78,6 @@ spotultra.yaml:
   template: template
   params: params
   theme: theme
-  theme_keys: [name, data_colors, colors, fonts, layout]
   source_m: source_m
   list_m: list_m
   list_columns: list_columns
@@ -180,7 +179,6 @@ discovery:
   positional: SourceItem
   text_kind: text
   kind_column: '{column} Kind'
-  aliases: {present: present, empty: empty, latest: latest, sample: sample, index: i, orphans: orphans}
   generated_name: '{name}{n}'
   identifier: '[A-Za-z_][A-Za-z0-9_]*'
   tables:
@@ -333,8 +331,6 @@ model.yaml:
   no_measures_table: [direct_lake]
   refresh_policy:
     key: refresh_policy
-    m: m
-    expressions: expressions
     rolling: rolling_window
     incremental: incremental
     granularity: granularity

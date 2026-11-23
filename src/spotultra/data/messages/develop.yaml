@@ -7,7 +7,6 @@ check:
     the requirement's decisions (about 50)
   no_checks: "workflow production without checks.yaml: write the documented control totals (`spotultra guide hardening`)"
   measure_owner: "measure '{name}'"
-  column_owner: "{table}[{column}]"
   located: "{where}: {owner}"
   unparsed: "{prefix}: {error}"
   reserved_variable: "{prefix}: VAR {name} is named after a DAX function or reserved word and fails at deploy; rename it (for example _{name})"
@@ -38,7 +37,6 @@ edit:
   warning: "warning: {warning}"
   file_or_op: "give -f <edits.yaml> or --op '<one operation>', not both"
   no_edits_file: "edits file not found: {file}"
-  invalid_yaml: "{name}: invalid YAML: {error}"
   operation: "operation {number} ({operation}): {error}"
   before_edit: "before the edit: {error}"
   outside: "{count} errors outside model.yaml; fix them:\n{lines}"
@@ -171,7 +169,6 @@ verify:
     the service took this long to answer the visual, so readers wait as long: use fewer columns from fewer tables, or a measure, and ship
     again
   seconds: "{seconds:.0f} s"
-  blank: BLANK
   no_rows: no rows
   label_title: ' "{title}"'
   label: "{page} / {type}{title} [{fields}]: {detail}"

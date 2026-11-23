@@ -12,6 +12,7 @@ TOP_KEY = "categories"
 LEVEL_KEY = "subcategories"
 LEAF_KEYS = ("ask", "run", "more", "related")
 MESSAGES = ("messages", "setup.yaml")
+COMMON = ("messages", "common.yaml")
 
 
 def home() -> Path:
@@ -28,7 +29,7 @@ def _read(path: Path) -> dict:
     except (OSError, yaml.YAMLError) as e:
         raise ConfigError(_texts()["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
-        raise ConfigError(_texts()["not_mapping"].format(path=path))
+        raise ConfigError(config.data(*COMMON)["files"]["not_mapping"].format(path=path))
     return data
 
 

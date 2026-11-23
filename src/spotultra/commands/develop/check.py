@@ -112,7 +112,7 @@ def _expressions(model: Model):
             yield ("measure", m.name), texts["measure_owner"].format(name=m.name), m.expr
         for c in t.columns:
             if c.expr:
-                yield (t.name, c.name), texts["column_owner"].format(table=t.name, column=c.name), c.expr
+                yield (t.name, c.name), config.data(*dax.LANGUAGE_PATH)["references"]["member"].format(table=t.name, column=c.name), c.expr
 
 
 def _resolve(model: Model, where: str, owner: str, expr: str, errors: list[str], warnings: list[str]) -> None:

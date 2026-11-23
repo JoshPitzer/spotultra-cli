@@ -3,7 +3,6 @@ capabilities:
   command: "spotultra capabilities"
   path_separator: " "
   unreadable: "{path}: cannot read the capabilities: {error}"
-  not_mapping: "{path}: expected a mapping"
   no_entries: "{path}: expected a {key} mapping"
   last_level: "`{here} {word}` is the last level; nothing follows it"
 catalog:

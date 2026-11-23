@@ -72,7 +72,7 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
             out.append(texts["label"].format(where=where))
         if item["kind"] == kinds["text"] and not isinstance(item["label"], str):
             out.append(texts["label_required"].format(where=where))
-        if item["state"] not in values["item_states"]:
+        if item["state"] not in values["item_states"].values():
             out.append(texts["state"].format(where=where))
         if item["intent"] is not None and (not isinstance(item["intent"], str) or not item["intent"].strip()):
             out.append(texts["intent"].format(where=where))

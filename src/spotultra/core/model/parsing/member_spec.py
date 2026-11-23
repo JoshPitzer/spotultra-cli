@@ -23,7 +23,7 @@ def parsed_measure(spec, names: list[str], warnings: list[str], errors: specyaml
     except SpecError as e:
         errors.add(parent, index, texts["prefixed"].format(name=name, message=e))
         return None
-    if re.search(r"\+\s*0\s*$", expr.strip()):
+    if re.search(config.data(*dax.LANGUAGE_PATH)["measure_checks"]["zero_ended"], expr.strip()):
         warnings.append(texts["zero_ended"].format(name=name))
     return Measure(**{**spec, "name": name, "expr": expr})
 

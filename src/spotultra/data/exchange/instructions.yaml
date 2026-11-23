@@ -204,9 +204,11 @@ refusals:
   template_param_about: "{name}: {about}"
   no_parameters: none
   source_params_reserved: >-
-    source param names {reserved} are reserved: each would duplicate the model's `Source` expression, and Power BI does not allow two
-    expressions whose names differ only by letter case; rename them
-  source_param_type_unknown: "source param {name}: type {type} is not a Power Query parameter type; use one of {types}"
+    these source param names are reserved: each would duplicate the model's `Source` expression, and Power BI does not allow two
+    expressions whose names differ only by letter case; rename them:
+
+    {reserved}
+  source_param_type_unknown: "source param {name}: type {type} is not a Power Query parameter type; use one of:\n{types}"
   source_param_invalid: "source param {name}: '{value}' is not a valid {type}; write {form}"
   placeholder_value_invalid: "placeholder {name}: '{value}' cannot be written as an M {type}; give {form}"
   source_as_m: >-

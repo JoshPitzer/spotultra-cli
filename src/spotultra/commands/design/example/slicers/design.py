@@ -11,6 +11,7 @@ MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 RECORDS_DIR = "example"
 RECORDS_FILE = "records.yaml"
+DESIGN_FILE = "design.yaml"
 CHOICE_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["slicer_design"][name] for name in ("box", "mode", "field_type", "surface", "header", "items", "slider")}
 ROLE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["slicer_role"].values())
 SURFACE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["slicer_surface"].values())
@@ -209,7 +210,7 @@ def suggest(entry: dict, modes: dict) -> dict:
 
 
 def tile_layout(element: dict) -> dict | None:
-    keys = records()["element"]
+    keys, limits = records()["element"], config.data(RECORDS_DIR, DESIGN_FILE)["tile_layout"]
     shaped = [
         part[keys["box"]]
         for part in element.get(keys["parts"], [])
@@ -222,8 +223,8 @@ def tile_layout(element: dict) -> dict | None:
             (
                 group
                 for group in groups
-                if abs(width - (group[0][2] - group[0][0])) <= min(width, group[0][2] - group[0][0]) / 4
-                and abs(height - (group[0][3] - group[0][1])) <= min(height, group[0][3] - group[0][1]) / 4
+                if abs(width - (group[0][2] - group[0][0])) <= min(width, group[0][2] - group[0][0]) / limits["size_divisor"]
+                and abs(height - (group[0][3] - group[0][1])) <= min(height, group[0][3] - group[0][1]) / limits["size_divisor"]
             ),
             None,
         )
@@ -232,7 +233,7 @@ def tile_layout(element: dict) -> dict | None:
         else:
             home.append(box)
     tiles = max(groups, key=len, default=[])
-    if len(tiles) < 2:
+    if len(tiles) < limits["min_tiles"]:
         return None
     rows = []
     for box in sorted(tiles, key=lambda item: (item[1], item[0])):

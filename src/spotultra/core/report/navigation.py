@@ -109,7 +109,7 @@ def _text_properties(caption: str, label: dict, icon: dict | None, ink: str, box
     return {
         props["font_family"]: style[keys["font_family"]],
         props["font_size"]: size,
-        props["font_color"]: {"solid": ink},
+        props["font_color"]: {vocab["fill"]["solid"]: ink},
         props["bold"]: style[keys["font_weight"]] in written["bold_weights"],
         props["italic"]: style.get(keys["font_style"]) in written["slanted"],
         props["underline"]: style.get(keys["text_decoration"]) == written["underline"],
@@ -134,7 +134,7 @@ def button(definition: dict, box: Box, caption: str, active: bool, fit: dict) ->
         centre = vocab["alignment_values"]["center"]
         icon_style = {
             props["shape_type"]: icon["name"],
-            props["line_color"]: {"solid": ink},
+            props["line_color"]: {vocab["fill"]["solid"]: ink},
             props["icon_size"]: min(right - left, bottom - top),
             props["placement"]: vocab["icon_values"]["placement"],
             props["horizontal_alignment"]: centre,
@@ -154,9 +154,9 @@ def button(definition: dict, box: Box, caption: str, active: bool, fit: dict) ->
             objects["icon"]: _states(icon is not None, icon_style),
             objects["fill"]: _states(
                 bool(fill) and not (active and definition.get("selected_asset")),
-                {props["fill_color"]: {"solid": fill}, props["transparency"]: 0} if fill else {},
+                {props["fill_color"]: {vocab["fill"]["solid"]: fill}, props["transparency"]: 0} if fill else {},
             ),
-            objects["outline"]: _states(bool(line), {props["line_color"]: {"solid": line}, props["weight"]: 1} if line else {}),
+            objects["outline"]: _states(bool(line), {props["line_color"]: {vocab["fill"]["solid"]: line}, props["weight"]: 1} if line else {}),
             objects["shape"]: [{entry: shape}, *({entry: shape.copy(), selector: {identity: name}} for name in _button_states())],
         },
         "container": {

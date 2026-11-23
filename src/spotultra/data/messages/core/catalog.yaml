@@ -40,7 +40,6 @@ templates:
   taken: "a report template is already called {name!r} ({id}); `spotultra report-template set` changes it"
 files:
   invalid_json: "{path}: invalid JSON: {error}"
-  invalid_yaml: "{path}: invalid YAML: {error}"
 records:
   no_index: "{index} is missing: the catalog names no default report template; `spotultra catalog init` writes it"
   no_default: "{index}: `default` names no report template"
@@ -55,7 +54,6 @@ roots:
   unreadable: "{marker}: unreadable scaffold: {error}"
   not_scaffold: "{marker}: expected a scaffold with scaffold_version"
 mapping:
-  unreadable: "{path}: unreadable: {error}"
   not_mapping: "{path}: expected an object of data-source-id to connections"
 packaged:
   unreadable: "{path}: cannot read the shipped visual catalog: {error}"

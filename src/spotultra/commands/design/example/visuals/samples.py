@@ -140,8 +140,8 @@ def panel_surface(value: object, parent: tuple, size=None) -> dict:
     if value[keys["radius"]] > min(parent[2] - parent[0], parent[3] - parent[1]) // 2:
         raise ProjectError(texts["surface_radius"])
     return {
-        keys["background"]: sampled(value[keys["background"]], parent, keys["background"]),
-        keys["border"]: sampled(value[keys["border"]], parent, keys["border"]),
+        keys["background"]: sampled(value[keys["background"]], parent, texts["surface_background_name"]),
+        keys["border"]: sampled(value[keys["border"]], parent, texts["surface_border_name"]),
         **{keys[name]: value[keys[name]] for name in ("radius", "padding")},
         keys["shadow"]: shadowed(value[keys["shadow"]], size),
     }

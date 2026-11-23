@@ -201,7 +201,7 @@ def test_unknown_parameter_type_is_refused(project_dir):
     proj = project.Project(
         project_dir, "P", "W", {"parameters": {"P": {"type": "Decimal"}}, "params": {"P": "1"}, "source_m": "S", "list_m": "L", "table_m": "T"}
     )
-    with pytest.raises(ProjectError, match=r"type Decimal is not a Power Query parameter type; use one of Text, Number"):
+    with pytest.raises(ProjectError, match=r"type Decimal is not a Power Query parameter type; use one of:\nText\nNumber"):
         project.resolve_source(proj)
 
 

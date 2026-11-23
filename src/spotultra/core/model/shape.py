@@ -4,13 +4,14 @@ from .semantic import Column, Measure, Model, Relationship, Table
 
 FORMAT_PATH = ("formats", "tmdl.yaml")
 SHAPE_PATH = ("model", "shape.yaml")
+LAYOUT_PATH = ("exchange", "layout.yaml")
 TYPES = {reply: config.data(*FORMAT_PATH)["data_types"][kind] for reply, kind in config.data(*SHAPE_PATH)["data_types"].items()}
 GENERATED_TABLES = tuple(config.data(*SHAPE_PATH)["generated_tables"])
 
 
 def from_rows(name: str, tables: list[dict], columns: list[dict], measures: list[dict], relationships: list[dict]) -> Model:
     shape, words = config.data(*SHAPE_PATH), config.data(*FORMAT_PATH)
-    f = shape["fields"]
+    f = config.data(*LAYOUT_PATH)["members"]["shape"]
     unknown, summarize = words["data_types"][shape["unknown_data_type"]], words["column_defaults"]["summarize"]
     kept = [t for t in tables if not str(t.get(f["name"], "")).startswith(GENERATED_TABLES)]
     by_table = {t[f["name"]]: Table(t[f["name"]], "", hidden=_flag(t.get(f["hidden"])), desc=_text(t.get(f["description"]))) for t in kept}

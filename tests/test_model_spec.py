@@ -80,7 +80,7 @@ def test_row_level_calculated_column_warns_and_relationship_use_does_not(project
     path.write_text(text)
     _, warnings = model_spec.load(path, rules=template_rules())
     row_level = [w for w in warnings if "use only their own row" in w]
-    assert len(row_level) == 1 and row_level[0].endswith(": Order[Big]") and "Customer[Spend]" not in row_level[0]
+    assert len(row_level) == 1 and row_level[0].endswith(":\nOrder[Big]") and "Customer[Spend]" not in row_level[0]
 
 
 def test_relationships_accept_quoted_table_names(project_dir):

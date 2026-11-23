@@ -6,7 +6,7 @@ from .. import config
 from ..errors import SpecError
 
 MESSAGES_PATH = ("messages", "core", "core.yaml")
-CATALOG_MESSAGES_PATH = ("messages", "core", "catalog.yaml")
+COMMON_PATH = ("messages", "common.yaml")
 
 
 class Mapping(dict):
@@ -80,7 +80,7 @@ def load(path: Path, text: str | None = None):
         hint = ""
         if "expected ',' or ']'" in problem:
             hint = texts["flow_list"]
-        raise SpecError(config.data(*CATALOG_MESSAGES_PATH)["files"]["invalid_yaml"].format(path=where, error=problem + hint)) from None
+        raise SpecError(config.data(*COMMON_PATH)["files"]["invalid_yaml"].format(path=where, error=problem + hint)) from None
     if builder.errors:
         raise SpecError(config.listed(builder.errors))
     return data

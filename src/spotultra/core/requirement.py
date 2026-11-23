@@ -165,7 +165,7 @@ def _overview(path: Path, item: Mapping, kind: str, errors: list[str], seen_fiel
         return False
     seen_fields.setdefault(field, where)
     text = item.get(keys["text"])
-    limit = config.data(*LAYOUT_PATH)["core_limits"]["requirement_name"]
+    limit = config.data(*catalog_layout.LIMITS_PATH)["requirement_name"]
     if field == NAME_FIELD and isinstance(text, str) and ("\n" in text.strip() or len(text.strip()) > limit):
         errors.append(texts["name_line"].format(where=specyaml.where(path, item, keys["text"]), name=NAME_FIELD, max=limit))
         return False

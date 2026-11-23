@@ -42,7 +42,7 @@ def parsed_policy(table_name: str, spec: dict, declared: bool, context: dict) ->
     hybrid = value.get(keys["hybrid"])
     if hybrid is not None and hybrid is not True:
         errors.add(value, keys["hybrid"], _text("hybrid", table=table_name))
-    if not declared and len(policy.refers(str(spec.get(keys["m"]) or ""))) < len(policy.names()):
+    if not declared and len(policy.refers(str(spec.get(terms.keys()["m"]) or ""))) < len(policy.names()):
         context["warnings"].append(_text("m_unfiltered", table=table_name, names=config.listed(policy.names())))
     if len(errors.messages) > found or rolling is None or incremental is None:
         return None
@@ -97,12 +97,12 @@ def checked_range(spec: dict, source: dict | None, tables: list[Table], expressi
         if found:
             warnings.append(_text("without_policy", names=config.listed(policy.names()), found=config.listed(dict.fromkeys(found))))
         return expressions
-    declared = spec.get(_keys()["expressions"]) or {}
+    declared = spec.get(terms.keys()["expressions"]) or {}
     for name in declared:
         if str(name).casefold() in reserved:
             errors.add(declared, name, _text("reserved_expression", name=name))
     first = spec[terms.keys()["tables"]][held[0].name]
-    for name in (source or {}).get(_keys()["expressions"]) or {}:
+    for name in (source or {}).get(terms.keys()["expressions"]) or {}:
         if str(name).casefold() in reserved:
             errors.add(first, _keys()["key"], _text("reserved_parameter", name=name))
     return {**expressions, **policy.expressions()}

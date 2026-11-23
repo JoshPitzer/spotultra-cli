@@ -28,6 +28,7 @@ CHILD_EXCLUDES = {"controls": "control_excludes", "slicers": "slicer_excludes", 
 MESSAGES_DIR = "messages"
 MESSAGES_FILE = "design.yaml"
 LAYOUT_PATH = ("exchange", "layout.yaml")
+COMMON_FILE = "common.yaml"
 
 
 def _messages() -> dict:
@@ -106,7 +107,8 @@ def entry(root: Path, example: str) -> dict:
 
 
 def lock(root: Path, example: str):
-    return storage.lock(catalog_examples.examples_home(root) / catalog_layout.EXAMPLES_LOCKS_DIR / f"{example}.lock")
+    suffix = config.data(MESSAGES_DIR, COMMON_FILE)["files"]["lock_suffix"]
+    return storage.lock(catalog_examples.examples_home(root) / catalog_layout.EXAMPLES_LOCKS_DIR / f"{example}{suffix}")
 
 
 def write(stage: Path, record: dict) -> None:

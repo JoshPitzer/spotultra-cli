@@ -79,7 +79,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
             raise ProjectError(texts["family"].format(visual=visual, kind=kind))
         if not isinstance(item[choice["palette"]], list):
             raise ProjectError(texts["palette"])
-        palette = [samples.sampled(sample, box, choice["palette"]) for sample in item[choice["palette"]]]
+        palette = [samples.sampled(sample, box, texts["palette_name"]) for sample in item[choice["palette"]]]
         if any(sample is None for sample in palette):
             raise ProjectError(texts["palette_sample"])
         if kind == kinds["grid"] and palette:
@@ -164,7 +164,7 @@ def suggest(entry: dict, registry: dict | None = None) -> dict:
         suggested["uncertainties"]: ["visual_design"],
         **(
             {
-                suggested["visual_kinds"]: {
+                keys["result"]["visual_kinds"]: {
                     name: {kinds["family"]: item["style"], kinds["native"]: item["visual"], kinds["options"]: sorted(template_options.visual_options(item))}
                     for name, item in registry.items()
                 }

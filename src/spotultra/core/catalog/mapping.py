@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from ... import config
 from ...errors import ProjectError
 from . import layout
 
@@ -10,7 +11,7 @@ def mapping(root: Path) -> dict:
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError) as e:
-        raise ProjectError(layout.messages("mapping")["unreadable"].format(path=path, error=e)) from None
+        raise ProjectError(config.data(*layout.COMMON_MESSAGES)["files"]["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
         raise ProjectError(layout.messages("mapping")["not_mapping"].format(path=path))
     return data

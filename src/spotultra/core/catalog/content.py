@@ -27,7 +27,7 @@ def read_report_template(base: Path, authoring: bool = True, visuals: dict | Non
         try:
             data = yaml.safe_load(path.read_text())
         except yaml.YAMLError as e:
-            raise ProjectError(layout.messages("files")["invalid_yaml"].format(path=path, error=e)) from None
+            raise ProjectError(config.data(*layout.COMMON_MESSAGES)["files"]["invalid_yaml"].format(path=path, error=e)) from None
         if data is not None and not isinstance(data, dict):
             raise ProjectError(layout.not_mapping(path))
         found[kind] = data or {}

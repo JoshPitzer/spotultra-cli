@@ -197,7 +197,6 @@ design_choice:
   palette: palette
   coverage: coverage
   component_roles: component_roles
-  visual_kinds: visual_kinds
 palette:
   value: value
   source: source
@@ -303,8 +302,6 @@ figure_part:
   short_id: short_id
   assignment: assignment
   id: id
-component_roles:
-  unsupported: unsupported
 profile_axes:
   rows: rows
   columns: columns

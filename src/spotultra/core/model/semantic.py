@@ -110,4 +110,4 @@ class Model:
     def counts(self) -> dict[str, int]:
         companions = len(self.companions())
         keys = config.data(*LAYOUT_PATH)["result"]
-        return {keys["measures"]: len(self.measures()) - companions, **({"card_companions": companions} if companions else {})}
+        return {keys["measures"]: len(self.measures()) - companions, **({keys["card_companions"]: companions} if companions else {})}

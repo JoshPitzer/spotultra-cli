@@ -50,8 +50,8 @@ def _text(value) -> bool:
         and math.isfinite(size)
         and size > 0
         and isinstance(color, dict)
-        and set(color) == {"solid"}
-        and _color(color["solid"])
+        and set(color) == {vocab["fill"]["solid"]}
+        and _color(color[vocab["fill"]["solid"]])
         and all(type(value[props[k]]) is bool for k in ("bold", "italic", "underline"))
         and value[props["horizontal_alignment"]] in vocab["alignment_values"].values()
     )

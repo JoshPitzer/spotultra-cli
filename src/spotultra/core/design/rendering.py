@@ -1,6 +1,9 @@
 from PIL import Image, ImageChops, ImageDraw
 
+from ... import config
 from .constants import TRANSPARENT, Box, records, rendering_data
+
+FIGURES_PATH = ("report", "figures.yaml")
 
 
 def render(canvas: Image.Image, regions: list[Box], excludes: list[Box]) -> Image.Image:
@@ -53,7 +56,7 @@ def _text_layout_label(text: str, scale: int) -> Image.Image:
 def figure_parts(canvas: Image.Image, cards: list[dict]) -> Image.Image:
     look = rendering_data()["figure_parts"]
     held = records()
-    element, keys, unsupported = held["element"], held["figure_part"], held["component_roles"]["unsupported"]
+    element, keys, unsupported = held["element"], held["figure_part"], config.data(*FIGURES_PATH)["roles"]["unsupported"]
     image = canvas.convert("RGBA")
     draw = ImageDraw.Draw(image)
     for index, card in enumerate(cards, 1):

@@ -11,4 +11,6 @@ item_keys: [id, kind, box, label, label_style, state, intent, binding, objects, 
 item_kinds:
   button: button
   text: text
-item_states: [normal, selected]
+item_states:
+  normal: normal
+  selected: selected

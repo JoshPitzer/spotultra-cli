@@ -68,7 +68,10 @@ def run(
                 kind=requirement.OVERVIEW_KIND,
                 field=requirement.FIELD_KEY,
                 name=requirement.NAME_FIELD,
-                path=link["home"] / requirement.EXTRACTED_DIR / requirement.OVERVIEW_KIND / f"{requirement.OVERVIEW_KIND}.yaml",
+                path=link["home"]
+                / requirement.EXTRACTED_DIR
+                / requirement.OVERVIEW_KIND
+                / layout.names()["catalog_files"]["extracted_items"].format(kind=requirement.OVERVIEW_KIND),
             )
         )
     chosen = _chosen_template(report_template)

@@ -43,7 +43,7 @@ def template_lock(root: Path):
     index = records.report_templates_index(root)
     names = layout.exchange_names()
     keys = names["template_index"]
-    with storage.lock(index.with_suffix(names["template_preview"]["lock_suffix"])):
+    with storage.lock(index.with_suffix(config.data(*layout.COMMON_MESSAGES)["files"]["lock_suffix"])):
         for target in storage.pending_directories(index.parent):
             if records.is_uuid(target.name):
                 storage.recover_directory(target)

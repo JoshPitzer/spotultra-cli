@@ -176,15 +176,16 @@ def _fill(value, descriptor: dict, where: str):
         raise SpecError(_texts()["fill"].format(where=where))
     color = solid["color"]
     nullable = isinstance(color, dict) and color.get("nullable") is True
-    if isinstance(value, dict) and set(value) == {"solid"}:
-        value = value["solid"]
+    shorthand = pbir.names()["fill"]["solid"]
+    if isinstance(value, dict) and set(value) == {shorthand}:
+        value = value[shorthand]
         if isinstance(value, dict) and set(value) == {"color"}:
             value = value["color"]
     if value is None and nullable:
-        return {"solid": None}
+        return {shorthand: None}
     if not isinstance(value, str) or re.fullmatch(config.data(*PATTERNS_PATH)["hex_colour"], value) is None:
         raise SpecError(_texts()["colour_or_null" if nullable else "colour"].format(where=where))
-    return {"solid": value}
+    return {shorthand: value}
 
 
 def _typed(value, descriptor: dict, where: str):

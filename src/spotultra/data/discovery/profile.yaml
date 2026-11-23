@@ -1,0 +1,34 @@
+limits:
+  listed_values: 15
+  sample_values: 40
+  value_chars: 64
+  cell_chars: 32
+  values_chars: 120
+joins:
+  id_like: '(id|key|code|number|no)$'
+  word: '[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+'
+  noise: [id, key, code, number, 'no', to, of, the, by]
+  min_distinct: 2
+  same_name: 4
+  table_word: 2
+  batch: 60
+hints:
+  booleans: ['true', 'false', 'yes', 'no', 'y', 'n']
+  integer: '^[+-]?\d+$'
+  leading_zero: '^[+-]?0\d'
+  compact: '^(?P<y>\d{4})(?P<a>\d{2})(?P<b>\d{2})$'
+  decimal_point: '^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?\.\d+$|^[+-]?\d{1,3}(?:,\d{3})+$'
+  decimal_comma: '^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$'
+  ymd: '^(?P<y>\d{4})(?P<sep>[-/.])(?P<a>\d{1,2})(?P=sep)(?P<b>\d{1,2})'
+  xyy: '^(?P<a>\d{1,2})(?P<sep>[-/.])(?P<b>\d{1,2})(?P=sep)(?P<y>\d{4}|\d{2})'
+  time_tail: '(?P<time>[T ](?P<h>\d{1,2}):(?P<mi>\d{2})(?::(?P<s>\d{2})(?P<frac>\.\d+)?)?)?(?P<zone>Z|[+-]\d{2}:?\d{2})?$'
+  time_separator: T
+  century: 2000
+  share: 50
+  kinds:
+    boolean: boolean
+    integer: integer
+    decimal: decimal
+    date: date
+    datetime: datetime
+    datetimezone: datetimezone

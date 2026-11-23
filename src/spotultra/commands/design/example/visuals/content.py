@@ -7,8 +7,6 @@ from . import samples
 
 LEGEND_POSITIONS = tuple(pbir.names()["visual_legend_positions"])
 LABEL_POSITIONS = tuple(pbir.names()["label_position_values"]["chart"])
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
 
 
 def chart_appearance(value: object, parent: tuple) -> dict:
@@ -98,8 +96,8 @@ def grid_appearance(value: object, parent: tuple) -> dict:
         raise ProjectError(texts["line_width"])
     return {
         **{grid[name]: samples.text_role(value[grid[name]], parent, grid[name], True) for name in ("header", "values")},
-        grid["alternate"]: samples.sampled(value[grid["alternate"]], parent, grid["alternate"]),
-        grid["total"]: samples.text_role(value[grid["total"]], parent, grid["total"], True) if value[grid["total"]] is not None else None,
+        grid["alternate"]: samples.sampled(value[grid["alternate"]], parent, texts["alternate_name"]),
+        grid["total"]: samples.text_role(value[grid["total"]], parent, texts["total_name"], True) if value[grid["total"]] is not None else None,
         grid["lines"]: {
             lines_keys["width"]: width,
             **{
