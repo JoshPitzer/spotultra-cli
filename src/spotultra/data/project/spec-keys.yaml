@@ -312,6 +312,7 @@ model.yaml:
   expression: expression
   from: from
   strict: strict
+  source_type: source_type
   labels: labels
   expr: expr
   dax: dax
@@ -322,7 +323,7 @@ model.yaml:
   texts: [mode, entity, schema, expression, dax, field, label]
   forms:
     m: {keys: [refresh_policy], columns: []}
-    source: {keys: [refresh_policy], columns: [from, culture, strict, m]}
+    source: {keys: [refresh_policy], columns: [from, culture, strict, m, source_type]}
     entity: {keys: [schema, expression], columns: [from], modes: [direct_lake, direct_query], kind: entity, needs_columns: true}
     dax: {keys: [], columns: [from], modes: [], kind: calculated, needs_columns: true, bracketed: true}
     fields: {keys: [], columns: [], modes: [], kind: calculated, refuses: [columns]}
@@ -355,7 +356,7 @@ model.yaml:
   else: else
   else_sort: else_sort
   else_sorts: {first: first, last: last}
-  column_keys: [type, expr, format, hidden, folder, category, summarize, sort_by, desc, from, m, culture, strict, labels, else, else_sort]
+  column_keys: [type, expr, format, hidden, folder, category, summarize, sort_by, desc, from, m, culture, strict, source_type, labels, else, else_sort]
   column_fields: [type, expr, format, hidden, folder, category, summarize, sort_by, desc]
   measure_keys: [name, expr, format, folder, hidden, desc]
   model_keys: [name, culture, expressions, tables, measures, relationships, measures_table, compare]

@@ -399,3 +399,47 @@ def test_a_model_table_with_the_default_measures_table_name_is_refused_with_both
         "model.yaml:12:1: measures: '_Measures', the measures table SpotUltra adds, is also a table of the model; "
         "set measures_table to '_Measures' to hold the measures on that table, or to another name for the table SpotUltra adds"
     ]
+
+
+SOURCE_TYPED = """
+name: Shop
+tables:
+  Orders:
+    source: {source}
+{mode}    columns:
+      Order ID: {{from: OrderID, type: int64, source_type: true}}
+      Customer: {{}}
+      Amount: {{type: decimal, source_type: true}}
+"""
+
+
+@ON_EVERY_SOURCE
+@pytest.mark.parametrize("mode", ["directQuery", "dual", "import"])
+def test_a_source_type_column_has_no_change_type_step_and_keeps_its_declared_data_type(project_dir, source, mode):
+    model, warnings = _built(project_dir, SOURCE_TYPED.format(source=SOURCES[source][1], mode=f"    mode: {mode}\n"), SOURCES[source][0])
+    m = model.table("Orders").m
+    typed = next(line for line in m.splitlines() if "Table.TransformColumnTypes" in line)
+    assert '{"Customer", type text}' in typed and "Order ID" not in typed and "Amount" not in typed and warnings == []
+    tables, _, _ = _written(project_dir, model)
+    assert "\tcolumn 'Order ID'\n\t\tdataType: int64\n" in tables["Orders"] and "\tcolumn Amount\n\t\tdataType: decimal\n" in tables["Orders"]
+
+
+def test_every_column_taking_the_source_type_leaves_no_change_type_step(project_dir):
+    text = SOURCE_TYPED.format(source=SOURCES["sql"][1], mode="    mode: directQuery\n").replace("Customer: {}", "Customer: {source_type: true}")
+    model, _ = _built(project_dir, text)
+    assert "Table.TransformColumnTypes" not in model.table("Orders").m
+
+
+@pytest.mark.parametrize(
+    ("column", "message"),
+    [
+        ("{source_type: yes please}", "`source_type` takes only `true`"),
+        ("{source_type: true, culture: en-GB}", "cannot be combined with `culture`"),
+        ("{type: date, format: dd/MM/yyyy, source_type: true}", "cannot be combined with `culture`, a `format` that converts text"),
+        ("{source_type: true, m: 'Text.Upper([Customer])'}", "cannot be combined with"),
+    ],
+)
+def test_source_type_is_refused_where_the_cli_would_still_convert_the_column(project_dir, column, message):
+    text = SOURCE_TYPED.format(source=SOURCES["sql"][1], mode="").replace("Customer: {}", f"Customer: {column}")
+    errors = _errors(project_dir, text)
+    assert any("Orders[Customer]" in e and message in e for e in errors), errors

@@ -48,6 +48,8 @@ column:
   unknown_type: "unknown type {type}; use one of {types}"
   expr_combined: "`expr` cannot be combined with `from:`, `labels:` or `m:`"
   m_combined: "`m:` cannot be combined with `from:` or `labels:`"
+  source_type_true: "`source_type` takes only `true`"
+  source_type_combined: "`source_type: true` keeps the type the source gives the column, so it cannot be combined with `culture`, a `format` that converts text, `m:`, `expr` or `labels:`"
   m_needed: "`m:` needs one Power Query expression over the table's columns, such as '[Amount] > 100'"
   labels_mapping: "`labels:` must be a mapping of code: label"
   label_value: "{where}: label for '{code}' must be a single value"

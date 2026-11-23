@@ -138,7 +138,7 @@ def table_m(
         previous = _step(steps, step["copied"].format(index=k), form["copied"].format(previous=previous, column=m_text(original), copy=m_text(copy)))
     renames = [(held[i], c["name"]) for i, c in enumerate(columns)]
     previous = _step(steps, step["renamed"], form["rename"].format(previous=previous, pairs=_pairs(language, renames)))
-    typed = [c for c in columns if not c.get("format")]
+    typed = [c for c in columns if not c.get("format") and not c.get("source_type")]
     for k, culture in enumerate(dict.fromkeys(c["culture"] for c in typed)):
         pairs = _list(language, [_list(language, [m_text(c["name"]), M_TYPES[c["kind"]]]) for c in typed if c["culture"] == culture])
         previous = _step(steps, step["typed"].format(index=k), form["typed"].format(previous=previous, pairs=pairs, culture=m_text(culture)))

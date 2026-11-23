@@ -28,6 +28,11 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
         problems.append(texts["m_combined"])
     if keys["m"] in spec and (isinstance(spec[keys["m"]], (dict, list)) or not str(specyaml.raw(spec, keys["m"]) or "").strip()):
         problems.append(texts["m_needed"])
+    if keys["source_type"] in spec and spec[keys["source_type"]] is not True:
+        problems.append(texts["source_type_true"])
+    converts = keys["format"] in spec and raw_type in (types["date"], types["datetime"])
+    if spec.get(keys["source_type"]) is True and (converts or {keys["culture"], keys["m"], keys["expr"], keys["labels"]} & set(spec)):
+        problems.append(texts["source_type_combined"])
     labels = spec.get(keys["labels"])
     if labels is not None and (not isinstance(labels, dict) or not labels):
         problems.append(texts["labels_mapping"])
@@ -81,6 +86,7 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
         "culture": specyaml.raw(spec, keys["culture"]) or context["culture"],
         "parse": parse_format,
         "key": key,
+        "source_type": spec.get(keys["source_type"]) is True,
         "strict": bool(spec.get(keys["strict"])),
         "labels": [(str(k), specyaml.raw(labels, k)) for k in labels] if isinstance(labels, dict) else None,
         "label_map": labels,
