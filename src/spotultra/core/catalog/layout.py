@@ -85,5 +85,9 @@ def not_mapping(path) -> str:
     return config.data(*COMMON_MESSAGES)["files"]["not_mapping"].format(path=path)
 
 
+def invalid_json(path, error) -> str:
+    return config.data(*COMMON_MESSAGES)["files"]["invalid_json"].format(path=path, error=error)
+
+
 def json_indent() -> int:
     return exchange_names()["output"]["json_indent"]

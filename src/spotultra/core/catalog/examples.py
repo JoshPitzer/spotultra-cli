@@ -20,7 +20,7 @@ def examples(root: Path) -> list[dict]:
     try:
         data = json.loads(path.read_text())
     except ValueError as e:
-        raise ProjectError(layout.messages("files")["invalid_json"].format(path=path, error=e)) from None
+        raise ProjectError(layout.invalid_json(path, e)) from None
     return list(data.get(layout.exchange_names()["example_manifest"]["images"]) or []) if isinstance(data, dict) else []
 
 

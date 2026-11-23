@@ -3,6 +3,7 @@ files:
   not_mapping: "{path}: expected a mapping"
   unreadable: "{path}: unreadable: {error}"
   invalid_yaml: "{path}: invalid YAML: {error}"
+  invalid_json: "{path}: invalid JSON: {error}"
   lock_suffix: ".lock"
 values:
   blank: BLANK

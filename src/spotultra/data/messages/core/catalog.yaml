@@ -38,8 +38,6 @@ templates:
   unnamed: "name the template: `--name <what the user calls this house style>`"
   id_as_name: "{name!r} is an id, not a name: a template's name is what the user calls it"
   taken: "a report template is already called {name!r} ({id}); `spotultra report-template set` changes it"
-files:
-  invalid_json: "{path}: invalid JSON: {error}"
 records:
   no_index: "{index} is missing: the catalog names no default report template; `spotultra catalog init` writes it"
   no_default: "{index}: `default` names no report template"

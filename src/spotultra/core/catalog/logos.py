@@ -28,7 +28,7 @@ def _default_logo_name(root: Path) -> str | None:
     try:
         data = json.loads(index.read_text())
     except ValueError as e:
-        raise ProjectError(layout.messages("files")["invalid_json"].format(path=index, error=e)) from None
+        raise ProjectError(layout.invalid_json(index, e)) from None
     value = data.get("default") if isinstance(data, dict) else None
     return str(value) if value else None
 

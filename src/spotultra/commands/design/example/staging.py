@@ -90,7 +90,7 @@ def manifest(stage: Path) -> dict:
         try:
             data = json.loads(path.read_text())
         except ValueError as e:
-            raise ProjectError(catalog_layout.messages("files")["invalid_json"].format(path=path, error=e)) from None
+            raise ProjectError(catalog_layout.invalid_json(path, e)) from None
         record = data if isinstance(data, dict) else {}
     key, status = _records()["stage"]["targets"], _records()["target"]["status"]
     listed = record.get(key) if isinstance(record.get(key), dict) else {}
