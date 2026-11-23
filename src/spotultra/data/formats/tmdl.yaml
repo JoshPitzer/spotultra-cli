@@ -13,7 +13,7 @@ direct_lake:
   calculated_refused: [sql]
   calculated_warned: [onelake]
 entity_direct_query:
-  refused: [Sql.Database]
+  refused: [Sql.Database, AzureStorage.DataLake]
 kinds:
   m:
     keyword: m

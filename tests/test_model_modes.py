@@ -38,7 +38,6 @@ tables:
       Product Key: {{from: ProductID, type: int64}}
       Product: {{from: ProductName}}
       Color: string
-      Shade: {{from: Color, labels: {{R: Red, B: Blue}}, else: Other}}
 """
 
 
@@ -81,8 +80,6 @@ def test_entity_table_reads_its_columns_through_the_project_source(project_dir, 
         "Product Key": "ProductID",
         "Product": "ProductName",
         "Color": "Color",
-        "Shade": None,
-        "Shade Sort": None,
     }
     assert list(model.expressions) == injected and model.expressions["Source"] == source_m
     tables, expressions, database = _written(project_dir, model)
@@ -94,7 +91,6 @@ def test_entity_table_reads_its_columns_through_the_project_source(project_dir, 
     assert "\tcolumn 'Product Key'\n\t\tdataType: int64\n\t\tsummarizeBy: none\n\t\tsourceColumn: ProductID\n" in text
     assert "\tcolumn Product\n\t\tdataType: string\n\t\tsummarizeBy: none\n\t\tsourceColumn: ProductName\n" in text
     assert "\tcolumn Color\n\t\tdataType: string\n\t\tsummarizeBy: none\n\t\tsourceColumn: Color\n" in text
-    assert "\tcolumn Shade =" in text and "VAR k = 'Product'[Color]" in text
     assert f"expression Source = {source_m}\n" in expressions and database == "database\n\tcompatibilityLevel: 1604\n"
 
 

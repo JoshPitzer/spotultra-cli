@@ -156,3 +156,34 @@ def test_a_directquery_entity_table_over_the_project_sql_source_is_refused(proje
 def test_a_directquery_entity_table_over_a_published_semantic_model_is_accepted(project_dir):
     model, warnings = _built(project_dir, _queried("Published"))
     assert model.table("Product").mode == "directQuery" and warnings == []
+
+
+LAKE_COLUMNS = """
+name: Shop
+{expressions}tables:
+  Product:
+    entity: DimProduct
+    expression: {lake}
+{mode}    columns:
+      Product Key: {{from: ProductKey, type: int64}}
+      Color: string
+      Name Length: {{type: int64, expr: 'LEN(Product[Color])'}}
+      Shade: {{from: Color, labels: {{R: Red, B: Blue}}, else: Other}}
+"""
+
+
+@pytest.mark.parametrize("lake", ["Warehouse", "OneLake"])
+def test_a_calculated_column_and_a_labels_column_on_a_direct_lake_table_are_refused(project_dir, lake):
+    found = _errors(project_dir, LAKE_COLUMNS.format(expressions=ONELAKE, lake=lake, mode=""))
+    assert _texts()["lake_column"].format(table="Product", column="Name Length") in found
+    assert _texts()["lake_labels"].format(table="Product", column="Shade") in found
+
+
+def test_a_calculated_column_on_a_directquery_table_over_a_published_semantic_model_is_accepted(project_dir):
+    model, _ = _built(project_dir, LAKE_COLUMNS.format(expressions=ONELAKE, lake="Published", mode="    mode: directQuery\n"))
+    assert {"Name Length", "Shade"} <= {c.name for c in model.table("Product").columns}
+
+
+def test_a_directquery_entity_table_over_onelake_is_refused(project_dir):
+    expected = _texts()["entity_direct_query"].format(table="Product", function="AzureStorage.DataLake", expression="OneLake")
+    assert expected in _errors(project_dir, _queried("OneLake"))

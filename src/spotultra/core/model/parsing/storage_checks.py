@@ -10,6 +10,7 @@ def check(model: Model, spec: dict, errors: specyaml.Errors, warnings: list[str]
     read = {t.name: _source(t.expression, model.expressions, lake["sources"], frozenset()) for t in model.tables if t.mode == words["modes"]["direct_lake"]}
     single = next(((name, found) for name, found in read.items() if found and found[0] in lake["single_source"]), None)
     _entity_queries(model, tables, errors)
+    _lake_columns(model, tables, read, errors)
     for t in model.tables:
         named = _lakes(t, read)
         if any(read[n][0] in lake["calculated_refused"] for n in named):
@@ -26,6 +27,16 @@ def check(model: Model, spec: dict, errors: specyaml.Errors, warnings: list[str]
             errors.add(tables, t.name, texts["lake_mixed"].format(table=t.name, mode=texts["lake_flavours"][found[0]], lake=single[0]))
         elif found is not None and found != single[1]:
             errors.add(tables, t.name, texts["lake_source"].format(table=t.name, lake=single[0], expression=t.expression))
+
+
+def _lake_columns(model: Model, tables: dict, read: dict, errors: specyaml.Errors) -> None:
+    keys, texts = terms.keys(), terms.texts()["model"]
+    for t in model.tables:
+        given = (tables.get(t.name) or {}).get(keys["columns"]) or {} if t.name in read else {}
+        for c in t.columns:
+            if c.expr and c.name in given:
+                labelled = isinstance(given[c.name], dict) and keys["labels"] in given[c.name]
+                errors.add(given, c.name, texts["lake_labels" if labelled else "lake_column"].format(table=t.name, column=c.name))
 
 
 def _entity_queries(model: Model, tables: dict, errors: specyaml.Errors) -> None:
