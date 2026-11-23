@@ -68,6 +68,23 @@ spotultra.yaml:
   report_template: report_template
   workflow: workflow
   model_project: model_project
+  project: project
+  name: name
+  workspace: workspace
+  model_workspace: model_workspace
+  model: model
+  connection: connection
+  source: source
+  template: template
+  params: params
+  theme: theme
+  theme_keys: [name, data_colors, colors, fonts, layout]
+  source_m: source_m
+  list_m: list_m
+  list_columns: list_columns
+  workflows: [prototype, production]
+  key_line: '{key}\s*:'
+  key_value: '{key}: {value}'
 checks.yaml:
   name: name
   dax: dax

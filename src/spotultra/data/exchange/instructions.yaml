@@ -252,9 +252,11 @@ refusals:
   connection_needs_id: >-
     connection {action} needs the connection's GUID: `spotultra connection` lists the stored connections, and `read_connections` on server
     spotultra/cli, through `spotultra_gateway`, lists the tenant's.
-  replace_invalid: >-
-    --replace {value!r}: give <kind>=<GUID>, where <kind> is one of {keys}, for the item to update in place of creating one; it needs
-    --approved-by-user too.
+  replace_kinds: >-
+    --replace {value!r}: give <kind>=<GUID> for the item to update in place of creating one; it needs --approved-by-user too. <kind> is one
+    of:
+
+    {keys}
   foreign_item: "the {kind} {item}, which this subject did not author"
   remove_model_needs: "remove-model needs --model with the dataset GUID of the semantic model to delete."
   bind_missing: >-

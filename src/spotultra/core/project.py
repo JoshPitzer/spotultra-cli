@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+from .. import config
 from ..errors import ProjectError
 from . import library, mcode
 
@@ -19,7 +20,9 @@ BUILD_DIR = "build"
 WORK_DIR = ".spotultra"
 DISCOVERY_DIR = library.exchange_names()["work_files"]["discovery"]
 PROBE_DIR = library.exchange_names()["work_files"]["probe"]
-WORKFLOWS = ("prototype", "production")
+WORKFLOWS = tuple(library.spec_keys()[PROJECT_FILE]["workflows"])
+MESSAGES_PATH = ("messages", "core", "core.yaml")
+CATALOG_MESSAGES_PATH = ("messages", "core", "catalog.yaml")
 
 
 @dataclass
@@ -56,52 +59,51 @@ class Project:
 def load(project_dir: str | Path) -> Project:
     root = Path(project_dir).resolve()
     config_file = root / PROJECT_FILE
+    texts, keys = _texts(), _keys()
     if not config_file.exists():
-        raise ProjectError(f"{config_file} not found; see `spotultra guide`")
+        raise ProjectError(texts["not_found"].format(path=config_file))
     try:
-        config = yaml.safe_load(config_file.read_text()) or {}
+        given = yaml.safe_load(config_file.read_text()) or {}
     except yaml.MarkedYAMLError as e:
         mark = e.problem_mark or e.context_mark
-        where = f"{config_file}:{mark.line + 1}:{mark.column + 1}" if mark else str(config_file)
-        raise ProjectError(f"{where}: invalid YAML: {e.problem or e.context}") from None
-    if not isinstance(config, dict):
-        raise ProjectError(f"{config_file}: expected keys name, workspace, source, connection")
-    workspace = os.environ.get("SPOTULTRA_WORKSPACE") or config.get("workspace")
-    source = config.get("source") or {}
-    if isinstance(source, dict) and isinstance(source.get("params"), dict):
-        source = {**source, "params": _raw_params(config_file)}
-    model = config.get("model")
+        location = config.data(*MESSAGES_PATH)["specyaml"]["location"]
+        where = location.format(name=config_file, line=mark.line + 1, column=mark.column + 1) if mark else str(config_file)
+        raise ProjectError(config.data(*CATALOG_MESSAGES_PATH)["files"]["invalid_yaml"].format(path=where, error=e.problem or e.context)) from None
+    if not isinstance(given, dict):
+        raise ProjectError(texts["not_mapping"].format(path=config_file))
+    workspace = os.environ.get("SPOTULTRA_WORKSPACE") or given.get(keys["workspace"])
+    source = given.get(keys["source"]) or {}
+    if isinstance(source, dict) and isinstance(source.get(keys["params"]), dict):
+        source = {**source, keys["params"]: _raw_params(config_file)}
+    model = given.get(keys["model"])
     if model and (root / MODEL_FILE).exists():
-        raise ProjectError(f"{config_file}: `model: {model}` references a deployed model, but {MODEL_FILE} is also present; a project holds one or the other")
+        raise ProjectError(texts["model_and_file"].format(path=config_file, model=model, model_file=MODEL_FILE))
     if model and (root / CHECKS_FILE).exists():
-        raise ProjectError(f"{config_file}: a report project does not run {CHECKS_FILE}; checks belong to the model's own project")
-    workspace_of_model = config.get("model_workspace")
+        raise ProjectError(texts["report_checks"].format(path=config_file, checks_file=CHECKS_FILE))
+    workspace_of_model = given.get(keys["model_workspace"])
     if workspace_of_model is not None and not model:
-        raise ProjectError(f"{config_file}: `model_workspace` needs `model`")
-    workflow = config.get("workflow", WORKFLOWS[0])
+        raise ProjectError(texts["model_workspace"].format(path=config_file))
+    workflow = given.get(keys["workflow"], WORKFLOWS[0])
     if workflow not in WORKFLOWS:
-        raise ProjectError(f"{config_file}: `workflow` is one of {', '.join(WORKFLOWS)} (default {WORKFLOWS[0]})")
-    chosen = config.get("report_template")
+        raise ProjectError(texts["workflow"].format(path=config_file, default=WORKFLOWS[0], workflows=config.listed(WORKFLOWS)))
+    chosen = given.get(keys["report_template"])
     if chosen is not None and (not isinstance(chosen, str) or not chosen.strip()):
-        raise ProjectError(
-            f"{config_file}: `report_template` is the id or name of a template in the catalog's _settings/report-templates; omit it for the default"
-        )
-    project_key = library.exchange_names()["project_config"]["project"]
+        raise ProjectError(texts["report_template"].format(path=config_file))
     return Project(
         root,
-        config.get("name") or root.name,
+        given.get(keys["name"]) or root.name,
         str(workspace) if workspace else "",
         source,
-        config.get("connection"),
+        given.get(keys["connection"]),
         str(model) if model else None,
         str(workspace_of_model) if workspace_of_model else None,
-        _theme(config.get("theme"), root, config_file),
+        _theme(given.get(keys["theme"]), root, config_file),
         workflow,
-        str(config["requirement"]) if config.get("requirement") else None,
-        [str(ds) for ds in config.get("data_sources") or []],
+        str(given[keys["requirement"]]) if given.get(keys["requirement"]) else None,
+        [str(ds) for ds in given.get(keys["data_sources"]) or []],
         chosen.strip() if chosen else None,
-        str(config[project_key]) if config.get(project_key) else None,
-        connections=config.get(library.spec_keys()[PROJECT_FILE]["connections"]) or [],
+        str(given[keys["project"]]) if given.get(keys["project"]) else None,
+        connections=given.get(keys["connections"]) or [],
     )
 
 
@@ -114,12 +116,13 @@ def is_guid(text: str) -> bool:
 
 def set_workflow(project_dir: str | Path, workflow: str) -> Path:
     if workflow not in WORKFLOWS:
-        raise ProjectError(f"workflow is one of {', '.join(WORKFLOWS)}")
+        raise ProjectError(_texts()["workflow_set"].format(workflows=config.listed(WORKFLOWS)))
     config_file = Path(project_dir).resolve() / PROJECT_FILE
     load(project_dir)
+    keys = _keys()
     lines = config_file.read_text().splitlines()
-    kept = [line for line in lines if not re.match(r"workflow\s*:", line)]
-    config_file.write_text("\n".join([*kept, f"workflow: {workflow}"]) + "\n")
+    kept = [line for line in lines if not re.match(keys["key_line"].format(key=keys["workflow"]), line)]
+    config_file.write_text("\n".join([*kept, keys["key_value"].format(key=keys["workflow"], value=workflow)]) + "\n")
     return config_file
 
 
@@ -129,58 +132,60 @@ def _theme(value, root: Path, config_file: Path) -> dict:
     if isinstance(value, str):
         path = (root / value).resolve()
         if not path.exists():
-            raise ProjectError(f"{config_file}: theme file {path} not found")
+            raise ProjectError(_texts()["theme_missing"].format(path=config_file, theme=path))
         value = yaml.safe_load(path.read_text()) or {}
-    allowed = {"name", "data_colors", "colors", "fonts", "layout"}
+    allowed = set(_keys()["theme_keys"])
     if not isinstance(value, dict) or set(value) - allowed:
-        raise ProjectError(f"{config_file}: `theme` is a file or mapping with any of {sorted(allowed)}, as in the library theme")
+        raise ProjectError(_texts()["theme_keys"].format(path=config_file, keys=config.listed(sorted(allowed))))
     return value
 
 
 def _raw_params(config_file: Path) -> dict:
+    keys = _keys()
     raw = yaml.load(config_file.read_text(), Loader=yaml.BaseLoader) or {}
-    params = (raw.get("source") or {}).get("params") or {}
+    params = (raw.get(keys["source"]) or {}).get(keys["params"]) or {}
     for key, value in params.items():
         if not isinstance(value, str):
-            raise ProjectError(f"{config_file}: source param {key} must be a single value")
+            raise ProjectError(_texts()["single_value"].format(path=config_file, key=key))
     return params
 
 
 def resolve_source(project: Project) -> dict:
-    keys = _spec()
+    keys, named = _spec(), _keys()
     source = dict(project.source)
-    if "template" in source:
+    if named["template"] in source:
         templates = library.sources()
-        template = templates.get(source["template"])
+        template = templates.get(source[named["template"]])
         if template is None:
-            raise ProjectError(f"unknown source template '{source['template']}'; available: {', '.join(templates)}")
-        source = {**{k: template[k] for k in ("parameters", "source_m", "list_m", "table_m", "freshness_m", "list_columns") if k in template}, **source}
-    missing = [k for k in ("source_m", "list_m", "table_m") if k not in source]
+            raise ProjectError(library.refusal("unknown_template", template=source[named["template"]], available=config.listed(templates)))
+        copied = (keys["parameters"], named["source_m"], named["list_m"], keys["table_m"], named["freshness_m"], named["list_columns"])
+        source = {**{k: template[k] for k in copied if k in template}, **source}
+    missing = [k for k in (named["source_m"], named["list_m"], keys["table_m"]) if k not in source]
     if missing:
-        raise ProjectError(f"source needs `template` + `params`, or {', '.join(missing)}")
-    values = source.get("params") or {}
+        raise ProjectError(_texts()["source_needs"].format(keys=config.listed(missing)))
+    values = source.get(named["params"]) or {}
     declared = source.get(keys["parameters"]) or {}
     held = {name.casefold() for name in keys["reserved"]}
     reserved = sorted(name for name in set(declared) | set(values) if name.casefold() in held)
     if reserved:
         raise ProjectError(library.refusal("source_params_reserved", reserved=reserved))
-    absent = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and "default" in v)]
+    absent = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and keys["parameter_default"] in v)]
     if absent:
-        raise ProjectError(f"source needs params: {', '.join(absent)}")
+        raise ProjectError(_texts()["params_needed"].format(params=config.listed(absent)))
     empty = [k for k in declared if k in values and not str(values[k]).strip()]
     if empty:
-        raise ProjectError(f"source params {empty} are empty; give each a value")
+        raise ProjectError(_texts()["params_empty"].format(params=config.listed(empty)))
     expressions = {
         k: parameter(values.get(k, (v or {}).get(keys["parameter_default"])), (v or {}).get(keys["parameter_type"], keys["default_type"]), k)
         for k, v in declared.items()
     }
-    expressions[keys["expression"]] = source["source_m"].strip()
+    expressions[keys["expression"]] = source[named["source_m"]].strip()
     return {**source, "expressions": expressions}
 
 
 def given_source(source: dict) -> dict:
     names, parameters = library.exchange_names(), _spec()["parameters"]
-    return {**source, parameters: source.get(parameters) or {}, names["project_config"]["template"]: names["profile_source"]["laid_over"]}
+    return {**source, parameters: source.get(parameters) or {}, _keys()["template"]: names["profile_source"]["laid_over"]}
 
 
 def parameter(value, m_type: str, name: str) -> str:
@@ -221,7 +226,7 @@ def fill(text: str, values: dict, kinds: dict | None = None) -> str:
     def replace(match: re.Match) -> str:
         key = match.group(1)
         if key not in values:
-            raise ProjectError(f"missing template value: {key}")
+            raise ProjectError(_texts()["missing_value"].format(key=key))
         if match.start() not in bare:
             return mcode.escape(values[key])
         kind = (kinds or {}).get(key)
@@ -235,6 +240,14 @@ def fill(text: str, values: dict, kinds: dict | None = None) -> str:
         return found
 
     return mcode.PLACEHOLDER.sub(replace, text)
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES_PATH)["project"]
+
+
+def _keys() -> dict:
+    return library.spec_keys()[PROJECT_FILE]
 
 
 def _spec() -> dict:

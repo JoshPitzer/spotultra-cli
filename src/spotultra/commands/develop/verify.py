@@ -10,7 +10,6 @@ from ...exchange import instructions, layout, requests, runs
 from ..shared import session, target
 from ..shared.publish import REPORT_KIND, load_model
 
-VERIFY_FILE = "verify.json"
 PARTS = ("columns", "measures", "checks", "visuals")
 COLUMNS, MEASURES, CHECKS, VISUALS = PARTS
 MESSAGES = ("messages", "develop.yaml")
@@ -76,9 +75,10 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
 
 
 def save(project: Project, result: dict):
-    details = project.work / VERIFY_FILE
+    names = layout.names()
+    details = project.work / names["verify"]["file"]
     details.parent.mkdir(parents=True, exist_ok=True)
-    details.write_text(json.dumps(result, indent=layout.names()["output"]["json_indent"], default=str))
+    details.write_text(json.dumps(result, indent=names["output"]["json_indent"], default=str))
     return details
 
 
@@ -102,7 +102,7 @@ def summary(result: dict, details: str) -> dict:
             keys["errors"]: [_label(e) for e in visuals[keys["errors"]]],
         }
         out[keys["visuals"]][keys["queried"]] = visuals[keys["ok"]] + len(visuals[keys["empty"]]) + len(visuals[keys["errors"]])
-        out[keys["visuals"]][keys["not_queried"]] = texts["not_queried"]
+        out[keys["visuals"]][keys["not_queried"]] = texts["no_query"].format(kinds=config.listed(texts["no_query_kinds"]))
         if visuals[keys["empty"]]:
             out[keys["visuals"]][keys["empty_means"]] = texts["empty_means"]
         if visuals.get(keys["slow"]):

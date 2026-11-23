@@ -243,7 +243,7 @@ def _write(project: Project, source: dict, work: Path, summary: dict, log: Calla
 
 def _same_source(source: dict, profiled: dict) -> bool:
     names = layout.names()
-    record, compared, params = names["connection_record"], names["profile_source"]["compared"], names["project_config"]["params"]
+    record, compared, params = names["connection_record"], names["profile_source"]["compared"], _source_keys()["params"]
     held, keys = (profiled[record["source"]], compared["source"]) if record["source"] in profiled else (profiled, compared["template"])
 
     def plain(given: dict, key: str):

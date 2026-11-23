@@ -222,7 +222,7 @@ def brief(found: dict, context: dict) -> str | None:
     names = layout.names()
     root = Path(found[names["catalog_report"]["catalog"]])
     settings = _project_settings(Path(folder))
-    config_keys, spec = names["project_config"], library.spec_keys()[project.PROJECT_FILE]
+    config_keys = spec = library.spec_keys()[project.PROJECT_FILE]
     project_id = settings.get(config_keys["project"])
     rid = settings.get(spec["requirement"]) or context.get("requirement")
     home = root / catalog_layout.REQUIREMENTS_DIR / rid if rid else None

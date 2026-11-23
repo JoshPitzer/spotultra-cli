@@ -9,7 +9,6 @@ from ...core.project import Project
 from ...errors import ProjectError
 from ...exchange import layout
 
-STATE_FILE = "state.json"
 MESSAGES = ("messages", "shared.yaml")
 
 
@@ -19,7 +18,7 @@ def now() -> str:
 
 
 def _path(project: Project):
-    return project.work / STATE_FILE
+    return project.work / layout.names()["records"]["file"]
 
 
 def read(project: Project) -> dict:

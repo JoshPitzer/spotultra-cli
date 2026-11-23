@@ -9,7 +9,7 @@ from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
 from ...core.discovery import probe as probe_model
 from ...core.model import tmdl
-from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, WORK_DIR, Project, given_source, is_guid, resolve_source
+from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, PROJECT_FILE, WORK_DIR, Project, given_source, is_guid, resolve_source
 from ...errors import ProjectError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import connect, publish, session, state, target
@@ -165,7 +165,7 @@ def _source_name(root: Path, stored: dict) -> str | None:
 
 
 def _config(template: str, values: dict) -> dict:
-    keys = layout.names()["project_config"]
+    keys = library.spec_keys()[PROJECT_FILE]
     return {keys["template"]: template, keys["params"]: values}
 
 

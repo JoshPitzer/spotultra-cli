@@ -8,7 +8,7 @@ from ...core.discovery import models
 from ...core.model import policy, tmdl
 from ...core.model import spec as model_spec
 from ...core.model.semantic import Model
-from ...core.project import BUILD_DIR, DISCOVERY_DIR, MODEL_FILE, REPORT_FILE, Project, fill, is_guid, resolve_source
+from ...core.project import BUILD_DIR, DISCOVERY_DIR, MODEL_FILE, PROJECT_FILE, REPORT_FILE, Project, fill, is_guid, resolve_source
 from ...core.report import theme as report_theme
 from ...core.report import writer as report_writer
 from ...errors import ProjectError, ServiceError
@@ -16,10 +16,15 @@ from ...exchange import instructions, layout, outcomes, requests, runs
 from . import connect, report_members, session, state, target
 
 MODEL_KIND, REPORT_KIND = NAMING_KINDS[0], NAMING_KINDS[1]
+MESSAGES = ("messages", "shared.yaml")
+
+
+def _texts() -> dict:
+    return config.data(*MESSAGES)["publish"]
 
 
 def load_model(project: Project) -> tuple[Model, list[str]]:
-    target.refuse_model_commands(project, "model.yaml")
+    target.refuse_model_commands(project, MODEL_FILE)
     return model_spec.load(project.path(MODEL_FILE), model_source(project), rules=settings.rules(project.dir, project.requirement, project.report_template))
 
 
@@ -42,25 +47,27 @@ def model_source(project: Project) -> dict | None:
         resolved = resolve_source(project)
     except ProjectError as e:
         return {"error": str(e)}
-    table_m = resolved["table_m"].strip()
-    needed = set(mcode.PLACEHOLDER.findall(table_m)) - {"Name"}
+    names, source_keys, name = layout.names(), library.spec_keys()["source"], models.COLUMNS["name"]
+    item = source_keys["item"]
+    table_m = resolved[source_keys["table_m"]].strip()
+    needed = set(mcode.PLACEHOLDER.findall(table_m)) - {name}
     rows, kinds_of = _profile_rows(project)
-    template = project.source.get("template", "custom")
+    template = project.source.get(library.spec_keys()[PROJECT_FILE]["template"], names["profile_source"]["laid_over"])
 
     def navigate(reference, kinds: dict | None = None) -> str:
         if isinstance(reference, dict):
-            given = {**({"Item": reference["Name"]} if "Name" in reference else {}), **reference}
+            given = {**({item: reference[name]} if name in reference else {}), **reference}
             return fill(table_m, given, _kinds(given, rows, kinds_of) if kinds is None else _item_kind(kinds, reference))
-        values = {"Name": reference}
+        values = {name: reference}
         if needed:
             row = rows.get(reference)
             if row is None:
-                mapping = ", ".join(f"{k}: ..." for k in sorted(needed | {"Name"}))
-                raise ProjectError(
-                    f"source '{reference}': the {template} template also needs {sorted(needed)}, which come from discovery; "
-                    f"run `spotultra discover` (profile.json keeps them) or write `source: {{{mapping}}}`"
-                )
-            values = {"Item": reference, **{k: "" if v is None else v for k, v in row.items()}, **values}
+                texts = _texts()
+                mapping = layout.texts()["joins"]["list"].join(texts["mapping_entry"].format(key=k) for k in sorted(needed | {name}))
+                profile = names["work_files"]["profile_json"]
+                shown = {"reference": reference, "template": template, "needed": sorted(needed), "profile": profile, "mapping": mapping}
+                raise ProjectError(texts["navigate_needs"].format(**shown))
+            values = {item: reference, **{k: "" if v is None else v for k, v in row.items()}, **values}
         return fill(table_m, values, _item_kind(kinds_of.get(reference) or {}, rows.get(reference) or {}))
 
     return {"expressions": resolved["expressions"], "navigate": navigate}
@@ -81,11 +88,11 @@ def _profile_rows(project: Project) -> tuple[dict[str, dict], dict[str, dict]]:
     path = project.work / DISCOVERY_DIR / layout.names()["work_files"]["profile_json"]
     if not path.exists():
         return {}, {}
+    keys = layout.names()["profile_record"]
     try:
-        tables = json.loads(path.read_text()).get("tables") or []
+        tables = json.loads(path.read_text()).get(keys["tables"]) or []
     except ValueError:
         return {}, {}
-    keys = layout.names()["profile_record"]
     held = {t[keys["name"]]: t.get(keys["source"]) or {models.COLUMNS["name"]: t[keys["name"]]} for t in tables}
     return held, {t[keys["name"]]: t.get(keys["source_kinds"]) or {} for t in tables}
 
@@ -93,12 +100,13 @@ def _profile_rows(project: Project) -> tuple[dict[str, dict], dict[str, dict]]:
 def build_model(project: Project, loaded: tuple[Model, list[str]] | None = None) -> dict:
     model, warnings = loaded or load_model(project)
     folder = tmdl.write(model, project.path(BUILD_DIR))
+    keys = layout.names()["result"]
     return {
-        "folder": str(folder),
-        "tables": len(model.tables),
+        keys["folder"]: str(folder),
+        keys["tables"]: len(model.tables),
         **model.counts(),
-        "relationships": len(model.relationships),
-        "warnings": warnings,
+        keys["relationships"]: len(model.relationships),
+        keys["warnings"]: warnings,
     }
 
 
@@ -143,7 +151,8 @@ def build_report(
         spec.setdefault(
             config.data("project", "spec-keys.yaml")["report.yaml"]["name"], naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
         )
-    data_source = f"{config.get('cloud', 'powerbi_xmla')}/{workspace_name}"
+    names = layout.names()
+    data_source = names["xmla_source"].format(endpoint=config.get("cloud", "powerbi_xmla"), workspace=workspace_name)
     template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
     if members is None:
         members = report_palette_members(project, spec, model, template, work, bound)
@@ -151,7 +160,8 @@ def build_report(
     result = report_writer.write(
         spec, model, project.path(BUILD_DIR), template, data_source, model_id, project.path(REPORT_FILE), project.theme, palette_members=members
     )
-    return {**result, "folder": str(result["folder"])}
+    folder = names["result"]["folder"]
+    return {**result, folder: str(result[folder])}
 
 
 def deploy_decision(project: Project, kind: str, workspace: str, replace: dict | None) -> dict:
@@ -179,10 +189,10 @@ def deploy_ask(
     decision = work.decide(str(decision or layout.names()["decisions"]["deploy"]).format(kind=kind), decide)
     keys = layout.names()["decision"]
     item = decision.get(keys["item"]) if decision.get(keys["action"]) == keys["actions"]["update"] else None
-    request_keys = layout.tools()["requests"]["deploy"]
+    request_keys, arguments = layout.tools()["requests"]["deploy"], layout.tools()["arguments"]
     ask = runs.Ask(
         "deploy",
-        {"workspace": workspace, "type": item_type, "item": item},
+        {arguments["workspace"]: workspace, arguments["type"]: item_type, arguments["item"]: item},
         request={request_keys["display_name"]: name, request_keys["payload"]: Path(folder).name},
         payload=(Path(folder).name, parts),
         own=kind if item and not decision.get(keys["replaced"]) else None,
@@ -239,19 +249,20 @@ def deploy_model(
         loaded = load_model(project)
         built, model = build_model(project, loaded), loaded[0]
     workspace = project.workspace
-    ask, parts, name = deploy_ask(work, lambda: deploy_decision(project, MODEL_KIND, workspace, replace), MODEL_KIND, workspace, built["folder"])
-    item = ask.arguments["item"] or runs.Later(ask, "item_id")
+    keys = layout.names()["result"]
+    ask, parts, name = deploy_ask(work, lambda: deploy_decision(project, MODEL_KIND, workspace, replace), MODEL_KIND, workspace, built[keys["folder"]])
+    item = ask.arguments[layout.tools()["arguments"]["item"]] or runs.Later(ask, "item_id")
     deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, MODEL_KIND)])
     item_id = recorded_deploy(project, work, deployed, MODEL_KIND, name, workspace, parts)
-    keys = layout.names()["result"]
+    companions = keys["card_companions"]
     result = {
         keys["model"]: name,
         keys["id"]: item_id,
         keys["created"]: deployed.value("created"),
-        "tables": built["tables"],
-        "measures": built["measures"],
-        **({"card_companions": built["card_companions"]} if "card_companions" in built else {}),
-        "warnings": built["warnings"],
+        keys["tables"]: built[keys["tables"]],
+        keys["measures"]: built[keys["measures"]],
+        **({companions: built[companions]} if companions in built else {}),
+        keys["warnings"]: built[keys["warnings"]],
     }
     fingerprints = policy.fingerprints(model or load_model(project)[0])
     full = work.decide(layout.names()["decisions"]["full_refresh"], lambda: [] if deployed.value("created") else changed_policy_tables(project, fingerprints))
@@ -320,18 +331,18 @@ def deploy_report(project: Project, work: target.Work, replace: dict | None = No
     model, found, [named] = model_for_report(project, work, [target.workspace_ask(bound.workspace_id)])
     bound = found or bound
     built = build_report(project, work, model, bound, target.workspace_name(named))
+    keys = layout.names()["result"]
     ask, parts, name = deploy_ask(
-        work, lambda: deploy_decision(project, REPORT_KIND, workspace, replace), REPORT_KIND, workspace, built["folder"], bound.model_id
+        work, lambda: deploy_decision(project, REPORT_KIND, workspace, replace), REPORT_KIND, workspace, built[keys["folder"]], bound.model_id
     )
     [deployed] = work.round([ask])
     item_id = recorded_deploy(project, work, deployed, REPORT_KIND, name, workspace, parts, model_id=bound.model_id)
-    keys = layout.names()["result"]
     return {
         keys["report"]: name,
         keys["id"]: item_id,
         keys["created"]: deployed.value("created"),
-        keys["pages"]: built["pages"],
-        keys["visuals"]: built["visuals"],
+        keys["pages"]: built[keys["pages"]],
+        keys["visuals"]: built[keys["visuals"]],
         keys["url"]: deployed.value("url"),
     }
 
@@ -352,7 +363,7 @@ def replacements(given: list[str] | None, allowed: tuple[str, ...] = NAMING_KIND
     for value in given or []:
         key, sep, guid = str(value).partition(layout.names()["replace_separator"])
         if not sep or key not in allowed or not is_guid(guid.strip()):
-            raise ProjectError(instructions.text("replace_invalid", value=value, keys=layout.texts()["joins"]["list"].join(allowed)))
+            raise ProjectError(instructions.text("replace_kinds", value=value, keys=config.listed(allowed)))
         found[key] = guid.strip()
     return found
 

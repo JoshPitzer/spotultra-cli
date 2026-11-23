@@ -9,7 +9,6 @@ from ...core import naming
 from ...core.project import REPORT_FILE, Project
 from ...exchange import layout, runs
 from ..shared import connect, publish, session, state, target
-from .verify import VERIFY_FILE
 
 MESSAGES = ("messages", "develop.yaml")
 SPEC_KEYS = ("project", "spec-keys.yaml")
@@ -120,11 +119,12 @@ def run(project: Project, work: target.Work, ship_result: dict | None = None, ga
     inspected, binding = gathered["inspected"], gathered["binding"]
     folder = project.work / laid["folder"]
     folder.mkdir(parents=True, exist_ok=True)
-    verify_file = project.work / VERIFY_FILE
+    verify_name = names["verify"]["file"]
+    verify_file = project.work / verify_name
     verified = json.loads(verify_file.read_text()) if verify_file.exists() else None
-    files = {laid["inspect"]: inspected, laid["binding"]: binding, state.STATE_FILE: state.read(project)}
+    files = {laid["inspect"]: inspected, laid["binding"]: binding, names["records"]["file"]: state.read(project)}
     if verified is not None:
-        files[VERIFY_FILE] = verified
+        files[verify_name] = verified
     for name, data in files.items():
         (folder / name).write_text(json.dumps(data, indent=names["output"]["json_indent"], default=str) + "\n")
     if ship_result is not None:

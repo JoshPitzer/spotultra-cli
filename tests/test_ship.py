@@ -192,7 +192,7 @@ def test_column_errors_lead_the_stop_message(project_dir, served):
     result = _ship(served, project_dir)
     error = "The calculated column 'Customer'[Broken] cannot be determined"
     assert result["checks"]["column_errors"] == {"Customer[Broken]": error} and _reports(served) == []
-    assert result["stopped"] == f"calculated column Customer[Broken]: {error}; checks or measures failed; fix them and run ship again"
+    assert result["stopped"] == f"ship stopped:\ncalculated column Customer[Broken]: {error}\nchecks or measures failed; fix them and run ship again"
     assert result["verify"]["column_errors"] == {"Customer[Broken]": error}
     assert json.loads((_work(project_dir) / "evidence" / "verify.json").read_text())["column_errors"] == {"Customer[Broken]": error}
 

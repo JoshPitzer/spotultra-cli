@@ -149,8 +149,6 @@ ship:
   refresh_incomplete: model refresh did not complete
   refresh_errors:
     DynamicDataSourcesIsNotSupportedForRefresh: "model refresh did not complete: Power BI does not refresh a model with a dynamic data source, one whose server, database, path or URL is known only when its query runs (refresh error DynamicDataSourcesIsNotSupportedForRefresh). Options to put to the human: build that part of the source from fixed text or Power Query parameters, which the service can refresh; or, for Web.Contents, keep the base URL fixed and pass the rest through its RelativePath and Query options. https://learn.microsoft.com/power-bi/connect-data/refresh-data#refresh-and-dynamic-data-sources"
-  error_counts: "{columns} column errors, {measures} measure errors"
-  checks_line: "checks: {passed} passed, {failed} failed, {counts}"
   report_line: "report: {state}, {built} visuals built (verify queries data visuals only)"
   failed: "{stage}: {error}"
   not_written: "not written: {error}"
@@ -164,8 +162,10 @@ ship:
   failed_checks: checks or measures failed; fix them and run ship again
   fix_them: fix them and run ship again
   rebound: the project's connection differs from the one bound
+  checks_listed: "checks:\n{counts}"
+  check_counts: ["{passed} passed", "{failed} failed", "{columns} column errors", "{measures} measure errors"]
+  stopped: "ship stopped:\n{items}"
 verify:
-  not_queried: "slicers, titles, banners and text boxes have no data query, so `report.visuals` (built) exceeds `queried`"
   empty_means: "no rows or BLANK under the page and visual filters; not a failure, confirm each is empty for a data reason and say so"
   slow_means: >-
     the service took this long to answer the visual, so readers wait as long: use fewer columns from fewer tables, or a measure, and ship
@@ -175,6 +175,8 @@ verify:
   no_rows: no rows
   label_title: ' "{title}"'
   label: "{page} / {type}{title} [{fields}]: {detail}"
+  no_query: "these have no data query, so `report.visuals` (built) exceeds `queried`:\n{kinds}"
+  no_query_kinds: [slicers, titles, banners, text boxes]
 remediation:
   kinds:
     refresh: "the model did not refresh: a Power Query or data source error"

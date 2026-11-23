@@ -87,7 +87,7 @@ def run(
         raise ProjectError(_texts()["exists"].format(path=path))
     if link and not link["data_sources"]:
         raise ProjectError(_texts()["no_data_source"].format(requirement=link["requirement"]))
-    keys, spec = layout.names()["project_config"], config.data(*SPEC_KEYS)[PROJECT_FILE]
+    keys = spec = config.data(*SPEC_KEYS)[PROJECT_FILE]
     config_data = {
         keys["project"]: guid,
         keys["name"]: name or root.name,
@@ -129,7 +129,7 @@ def _templated(template: str, values: dict) -> dict:
     if missing:
         about = config.listed(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
         raise ProjectError(instructions.text("template_missing_params", template=template, about=about))
-    keys = layout.names()["project_config"]
+    keys = config.data(*SPEC_KEYS)[PROJECT_FILE]
     return {keys["template"]: template, keys["params"]: values}
 
 
@@ -145,7 +145,7 @@ def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | No
         return None
     folder = Path(directory).expanduser().resolve()
     try:
-        held = (yaml.safe_load((folder / PROJECT_FILE).read_text()) or {}).get(layout.names()["project_config"]["project"])
+        held = (yaml.safe_load((folder / PROJECT_FILE).read_text()) or {}).get(config.data(*SPEC_KEYS)[PROJECT_FILE]["project"])
     except (OSError, yaml.YAMLError, AttributeError):
         return None
     if not held or not is_guid(str(held)):
@@ -214,7 +214,7 @@ def _init_report(
     texts = _texts()
     if path.exists() and not force:
         raise ProjectError(texts["exists"].format(path=path))
-    keys, spec = layout.names()["project_config"], config.data(*SPEC_KEYS)[PROJECT_FILE]
+    keys = spec = config.data(*SPEC_KEYS)[PROJECT_FILE]
     config_data = {keys["project"]: guid, keys["name"]: name or root.name, keys["workspace"]: workspace, keys["model"]: model}
     if chosen:
         config_data[spec["report_template"]] = chosen

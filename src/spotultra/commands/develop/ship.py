@@ -82,8 +82,13 @@ def _ship(project, work, active, refresh, rebind, force, replace, log, result, t
             failed = [c for c in verified.get(checked["checks"]) or [] if c[checked["status"]] != checked["pass_status"]]
             errors = {checked["column_errors"]: verified[checked["column_errors"]], checked["measure_errors"]: verified[checked["measure_errors"]]}
             result[keys["checks"]] = {**errors, checked["passed"]: len(verified.get(checked["checks"]) or []) - len(failed), checked["failed"]: failed}
-            counts = texts["error_counts"].format(columns=len(verified[checked["column_errors"]]), measures=len(verified[checked["measure_errors"]]))
-            log(texts["checks_line"].format(passed=result[keys["checks"]][checked["passed"]], failed=len(failed), counts=counts))
+            counted = {
+                "passed": result[keys["checks"]][checked["passed"]],
+                "failed": len(failed),
+                "columns": len(verified[checked["column_errors"]]),
+                "measures": len(verified[checked["measure_errors"]]),
+            }
+            log(texts["checks_listed"].format(counts=config.listed(count.format(**counted) for count in texts["check_counts"])))
             if failed or any(errors.values()):
                 result[keys["stopped"]] = _stopped(verified[checked["column_errors"]], bool(failed or verified[checked["measure_errors"]]))
                 return _finish(project, work, result, verified, timed)
@@ -148,7 +153,8 @@ def _model_handover(project: Project, result: dict, verified: dict, model_name: 
 def _stopped(column_errors: dict, failed: bool) -> str:
     texts, space = _texts(), _space()
     named = [texts["column_error"].format(name=name, error=space.join(error.split())) for name, error in column_errors.items()]
-    return layout.texts()["joins"]["items"].join([*named, texts["failed_checks"] if failed else texts["fix_them"]])
+    remark = texts["failed_checks"] if failed else texts["fix_them"]
+    return texts["stopped"].format(items=config.listed([*named, remark])) if named else remark
 
 
 def _space() -> str:

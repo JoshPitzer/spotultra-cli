@@ -125,7 +125,7 @@ def test_placeholder_value_that_is_no_m_value_is_refused():
 @pytest.mark.parametrize(
     ("params", "parameters", "message"),
     [
-        ({"Url": ""}, {"Url": {}}, r"params \['Url'\] are empty"),
+        ({"Url": ""}, {"Url": {}}, r"params are empty; give each a value:\nUrl"),
         ({"Source": "x"}, {"Source": {}}, r"reserved"),
         ({"N": "12:30"}, {"N": {"type": "Number"}}, r"source param N: '12:30' is not a valid Number"),
         ({"Source": "x"}, {"source": {}}, r"reserved"),

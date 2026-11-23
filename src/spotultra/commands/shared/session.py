@@ -69,7 +69,7 @@ def source_file(path: str, values: dict) -> tuple[Path, dict]:
         given, held = yaml.safe_load(text), yaml.load(text, Loader=yaml.BaseLoader)
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
         raise ProjectError(instructions.text("source_file_unreadable", path=file, error=error)) from None
-    key = layout.names()["project_config"]["params"]
+    key = library.spec_keys()[PROJECT_FILE]["params"]
     if not isinstance(given, dict) or not isinstance(given.get(key) or {}, dict):
         raise ProjectError(instructions.text("source_file_not_mapping", path=file))
     params = held[key] if isinstance(given.get(key), dict) else {}
@@ -98,7 +98,7 @@ def open_project(path: str | Path) -> project.Project:
     words = layout.texts()["guid_things"]
     if not loaded.workspace:
         raise ProjectError(instructions.text("workspace_missing", path=config_file))
-    keys = layout.names()["project_config"]
+    keys = library.spec_keys()[PROJECT_FILE]
     _guid(loaded.guid, config_file, keys["project"], words["project"])
     _guid(loaded.workspace, config_file, keys["workspace"], words["workspace"])
     _guid(loaded.model_workspace, config_file, keys["model_workspace"], words["workspace"])

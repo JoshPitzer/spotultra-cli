@@ -113,7 +113,7 @@ def test_guide_follows_the_project_step_to_its_workflow_close(project_dir):
     back = workflow_cmd.run(str(project_dir), "prototype")
     assert back.startswith("workflow: prototype") and "## Interactive report project" in back and project.load(project_dir).workflow == "prototype"
     assert workflow_cmd.run(str(project_dir)).startswith("workflow: prototype")
-    with pytest.raises(ProjectError, match="one of prototype, production"):
+    with pytest.raises(ProjectError, match="one of:\nprototype\nproduction"):
         project.set_workflow(project_dir, "staging")
 
 
@@ -124,7 +124,7 @@ def test_init_records_the_workflow_only_when_not_the_default(workbench):
     assert "workflow: production" in text and project.load(workbench / "b").workflow == "production"
     args = cli_parser.build().parse_args(["init", "--in-catalog", "--template", "sql", "--workspace", WORKSPACE, "--workflow", "production"])
     assert args.workflow == "production" and cli_parser.build().parse_args(["workflow", "production"]).name == "production"
-    with pytest.raises(ProjectError, match="`workflow` is one of prototype, production"):
+    with pytest.raises(ProjectError, match=r"`workflow` \(default prototype\) is one of:\nprototype\nproduction"):
         (workbench / "b" / "spotultra.yaml").write_text(f"name: b\nworkspace: {WORKSPACE}\nworkflow: hardening\n")
         project.load(workbench / "b")
 

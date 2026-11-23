@@ -38,7 +38,7 @@ def test_parameters_are_m_parameters(project_dir):
 
 def test_missing_parameter_is_reported(project_dir):
     proj = project.Project(project_dir, "P", "W", {"parameters": {"Url": {}}, "source_m": "S", "list_m": "L", "table_m": "T"})
-    with pytest.raises(ProjectError, match="needs params: Url"):
+    with pytest.raises(ProjectError, match="needs params:\nUrl"):
         project.resolve_source(proj)
 
 
@@ -135,7 +135,7 @@ def test_source_file_parameters_replace_the_templates(project_dir):
     source = project.resolve_source(project.Project(project_dir, "P", "W", project.given_source(given)))
     assert set(source["expressions"]) == {"Account", "Warehouse", "Source"}
     templated = {"template": "custom", "params": {}}
-    with pytest.raises(ProjectError, match="needs params: SourceUrl"):
+    with pytest.raises(ProjectError, match="needs params:\nSourceUrl"):
         project.resolve_source(project.Project(project_dir, "P", "W", templated))
 
 

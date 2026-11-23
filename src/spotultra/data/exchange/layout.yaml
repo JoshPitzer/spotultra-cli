@@ -160,6 +160,7 @@ records:
   profiled_refresh_id: profiled_refresh_id
   listed: listed
   freshness: freshness
+  file: state.json
 inventory:
   deployed: deployed
   project: project
@@ -204,15 +205,7 @@ run_log:
     failed: failed
     stopped: "stopped: {stopped}"
 project_config:
-  project: project
-  name: name
-  workspace: workspace
-  model_workspace: model_workspace
-  model: model
-  connection: connection
-  source: source
   template: template
-  params: params
 connection_record:
   profile: profile
   probe: probe
@@ -537,6 +530,8 @@ result:
   datasets: datasets
   bookmarks: bookmarks
   slot_visuals: slot_visuals
+  relationships: relationships
+  card_companions: card_companions
 verify:
   model: model
   measures: measures
@@ -574,6 +569,7 @@ verify:
     name: name
     fields: fields
     measures: measures
+  file: verify.json
 remediation:
   file: remediation.json
   failures: failures
