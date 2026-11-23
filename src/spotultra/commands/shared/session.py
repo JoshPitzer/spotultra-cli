@@ -16,6 +16,8 @@ from ...errors import ProjectError
 from ...exchange import instructions, layout, runs
 from . import state
 
+COMMON_PATH = ("messages", "common.yaml")
+
 
 def _record_keys() -> dict:
     return layout.names()["project_record"]
@@ -60,6 +62,16 @@ def write_project_record(home: Path, guid: str, kind: str, directory: Path, held
 def recorded_directory(home: Path) -> Path | None:
     found = (project_record(home) or {}).get(_record_keys()["directory"])
     return Path(found) if isinstance(found, str) and found else None
+
+
+def params(items) -> dict[str, str]:
+    values = {}
+    for item in items or []:
+        key, sep, value = item.partition(layout.names()["param_separator"])
+        if not sep or not key.strip():
+            raise ProjectError(config.data(*COMMON_PATH)["options"]["param_form"].format(item=item))
+        values[key.strip()] = value
+    return values
 
 
 def source_file(path: str, values: dict) -> tuple[Path, dict]:

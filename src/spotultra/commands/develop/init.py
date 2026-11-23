@@ -17,17 +17,12 @@ from ...exchange import instructions, layout
 from ..shared import session
 
 MESSAGES = ("messages", "develop.yaml")
-COMMON = ("messages", "common.yaml")
 SPEC_KEYS = ("project", "spec-keys.yaml")
 HELP = ("help", "commands", "init.yaml")
 
 
 def _texts() -> dict:
     return config.data(*MESSAGES)["init"]
-
-
-def _options() -> dict:
-    return config.data(*COMMON)["options"]
 
 
 def run(
@@ -82,12 +77,7 @@ def run(
     chosen = _chosen_template(report_template)
     if model:
         return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
-    values = {}
-    for item in params or []:
-        key, sep, value = item.partition(layout.names()["param_separator"])
-        if not sep or not key.strip():
-            raise ProjectError(_options()["param_form"].format(item=item))
-        values[key.strip()] = value
+    values = session.params(params)
     source = _given(source_file, values) if source_file else _templated(template, values)
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
