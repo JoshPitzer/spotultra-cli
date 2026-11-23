@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -71,9 +72,10 @@ def _ship(project, work, active, refresh, rebind, force, replace, log, result, t
         if named["model"] in active:
             result[keys["model"]] = timed(named["model"], _model, project, work, workspace, loaded, refresh, rebind, force, replace)
             log(texts["model_line"].format(state=texts["skipped"] if result[keys["model"]].get(keys["skipped"]) else texts["deployed"]))
-            status = result[keys["model"]].get(keys["refresh"], {}).get(target.member("refresh_status"))
+            refreshed = result[keys["model"]].get(keys["refresh"], {})
+            status = refreshed.get(target.member("refresh_status"))
             if status is not None and not publish.refresh_succeeded(status):
-                result[keys["stopped"]] = texts["refresh_incomplete"]
+                result[keys["stopped"]] = _incomplete(refreshed, texts)
                 return _finish(project, work, result, verified, timed)
         if named["checks"] in active:
             verified = timed(named["checks"], verify.run, project, work, include_report=False, full=True, parts=("columns", "measures", "checks"))
@@ -251,6 +253,16 @@ def _skipped(
         rebind = refresh = True
     result.update(publish.bind_and_refresh(project, work, existing, matches, rebind, refresh, bind_empty=False))
     return result
+
+
+def _incomplete(refreshed: dict, texts: dict) -> str:
+    members = layout.names()["members"]
+    try:
+        found = json.loads(str(refreshed.get(members["refresh_error"]) or ""))
+    except ValueError:
+        found = {}
+    code = found.get(members["error_code"]) if isinstance(found, dict) else None
+    return texts["refresh_errors"].get(code, texts["refresh_incomplete"])
 
 
 def _latest(history) -> dict:

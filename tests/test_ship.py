@@ -5,6 +5,7 @@ import re
 import pytest
 from conftest import MODEL_PROJECT, TENANT, WORKSPACE, drive, replay
 
+from spotultra import config
 from spotultra.cli import app
 from spotultra.commands.develop import check, evidence, ship
 from spotultra.commands.shared import publish, session, state
@@ -607,3 +608,20 @@ def test_evidence_last_refresh_falls_back_to_the_newest_entry(project_dir, serve
     served.history = [{"status": "Failed", "startTime": "2026-01-01T10:00:00Z", "endTime": "2026-01-01T10:00:01Z"}]
     _evidence(served, project_dir)
     assert any(line.startswith("- Last refresh: Failed") for line in _readme(project_dir).splitlines())
+
+
+def _ship_texts() -> dict:
+    return config.data("messages", "develop.yaml")["ship"]
+
+
+def test_a_refresh_refused_for_a_dynamic_data_source_names_the_cause(project_dir, served):
+    served.refresh_status = "Failed"
+    served.refresh_error = json.dumps({"errorCode": "DynamicDataSourcesIsNotSupportedForRefresh"})
+    result = _ship(served, project_dir)
+    assert result["stopped"] == _ship_texts()["refresh_errors"]["DynamicDataSourcesIsNotSupportedForRefresh"]
+
+
+@pytest.mark.parametrize("error", [None, "boom", json.dumps({"errorCode": "ProcessingError"})])
+def test_any_other_failed_refresh_keeps_the_plain_stop(project_dir, served, error):
+    served.refresh_status, served.refresh_error = "Failed", error
+    assert _ship(served, project_dir)["stopped"] == _ship_texts()["refresh_incomplete"]

@@ -147,6 +147,8 @@ ship:
   skipped: skipped (unchanged)
   deployed: deployed
   refresh_incomplete: model refresh did not complete
+  refresh_errors:
+    DynamicDataSourcesIsNotSupportedForRefresh: "model refresh did not complete: Power BI does not refresh a model with a dynamic data source, one whose server, database, path or URL is known only when its query runs (refresh error DynamicDataSourcesIsNotSupportedForRefresh). Options to put to the human: build that part of the source from fixed text or Power Query parameters, which the service can refresh; or, for Web.Contents, keep the base URL fixed and pass the rest through its RelativePath and Query options. https://learn.microsoft.com/power-bi/connect-data/refresh-data#refresh-and-dynamic-data-sources"
   error_counts: "{columns} column errors, {measures} measure errors"
   checks_line: "checks: {passed} passed, {failed} failed, {counts}"
   report_line: "report: {state}, {built} visuals built (verify queries data visuals only)"
