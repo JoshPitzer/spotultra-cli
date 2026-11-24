@@ -295,8 +295,8 @@ page:
   slicers_wrap: "page '{name}': {count} slicers and the template's slicers region holds {capacity} on one line and does not wrap"
   unplaced: "page '{name}': the template places a page by its slots and holds none for `{key}`"
   slots_held: "page '{name}': {count} {key} and the template holds {held} {role} slots; move the rest to another page"
-  text_room_one: "page '{name}' {role}: the replacement text at {size} is estimated to need {lines} line, {needed}px high in a {width}px-wide slot with {height}px of height. Shorten the replacement text or review a larger {role} room with `spotultra example <id> layers --layer header --regions <boxes>`."
-  text_room: "page '{name}' {role}: the replacement text at {size} is estimated to need {lines} lines, {needed}px high in a {width}px-wide slot with {height}px of height. Shorten the replacement text or review a larger {role} room with `spotultra example <id> layers --layer header --regions <boxes>`."
+  text_room_one: "page '{name}' {role}: the replacement text at {size} is about {text_width}px wide and needs {lines} line, {needed}px high, in a {width}px-wide slot with {height}px of height. Shorten the replacement text or review a larger {role} room with `spotultra example <id> layers --layer header --regions <boxes>`."
+  text_room: "page '{name}' {role}: the replacement text at {size} is about {text_width}px wide and needs {lines} lines, {needed}px high, in a {width}px-wide slot with {height}px of height. Shorten the replacement text or review a larger {role} room with `spotultra example <id> layers --layer header --regions <boxes>`."
 template:
   theme_key: "`{key}` is not a theme value; the theme holds:\n{keys}"
   override_key: "the override names no theme value `{key}`; layout for layout.yaml, and the theme holds:\n{keys}"

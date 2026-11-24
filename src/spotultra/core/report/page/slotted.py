@@ -1,3 +1,5 @@
+import math
+
 from .. import figure_render, layout, pbir, slots, text_metrics
 from ..fields import field_list
 from ..theme import fill
@@ -103,8 +105,10 @@ class Slotted(Base):
         if needed > box.height:
             texts = self._texts()
             note = texts["text_room_one"] if lines == 1 else texts["text_room"]
+            wide = math.ceil(text_metrics.text_width(run[run_keys["value"]], style, self.theme.fit))
+            page = self.spec[self._keys()["page_name"]]
             self.factory.notes.append(
-                note.format(name=self.spec[self._keys()["page_name"]], role=role, size=size, lines=lines, needed=needed, width=box.width, height=box.height)
+                note.format(name=page, role=role, size=size, lines=lines, needed=needed, width=box.width, height=box.height, text_width=wide)
             )
 
     def _slotted_figure(self, box: layout.Box, item, style: dict) -> None:
