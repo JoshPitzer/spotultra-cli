@@ -24,6 +24,7 @@ hints:
   time_tail: '(?P<time>[T ](?P<h>\d{1,2}):(?P<mi>\d{2})(?::(?P<s>\d{2})(?P<frac>\.\d+)?)?)?(?P<zone>Z|[+-]\d{2}:?\d{2})?$'
   time_separator: T
   century: 2000
+  two_digit_max: 99
   share: 50
   kinds:
     boolean: boolean
@@ -38,3 +39,10 @@ patterns:
   date_suffix: '\s*Date(Time)?$'
   iso_date: '^\s*(\d{4})-\d{2}-\d{2}'
   table_column: '^(.*?)\[(.*)\]$'
+draft:
+  key_suffix: ID
+  code_chars: 8
+  calendar_rows: 10
+  years:
+    after: 1900
+    before: 2100

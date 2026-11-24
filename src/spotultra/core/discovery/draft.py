@@ -18,6 +18,10 @@ def _patterns() -> dict:
     return config.data(*datafiles.DISCOVERY_PROFILE)["patterns"]
 
 
+def _heuristics() -> dict:
+    return config.data(*datafiles.DISCOVERY_PROFILE)["draft"]
+
+
 def _lines() -> dict:
     return _texts()["draft"]
 
@@ -175,11 +179,11 @@ def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[
         spec[keys["type"]] = kind
     if fmt and kind in (types["double"], types["boolean"]):
         spec[keys["format"]] = fmt
-    if is_key or (column.get(p["distinct"]) == table.get(p["rows"]) and raw.upper().endswith("ID")):
+    if is_key or (column.get(p["distinct"]) == table.get(p["rows"]) and raw.upper().endswith(_heuristics()["key_suffix"])):
         spec[keys["hidden"]] = True
     values = column.get(p["values"])
     listed = config.data(*datafiles.DISCOVERY_PROFILE)["limits"]["listed_values"]
-    if values and kind in (None, types["string"]) and len(values) <= listed and (column.get(p["maxlen"]) or 0) <= 8:
+    if values and kind in (None, types["string"]) and len(values) <= listed and (column.get(p["maxlen"]) or 0) <= _heuristics()["code_chars"]:
         texts = _texts()
         shown = library.exchange_texts()["joins"]["list"].join(texts["profile"]["value"].format(value=v[p["value"]], count=v[p["count"]]) for v in values)
         note = texts["draft"]["codes"].format(values=shown)
@@ -196,7 +200,7 @@ def _kind(column: dict) -> tuple[str | None, str | None]:
         hinted = _hinted()
         if kind in hinted:
             return hinted[kind], fmt or None
-    if native == _m()["type_names"]["native"]["double"] and _integral(column) and str(column[p["name"]]).upper().endswith("ID"):
+    if native == _m()["type_names"]["native"]["double"] and _integral(column) and str(column[p["name"]]).upper().endswith(_heuristics()["key_suffix"]):
         return _types()["int64"], None
     return _native().get(native), None
 
@@ -220,7 +224,7 @@ def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -
     p = _profiled()
     years = []
     largest = max((t.get(p["rows"]) or 0 for t in tables), default=0)
-    for table in [t for t in tables if (t.get(p["rows"]) or 0) * 10 >= largest]:
+    for table in [t for t in tables if (t.get(p["rows"]) or 0) * _heuristics()["calendar_rows"] >= largest]:
         for column in table[p["columns"]]:
             kind, _ = _kind(column)
             if kind in (_types()["date"], _types()["datetime"]):
@@ -256,7 +260,8 @@ def _quarter_m(label: str, date: str) -> str:
 
 def _year(value) -> int | None:
     match = re.match(_patterns()["iso_date"], str(value or ""))
-    return int(match.group(1)) if match and 1900 < int(match.group(1)) < 2100 else None
+    years = _heuristics()["years"]
+    return int(match.group(1)) if match and years["after"] < int(match.group(1)) < years["before"] else None
 
 
 def _source(table: dict) -> str:

@@ -21,7 +21,7 @@ def _formats() -> dict:
 
 def _valid(y: int, m: int, d: int) -> bool:
     try:
-        date(y if y > 99 else _hints()["century"] + y, m, d)
+        date(y if y > _hints()["two_digit_max"] else _hints()["century"] + y, m, d)
         return True
     except ValueError:
         return False
