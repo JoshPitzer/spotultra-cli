@@ -114,6 +114,7 @@ Report keys: name, banner (measure or {measure, color: color measure}), pages. P
 - Slicer: `'Table[Column] [mode] ["Label"] [= default]'`. See template modes above.
 - Page/visual filters: `Table[Column] = v`, `in a, b`, `not in a, b`. Match the column type.
 - Fields: comma-separated string or list of quoted `Table[Column]`; `{Measure: Label}` needs a list.
+- Quote values containing `: `.
 - Card reference labels: `{Revenue: Sales, with: [Orders, {Target: Goal, detail: Attainment}]}`.
 - Composite figure: `{Revenue: Sales, components: {badge: Status, track: {value: Revenue, remaining: Remaining Target}}}`. Bind every listed dynamic child of that figure to dictionary measures.
 - `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
