@@ -69,6 +69,25 @@ def transfer(destination: Path, *, folder: Path, current: dict, found: dict, log
     if mode_additions:
         values["rules"] = {"slicers": {"modes": mode_additions}}
     headers = {tuple(item[styled["box"]]): {"surface": item[styled["surface"]], "items": item[styled["items"]]} for item in found.get("headers", [])}
+    _place_slots(values, roles, navigation, overrides, figures, controls, visuals, headers)
+    _theme_values(found, current, values)
+    if found["navigation"] and not navigation:
+        objects = _pbir()["objects"]
+        look = _navigation_look(current["styles"]["navigation"].get("objects") or {}, found["navigation"])
+        held = [slot for slot in values["layout"]["slots"] if slot["role"] == roles["navigation"]]
+        if len(held) == 1:
+            look[objects["layout"]] = [{objects["properties"]: _navigation_grid(held[0], found.get("navigation_samples") or [])}]
+        values.setdefault("styles", {})["navigation"] = {"objects": look}
+    changes = _write_template(found, logo, current, folder, values, destination)
+    names = layout.names()
+    return {
+        names["template_result"]["example"]: found["example"],
+        **({names["template_record"]["example_source"]: found["example_source"]} if "example_source" in found else {}),
+        **changes,
+    }
+
+
+def _place_slots(values, roles, navigation, overrides, figures, controls, visuals, headers) -> None:
     for slot in values["layout"]["slots"]:
         box = (slot["x"], slot["y"], slot["x"] + slot["width"], slot["y"] + slot["height"])
         if slot["role"] == roles["navigation"] and box in navigation:
@@ -85,6 +104,9 @@ def transfer(destination: Path, *, folder: Path, current: dict, found: dict, log
             if box not in headers:
                 raise ProjectError(_messages()["header_undefined"])
             slot["header"] = headers[box]
+
+
+def _theme_values(found, current, values) -> None:
     if found["colour"]:
         values["theme"] = {"colors": {"canvas": found["colour"]}}
     if found["text_runs"]:
@@ -99,13 +121,9 @@ def transfer(destination: Path, *, folder: Path, current: dict, found: dict, log
         values["theme"] = {"data_colors": found["palette"], "colors": {**followed, **values.get("theme", {}).get("colors", {})}}
     if found["background"] or found["colour"]:
         values["layout"]["canvas"]["background"] = {"image": found["background"] or regions.NONE}
-    if found["navigation"] and not navigation:
-        objects = _pbir()["objects"]
-        look = _navigation_look(current["styles"]["navigation"].get("objects") or {}, found["navigation"])
-        held = [slot for slot in values["layout"]["slots"] if slot["role"] == roles["navigation"]]
-        if len(held) == 1:
-            look[objects["layout"]] = [{objects["properties"]: _navigation_grid(held[0], found.get("navigation_samples") or [])}]
-        values.setdefault("styles", {})["navigation"] = {"objects": look}
+
+
+def _write_template(found, logo, current, folder, values, destination) -> dict:
     captured = dict(found.get("assets", {}))
     for name in found.get("logo_assets", []):
         if logo is not None:
@@ -119,12 +137,7 @@ def transfer(destination: Path, *, folder: Path, current: dict, found: dict, log
         if target.suffix.lower() not in catalog_layout.IMAGE_SUFFIXES or target.is_symlink():
             raise ProjectError(_messages()["asset_name"].format(name=name))
         target.write_bytes(data)
-    names = layout.names()
-    return {
-        names["template_result"]["example"]: found["example"],
-        **({names["template_record"]["example_source"]: found["example_source"]} if "example_source" in found else {}),
-        **changes,
-    }
+    return changes
 
 
 def _slicer_overrides(found: dict, modes: dict) -> dict:

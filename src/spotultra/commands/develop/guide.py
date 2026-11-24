@@ -180,6 +180,17 @@ def template_section(project: Project | None = None, report_template: str | None
     )
     selection = texts["named_template"] if report_template is not None else texts["project_selection"] if chosen else texts["catalog_default"]
     lines = [texts["heading"].format(name=name, selection=selection), lookup, ""]
+    _slot_lines(lines, texts, joins, layout, rules)
+    labels = texts["label_fit"] if rules["limits"]["label_fit"] else ""
+    lines += [texts["text_limits"].format(subtitle=layout["budgets"]["subtitle_chars"], labels=labels), facts, ""]
+    _visual_lines(lines, texts, joins, template)
+    lines.append(texts["text_box"])
+    lines.append("")
+    lines.append(texts["every_visual"])
+    return "\n".join(lines)
+
+
+def _slot_lines(lines, texts, joins, layout, rules) -> None:
     if slots := layout.get("slots"):
         roles = [slot["role"] for slot in slots]
         lines.append(texts["page_slots"].format(figures=roles.count("figure"), visuals=roles.count("visual"), slicers=roles.count("slicer")))
@@ -201,8 +212,9 @@ def template_section(project: Project | None = None, report_template: str | None
             )
         )
         lines.append(texts["no_bindings"])
-    labels = texts["label_fit"] if rules["limits"]["label_fit"] else ""
-    lines += [texts["text_limits"].format(subtitle=layout["budgets"]["subtitle_chars"], labels=labels), facts, ""]
+
+
+def _visual_lines(lines, texts, joins, template) -> None:
     grouped: dict[str, list[str]] = {}
     without = []
     for name, entry in template["visuals"].items():
@@ -215,10 +227,6 @@ def template_section(project: Project | None = None, report_template: str | None
     lines += [texts["visual_line"].format(names=joins["list"].join(names), roles=roles) for roles, names in grouped.items()]
     if len(without) < len(template["visuals"]):
         lines.append(texts["tooltips"].format(except_kinds=texts["tooltips_except"].format(names=joins["list"].join(without)) if without else ""))
-    lines.append(texts["text_box"])
-    lines.append("")
-    lines.append(texts["every_visual"])
-    return "\n".join(lines)
 
 
 def register(command) -> None:

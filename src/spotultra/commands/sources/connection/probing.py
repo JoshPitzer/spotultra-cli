@@ -51,6 +51,12 @@ def probe(
     texts = messages.texts()
     formats = config.listed(texts["probe_format"].format(format=k, count=v) for k, v in summary[record_keys["formats"]].items())
     say(texts["probe"].format(entries=summary[record_keys["entries"]], reason=reason, formats=formats or texts["no_formats"]))
+    found = _recorded_probe(project, names, record_keys, folder, work, workspace, connection_type, summary, chosen, reason, rows, removed)
+    say(layout.texts()["progress"]["probe_deleted"].format(item=item_id, entries=len(rows)))
+    return _probe_result(connection_id, source_name, workspace, folder, record_keys, shown, dataset_keys, summary, chosen, found)
+
+
+def _recorded_probe(project, names, record_keys, folder, work, workspace, connection_type, summary, chosen, reason, rows, removed) -> dict:
     contents = project.work / PROBE_DIR / names["work_files"]["probe_contents"]
     found = {
         record_keys["probed_utc"]: config.now(),
@@ -82,7 +88,10 @@ def probe(
         raw.write_json(folder / connection.RECORD_FILE, {**raw.read_json(folder / connection.RECORD_FILE), record_keys["probe"]: found})
 
     work.apply(removed, recorded)
-    say(layout.texts()["progress"]["probe_deleted"].format(item=item_id, entries=len(rows)))
+    return found
+
+
+def _probe_result(connection_id, source_name, workspace, folder, record_keys, shown, dataset_keys, summary, chosen, found) -> dict:
     stored = raw.read_json(folder / connection.RECORD_FILE)
     told = layout.texts()["connection_next"]
     command = told["discover"].format(connection=connection_id, workspace=workspace)
