@@ -113,6 +113,7 @@ def _requirement_state(root: Path, listed: dict, tenant: str | None) -> dict:
                 report_keys["project"]: pid,
                 report_keys["folder"]: str(session.recorded_directory(session.project_home(root, kind, pid)) or session.project_home(root, kind, pid)),
                 report_keys["built"]: (session.project_home(root, kind, pid) / evidence()).is_dir(),
+                report_keys["evidence"]: str(session.project_home(root, kind, pid) / evidence()),
             }
             for pid in ids
         ]
@@ -161,7 +162,7 @@ def plan(found: dict) -> tuple[str, dict]:
             }
         unbuilt = [p for p in models if not p[report_keys["built"]]]
         if unbuilt:
-            return "build", {**context, "project": unbuilt[0][report_keys["folder"]]}
+            return "build", {**context, "project": unbuilt[0][report_keys["folder"]], "evidence": unbuilt[0][report_keys["evidence"]]}
         if not reports:
             model, workspace, label = catalog_inventory.deployed_model(Path(found[report_keys["catalog"]]), models[0][report_keys["project"]])
             proposal = {
@@ -182,7 +183,7 @@ def plan(found: dict) -> tuple[str, dict]:
             }
         unbuilt = [p for p in reports if not p[report_keys["built"]]]
         if unbuilt:
-            return "build", {**context, "project": unbuilt[0][report_keys["folder"]]}
+            return "build", {**context, "project": unbuilt[0][report_keys["folder"]], "evidence": unbuilt[0][report_keys["evidence"]]}
     return "built", {}
 
 

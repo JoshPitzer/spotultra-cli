@@ -194,7 +194,10 @@ def _finish(project: Project, work: target.Work, result: dict, verified: dict, t
         if problem is not None:
             raise problem
         shipped = keys["evidence"]
-        result[shipped] = timed(names["stages"]["evidence"], evidence.run, project, work, result, gathered)[shipped]
+        written = timed(names["stages"]["evidence"], evidence.run, project, work, result, gathered)
+        result[shipped] = written[shipped]
+        result[keys["evidence_files"]] = written[keys["files"]]
+        result[keys["answer_files"]] = written[keys["answer_files"]]
         evidence.save_ship(result[keys["evidence"]], result)
         result[keys["remediation"]][recorded["summary_file"]] = str(remediation.save(project, result[keys["evidence"]], summary))
     except SpotUltraError as e:

@@ -54,7 +54,7 @@ no_project: >-
 build: >-
   project {project} of requirement {requirement} ({title}) has no shipped evidence. Do not build it yourself: the build is a separate agent's job, with
   only the context it needs. Provision a fresh subagent with no conversation history and give it exactly the Brief below as its whole instruction. When
-  it hands back, check `<project>/.spotultra/evidence`, then give the user the report URL, the ids, what was built and the decisions, and wait for their
+  it hands back, read the files `ship` names (its evidence in {evidence}, and the service's answers it filed), then give the user the report URL, the ids, what was built and the decisions, and wait for their
   review.
 no_report_project: >-
   the semantic model of requirement {requirement} ({title}) is built and deployed as "{model_name}" (dataset {model}) in workspace {workspace};
@@ -63,6 +63,6 @@ no_report_project: >-
   spotultra.yaml naming the model, and registers it in the requirement's projects.json. Never put report.yaml in the model project. Then run
   `spotultra catalog` again: it hands the report build to a fresh subagent with its own Brief.
 built: >-
-  every project of every requirement has shipped evidence: give the user the report URL, ids and decisions from `<project>/.spotultra/evidence` and wait
-  for their review. For a second report, `spotultra capabilities develop another-report` gives the `init` command with a distinct project name and the
+  every project of every requirement has shipped evidence: give the user the report URL, ids and decisions from each project's evidence folder (State's
+  `evidence`) and wait for their review. For a second report, `spotultra capabilities develop another-report` gives the `init` command with a distinct project name and the
   source model and destination workspaces. Once the user accepts the prototype, `spotultra workflow production` in its model project starts hardening.

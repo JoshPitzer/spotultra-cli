@@ -41,6 +41,8 @@ def gather(project: Project, work: target.Work) -> dict:
         )
     work.labelled = True
     answers = work.round(asks)
+    places = {ask.tool: layout.item_place(ask.tool) if ask.tool in names["item"] else (names["downloads"]["connection_list"],) for ask in asks}
+    filed = {ask.tool: str(path) for ask, answer in zip(asks, answers, strict=True) if (path := answer.file(*places[ask.tool]))}
     model = answers[0].answer(*layout.item_place("model")) or {}
     work.label = str(model.get(target.member("model_name")) or "") or None
     inspected = {
@@ -69,7 +71,7 @@ def gather(project: Project, work: target.Work) -> dict:
         binding = _referenced(project)
     else:
         binding = [vars(m) for m in connect.plan(answers[1], answers[4], project)]
-    return {"inspected": inspected, "binding": binding}
+    return {"inspected": inspected, "binding": binding, "answers": filed}
 
 
 def _datasources(answer) -> list[dict] | dict:
@@ -137,7 +139,9 @@ def run(project: Project, work: target.Work, ship_result: dict | None = None, ga
     runs_logged = session.run_log(project, config.stamp(now), elapsed, stages)
     readme = laid["readme"]
     (folder / readme).write_text(_readme(project, inspected, binding, verified, runs_logged))
-    return {names["result"]["evidence"]: str(folder), names["result"]["files"]: sorted([*files, readme]) + kept}
+    result = names["result"]
+    written = [str(folder / name) for name in sorted([*files, readme])]
+    return {result["evidence"]: str(folder), result["files"]: written + kept, result["answer_files"]: gathered.get("answers") or {}}
 
 
 def _referenced(project: Project) -> dict:

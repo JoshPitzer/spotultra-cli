@@ -322,6 +322,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     folder = Path(registered[0]["folder"])
     assert report["next"].startswith(f"project {folder} of requirement {rid}") and "Do not build it yourself" in report["next"]
     assert report["state"]["build"] == {"project": str(folder), "requirement": rid} and "unregistered_projects" not in report["state"]
+    assert registered[0]["evidence"] == str(folder / ".spotultra" / "evidence") and f"its evidence in {registered[0]['evidence']}" in report["next"]
     brief = report["brief"]
     assert (
         brief.startswith("# Build brief")

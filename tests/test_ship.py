@@ -1,6 +1,7 @@
 import itertools
 import json
 import re
+from pathlib import Path
 
 import pytest
 from conftest import MODEL_PROJECT, TENANT, WORKSPACE, drive, replay, serving
@@ -625,3 +626,11 @@ def test_a_refresh_refused_for_a_dynamic_data_source_names_the_cause(project_dir
 def test_any_other_failed_refresh_keeps_the_plain_stop(project_dir, served, error):
     served.refresh_status, served.refresh_error = "Failed", error
     assert _ship(served, project_dir)["stopped"] == _ship_texts()["refresh_incomplete"]
+
+
+def test_ship_names_the_evidence_and_the_service_answers_it_filed(project_dir, served):
+    result = _ship(served, project_dir)
+    assert all(Path(f).is_file() for f in result["evidence_files"]) and any(f.endswith("ship.json") for f in result["evidence_files"])
+    answers = result["answer_files"]
+    assert {"model", "data_sources", "history", "schedule", "connections"} <= set(answers)
+    assert json.loads(Path(answers["history"]).read_text())["answer"] == served.history

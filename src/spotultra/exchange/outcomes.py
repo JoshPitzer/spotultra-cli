@@ -66,6 +66,9 @@ class Answers:
         ending = str(layout.names()["answer"]["separator"]) + key
         return next((Path(f) for f in self._files() if f == key or f.endswith(ending)), None)
 
+    def file(self, *parts: str) -> Path | None:
+        return self._path(parts)
+
     @property
     def values(self) -> dict:
         return values(self.ok().reply or {})

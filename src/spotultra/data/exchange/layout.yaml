@@ -507,6 +507,8 @@ result:
   check: check
   checks: checks
   evidence: evidence
+  evidence_files: evidence_files
+  answer_files: answer_files
   reused: reused
   probe: probe
   definition: definition
@@ -701,6 +703,7 @@ catalog_report:
   project: project
   folder: folder
   built: built
+  evidence: evidence
   model_name: model_name
   no_connection: no_connection
   name: name
