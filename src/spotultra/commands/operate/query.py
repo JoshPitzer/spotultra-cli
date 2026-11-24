@@ -2,14 +2,12 @@ import re
 
 from ... import config, datafiles
 from ...core import dax
-from ...core.catalog.layout import NAMING_KINDS
+from ...core.catalog.layout import DISCOVERY_KIND
 from ...core.discovery import models as discovery_models
 from ...core.project import Project
 from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import publish, session, target
-
-DISCOVERY_KIND = NAMING_KINDS[2]
 
 
 def run(project: Project, work: target.Work, text: str, model: str | None = None) -> list[dict]:

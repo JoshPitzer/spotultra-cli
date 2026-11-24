@@ -6,7 +6,7 @@ from ... import config, datafiles
 from ...core import connection, naming, pbip, raw, settings
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
-from ...core.catalog.layout import NAMING_KINDS
+from ...core.catalog.layout import DISCOVERY_KIND
 from ...core.discovery import draft, joins, models, profile, render
 from ...core.model import tmdl
 from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR, Project, resolve_source
@@ -14,8 +14,6 @@ from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..develop import guide
 from ..shared import connect, publish, session, state, target
-
-DISCOVERY_KIND = NAMING_KINDS[2]
 
 
 def _source_keys() -> dict:

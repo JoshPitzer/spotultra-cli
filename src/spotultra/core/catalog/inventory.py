@@ -68,9 +68,7 @@ def _write_inventory(root: Path, data: dict) -> None:
 def deployed_model(root: Path, project: str) -> tuple[str | None, str | None, str | None]:
     names = layout.exchange_names()
     records = names["records"]
-    entry = next(
-        (e for e in inventory(root)[names["inventory"]["deployed"]] if _key(e) == (project, layout.NAMING_KINDS[0]) and e.get(records["item_id"])), None
-    )
+    entry = next((e for e in inventory(root)[names["inventory"]["deployed"]] if _key(e) == (project, layout.MODEL_KIND) and e.get(records["item_id"])), None)
     if entry is None:
         return None, None, None
     return entry.get(records["item_id"]), entry.get(records["workspace_id"]), entry.get(layout.INVENTORY_NAME)

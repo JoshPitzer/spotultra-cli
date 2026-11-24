@@ -846,6 +846,11 @@ template_index:
 mapping_record:
   connections: connections
   name: name
+naming_kinds:
+  model: semantic_model
+  report: report
+  discovery: discovery
+  probe: probe
 catalog_files:
   scaffold: scaffold.json
   readme: README.md

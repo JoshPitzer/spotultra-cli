@@ -15,7 +15,7 @@ from ...exchange import instructions, layout, requests, runs
 from ..shared import connect, publish, session, state, target
 from . import discover as discover_cmd
 
-PROBE_KIND, DISCOVERY_KIND = catalog_layout.NAMING_KINDS[3], catalog_layout.NAMING_KINDS[2]
+PROBE_KIND, DISCOVERY_KIND = catalog_layout.PROBE_KIND, catalog_layout.DISCOVERY_KIND
 
 
 def _texts() -> dict:

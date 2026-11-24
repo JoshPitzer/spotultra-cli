@@ -3,7 +3,7 @@ from pathlib import Path
 
 from ... import config, datafiles
 from ...core import library, mcode, naming, pbip, settings
-from ...core.catalog.layout import NAMING_KINDS
+from ...core.catalog.layout import MODEL_KIND, NAMING_KINDS, REPORT_KIND
 from ...core.discovery import models
 from ...core.model import policy, tmdl
 from ...core.model import spec as model_spec
@@ -14,8 +14,6 @@ from ...core.report import writer as report_writer
 from ...errors import ProjectError, ServiceError
 from ...exchange import instructions, layout, outcomes, requests, runs
 from . import connect, report_members, session, state, target
-
-MODEL_KIND, REPORT_KIND = NAMING_KINDS[0], NAMING_KINDS[1]
 
 
 def _texts() -> dict:

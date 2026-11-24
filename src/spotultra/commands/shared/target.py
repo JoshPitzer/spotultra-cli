@@ -1,15 +1,13 @@
 from dataclasses import dataclass
 
 from ... import config, datafiles
-from ...core.catalog.layout import NAMING_KINDS
+from ...core.catalog.layout import MODEL_KIND, NAMING_KINDS
 from ...core.model import shape
 from ...core.model.semantic import Model
 from ...core.project import Project, is_guid
 from ...errors import ProjectError, ServiceError
 from ...exchange import instructions, layout, outcomes, runs
 from . import state
-
-MODEL_KIND = NAMING_KINDS[0]
 
 
 def member(key: str) -> str:
