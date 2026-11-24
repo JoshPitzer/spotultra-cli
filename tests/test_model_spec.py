@@ -242,3 +242,16 @@ def test_model_build_rejects_escaping_name_and_preserves_previous_on_error(proje
     with pytest.raises(ProjectError, match="single file name"):
         tmdl.write(model, out)
     assert (outside / "keep").is_file()
+
+
+def test_a_table_error_and_a_measure_named_like_a_column_are_reported_together(project_dir):
+    path = project_dir / "model.yaml"
+    text = path.read_text().replace("Segment: {type: string, sort_by: SegmentSort}", "Segment: {type: string, sort_by: SegmentSort, from: seg}")
+    path.write_text(
+        text.replace(
+            '  - {name: Orders, expr: "COUNTROWS(Order)"}', '  - {name: Orders, expr: "COUNTROWS(Order)"}\n  - {name: Amount, expr: "SUM(Order[Amount])"}'
+        )
+    )
+    with pytest.raises(SpecError) as refused:
+        model_spec.load(path, rules=template_rules())
+    assert "Segment" in str(refused.value) and "has the name of column Order[Amount]" in str(refused.value)

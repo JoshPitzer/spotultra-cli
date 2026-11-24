@@ -64,12 +64,15 @@ tables:
     columns: {Customer ID: int64 hidden, Amount: decimal, Ship Date: date}
 measures:  # in the hidden measures table
   - {name: Revenue, expr: "SUM(Sales[Amount])", format: "\\$#,0", folder: Sales, desc: "Invoiced amount, USD."}
+  - name: Revenue per Customer
+    expr: |  # multi-line: block style, never `|` inside {...}
+      DIVIDE([Revenue], DISTINCTCOUNT(Sales[Customer ID]))
 relationships:
   - Sales[Customer ID] -> Customer[Customer ID]
   - Sales[Ship Date] -> Date[Date] inactive  # use with USERELATIONSHIP
 ```
 
-Model keys: name, culture, expressions, tables, measures, relationships, measures_table, compare (`prior_year: [measures]` adds the prior-year measures the template names). Table keys: m or source, columns, measures, hidden, desc. Column keys: type, expr, format, hidden, folder, category, summarize, sort_by, desc; with `source:` also from, m, culture, strict, labels (sorted in the order written), else, else_sort (first or last). Measure keys: name, expr, format, folder, hidden, desc. Types: string, int64, double, decimal, date, datetime, boolean.
+<!-- model keys -->
 
 Use column `m:` for row-level Power Query over declared columns. Use DAX `expr` for relationship-dependent values (`RELATED`, `LOOKUPVALUE`), or `check` warns. In an `m:` table add an M step.
 

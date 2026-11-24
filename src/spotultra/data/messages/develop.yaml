@@ -102,6 +102,13 @@ guide:
   catalog_default: catalog default
   heading: "## The report template: {name} ({selection})"
   page_slots: "Page slots: {figures} figures, {visuals} visuals, {slicers} slicers."
+  text_limits: "Subtitles run to {subtitle} characters{labels}."
+  label_fit: "; each card and strip label fits its callout on one line"
+  keys_marker: "<!-- model keys -->"
+  model_keys: >-
+    Model keys: {model} (`compare: {{prior_year: [measures]}}` adds the prior-year measures the template names). Table keys: m or source,
+    {tables}. Column keys: {columns}; in a `source:` table only, also {source_columns} (`labels` sort in the order written, `else_sort` is
+    first or last). Measure keys: {measures}. Types: {types}.
   no_bindings: "Page bindings: none."
   any_kind: any
   slot_style: "{family}/{visual}"

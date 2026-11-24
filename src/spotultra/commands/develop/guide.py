@@ -8,6 +8,7 @@ from ...core.catalog import content as catalog_content
 from ...core.catalog import records as catalog_records
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog import templates as catalog_templates
+from ...core.model.parsing import terms as model_terms
 from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
 from ...core.report import theme as theme_mod
 from ...core.report.template import options as template_options
@@ -103,12 +104,25 @@ def _body() -> str:
 def _sections() -> dict[str, str]:
     found: dict[str, list[str]] = {"": []}
     current = ""
-    for line in (config.data_root() / "GUIDE.md").read_text().splitlines():
+    for line in (config.data_root() / "GUIDE.md").read_text().replace(_texts()["keys_marker"], _model_keys()).splitlines():
         if line.startswith("## "):
             current = line.strip()
             found[current] = []
         found[current].append(line)
     return {h: "\n".join(lines).rstrip() for h, lines in found.items()}
+
+
+def _model_keys() -> str:
+    found, listed = model_terms.keys(), model_terms.listed
+    fields = found["column_fields"]
+    return _texts()["model_keys"].format(
+        model=listed(found["model_keys"]),
+        tables=listed(found["table_keys"]),
+        columns=listed(fields),
+        source_columns=listed(k for k in found["column_keys"] if k not in fields),
+        measures=listed(found["measure_keys"]),
+        types=listed(dict.fromkeys(model_terms.KINDS.values())),
+    )
 
 
 def join(*parts: str) -> str:
@@ -187,7 +201,8 @@ def template_section(project: Project | None = None, report_template: str | None
             )
         )
         lines.append(texts["no_bindings"])
-    lines += [facts, ""]
+    labels = texts["label_fit"] if rules["limits"]["label_fit"] else ""
+    lines += [texts["text_limits"].format(subtitle=layout["budgets"]["subtitle_chars"], labels=labels), facts, ""]
     grouped: dict[str, list[str]] = {}
     without = []
     for name, entry in template["visuals"].items():

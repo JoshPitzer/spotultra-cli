@@ -5,17 +5,28 @@ from ..semantic import Model, Table
 from . import terms
 
 
+def check_names(model: Model, spec: dict, measures_table: str, errors: specyaml.Errors) -> None:
+    keys, texts = terms.keys(), terms.texts()["model"]
+    tables = spec[keys["tables"]]
+    column_names = {c.name.lower(): terms.member(t.name, c.name) for t in reversed(model.tables) if t.name in tables for c in reversed(t.columns)}
+    seen: set[str] = set()
+    for t in model.tables:
+        own, top = _measure_specs(t, spec, measures_table)
+        for i, m in enumerate(t.measures):
+            holder, index = _placed(own, top, i)
+            if m.name in seen:
+                taken = texts["companion_taken"].format(name=m.name, zero_for=m.zero_for) if m.zero_for else ""
+                errors.add(holder, index, texts["duplicate_measure"].format(name=m.name, taken=taken))
+            elif m.name.lower() in column_names:
+                errors.add(holder, index, texts["measure_named_column"].format(name=m.name, column=column_names[m.name.lower()]))
+            seen.add(m.name)
+
+
 def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.Errors) -> None:
     columns = model.columns()
     names = [t.name for t in model.tables]
-    column_names: dict[str, str] = {}
     keys, texts = terms.keys(), terms.texts()["model"]
     tables = spec[keys["tables"]]
-    for t in model.tables:
-        for c in t.columns:
-            if t.name in tables:
-                column_names.setdefault(c.name.lower(), terms.member(t.name, c.name))
-    seen: set[str] = set()
     for t in model.tables:
         column_specs = (tables.get(t.name) or {}).get(keys["columns"]) or {} if t.name in tables else {}
         for c in t.columns:
@@ -26,15 +37,6 @@ def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.
                 sorter = next(s for s in t.columns if s.name == c.sort_by)
                 if sorter.expr and c.name.lower() in _columns_mentioned(sorter.expr, names):
                     errors.add(column_specs, c.name, texts["sort_circular"].format(where=where, sort_by=c.sort_by))
-        own, top = _measure_specs(t, spec, measures_table)
-        for i, m in enumerate(t.measures):
-            holder, index = _placed(own, top, i)
-            if m.name in seen:
-                taken = texts["companion_taken"].format(name=m.name, zero_for=m.zero_for) if m.zero_for else ""
-                errors.add(holder, index, texts["duplicate_measure"].format(name=m.name, taken=taken))
-            elif m.name.lower() in column_names:
-                errors.add(holder, index, texts["measure_named_column"].format(name=m.name, column=column_names[m.name.lower()]))
-            seen.add(m.name)
     for i, r in enumerate(model.relationships):
         for side in ((r.from_table, r.from_column), (r.to_table, r.to_column)):
             if side not in columns:

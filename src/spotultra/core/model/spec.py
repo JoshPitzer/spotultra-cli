@@ -76,7 +76,9 @@ def parse(
     expressions = policy_spec.checked_range(spec, source, tables, _expressions(spec, source, warnings), errors, warnings)
     written = str(specyaml.raw(spec, keys["name"])) if keys["name"] in spec else name
     model = Model(written, tables, expressions, relationships, culture)
-    if not errors.messages:
+    parsed = not errors.messages
+    model_checks.check_names(model, spec, measures_table, errors)
+    if parsed:
         model_checks.check_model(model, spec, measures_table, errors)
         storage_checks.check(model, spec, errors, warnings)
     return model, warnings, errors.messages, _locations(path, spec)
