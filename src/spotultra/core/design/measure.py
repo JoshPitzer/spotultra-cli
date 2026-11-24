@@ -21,10 +21,10 @@ from .constants import (
     records,
 )
 from .framing.cleanup import clean_frame_corners
-from .framing.frames import _edge_lines, framed_box
-from .geometry import _spans
+from .framing.frames import edge_lines, framed_box
+from .geometry import flag_spans
 from .margins.background import background
-from .shades import _far, _median, canvas_colour, hex_colour, near_mask
+from .shades import canvas_colour, hex_colour, is_far, median_colour, near_mask
 
 
 def frame(image: Image.Image, canvas: Box, candidate: dict | None = None) -> dict:
@@ -32,7 +32,7 @@ def frame(image: Image.Image, canvas: Box, candidate: dict | None = None) -> dic
     w, h = image.size
     depths = (canvas[0], w - canvas[2], canvas[1], h - canvas[3])
     out = {}
-    for side, (line, limit), depth in zip(framing_data()["sides"].values(), _edge_lines(image), depths, strict=True):
+    for side, (line, limit), depth in zip(framing_data()["sides"].values(), edge_lines(image), depths, strict=True):
         out[side] = {keys["runs"]: runs([line(d) for d in range(max(depth, limit // 2))]), keys["canvas_at"]: depth}
     if candidate is None:
         candidate = {}
@@ -69,7 +69,7 @@ def line(image: Image.Image, row: int | None, column: int | None, box: Box) -> d
 def runs(colours: list[tuple]) -> list[dict]:
     found: list[dict] = []
     for i, colour in enumerate(colours):
-        if found and not _far(colour, found[-1]["first"], QUANTUM):
+        if found and not is_far(colour, found[-1]["first"], QUANTUM):
             found[-1]["to"] = i + 1
             found[-1]["points"].append(colour)
         else:
@@ -78,7 +78,9 @@ def runs(colours: list[tuple]) -> list[dict]:
     for run in found:
         short = run["to"] - run["from"] < RUN_MIN
         last = out[-1] if out else None
-        joins = last is not None and (last["mixed"] if short else not last["mixed"] and not _far(_median(run["points"]), _median(last["points"]), QUANTUM))
+        joins = last is not None and (
+            last["mixed"] if short else not last["mixed"] and not is_far(median_colour(run["points"]), median_colour(last["points"]), QUANTUM)
+        )
         if joins:
             last["to"] = run["to"]
             last["points"] += run["points"]
@@ -86,7 +88,7 @@ def runs(colours: list[tuple]) -> list[dict]:
             out.append({"from": run["from"], "to": run["to"], "points": run["points"], "mixed": short})
     keys = measure_data()["keys"]
     return [
-        {keys["from"]: r["from"], keys["to"]: r["to"], **({keys["mixed"]: True} if r["mixed"] else {}), keys["colour"]: hex_colour(_median(r["points"]))}
+        {keys["from"]: r["from"], keys["to"]: r["to"], **({keys["mixed"]: True} if r["mixed"] else {}), keys["colour"]: hex_colour(median_colour(r["points"]))}
         for r in out
     ]
 
@@ -113,11 +115,11 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
                 estimates.setdefault(tuple(c // QUANTUM for c in estimate), []).append(estimate)
                 difference_total += difference
             else:
-                different += _far(pixel, estimate, CONTENT_TOLERANCE)
+                different += is_far(pixel, estimate, CONTENT_TOLERANCE)
     top = sorted(buckets.values(), key=len, reverse=True)[: limits["colours_listed"]]
-    colours = [{keys["colour"]: hex_colour(_median(group)), keys["share"]: round(len(group) / len(points), share)} for group in top]
+    colours = [{keys["colour"]: hex_colour(median_colour(group)), keys["share"]: round(len(group) / len(points), share)} for group in top]
     patch = image.crop(box).convert("RGB")
-    source = Image.new("RGB", patch.size, _median(top[0]))
+    source = Image.new("RGB", patch.size, median_colour(top[0]))
     red, green, blue = ImageChops.difference(patch, source).split()
     contrast = ImageChops.lighter(ImageChops.lighter(red, green), blue)
     reference = back.crop(box).convert("RGB") if back is not None else source
@@ -132,7 +134,7 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
     threshold = contrast.getextrema()[1] / limits["contrast_divisor"]
     samples = contrast.load()
     activity = [any(samples[x, y] > 0 and samples[x, y] >= threshold for x in range(patch.width)) for y in range(patch.height)]
-    band_height = max((last - first + 1 for first, last in _spans(activity, 1)), default=0)
+    band_height = max((last - first + 1 for first, last in flag_spans(activity, 1)), default=0)
     references = measure_data()["references"]
     out = {
         keys["box"]: list(box),
@@ -152,7 +154,7 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
     if profile_axis:
         out[keys["content_profile"]] = profile(mask, (x0, y0), profile_axis)
     if back is not None:
-        held = surface(patch, reference, _median(top[0]), (x0, y0), gap, profile_axis)
+        held = surface(patch, reference, median_colour(top[0]), (x0, y0), gap, profile_axis)
         if held:
             out[keys["surface"]] = held
     if bp is not None:
@@ -160,7 +162,7 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
         if compare_background:
             out[keys["background_comparison"]] = {
                 keys["source_colour"]: colours[0][keys["colour"]],
-                keys["estimated_colour"]: hex_colour(_median(max(estimates.values(), key=len))),
+                keys["estimated_colour"]: hex_colour(median_colour(max(estimates.values(), key=len))),
                 keys["mean_max_channel_difference"]: round(difference_total / len(points), measure_data()["precision"]["difference"]),
             }
     return out
@@ -243,7 +245,7 @@ def coverage(image: Image.Image, back: Image.Image) -> dict:
             buckets.setdefault(tuple(c // QUANTUM for c in px[x, y]), []).append(px[x, y])
     uncovered = []
     for group in sorted(buckets.values(), key=len, reverse=True)[:UNCOVERED_LIMIT]:
-        colour = _median(group)
+        colour = median_colour(group)
         box = ImageChops.multiply(near_mask(image, colour, QUANTUM), far).getbbox()
         uncovered.append(
             {entry["colour"]: hex_colour(colour), entry["share"]: round(len(group) / len(points), share), entry["box"]: list(box) if box else None}

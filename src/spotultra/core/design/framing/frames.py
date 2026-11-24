@@ -13,7 +13,7 @@ from ..constants import (
     Box,
     framing_data,
 )
-from ..shades import _far, _median, canvas_colour, hex_colour, tone
+from ..shades import canvas_colour, hex_colour, is_far, median_colour, tone
 from . import surround as surrounding
 
 UNCORROBORATED_EXTERIOR = framing_data()["rejections"]["uncorroborated_exterior"]
@@ -34,7 +34,7 @@ def _perimeter_frame(image: Image.Image, diagnostics: dict | None = None) -> tup
     keys = names["diagnostics"]
     w, h = image.size
     sides = tuple(names["sides"].values())
-    candidates = [_frame_transitions(cache(line), limit) for line, limit in _edge_lines(image)]
+    candidates = [_frame_transitions(cache(line), limit) for line, limit in edge_lines(image)]
     details = {keys["accepted"]: False, keys["candidate_counts"]: dict(zip(sides, map(len, candidates), strict=True))}
     for seed in candidates[0]:
         choices = [[seed]]
@@ -44,14 +44,14 @@ def _perimeter_frame(image: Image.Image, diagnostics: dict | None = None) -> tup
                 [
                     finding
                     for finding in findings
-                    if not _far(finding["ring"], seed["ring"], names["limits"]["ring_tolerance_factor"] * FRAME_TOLERANCE)
+                    if not is_far(finding["ring"], seed["ring"], names["limits"]["ring_tolerance_factor"] * FRAME_TOLERANCE)
                     and max(width, finding["inner_depth"] - finding["outer_depth"]) <= RING_RATIO * min(width, finding["inner_depth"] - finding["outer_depth"])
                 ]
             )
         for selected in product(*choices):
             rings = [finding["ring"] for finding in selected]
             thickness = [finding["inner_depth"] - finding["outer_depth"] for finding in selected]
-            if any(_far(ring, _median(rings), CONTENT_TOLERANCE) for ring in rings) or max(thickness) > RING_RATIO * min(thickness):
+            if any(is_far(ring, median_colour(rings), CONTENT_TOLERANCE) for ring in rings) or max(thickness) > RING_RATIO * min(thickness):
                 continue
             left, right, top, bottom = [finding["inner_depth"] for finding in selected]
             box = (left, top, w - right, h - bottom)
@@ -65,7 +65,7 @@ def _perimeter_frame(image: Image.Image, diagnostics: dict | None = None) -> tup
                 diagnostics.update(
                     {keys["accepted"]: True, keys["box"]: list(box), keys["sides"]: dict(zip(sides, map(_frame_finding, selected), strict=True))}
                 )
-            return box, _median([finding["inside"] for finding in selected])
+            return box, median_colour([finding["inside"] for finding in selected])
     if diagnostics is not None:
         diagnostics.update(details)
         diagnostics.update(
@@ -82,7 +82,7 @@ def _frame_transitions(line, limit: int) -> list[dict]:
     found = []
     while cursor < limit - RUN_MIN:
         exterior = line(cursor)
-        outer = next((d for d in range(cursor + 1, limit) if _far(line(d), exterior, CONTENT_TOLERANCE)), None)
+        outer = next((d for d in range(cursor + 1, limit) if is_far(line(d), exterior, CONTENT_TOLERANCE)), None)
         if outer is None:
             break
         peaks = [(d, line(d)) for d in range(outer, min(outer + MARGIN, limit))]
@@ -91,13 +91,13 @@ def _frame_transitions(line, limit: int) -> list[dict]:
             (
                 d
                 for d in range(peak + 1, limit - RUN_MIN + 1)
-                if all(_far(line(at), ring, FRAME_TOLERANCE) and not _far(line(at), line(d), FRAME_TOLERANCE) for at in range(d, d + RUN_MIN))
+                if all(is_far(line(at), ring, FRAME_TOLERANCE) and not is_far(line(at), line(d), FRAME_TOLERANCE) for at in range(d, d + RUN_MIN))
             ),
             None,
         )
         if inner is None:
             break
-        if _far(ring, line(inner), CONTENT_TOLERANCE):
+        if is_far(ring, line(inner), CONTENT_TOLERANCE):
             found.append({"exterior": exterior, "outer_depth": outer, "ring": ring, "ring_depth": peak, "inner_depth": inner, "inside": line(inner)})
         cursor = peak
     return found
@@ -120,7 +120,7 @@ def tone_frame(image: Image.Image, colour: tuple[int, int, int], diagnostics: di
     own = (colour, tone(image, (0, 0, w, h)))
 
     def foreign(p: tuple) -> bool:
-        return all(_far(p, c, CONTENT_TOLERANCE) for c in own)
+        return all(is_far(p, c, CONTENT_TOLERANCE) for c in own)
 
     names = framing_data()
     keys, rejections = names["diagnostics"], names["rejections"]
@@ -129,7 +129,7 @@ def tone_frame(image: Image.Image, colour: tuple[int, int, int], diagnostics: di
     if diagnostics is not None:
         diagnostics.clear()
         diagnostics.update(details)
-    for side, (line, limit) in zip(names["sides"].values(), _edge_lines(image), strict=True):
+    for side, (line, limit) in zip(names["sides"].values(), edge_lines(image), strict=True):
         line = cache(line)
         outer = next((d for d in range(limit) if foreign(line(d))), None)
         inner = next((d for d in range(outer, limit) if not foreign(line(d))), None) if outer is not None else None
@@ -174,17 +174,17 @@ def tone_frame(image: Image.Image, colour: tuple[int, int, int], diagnostics: di
         return None
     if diagnostics is not None:
         diagnostics.update({keys["accepted"]: True, keys["box"]: list(box)})
-    return box, _median(inside)
+    return box, median_colour(inside)
 
 
-def _edge_lines(image: Image.Image) -> list[tuple]:
+def edge_lines(image: Image.Image) -> list[tuple]:
     limits = framing_data()["limits"]
     depth, stride = limits["edge_depth_divisor"], limits["edge_stride"]
     w, h = image.size
     px = image.load()
     return [
-        (lambda i: _median([px[i, y] for y in range(0, h, stride)]), w // depth),
-        (lambda i: _median([px[w - 1 - i, y] for y in range(0, h, stride)]), w // depth),
-        (lambda i: _median([px[x, i] for x in range(0, w, stride)]), h // depth),
-        (lambda i: _median([px[x, h - 1 - i] for x in range(0, w, stride)]), h // depth),
+        (lambda i: median_colour([px[i, y] for y in range(0, h, stride)]), w // depth),
+        (lambda i: median_colour([px[w - 1 - i, y] for y in range(0, h, stride)]), w // depth),
+        (lambda i: median_colour([px[x, i] for x in range(0, w, stride)]), h // depth),
+        (lambda i: median_colour([px[x, h - 1 - i] for x in range(0, w, stride)]), h // depth),
     ]

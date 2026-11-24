@@ -19,7 +19,7 @@ from ..constants import (
     framing_data,
     records,
 )
-from ..shades import _far, _median, canvas_colour
+from ..shades import canvas_colour, is_far, median_colour
 from . import boxes as box_parsing
 from . import frames as frame_finding
 from . import rounding
@@ -114,8 +114,8 @@ def clean_frame_corners(image: Image.Image, box: Box, finding: dict | None = Non
         if not islands:
             continue
         outer_point = (outer[0] if sx > 0 else outer[2] - 1, outer[1] if sy > 0 else outer[3] - 1)
-        outside = any(not _far(raw[outer_point], colour, FRAME_TOLERANCE) for colour in exterior)
-        outer_supported = outside and all(_far(raw[outer_point], colour, CONTENT_TOLERANCE) for colour in palette)
+        outside = any(not is_far(raw[outer_point], colour, FRAME_TOLERANCE) for colour in exterior)
+        outer_supported = outside and all(is_far(raw[outer_point], colour, CONTENT_TOLERANCE) for colour in palette)
         if len(islands) != 1:
             metadata[cleanup_keys["uncertain"]].append({uncertain_keys["corner"]: name, uncertain_keys["reason"]: reasons["corner_geometry_unresolved"]})
             continue
@@ -219,10 +219,10 @@ def _corner_surface(px, x0: int, y0: int, sx: int, sy: int, reach: int, colours:
     reasons, limits, digits = names["cleanup"]["reasons"], names["limits"], names["precision"]["bow"]
     keys, frontier_keys = records()["inner_surface"], records()["frontier"]
     unsupported = {keys["supported"]: False}
-    if _far(colours[0], colours[1], CONTENT_TOLERANCE):
+    if is_far(colours[0], colours[1], CONTENT_TOLERANCE):
         return {**unsupported, keys["reason"]: reasons["inner_surfaces_differ"]}
-    colour = _median(colours)
-    surface = {(u, v) for v in range(reach) for u in range(reach) if not _far(px[x0 + u * sx, y0 + v * sy], colour, CONTENT_TOLERANCE)}
+    colour = median_colour(colours)
+    surface = {(u, v) for v in range(reach) for u in range(reach) if not is_far(px[x0 + u * sx, y0 + v * sy], colour, CONTENT_TOLERANCE)}
     connected = {(u, v) for u, v in surface if u == reach - 1 or v == reach - 1}
     stack = list(connected)
     while stack:
@@ -292,7 +292,7 @@ def _corner_arc(horizontal: list[int], vertical: list[int]) -> dict:
 
 def _frame_pixel(pixel: tuple[int, int, int], palette: list[tuple]) -> bool:
     return any(
-        not _far(pixel, colour, CONTENT_TOLERANCE)
+        not is_far(pixel, colour, CONTENT_TOLERANCE)
         or (
             max(colour) <= INK
             and sum(pixel) <= sum(colour)

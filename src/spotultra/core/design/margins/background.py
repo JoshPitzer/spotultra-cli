@@ -17,8 +17,8 @@ from ..constants import (
 )
 from ..framing.boxes import inset_box as _inset
 from ..framing.rounding import corners
-from ..geometry import _spans
-from ..shades import _far, _median, canvas_colour, hex_colour, parse_colour
+from ..geometry import flag_spans
+from ..shades import canvas_colour, hex_colour, is_far, median_colour, parse_colour
 from . import painting as surface_painting
 from . import sides as side_reading
 from . import surfaces as surface_parsing
@@ -77,33 +77,33 @@ def background(
     if surfaces:
         samples = [margins(y, left, right) for y in range(h)]
     unknown = [not first or not last for first, last in samples]
-    edge_colours = [_median(side) for pair in samples for side in pair if side]
+    edge_colours = [median_colour(side) for pair in samples for side in pair if side]
     base_colour = side_reading.background_mode(edge_colours) if edge_colours else canvas_colour(canvas, (0, 0, w, h))
     rows = []
     for y, (first, last) in enumerate(samples):
-        candidates = [_median(side) for side in (first, last) if side]
-        if len(candidates) == 2 and _far(*candidates, BORDER_TOLERANCE):
-            supported = [candidate for candidate in candidates if not _far(candidate, base_colour, BORDER_TOLERANCE)]
+        candidates = [median_colour(side) for side in (first, last) if side]
+        if len(candidates) == 2 and is_far(*candidates, BORDER_TOLERANCE):
+            supported = [candidate for candidate in candidates if not is_far(candidate, base_colour, BORDER_TOLERANCE)]
             if supported:
                 rows.append(supported[0])
             else:
                 points = [px[x, y] for x in range(left, right, GRID) if not excluded(x, y)]
-                rows.append(max(candidates, key=lambda candidate: sum(not _far(point, candidate, BORDER_TOLERANCE) for point in points)))
+                rows.append(max(candidates, key=lambda candidate: sum(not is_far(point, candidate, BORDER_TOLERANCE) for point in points)))
         elif candidates:
-            rows.append(_median(candidates))
+            rows.append(median_colour(candidates))
         else:
             rows.append(base_colour)
     smooth = []
     reach = limits["smoothing_reach"]
     for y in range(h):
         values = [rows[at] for at in range(max(0, y - reach), min(h, y + reach + 1)) if not unknown[at]]
-        smooth.append(_median(values) if values else rows[y])
+        smooth.append(median_colour(values) if values else rows[y])
     sides = []
     disagreeing = []
     for y in range(h):
         first, last = samples[y]
         if first and last:
-            differs = _far(_median(first), _median(last), BAND_TOLERANCE)
+            differs = is_far(median_colour(first), median_colour(last), BAND_TOLERANCE)
             disagreeing.append(differs)
             if y % limits["across_stride"] == 0:
                 sides.append(differs)
@@ -112,12 +112,12 @@ def background(
     light = [sum(c) / 3 for c in smooth]
     trusted = [colour for colour, uncertain in zip(smooth, unknown, strict=True) if not uncertain]
     base = statistics.median(sum(colour) / 3 for colour in trusted or smooth)
-    colour = _median(trusted or smooth)
+    colour = median_colour(trusted or smooth)
     bands = []
     band = names["band"]
-    for start, end in _spans([not unknown[y] and abs(v - base) > BAND_TOLERANCE for y, v in enumerate(light)], 1):
+    for start, end in flag_spans([not unknown[y] and abs(v - base) > BAND_TOLERANCE for y, v in enumerate(light)], 1):
         bands.append(
-            {band["from"]: round(start / h, share), band["to"]: round((end + 1) / h, share), band["colour"]: hex_colour(_median(smooth[start : end + 1]))}
+            {band["from"]: round(start / h, share), band["to"]: round((end + 1) / h, share), band["colour"]: hex_colour(median_colour(smooth[start : end + 1]))}
         )
     varies_across = bool(surfaces) or sum(sides) / max(len(sides), 1) > ACROSS_SHARE
     out = Image.new("RGB", (w, h))
@@ -126,7 +126,12 @@ def background(
     for surface in surfaces:
         out.paste(tuple(bytes.fromhex(surface[surface_keys["colour"]][1:])), tuple(surface[box_key]))
         for y, (first, last) in enumerate(native_samples):
-            if first and last and not _far(_median(first), _median(last), BORDER_TOLERANCE) and not _far(_median(first), smooth[y], BORDER_TOLERANCE):
+            if (
+                first
+                and last
+                and not is_far(median_colour(first), median_colour(last), BORDER_TOLERANCE)
+                and not is_far(median_colour(first), smooth[y], BORDER_TOLERANCE)
+            ):
                 out.paste(smooth[y], (surface[box_key][0], y, surface[box_key][2], y + 1))
     kind = kinds["image"] if bands or varies_across or any(unknown) else kinds["colour"]
     finding = {keys["kind"]: kind, keys["colour"]: hex_colour(colour), keys["bands"]: bands, keys["varies_across"]: varies_across, keys["corners"]: radius}
@@ -134,10 +139,10 @@ def background(
     finding[keys["side_disagreement"]] = [
         {
             disagreement["rows"]: [start, end + 1],
-            disagreement["left"]: hex_colour(_median([_median(samples[y][0]) for y in range(start, end + 1) if samples[y][0]])),
-            disagreement["right"]: hex_colour(_median([_median(samples[y][1]) for y in range(start, end + 1) if samples[y][1]])),
+            disagreement["left"]: hex_colour(median_colour([median_colour(samples[y][0]) for y in range(start, end + 1) if samples[y][0]])),
+            disagreement["right"]: hex_colour(median_colour([median_colour(samples[y][1]) for y in range(start, end + 1) if samples[y][1]])),
         }
-        for start, end in _spans(disagreeing, RUN_MIN)
+        for start, end in flag_spans(disagreeing, RUN_MIN)
         if end - start + 1 >= RUN_MIN
     ]
     if surfaces:
@@ -147,7 +152,7 @@ def background(
         finding[keys["sample_excludes"]] = [list(box) for box in excludes]
         finding[keys["sampling_uncertainty"]] = [
             {uncertainty["rows"]: [start, end + 1], uncertainty["reason"]: held["margins"]["reasons"]["insufficient_unmasked_margin_samples"]}
-            for start, end in _spans(unknown, 1)
+            for start, end in flag_spans(unknown, 1)
         ]
     image, finding = surface_painting.background_overlays(out, finding, chosen_surfaces, canvas)
     return _matted(image, radius, matte), finding

@@ -13,7 +13,7 @@ from ..constants import (
     messages,
     records,
 )
-from ..shades import _far, _median
+from ..shades import is_far, median_colour
 from . import boxes as box_parsing
 
 
@@ -79,16 +79,16 @@ def corners(canvas: Image.Image) -> dict[str, int]:
         base = px[x0, y0]
         edge_reach = max(1, min(w, h) // 2 + 1)
         reach = max(1, math.ceil((edge_reach - 1) * DIAGONAL) + 1)
-        across = next((d for d in range(1, edge_reach) if _far(px[x0 + d * sx, y0], base, BORDER_TOLERANCE)), None)
-        down = next((d for d in range(1, edge_reach) if _far(px[x0, y0 + d * sy], base, BORDER_TOLERANCE)), None)
+        across = next((d for d in range(1, edge_reach) if is_far(px[x0 + d * sx, y0], base, BORDER_TOLERANCE)), None)
+        down = next((d for d in range(1, edge_reach) if is_far(px[x0, y0 + d * sy], base, BORDER_TOLERANCE)), None)
         if across is None or down is None or max(across, down) > RING_RATIO * min(across, down):
             out[name] = 0
             continue
         own = (
-            _median([px[x0 + d * sx, y0] for d in range(across, min(across + MARGIN, w))]),
-            _median([px[x0, y0 + d * sy] for d in range(down, min(down + MARGIN, h))]),
+            median_colour([px[x0 + d * sx, y0] for d in range(across, min(across + MARGIN, w))]),
+            median_colour([px[x0, y0 + d * sy] for d in range(down, min(down + MARGIN, h))]),
         )
-        depth = next((d for d in range(1, reach) if any(not _far(px[x0 + d * sx, y0 + d * sy], c, BORDER_TOLERANCE) for c in own)), None)
+        depth = next((d for d in range(1, reach) if any(not is_far(px[x0 + d * sx, y0 + d * sy], c, BORDER_TOLERANCE) for c in own)), None)
         radius = round(depth / DIAGONAL) if depth is not None else 0
-        out[name] = radius if radius >= max(across, down) and all(_far(base, c, BORDER_TOLERANCE) for c in own) else 0
+        out[name] = radius if radius >= max(across, down) and all(is_far(base, c, BORDER_TOLERANCE) for c in own) else 0
     return out

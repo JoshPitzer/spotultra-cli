@@ -19,7 +19,7 @@ from .constants import (
 )
 from .geometry import inside
 from .measure import block_gap, content_blocks, content_mask, far_mask
-from .shades import _median, colour_distance, dominant, hex_colour, near_mask
+from .shades import colour_distance, dominant, hex_colour, median_colour, near_mask
 
 
 def measured(canvas: Image.Image, back: Image.Image, layer: Image.Image, region: Box) -> dict:
@@ -119,7 +119,7 @@ def _stroke(points: list[tuple], fill: tuple) -> tuple[int, int, int]:
     if 2 * sum(colour_distance(point, colour) <= BLOCK_TOLERANCE for point in kept) >= len(kept):
         return colour
     reach = colour_distance(kept[0], fill) - BLOCK_TOLERANCE
-    return _median([point for point in kept if colour_distance(point, fill) >= reach])
+    return median_colour([point for point in kept if colour_distance(point, fill) >= reach])
 
 
 def _reference(canvas: Image.Image, back: Image.Image, region: Box) -> tuple[Image.Image, dict]:

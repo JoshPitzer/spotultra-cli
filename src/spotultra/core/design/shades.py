@@ -30,33 +30,33 @@ def dominant(points: list[tuple]) -> tuple[int, int, int]:
     buckets: dict[tuple, list] = {}
     for point in points:
         buckets.setdefault(tuple(c // QUANTUM for c in point), []).append(point)
-    return _median(max(buckets.values(), key=len))
+    return median_colour(max(buckets.values(), key=len))
 
 
 def _dominant(image: Image.Image, box: Box, white: bool) -> tuple[int, int, int]:
     px = image.load()
     stride = constants_data()["shades"]["sample_stride"]
     points = [px[x, y] for y in range(box[1], box[3], stride) for x in range(box[0], box[2], stride)]
-    kept = points if white else [point for point in points if not _white(point)]
-    return dominant(kept) if kept else _median(points)
+    kept = points if white else [point for point in points if not is_white(point)]
+    return dominant(kept) if kept else median_colour(points)
 
 
-def _share(image: Image.Image, box: Box, colour: tuple, tolerance: int) -> float:
+def colour_share(image: Image.Image, box: Box, colour: tuple, tolerance: int) -> float:
     px = image.load()
     stride = constants_data()["shades"]["sample_stride"]
     points = [(x, y) for y in range(box[1], box[3], stride) for x in range(box[0], box[2], stride)]
-    return sum(not _far(px[x, y], colour, tolerance) for x, y in points) / max(len(points), 1)
+    return sum(not is_far(px[x, y], colour, tolerance) for x, y in points) / max(len(points), 1)
 
 
-def _white(p: tuple) -> bool:
+def is_white(p: tuple) -> bool:
     return min(p) > WHITE
 
 
-def _far(a: tuple, b: tuple, tolerance: int) -> bool:
+def is_far(a: tuple, b: tuple, tolerance: int) -> bool:
     return colour_distance(a, b) > tolerance
 
 
-def _median(points: list) -> tuple[int, int, int]:
+def median_colour(points: list) -> tuple[int, int, int]:
     channels = []
     for channel in range(3):
         value = statistics.median(point[channel] for point in points)

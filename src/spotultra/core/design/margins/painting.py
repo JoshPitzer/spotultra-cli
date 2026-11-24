@@ -11,8 +11,8 @@ from ..constants import (
     constants_data,
     records,
 )
-from ..geometry import _spans
-from ..shades import _far, _median, canvas_colour, hex_colour, parse_colour
+from ..geometry import flag_spans
+from ..shades import canvas_colour, hex_colour, is_far, median_colour, parse_colour
 from . import sides as side_reading
 
 
@@ -107,14 +107,14 @@ def background_overlays(image: Image.Image, finding: dict, surfaces: list[dict],
         colour = canvas_colour(image, (0, 0, w, h))
         finding[keys["colour"]] = hex_colour(colour)
         rows = [image.crop((0, y, w, y + 1)) for y in range(h)]
-        horizontal = [all(low == high for low, high in row.getextrema()) and _far(row.getpixel((0, 0)), colour, BAND_TOLERANCE) for row in rows]
+        horizontal = [all(low == high for low, high in row.getextrema()) and is_far(row.getpixel((0, 0)), colour, BAND_TOLERANCE) for row in rows]
         finding[keys["bands"]] = [
             {
                 band["from"]: round(start / h, share),
                 band["to"]: round((end + 1) / h, share),
-                band["colour"]: hex_colour(_median([rows[y].getpixel((0, 0)) for y in range(start, end + 1)])),
+                band["colour"]: hex_colour(median_colour([rows[y].getpixel((0, 0)) for y in range(start, end + 1)])),
             }
-            for start, end in _spans(horizontal, 1)
+            for start, end in flag_spans(horizontal, 1)
         ]
         px = image.load()
         samples = [tuple([px[x, y] for x in span] for span in (range(min(MARGIN, w)), range(max(0, w - MARGIN), w))) for y in range(h)]
@@ -127,7 +127,7 @@ def background_overlays(image: Image.Image, finding: dict, surfaces: list[dict],
             remaining = [y in uncertain and painted.crop((0, y, w, y + 1)).getextrema() != (255, 255) for y in range(h)]
             finding[keys["sampling_uncertainty"]] = [
                 {uncertainty["rows"]: [start, end + 1], uncertainty["reason"]: held["margins"]["reasons"]["insufficient_unmasked_margin_samples"]}
-                for start, end in _spans(remaining, 1)
+                for start, end in flag_spans(remaining, 1)
             ]
     if any(low != high for low, high in image.getextrema()):
         finding[keys["kind"]] = kinds["image"]
@@ -164,7 +164,7 @@ def _arc(px, corner: tuple[int, int], direction: tuple[int, int], colour: tuple,
 
     def inset(row: int) -> int:
         depth = 0
-        while depth < limit and _far(px[x + depth * direction[0], y + row * direction[1]], colour, BORDER_TOLERANCE):
+        while depth < limit and is_far(px[x + depth * direction[0], y + row * direction[1]], colour, BORDER_TOLERANCE):
             depth += 1
         return depth
 
@@ -181,7 +181,7 @@ def _visible_side_surfaces(image: Image.Image, surfaces: list[dict]) -> list[dic
         tone = Image.new("RGB", patch.size, parse_colour(surface[keys["colour"]]))
         red, green, blue = ImageChops.difference(patch, tone).split()
         matches = ImageChops.lighter(ImageChops.lighter(red, green), blue).point(lambda distance: 255 if distance <= BORDER_TOLERANCE else 0)
-        for start, end in _spans(matches.getprojection()[1], 1):
+        for start, end in flag_spans(matches.getprojection()[1], 1):
             bounds = matches.crop((0, start, patch.width, end + 1)).getbbox()
             visible.append({keys["box"]: [left + bounds[0], top + start, left + bounds[2], top + end + 1], keys["colour"]: surface[keys["colour"]]})
     return visible

@@ -29,7 +29,7 @@ def mostly_inside(box: Box, regions: list[Box]) -> bool:
     return area >= COVERED_AREA_SHARE * (box[2] - box[0]) * (box[3] - box[1])
 
 
-def _spans(flags: list[bool], gap: int) -> list[tuple[int, int]]:
+def flag_spans(flags: list[bool], gap: int) -> list[tuple[int, int]]:
     out: list[list[int]] = []
     for i, flag in enumerate(flags):
         if flag:
@@ -50,9 +50,9 @@ def _merge(spans: list[tuple[int, int]], gap: int) -> list[tuple[int, int]]:
     return [(a, b) for a, b in out]
 
 
-def _outer(profile: list[float], level: float, gap: int) -> tuple[int, int]:
+def outer_span(profile: list[float], level: float, gap: int) -> tuple[int, int]:
     least = int(len(profile) * MIN_SPAN_SHARE)
-    spans = _merge([(a, b) for a, b in _spans([v > level for v in profile], 1) if b - a >= least], gap)
+    spans = _merge([(a, b) for a, b in flag_spans([v > level for v in profile], 1) if b - a >= least], gap)
     if not spans:
         return 0, len(profile) - 1
     return max(spans, key=lambda span: span[1] - span[0])

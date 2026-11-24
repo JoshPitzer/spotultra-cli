@@ -9,7 +9,7 @@ from ..constants import (
     RUN_MIN,
     Box,
 )
-from ..shades import _far, _median
+from ..shades import is_far, median_colour
 
 
 def canvas_surround(image: Image.Image, box: Box) -> bool:
@@ -18,19 +18,19 @@ def canvas_surround(image: Image.Image, box: Box) -> bool:
     if not (left and top and right < w and bottom < h):
         return False
     px = image.load()
-    exterior = _median([px[x, y] for x in range(w) for y in (0, h - 1)] + [px[x, y] for y in range(h) for x in (0, w - 1)])
+    exterior = median_colour([px[x, y] for x in range(w) for y in (0, h - 1)] + [px[x, y] for y in range(h) for x in (0, w - 1)])
     chrome_end = 0
-    if _far(px[0, 0], exterior, FRAME_TOLERANCE):
+    if is_far(px[0, 0], exterior, FRAME_TOLERANCE):
         chrome = px[0, 0]
-        while chrome_end < top and _far(px[0, chrome_end], exterior, FRAME_TOLERANCE):
-            if any(_far(px[x, chrome_end], chrome, FRAME_TOLERANCE) for x in range(w)):
+        while chrome_end < top and is_far(px[0, chrome_end], exterior, FRAME_TOLERANCE):
+            if any(is_far(px[x, chrome_end], chrome, FRAME_TOLERANCE) for x in range(w)):
                 chrome_end = 0
                 break
             chrome_end += 1
         if chrome_end and top - chrome_end < RUN_MIN:
             return False
     outside = ((0, chrome_end, w, top), (0, bottom, w, h), (0, top, left, bottom), (right, top, w, bottom))
-    if all(not _far(px[x, y], exterior, FRAME_TOLERANCE) for x0, y0, x1, y1 in outside for y in range(y0, y1) for x in range(x0, x1)):
+    if all(not is_far(px[x, y], exterior, FRAME_TOLERANCE) for x0, y0, x1, y1 in outside for y in range(y0, y1) for x in range(x0, x1)):
         return True
     lines = ([px[x, y] for y in range(chrome_end, top)] for x in range(w))
     if not all(_shadow_line(line, exterior) for line in lines):
@@ -45,7 +45,7 @@ def canvas_surround(image: Image.Image, box: Box) -> bool:
 
 
 def _shadow_line(line: list[tuple], exterior: tuple) -> bool:
-    if all(not _far(pixel, exterior, FRAME_TOLERANCE) for pixel in line):
+    if all(not is_far(pixel, exterior, FRAME_TOLERANCE) for pixel in line):
         return True
     darkest = 0
     previous = None
@@ -54,7 +54,7 @@ def _shadow_line(line: list[tuple], exterior: tuple) -> bool:
         if min(attenuation) < -BORDER_TOLERANCE or max(attenuation) - min(attenuation) > FRAME_TOLERANCE:
             return False
         depth = statistics.mean(attenuation)
-        if depth + BORDER_TOLERANCE < darkest or (previous is not None and _far(pixel, previous, CONTENT_TOLERANCE)):
+        if depth + BORDER_TOLERANCE < darkest or (previous is not None and is_far(pixel, previous, CONTENT_TOLERANCE)):
             return False
         darkest = max(darkest, depth)
         previous = pixel

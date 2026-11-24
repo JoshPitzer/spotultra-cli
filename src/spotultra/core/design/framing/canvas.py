@@ -14,8 +14,8 @@ from ..constants import (
     Box,
     framing_data,
 )
-from ..geometry import _outer
-from ..shades import _median, _share, _white, canvas_colour, line_shares, near_mask, tone
+from ..geometry import outer_span
+from ..shades import canvas_colour, colour_share, is_white, line_shares, median_colour, near_mask, tone
 from . import frames as frame_finding
 from . import surround as surrounding
 
@@ -31,7 +31,7 @@ def canvas_choice(image: Image.Image, diagnostics: dict | None = None) -> tuple[
     framed = frame_finding.framed_box(image, colour, diagnostics)
     if framed:
         return framed
-    if _white(colour):
+    if is_white(colour):
         candidate = tone(image, (0, 0, w, h))
         box = _canvas_bounds(image, candidate)
         left, top, right, bottom = box
@@ -41,7 +41,7 @@ def canvas_choice(image: Image.Image, diagnostics: dict | None = None) -> tuple[
             (left, top, right, min(top + MARGIN, bottom)),
             (left, max(top, bottom - MARGIN), right, bottom),
         )
-        if sum(_share(image, edge, candidate, CANVAS_TOLERANCE) > CANVAS_MIN_SHARE for edge in edges) < CANVAS_EDGES:
+        if sum(colour_share(image, edge, candidate, CANVAS_TOLERANCE) > CANVAS_MIN_SHARE for edge in edges) < CANVAS_EDGES:
             white_box, content = _canvas_bounds(image, colour), content_box(image)
             box = (min(white_box[0], content[0]), min(white_box[1], content[1]), max(white_box[2], content[2]), max(white_box[3], content[3]))
         else:
@@ -62,8 +62,8 @@ def _canvas_bounds(image: Image.Image, colour: tuple[int, int, int]) -> Box:
     for _ in range(framing_data()["limits"]["bounds_passes"]):
         rows = line_shares(near.crop((box[0], 0, box[2], h)), True)
         cols = line_shares(near.crop((0, box[1], w, box[3])), False)
-        top, bottom = _outer(rows, CANVAS_LEVEL, int(h * CANVAS_GAP_SHARE))
-        left, right = _outer(cols, CANVAS_LEVEL, int(w * CANVAS_GAP_SHARE))
+        top, bottom = outer_span(rows, CANVAS_LEVEL, int(h * CANVAS_GAP_SHARE))
+        left, right = outer_span(cols, CANVAS_LEVEL, int(w * CANVAS_GAP_SHARE))
         box = (left, top, right + 1, bottom + 1)
     return box
 
@@ -72,10 +72,10 @@ def content_box(image: Image.Image) -> Box:
     w, h = image.size
     px = image.load()
     border = [px[x, 0] for x in range(w)] + [px[x, h - 1] for x in range(w)] + [px[0, y] for y in range(h)] + [px[w - 1, y] for y in range(h)]
-    frame = _median(border)
+    frame = median_colour(border)
     far = near_mask(image, frame, FRAME_TOLERANCE).point(lambda value: 255 - value)
     rows = line_shares(far, True)
     cols = line_shares(far, False)
-    top, bottom = _outer(rows, CONTENT_LEVEL, int(h * CONTENT_GAP_SHARE))
-    left, right = _outer(cols, CONTENT_LEVEL, int(w * CONTENT_GAP_SHARE))
+    top, bottom = outer_span(rows, CONTENT_LEVEL, int(h * CONTENT_GAP_SHARE))
+    left, right = outer_span(cols, CONTENT_LEVEL, int(w * CONTENT_GAP_SHARE))
     return left, top, right + 1, bottom + 1
