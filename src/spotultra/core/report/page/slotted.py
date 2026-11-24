@@ -16,6 +16,29 @@ class Slotted(Base):
         figure_slots = slots.of(found, roles["figure"])
         visual_slots = slots.of(found, roles["visual"])
         nav_slots = slots.of(found, roles["navigation"])
+        fillers = self._slotted_fillers(visuals, name, given, roles, found, slicers, figures, slicer_slots, figure_slots, visual_slots, nav_slots)
+        filled, panels = self._slotted_fill(fillers, found, name, texts, vocab)
+        filled.extend(self._controls(found))
+        filled.extend(self._headers(found))
+        if self.context.outline:
+            for slot in found:
+                if slot not in filled:
+                    if slot.role in (roles["control"], roles["header"]):
+                        continue
+                    if slot.role in slots.PANELS:
+                        panels.append(len(self.containers))
+                    placed = len(self.containers)
+                    self._place(slot.box, self.factory.page_button(slot.role) if slot.role == roles["navigation"] else self.factory.face(slot.role))
+                    self._slot_visuals(slot.role, slots.of(found, slot.role).index(slot) + 1, placed)
+        at = vocab["position"]
+        positions = [container[vocab["visual"]["position"]] for container in self.containers]
+        boxes = [layout.Box(p[at["x"]], p[at["y"]], p[at["width"]], p[at["height"]]) for p in positions]
+        levels = [p[at["z"]] for p in positions]
+        for position, rank in zip(positions, slots.paint_order(boxes, panels), strict=True):
+            position[at["z"]] = levels[rank]
+        return self._page(), self.containers, []
+
+    def _slotted_fillers(self, visuals, name, given, roles, found, slicers, figures, slicer_slots, figure_slots, visual_slots, nav_slots) -> dict:
         page_name, hidden = given["page_name"], given["hidden"]
         pages = [str(page[page_name]) for page in self.report.get(given["pages"]) or [] if not page.get(hidden) and str(page[page_name]) in self.context.ids]
         fillers = {
@@ -37,6 +60,9 @@ class Slotted(Base):
                 for i, x in enumerate(visuals)
             ],
         }
+        return fillers
+
+    def _slotted_fill(self, fillers, found, name, texts, vocab) -> tuple[list, list]:
         filled = []
         panels = []
         held_in, padding = vocab["visual"]["visual"], vocab["objects"]["padding"]
@@ -59,25 +85,7 @@ class Slotted(Base):
                 for container in self.containers[placed:]:
                     for side, depth in held_back.items():
                         pbir.properties(container[held_in][container_objects], padding)[side] = pbir.literal(depth)
-        filled.extend(self._controls(found))
-        filled.extend(self._headers(found))
-        if self.context.outline:
-            for slot in found:
-                if slot not in filled:
-                    if slot.role in (roles["control"], roles["header"]):
-                        continue
-                    if slot.role in slots.PANELS:
-                        panels.append(len(self.containers))
-                    placed = len(self.containers)
-                    self._place(slot.box, self.factory.page_button(slot.role) if slot.role == roles["navigation"] else self.factory.face(slot.role))
-                    self._slot_visuals(slot.role, slots.of(found, slot.role).index(slot) + 1, placed)
-        at = vocab["position"]
-        positions = [container[vocab["visual"]["position"]] for container in self.containers]
-        boxes = [layout.Box(p[at["x"]], p[at["y"]], p[at["width"]], p[at["height"]]) for p in positions]
-        levels = [p[at["z"]] for p in positions]
-        for position, rank in zip(positions, slots.paint_order(boxes, panels), strict=True):
-            position[at["z"]] = levels[rank]
-        return self._page(), self.containers, []
+        return filled, panels
 
     def _slotted_text(self, box: layout.Box, text: str, role: str) -> None:
         vocab = pbir.names()

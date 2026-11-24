@@ -188,17 +188,7 @@ def _typed(value, descriptor: dict, where: str):
     if not isinstance(descriptor, dict) or not descriptor:
         raise SpecError(texts["type"].format(where=where))
     if "variant" in descriptor:
-        variants = descriptor["variant"]
-        if not isinstance(variants, list) or not variants:
-            raise SpecError(texts["variants"].format(where=where))
-        if descriptor.get("variantDeleteEmpty") and value == "":
-            return None
-        for variant in variants:
-            try:
-                return _typed(value, variant, where)
-            except SpecError:
-                pass
-        raise SpecError(texts["variant"].format(where=where))
+        return _typed_variant(value, descriptor, where, texts)
     if "bool" in descriptor:
         if type(value) is not bool:
             raise SpecError(texts["bool"].format(where=where))
@@ -214,15 +204,7 @@ def _typed(value, descriptor: dict, where: str):
     if "enumeration" in descriptor:
         return _enumeration(value, descriptor["enumeration"], where)
     if "flagsEnumeration" in descriptor:
-        value = _number(value, where, True)
-        mask = 0
-        for member in _members(descriptor["flagsEnumeration"], where):
-            if type(member) is not int or member < 0:
-                raise SpecError(texts["flag_members"].format(where=where))
-            mask |= member
-        if value < 0 or value & ~mask:
-            raise SpecError(texts["flags"].format(where=where))
-        return value
+        return _typed_flags(value, descriptor, where, texts)
     if "enumerationList" in descriptor:
         if not isinstance(value, list):
             raise SpecError(texts["enumeration_list"].format(where=where))
@@ -231,6 +213,36 @@ def _typed(value, descriptor: dict, where: str):
             raise SpecError(texts["list_members"].format(where=where))
         members = declared.get("members", {})
         return [_enumeration(item, members, where) for item in value]
+    return _typed_rest(value, descriptor, where, texts, values, keys, formats)
+
+
+def _typed_variant(value, descriptor: dict, where: str, texts: dict):
+    variants = descriptor["variant"]
+    if not isinstance(variants, list) or not variants:
+        raise SpecError(texts["variants"].format(where=where))
+    if descriptor.get("variantDeleteEmpty") and value == "":
+        return None
+    for variant in variants:
+        try:
+            return _typed(value, variant, where)
+        except SpecError:
+            pass
+    raise SpecError(texts["variant"].format(where=where))
+
+
+def _typed_flags(value, descriptor: dict, where: str, texts: dict):
+    value = _number(value, where, True)
+    mask = 0
+    for member in _members(descriptor["flagsEnumeration"], where):
+        if type(member) is not int or member < 0:
+            raise SpecError(texts["flag_members"].format(where=where))
+        mask |= member
+    if value < 0 or value & ~mask:
+        raise SpecError(texts["flags"].format(where=where))
+    return value
+
+
+def _typed_rest(value, descriptor: dict, where: str, texts: dict, values: dict, keys: dict, formats: dict):
     if "fill" in descriptor:
         return _fill(value, descriptor["fill"], where)
     if "formatting" in descriptor:

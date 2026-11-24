@@ -170,6 +170,10 @@ def visuals(box, style, item, fields, notes):
         if rect:
             props = _props(style.get("objects", {}), role)
             yield _text(_text_room(tuple(rect), outer, regions, props), props, measure, text)
+    yield from _component_visuals(children, roles, texts, notes, objects, style, keys, fields, item, components, vocab, outer, regions)
+
+
+def _component_visuals(children, roles, texts, notes, objects, style, keys, fields, item, components, vocab, outer, regions):
     for child in children:
         role, rect = child["role"], tuple(child["box"])
         if role == roles["unsupported"]:

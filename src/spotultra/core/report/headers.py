@@ -67,40 +67,41 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
             out.append(texts["kind"].format(where=where))
             continue
         required = {keys[name] for name in values["text_item_keys" if item[keys["kind"]] == kinds["text"] else "image_item_keys"]}
-        if set(item) != required:
-            out.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(required))))
-            continue
-        identity = item["id"]
-        if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):
-            out.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["items"]["id"].format(where=where))
-        elif identity in seen:
-            out.append(texts["unique"].format(where=where))
-        else:
-            seen.add(identity)
-        box = item["box"]
-        if not isinstance(box, list) or len(box) != 4 or any(type(number) is not int for number in box) or box[0] >= box[2] or box[1] >= box[3]:
-            out.append(texts["box"].format(where=where))
-        elif outer is not None and not (outer[0] <= box[0] < box[2] <= outer[2] and outer[1] <= box[1] < box[3] <= outer[3]):
-            out.append(texts["inside"].format(where=where))
-        if item["kind"] == kinds["text"]:
-            if not isinstance(item["style"], dict):
-                out.append(texts["style"].format(where=where))
-            elif item["style"].get("alignment") not in vocab["alignment_values"].values():
-                out.append(texts["alignment"].format(where=where))
-            out += [texts["problem"].format(where=where, problem=problem) for problem in content_problems(item["content"])]
-            if (
-                isinstance(item["content"], dict)
-                and "intent" in item["content"]
-                and isinstance(item["style"], dict)
-                and (
-                    item["style"].get("transform") != config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"]
-                    or item["style"].get("character_spacing")
-                )
-            ):
-                out.append(texts["dynamic_style"].format(where=where))
-        elif not isinstance(item["asset"], str) or not item["asset"] or "/" in item["asset"] or "\\" in item["asset"] or item["asset"] in (".", ".."):
-            out.append(texts["asset"].format(where=where))
+        _definition_item_problems(item, required, where, seen, outer, texts, kinds, vocab, out)
     return out
+
+
+def _definition_item_problems(item, required, where, seen, outer, texts, kinds, vocab, out) -> None:
+    if set(item) != required:
+        out.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(required))))
+        return
+    identity = item["id"]
+    if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):
+        out.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["items"]["id"].format(where=where))
+    elif identity in seen:
+        out.append(texts["unique"].format(where=where))
+    else:
+        seen.add(identity)
+    box = item["box"]
+    if not isinstance(box, list) or len(box) != 4 or any(type(number) is not int for number in box) or box[0] >= box[2] or box[1] >= box[3]:
+        out.append(texts["box"].format(where=where))
+    elif outer is not None and not (outer[0] <= box[0] < box[2] <= outer[2] and outer[1] <= box[1] < box[3] <= outer[3]):
+        out.append(texts["inside"].format(where=where))
+    if item["kind"] == kinds["text"]:
+        if not isinstance(item["style"], dict):
+            out.append(texts["style"].format(where=where))
+        elif item["style"].get("alignment") not in vocab["alignment_values"].values():
+            out.append(texts["alignment"].format(where=where))
+        out += [texts["problem"].format(where=where, problem=problem) for problem in content_problems(item["content"])]
+        if (
+            isinstance(item["content"], dict)
+            and "intent" in item["content"]
+            and isinstance(item["style"], dict)
+            and (item["style"].get("transform") != config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"] or item["style"].get("character_spacing"))
+        ):
+            out.append(texts["dynamic_style"].format(where=where))
+    elif not isinstance(item["asset"], str) or not item["asset"] or "/" in item["asset"] or "\\" in item["asset"] or item["asset"] in (".", ".."):
+        out.append(texts["asset"].format(where=where))
 
 
 def transparent_container() -> dict:
