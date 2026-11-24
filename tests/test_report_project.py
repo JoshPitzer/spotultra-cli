@@ -5,12 +5,14 @@ import textwrap
 import pytest
 from conftest import BOUND_MODEL, REPORT, REPORT_PROJECT, make_project, replay
 
+from spotultra import config
 from spotultra.commands.design.templates import report_template
 from spotultra.commands.develop import check, dictionary, edit, ship
 from spotultra.commands.develop import guide as guide_cmd
 from spotultra.commands.develop import init as init_cmd
 from spotultra.commands.operate import query as query_cmd
-from spotultra.commands.shared import publish, session
+from spotultra.commands.shared.publish import deployment
+from spotultra.commands.shared.session import opening
 from spotultra.commands.sources import discover
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.model import shape
@@ -82,7 +84,7 @@ def report_project(catalog_root, tenant, monkeypatch):
     tenant.workspace = {"displayName": "Analytics", "type": "Workspace"}
     tenant.report = {"datasetId": BOUND_MODEL, "webUrl": "url"}
     tenant.query = _rows
-    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
+    monkeypatch.setattr(config, "get", _xmla_only(config.get))
     return root, tenant
 
 
@@ -127,7 +129,7 @@ def test_project_with_model_reference_is_report_only_and_excludes_model_files(tm
 def test_init_model_writes_a_report_project(catalog_root, tmp_path, monkeypatch):
     folder = tmp_path / "reports"
     text = init_cmd.run(str(folder / "p"), False, None, [], REPORTS, None, "Pipeline Review", False, BOUND_MODEL, ANALYTICS)
-    found = session.open_project(folder / "p")
+    found = opening.open_project(folder / "p")
     assert (folder / "p" / "spotultra.yaml").read_text() == (
         f"project: {found.guid}\nname: Pipeline Review\nworkspace: {REPORTS}\nmodel: {BOUND_MODEL}\nmodel_workspace: {ANALYTICS}\n"
     )
@@ -141,7 +143,7 @@ def test_init_model_writes_a_report_project(catalog_root, tmp_path, monkeypatch)
     house = report_template.run("new", None, name="House")
     text = init_cmd.run(str(folder / "h"), False, None, [], REPORTS, None, "Pipeline Review", False, BOUND_MODEL, report_template="house")
     assert f"report_template: {house['report_template']}\n" in (folder / "h" / "spotultra.yaml").read_text() and "report template: House" in text
-    assert session.open_project(folder / "h").report_template == house["report_template"]
+    assert opening.open_project(folder / "h").report_template == house["report_template"]
     with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
         init_cmd.run(str(folder / "x"), False, None, [], REPORTS, model=BOUND_MODEL, report_template="Loft")
     assert "report template: spotultra-default" in init_cmd.run(str(folder / "d"), False, None, [], REPORTS, model=BOUND_MODEL)
@@ -173,7 +175,7 @@ def test_ship_deploys_only_the_report_bound_across_workspaces(report_project):
     connection = (root / "build" / "Pipeline Review.Report" / "definition.pbir").read_text()
     assert "powerbi://example/Analytics" in connection and f"semanticmodelid={BOUND_MODEL}" in connection
     assert all(arguments == {"workspace": ANALYTICS, "item": BOUND_MODEL} for tool, arguments in tenant.calls if tool == "run_queries")
-    project = session.open_project(root)
+    project = opening.open_project(root)
     binding = json.loads((project.work / "evidence" / "binding.json").read_text())
     assert binding["referenced_model"] == BOUND_MODEL and binding["model_workspace"] == ANALYTICS and binding["managed_here"] is False
     readme = (project.work / "evidence" / "README.md").read_text()
@@ -193,8 +195,8 @@ def test_model_commands_are_refused_in_a_report_project(report_project):
     for action in (
         lambda project, work: discover.run(project, work, log=lambda line: None),
         lambda project, work: edit.run(project, op="{set_measure: {name: x, expr: '1'}}"),
-        lambda project, work: publish.deploy_model(project, work),
-        lambda project, work: publish.deploy_all(project, work),
+        lambda project, work: deployment.deploy_model(project, work),
+        lambda project, work: deployment.deploy_all(project, work),
     ):
         with pytest.raises(ProjectError, match=f"report project: the semantic model is {ANALYTICS} / {BOUND_MODEL}"):
             replay(tenant, root, action)

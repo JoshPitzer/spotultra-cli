@@ -4,7 +4,10 @@ import pytest
 from conftest import replay
 
 from spotultra.commands.develop import ship
-from spotultra.commands.shared import publish, session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.publish import loading
+from spotultra.commands.shared.session import opening
+from spotultra.core.model import policy
 
 SQL = {"type": "SQL", "path": "s.database.windows.net;d"}
 CONNECTION = "00000000-0000-4000-8000-0000000000c1"
@@ -67,7 +70,7 @@ def _edit(project_dir, old: str, new: str) -> None:
 
 
 def _recorded(project_dir) -> dict:
-    return state.item(session.open_project(project_dir), "semantic_model").get("policy_tables")
+    return state.item(opening.open_project(project_dir), "semantic_model").get("policy_tables")
 
 
 def test_the_first_ship_records_each_policy_tables_fingerprint_and_asks_no_full_refresh(project_dir, served):
@@ -133,7 +136,7 @@ def test_a_newly_created_item_asks_no_full_refresh(project_dir, served):
     _ship(served, project_dir)
     _edit(project_dir, "      Amount: decimal\n", "      Amount: double\n")
     served.items.clear()
-    state.record(session.open_project(project_dir), "semantic_model", item_id=None)
+    state.record(opening.open_project(project_dir), "semantic_model", item_id=None)
     result = _ship(served, project_dir)
     assert served.refresh_requests[-1] is None
     assert "full_refresh" not in result["model"]
@@ -141,5 +144,5 @@ def test_a_newly_created_item_asks_no_full_refresh(project_dir, served):
 
 def test_policy_fingerprints_cover_the_tables_with_a_policy(project_dir):
     (project_dir / "model.yaml").write_text(textwrap.dedent(POLICY_MODEL))
-    model, _ = publish.load_model(session.open_project(project_dir))
-    assert set(publish.policy.fingerprints(model)) == {"Order"}
+    model, _ = loading.load_model(opening.open_project(project_dir))
+    assert set(policy.fingerprints(model)) == {"Order"}

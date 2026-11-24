@@ -1,7 +1,7 @@
 import argparse
 
 from .. import config, help
-from ..commands.shared import session
+from ..commands.shared.session import vocabulary
 from . import parser
 
 
@@ -14,7 +14,7 @@ def _subcommands(root: argparse.ArgumentParser) -> dict[str, tuple[argparse.Argu
 def _usage(command: argparse.ArgumentParser) -> list[str]:
     words = []
     for action in command._actions:
-        if action.dest in ("help", session.dest("project"), session.dest("json")) or action.dest in {session.dest(role) for role in parser.EXCHANGE}:
+        if action.dest in ("help", vocabulary.dest("project"), vocabulary.dest("json")) or action.dest in {vocabulary.dest(role) for role in parser.EXCHANGE}:
             continue
         if not action.option_strings:
             text = "{" + ",".join(action.choices) + "}" if action.choices else action.metavar or action.dest
@@ -23,7 +23,7 @@ def _usage(command: argparse.ArgumentParser) -> list[str]:
         flag = max(action.option_strings, key=len)
         if action.nargs != 0:
             choices = list(action.choices or [])
-            limit = session.exchange_names()["output"]["listed_choices"]
+            limit = vocabulary.exchange_names()["output"]["listed_choices"]
             flag += " " + ("|".join(choices) if choices and len(choices) <= limit else (action.metavar or action.dest.upper()))
         words.append(flag if action.required else f"[{flag}]")
     return words

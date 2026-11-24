@@ -9,7 +9,9 @@ from conftest import MODEL_PROJECT, TENANT, WORKSPACE, drive, replay, serving
 from spotultra import config
 from spotultra.cli import app
 from spotultra.commands.develop import check, evidence, ship
-from spotultra.commands.shared import publish, session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.publish import building, deployment, loading
+from spotultra.commands.shared.session import opening
 from spotultra.errors import ProjectError, ServiceError
 from spotultra.exchange import layout
 
@@ -38,7 +40,7 @@ def served(project_dir, tenant, monkeypatch):
     tenant.item_connections = [{"id": "x", "connectivityType": "PersonalCloud", "connectionDetails": SQL}]
     tenant.connections = [{"id": CONNECTION, "displayName": "c", "connectivityType": "ShareableCloud", "connectionDetails": SQL}]
     tenant.model = {"name": "Shop"}
-    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
+    monkeypatch.setattr(config, "get", _xmla_only(config.get))
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order)", expect: 0, source: structural}\n')
     return tenant
 
@@ -60,7 +62,7 @@ def _deploys(tenant):
 
 
 def _work(project_dir):
-    return session.open_project(project_dir).work
+    return opening.open_project(project_dir).work
 
 
 def _rounds(project_dir):
@@ -79,7 +81,7 @@ def _readme(project_dir):
 
 
 def _deployed(project_dir):
-    state.record(session.open_project(project_dir), "semantic_model", item_id=DEPLOYED, workspace_id=WORKSPACE, name="Shop")
+    state.record(opening.open_project(project_dir), "semantic_model", item_id=DEPLOYED, workspace_id=WORKSPACE, name="Shop")
 
 
 def _settings(project_dir, more=""):
@@ -167,7 +169,7 @@ def test_failed_last_refresh_or_missing_item_redeploys(project_dir, served, caps
 
 
 def test_deploy_without_refresh_is_refreshed_by_ship(project_dir, served):
-    replay(served, project_dir, lambda project, work: publish.deploy_model(project, work, refresh=False), command="model")
+    replay(served, project_dir, lambda project, work: deployment.deploy_model(project, work, refresh=False), command="model")
     served.calls.clear()
     _ship(served, project_dir, until="model")
     assert _deploys(served) == ["deploy_item", "refresh_model"]
@@ -394,13 +396,14 @@ def test_corrupt_state_names_the_file(project_dir, served):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("{not json")
     with pytest.raises(ProjectError, match=r"state\.json is not valid JSON"):
-        state.read(session.open_project(project_dir))
+        state.read(opening.open_project(project_dir))
 
 
 def test_ship_builds_the_model_once(project_dir, served, monkeypatch):
     calls, runs = [], []
-    original = publish.load_model
-    monkeypatch.setattr(publish, "load_model", lambda p: calls.append(1) or original(p))
+    original = loading.load_model
+    for module in (loading, building, deployment):
+        monkeypatch.setattr(module, "load_model", lambda p: calls.append(1) or original(p))
     replay(served, project_dir, lambda project, work: runs.append(1) or ship.run(project, work, log=lambda m: None))
     assert len(calls) == len(runs)
 
@@ -470,9 +473,9 @@ def test_production_ship_reports_checks_and_check_warns_without_them(project_dir
     assert lines[-1].startswith(f"model ready: Shop in workspace {WORKSPACE} (model {served.items['Shop']}); 1 checks passed, 0 errors.")
     assert "- Workflow: production" in _readme(project_dir)
     (project_dir / "checks.yaml").unlink()
-    assert any("workflow production without checks.yaml" in w for w in check.run(session.open_project(project_dir), None)["warnings"])
+    assert any("workflow production without checks.yaml" in w for w in check.run(opening.open_project(project_dir), None)["warnings"])
     _settings(project_dir)
-    assert check.run(session.open_project(project_dir), None)["warnings"] == []
+    assert check.run(opening.open_project(project_dir), None)["warnings"] == []
 
 
 def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir, served):
@@ -490,7 +493,7 @@ def test_catalog_model_project_ship_hands_over_to_the_report_project(project_dir
     assert result["next"].startswith("model ready: Shop") and "report" not in result and _reports(served) == []
     (project_dir / "report.yaml").write_text("name: Shop\npages: []\n")
     with pytest.raises(ProjectError, match=r"report\.yaml does not belong in a semantic model project"):
-        session.open_project(project_dir)
+        opening.open_project(project_dir)
 
 
 DATA_SOURCE = "00000000-0000-4000-8000-0000000000e1"

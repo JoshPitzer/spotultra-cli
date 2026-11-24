@@ -6,7 +6,9 @@ import pytest
 from conftest import BOUND_MODEL, WORKSPACE, replay, template_rules
 
 from spotultra.commands.develop import check
-from spotultra.commands.shared import publish, report_members, session, state, target
+from spotultra.commands.shared import report_members, state, target
+from spotultra.commands.shared.publish import building, member_palette
+from spotultra.commands.shared.session import opening
 from spotultra.core import settings
 from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.catalog import records as catalog_records
@@ -14,6 +16,7 @@ from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model.semantic import Column, Measure, Model, Table
 from spotultra.core.report import palette
+from spotultra.core.report import writer as report_writer
 from spotultra.errors import ServiceError, SpecError
 
 MODEL_WORKSPACE = "00000000-0000-4000-8000-0000000000a2"
@@ -145,7 +148,7 @@ def test_real_report_build_resolves_members_against_its_bound_model(project_dir,
     settings_file.write_text(settings_file.read_text() + f"model_workspace: {MODEL_WORKSPACE}\n")
     tenant.shape = _shape(model)
     tenant.query = lambda query: [{"value": "A"}, {"value": "B"}]
-    built = replay(tenant, report_dir, lambda project, work: publish.build_report(project, work), command="report")
+    built = replay(tenant, report_dir, lambda project, work: building.build_report(project, work), command="report")
     assert _queried(tenant) == [{"workspace": MODEL_WORKSPACE, "item": BOUND_MODEL}]
     entries = _native_palette(built["folder"])
     assert [entry["selector"]["data"][0]["scopeId"]["Comparison"]["Right"]["Literal"]["Value"] for entry in entries if "selector" in entry] == ["'A'", "'B'"]
@@ -153,28 +156,28 @@ def test_real_report_build_resolves_members_against_its_bound_model(project_dir,
 
 def test_model_target_resolution_uses_its_known_deployed_model_id(project_dir, report_dir, tenant, monkeypatch):
     model, template = _configured(project_dir, report_dir)
-    state.record(session.open_project(project_dir), "semantic_model", item_id=KNOWN_MODEL, workspace_id=WORKSPACE, name="Shop")
-    monkeypatch.setattr(publish.target, "resolve", lambda *args: pytest.fail("the known target must not be rediscovered"))
+    state.record(opening.open_project(project_dir), "semantic_model", item_id=KNOWN_MODEL, workspace_id=WORKSPACE, name="Shop")
+    monkeypatch.setattr(target, "resolve", lambda *args: pytest.fail("the known target must not be rediscovered"))
     tenant.query = lambda query: [{"value": "A"}]
-    spec = publish.report_writer.load(report_dir / "report.yaml")
-    replay(tenant, project_dir, lambda project, work: publish.report_palette_members(project, spec, model, template, work, None), command="report")
+    spec = report_writer.load(report_dir / "report.yaml")
+    replay(tenant, project_dir, lambda project, work: member_palette.report_palette_members(project, spec, model, template, work, None), command="report")
     assert _queried(tenant) == [{"workspace": WORKSPACE, "item": KNOWN_MODEL}]
 
 
 def test_report_build_reuses_a_resolved_cross_workspace_model_target(project_dir, report_dir, tenant, monkeypatch):
     model, _ = _configured(project_dir, report_dir)
     bound = target.ModelTarget(MODEL_WORKSPACE, KNOWN_MODEL)
-    monkeypatch.setattr(publish.target, "resolve", lambda *args: pytest.fail("the resolved target must not be rediscovered"))
+    monkeypatch.setattr(target, "resolve", lambda *args: pytest.fail("the resolved target must not be rediscovered"))
     tenant.query = lambda query: [{"value": "A"}]
-    replay(tenant, report_dir, lambda project, work: publish.build_report(project, work, model=model, bound=bound), command="report")
+    replay(tenant, report_dir, lambda project, work: building.build_report(project, work, model=model, bound=bound), command="report")
     assert _queried(tenant) == [{"workspace": bound.workspace_id, "item": bound.model_id}]
 
 
 def test_build_without_member_requirement_keeps_its_offline_path(project_dir, report_dir, tenant, monkeypatch):
     model, _ = _configured(project_dir, report_dir, ["#112233"])
-    monkeypatch.setattr(publish.target, "resolve", lambda *args: pytest.fail("one colour needs no model lookup"))
+    monkeypatch.setattr(target, "resolve", lambda *args: pytest.fail("one colour needs no model lookup"))
     tenant.query = lambda query: pytest.fail("one colour needs no member query")
-    built = replay(tenant, report_dir, lambda project, work: publish.build_report(project, work, model=model), command="report")
+    built = replay(tenant, report_dir, lambda project, work: building.build_report(project, work, model=model), command="report")
     assert built["pages"] == 1 and tenant.calls == []
 
 
@@ -182,7 +185,7 @@ def test_missing_deployed_model_has_an_actionable_palette_error(project_dir, rep
     model, template = _configured(project_dir, report_dir)
     spec = {"pages": [{"visuals": [{"donut": "Panel", "category": "Customer[Segment]", "values": "Revenue"}]}]}
     with pytest.raises(ServiceError, match=r"panel palettes.*deploy and refresh the semantic model first"):
-        replay(tenant, project_dir, lambda project, work: publish.report_palette_members(project, spec, model, template, work, None), command="report")
+        replay(tenant, project_dir, lambda project, work: member_palette.report_palette_members(project, spec, model, template, work, None), command="report")
     assert tenant.calls == []
 
 
@@ -208,7 +211,7 @@ def test_project_layout_override_is_used_for_member_requirements(project_dir, re
 
     def members(project, work):
         project.theme = {"layout": {"slots": [_slot()]}}
-        return publish.report_palette_members(project, spec, model, template, work, target.resolve(project))
+        return member_palette.report_palette_members(project, spec, model, template, work, target.resolve(project))
 
     assert replay(tenant, report_dir, members, command="check") == {"Customer[Segment]": ["A"]}
     assert len(queries) == 1

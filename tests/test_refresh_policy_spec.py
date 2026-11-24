@@ -3,7 +3,7 @@ import textwrap
 
 import pytest
 
-from spotultra.commands.shared import publish
+from spotultra.commands.shared.publish import loading
 from spotultra.core.model.semantic import RefreshPolicy
 from spotultra.core.project import load
 from spotultra.errors import SpecError
@@ -62,16 +62,16 @@ def _project(project_dir, model: str, project: str = SQL_PROJECT, profile: list[
 
 def _source_model(project_dir, navigation: str, policy: str = POLICY, ordered: str = DATETIME):
     project, source, profile = NAVIGATIONS[navigation]
-    return publish.load_model(_project(project_dir, SOURCE_TABLE.format(source=source, policy=policy, ordered=ordered), project, profile))
+    return loading.load_model(_project(project_dir, SOURCE_TABLE.format(source=source, policy=policy, ordered=ordered), project, profile))
 
 
 def _m_model(project_dir, policy: str = M_POLICY, start: str = "RangeStart", end: str = "RangeEnd"):
-    return publish.load_model(_project(project_dir, M_TABLE.format(policy=policy, start=start, end=end)))
+    return loading.load_model(_project(project_dir, M_TABLE.format(policy=policy, start=start, end=end)))
 
 
 def _errors(project_dir, model: str, project: str = SQL_PROJECT, profile: list[dict] | None = PROFILE) -> str:
     with pytest.raises(SpecError) as raised:
-        publish.load_model(_project(project_dir, model, project, profile))
+        loading.load_model(_project(project_dir, model, project, profile))
     return str(raised.value)
 
 
@@ -115,7 +115,7 @@ def test_a_filter_column_the_range_cannot_bound_is_refused_with_the_options(proj
 
 def test_without_a_policy_nothing_changes(project_dir):
     model = SOURCE_TABLE.replace(WITHOUT_POLICY, "").format(source="dbo.Orders", ordered=DATETIME)
-    built, warnings = publish.load_model(_project(project_dir, model, profile=PROFILE))
+    built, warnings = loading.load_model(_project(project_dir, model, profile=PROFILE))
     assert "Filtered" not in _steps(built.table("Orders").m)
     assert not {"RangeStart", "RangeEnd"} & set(built.expressions)
     assert built.table("Orders").policy is None
@@ -239,7 +239,7 @@ def test_the_range_names_without_a_policy_are_warned(project_dir, place, user):
         model = without.format(start="RangeStart", end="RangeEnd")
     else:
         model = without.format(start="Since", end="#datetime(2030, 1, 1, 0, 0, 0)") + "expressions:\n  Since: RangeStart\n"
-    _, warnings = publish.load_model(_project(project_dir, model))
+    _, warnings = loading.load_model(_project(project_dir, model))
     assert any(w.startswith("no table has `refresh_policy`") and w.endswith(f"They are used by:\n{user}") for w in warnings), warnings
 
 
@@ -271,5 +271,5 @@ def test_an_integer_with_a_display_format_keeps_it_and_names_the_date_pattern_op
     errors = _errors(project_dir, SOURCE_TABLE.format(source="dbo.Orders", policy=POLICY, ordered="type: int64, format: '#,0'"))
     assert "is an integer with no declared date pattern" in errors and "declare its pattern as the column's `format`, for example yyyyMMdd" in errors
     plain = SOURCE_TABLE.replace(WITHOUT_POLICY, "").format(source="dbo.Orders", ordered="type: int64, format: '#,0'")
-    built, _ = publish.load_model(_project(project_dir, plain, profile=PROFILE))
+    built, _ = loading.load_model(_project(project_dir, plain, profile=PROFILE))
     assert next(c for c in built.table("Orders").columns if c.name == "Ordered").format == "#,0"

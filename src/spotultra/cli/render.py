@@ -1,14 +1,14 @@
 import json
 
 from .. import config, datafiles
-from ..commands.shared import session
+from ..commands.shared.session import vocabulary
 
 
 def render(result, args) -> str:
     if isinstance(result, str):
         return result
-    if getattr(args, session.dest("json")):
-        return json.dumps(result, indent=session.exchange_names()["output"]["json_indent"], default=str)
+    if getattr(args, vocabulary.dest("json")):
+        return json.dumps(result, indent=vocabulary.exchange_names()["output"]["json_indent"], default=str)
     renderer = getattr(args, "renderer", None)
     if renderer:
         return renderer(result, args)
@@ -19,7 +19,7 @@ def _lines(value, pad: str = "", seconds: bool = False) -> list[str]:
     if isinstance(value, list):
         return [line for x in value for line in _item(x, pad)]
     marks = config.data(*datafiles.MESSAGES_CLI)["render"]
-    stages = session.exchange_names()["result"]["stages"]
+    stages = vocabulary.exchange_names()["result"]["stages"]
     out = []
     for k, v in value.items():
         if isinstance(v, (dict, list)) and v:

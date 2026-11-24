@@ -4,11 +4,13 @@ from dataclasses import asdict
 from ... import config, datafiles
 from ...core import checks as checks_spec
 from ...core import dax, settings
+from ...core.catalog.layout import REPORT_KIND
 from ...core.project import BUILD_DIR, CHECKS_FILE, Project
 from ...core.report import query as report_query
 from ...exchange import instructions, layout, requests, runs
-from ..shared import session, target
-from ..shared.publish import REPORT_KIND, load_model
+from ..shared import target
+from ..shared.publish.loading import load_model
+from ..shared.session import command_run, opening
 
 PARTS = ("columns", "measures", "checks", "visuals")
 COLUMNS, MEASURES, CHECKS, VISUALS = PARTS
@@ -328,6 +330,6 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    work = target.Work(session.project_run(project, args), project.report_only)
+    project = opening.open_project(args.project)
+    work = target.Work(command_run.project_run(project, args), project.report_only)
     return run(project, work, not getattr(args, instructions.dest("no_report")), getattr(args, instructions.dest("json")))

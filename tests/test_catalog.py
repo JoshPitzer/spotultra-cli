@@ -16,7 +16,8 @@ from spotultra.commands.develop import init as init_cmd
 from spotultra.commands.setup import about as about_cmd
 from spotultra.commands.setup import capabilities
 from spotultra.commands.setup import catalog as catalog_cmd
-from spotultra.commands.shared import session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.session import opening
 from spotultra.core import connection, naming
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import install as catalog_install
@@ -335,7 +336,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     text = catalog_cmd.report()
     assert text.rstrip().endswith(brief.rstrip()) and "## Brief" in text
     (folder / catalog_cmd.evidence()).mkdir(parents=True)
-    model_project = session.open_project(folder)
+    model_project = opening.open_project(folder)
     state.record(model_project, "semantic_model", name="Pipeline Model", workspace_id=WORKSPACE, item_id=MODEL_ITEM)
     state.record(model_project, "discovery", name="X Discovery", workspace_id=WORKSPACE, item_id=DISCOVERY_ITEM)
     report = catalog_cmd.report(as_json=True)
@@ -467,7 +468,7 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tm
         and settings["data_sources"] == [crm]
         and settings["source"]["template"] == "adls-csv"
     )
-    assert session.open_project(folder).name == "CRM Sales Analytics"
+    assert opening.open_project(folder).name == "CRM Sales Analytics"
     assert f"requirement: {rid} (CRM Sales Analytics); registered in {home / requirement_core.PROJECTS_FILE}; data sources:\nHalverson CRM" in text
 
     init_cmd.run(str(tmp_path / "chosen"), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref="CRM Sales Analytics")
@@ -482,7 +483,7 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tm
     }
     assert requirement_core.projects_of(home)[catalog_layout.INTERACTIVE_REPORTS_DIR] == [written["project"]]
     assert "unregistered_projects" not in catalog_cmd.state()
-    assert session.open_project(elsewhere).home == root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / written["project"]
+    assert opening.open_project(elsewhere).home == root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / written["project"]
     with pytest.raises(ProjectError, match="no requirement is 'nope'"):
         init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref="nope")
     standalone = init_cmd.run(str(tmp_path / "solo"), False, "adls-csv", ["SourceUrl=u"], WORKSPACE)
@@ -499,7 +500,7 @@ def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     requirement_cmd.run("add", rid, None, "Pipeline by stage.")
     init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref=rid)
     folder = next((root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR).iterdir())
-    project = session.open_project(folder)
+    project = opening.open_project(folder)
 
     state.record(
         project,
@@ -535,7 +536,7 @@ def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     assert catalog_cmd.report(as_json=True)["state"]["deployed"] == deployed
 
     init_cmd.run(str(tmp_path / "chosen"), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref=rid)
-    report_project = session.open_project(tmp_path / "chosen" / "interactive-reports" / "Pipeline Review")
+    report_project = opening.open_project(tmp_path / "chosen" / "interactive-reports" / "Pipeline Review")
     state.record(report_project, "report", name="Pipeline Review", workspace_id=WORKSPACE, item_id=REPORT_ITEM, deployed_at="2026-01-01T00:05:00Z")
     state.record(report_project, "report", model_id=MODEL_ITEM)
     entry = catalog_inventory.inventory(root)["deployed"][-1]
@@ -562,18 +563,18 @@ def test_a_catalog_model_project_refuses_report_yaml(catalog_root):
     guid = "00000000-0000-4000-8000-000000000031"
     folder = make_project(catalog_root, catalog_layout.SEMANTIC_MODELS_DIR, guid, f"name: Shop\nworkspace: {WORKSPACE}\n{SOURCE}requirement: r-1\n")
     (folder / "model.yaml").write_text("name: Shop\n")
-    assert session.open_project(folder).requirement == "r-1"
+    assert opening.open_project(folder).requirement == "r-1"
     (folder / "report.yaml").write_text("name: Shop\npages: []\n")
     with pytest.raises(
         ProjectError,
         match=rf"report\.yaml does not belong in a semantic model project.*init --requirement r-1 --model .*--workspace {WORKSPACE}.*guide report-project",
     ):
-        session.open_project(folder)
+        opening.open_project(folder)
     (folder / "spotultra.yaml").write_text(f"project: {guid}\nname: Shop\nworkspace: {WORKSPACE}\n{SOURCE}")
     with pytest.raises(ProjectError, match=r"report\.yaml does not belong in a semantic model project.*init --requirement <id> --model"):
-        session.open_project(folder)
+        opening.open_project(folder)
     (folder / "report.yaml").unlink()
-    assert session.open_project(folder).requirement is None
+    assert opening.open_project(folder).requirement is None
 
 
 def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tmp_path, monkeypatch):
@@ -593,7 +594,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     solo.mkdir()
     (solo / "spotultra.yaml").write_text(f"project: 33333333-3333-4333-8333-333333333334\nname: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
     with pytest.raises(ProjectError, match=r"names project 33333333-3333-4333-8333-333333333334, and the catalog has no folder for it"):
-        session.open_project(solo)
+        opening.open_project(solo)
     linked = tmp_path / "linked"
     linked.mkdir()
     assert naming.governed(linked, "r-1") == root and naming.item("semantic_model", linked, "Sales", "r-1") == "Sales Semantic Model"
@@ -605,18 +606,18 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
         r"\(semantic_model: '\{name\} Semantic Model' in .*_settings/naming-conventions\.yaml\); "
         r"expected 'Sales Semantic Model'",
     ):
-        check.run(session.open_project(folder), None)
+        check.run(opening.open_project(folder), None)
     (folder / "model.yaml").write_text("tables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
-    assert check.run(session.open_project(folder), None)["model"] == "Sales Semantic Model"
+    assert check.run(opening.open_project(folder), None)["model"] == "Sales Semantic Model"
     (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
-    assert check.run(session.open_project(folder), None)["model"] == "Sales Semantic Model"
+    assert check.run(opening.open_project(folder), None)["model"] == "Sales Semantic Model"
 
     edited = 'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
     catalog_naming.naming_path(root).write_text(edited)
     assert catalog_naming.naming(root)["semantic_model"] == "SM - {name}"
     assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
     with pytest.raises(Exception, match="expected 'SM - Sales'"):
-        check.run(session.open_project(folder), None)
+        check.run(opening.open_project(folder), None)
     reported = catalog_cmd.report(as_json=True)["state"]["naming"]
     assert reported == {
         "file": str(catalog_naming.naming_path(root)),
@@ -647,7 +648,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
 
 def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(data, tmp_path, monkeypatch):
     from spotultra.commands.develop import check
-    from spotultra.commands.shared import publish
+    from spotultra.commands.shared.publish import building
     from spotultra.core import pbip
     from spotultra.core.model.semantic import Model
 
@@ -663,7 +664,7 @@ def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(data, t
         replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")
     (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     assert replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")["model"] == "Sales Semantic Model"
-    built = replay(tenant, folder, lambda project, work: publish.build_report(project, work, model=shape), command="report")
+    built = replay(tenant, folder, lambda project, work: building.build_report(project, work, model=shape), command="report")
     assert pbip.identify(Path(built["folder"])) == ("Report", "Sales Report")
 
 
@@ -768,7 +769,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(data, monkeyp
     index.unlink()
     with pytest.raises(ProjectError, match=r"report-templates\.json is missing: the catalog names no default report template"):
         settings.report_template(folder)
-    assert session.open_project(folder).name == "Sales"
+    assert opening.open_project(folder).name == "Sales"
 
 
 def test_init_writes_the_logos_and_names_the_default_without_touching_templates(data):

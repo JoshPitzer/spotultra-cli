@@ -1,4 +1,4 @@
-from ..shared import publish
+from ..shared.publish import deployment, invocation, replacing
 
 
 def register(command) -> None:
@@ -6,5 +6,5 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project, work = publish.project_work(args)
-    return publish.deploy_all(project, work, publish.replacements(args.replace))
+    project, work = invocation.project_work(args)
+    return deployment.deploy_all(project, work, replacing.replacements(args.replace))

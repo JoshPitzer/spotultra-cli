@@ -99,17 +99,18 @@ def test_production_project_gets_checks_with_the_model_section(project_dir):
 
 
 def test_guide_follows_the_project_step_to_its_workflow_close(project_dir):
-    from spotultra.commands.shared import session, state
+    from spotultra.commands.shared import state
+    from spotultra.commands.shared.session import opening
 
     (project_dir / "spotultra.yaml").write_text(HEAD + f"name: Shop\nworkspace: {WORKSPACE}\nsource: {{template: sql, params: {{Server: s, Database: d}}}}\n")
-    loaded = session.open_project(project_dir)
+    loaded = opening.open_project(project_dir)
     assert guide_cmd.step(loaded) == "model"
     state.record(loaded, "semantic_model", name="Shop", refreshed_at="2026-01-01T00:00:00Z")
     assert guide_cmd.step(loaded) == "report-project" and guide_cmd.run(str(project_dir)).startswith("## Interactive report project")
     text = workflow_cmd.run(str(project_dir), "production")
     assert text.startswith("workflow: production") and "## Production hardening" in text and "## checks.yaml" in text
     assert project.load(project_dir).workflow == "production" and (project_dir / "spotultra.yaml").read_text().count("workflow:") == 1
-    assert guide_cmd.step(session.open_project(project_dir)) == "hardening" and guide_cmd.run(str(project_dir)).startswith("## Production hardening")
+    assert guide_cmd.step(opening.open_project(project_dir)) == "hardening" and guide_cmd.run(str(project_dir)).startswith("## Production hardening")
     back = workflow_cmd.run(str(project_dir), "prototype")
     assert back.startswith("workflow: prototype") and "## Interactive report project" in back and project.load(project_dir).workflow == "prototype"
     assert workflow_cmd.run(str(project_dir)).startswith("workflow: prototype")
@@ -148,9 +149,9 @@ def test_guide_model_example_builds_offline(workbench):
     assert check.run(project.load(workbench), None)["warnings"] == [
         config.data("messages", "core", "model.yaml")["column"]["no_fold"].format(table="Customer", column="Joined")
     ]
-    from spotultra.commands.shared import publish
+    from spotultra.commands.shared.publish import loading
 
-    model, _ = publish.load_model(project.load(workbench))
+    model, _ = loading.load_model(project.load(workbench))
     assert "Clean" in model.expressions and "Clean(Source" in next(t.m for t in model.tables if t.name == "Sales")
 
 
@@ -185,12 +186,13 @@ def test_sources_listing_names_each_template_parameter():
 
 
 def test_catalog_model_project_step_moves_to_the_report_project(project_dir, monkeypatch):
-    from spotultra.commands.shared import session, state
+    from spotultra.commands.shared import state
+    from spotultra.commands.shared.session import opening
 
     (project_dir / "spotultra.yaml").write_text(
         HEAD + f"name: Shop\nworkspace: {WORKSPACE}\nsource: {{template: sql, params: {{Server: s, Database: d}}}}\nrequirement: r-1\n"
     )
-    loaded = session.open_project(project_dir)
+    loaded = opening.open_project(project_dir)
     assert guide_cmd.step(loaded) == "model"
     state.record(loaded, "semantic_model", name="Shop", refreshed_at="2026-01-01T00:00:00Z")
     assert guide_cmd.step(loaded) == "report-project"
@@ -199,7 +201,7 @@ def test_catalog_model_project_step_moves_to_the_report_project(project_dir, mon
     assert "never holds report.yaml" in guide_cmd.run(section="report-project")
     assert cli_parser.build().parse_args(["guide", "report-project"]).section == "report-project"
     workflow_cmd.run(str(project_dir), "production")
-    assert guide_cmd.step(session.open_project(project_dir)) == "hardening"
+    assert guide_cmd.step(opening.open_project(project_dir)) == "hardening"
 
 
 def test_guide_for_a_fresh_project_prints_the_workflow_until_discover_has_run(workbench):

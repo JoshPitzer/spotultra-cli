@@ -2,12 +2,14 @@ import re
 
 from ... import config, datafiles
 from ...core import dax
-from ...core.catalog.layout import DISCOVERY_KIND
+from ...core.catalog.layout import DISCOVERY_KIND, MODEL_KIND
 from ...core.discovery import models as discovery_models
 from ...core.project import Project
 from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
-from ..shared import publish, session, target
+from ..shared import target
+from ..shared.publish import loading
+from ..shared.session import command_run, opening
 
 
 def run(project: Project, work: target.Work, text: str, model: str | None = None) -> list[dict]:
@@ -59,10 +61,10 @@ def _table_names(project: Project, work: target.Work, found: target.ModelTarget,
     if project.report_only:
         return target.table_names(work.shape(found)[0]) if model is None else []
     try:
-        spec_model = publish.load_model(project)[0]
+        spec_model = loading.load_model(project)[0]
     except SpotUltraError:
         return []
-    return [t.name for t in spec_model.tables] if found.own == publish.MODEL_KIND else []
+    return [t.name for t in spec_model.tables] if found.own == MODEL_KIND else []
 
 
 def table(rows: list[dict], args) -> str:
@@ -83,5 +85,5 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only), getattr(args, layout.names()["arguments"]["dax"]), args.model)
+    project = opening.open_project(args.project)
+    return run(project, target.Work(command_run.project_run(project, args), project.report_only), getattr(args, layout.names()["arguments"]["dax"]), args.model)

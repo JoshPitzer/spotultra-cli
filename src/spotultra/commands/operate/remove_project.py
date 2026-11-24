@@ -7,20 +7,20 @@ from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
 from ...errors import ProjectError
 from ...exchange import instructions, layout, runs
-from ..shared import session
+from ..shared.session import project_records
 
 KINDS = (catalog_layout.SEMANTIC_MODELS_DIR, catalog_layout.INTERACTIVE_REPORTS_DIR)
 
 
 def run(guid: str, force: bool = False) -> dict:
     root = catalog_roots.catalog_root()
-    found = [(kind, home) for kind in KINDS if (home := session.project_home(root, kind, guid)).is_dir()]
+    found = [(kind, home) for kind in KINDS if (home := project_records.project_home(root, kind, guid)).is_dir()]
     if not found:
         raise ProjectError(
-            instructions.text("remove_project_unknown", project=guid, folders="\n".join(str(session.project_home(root, k, guid)) for k in KINDS))
+            instructions.text("remove_project_unknown", project=guid, folders="\n".join(str(project_records.project_home(root, k, guid)) for k in KINDS))
         )
     [(kind, home)] = found
-    folder = session.recorded_directory(home) or home
+    folder = project_records.recorded_directory(home) or home
     _refuse_deployed(root, guid, folder)
     subject = layout.project_subject(kind, guid, home / project.WORK_DIR)
     _refuse_running(guid, subject)
@@ -67,7 +67,7 @@ def _refuse_named(root: Path, guid: str) -> None:
     named = library.spec_keys()[project.PROJECT_FILE]["model_project"]
     folder = root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR
     homes = sorted(p for p in folder.iterdir() if p.is_dir()) if folder.is_dir() else []
-    reports = [h.name for h in homes if project.settings(session.recorded_directory(h) or h).get(named) == guid]
+    reports = [h.name for h in homes if project.settings(project_records.recorded_directory(h) or h).get(named) == guid]
     if reports:
         raise ProjectError(instructions.text("remove_project_named", project=guid, reports="\n".join(reports)))
 

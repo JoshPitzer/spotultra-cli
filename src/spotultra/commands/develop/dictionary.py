@@ -1,8 +1,9 @@
 from ... import config, datafiles
 from ...core.project import Project
 from ...exchange import layout
-from ..shared import session, target
-from ..shared.publish import model_for_report
+from ..shared import target
+from ..shared.publish.loading import model_for_report
+from ..shared.session import command_run, opening
 
 
 def _texts() -> dict:
@@ -52,5 +53,5 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only))
+    project = opening.open_project(args.project)
+    return run(project, target.Work(command_run.project_run(project, args), project.report_only))

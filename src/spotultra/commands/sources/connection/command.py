@@ -1,0 +1,93 @@
+import shutil
+from pathlib import Path
+
+from ....core import connection, datasource
+from ....core.catalog import layout as catalog_layout
+from ....core.catalog import roots as catalog_roots
+from ....core.catalog.layout import DISCOVERY_KIND, PROBE_KIND
+from ....core.project import WORK_DIR, is_guid
+from ....errors import ProjectError
+from ....exchange import instructions, layout, runs
+from ...shared.publish import replacing
+from . import messages, tenant_work
+from .discovering import discover
+from .probing import probe
+from .summaries import listing
+
+
+def run(args):
+    root = catalog_roots.catalog_root()
+    names = layout.names()
+    arguments, actions = names["arguments"], names["actions"]
+    action, connection_id = getattr(args, arguments["action"]), getattr(args, arguments["id"])
+    if action is None:
+        return listing(root)
+    if not connection_id:
+        raise ProjectError(instructions.text("connection_needs_id", action=action))
+    if not is_guid(connection_id):
+        raise ProjectError(
+            instructions.text(
+                "not_guid",
+                where=args.command,
+                key=layout.texts()["placeholders"]["connection_id"],
+                value=connection_id,
+                what=layout.texts()["guid_things"]["connection"],
+            )
+        )
+    replace = replacing.replacements(getattr(args, instructions.dest("replace")), (PROBE_KIND, DISCOVERY_KIND))
+    work = tenant_work.connection_work(root, connection_id, args)
+    workspace = getattr(args, instructions.dest("workspace"))
+    if action == actions["discover"]:
+        return discover(
+            root,
+            connection_id,
+            getattr(args, instructions.dest("template")),
+            workspace,
+            getattr(args, instructions.dest("param")) or [],
+            replace,
+            work=work,
+            source_file=getattr(args, instructions.dest("source_file")),
+        )
+    if action == actions["probe"]:
+        return probe(root, connection_id, workspace, replace, work=work)
+    data_source = getattr(args, instructions.dest("data_source"))
+    if not data_source:
+        raise ProjectError(messages.texts()["needs_data_source"])
+    home = datasource.locate(root, data_source)
+    tenant = catalog_roots.tenant()
+    [listed] = work.round([runs.Ask("connections")])
+    available = listed.answer(names["downloads"]["connection_list"]) or []
+    found = [c for c in available if str(c.get(names["members"]["connection_id"])) == connection_id]
+    if not found:
+        _discard(root, connection_id)
+        raise ProjectError(instructions.text("connection_not_listed", connection=connection_id))
+    stored = connection.store(root, found[0], home.name, tenant)
+    stored[names["result"]["next"]] = messages.texts()["next_added"].format(name=datasource.record(home)["name"], mapping=catalog_layout.MAPPING_FILE)
+    return stored
+
+
+def _discard(root: Path, connection_id: str) -> None:
+    folder = connection.home(root, connection_id)
+    if (folder / connection.RECORD_FILE).is_file():
+        return
+    shutil.rmtree(folder / WORK_DIR, ignore_errors=True)
+    if folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
+
+
+def register(command) -> None:
+    names = layout.names()
+    actions = names["actions"]
+    c = command("connection", project=False, exchange=True)
+    c.arg(names["arguments"]["action"], nargs="?", choices=[actions["add"], actions["probe"], actions["discover"]])
+    c.arg(names["arguments"]["id"], nargs="?")
+    c.arg(instructions.option("data_source"))
+    c.arg(instructions.option("template"))
+    c.arg(instructions.option("workspace"))
+    c.arg(instructions.option("param"), action="append", default=[], metavar="NAME=VALUE")
+    c.arg(instructions.option("source_file"), metavar=layout.texts()["metavars"]["source_file"])
+    c.replace()
+
+
+def invoke(args):
+    return run(args)

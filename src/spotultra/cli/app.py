@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from .. import config
 from ..commands.setup import capabilities
-from ..commands.shared import session
+from ..commands.shared.session import command_run, run_log, vocabulary
 from ..errors import Pause, Restart, SpotUltraError, Uncertain
 from . import parser, reference
 from .render import render
@@ -27,13 +27,13 @@ def main(argv: list[str] | None = None) -> None:
     started, clock = datetime.now(timezone.utc), time.monotonic()
     argv_used = list(sys.argv[1:] if argv is None else argv)
     args.argv = argv_used
-    project = getattr(args, session.dest("project"), None)
+    project = getattr(args, vocabulary.dest("project"), None)
     logged = args.logged and args.catalog_project_scope and project
     if logged:
-        session.begin_run(project, args.command, argv_used, config.stamp(started))
-    names = session.exchange_names()
+        run_log.begin_run(project, args.command, argv_used, config.stamp(started))
+    names = vocabulary.exchange_names()
     outcomes = names["run_log"]["outcomes"]
-    as_json = getattr(args, session.dest("json"))
+    as_json = getattr(args, vocabulary.dest("json"))
     result, outcome, closed = None, outcomes["failed"], False
     try:
         result = _handled(args)
@@ -48,22 +48,22 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps({e.key: e.content}, indent=names["output"]["json_indent"], default=str) if as_json else e.text)
     except Uncertain as e:
         closed = True
-        outcome = session.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
-        print(session.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
+        outcome = vocabulary.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
+        print(vocabulary.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
         sys.exit(names["exit_codes"]["uncertain"])
     except SpotUltraError as e:
         closed = True
         result = getattr(e, "partial", None)
-        outcome = session.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
+        outcome = vocabulary.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
         if as_json and result is not None:
             print(render(result, args))
-        print(session.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
+        print(vocabulary.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
         sys.exit(names["exit_codes"]["error"])
     finally:
         if closed:
-            session.finish_runs()
+            command_run.finish_runs()
         if logged:
             ended = datetime.now(timezone.utc)
             failure = sys.exc_info()[1]
             partial = result if result is not None else getattr(failure, "partial", None)
-            session.record_run(project, args.command, argv_used, config.stamp(started), config.stamp(ended), time.monotonic() - clock, outcome, partial)
+            run_log.record_run(project, args.command, argv_used, config.stamp(started), config.stamp(ended), time.monotonic() - clock, outcome, partial)

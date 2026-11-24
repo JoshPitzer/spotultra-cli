@@ -4,7 +4,10 @@ import pytest
 from conftest import WORKSPACE, Tenant, replay
 
 from spotultra.commands.develop import evidence, remediation, ship
-from spotultra.commands.shared import connect, publish, session, state, target
+from spotultra.commands.shared import connect, state, target
+from spotultra.commands.shared.publish import bind_refresh
+from spotultra.commands.shared.session import opening
+from spotultra.core.catalog.layout import MODEL_KIND
 from spotultra.exchange import layout
 
 CONNECTION = "00000000-0000-4000-8000-0000000000c1"
@@ -53,12 +56,12 @@ def _evidence(tenant, project_dir):
 
 
 def _record(project_dir):
-    return state.item(session.open_project(project_dir), publish.MODEL_KIND)
+    return state.item(opening.open_project(project_dir), MODEL_KIND)
 
 
 def _rounds(project_dir):
     found = {}
-    for step in json.loads((session.open_project(project_dir).work / "run" / "run.json").read_text())["steps"]:
+    for step in json.loads((opening.open_project(project_dir).work / "run" / "run.json").read_text())["steps"]:
         found.setdefault(step["round"], []).append(step["tool"])
     return list(found.values())
 
@@ -68,7 +71,7 @@ def _tools(tenant, *names):
 
 
 def _inspected(project_dir):
-    return json.loads((session.open_project(project_dir).work / "evidence" / "inspect.json").read_text())
+    return json.loads((opening.open_project(project_dir).work / "evidence" / "inspect.json").read_text())
 
 
 def test_not_refreshable_answer_is_a_refresh_that_succeeded(project_dir, modes):
@@ -132,18 +135,18 @@ def test_bind_and_refresh_keeps_the_empty_bind_for_other_callers(project_dir, mo
 
     def bound(project, work):
         sources, connections = work.round(connect.reads(target.ModelTarget(WORKSPACE, DEPLOYED), WORKSPACE))
-        return publish.bind_and_refresh(project, work, target.ModelTarget(WORKSPACE, DEPLOYED), connect.plan(sources, connections, project), True, False)
+        return bind_refresh.bind_and_refresh(project, work, target.ModelTarget(WORKSPACE, DEPLOYED), connect.plan(sources, connections, project), True, False)
 
     assert replay(modes, project_dir, bound, command="connection")["connections"] == []
     assert modes.bindings == [] and _tools(modes, "bind_connections") == ["bind_connections"]
 
 
 def test_evidence_records_a_filed_data_source_failure(project_dir, modes):
-    state.record(session.open_project(project_dir), publish.MODEL_KIND, item_id=DEPLOYED, workspace_id=WORKSPACE, name="Shop")
+    state.record(opening.open_project(project_dir), MODEL_KIND, item_id=DEPLOYED, workspace_id=WORKSPACE, name="Shop")
     modes.sources_error = SOURCES_FAILED
     _evidence(modes, project_dir)
     assert _inspected(project_dir)["datasources"] == {"error": SOURCES_FAILED}
-    binding = json.loads((session.open_project(project_dir).work / "evidence" / "binding.json").read_text())
+    binding = json.loads((opening.open_project(project_dir).work / "evidence" / "binding.json").read_text())
     assert [b["connection_id"] for b in binding] == [CONNECTION]
 
 

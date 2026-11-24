@@ -3,7 +3,8 @@ from conftest import WORKSPACE, replay
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.operate import remove_model as remove_model_cmd
-from spotultra.commands.shared import session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.session import opening
 from spotultra.errors import ProjectError
 
 PROBE = "00000000-0000-4000-8000-0000000000e1"
@@ -30,7 +31,7 @@ def test_remove_model_requires_explicit_model(project_dir, tenant):
 
 
 def test_remove_model_forgets_the_deleted_item(project_dir, tenant):
-    project = session.open_project(project_dir)
+    project = opening.open_project(project_dir)
     state.record(project, "probe", name="Probe", workspace_id=WORKSPACE, item_id=PROBE, deployed_at="2026-01-01T00:00:00Z")
     state.record(project, "semantic_model", name="Other", workspace_id=WORKSPACE, item_id=OTHER, deployed_at="2026-01-01T00:00:00Z")
     result = replay(tenant, project_dir, lambda project, work: remove_model_cmd.run(project, work, PROBE), command="remove-model")

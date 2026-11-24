@@ -1,7 +1,9 @@
 import pytest
 from conftest import WORKSPACE, replay, template_rules
 
-from spotultra.commands.shared import publish, session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.publish import building, deployment
+from spotultra.commands.shared.session import opening
 from spotultra.core import checks, specyaml
 from spotultra.core.model import spec as model_spec
 from spotultra.errors import ProjectError, SpecError
@@ -26,7 +28,7 @@ def _shape(model) -> dict:
 
 def _deploy(tenant, project_dir, replace=None, approved=False):
     return replay(
-        tenant, project_dir, lambda project, work: publish.deploy_model(project, work, refresh=False, replace=replace), command="model", approved=approved
+        tenant, project_dir, lambda project, work: deployment.deploy_model(project, work, refresh=False, replace=replace), command="model", approved=approved
     )
 
 
@@ -83,7 +85,7 @@ def test_report_errors_are_located_and_collected(project_dir, report_dir, tenant
     path.write_text(path.read_text().replace("sort: Revenue desc", "sort: Revenue desc\n        colour: red").replace("values: [Orders]", "values: [Profit]"))
     model = model_spec.load(project_dir / "model.yaml", rules=template_rules())[0]
     with pytest.raises(SpecError) as e:
-        replay(tenant, report_dir, lambda project, work: publish.build_report(project, work, model=model), command="report")
+        replay(tenant, report_dir, lambda project, work: building.build_report(project, work, model=model), command="report")
     message = str(e.value)
     assert "report.yaml:" in message and "unknown keys ['colour']" in message and "unknown measure 'Profit'" in message
 
@@ -107,7 +109,7 @@ def test_an_item_the_project_did_not_deploy_needs_replace_and_approval(project_d
     item = _deploy(tenant, project_dir, replace={"semantic_model": SOMEONE_ELSES}, approved=True)
     assert item["created"] is False and item["id"] == SOMEONE_ELSES
     assert tenant.calls[0] == ("deploy_item", {"workspace": WORKSPACE, "type": "SemanticModel", "item": SOMEONE_ELSES})
-    recorded = state.item(session.open_project(project_dir), "semantic_model")
+    recorded = state.item(opening.open_project(project_dir), "semantic_model")
     assert recorded["item_id"] == SOMEONE_ELSES and recorded["workspace_id"] == WORKSPACE and len(recorded["definition_sha256"]) == 64
 
 
@@ -126,9 +128,9 @@ def test_item_recorded_in_state_is_replaced_silently(project_dir, tenant):
 
 def test_deploy_report_reports_created(project_dir, report_dir, tenant):
     tenant.shape = _shape(model_spec.load(project_dir / "model.yaml", rules=template_rules())[0])
-    project = session.open_project(report_dir)
+    project = opening.open_project(report_dir)
     state.record(project, "report", name="Shop Report", workspace_id=WORKSPACE, item_id=REPORT_ITEM)
-    result = replay(tenant, report_dir, lambda project, work: publish.deploy_report(project, work), command="report")
+    result = replay(tenant, report_dir, lambda project, work: deployment.deploy_report(project, work), command="report")
     assert result["created"] is False and result["id"] == REPORT_ITEM
     assert ("deploy_item", {"workspace": WORKSPACE, "type": "Report", "item": REPORT_ITEM}) in tenant.calls
 
@@ -167,7 +169,7 @@ def test_check_collects_model_and_checks_errors_in_one_run_and_report_errors_in_
     path.write_text(path.read_text().replace("Amount: decimal", "Amount: decmal"))
     (project_dir / "checks.yaml").write_text("- {name: a, dax: 'Foo[Bar]', source: structural}\n- {dax: '1'}\n")
     with pytest.raises(SpecError) as e:
-        check.run(session.open_project(project_dir), None)
+        check.run(opening.open_project(project_dir), None)
     lines = str(e.value).splitlines()
     assert any("decmal" in m and m.startswith("model.yaml:") for m in lines)
     assert any(m.startswith("checks.yaml:2:3:") for m in lines) and any("Foo" in m and m.startswith("checks.yaml:1:3:") for m in lines)

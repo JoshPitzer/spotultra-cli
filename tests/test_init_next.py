@@ -52,7 +52,7 @@ def test_init_with_a_requirement_keeps_the_catalog_next_step(workbench, tmp_path
 
 
 def test_one_authorization_at_init_covers_every_project_of_the_requirement(workbench, tmp_path):
-    from spotultra.commands.shared import session
+    from spotultra.commands.shared.session import authorization, opening
 
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
     rid = requirement_cmd.run("new", None, None, None, "CRM Sales", [crm])["requirement"]
@@ -60,7 +60,7 @@ def test_one_authorization_at_init_covers_every_project_of_the_requirement(workb
     model = "00000000-0000-4000-8000-0000000000b1"
     init_cmd.run(None, False, None, [], WORKSPACE, model=model, requirement_ref=rid)
     for folder in ("semantic-models/CRM Sales", "interactive-reports/CRM Sales"):
-        held = session.project_authorization(session.open_project(tmp_path / "work" / folder))
+        held = authorization.project_authorization(opening.open_project(tmp_path / "work" / folder))
         assert held.held(WORKSPACE) and not held.held("00000000-0000-4000-8000-0000000000b2")
 
 

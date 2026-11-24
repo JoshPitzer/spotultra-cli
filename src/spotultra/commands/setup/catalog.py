@@ -13,8 +13,8 @@ from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import naming as catalog_naming
 from ...core.catalog import roots as catalog_roots
 from ...exchange import instructions, layout
-from ..shared import session
-from ..sources import connection
+from ..shared.session import project_records
+from ..sources.connection import summaries
 
 
 def evidence() -> Path:
@@ -64,7 +64,7 @@ def state() -> dict:
         mapping = catalog_mapping.mapping(root)
         usable = {cid for ds in mapping for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)}
         shown = [report_keys[key] for key in ("connection", "name", "type", "path", "profile", "data_source")]
-        found[report_keys["connections"]] = [{k: c.get(k) for k in shown} for c in connection.listing(root) if c[report_keys["connection"]] in usable]
+        found[report_keys["connections"]] = [{k: c.get(k) for k in shown} for c in summaries.listing(root) if c[report_keys["connection"]] in usable]
         found[report_keys["projects"]] = {
             name: _count(root / catalog_layout.PROJECTS_DIR / name) for name in (catalog_layout.SEMANTIC_MODELS_DIR, catalog_layout.INTERACTIVE_REPORTS_DIR)
         }
@@ -88,7 +88,7 @@ def _requirement_state(root: Path, listed: dict, tenant: str | None) -> dict:
         record = datasource.record(ds_home) if (ds_home / datasource.RECORD_FILE).is_file() else {}
         documents = len(raw.manifest(ds_home)[names["raw_manifest"]["documents"]]) if (ds_home / raw.RAW_DIR / raw.MANIFEST_FILE).is_file() else 0
         connections = [
-            {report_keys["connection"]: cid, report_keys["profile"]: connection.profiled(root, cid), **connection.profile_choice(root, cid)}
+            {report_keys["connection"]: cid, report_keys["profile"]: summaries.profiled(root, cid), **summaries.profile_choice(root, cid)}
             for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)
         ]
         sources.append(
@@ -104,9 +104,11 @@ def _requirement_state(root: Path, listed: dict, tenant: str | None) -> dict:
         kind: [
             {
                 report_keys["project"]: pid,
-                report_keys["folder"]: str(session.recorded_directory(session.project_home(root, kind, pid)) or session.project_home(root, kind, pid)),
-                report_keys["built"]: (session.project_home(root, kind, pid) / evidence()).is_dir(),
-                report_keys["evidence"]: str(session.project_home(root, kind, pid) / evidence()),
+                report_keys["folder"]: str(
+                    project_records.recorded_directory(project_records.project_home(root, kind, pid)) or project_records.project_home(root, kind, pid)
+                ),
+                report_keys["built"]: (project_records.project_home(root, kind, pid) / evidence()).is_dir(),
+                report_keys["evidence"]: str(project_records.project_home(root, kind, pid) / evidence()),
             }
             for pid in ids
         ]
@@ -225,7 +227,7 @@ def brief(found: dict, context: dict) -> str | None:
         core_connection.home(root, cid) / project.PROFILE_FILE
         for ds in ids
         for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)
-        if connection.profiled(root, cid)
+        if summaries.profiled(root, cid)
     ]
     report_project = (
         bool(settings.get(config_keys["model"])) or (root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / str(project_id)).is_dir()

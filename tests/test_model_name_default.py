@@ -7,9 +7,11 @@ from conftest import replay, template_rules
 
 from spotultra.commands.develop import check
 from spotultra.commands.develop import edit as edit_flow
-from spotultra.commands.shared import publish, session
+from spotultra.commands.shared.publish import building, deployment, loading
+from spotultra.commands.shared.session import opening
 from spotultra.core import naming, pbip
 from spotultra.core.catalog import naming as catalog_naming
+from spotultra.core.catalog.layout import MODEL_KIND
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model.parsing import terms
 from spotultra.errors import SpecError
@@ -28,27 +30,27 @@ def _unnamed(project_dir: Path) -> Path:
 
 
 def _expected(project) -> str:
-    return naming.item(publish.MODEL_KIND, project.dir, project.name, project.requirement)
+    return naming.item(MODEL_KIND, project.dir, project.name, project.requirement)
 
 
 def test_a_model_without_a_name_builds_deploys_and_checks_under_the_conventional_name(project_dir, catalog_root, tenant):
     _convention(catalog_root)
     _unnamed(project_dir)
-    project = session.open_project(project_dir)
+    project = opening.open_project(project_dir)
     expected = _expected(project)
-    assert expected != project.name and publish.model_name(project) == expected
-    assert publish.load_model(project)[0].name == expected and publish.parse_model(project)[0].name == expected
-    built = publish.build_model(project)
+    assert expected != project.name and loading.model_name(project) == expected
+    assert loading.load_model(project)[0].name == expected and loading.parse_model(project)[0].name == expected
+    built = building.build_model(project)
     assert pbip.identify(Path(built[layout.names()["result"]["folder"]]))[1] == expected
     assert check.run(project, None)[layout.names()["result"]["model"]] == expected
-    replay(tenant, project_dir, lambda found, work: publish.deploy_all(found, work))
+    replay(tenant, project_dir, lambda found, work: deployment.deploy_all(found, work))
     assert list(tenant.items) == [expected]
 
 
 def test_a_written_name_outside_the_convention_still_fails_check(project_dir, catalog_root):
     _convention(catalog_root)
-    project = session.open_project(project_dir)
-    assert publish.load_model(project)[0].name == project.name
+    project = opening.open_project(project_dir)
+    assert loading.load_model(project)[0].name == project.name
     with pytest.raises(SpecError, match=rf"name '{re.escape(project.name)}' does not follow .* expected '{re.escape(_expected(project))}'"):
         check.run(project, None)
 
@@ -56,7 +58,7 @@ def test_a_written_name_outside_the_convention_still_fails_check(project_dir, ca
 def test_edit_checks_a_model_without_a_name_and_keeps_it_unwritten(project_dir, catalog_root):
     _convention(catalog_root)
     path = _unnamed(project_dir)
-    found = session.open_project(project_dir)
+    found = opening.open_project(project_dir)
     ok = layout.names()["check_status"]["ok"]
     assert edit_flow.run(found, op="{set: {culture: en-GB}}").endswith(ok)
     edited = yaml.safe_load(path.read_text())

@@ -8,6 +8,7 @@ from ...core.catalog import content as catalog_content
 from ...core.catalog import records as catalog_records
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog import templates as catalog_templates
+from ...core.catalog.layout import MODEL_KIND
 from ...core.model.parsing import terms as model_terms
 from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
 from ...core.report import theme as theme_mod
@@ -15,7 +16,8 @@ from ...core.report.template import options as template_options
 from ...errors import ProjectError, SpecError, SpotUltraError
 from ...exchange import instructions
 from ...exchange import layout as exchange_layout
-from ..shared import publish, session, state
+from ..shared import state
+from ..shared.session import opening
 
 
 def _texts() -> dict:
@@ -37,7 +39,7 @@ def leaves() -> dict[str, tuple[str, ...]]:
 def run(project_dir: str | None = None, section: str | None = None, reference: str = "", report_template: str | None = None) -> str:
     if report_template is not None and (section != section_name("report") or not report_template.strip()):
         raise ProjectError(_texts()["template_needs_report"])
-    project = session.open_project(project_dir) if project_dir and Path(project_dir, PROJECT_FILE).exists() else None
+    project = opening.open_project(project_dir) if project_dir and Path(project_dir, PROJECT_FILE).exists() else None
     if report_template is not None:
         return template_section(project, report_template)
     if section:
@@ -59,7 +61,7 @@ def step(project: Project) -> str:
 
 def _model_shipped(project: Project) -> bool:
     try:
-        return bool(state.item(project, publish.MODEL_KIND).get(exchange_layout.names()["records"]["refreshed_at"]))
+        return bool(state.item(project, MODEL_KIND).get(exchange_layout.names()["records"]["refreshed_at"]))
     except SpotUltraError:
         return False
 

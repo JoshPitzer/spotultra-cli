@@ -5,7 +5,8 @@ import pytest
 from conftest import MODEL_PROJECT, WORKSPACE, Tenant, drive, install_data_folder, make_project, serving
 
 from spotultra.cli import app
-from spotultra.commands.shared import session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.session import opening
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import roots as catalog_roots
@@ -25,7 +26,7 @@ def test_a_command_that_needs_the_tenant_asks_for_authorization_first(project_di
 
 
 def _record(project_dir) -> dict:
-    return json.loads((session.open_project(project_dir).work / "run" / "run.json").read_text())
+    return json.loads((opening.open_project(project_dir).work / "run" / "run.json").read_text())
 
 
 def _interrupt(tenant, tool: str, after: bool):
@@ -53,7 +54,7 @@ def test_a_command_calls_each_step_itself_and_records_the_item_by_kind(project_d
     assert [tool for tool, _ in tenant.calls] == ["deploy_item", "read_data_sources", "read_connections"]
     record = _record(project_dir)
     assert record["finished"] is True and record["run_id"] and all(s["settled"] for s in record["steps"])
-    assert state.item(session.open_project(project_dir), "semantic_model")["item_id"] == printed["id"]
+    assert state.item(opening.open_project(project_dir), "semantic_model")["item_id"] == printed["id"]
 
 
 def test_a_run_cut_off_mid_way_resumes_without_sending_a_step_twice(project_dir, tenant, capsys):
@@ -130,7 +131,7 @@ def test_an_own_item_gone_from_the_tenant_is_forgotten(project_dir, tenant, caps
     tenant.failures["deploy_item"] = {"code": "item_not_found", "message": "gone"}
     code, _, err = drive(["model", "deploy", "-p", str(project_dir)], tenant, capsys)
     assert code == 2 and "no longer in the tenant" in err
-    assert "item_id" not in state.item(session.open_project(project_dir), "semantic_model")
+    assert "item_id" not in state.item(opening.open_project(project_dir), "semantic_model")
     tenant.failures.clear()
     code, printed, _ = drive(["model", "deploy", "-p", str(project_dir)], tenant, capsys)
     assert printed["created"] is True
@@ -173,22 +174,22 @@ def test_a_project_in_another_directory_keeps_its_work_folder_in_the_catalog(cat
     elsewhere = tmp_path / "elsewhere"
     guid = "00000000-0000-4000-8000-000000000009"
     folder = make_project(catalog_root, catalog_layout.SEMANTIC_MODELS_DIR, guid, f"name: Away\nworkspace: {WORKSPACE}\n", elsewhere)
-    found = session.open_project(folder)
+    found = opening.open_project(folder)
     assert found.work == catalog_root / "projects" / "semantic-models" / guid / ".spotultra" and found.kind == "semantic-models"
     copy = tmp_path / "copy"
     copy.mkdir()
     (copy / "spotultra.yaml").write_text((folder / "spotultra.yaml").read_text())
     with pytest.raises(ProjectError, match="this is a copy, or the folder moved"):
-        session.open_project(copy)
+        opening.open_project(copy)
     (copy / "spotultra.yaml").write_text(f"name: Away\nworkspace: {WORKSPACE}\n")
     with pytest.raises(ProjectError, match="has no `project` key"):
-        session.open_project(copy)
+        opening.open_project(copy)
 
 
 def test_names_where_guids_belong_are_refused(project_dir):
     (project_dir / "spotultra.yaml").write_text(f"project: {MODEL_PROJECT}\nname: Shop\nworkspace: My Workspace\n")
     with pytest.raises(ProjectError, match="must hold a GUID"):
-        session.open_project(project_dir)
+        opening.open_project(project_dir)
 
 
 def test_init_asks_where_the_project_is_developed_and_records_it(catalog_root, tmp_path):
@@ -197,11 +198,11 @@ def test_init_asks_where_the_project_is_developed_and_records_it(catalog_root, t
     with pytest.raises(ProjectError, match="develop them in the Spotultra catalog or in a folder they"):
         init.run(None, False, "sql", ["Server=s", "Database=d"], WORKSPACE)
     init.run(str(tmp_path / "mine"), False, "sql", ["Server=s", "Database=d"], WORKSPACE, name="Mine")
-    found = session.open_project(tmp_path / "mine")
+    found = opening.open_project(tmp_path / "mine")
     record = json.loads((found.home / "project.json").read_text())
     assert record == {"project": found.guid, "kind": "semantic-models", "directory": str((tmp_path / "mine").resolve())}
     init.run(str(tmp_path / "mine"), False, "sql", ["Server=s", "Database=d"], WORKSPACE, name="Mine", force=True)
-    assert session.open_project(tmp_path / "mine").guid == found.guid
+    assert opening.open_project(tmp_path / "mine").guid == found.guid
     init.run(None, True, "sql", ["Server=s", "Database=d"], WORKSPACE, name="Here")
     homes = sorted(p.name for p in (catalog_root / "projects" / "semantic-models").iterdir())
     assert len(homes) == 2 and found.guid in homes

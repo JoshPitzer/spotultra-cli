@@ -5,12 +5,15 @@ from pathlib import Path
 
 from ... import config, datafiles
 from ...core import pbip, settings
+from ...core.catalog.layout import MODEL_KIND, REPORT_KIND
 from ...core.model.semantic import Model
 from ...core.project import REPORT_FILE, WORKFLOWS, Project
 from ...core.report import writer as report_writer
 from ...errors import Pause, ProjectError, SpotUltraError
 from ...exchange import instructions, layout, runs
-from ..shared import connect, publish, session, state, target
+from ..shared import connect, state, target
+from ..shared.publish import bind_refresh, building, deploying, deployment, loading, member_palette, refreshing
+from ..shared.session import command_run, opening, output
 from . import check, evidence, remediation, verify
 
 
@@ -66,13 +69,13 @@ def _ship(project, work, active, refresh, rebind, force, replace, log, result, t
         loaded = (timed(named["shape"], lambda: work.shape(found)[0]), []) if found else None
         result[keys["check"]] = timed(named["check"], check.run, project, work, loaded[0] if loaded else None)
         workspace = project.workspace
-        loaded = loaded or timed(named["build"], publish.load_model, project)
+        loaded = loaded or timed(named["build"], loading.load_model, project)
         if named["model"] in active:
             result[keys["model"]] = timed(named["model"], _model, project, work, workspace, loaded, refresh, rebind, force, replace)
             log(texts["model_line"].format(state=texts["skipped"] if result[keys["model"]].get(keys["skipped"]) else texts["deployed"]))
             refreshed = result[keys["model"]].get(keys["refresh"], {})
             status = refreshed.get(target.member("refresh_status"))
-            if status is not None and not publish.refresh_succeeded(status):
+            if status is not None and not refreshing.refresh_succeeded(status):
                 result[keys["stopped"]] = _incomplete(refreshed, texts)
                 return _finish(project, work, result, verified, timed)
         if named["checks"] in active:
@@ -133,7 +136,7 @@ def _handover(project: Project, result: dict, verified: dict, found: target.Mode
 def _model_handover(project: Project, result: dict, verified: dict, model_name: str) -> str:
     names = layout.names()
     keys = names["result"]
-    model_id = result.get(keys["model"], {}).get(keys["id"]) or state.item(project, publish.MODEL_KIND).get(names["records"]["item_id"])
+    model_id = result.get(keys["model"], {}).get(keys["id"]) or state.item(project, MODEL_KIND).get(names["records"]["item_id"])
     checked = names["verify"]
     problems = len(verified.get(checked["measure_errors"]) or {}) + len(verified.get(checked["column_errors"]) or {})
     checks = result.get(keys["checks"]) or {}
@@ -207,17 +210,17 @@ def _finish(project: Project, work: target.Work, result: dict, verified: dict, t
 def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, refresh: bool, rebind: bool, force: bool, replace: dict | None) -> dict:
     names = layout.names()
     keys, records, shown = names["decisions"], names["records"], names["result"]
-    built = publish.build_model(project, loaded)
+    built = building.build_model(project, loaded)
     folder = Path(built[shown["folder"]])
     _, name = pbip.identify(folder)
     digest = pbip.digest(pbip.parts(folder))
-    known = state.item(project, publish.MODEL_KIND)
+    known = state.item(project, MODEL_KIND)
     unchanged = work.decide(
         keys["model_unchanged"],
         lambda: bool(known.get(records["item_id"])) and known.get(records["workspace_id"]) == workspace and known.get(records["definition_sha256"]) == digest,
     )
     if unchanged and not force:
-        existing = target.ModelTarget(workspace, str(known.get(records["item_id"])), publish.MODEL_KIND)
+        existing = target.ModelTarget(workspace, str(known.get(records["item_id"])), MODEL_KIND)
         recorded = work.decide(
             keys["refresh_recorded"],
             lambda: {
@@ -237,7 +240,7 @@ def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, r
             latest = _latest(history)
         if latest.get(target.member("refresh_status")) == target.member("refresh_completed") and _covers(latest, recorded):
             return _skipped(project, work, known, existing, name, sources, connections, rebind, refresh)
-    return publish.deploy_model(project, work, refresh=True, replace=replace, built=built, model=loaded[0])
+    return deployment.deploy_model(project, work, refresh=True, replace=replace, built=built, model=loaded[0])
 
 
 def _skipped(
@@ -258,7 +261,7 @@ def _skipped(
     if _binding_changed(project, matches, binding):
         result[shown["rebound"]] = _texts()["rebound"]
         rebind = refresh = True
-    result.update(publish.bind_and_refresh(project, work, existing, matches, rebind, refresh, bind_empty=False))
+    result.update(bind_refresh.bind_and_refresh(project, work, existing, matches, rebind, refresh, bind_empty=False))
     return result
 
 
@@ -285,17 +288,17 @@ def _report(
     model_id = found.model_id
     spec = report_writer.load(project.path(REPORT_FILE))
     template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
-    wanted, queries = publish.palette_queries(project, spec, model, template)
+    wanted, queries = member_palette.palette_queries(project, spec, model, template)
     asks = [target.workspace_ask(found.workspace_id)] + ([runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)] if queries else [])
     answers = work.round(asks)
-    members = publish.palette_members(wanted, answers[1]) if queries else {}
+    members = member_palette.palette_members(wanted, answers[1]) if queries else {}
     names = layout.names()
     records, shown = names["records"], names["result"]
-    built = publish.build_report(project, work, model, found, target.workspace_name(answers[0]), members)
+    built = building.build_report(project, work, model, found, target.workspace_name(answers[0]), members)
     folder = Path(built[shown["folder"]])
     _, name = pbip.identify(folder)
     digest = pbip.digest(pbip.bind_for_service(pbip.parts(folder), model_id))
-    known = state.item(project, publish.REPORT_KIND)
+    known = state.item(project, REPORT_KIND)
     pages, visuals, warnings = shown["pages"], shown["visuals"], shown["warnings"]
     summary = {pages: built[pages], visuals: built[visuals], **({warnings: built[warnings]} if built.get(warnings) else {})}
     unchanged = work.decide(
@@ -305,7 +308,7 @@ def _report(
     if not force and unchanged:
         arguments = layout.tools()["arguments"]
         asked = {arguments["workspace"]: workspace, arguments["item"]: known.get(records["item_id"])}
-        [deployed] = work.round([runs.Ask("report", asked, own=publish.REPORT_KIND)])
+        [deployed] = work.round([runs.Ask("report", asked, own=REPORT_KIND)])
         read = deployed.answer(*layout.item_place("report")) or {}
         if read.get(target.member("report_dataset")) == model_id:
             return {
@@ -315,11 +318,11 @@ def _report(
                 **summary,
                 shown["url"]: read.get(target.member("report_url")),
             }
-    ask, parts, name = publish.deploy_ask(
-        work, lambda: publish.deploy_decision(project, publish.REPORT_KIND, workspace, replace), publish.REPORT_KIND, workspace, folder, model_id
+    ask, parts, name = deploying.deploy_ask(
+        work, lambda: deploying.deploy_decision(project, REPORT_KIND, workspace, replace), REPORT_KIND, workspace, folder, model_id
     )
     [deployed] = work.round([ask])
-    item_id = publish.recorded_deploy(project, work, deployed, publish.REPORT_KIND, name, workspace, parts, model_id=model_id)
+    item_id = deploying.recorded_deploy(project, work, deployed, REPORT_KIND, name, workspace, parts, model_id=model_id)
     return {
         shown["report"]: name,
         shown["id"]: item_id,
@@ -361,8 +364,8 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    work = target.Work(session.project_run(project, args), project.report_only)
+    project = opening.open_project(args.project)
+    work = target.Work(command_run.project_run(project, args), project.report_only)
     until, refresh = getattr(args, instructions.dest("until")), getattr(args, instructions.dest("refresh"))
     rebind, force = getattr(args, instructions.dest("rebind")), getattr(args, instructions.dest("force"))
-    return run(project, work, args.start, until, refresh, rebind, force, args.replace, session.progress)
+    return run(project, work, args.start, until, refresh, rebind, force, args.replace, output.progress)

@@ -8,7 +8,9 @@ from conftest import BOUND_MODEL, WORKSPACE, replay
 
 from spotultra import config, datafiles
 from spotultra.commands.develop import verify
-from spotultra.commands.shared import publish, session, state, target
+from spotultra.commands.shared import state, target
+from spotultra.commands.shared.publish import building, loading
+from spotultra.commands.shared.session import opening
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.report import query as report_query
@@ -29,18 +31,18 @@ def _rows(query: str) -> list[dict]:
 
 @pytest.fixture
 def built(project_dir):
-    project = session.open_project(project_dir)
+    project = opening.open_project(project_dir)
     state.record(project, "semantic_model", item_id=MODEL_ID, workspace_id=WORKSPACE, name="Shop")
     return project
 
 
 @pytest.fixture
 def built_report(project_dir, report_dir, tenant, monkeypatch):
-    monkeypatch.setattr(publish.config, "get", _xmla_only(publish.config.get))
-    model, _ = publish.load_model(session.open_project(project_dir))
-    replay(tenant, report_dir, lambda project, work: publish.build_report(project, work, model=model, bound=target.resolve(project)), command="report")
+    monkeypatch.setattr(config, "get", _xmla_only(config.get))
+    model, _ = loading.load_model(opening.open_project(project_dir))
+    replay(tenant, report_dir, lambda project, work: building.build_report(project, work, model=model, bound=target.resolve(project)), command="report")
     tenant.calls.clear()
-    return session.open_project(report_dir)
+    return opening.open_project(report_dir)
 
 
 def _stub(tenant, fail=lambda q: False, rows=_rows):

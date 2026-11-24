@@ -1,5 +1,5 @@
 from ...exchange import layout
-from ..shared import publish
+from ..shared.publish import building, deployment, invocation, replacing
 
 
 def register(command) -> None:
@@ -9,7 +9,7 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project, work = publish.project_work(args)
+    project, work = invocation.project_work(args)
     if args.action == layout.names()["actions"]["build"]:
-        return publish.build_report(project, work)
-    return publish.deploy_report(project, work, publish.replacements(args.replace))
+        return building.build_report(project, work)
+    return deployment.deploy_report(project, work, replacing.replacements(args.replace))

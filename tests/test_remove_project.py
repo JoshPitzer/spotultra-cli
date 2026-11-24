@@ -5,7 +5,8 @@ from conftest import MODEL_PROJECT, REPORT_PROJECT, WORKSPACE, make_project
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.operate import remove_project
-from spotultra.commands.shared import session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.session import opening, project_records
 from spotultra.core import project, requirement
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.errors import ProjectError
@@ -32,7 +33,7 @@ def test_the_cli_takes_the_project_guid_and_force():
 
 def test_a_model_project_in_the_catalog_is_removed_with_its_downloads_and_registration(project_dir, catalog_root):
     kind = catalog_layout.SEMANTIC_MODELS_DIR
-    home = session.project_home(catalog_root, kind, MODEL_PROJECT)
+    home = project_records.project_home(catalog_root, kind, MODEL_PROJECT)
     downloads = _downloads(kind, MODEL_PROJECT, home)
     downloads.mkdir(parents=True)
     (downloads / "outcome.json").write_text("{}")
@@ -51,13 +52,13 @@ def test_a_project_whose_files_are_outside_the_catalog_keeps_that_folder(catalog
     kind = catalog_layout.SEMANTIC_MODELS_DIR
     folder = make_project(catalog_root, kind, MODEL_PROJECT, f"name: Shop\nworkspace: {WORKSPACE}\n", tmp_path / "work")
     (folder / "model.yaml").write_text("name: Shop\n")
-    home = session.project_home(catalog_root, kind, MODEL_PROJECT)
+    home = project_records.project_home(catalog_root, kind, MODEL_PROJECT)
     assert remove_project.run(MODEL_PROJECT) == {"project": MODEL_PROJECT, "removed": [str(home)], "kept": str(folder)}
     assert not home.exists() and (folder / "model.yaml").is_file()
 
 
 def test_recorded_deployed_items_are_refused_and_nothing_is_removed(project_dir, catalog_root):
-    state.record(session.open_project(project_dir), "semantic_model", name="Shop", workspace_id=WORKSPACE, item_id=OTHER, deployed_at="2026-01-01T00:00:00Z")
+    state.record(opening.open_project(project_dir), "semantic_model", name="Shop", workspace_id=WORKSPACE, item_id=OTHER, deployed_at="2026-01-01T00:00:00Z")
     with pytest.raises(ProjectError, match="still has deployed items recorded") as refused:
         remove_project.run(MODEL_PROJECT, force=True)
     assert f"semantic_model Shop ({OTHER})" in str(refused.value).splitlines() and project_dir.is_dir()
@@ -65,7 +66,7 @@ def test_recorded_deployed_items_are_refused_and_nothing_is_removed(project_dir,
 
 def test_a_step_of_an_unfinished_run_is_refused(project_dir, catalog_root):
     kind = catalog_layout.SEMANTIC_MODELS_DIR
-    home = session.project_home(catalog_root, kind, MODEL_PROJECT)
+    home = project_records.project_home(catalog_root, kind, MODEL_PROJECT)
     keys = layout.names()["run"]
     steps = [
         {keys["step"]: 1, keys["tool"]: "deploy_item", keys["settled"]: False},
@@ -93,7 +94,7 @@ def test_a_model_project_a_report_project_names_is_refused(project_dir, catalog_
 
 
 def test_a_report_project_is_removed_with_force(report_dir, catalog_root):
-    home = session.project_home(catalog_root, catalog_layout.INTERACTIVE_REPORTS_DIR, REPORT_PROJECT)
+    home = project_records.project_home(catalog_root, catalog_layout.INTERACTIVE_REPORTS_DIR, REPORT_PROJECT)
     assert remove_project.run(REPORT_PROJECT, force=True) == {"project": REPORT_PROJECT, "removed": [str(home)]}
     assert not home.exists()
 
@@ -101,4 +102,4 @@ def test_a_report_project_is_removed_with_force(report_dir, catalog_root):
 def test_an_unknown_project_is_refused_naming_where_it_looked(catalog_root):
     with pytest.raises(ProjectError, match="no project") as refused:
         remove_project.run(OTHER)
-    assert str(session.project_home(catalog_root, catalog_layout.SEMANTIC_MODELS_DIR, OTHER)) in str(refused.value).splitlines()
+    assert str(project_records.project_home(catalog_root, catalog_layout.SEMANTIC_MODELS_DIR, OTHER)) in str(refused.value).splitlines()

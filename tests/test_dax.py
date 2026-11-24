@@ -7,7 +7,8 @@ from conftest import WORKSPACE, replay, template_rules
 
 from spotultra.commands.develop import check, verify
 from spotultra.commands.operate import query as query_cmd
-from spotultra.commands.shared import session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.session import opening
 from spotultra.core import dax
 from spotultra.errors import SpecError
 
@@ -18,7 +19,7 @@ OTHER_ID = "00000000-0000-4000-8000-0000000000d3"
 
 
 def _deployed(project_dir):
-    project = session.open_project(project_dir)
+    project = opening.open_project(project_dir)
     state.record(project, "semantic_model", item_id=MODEL_ID, workspace_id=WORKSPACE, name="Shop")
     state.record(project, "discovery", item_id=DISCOVERY_ID, workspace_id=WORKSPACE, name="Shop Discovery")
 
@@ -86,7 +87,7 @@ def test_check_fails_offline_on_unknown_references(project_dir):
         '- {name: added, dax: "SUMX(ADDCOLUMNS(Order, \\"n\\", 1), [n])", source: structural}\n'
     )
     with pytest.raises(SpecError) as e:
-        check.run(session.open_project(project_dir), None)
+        check.run(opening.open_project(project_dir), None)
     message = str(e.value)
     assert "check 'bad column': unknown column Order[Missing]" in message
     assert "check 'bad table': unknown table 'Foo'" in message
@@ -99,14 +100,14 @@ def test_table_constructor_columns_are_not_unknown_references(project_dir):
         '- {name: two, dax: "SUMX({(1, 2), (3, 4)}, [Value1] * [Value2])", source: structural}\n'
         '- {name: plain, dax: "COUNTROWS(Order) + [Value]", source: structural}\n'
     )
-    result = check.run(session.open_project(project_dir), None)
+    result = check.run(opening.open_project(project_dir), None)
     assert result["warnings"] == ["checks.yaml:3:3: check 'plain': [Value] is not a measure or column in the model"]
     assert dax.references("MAXX({1}, [Value])", TABLES)["constructed"] is True
 
 
 def test_check_passes_and_warns_on_unresolved_bare_reference(project_dir):
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "COUNTROWS(Order) + [Revenue] + [Profit]", source: structural}\n')
-    result = check.run(session.open_project(project_dir), None)
+    result = check.run(opening.open_project(project_dir), None)
     assert result["checks"] == 1 and "report" not in result
     assert result["warnings"] == ["checks.yaml:1:3: check 'rows': [Profit] is not a measure or column in the model"]
 
@@ -283,7 +284,7 @@ def test_check_rejects_variables_named_after_dax_functions(project_dir):
     path.write_text(path.read_text().replace('expr: "COUNTROWS(Order)"', 'expr: "VAR Status = COUNTROWS(Order) VAR MinA = 1 RETURN Status + MinA"'))
     (project_dir / "checks.yaml").write_text('- {name: rows, dax: "VAR id = COUNTROWS(Order) RETURN id", expect: 0, source: structural}\n')
     with pytest.raises(SpecError) as e:
-        check.run(session.open_project(project_dir), None)
+        check.run(opening.open_project(project_dir), None)
     message = str(e.value)
     assert "measure 'Orders': VAR Status is named after a DAX function or reserved word" in message and "rename it (for example _Status)" in message
     assert "VAR MinA" in message and "check 'rows': VAR id" in message
@@ -291,7 +292,7 @@ def test_check_rejects_variables_named_after_dax_functions(project_dir):
 
 def test_check_warns_past_the_check_budget(project_dir):
     (project_dir / "checks.yaml").write_text("".join(f'- {{name: c{i}, dax: "COUNTROWS(Order)", expect: 0, source: structural}}\n' for i in range(61)))
-    result = check.run(session.open_project(project_dir), None)
+    result = check.run(opening.open_project(project_dir), None)
     assert result["checks"] == 61 and any("61 checks" in w and "about 50" in w for w in result["warnings"])
     (project_dir / "checks.yaml").write_text("".join(f'- {{name: c{i}, dax: "COUNTROWS(Order)", expect: 0, source: structural}}\n' for i in range(60)))
-    assert check.run(session.open_project(project_dir), None)["warnings"] == []
+    assert check.run(opening.open_project(project_dir), None)["warnings"] == []

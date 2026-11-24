@@ -11,7 +11,9 @@ from .....core.project import REPORT_FILE, is_guid
 from .....core.report import slots, writer
 from .....errors import ProjectError, ServiceError
 from .....exchange import instructions, layout, requests, runs
-from ....shared import publish, report_members, session, target
+from ....shared import report_members, target
+from ....shared.publish import refreshing, replacing
+from ....shared.session import authorization, command_run
 from ...example import texts as example_texts
 from ..library import appearance, loading, references
 from . import assembly, stored
@@ -24,7 +26,7 @@ def _messages() -> dict:
 
 
 def preview(root: Path, reference: str | None, workspace: str | None, replace: list, gallery: bool = False, component: str | None = None, args=None) -> dict:
-    replace = publish.replacements(replace, stored.ITEM_KEYS)
+    replace = replacing.replacements(replace, stored.ITEM_KEYS)
     home = catalog_content.preview_dir(root.resolve())
     build = home / stored.WORK_DIR / stored.BUILD_DIR
     if build.resolve() != build:
@@ -90,8 +92,8 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
 
             work.apply(made, recorded)
         found = target.ModelTarget(workspace_id, deployed[result["id"]], MODEL_KEY)
-        [refreshed] = work.round([publish.refresh_ask(found)])
-        refresh = publish.refreshed(refreshed)
+        [refreshed] = work.round([refreshing.refresh_ask(found)])
+        refresh = refreshing.refreshed(refreshed)
         if refresh.get(target.member("refresh_status")) != target.member("refresh_completed"):
             raise ServiceError(
                 instructions.text(
@@ -243,7 +245,9 @@ def _work(home: Path, args) -> target.Work:
         stored.write(home, {**stored.read(home), **values})
 
     subject = layout.preview_subject(home / stored.WORK_DIR)
-    run = runs.Run(subject, args.command, session.arguments(args), runs.options(args, None), session.Authorized(lambda: stored.read(home), write), forget)
+    run = runs.Run(
+        subject, args.command, command_run.arguments(args), runs.options(args, None), authorization.Authorized(lambda: stored.read(home), write), forget
+    )
     return target.Work(run)
 
 

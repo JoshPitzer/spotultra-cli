@@ -3,7 +3,7 @@ import re
 import pytest
 import yaml
 
-from spotultra.commands.shared import publish
+from spotultra.commands.shared.publish import loading, navigation
 from spotultra.core import library, mcode
 from spotultra.core.discovery import models
 from spotultra.core.model import tmdl
@@ -77,7 +77,7 @@ def test_every_template_round_trips_any_source_name(project_dir, template):
     source = resolve_source(project)
     keys = {"Name", *(source.get("list_columns") or [])}
     rows = [{k: ("Sheet" if k == "Kind" else name) for k in keys} for name in NAMES]
-    discovery = models.profiling("D", source, None, rows, [publish.model_source(project)["navigate"](row) for row in rows])
+    discovery = models.profiling("D", source, None, rows, [navigation.model_source(project)["navigate"](row) for row in rows])
     _, items = models.generated(source, len(rows))
     for name, item in zip(NAMES, items, strict=True):
         assert name in literals(discovery.expressions[item]) and not mcode.PLACEHOLDER.search(discovery.expressions[item]), (template, name)
@@ -86,7 +86,7 @@ def test_every_template_round_trips_any_source_name(project_dir, template):
         mapping = {k: ("Sheet" if k == "Kind" else name) for k in keys}
         model = {"name": "M", "tables": {"T": {"source": mapping, "columns": {"C": {"from": name}}}}}
         (project_dir / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True))
-        built, _ = publish.load_model(project)
+        built, _ = loading.load_model(project)
         m = built.table("T").m
         found = literals(m)
         assert name in found, (template, name)
@@ -172,5 +172,5 @@ def test_older_profile_rows_without_item_fall_back_to_name(project_dir):
     discovery.mkdir(parents=True)
     discovery.joinpath("profile.json").write_text(json.dumps({"tables": [{"name": "Sales", "source": {"Name": "Sales", "Kind": "Sheet"}}]}))
     (project_dir / "model.yaml").write_text("name: M\ntables:\n  T: {source: Sales, columns: {C: {}}}\n")
-    m = publish.load_model(project)[0].table("T").m
+    m = loading.load_model(project)[0].table("T").m
     assert 'Source{[Name = "Sales", Kind = "Sheet"]}[Data]' in m

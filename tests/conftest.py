@@ -339,12 +339,13 @@ def serving(tenant: "Tenant"):
 def replay(tenant: "Tenant", project_dir: Path, call, command: str = "ship", approved: bool = False):
     from argparse import Namespace
 
-    from spotultra.commands.shared import session, target
+    from spotultra.commands.shared import target
+    from spotultra.commands.shared.session import command_run, opening
     from spotultra.exchange import runs
 
-    found = session.open_project(project_dir)
+    found = opening.open_project(project_dir)
     args = Namespace(command=command, authorized_by_user=True, approved_by_user=approved, argv=[command], project=str(project_dir))
-    work = target.Work(session.project_run(found, args), found.report_only)
+    work = target.Work(command_run.project_run(found, args), found.report_only)
     with serving(tenant):
         try:
             return call(found, work)

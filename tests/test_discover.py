@@ -3,7 +3,8 @@ import json
 import pytest
 from conftest import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE, drive, replay
 
-from spotultra.commands.shared import session, state
+from spotultra.commands.shared import state
+from spotultra.commands.shared.session import opening
 from spotultra.commands.sources import discover
 from spotultra.core import mcode
 from spotultra.core.discovery import models
@@ -83,7 +84,7 @@ def test_discover_prints_the_model_guide_after_the_draft(project_dir, fake, tena
 
 def test_first_run_records_the_refresh_and_profile(project_dir, fake, tenant):
     result = _discover(tenant, project_dir)
-    known = state.item(session.open_project(project_dir), "discovery")
+    known = state.item(opening.open_project(project_dir), "discovery")
     assert _changes(tenant) == ["deploy_item", "refresh_model", "deploy_item", "refresh_model"] and "resumed" not in result
     assert (known["refresh_id"], known["refresh_request_id"], known["profiled_refresh_id"]) == (102, "req-2", 102)
     assert known["listed"] == [{"Name": "T"}] and [a.get("item") for t, a in tenant.calls if t == "deploy_item"] == [None, known["item_id"]]
@@ -121,7 +122,7 @@ def test_failed_list_query_after_the_first_refresh_resumes_with_the_second_pass(
     tenant.calls.clear()
     result = _discover(tenant, project_dir)
     assert _changes(tenant) == ["deploy_item", "refresh_model"] and result["resumed"] == "resumed from refresh 101"
-    assert state.item(session.open_project(project_dir), "discovery")["profiled_refresh_id"] == 102
+    assert state.item(opening.open_project(project_dir), "discovery")["profiled_refresh_id"] == 102
 
 
 def test_changed_definition_does_not_resume(project_dir, fake, tenant):
@@ -143,7 +144,7 @@ def test_missing_item_does_not_resume(project_dir, fake, tenant, capsys):
     tenant.failures["run_queries"] = {"code": "item_not_found", "message": "gone"}
     code, _, err = drive(["discover", "-p", str(project_dir)], tenant, capsys)
     assert code == 2 and "no longer in the tenant" in err
-    assert "item_id" not in state.item(session.open_project(project_dir), "discovery")
+    assert "item_id" not in state.item(opening.open_project(project_dir), "discovery")
     tenant.failures.clear()
     tenant.calls.clear()
     result = _discover(tenant, project_dir)
@@ -159,7 +160,7 @@ def test_hint_queries_are_best_effort(project_dir, fake, tenant, failing, note):
     result = _discover(tenant, project_dir)
     assert result["notes"] == [note]
     assert note in (project_dir / "profile.md").read_text()
-    assert json.loads((session.open_project(project_dir).work / "discovery" / "profile.json").read_text())["notes"] == [note]
+    assert json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())["notes"] == [note]
 
 
 def test_join_queries_are_best_effort(project_dir, fake, tenant, monkeypatch):
@@ -214,7 +215,7 @@ def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_
     assert (
         (project_dir / PROFILE_FILE).read_text().startswith("# Source profile: Shop")
         and (project_dir / MODEL_FILE).is_file()
-        and (session.open_project(project_dir).work / DISCOVERY_DIR / "profile.json").is_file()
+        and (opening.open_project(project_dir).work / DISCOVERY_DIR / "profile.json").is_file()
     )
     assert any("profile reused from connection" in line for line in logged)
 
@@ -309,7 +310,7 @@ KINDS = [
 
 
 def _expressions(project_dir) -> str:
-    return (session.open_project(project_dir).work / "discovery" / "Shop Discovery.SemanticModel" / "definition" / "expressions.tmdl").read_text()
+    return (opening.open_project(project_dir).work / "discovery" / "Shop Discovery.SemanticModel" / "definition" / "expressions.tmdl").read_text()
 
 
 @pytest.mark.parametrize(("given", "table_m", "listed", "filled"), KINDS, ids=["navigation", "url", "position"])
@@ -322,7 +323,7 @@ def test_discover_lists_then_profiles_each_item_as_literal_m(project_dir, fake, 
     written = _expressions(project_dir)
     assert all(m in written for m in filled), written
     assert not mcode.PLACEHOLDER.search(written) and "Record.Field(row" not in written
-    saved = json.loads((session.open_project(project_dir).work / "discovery" / "profile.json").read_text())
+    saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
     assert [t["source"] for t in saved["tables"]] == listed and saved["unreadable"] == []
 
 
@@ -338,7 +339,7 @@ def test_an_item_failing_in_one_contribution_or_in_all_is_listed_and_the_rest_ar
         "B unreadable, left out of the profile and the model draft:\nvalues: The file B.csv could not be read: unexpected end of data",
         "D unreadable, left out of the profile and the model draft:\n" + "\n".join(f"{k}: D {k} failed" for k in EVERY),
     ]
-    work = session.open_project(project_dir).work / "discovery"
+    work = opening.open_project(project_dir).work / "discovery"
     saved = json.loads((work / "profile.json").read_text())
     assert [t["name"] for t in saved["tables"]] == ["A", "C"]
     assert saved["unreadable"][0] == {
@@ -360,23 +361,23 @@ def test_an_empty_list_gives_an_empty_profile(project_dir, fake, tenant):
     fake.listed = []
     result = _discover(tenant, project_dir)
     assert [tool for tool, _ in tenant.calls] == ROUNDS and result["tables"] == 0
-    saved = json.loads((session.open_project(project_dir).work / "discovery" / "profile.json").read_text())
+    saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
     assert saved["tables"] == [] and saved["unreadable"] == [] and (project_dir / "profile.md").is_file()
-    assert state.item(session.open_project(project_dir), "discovery")["profiled_refresh_id"] == 101
+    assert state.item(opening.open_project(project_dir), "discovery")["profiled_refresh_id"] == 101
 
 
 def test_names_differing_only_by_case_are_two_items(project_dir, fake, tenant):
     fake.listed = [{"Name": "Orders"}, {"Name": "orders"}]
     fake.columns = {0: ["Id", "Amount"], 1: ["Code"]}
     result = _discover(tenant, project_dir)
-    saved = json.loads((session.open_project(project_dir).work / "discovery" / "profile.json").read_text())
+    saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
     assert result["tables"] == 2
     assert [(t["name"], [c["name"] for c in t["columns"]]) for t in saved["tables"]] == [("Orders", ["Id", "Amount"]), ("orders", ["Code"])]
 
 
 def test_an_empty_connection_profile_satisfies_the_catalog(catalog_root, tenant, capsys, tmp_path):
     from spotultra.commands.requirements import datasource as datasource_cmd
-    from spotultra.commands.sources import connection as connection_cmd
+    from spotultra.commands.sources.connection import summaries
 
     datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)
     cid = "44444444-4444-4444-4444-444444444444"
@@ -389,11 +390,11 @@ def test_an_empty_connection_profile_satisfies_the_catalog(catalog_root, tenant,
     file.write_text("params: {}\nsource_m: 'Web.Contents(\"https://example.invalid\")'\nlist_m: '#table({\"Name\"}, {})'\ntable_m: 'Source'\n")
     code, profiled, err = drive(["connection", "discover", cid, "--workspace", WORKSPACE, "--source-file", str(file)], tenant, capsys)
     assert code == 0, err
-    assert profiled["tables"] == 0 and connection_cmd.profiled(catalog_root, cid)
+    assert profiled["tables"] == 0 and summaries.profiled(catalog_root, cid)
 
 
 def test_each_listed_value_is_written_in_its_own_kind_in_discovery_and_in_the_model(project_dir, fake, tenant):
-    from spotultra.commands.shared import publish
+    from spotultra.commands.shared.publish import navigation
     from spotultra.core import project
 
     given = {
@@ -409,9 +410,9 @@ def test_each_listed_value_is_written_in_its_own_kind_in_discovery_and_in_the_mo
     _discover(tenant, project_dir)
     written = 'Source{[Index = 0, Active = true, Day = #date(2024, 1, 31), Name = "Sheet1"]}[Data]'
     assert written in _expressions(project_dir)
-    saved = json.loads((session.open_project(project_dir).work / "discovery" / "profile.json").read_text())
+    saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
     assert saved["tables"][0]["source"] == values and saved["tables"][0]["source_kinds"] == kinds
-    navigate = publish.model_source(session.open_project(project_dir))["navigate"]
+    navigate = navigation.model_source(opening.open_project(project_dir))["navigate"]
     assert navigate("Sheet1") == written and navigate(dict(values)) == written
     with pytest.raises(project.ProjectError, match="placeholder Index: '0' cannot be written as an M list"):
         project.fill(given["table_m"], values, {**kinds, "Index": "list"})

@@ -4,7 +4,7 @@ import textwrap
 import pytest
 
 from spotultra import config
-from spotultra.commands.shared import publish
+from spotultra.commands.shared.publish import loading
 from spotultra.core.project import load
 from spotultra.errors import SpecError
 
@@ -57,7 +57,7 @@ def _project(project_dir, model: str, project: str):
 
 
 def _built(project_dir, model: str, project: str = BARE_PROJECT):
-    return publish.load_model(_project(project_dir, model, project))
+    return loading.load_model(_project(project_dir, model, project))
 
 
 def _errors(project_dir, model: str, project: str = BARE_PROJECT) -> str:

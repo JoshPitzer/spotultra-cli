@@ -8,7 +8,8 @@ from conftest import BOUND_MODEL, WORKSPACE, drive, replay
 
 from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.commands.develop import ship
-from spotultra.commands.shared import publish, target
+from spotultra.commands.shared import target
+from spotultra.commands.shared.publish import deployment
 from spotultra.core import pbip
 from spotultra.core.catalog import content as catalog_content
 
@@ -62,8 +63,8 @@ def test_service_binding_requires_a_report_definition():
 def test_direct_report_publication_uses_service_binding_and_preserves_local_build(report_dir, tenant, monkeypatch):
     built = _report(report_dir / "build" / "Publication.Report")
     local = Path(built["folder"], "definition.pbir").read_bytes()
-    monkeypatch.setattr(publish, "build_report", lambda *args: built)
-    replay(tenant, report_dir, lambda project, work: publish.deploy_report(project, work), command="report")
+    monkeypatch.setattr(deployment, "build_report", lambda *args: built)
+    replay(tenant, report_dir, lambda project, work: deployment.deploy_report(project, work), command="report")
     assert _sent(tenant)["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={BOUND_MODEL}"}}
     assert Path(built["folder"], "definition.pbir").read_bytes() == local
 
@@ -81,7 +82,7 @@ def test_preview_publication_uses_service_binding_and_preserves_local_build(cata
 
 def test_ship_hashes_the_transmitted_binding_for_unchanged_detection(report_dir, tenant, monkeypatch):
     built = _report(report_dir / "build" / "Publication.Report")
-    monkeypatch.setattr(ship.publish, "build_report", lambda *args: built)
+    monkeypatch.setattr(ship.building, "build_report", lambda *args: built)
     found = target.ModelTarget(WORKSPACE, BOUND_MODEL)
 
     def report(project, work):

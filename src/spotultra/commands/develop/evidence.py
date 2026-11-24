@@ -6,9 +6,11 @@ import yaml
 
 from ... import config, datafiles
 from ...core import naming
+from ...core.catalog.layout import REPORT_KIND
 from ...core.project import REPORT_FILE, Project
 from ...exchange import layout, runs
-from ..shared import connect, publish, session, state, target
+from ..shared import connect, state, target
+from ..shared.session import command_run, opening, run_log
 
 _MODEL_KEYS = tuple(layout.names()["members"]["model_evidence"])
 _REFRESH_KEYS = tuple(layout.names()["members"]["refresh_evidence"])
@@ -25,7 +27,7 @@ def gather(project: Project, work: target.Work) -> dict:
     records, evidence = names["records"], names["evidence"]
     arguments = layout.tools()["arguments"]
     found = target.resolve(project)
-    report = state.item(project, publish.REPORT_KIND) if project.report_only else {}
+    report = state.item(project, REPORT_KIND) if project.report_only else {}
     asks = [runs.Ask(role, found.arguments(), own=found.own) for role in ("model", "data_sources", "history", "schedule")]
     if not project.report_only:
         asks.append(runs.Ask("connections"))
@@ -34,7 +36,7 @@ def gather(project: Project, work: target.Work) -> dict:
             runs.Ask(
                 "report",
                 {arguments["workspace"]: report.get(records["workspace_id"]) or project.workspace, arguments["item"]: report[records["item_id"]]},
-                own=publish.REPORT_KIND,
+                own=REPORT_KIND,
             )
         )
     work.labelled = True
@@ -60,7 +62,7 @@ def gather(project: Project, work: target.Work) -> dict:
             inspected[evidence["report"]] = _pick(deployed, _REPORT_KEYS)
             inspected[evidence["report_bound_to_intended_model"]] = deployed.get(target.member("report_dataset")) == found.model_id
         elif project.path(REPORT_FILE).exists():
-            default_name = naming.item(publish.REPORT_KIND, project.dir, project.name, project.requirement)
+            default_name = naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
             spec = yaml.safe_load(project.path(REPORT_FILE).read_text()) or {}
             inspected[evidence["report"]] = {
                 evidence["name"]: spec.get(config.data(*datafiles.PROJECT_SPEC_KEYS)[REPORT_FILE]["name"], default_name),
@@ -131,10 +133,10 @@ def run(project: Project, work: target.Work, ship_result: dict | None = None, ga
         files[laid["ship"]] = save_ship(folder, ship_result)
     kept = [texts["kept"].format(file=laid["ship"])] if ship_result is None and (folder / laid["ship"]).exists() else []
     now = datetime.now(timezone.utc)
-    started = session.current_start()
+    started = run_log.current_start()
     elapsed = (now - config.parse(started)).total_seconds() if started else None
     stages = (ship_result or {}).get(names["result"]["stages"])
-    runs_logged = session.run_log(project, config.stamp(now), elapsed, stages)
+    runs_logged = run_log.run_log(project, config.stamp(now), elapsed, stages)
     readme = laid["readme"]
     (folder / readme).write_text(_readme(project, inspected, binding, verified, runs_logged))
     result = names["result"]
@@ -281,5 +283,5 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only))
+    project = opening.open_project(args.project)
+    return run(project, target.Work(command_run.project_run(project, args), project.report_only))

@@ -5,7 +5,8 @@ from ..commands.develop import check, deploy, dictionary, edit, evidence, guide,
 from ..commands.operate import query, remove_model, remove_project
 from ..commands.requirements import datasource, requirement
 from ..commands.setup import about, capabilities, catalog
-from ..commands.sources import connection, connections, discover, sources
+from ..commands.sources import connections, discover, sources
+from ..commands.sources.connection import command as connection
 
 CATEGORIES = {
     "setup": (about, capabilities, catalog),

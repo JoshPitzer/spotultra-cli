@@ -4,7 +4,7 @@ import textwrap
 import pytest
 
 from spotultra import config
-from spotultra.commands.shared import publish
+from spotultra.commands.shared.publish import building, loading
 from spotultra.core.model import declare, tmdl
 from spotultra.core.project import load
 from spotultra.errors import SpecError
@@ -59,7 +59,7 @@ def _no_fold(*columns: str) -> list[str]:
 
 def _navigated(project_dir, navigation: str, model: str):
     project, source, profile, raw = NAVIGATIONS[navigation]
-    built, warnings = publish.load_model(_project(project_dir, model.replace("source: dbo.Orders", f"source: {source}"), project, profile))
+    built, warnings = loading.load_model(_project(project_dir, model.replace("source: dbo.Orders", f"source: {source}"), project, profile))
     m = built.table("Orders").m
     assert all(fragment in m for fragment in raw), m
     return built, warnings
@@ -71,7 +71,7 @@ def _steps(m: str) -> dict[str, str]:
 
 
 def test_source_table_resolves_list_columns_from_profile_and_injects_expressions(project_dir):
-    model, warnings = publish.load_model(_project(project_dir, ORDERS, profile=PROFILE))
+    model, warnings = loading.load_model(_project(project_dir, ORDERS, profile=PROFILE))
     orders = model.table("Orders")
     assert 'Raw = Source{[Schema = "dbo", Item = "Orders"]}[Data]' in orders.m
     assert list(model.expressions) == ["Server", "Database", "Source"] and model.expressions["Source"] == "Sql.Database(Server, Database)"
@@ -98,13 +98,13 @@ tables:
 
 @pytest.mark.parametrize("project", [SQL_PROJECT, CSV_PROJECT, EXCEL_PROJECT])
 def test_an_m_table_that_names_its_own_step_source_gets_no_project_source(project_dir, project):
-    model, _ = publish.load_model(_project(project_dir, ENTERED, project))
+    model, _ = loading.load_model(_project(project_dir, ENTERED, project))
     assert model.expressions == {}
 
 
 @pytest.mark.parametrize("project", [SQL_PROJECT, CSV_PROJECT, EXCEL_PROJECT])
 def test_an_m_table_that_reads_the_project_source_gets_it_injected(project_dir, project):
-    model, _ = publish.load_model(_project(project_dir, READS, project))
+    model, _ = loading.load_model(_project(project_dir, READS, project))
     assert "Source" in model.expressions
 
 
@@ -138,7 +138,7 @@ def test_generated_m_selects_renames_and_types_in_folding_steps(project_dir, nav
 
 
 def test_labels_keep_keys_literal_and_handle_blank(project_dir):
-    model, _ = publish.load_model(_project(project_dir, ORDERS, profile=PROFILE))
+    model, _ = loading.load_model(_project(project_dir, ORDERS, profile=PROFILE))
     columns = {c.name: c for c in model.table("Orders").columns}
     status = columns["Status"]
     assert status.sort_by == "Status Sort" and columns["Status Sort"].hidden and columns["Status Sort"].type == "int64"
@@ -162,7 +162,7 @@ def test_label_key_types_and_else_sort(project_dir):
           Active Label: {from: Active, labels: {true: Yes, false: No}}
     """
     project = _project(project_dir, model, "name: Shop\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: u}}\n")
-    built, _ = publish.load_model(project)
+    built, _ = loading.load_model(project)
     columns = {c.name: c for c in built.table("Opp").columns}
     assert 'SWITCH(k, 1, "Won", 0, "Lost", "Open")' in columns["Outcome"].expr
     assert columns["Outcome Sort"].expr == "VAR k = 'Opp'[Won Flag] RETURN IF(ISBLANK(k), 1, SWITCH(k, 1, 2, 0, 3, 1))"
@@ -197,7 +197,7 @@ def test_labels_in_m_table_use_an_existing_column(project_dir):
             "      Segment: {type: string, sort_by: SegmentSort}", "      Segment: string\n      Segment Name: {from: Segment, labels: {A: Alpha}, else: Other}"
         )
     )
-    model, _ = publish.load_model(load(project_dir))
+    model, _ = loading.load_model(load(project_dir))
     columns = {c.name: c for c in model.table("Customer").columns}
     assert columns["Segment Name"].expr.startswith("VAR k = 'Customer'[Segment]") and "Segment Name Sort" in columns
 
@@ -210,20 +210,20 @@ def test_mapping_source_for_list_column_templates(project_dir):
         source: {Name: Sales, Kind: Sheet}
         columns: {Region: string}
     """
-    built, _ = publish.load_model(_project(project_dir, model, "name: Book\nworkspace: W\nsource: {template: excel-online, params: {Url: u}}\n"))
+    built, _ = loading.load_model(_project(project_dir, model, "name: Book\nworkspace: W\nsource: {template: excel-online, params: {Url: u}}\n"))
     assert 'Raw = Source{[Name = "Sales", Kind = "Sheet"]}[Data]' in built.table("Sales").m
 
 
 def test_unknown_list_columns_point_to_discover(project_dir):
     with pytest.raises(SpecError) as e:
-        publish.load_model(_project(project_dir, ORDERS))
+        loading.load_model(_project(project_dir, ORDERS))
     assert "model.yaml:5:5: table Orders: source 'dbo.Orders': the sql template also needs ['Item', 'Schema']" in str(e.value)
     assert "spotultra discover" in str(e.value)
 
 
 def test_model_source_wins_with_warning(project_dir):
     model = ORDERS.replace("name: Shop\n", 'name: Shop\nexpressions:\n  Source: Sql.Database("other", "db")\n', 1)
-    built, warnings = publish.load_model(_project(project_dir, model, profile=PROFILE))
+    built, warnings = loading.load_model(_project(project_dir, model, profile=PROFILE))
     assert built.expressions == {"Source": 'Sql.Database("other", "db")'}
     assert warnings == [*_no_fold("Ordered", "Created"), "model.yaml defines its own Source expression, so spotultra.yaml's source is not injected"]
 
@@ -254,10 +254,10 @@ def test_model_culture_reaches_tmdl(project_dir, navigation):
 def test_column_errors_are_located(project_dir, column, message):
     model = ORDERS + f"      {column}\n"
     if message is None:
-        publish.load_model(_project(project_dir, model, profile=PROFILE))
+        loading.load_model(_project(project_dir, model, profile=PROFILE))
         return
     with pytest.raises(SpecError, match=message) as e:
-        publish.load_model(_project(project_dir, model, profile=PROFILE))
+        loading.load_model(_project(project_dir, model, profile=PROFILE))
     assert str(e.value).startswith("model.yaml:")
 
 
@@ -272,7 +272,7 @@ def test_int_key_column_rejects_text_codes(project_dir):
           Label: {from: C, labels: {X1: bad}}
     """
     with pytest.raises(SpecError, match="label key 'X1' is not an integer"):
-        publish.load_model(_project(project_dir, model, "name: Shop\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: u}}\n"))
+        loading.load_model(_project(project_dir, model, "name: Shop\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: u}}\n"))
 
 
 @pytest.mark.parametrize(
@@ -286,14 +286,14 @@ def test_int_key_column_rejects_text_codes(project_dir):
 )
 def test_table_level_errors(project_dir, table, message):
     with pytest.raises(SpecError, match=message.replace("(", r"\(").replace(")", r"\)")):
-        publish.load_model(_project(project_dir, f"name: Shop\ntables:\n{table}\n", profile=PROFILE))
+        loading.load_model(_project(project_dir, f"name: Shop\ntables:\n{table}\n", profile=PROFILE))
 
 
 def test_source_without_project_source_is_an_error(project_dir):
     path = project_dir / "model.yaml"
     path.write_text(path.read_text().replace("  Order:\n    m:", "  Order:\n    source: Order\n    mx:"))
     with pytest.raises(SpecError, match="`source:` needs the project's source template"):
-        publish.load_model(load(project_dir))
+        loading.load_model(load(project_dir))
 
 
 @pytest.mark.parametrize(
@@ -346,7 +346,7 @@ def test_p1_sample_shape_builds_and_writes_tmdl(project_dir, project, profile, p
     measures:
       - {name: Pending Shipment Count, expr: "CALCULATE(COUNTROWS(Shipment), Shipment[Outcome] = \\"Pending\\")"}
     """
-    built = publish.build_model(_project(project_dir, model, project, profile))
+    built = building.build_model(_project(project_dir, model, project, profile))
     table = (project_dir / "build" / "Logistics.SemanticModel" / "definition" / "tables" / "Shipment.tmdl").read_text()
     assert built["tables"] == 2 and "sortByColumn: 'Status Sort'" in table and "column 'Outcome Sort'" in table
     assert "partition Shipment = m" in table and "Table.ReplaceErrorValues" not in table
@@ -392,17 +392,17 @@ def _labels_model(columns: str, table: str = "source: T") -> str:
 )
 def test_label_rules_are_located_at_the_key(project_dir, columns, message):
     with pytest.raises(SpecError, match=message):
-        publish.load_model(_project(project_dir, _labels_model(columns), DELTA_PROJECT))
+        loading.load_model(_project(project_dir, _labels_model(columns), DELTA_PROJECT))
 
 
 def test_text_keys_stay_raw_and_blank_keys_are_valid_on_m_tables(project_dir):
-    built, _ = publish.load_model(_project(project_dir, _labels_model("K: {}\nL: {from: K, labels: {'Y ': a, '': b}}", "m: 'x'"), DELTA_PROJECT))
+    built, _ = loading.load_model(_project(project_dir, _labels_model("K: {}\nL: {from: K, labels: {'Y ': a, '': b}}", "m: 'x'"), DELTA_PROJECT))
     expr = {c.name: c for c in built.table("T").columns}["L"].expr
     assert '"Y ", "a", "", "b"' in expr
 
 
 def test_case_variant_labels_share_one_sort_number(project_dir):
-    built, _ = publish.load_model(_project(project_dir, _labels_model("K: {}\nL: {from: K, labels: {A: Closed, B: closed}, else: CLOSED}"), DELTA_PROJECT))
+    built, _ = loading.load_model(_project(project_dir, _labels_model("K: {}\nL: {from: K, labels: {A: Closed, B: closed}, else: CLOSED}"), DELTA_PROJECT))
     sort = {c.name: c for c in built.table("T").columns}["L Sort"].expr
     assert sort.endswith('IF(ISBLANK(k), 1, SWITCH(k, "A", 1, "B", 1, 1))')
 
@@ -416,12 +416,12 @@ def test_case_variant_labels_share_one_sort_number(project_dir):
 )
 def test_m_table_label_cycles_are_errors(project_dir, columns, message):
     with pytest.raises(SpecError, match=message):
-        publish.load_model(_project(project_dir, _labels_model(columns, "m: 'x'"), DELTA_PROJECT))
+        loading.load_model(_project(project_dir, _labels_model(columns, "m: 'x'"), DELTA_PROJECT))
 
 
 def test_m_table_label_chains_are_valid(project_dir):
     model = _labels_model("Code: {}\nGroup: {from: Code, labels: {a: G1, b: G2}}\nBand: {from: Group, labels: {G1: Low, G2: High}}", "m: 'x'")
-    built, _ = publish.load_model(_project(project_dir, model, DELTA_PROJECT))
+    built, _ = loading.load_model(_project(project_dir, model, DELTA_PROJECT))
     assert "'T'[Group]" in {c.name: c for c in built.table("T").columns}["Band"].expr
 
 
@@ -490,13 +490,13 @@ def test_derived_m_columns_follow_the_typing_and_conversion_steps(project_dir, n
 )
 def test_derived_column_misuse_is_an_error(project_dir, column, message):
     with pytest.raises(SpecError, match=message):
-        publish.load_model(_project(project_dir, ORDERS + f"      Bad: {column}\n", profile=PROFILE))
+        loading.load_model(_project(project_dir, ORDERS + f"      Bad: {column}\n", profile=PROFILE))
 
 
 def test_m_column_only_in_source_tables(project_dir):
     spec = "name: Shop\ntables:\n  T:\n    m: '#table({\"A\"}, {{1}})'\n    columns:\n      A: int64\n      B: {m: '[A] + 1', type: int64}\n"
     with pytest.raises(SpecError, match=r"T\[B\]: only a table with `source` takes `m`"):
-        publish.load_model(_project(project_dir, spec))
+        loading.load_model(_project(project_dir, spec))
 
 
 def _orders(columns: str, model: str = "") -> str:

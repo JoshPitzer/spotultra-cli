@@ -1,7 +1,10 @@
+from ...core.catalog.layout import MODEL_KIND
 from ...core.project import Project
 from ...errors import ProjectError
 from ...exchange import instructions, layout
-from ..shared import publish, session, state, target
+from ..shared import state, target
+from ..shared.publish import removal
+from ..shared.session import command_run, opening
 
 
 def run(project: Project, work: target.Work, model: str) -> dict:
@@ -9,8 +12,8 @@ def run(project: Project, work: target.Work, model: str) -> dict:
         raise ProjectError(instructions.text("remove_model_needs"))
     target.refuse_model_commands(project, "remove-model")
     found = target.resolve(project, model.strip())
-    foreign = None if found.own else instructions.text("foreign_item", kind=publish.MODEL_KIND, item=found.model_id)
-    [answer] = work.round([publish.delete_ask(found, foreign)])
+    foreign = None if found.own else instructions.text("foreign_item", kind=MODEL_KIND, item=found.model_id)
+    [answer] = work.round([removal.delete_ask(found, foreign)])
     answer.ok()
     forgotten = []
     work.apply(answer, lambda: forgotten.append(state.forget(project, found.workspace_id, found.model_id)))
@@ -31,5 +34,5 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only), getattr(args, instructions.dest("model")))
+    project = opening.open_project(args.project)
+    return run(project, target.Work(command_run.project_run(project, args), project.report_only), getattr(args, instructions.dest("model")))

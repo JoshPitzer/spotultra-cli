@@ -11,7 +11,9 @@ from ...core.model.editing import yaml_text as edit_yaml_text
 from ...core.project import MODEL_FILE, Project
 from ...errors import ProjectError, SpecError
 from ...exchange import instructions, layout
-from ..shared import publish, session, target
+from ..shared import target
+from ..shared.publish import loading, navigation
+from ..shared.session import opening
 from . import check
 
 FORMS = editor.FORMS
@@ -95,7 +97,7 @@ def _errors(project: Project, path: Path, text: str) -> tuple[list[str], list[st
     location = _location()
     try:
         model, warnings, messages, locations = model_spec.parse(
-            path, publish.model_source(project), text, settings.rules(project.dir, project.requirement, project.report_template), publish.model_name(project)
+            path, navigation.model_source(project), text, settings.rules(project.dir, project.requirement, project.report_template), loading.model_name(project)
         )
     except SpecError as e:
         return [location.sub("", m) for m in str(e).splitlines()], []
@@ -138,4 +140,4 @@ def register(command) -> None:
 
 
 def invoke(args):
-    return run(session.open_project(args.project), getattr(args, instructions.dest("file")), getattr(args, instructions.dest("op")), args.json)
+    return run(opening.open_project(args.project), getattr(args, instructions.dest("file")), getattr(args, instructions.dest("op")), args.json)

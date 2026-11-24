@@ -4,13 +4,16 @@ from pathlib import Path
 from ... import config, datafiles
 from ...core import checks as checks_spec
 from ...core import dax, naming, settings, specyaml
+from ...core.catalog.layout import MODEL_KIND, REPORT_KIND
 from ...core.model.semantic import Model
 from ...core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, WORKFLOWS, Project
 from ...core.report import writer as report_writer
 from ...errors import ServiceError, SpecError
 from ...exchange import layout
-from ..shared import session, target
-from ..shared.publish import MODEL_KIND, REPORT_KIND, model_name, parse_model, report_palette_members
+from ..shared import target
+from ..shared.publish.loading import model_name, parse_model
+from ..shared.publish.member_palette import report_palette_members
+from ..shared.session import command_run, opening
 
 
 def _texts() -> dict:
@@ -148,5 +151,5 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args), project.report_only))
+    project = opening.open_project(args.project)
+    return run(project, target.Work(command_run.project_run(project, args), project.report_only))

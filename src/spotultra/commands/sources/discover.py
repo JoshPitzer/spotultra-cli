@@ -13,7 +13,9 @@ from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR, P
 from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..develop import guide
-from ..shared import connect, publish, session, state, target
+from ..shared import connect, state, target
+from ..shared.publish import bind_refresh, deploying, navigation
+from ..shared.session import command_run, opening, output
 
 
 def _source_keys() -> dict:
@@ -35,7 +37,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     workspace = project.workspace
     name = naming.item(DISCOVERY_KIND, project.dir, project.name, project.requirement)
     sample_rows = source.get(_source_keys()["sample_rows"])
-    navigate = publish.model_source(project)["navigate"]
+    navigate = navigation.model_source(project)["navigate"]
     listing = models.listing(name, source)
 
     def profiling(listed: list[dict]):
@@ -85,14 +87,14 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
 def _pass(project: Project, work: target.Work, model, folder_work: Path, replace: dict | None, decision: str | None, log: Callable[[str], None]) -> tuple:
     names, workspace = layout.names(), project.workspace
     folder = tmdl.write(model, folder_work)
-    ask, parts, name = publish.deploy_ask(
-        work, lambda: publish.deploy_decision(project, DISCOVERY_KIND, workspace, replace), DISCOVERY_KIND, workspace, folder, decision=decision
+    ask, parts, name = deploying.deploy_ask(
+        work, lambda: deploying.deploy_decision(project, DISCOVERY_KIND, workspace, replace), DISCOVERY_KIND, workspace, folder, decision=decision
     )
     item = ask.arguments[layout.tools()["arguments"]["item"]] or runs.Later(ask, "item_id")
     deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, DISCOVERY_KIND)])
-    model_id = publish.recorded_deploy(project, work, deployed, DISCOVERY_KIND, name, workspace, parts)
+    model_id = deploying.recorded_deploy(project, work, deployed, DISCOVERY_KIND, name, workspace, parts)
     found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
-    made = publish.bind_and_refresh(project, work, found, connect.plan(sources, connections, project), True, True, DISCOVERY_KIND)
+    made = bind_refresh.bind_and_refresh(project, work, found, connect.plan(sources, connections, project), True, True, DISCOVERY_KIND)
     binding = names["result"]["binding"]
     for bound in made[names["result"]["connections"]]:
         log(instructions.text("discover_connection", path=bound[binding["path"]], connection=bound[binding["connection"]]))
@@ -329,5 +331,5 @@ def register(command) -> None:
 
 
 def invoke(args):
-    project = session.open_project(args.project)
-    return run(project, target.Work(session.project_run(project, args)), session.progress, args.replace)
+    project = opening.open_project(args.project)
+    return run(project, target.Work(command_run.project_run(project, args)), output.progress, args.replace)

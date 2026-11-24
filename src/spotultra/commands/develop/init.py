@@ -14,7 +14,7 @@ from ...core.catalog import templates as catalog_templates
 from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, is_guid
 from ...errors import ProjectError
 from ...exchange import instructions, layout
-from ..shared import session
+from ..shared.session import authorization, inputs, opening, project_records
 
 
 def _texts() -> dict:
@@ -61,14 +61,14 @@ def run(
     if bool(directory) == bool(in_catalog):
         raise ProjectError(instructions.text("where_to_develop"))
     guid = _kept(directory, kind, force, root_catalog) or str(uuid.uuid4())
-    home = session.project_home(root_catalog, kind, guid)
+    home = project_records.project_home(root_catalog, kind, guid)
     directory = str(home) if in_catalog else directory
     chosen = _chosen_template(report_template)
     if model:
         text = _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
         _authorize(authorized, Path(directory), workspace)
         return text
-    values = session.params(params)
+    values = inputs.params(params)
     source = _given(source_file, values) if source_file else _templated(template, values)
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
@@ -94,7 +94,7 @@ def run(
         config_data[spec["workflow"]] = workflow
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
-    session.write_project_record(home, guid, kind, root, session.project_record(home))
+    project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
     loaded = project_spec.load(root)
     table_m = project_spec.resolve_source(loaded)[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
@@ -120,7 +120,7 @@ def _place(link: dict | None, directory: str | None, in_catalog: bool, kind: str
 
 def _authorize(authorized: bool, folder: Path, workspace: str) -> None:
     if authorized:
-        session.project_authorization(session.open_project(folder)).record(workspace)
+        authorization.project_authorization(opening.open_project(folder)).record(workspace)
 
 
 def _next(told: dict, link: dict | None, model: Path) -> str:
@@ -150,7 +150,7 @@ def _templated(template: str, values: dict) -> dict:
 
 
 def _given(path: str, values: dict) -> dict:
-    file, given = session.source_file(path, values)
+    file, given = inputs.source_file(path, values)
     source = project_spec.given_source(given)
     project_spec.resolve_source(project_spec.Project(file.parent, file.stem, "", source))
     return source
@@ -166,7 +166,7 @@ def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | No
         return None
     if not held or not is_guid(str(held)):
         return None
-    recorded = session.recorded_directory(session.project_home(root, kind, str(held)))
+    recorded = project_records.recorded_directory(project_records.project_home(root, kind, str(held)))
     return str(held) if recorded is not None and recorded.resolve() == folder else None
 
 
@@ -243,7 +243,7 @@ def _init_report(
         config_data[keys["model_workspace"]] = model_workspace
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
-    session.write_project_record(home, guid, kind, root, session.project_record(home))
+    project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
     loaded = project_spec.load(root)
     lines = [
         layout.texts()["init"]["wrote"].format(path=path),

@@ -4,7 +4,7 @@ import textwrap
 import pytest
 
 from spotultra.commands.develop import check
-from spotultra.commands.shared import publish
+from spotultra.commands.shared.publish import loading
 from spotultra.core import specyaml
 from spotultra.core.model import edit, tmdl
 from spotultra.core.model.editing import yaml_text
@@ -51,7 +51,7 @@ def _project(project_dir, model: str, project: str):
 
 
 def _built(project_dir, model: str, project: str = SQL_PROJECT):
-    return publish.load_model(_project(project_dir, model, project))
+    return loading.load_model(_project(project_dir, model, project))
 
 
 def _errors(project_dir, model: str, project: str = SQL_PROJECT) -> list[str]:
