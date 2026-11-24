@@ -75,7 +75,7 @@ def _visual_factory(library: dict, model: Model, override: dict | None, palette_
     frames = Layout(theme.layout)
     factory = VisualFactory(
         theme,
-        Fields(model),
+        Fields(model, ((library.get("rules") or {}).get("card_zero") or {}).get("suffix")),
         library["visuals"],
         library.get("rules"),
         palette_members=palette_members,

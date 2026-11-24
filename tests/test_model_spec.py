@@ -132,6 +132,22 @@ def test_companion_expression_round_trips_through_shape():
     assert {m.name: m.zero_for for m in model.table("T").measures} == {"Orders (card)": "Orders", "Orders": None}
 
 
+def test_card_companions_are_found_by_the_template_suffix_when_the_shape_has_no_expression():
+    from spotultra.core.model import shape
+    from spotultra.core.report.fields import Fields
+
+    rows = [
+        {"Name": "Orders (card)", "Table": "T", "Expression": None, "IsHidden": True},
+        {"Name": "Orders", "Table": "T", "Expression": None},
+        {"Name": "Stray (card)", "Table": "T", "Expression": None, "IsHidden": True},
+        {"Name": "Shown (card)", "Table": "T", "Expression": None},
+        {"Name": "Shown", "Table": "T", "Expression": None},
+    ]
+    model = shape.from_rows("M", [{"Name": "T"}], [], rows, [])
+    assert Fields(model).companions == {}
+    assert Fields(model, " (card)").companions == {"Orders": "Orders (card)"}
+
+
 def test_count_detection_follows_measure_references():
     from spotultra.core.model import declare
     from spotultra.core.model.semantic import Measure

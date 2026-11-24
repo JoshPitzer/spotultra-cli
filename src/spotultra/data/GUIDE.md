@@ -6,7 +6,7 @@ SpotUltra generates TMDL/PBIR from YAML, deploys and checks it. Run project comm
 
 `workflow` in spotultra.yaml defaults to `prototype` (`init --workflow` sets it). Confirm model and report deployment, binding, refresh and visuals, then stop for review. Use `query` to diagnose failures. After design approval, `spotultra workflow production` starts reconciliation. Schedule refresh when the requirement calls for it.
 
-1. Run `spotultra catalog` first: it gives the next step, from the requirement and source documentation.
+1. No build brief? Run `spotultra catalog` first. Else go to step 2.
 2. Read the requirement. The source is M for whatever connector reaches it: put its `source` keys (below) in a file and run `spotultra init --requirement <id> --source-file <file> --workspace <ws>`. A `spotultra sources` template is a starting point (`--template <name> --param K=V`). Init prints `table_m` and same-named workspace items. To overwrite a same-named item, pass `--replace` to discovery and each ship; for a distinct one, give `init --name` another name.
 3. `spotultra discover` writes `profile.md` and a model draft. It tries project sources in order, then tenant connections in registration order. First saved profile of the same source wins (connection ID/date printed); otherwise it profiles live. `init --connection` selects the live binding. Read the profile, draft and printed model guide, then documented metrics, codes and controls. Open other source documents for requirement details or failed checks. Do not query the Discovery model.
 4. Rename, drop and label fields, activate one date per fact table and add measures. In production, write `checks.yaml`. Run `spotultra ship --until model` to check, deploy, bind, refresh and evaluate measures and checks. If none binds, name the connection's GUID as `connection`. Diagnose a failure with one `query "<DAX>"` (`EVALUATE` is added; use `ROW("v", <expr>)` for a scalar). Fix and ship again. Unchanged stages skip.
@@ -113,7 +113,8 @@ Report keys: name, banner (measure or {measure, color: color measure}), pages. P
 - A table can use a chart-styled visual slot. It uses table defaults and keeps the slot's container styling. For table or matrix bars, set `databars: true`. For per-column styling in a template slot, see `spotultra example --steps databars`.
 - Slicer: `'Table[Column] [mode] ["Label"] [= default]'`. See template modes above.
 - Page/visual filters: `Table[Column] = v`, `in a, b`, `not in a, b`. Match the column type.
-- Fields: comma-separated or YAML list (quote `Table[Column]`). Use a list for `{Measure: Label}`.
+- Fields: comma-separated string or list of quoted `Table[Column]`; `{Measure: Label}` needs a list.
+- Quote values containing `: `.
 - Card reference labels: `{Revenue: Sales, with: [Orders, {Target: Goal, detail: Attainment}]}`.
 - Composite figure: `{Revenue: Sales, components: {badge: Status, track: {value: Revenue, remaining: Remaining Target}}}`. Bind every listed dynamic child of that figure to dictionary measures.
 - `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
@@ -161,6 +162,6 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 - Unmatched foreign keys add a blank row to `VALUES`/`COUNTROWS`. Use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
 - Slicers can only narrow page filters. To let readers widen a default scope, include an unfiltered page.
 - `labels:` can group several codes under one label and sort position.
-- Explain data-driven empty visuals without another query or ship. For counts, bind cards to the template’s zero-display companion.
+- Explain data-driven empty visuals without another query or ship. Count cards show 0, not blank.
 - A grid with no measure and columns from several tables runs for minutes (`check` warns): add a measure.
 - Verify cannot see rendering; give the user the URL.
