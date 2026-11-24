@@ -635,6 +635,7 @@ evidence:
   deployed: deployed
   error: error
   list_separator: ", "
+  answer_places: [model, report, deploy, data_sources, item_connections, bindings, history, schedule, refresh_runs]
 binding_record:
   type: type
   path: path

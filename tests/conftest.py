@@ -246,7 +246,13 @@ class Tenant:
             return self._refused(held["run_id"], step, "step_already_done")
         own = {k: v for k, v in arguments.items() if k not in ("subject", "step", "run_id", "start_token")}
         downloads, work = self._subject(arguments["subject"])
-        entry = self._run(tool, step, own, downloads / "run" / f"{step:03d}", work, held["run_id"])
+        folder = downloads / "run" / f"{step:03d}"
+        entry = self._run(tool, step, own, folder, work, held["run_id"])
+        item = own.get("item") or entry.get("values", {}).get("item_id")
+        for path in self.written if item else []:
+            lasting = downloads / item / path.relative_to(folder)
+            lasting.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, lasting)
         reply = held["steps"][step] = self._reply(held["run_id"], step, entry)
         return reply
 

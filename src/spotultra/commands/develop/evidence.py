@@ -41,8 +41,7 @@ def gather(project: Project, work: target.Work) -> dict:
         )
     work.labelled = True
     answers = work.round(asks)
-    places = {ask.tool: layout.item_place(ask.tool) if ask.tool in names["item"] else (names["downloads"]["connection_list"],) for ask in asks}
-    filed = {ask.tool: str(path) for ask, answer in zip(asks, answers, strict=True) if (path := answer.file(*places[ask.tool]))}
+    filed = _lasting(answers[0].subject, [found.model_id, report.get(records["item_id"])])
     model = answers[0].answer(*layout.item_place("model")) or {}
     work.label = str(model.get(target.member("model_name")) or "") or None
     inspected = {
@@ -72,6 +71,18 @@ def gather(project: Project, work: target.Work) -> dict:
     else:
         binding = [vars(m) for m in connect.plan(answers[1], answers[4], project)]
     return {"inspected": inspected, "binding": binding, "answers": filed}
+
+
+def _lasting(subject: layout.Subject, items: list) -> dict:
+    names = layout.names()
+    separator, places = str(names["answer"]["separator"]), [layout.item_place(name) for name in names["evidence"]["answer_places"]]
+    found = {}
+    for item in filter(None, items):
+        folder = subject.downloads / str(item)
+        kept = [separator.join(place) for place in places if folder.joinpath(*place).exists()]
+        if kept:
+            found[str(folder)] = kept
+    return found
 
 
 def _datasources(answer) -> list[dict] | dict:
