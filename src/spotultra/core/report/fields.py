@@ -46,10 +46,13 @@ def field_list(value) -> list:
 
 
 class Fields:
-    def __init__(self, model: Model):
+    def __init__(self, model: Model, card_suffix: str | None = None):
         self.columns = model.columns()
         self.measures = model.measures()
         self.companions = {m.zero_for: m.name for t in model.tables for m in t.measures if m.zero_for}
+        if card_suffix:
+            named = {m.name.removesuffix(card_suffix): m.name for t in model.tables for m in t.measures if m.hidden and m.name.endswith(card_suffix)}
+            self.companions = {**{base: name for base, name in named.items() if base in self.measures}, **self.companions}
         self.formats = {m.name: m.format or "" for t in model.tables for m in t.measures}
         moment = _types()["datetime"]
         self.date_tables = {r.to_table for r in model.relationships if getattr(self.columns.get((r.to_table, r.to_column)), "type", None) == moment}

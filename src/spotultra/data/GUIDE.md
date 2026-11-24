@@ -162,6 +162,6 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 - Unmatched foreign keys add a blank row to `VALUES`/`COUNTROWS`. Use `DISTINCTCOUNT` of the key or exclude `ISBLANK`.
 - Slicers can only narrow page filters. To let readers widen a default scope, include an unfiltered page.
 - `labels:` can group several codes under one label and sort position.
-- Explain data-driven empty visuals without another query or ship. For counts, bind cards to the template’s zero-display companion.
+- Explain data-driven empty visuals without another query or ship. Count cards show 0, not blank.
 - A grid with no measure and columns from several tables runs for minutes (`check` warns): add a measure.
 - Verify cannot see rendering; give the user the URL.

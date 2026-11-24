@@ -95,6 +95,22 @@ def test_cards_bind_the_template_companion_of_a_count(project_dir, report_dir, t
     assert bound == {"Revenue", "Orders (card)"} and result["warnings"] == []
 
 
+def test_cards_bind_the_companion_by_the_template_suffix_when_the_model_has_no_expression(project_dir, report_dir, tmp_path):
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
+    for table in model.tables:
+        for measure in table.measures:
+            measure.zero_for = None
+    spec, shipped = writer.load(report_dir / "report.yaml"), settings.report_template(project_dir)
+    result = writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
+    visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
+    bound = {
+        v["visual"]["query"]["queryState"]["Data"]["projections"][0]["field"]["Measure"]["Property"]
+        for v in visuals
+        if v["visual"]["visualType"] == "cardVisual"
+    }
+    assert bound == {"Revenue", "Orders (card)"}
+
+
 def test_check_warns_on_a_wide_measureless_grid(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
     wide = "values: Order[Id], Order[Amount], Order[Shipped], Customer[Segment]"
