@@ -13,6 +13,7 @@ arguments:
   --name: "project name: the naming convention makes every deployed name from it, by default `<name> Semantic Model` and `<name> Report` (default: the requirement's overview name, else the folder name)"
   --force: "overwrite an existing spotultra.yaml; with --directory, a project already recorded for that folder keeps its GUID"
   --workflow: "prototype (default): stop for user review; production: checks too"
+  --authorized-by-user: "the human has authorized SpotUltra to create, change and refresh the requirement's items in --workspace; recorded on the requirement, so its projects ask nothing more (on the project when it has no requirement)"
   --report-template: "the report template this project builds with, by id or name (`spotultra report-template` lists them; default: the catalog's default template); written as `report_template` in spotultra.yaml, by id, only when given: a project without it follows the catalog's default, including a later change of default"
 metavars:
   requirement: ID

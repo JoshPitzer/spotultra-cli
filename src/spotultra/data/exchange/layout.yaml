@@ -666,6 +666,8 @@ requirement_record:
   name: name
   data_sources: data_sources
   created_utc: created_utc
+  authorized_utc: authorized_utc
+  authorized_workspaces: authorized_workspaces
 requirement_listing:
   requirement: requirement
   name: name

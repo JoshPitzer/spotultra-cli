@@ -40,6 +40,7 @@ def run(
     requirement_ref: str | None = None,
     report_template: str | None = None,
     source_file: str | None = None,
+    authorized: bool = False,
 ) -> str:
     if [bool(template), bool(source_file), bool(model)].count(True) != 1:
         raise ProjectError(instructions.text("init_kind"))
@@ -65,7 +66,9 @@ def run(
         raise ProjectError(_texts()["no_project_name"].format(requirement=link["requirement"]))
     chosen = _chosen_template(report_template)
     if model:
-        return _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
+        text = _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
+        _authorize(authorized, Path(directory), workspace)
+        return text
     values = session.params(params)
     source = _given(source_file, values) if source_file else _templated(template, values)
     root = Path(directory).resolve()
@@ -99,7 +102,13 @@ def run(
     lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
     lines.append(_texts()["workflow"].format(workflow=loaded.workflow))
     lines.append(_next(told, link, root / MODEL_FILE))
+    _authorize(authorized, root, workspace)
     return "\n".join(line for line in lines if line) + "\n"
+
+
+def _authorize(authorized: bool, folder: Path, workspace: str) -> None:
+    if authorized:
+        session.project_authorization(session.open_project(folder)).record(workspace)
 
 
 def _next(told: dict, link: dict | None, model: Path) -> str:
@@ -257,6 +266,7 @@ def register(command) -> None:
     c.arg(instructions.option("force"), action="store_true")
     c.arg(instructions.option("workflow"), choices=list(WORKFLOWS), default=WORKFLOWS[0])
     c.arg(instructions.option("report_template"), metavar=own["report_template"])
+    c.arg(instructions.option("authorized"), action="store_true")
 
 
 def invoke(args):
@@ -275,4 +285,5 @@ def invoke(args):
         getattr(args, instructions.dest("requirement")),
         getattr(args, instructions.dest("report_template")),
         getattr(args, instructions.dest("source_file")),
+        getattr(args, instructions.dest("authorized")),
     )

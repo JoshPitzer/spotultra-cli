@@ -42,6 +42,19 @@ def update(root: Path, home: Path, name: str | None, data_sources: list[str] | N
     return {**written, config.data(*LAYOUT_PATH)["result"]["path"]: str(home)}
 
 
+def authorize(home: Path, workspace: str) -> None:
+    keys = _keys()
+    written = record(home)
+    held = [w for w in written.get(keys["authorized_workspaces"]) or [] if isinstance(w, str)]
+    written[keys["authorized_workspaces"]] = held if workspace in held else [*held, workspace]
+    written[keys["authorized_utc"]] = config.now()
+    raw.write_json(home / RECORD_FILE, written)
+
+
+def authorized(home: Path, workspace: str) -> bool:
+    return workspace in (record(home).get(_keys()["authorized_workspaces"]) or [])
+
+
 def record(home: Path) -> dict:
     return raw.read_json(home / RECORD_FILE) if (home / RECORD_FILE).is_file() else {}
 

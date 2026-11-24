@@ -43,18 +43,16 @@ no_project: >-
   requirement {requirement} ({title}) is documented and has no project. Use what the user has already said: the workspace they named (the one
   profiling used), the profiled connection, and where the project's files go. Ask only for what they have not said, in one question: the workspace
   (their personal workspace, https://app.powerbi.com/groups/me/list?ctid={tenant}, or another), the connection when several are profiled (State
-  lists them), and whether to develop the project in the Spotultra catalog or in another directory. Obtain the workspace's GUID with the Spotultra
-  MCP. Then run
+  lists them), whether to develop the project in the Spotultra catalog or in another directory, and their authorization for SpotUltra to create,
+  change and refresh the requirement's model and report there. Obtain the workspace's GUID with the Spotultra MCP. Then run
   `spotultra init --requirement {requirement} --source-file <the source file its profile records> --workspace <workspace GUID>` with
-  `--in-catalog`, or `--directory <the folder they named>`; for a profile that records a template instead, pass `--template <that template>
+  `--in-catalog`, or `--directory <the folder they named>`, and `--authorized-by-user` with their yes; for a profile that records a template instead, pass `--template <that template>
   --param <each of its parameters>=<its value from the connection's path>` in place of `--source-file`. It creates the project's folder in the catalog, names the project after the requirement, records the
   requirement and its data sources in spotultra.yaml and registers the project in the requirement's projects.json. A report-only requirement
   takes `--model <dataset GUID of the deployed semantic model>` instead of a source. Then run `spotultra catalog` again.
 build: >-
   project {project} of requirement {requirement} ({title}) has no shipped evidence. Do not build it yourself: the build is a separate agent's job, with
-  only the context it needs. The build creates, changes and refreshes items in the project's workspace through the Spotultra MCP, so first tell the
-  user what it will create there and in which workspace, and obtain their authorization for this project in that workspace: the builder cannot ask
-  them. Then provision a fresh subagent with no conversation history and give it exactly the Brief below as its whole instruction. When
+  only the context it needs. Provision a fresh subagent with no conversation history and give it exactly the Brief below as its whole instruction. When
   it hands back, check `<project>/.spotultra/evidence`, then give the user the report URL, the ids, what was built and the decisions, and wait for their
   review.
 no_report_project: >-
