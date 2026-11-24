@@ -77,6 +77,14 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
     digest = pbip.digest(parts)
     choice = work.decide(keys["preview_model"], lambda: _model_choice(home, known, digest, replace))
     deployed = {result["name"]: model.name, result["id"]: choice.get(decision["item"])}
+    _deploy_model(names, records, result, decision, saved, choices, choice, deployed, model_folder, parts, workspace_id, work, known, digest, home)
+    built, report_name, report_id, made = _deploy_report(
+        names, result, saved, keys, record, spec, model, library, build, deployed, workspace_id, work, known, replace, home
+    )
+    return _preview_result(names, records, result, record, workspace_id, deployed, report_name, report_id, built, made, library)
+
+
+def _deploy_model(names, records, result, decision, saved, choices, choice, deployed, model_folder, parts, workspace_id, work, known, digest, home) -> None:
     if choice[decision["action"]] == choices["unchanged"]:
         deployed[result["unchanged"]] = True
     else:
@@ -109,6 +117,9 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
             stored.write(home, known)
 
         work.apply(refreshed, settled)
+
+
+def _deploy_report(names, result, saved, keys, record, spec, model, library, build, deployed, workspace_id, work, known, replace, home) -> tuple:
     found = target.ModelTarget(workspace_id, deployed[result["id"]], MODEL_KEY)
     wanted = report_members.queries(spec, model, library)
     queries = requests.Queries().folders("palette")
@@ -141,6 +152,10 @@ def _deploy_preview(home: Path, record: dict, spec: dict, model, library: dict, 
         stored.write(home, known)
 
     work.apply(made, placed)
+    return built, report_name, report_id, made
+
+
+def _preview_result(names, records, result, record, workspace_id, deployed, report_name, report_id, built, made, library) -> dict:
     template_record = names["template_record"]
     return {
         result["report_template"]: record[template_record["report_template"]],

@@ -43,6 +43,15 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
         expected = model_name(project)
         if model.name != expected:
             errors.append(naming.mismatch(governing, MODEL_KIND, project.path(MODEL_FILE), model.name, expected))
+    errors, warnings = _check_report(project, work, model, governing, result, keys, errors, warnings)
+    errors = _check_checks(project, model, texts, result, keys, errors, warnings)
+    if errors:
+        raise SpecError("\n".join(dict.fromkeys(errors)))
+    result[keys["warnings"]] = warnings
+    return result
+
+
+def _check_report(project, work, model, governing, result, keys, errors, warnings) -> tuple[list[str], list[str]]:
     if model is not None and project.path(REPORT_FILE).exists():
         try:
             spec = report_writer.load(project.path(REPORT_FILE))
@@ -71,6 +80,10 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
                 warnings += built["warnings"]
         except (SpecError, ServiceError) as e:
             errors += str(e).splitlines()
+    return errors, warnings
+
+
+def _check_checks(project, model, texts, result, keys, errors, warnings) -> list[str]:
     if project.path(CHECKS_FILE).exists():
         try:
             loaded, messages = checks_spec.parse(project.path(CHECKS_FILE))
@@ -94,10 +107,7 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
             errors += str(e).splitlines()
     elif project.workflow == WORKFLOWS[1] and not project.report_only:
         warnings.append(texts["no_checks"])
-    if errors:
-        raise SpecError("\n".join(dict.fromkeys(errors)))
-    result[keys["warnings"]] = warnings
-    return result
+    return errors
 
 
 def resolve(model: Model, locations: dict, errors: list[str], warnings: list[str]) -> None:
