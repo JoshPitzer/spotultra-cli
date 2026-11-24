@@ -38,19 +38,7 @@ def run(
     source_file: str | None = None,
     authorized: bool = False,
 ) -> str:
-    if [bool(template), bool(source_file), bool(model)].count(True) != 1:
-        raise ProjectError(instructions.text("init_kind"))
-    if directory and in_catalog:
-        raise ProjectError(instructions.text("where_to_develop"))
-    things = layout.texts()["guid_things"]
-    for option, value, what in (
-        (instructions.option("workspace"), workspace, "workspace"),
-        (instructions.option("model"), model, "model"),
-        (instructions.option("model_workspace"), model_workspace, "workspace"),
-        (instructions.option("connection"), connection, "connection"),
-    ):
-        if value is not None and not is_guid(value):
-            raise ProjectError(instructions.text("not_guid", where="init", key=option, value=value, what=things[what]))
+    _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection)
     kind = catalog_layout.INTERACTIVE_REPORTS_DIR if model else catalog_layout.SEMANTIC_MODELS_DIR
     root_catalog = catalog_roots.catalog_root()
     link = _link(requirement_ref, kind, root_catalog) if requirement_ref else None
@@ -68,6 +56,27 @@ def run(
         text = _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
         _authorize(authorized, Path(directory), workspace)
         return text
+    root, path, config_data = _project_values(params, source_file, template, directory, force, link, guid, name, workspace, connection, chosen, workflow)
+    return _write_project(root, path, config_data, home, guid, kind, link, authorized, workspace)
+
+
+def _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection) -> None:
+    if [bool(template), bool(source_file), bool(model)].count(True) != 1:
+        raise ProjectError(instructions.text("init_kind"))
+    if directory and in_catalog:
+        raise ProjectError(instructions.text("where_to_develop"))
+    things = layout.texts()["guid_things"]
+    for option, value, what in (
+        (instructions.option("workspace"), workspace, "workspace"),
+        (instructions.option("model"), model, "model"),
+        (instructions.option("model_workspace"), model_workspace, "workspace"),
+        (instructions.option("connection"), connection, "connection"),
+    ):
+        if value is not None and not is_guid(value):
+            raise ProjectError(instructions.text("not_guid", where="init", key=option, value=value, what=things[what]))
+
+
+def _project_values(params, source_file, template, directory, force, link, guid, name, workspace, connection, chosen, workflow) -> tuple[Path, Path, dict]:
     values = inputs.params(params)
     source = _given(source_file, values) if source_file else _templated(template, values)
     root = Path(directory).resolve()
@@ -92,6 +101,10 @@ def run(
         config_data[spec["report_template"]] = chosen
     if workflow != WORKFLOWS[0]:
         config_data[spec["workflow"]] = workflow
+    return root, path, config_data
+
+
+def _write_project(root, path, config_data, home, guid, kind, link, authorized, workspace) -> str:
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
