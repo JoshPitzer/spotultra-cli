@@ -1,13 +1,8 @@
 from .... import config, datafiles
 from ....errors import SpecError
 from .. import pbir
-from ..fields import Ref
+from ..fields import Ref, numeric_types
 from .base import Base
-
-
-def _numeric() -> tuple[str, ...]:
-    types = config.data(*datafiles.FORMATS_TMDL)["data_types"]
-    return types["int64"], types["double"], types["decimal"]
 
 
 class Styling(Base):
@@ -35,7 +30,7 @@ class Styling(Base):
             values, properties, scope = names["values"], names["properties"], names["selector"]
             query_ref = vocab["projection_values"]["query_ref"]
             if spec.get(options["heatmap"]):
-                numeric = [ref for ref in refs.get(roles["values"], []) if ref.type in _numeric()]
+                numeric = [ref for ref in refs.get(roles["values"], []) if ref.type in numeric_types()]
                 if not numeric:
                     raise SpecError(texts["heatmap_numeric"].format(visual=entry["visual"], title=spec.get(matrix, spec.get(table, ""))))
                 heat = self._style_of("heatmap")
@@ -72,7 +67,7 @@ class Styling(Base):
                         ]
                         pbir.merge_entries(objects, key, scoped)
             if spec.get(options["databars"]):
-                numeric = [ref for ref in refs.get(roles["values"], []) if ref.type in _numeric()]
+                numeric = [ref for ref in refs.get(roles["values"], []) if ref.type in numeric_types()]
                 numeric = [ref for ref in numeric if ref.kind == query["measure"]] or numeric
                 if not numeric:
                     raise SpecError(texts["databars_numeric"].format(visual=entry["visual"], title=spec.get(matrix, spec.get(table, ""))))
@@ -142,7 +137,7 @@ class Styling(Base):
             if index >= len(refs):
                 raise SpecError(texts["databar_column"].format(kind=kind, title=title, index=index, count=len(refs)))
             ref = refs[index]
-            if ref.type not in _numeric():
+            if ref.type not in numeric_types():
                 raise SpecError(texts["databar_type"].format(kind=kind, title=title, index=index, entity=ref.entity, prop=ref.prop, type=ref.type))
             properties = {
                 vocab["properties"]["data_bars"]: {

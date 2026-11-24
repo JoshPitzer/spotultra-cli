@@ -200,7 +200,7 @@ def template_section(project: Project | None = None, report_template: str | None
     for name, entry in template["visuals"].items():
         supported = [option for option in template_options.KNOWN_OPTIONS if option in template_options.visual_options(entry)]
         options = texts["visual_options"].format(options=joins["list"].join(texts["visual_option"].format(option=o) for o in supported)) if supported else ""
-        roles = [k for k, role in entry["roles"].items() if role != "Tooltips"]
+        roles = [k for k, role in entry["roles"].items() if role != config.data(*datafiles.FORMATS_PBIR)["visual_roles"]["tooltips"]]
         if len(roles) == len(entry["roles"]):
             without.append(texts["visual_name"].format(name=name))
         grouped.setdefault(texts["visual_roles"].format(roles=joins["list"].join(roles), options=options), []).append(texts["visual_name"].format(name=name))

@@ -52,7 +52,10 @@ def slicer_style(style: dict, rules: dict) -> dict:
     if style.get("mode"):
         return style
     configured = rules["slicers"]
-    return {**style, "mode": configured["date"] if style.get("field_type") == "date" else configured["default"]}
+    return {
+        **style,
+        "mode": configured["date"] if style.get("field_type") == config.data(*datafiles.REPORT_SLOTS)["field_types"]["date"] else configured["default"],
+    }
 
 
 def composed(pool: dict, held: list[slots.Slot], bound: Catalog, rules: dict | None = None, registry: dict | None = None) -> dict:

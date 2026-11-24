@@ -90,13 +90,8 @@ def slicer(catalog: Catalog, slot, modes: dict, index: int = 0) -> str:
     records = typed or records
     exact = [entry for entry in records if entry["mode"] == mode]
     records = exact or records
-    if (
-        desired is None
-        and mode
-        and identity
-        and identity[1] in ("between", "before", "after", "lessthan", "greaterthan", "relative", "relativetime", "relativedatepicker")
-    ):
-        dates = [entry for entry in records if entry["field_type"] == "date"]
+    if desired is None and mode and identity and identity[1] in (*terms.RANGE_MODES, *terms.RELATIVE_MODES):
+        dates = [entry for entry in records if entry["field_type"] == terms.FIELD_TYPES["date"]]
         records = dates or records
     entry = records[index % len(records)]
     match = re.fullmatch(r"(.*?\])\s+(\S+)(.*)", entry["definition"])

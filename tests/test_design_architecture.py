@@ -93,7 +93,7 @@ PACKAGES = {
         "visuals.chrome": {"pbir", "visuals.base"},
         "visuals.base": {"fields", "pbir", "theme"},
         "visuals.controls": {"pbir", "theme", "visuals.base"},
-        "visuals.slicers": {"pbir", "theme", "visuals.base"},
+        "visuals.slicers": {"fields", "pbir", "theme", "visuals.base"},
         "visuals.styling": {"fields", "pbir", "visuals.base"},
         "navigation": {"controls", "layout", "pbir", "text_metrics"},
         "page.figures": {"fields", "layout", "page.base", "regions"},

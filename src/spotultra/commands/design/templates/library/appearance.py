@@ -33,7 +33,7 @@ def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: 
     bars = result.get("databars") or []
     if not bars:
         return result
-    values = next((field_list(definition[name]) for name, role in registry[kind]["roles"].items() if role == "Values" and name in definition), [])
+    values = next((field_list(definition[name]) for name, role in registry[kind]["roles"].items() if role == terms.VALUES_ROLE and name in definition), [])
     texts = _messages()
     numeric = [index for index, value in enumerate(values) if catalog._ref(value, texts["selected_component"]).type in terms.NUMERIC]
     if not numeric:

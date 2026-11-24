@@ -39,7 +39,7 @@ def visual(library, entry: dict) -> None:
     if definition.get("sort"):
         library._ref(re.sub(r"\s+(?:asc|desc)$", "", definition["sort"], flags=re.I), entry["id"])
     for name, native in roles.items():
-        if native == "Values" and name in definition:
+        if native == terms.VALUES_ROLE and name in definition:
             library._numeric[entry["id"]] = tuple(
                 index for index, value in enumerate(field_list(definition[name])) if library._ref(value, entry["id"]).type in terms.NUMERIC
             )
@@ -80,9 +80,9 @@ def slicer(library, entry: dict) -> None:
     if not isinstance(entry.get("native"), str) or "native_mode" not in entry:
         raise ProjectError(texts["slicer_native"].format(identity=entry["id"]))
     native = str(entry["native_mode"] or "").casefold()
-    if native in ("between", "before", "after", "lessthan", "greaterthan") and entry["field_type"] == "text":
+    if native in terms.RANGE_MODES and entry["field_type"] == terms.FIELD_TYPES["text"]:
         raise ProjectError(texts["slicer_range"].format(identity=entry["id"]))
-    if native in ("relative", "relativetime", "relativedatepicker") and entry["field_type"] != "date":
+    if native in terms.RELATIVE_MODES and entry["field_type"] != terms.FIELD_TYPES["date"]:
         raise ProjectError(texts["slicer_relative"].format(identity=entry["id"]))
 
 

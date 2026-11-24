@@ -82,6 +82,7 @@ refresh_policy:
     source: sourceExpression
   modes: {import: import, hybrid: hybrid}
   granularities: {day: day, month: month, quarter: quarter, year: year}
+numeric_types: [int64, double, decimal]
 data_types:
   string: string
   int64: int64

@@ -19,6 +19,10 @@ def _types() -> dict:
     return config.data(*datafiles.FORMATS_TMDL)["data_types"]
 
 
+def numeric_types() -> tuple[str, ...]:
+    return tuple(_types()[name] for name in config.data(*datafiles.FORMATS_TMDL)["numeric_types"])
+
+
 @dataclass(frozen=True)
 class Ref:
     kind: str

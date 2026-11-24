@@ -2,7 +2,7 @@ import re
 
 from .... import config, datafiles
 from ....errors import SpecError
-from .. import pbir
+from .. import fields, pbir
 from ..theme import fill
 from .base import Base
 
@@ -54,7 +54,7 @@ class Slicers(Base):
         names, props, visual_keys, query_keys = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_query"]
         override = override or {}
         data_types = config.data(*datafiles.FORMATS_TMDL)["data_types"]
-        numeric = (data_types["int64"], data_types["double"], data_types["decimal"])
+        numeric = fields.numeric_types()
         field_type = types["date"] if ref.type == data_types["datetime"] else types["number"] if ref.type in numeric else types["text"]
         usual = rule["date"] if ref.type == data_types["datetime"] else rule["default"]
         held = override.get("mode")

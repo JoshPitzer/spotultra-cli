@@ -211,7 +211,9 @@ class Catalog:
     def _values(self, entry: dict) -> list:
         definition = entry["definition"]
         kind = terms.definition_kind(definition, self._vocabulary)
-        return next((field_list(definition[name]) for name, role in self._vocabulary[kind]["roles"].items() if role == "Values" and name in definition), [])
+        return next(
+            (field_list(definition[name]) for name, role in self._vocabulary[kind]["roles"].items() if role == terms.VALUES_ROLE and name in definition), []
+        )
 
     def _bound_roles(self, entry: dict) -> dict[str, list]:
         definition = entry["definition"]
