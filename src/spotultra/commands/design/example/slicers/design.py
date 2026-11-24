@@ -108,66 +108,10 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
     boxes = [tuple(item[keys["element"]["box"]]) for item in layer_elements(entry)]
     chosen = {}
     for item in given:
-        if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - {choice["layout"]}:
-            raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
-        box = as_box(item[choice["box"]])
-        if box is None or box not in boxes or box in chosen:
-            why = (
-                _design_messages()["named_twice"]
-                if box in chosen
-                else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
-            )
-            raise ProjectError(texts["box"].format(box=item[choice["box"]], why=why))
-        native, advanced = resolved_mode(item[choice["mode"]], modes)
-        field_type = item[choice["field_type"]]
-        if field_type not in (None, *types.values()):
-            raise ProjectError(texts["field_type"])
-        if native in RANGE_MODES and field_type not in (types["date"], types["number"]):
-            raise ProjectError(texts["range_field"])
-        if native in DATE_MODES and field_type != types["date"]:
-            raise ProjectError(texts["relative_field"])
-        surface = item[choice["surface"]]
-        if not isinstance(surface, dict) or set(surface) != SURFACE_KEYS:
-            raise ProjectError(texts["surface"])
-        if type(surface[surface_keys["shadow"]]) is not bool:
-            raise ProjectError(texts["shadow"])
-        surface = {
-            **{
-                surface_keys[name]: _sample(surface[surface_keys[name]], box, _design_messages()[shown]) if surface[surface_keys[name]] is not None else None
-                for name, shown in (("background", "surface_background_name"), ("border", "surface_border_name"))
-            },
-            surface_keys["radius"]: _integer(surface[surface_keys["radius"]], texts["surface_radius"], min(box[2] - box[0], box[3] - box[1]) // 2),
-            surface_keys["shadow"]: surface[surface_keys["shadow"]],
-            surface_keys["padding"]: _integer(surface[surface_keys["padding"]], texts["surface_padding"], min(box[2] - box[0], box[3] - box[1]) // 2),
-        }
+        box, native, advanced, field_type = _choice_basics(item, choice, boxes, chosen, types, modes, texts)
+        surface = _surface_choice(item, choice, surface_keys, box, texts)
         header = _role(item[choice["header"]], box, texts["header_name"], advanced) if item[choice["header"]] is not None else None
-        items = item[choice["items"]]
-        if not isinstance(items, dict) or set(items) != set(items_keys.values()):
-            raise ProjectError(texts["items"])
-        input_box = _sample(items[items_keys["box"]], box, texts["items_name"])
-        radius = _integer(items[items_keys["radius"]], texts["input_radius"], min(input_box[2] - input_box[0], input_box[3] - input_box[1]) // 2)
-        if not advanced and native != pbir.names()["slicer_mode_values"]["dropdown"] and radius:
-            raise ProjectError(texts["input_corners"])
-        items = {
-            items_keys["box"]: input_box,
-            items_keys["text"]: _role(items[items_keys["text"]], tuple(input_box), texts["value_name"], advanced),
-            items_keys["radius"]: radius,
-        }
-        slider = item[choice["slider"]]
-        if slider is not None:
-            if native not in RANGE_MODES or not isinstance(slider, dict) or set(slider) != set(slider_keys.values()):
-                raise ProjectError(texts["slider"])
-            slider = {slider_keys["box"]: _sample(slider[slider_keys["box"]], box, texts["slider_name"])}
-        layout = item.get(choice["layout"])
-        if advanced:
-            if not isinstance(layout, dict) or set(layout) != set(layout_keys.values()):
-                raise ProjectError(texts["tile_layout"])
-            for key in layout_keys.values():
-                _integer(layout[key], texts["tile_name"].format(key=key))
-            if not layout[layout_keys["rows"]] or not layout[layout_keys["columns"]]:
-                raise ProjectError(texts["tile_zero"])
-        elif choice["layout"] in item:
-            raise ProjectError(texts["layout_mode"])
+        items, slider, layout = _choice_parts(item, choice, items_keys, slider_keys, layout_keys, box, native, advanced, texts)
         chosen[box] = {
             choice["box"]: list(box),
             choice["mode"]: item[choice["mode"]],
@@ -181,6 +125,79 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
     if set(chosen) != set(boxes):
         raise ProjectError(texts["coverage"])
     return [chosen[box] for box in boxes]
+
+
+def _choice_basics(item: object, choice: dict, boxes: list, chosen: dict, types: dict, modes: dict, texts: dict) -> tuple:
+    if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - {choice["layout"]}:
+        raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
+    box = as_box(item[choice["box"]])
+    if box is None or box not in boxes or box in chosen:
+        why = (
+            _design_messages()["named_twice"]
+            if box in chosen
+            else _design_messages()["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
+        )
+        raise ProjectError(texts["box"].format(box=item[choice["box"]], why=why))
+    native, advanced = resolved_mode(item[choice["mode"]], modes)
+    field_type = item[choice["field_type"]]
+    if field_type not in (None, *types.values()):
+        raise ProjectError(texts["field_type"])
+    if native in RANGE_MODES and field_type not in (types["date"], types["number"]):
+        raise ProjectError(texts["range_field"])
+    if native in DATE_MODES and field_type != types["date"]:
+        raise ProjectError(texts["relative_field"])
+    return box, native, advanced, field_type
+
+
+def _surface_choice(item: dict, choice: dict, surface_keys: dict, box: tuple, texts: dict) -> dict:
+    surface = item[choice["surface"]]
+    if not isinstance(surface, dict) or set(surface) != SURFACE_KEYS:
+        raise ProjectError(texts["surface"])
+    if type(surface[surface_keys["shadow"]]) is not bool:
+        raise ProjectError(texts["shadow"])
+    surface = {
+        **{
+            surface_keys[name]: _sample(surface[surface_keys[name]], box, _design_messages()[shown]) if surface[surface_keys[name]] is not None else None
+            for name, shown in (("background", "surface_background_name"), ("border", "surface_border_name"))
+        },
+        surface_keys["radius"]: _integer(surface[surface_keys["radius"]], texts["surface_radius"], min(box[2] - box[0], box[3] - box[1]) // 2),
+        surface_keys["shadow"]: surface[surface_keys["shadow"]],
+        surface_keys["padding"]: _integer(surface[surface_keys["padding"]], texts["surface_padding"], min(box[2] - box[0], box[3] - box[1]) // 2),
+    }
+    return surface
+
+
+def _choice_parts(
+    item: dict, choice: dict, items_keys: dict, slider_keys: dict, layout_keys: dict, box: tuple, native: str | None, advanced: bool, texts: dict
+) -> tuple:
+    items = item[choice["items"]]
+    if not isinstance(items, dict) or set(items) != set(items_keys.values()):
+        raise ProjectError(texts["items"])
+    input_box = _sample(items[items_keys["box"]], box, texts["items_name"])
+    radius = _integer(items[items_keys["radius"]], texts["input_radius"], min(input_box[2] - input_box[0], input_box[3] - input_box[1]) // 2)
+    if not advanced and native != pbir.names()["slicer_mode_values"]["dropdown"] and radius:
+        raise ProjectError(texts["input_corners"])
+    items = {
+        items_keys["box"]: input_box,
+        items_keys["text"]: _role(items[items_keys["text"]], tuple(input_box), texts["value_name"], advanced),
+        items_keys["radius"]: radius,
+    }
+    slider = item[choice["slider"]]
+    if slider is not None:
+        if native not in RANGE_MODES or not isinstance(slider, dict) or set(slider) != set(slider_keys.values()):
+            raise ProjectError(texts["slider"])
+        slider = {slider_keys["box"]: _sample(slider[slider_keys["box"]], box, texts["slider_name"])}
+    layout = item.get(choice["layout"])
+    if advanced:
+        if not isinstance(layout, dict) or set(layout) != set(layout_keys.values()):
+            raise ProjectError(texts["tile_layout"])
+        for key in layout_keys.values():
+            _integer(layout[key], texts["tile_name"].format(key=key))
+        if not layout[layout_keys["rows"]] or not layout[layout_keys["columns"]]:
+            raise ProjectError(texts["tile_zero"])
+    elif choice["layout"] in item:
+        raise ProjectError(texts["layout_mode"])
+    return items, slider, layout
 
 
 def suggest(entry: dict, modes: dict) -> dict:

@@ -35,6 +35,40 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
     stage = catalog_examples.example_stage(root, example)
     record = staging.manifest(stage)
     specs = staging.targets()
+    status, by_step, pending, unmeasured, unnamed, untyped, undecided, layout_problems = _readiness(record, specs, context, stage, held, keys)
+    guidance = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
+    designs_chosen = {
+        spec["layer"]: {
+            records["design_choice"]["recorded"]: record[held["targets"]][name].get(keys["design"]),
+            **_design_suggestion(record[held["targets"]][name], spec["design"], context.modes, guidance, context.registry, context.authoring),
+        }
+        for name, spec in specs.items()
+        if spec.get("design") and record[held["targets"]][name][keys["status"]] == staging.CAPTURED
+    }
+    warning_state = warning.projection(record)
+    key = _next_key(unmeasured, unnamed, untyped, undecided, layout_problems, record, warning_state, held, by_step, pending, records)
+    generation = transaction.pending(stage)
+    font_stacks = context.fonts if untyped or any(spec.get("design") in designs.values() and spec.get("layer") in undecided for spec in specs.values()) else {}
+    kinds = records["visual_kind"]
+    return {
+        **_target_lists(entry, result, stage, status, pending, unmeasured, unnamed, untyped, undecided, designs_chosen),
+        **_shown_parts(
+            result, record, held, layout_problems, context, kinds, specs, font_stacks, generation, unmeasured, unnamed, untyped, undecided, warning_state
+        ),
+        result["next"]: texts.following(
+            "incomplete_generation" if generation else key,
+            example,
+            str(stage),
+            pending,
+            transaction.retry(generation) if generation else "",
+            unnamed,
+            untyped,
+            undecided,
+        ),
+    }
+
+
+def _readiness(record: dict, specs: dict, context: visual_vocabulary.DesignCatalog, stage: Path, held: dict, keys: dict) -> tuple:
     status = {name: target[keys["status"]] for name, target in record[held["targets"]].items()}
     by_step = {step: [n for n, t in specs.items() if t["step"] == step] for step in staging.ACTIONS}
     pending = [n for n, s in status.items() if s == staging.PENDING]
@@ -47,16 +81,10 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
     untyped = readiness.untyped(record, specs)
     undecided = readiness.undecided(record, specs, context, stage)
     layout_problems = readiness.text_layout_problems(stage, record, specs)
-    guidance = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
-    designs_chosen = {
-        spec["layer"]: {
-            records["design_choice"]["recorded"]: record[held["targets"]][name].get(keys["design"]),
-            **_design_suggestion(record[held["targets"]][name], spec["design"], context.modes, guidance, context.registry, context.authoring),
-        }
-        for name, spec in specs.items()
-        if spec.get("design") and record[held["targets"]][name][keys["status"]] == staging.CAPTURED
-    }
-    warning_state = warning.projection(record)
+    return status, by_step, pending, unmeasured, unnamed, untyped, undecided, layout_problems
+
+
+def _next_key(unmeasured, unnamed, untyped, undecided, layout_problems, record, warning_state, held, by_step, pending, records) -> str:
     key = (
         "unmeasured"
         if unmeasured
@@ -78,9 +106,10 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
         if any(n in pending for n in names):
             key = "unconfirmed" if step == records["actions"]["layers"] and record.get(held["layers_run"]) else f"no_{step}"
             break
-    generation = transaction.pending(stage)
-    font_stacks = context.fonts if untyped or any(spec.get("design") in designs.values() and spec.get("layer") in undecided for spec in specs.values()) else {}
-    kinds = records["visual_kind"]
+    return key
+
+
+def _target_lists(entry, result, stage, status, pending, unmeasured, unnamed, untyped, undecided, designs_chosen) -> dict:
     return {
         **entry,
         result["stage"]: str(stage),
@@ -93,6 +122,13 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
         result["untyped"]: untyped,
         result["undecided"]: undecided,
         result["design_choices"]: designs_chosen,
+    }
+
+
+def _shown_parts(
+    result, record, held, layout_problems, context, kinds, specs, font_stacks, generation, unmeasured, unnamed, untyped, undecided, warning_state
+) -> dict:
+    return {
         result["control_icons"]: list(report_controls.ICON_SHAPES),
         result["control_bindings"]: list(report_controls.BINDING_TYPES),
         result["text_layout"]: record.get(held["text_layout"]),
@@ -107,16 +143,6 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
         result["reviewed"]: None if generation or unmeasured or unnamed or untyped or undecided or layout_problems else record.get(staging.REVIEWED),
         **({result["generation_incomplete"]: generation} if generation else {}),
         **warning_state,
-        result["next"]: texts.following(
-            "incomplete_generation" if generation else key,
-            example,
-            str(stage),
-            pending,
-            transaction.retry(generation) if generation else "",
-            unnamed,
-            untyped,
-            undecided,
-        ),
     }
 
 
