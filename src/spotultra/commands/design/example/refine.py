@@ -29,15 +29,7 @@ def apply(
     size = canvas.size
     entry = record[targets][target]
     if edit == "palette":
-        if not spec.get("marks") or entry[keys["status"]] != staging.CAPTURED:
-            raise ProjectError(messages["palette_layer"])
-        try:
-            given = json.loads(value)
-        except (TypeError, ValueError, RecursionError) as error:
-            raise ProjectError(messages["palette_json"].format(error=error)) from None
-        if not isinstance(given, list) or any(not isinstance(colour, str) for colour in given):
-            raise ProjectError(messages["palette_colours"])
-        entry[keys["palette"]] = list(dict.fromkeys(shades.hex_colour(shades.parse_colour(colour)) for colour in given))
+        _palette(entry, spec, value, keys, messages)
         return [target]
     if edit == "design":
         if entry[keys["status"]] != staging.CAPTURED:
@@ -60,6 +52,23 @@ def apply(
     if edit == "typography":
         entry[keys["typography"]] = _typography(entry, spec, value)
         return [target]
+    _region_edit(record, targets, target, entry, keys, edit, value, size, messages)
+    return [target]
+
+
+def _palette(entry: dict, spec: dict, value: str, keys: dict, messages: dict) -> None:
+    if not spec.get("marks") or entry[keys["status"]] != staging.CAPTURED:
+        raise ProjectError(messages["palette_layer"])
+    try:
+        given = json.loads(value)
+    except (TypeError, ValueError, RecursionError) as error:
+        raise ProjectError(messages["palette_json"].format(error=error)) from None
+    if not isinstance(given, list) or any(not isinstance(colour, str) for colour in given):
+        raise ProjectError(messages["palette_colours"])
+    entry[keys["palette"]] = list(dict.fromkeys(shades.hex_colour(shades.parse_colour(colour)) for colour in given))
+
+
+def _region_edit(record: dict, targets: str, target: str, entry: dict, keys: dict, edit: str, value: str, size, messages: dict) -> None:
     regions = [tuple(r) for r in entry.get(keys["regions"], [])]
     excludes = [tuple(r) for r in entry.get(keys["excludes"], [])]
     held = entry.get(keys["elements"], [])
@@ -86,7 +95,6 @@ def apply(
         record[targets][target][keys["design"]] = entry[keys["design"]]
         if keys["design_samples"] in entry:
             record[targets][target][keys["design_samples"]] = entry[keys["design_samples"]]
-    return [target]
 
 
 def _named(entry: dict, spec: dict, value: str) -> dict:

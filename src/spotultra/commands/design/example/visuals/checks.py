@@ -95,41 +95,45 @@ def problems(entry: dict, registry: dict | None = None, authoring: dict | None =
         if not isinstance(style, dict) or set(style) - {"preview_component", "legend_binding", "unrepresented"} != STYLE_KEYS:
             out.append(texts["styles_keys"])
             continue
-        original = expected[box]
-        if any(style.get(key) != original.get(choice[key]) for key in ("preview_component", "unrepresented")):
-            out.append(texts["styles_preserved"])
-        if style.get("legend_binding") != (((original.get(choice["chart"]) or {}).get(chart_keys["legend"]) or {}).get(role_keys["binding"])):
-            out.append(texts["styles_legend"])
-        if style["kind"] != original[choice["kind"]]:
-            out.append(texts["styles_kind"])
-        if style["visual"] != original[choice["visual"]]:
-            out.append(texts["styles_identity"])
-        palette = style["palette"]
-        if not isinstance(palette, list) or len(palette) != len(original[choice["palette"]]) or any(not template_scalars.colour(color) for color in palette):
-            out.append(texts["styles_palette"])
-        out += _databar_problems(style["databars"], original[choice["grid"]])
-        chart, grid = original[choice["chart"]], original[choice["grid"]]
-        for key, expected_flag in (
-            ("gradient", chart[chart_keys["marks"]][marks_keys["gradient"]] if chart else False),
-            ("heatmap", grid.get(grid_keys["heatmap"], False) if grid else False),
-        ):
-            if type(style[key]) is not bool or style[key] != expected_flag:
-                out.append(texts["styles_flag"].format(key=key))
-        for part in ("objects", "container"):
-            out += template_objects.object_problems(texts["styles_part"].format(part=part), style[part])
-        explicit = design.named_appearance(original, registry, authoring)
-        for part in ("objects", "container"):
-            actual = style[part] if isinstance(style[part], dict) else {}
-            for group, entries in explicit[part].items():
-                for wanted in entries:
-                    held = next((item for item in actual.get(group, []) if item.get(objects["selector"]) == wanted.get(objects["selector"])), {})
-                    if any(held.get(objects["properties"], {}).get(key) != value for key, value in wanted[objects["properties"]].items()):
-                        out.append(texts["styles_appearance"])
-        shadow = {objects["drop_shadow"]: styles.single(styles.shadow_properties(original[choice["surface"]][keys["visual_surface"]["shadow"]]))}
-        for group, entries in explicit["container"].items():
-            pbir.merge_entries(shadow, group, deepcopy(entries))
-        if isinstance(style["container"], dict) and style["container"].get(objects["drop_shadow"]) != shadow[objects["drop_shadow"]]:
-            out.append(texts["styles_shadow"])
+        _style_problems(out, expected, box, style, choice, texts, chart_keys, role_keys, marks_keys, grid_keys, objects, keys, registry, authoring)
     if seen != set(expected):
         out.append(texts["styles_cover"])
     return out
+
+
+def _style_problems(out, expected, box, style, choice, texts, chart_keys, role_keys, marks_keys, grid_keys, objects, keys, registry, authoring) -> None:
+    original = expected[box]
+    if any(style.get(key) != original.get(choice[key]) for key in ("preview_component", "unrepresented")):
+        out.append(texts["styles_preserved"])
+    if style.get("legend_binding") != (((original.get(choice["chart"]) or {}).get(chart_keys["legend"]) or {}).get(role_keys["binding"])):
+        out.append(texts["styles_legend"])
+    if style["kind"] != original[choice["kind"]]:
+        out.append(texts["styles_kind"])
+    if style["visual"] != original[choice["visual"]]:
+        out.append(texts["styles_identity"])
+    palette = style["palette"]
+    if not isinstance(palette, list) or len(palette) != len(original[choice["palette"]]) or any(not template_scalars.colour(color) for color in palette):
+        out.append(texts["styles_palette"])
+    out += _databar_problems(style["databars"], original[choice["grid"]])
+    chart, grid = original[choice["chart"]], original[choice["grid"]]
+    for key, expected_flag in (
+        ("gradient", chart[chart_keys["marks"]][marks_keys["gradient"]] if chart else False),
+        ("heatmap", grid.get(grid_keys["heatmap"], False) if grid else False),
+    ):
+        if type(style[key]) is not bool or style[key] != expected_flag:
+            out.append(texts["styles_flag"].format(key=key))
+    for part in ("objects", "container"):
+        out += template_objects.object_problems(texts["styles_part"].format(part=part), style[part])
+    explicit = design.named_appearance(original, registry, authoring)
+    for part in ("objects", "container"):
+        actual = style[part] if isinstance(style[part], dict) else {}
+        for group, entries in explicit[part].items():
+            for wanted in entries:
+                held = next((item for item in actual.get(group, []) if item.get(objects["selector"]) == wanted.get(objects["selector"])), {})
+                if any(held.get(objects["properties"], {}).get(key) != value for key, value in wanted[objects["properties"]].items()):
+                    out.append(texts["styles_appearance"])
+    shadow = {objects["drop_shadow"]: styles.single(styles.shadow_properties(original[choice["surface"]][keys["visual_surface"]["shadow"]]))}
+    for group, entries in explicit["container"].items():
+        pbir.merge_entries(shadow, group, deepcopy(entries))
+    if isinstance(style["container"], dict) and style["container"].get(objects["drop_shadow"]) != shadow[objects["drop_shadow"]]:
+        out.append(texts["styles_shadow"])

@@ -58,30 +58,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
     found = {}
     optional = {choice["appearance"], choice["preview_component"], choice["unrepresented"]}
     for item in given:
-        if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - optional:
-            raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
-        box = samples.boxed(item[choice["box"]])
-        if box is None or box not in boxes or box in found:
-            why = design_texts["named_twice"] if box in found else design_texts["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
-            raise ProjectError(texts["panel_box"].format(box=item[choice["box"]], why=why))
-        kind = item[choice["kind"]]
-        if kind not in kinds.values():
-            raise ProjectError(texts["kind"])
-        visual = item[choice["visual"]]
-        if not isinstance(visual, str) or not visual.strip():
-            raise ProjectError(texts["visual_name"])
-        if registry is not None and (visual not in registry or registry[visual].get("style") != kind):
-            raise ProjectError(texts["family"].format(visual=visual, kind=kind))
-        if not isinstance(item[choice["palette"]], list):
-            raise ProjectError(texts["palette"])
-        palette = [samples.sampled(sample, box, texts["palette_name"]) for sample in item[choice["palette"]]]
-        if any(sample is None for sample in palette):
-            raise ProjectError(texts["palette_sample"])
-        if kind == kinds["grid"] and palette:
-            raise ProjectError(texts["grid_palette"])
-        for other in ("chart", "grid"):
-            if kinds[other] != kind and item[choice[other]] is not None:
-                raise ProjectError(texts["null_other"].format(kind=kind, other=choice[other]))
+        box, kind, visual, palette = _checked(item, optional, boxes, found, choice, kinds, registry, texts, design_texts)
         found[box] = {
             choice["box"]: list(box),
             choice["kind"]: kind,
@@ -95,51 +72,87 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
             choice["chart"]: content.chart_appearance(item[choice["chart"]], box) if kind == kinds["chart"] else None,
             choice["grid"]: content.grid_appearance(item[choice["grid"]], box) if kind == kinds["grid"] else None,
         }
-        if choice["preview_component"] in item:
-            pin = item[choice["preview_component"]]
-            if (
-                not isinstance(pin, str)
-                or not pin.strip()
-                or (registry is not None and (pin not in registry or registry[pin]["visual"] != registry[visual]["visual"]))
-            ):
-                raise ProjectError(texts["preview_component"])
-            found[box][choice["preview_component"]] = pin
-        if choice["unrepresented"] in item:
-            problems = slots.appearance_gaps(item[choice["unrepresented"]], config.data(*datafiles.HELP_COMMANDS_EXAMPLE)["options"]["design"])
-            if problems:
-                raise ProjectError(config.listed(problems))
-            found[box][choice["unrepresented"]] = [
-                {
-                    gap_keys["feature"]: gap[gap_keys["feature"]].strip(),
-                    gap_keys["box"]: samples.sampled(gap[gap_keys["box"]], box, texts["unrepresented_name"]),
-                }
-                for gap in item[choice["unrepresented"]]
-            ]
-        if choice["appearance"] in item:
-            found[box][choice["appearance"]] = deepcopy(item[choice["appearance"]])
-            named_appearance(found[box], registry, authoring)
-            if not found[box][choice["appearance"]]:
-                found[box].pop(choice["appearance"])
-        if registry is not None:
-            chosen = found[box]
-            chart, grid = chosen[choice["chart"]], chosen[choice["grid"]]
-            effects = {
-                "visual": visual,
-                "gradient": chart[chart_keys["marks"]][marks_keys["gradient"]] if chart else False,
-                "heatmap": grid[grid_keys["heatmap"]] if grid else False,
-                "databars": [column for column in grid[grid_keys["columns"]] if column[column_keys["databars"]] is not None] if grid else [],
-                "objects": (
-                    {objects["labels"]: [{objects["properties"]: {label_position: chart[chart_keys["labels"]][role["position"]]}}]}
-                    if chart and chart[chart_keys["labels"]]
-                    else {}
-                ),
-            }
-            problems = template_options.visual_effect_problems(effects, registry)
-            if problems:
-                raise ProjectError(design_texts["problems"].format(problems=config.listed(problems)))
+        _optional_entries(item, choice, gap_keys, texts, found, box, visual, registry, authoring)
+        _check_effects(registry, found, box, choice, visual, chart_keys, marks_keys, grid_keys, column_keys, objects, label_position, role, design_texts)
     if set(found) != set(boxes):
         raise ProjectError(texts["coverage"])
     return [found[box] for box in boxes]
+
+
+def _checked(item, optional, boxes, found, choice, kinds, registry, texts, design_texts) -> tuple:
+    if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - optional:
+        raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
+    box = samples.boxed(item[choice["box"]])
+    if box is None or box not in boxes or box in found:
+        why = design_texts["named_twice"] if box in found else design_texts["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
+        raise ProjectError(texts["panel_box"].format(box=item[choice["box"]], why=why))
+    kind = item[choice["kind"]]
+    if kind not in kinds.values():
+        raise ProjectError(texts["kind"])
+    visual = item[choice["visual"]]
+    if not isinstance(visual, str) or not visual.strip():
+        raise ProjectError(texts["visual_name"])
+    if registry is not None and (visual not in registry or registry[visual].get("style") != kind):
+        raise ProjectError(texts["family"].format(visual=visual, kind=kind))
+    if not isinstance(item[choice["palette"]], list):
+        raise ProjectError(texts["palette"])
+    palette = [samples.sampled(sample, box, texts["palette_name"]) for sample in item[choice["palette"]]]
+    if any(sample is None for sample in palette):
+        raise ProjectError(texts["palette_sample"])
+    if kind == kinds["grid"] and palette:
+        raise ProjectError(texts["grid_palette"])
+    for other in ("chart", "grid"):
+        if kinds[other] != kind and item[choice[other]] is not None:
+            raise ProjectError(texts["null_other"].format(kind=kind, other=choice[other]))
+    return box, kind, visual, palette
+
+
+def _optional_entries(item, choice, gap_keys, texts, found, box, visual, registry, authoring) -> None:
+    if choice["preview_component"] in item:
+        pin = item[choice["preview_component"]]
+        if (
+            not isinstance(pin, str)
+            or not pin.strip()
+            or (registry is not None and (pin not in registry or registry[pin]["visual"] != registry[visual]["visual"]))
+        ):
+            raise ProjectError(texts["preview_component"])
+        found[box][choice["preview_component"]] = pin
+    if choice["unrepresented"] in item:
+        problems = slots.appearance_gaps(item[choice["unrepresented"]], config.data(*datafiles.HELP_COMMANDS_EXAMPLE)["options"]["design"])
+        if problems:
+            raise ProjectError(config.listed(problems))
+        found[box][choice["unrepresented"]] = [
+            {
+                gap_keys["feature"]: gap[gap_keys["feature"]].strip(),
+                gap_keys["box"]: samples.sampled(gap[gap_keys["box"]], box, texts["unrepresented_name"]),
+            }
+            for gap in item[choice["unrepresented"]]
+        ]
+    if choice["appearance"] in item:
+        found[box][choice["appearance"]] = deepcopy(item[choice["appearance"]])
+        named_appearance(found[box], registry, authoring)
+        if not found[box][choice["appearance"]]:
+            found[box].pop(choice["appearance"])
+
+
+def _check_effects(registry, found, box, choice, visual, chart_keys, marks_keys, grid_keys, column_keys, objects, label_position, role, design_texts) -> None:
+    if registry is not None:
+        chosen = found[box]
+        chart, grid = chosen[choice["chart"]], chosen[choice["grid"]]
+        effects = {
+            "visual": visual,
+            "gradient": chart[chart_keys["marks"]][marks_keys["gradient"]] if chart else False,
+            "heatmap": grid[grid_keys["heatmap"]] if grid else False,
+            "databars": [column for column in grid[grid_keys["columns"]] if column[column_keys["databars"]] is not None] if grid else [],
+            "objects": (
+                {objects["labels"]: [{objects["properties"]: {label_position: chart[chart_keys["labels"]][role["position"]]}}]}
+                if chart and chart[chart_keys["labels"]]
+                else {}
+            ),
+        }
+        problems = template_options.visual_effect_problems(effects, registry)
+        if problems:
+            raise ProjectError(design_texts["problems"].format(problems=config.listed(problems)))
 
 
 def suggest(entry: dict, registry: dict | None = None) -> dict:

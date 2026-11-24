@@ -43,16 +43,7 @@ def run(
         return _layer(stage, layer, crop)
     if profile and (not box or row is not None or column is not None):
         raise ProjectError(messages["profile"])
-    canvas_path = stage / constants.CANVAS_FILE
-    on_raw = raw_image or not canvas_path.is_file()
-    if not on_raw:
-        transaction.require(stage)
-    image = framing_loading.load(raw if on_raw else canvas_path)
-    back_path = stage / constants.BACKGROUND_FILE
-    back = framing_loading.load(back_path) if not on_raw and back_path.is_file() else None
-    out: dict = {result["image"]: records["measured_images"]["raw"] if on_raw else constants.CANVAS_FILE, result["size"]: list(image.size)}
-    if on_raw and image.info.get(keys["input_normalization"]):
-        out[result["input_normalization"]] = image.info[keys["input_normalization"]]
+    on_raw, image, back, out = _opened(raw, stage, raw_image, records, result, keys)
     if row is not None and column is not None:
         raise ProjectError(messages["row_or_column"])
     if row is not None or column is not None:
@@ -67,6 +58,27 @@ def run(
         if crop:
             out.update(_crop(image, stage, chosen, on_raw))
         return out
+    _overview(image, back, stage, on_raw, out, records, result, keys, messages)
+    if crop:
+        out.update(_crop(image, stage, (0, 0, *image.size), on_raw))
+    return out
+
+
+def _opened(raw: Path, stage: Path, raw_image: bool, records: dict, result: dict, keys: dict) -> tuple:
+    canvas_path = stage / constants.CANVAS_FILE
+    on_raw = raw_image or not canvas_path.is_file()
+    if not on_raw:
+        transaction.require(stage)
+    image = framing_loading.load(raw if on_raw else canvas_path)
+    back_path = stage / constants.BACKGROUND_FILE
+    back = framing_loading.load(back_path) if not on_raw and back_path.is_file() else None
+    out: dict = {result["image"]: records["measured_images"]["raw"] if on_raw else constants.CANVAS_FILE, result["size"]: list(image.size)}
+    if on_raw and image.info.get(keys["input_normalization"]):
+        out[result["input_normalization"]] = image.info[keys["input_normalization"]]
+    return on_raw, image, back, out
+
+
+def _overview(image, back, stage: Path, on_raw: bool, out: dict, records: dict, result: dict, keys: dict, messages: dict) -> None:
     if on_raw:
         candidate: dict = {}
         chosen_box, colour = framing_canvas.canvas_choice(image, candidate)
@@ -84,9 +96,6 @@ def run(
         else:
             out[result["dominant_colour"]] = shades.hex_colour(shades.canvas_colour(image, (0, 0, *image.size)))
             out[result["note"]] = messages["no_background"]
-    if crop:
-        out.update(_crop(image, stage, (0, 0, *image.size), on_raw))
-    return out
 
 
 def _layer(stage: Path, layer: str, crop: bool = False) -> dict:
@@ -123,6 +132,10 @@ def _layer(stage: Path, layer: str, crop: bool = False) -> dict:
             overlay = stage / staging.LOOK_DIR / records["look_files"]["figure_parts"]
             staging.publish_png(rendering.figure_parts(canvas, coverage), overlay, messages["figure_parts"])
             figure_parts[result["parts_overlay"]] = str(overlay)
+    return _layer_payload(stage, record, specs, entry, target, path, data, regions, excludes, inspection, figure_parts, records, result, keys)
+
+
+def _layer_payload(stage, record, specs, entry, target, path, data, regions, excludes, inspection, figure_parts, records, result, keys) -> dict:
     generation = transaction.pending(stage)
     return {
         **figure_parts,
