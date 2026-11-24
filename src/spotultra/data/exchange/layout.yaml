@@ -668,6 +668,8 @@ requirement_record:
   created_utc: created_utc
   authorized_utc: authorized_utc
   authorized_workspaces: authorized_workspaces
+  in_catalog: in_catalog
+  directory: directory
 requirement_listing:
   requirement: requirement
   name: name

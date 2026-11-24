@@ -1,7 +1,7 @@
 help: project for a requirement; create its GUID folder in the catalog, write spotultra.yaml and print table_m
 arguments:
-  --in-catalog: "develop the project in the Spotultra catalog: its files go in its GUID folder there; ask the human whether they want this or --directory"
-  --directory: "develop the project in this folder, which the human chose; the catalog keeps its GUID folder, work folder and a record of the folder"
+  --in-catalog: "develop the project in the Spotultra catalog: its files go in its GUID folder there; ask the human whether they want this or --directory. With --requirement the choice is recorded on the requirement, and its later projects need neither option"
+  --directory: "develop in this folder, which the human chose; with --requirement, each of its projects is created in it as <folder>/semantic-models or interactive-reports/<project name> and the choice is recorded on the requirement, else the project's files go in the folder itself; the catalog keeps the GUID folder, work folder and a record of the folder"
   --requirement: "the requirement this project serves (id, id prefix or name); the project is created inside the catalog, named from its name, linked to its data sources (`spotultra requirement set` changes both), and registered in its projects.json"
   --template: "source template (`spotultra sources`); a model project takes it or --source-file, a report project neither"
   --source-file: "model project: a YAML file holding the source written as M, as spotultra.yaml `source` holds it (`parameters`, `params`, `source_m`, `list_m`, `table_m`), such as the one a connection's profile records; written into spotultra.yaml laid over the `custom` template with its own `parameters` (none when absent) in place of the template's, in place of --template"

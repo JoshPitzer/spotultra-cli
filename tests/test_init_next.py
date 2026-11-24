@@ -56,9 +56,24 @@ def test_one_authorization_at_init_covers_every_project_of_the_requirement(workb
 
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
     rid = requirement_cmd.run("new", None, None, None, "CRM Sales", [crm])["requirement"]
-    init_cmd.run(str(tmp_path / "model"), False, TEMPLATE, PARAMS, WORKSPACE, requirement_ref=rid, authorized=True)
+    init_cmd.run(str(tmp_path / "work"), False, TEMPLATE, PARAMS, WORKSPACE, requirement_ref=rid, authorized=True)
     model = "00000000-0000-4000-8000-0000000000b1"
-    init_cmd.run(str(tmp_path / "report"), False, None, [], WORKSPACE, model=model, requirement_ref=rid)
-    for folder in ("model", "report"):
-        held = session.project_authorization(session.open_project(tmp_path / folder))
+    init_cmd.run(None, False, None, [], WORKSPACE, model=model, requirement_ref=rid)
+    for folder in ("semantic-models/CRM Sales", "interactive-reports/CRM Sales"):
+        held = session.project_authorization(session.open_project(tmp_path / "work" / folder))
         assert held.held(WORKSPACE) and not held.held("00000000-0000-4000-8000-0000000000b2")
+
+
+def test_the_requirement_keeps_where_its_projects_are_developed(workbench, tmp_path):
+    import pytest
+
+    from spotultra.errors import ProjectError
+
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    rid = requirement_cmd.run("new", None, None, None, "CRM Sales", [crm])["requirement"]
+    model = "00000000-0000-4000-8000-0000000000b1"
+    with pytest.raises(ProjectError, match="where the requirement's projects go"):
+        init_cmd.run(None, False, None, [], WORKSPACE, model=model, requirement_ref=rid)
+    init_cmd.run(None, True, TEMPLATE, PARAMS, WORKSPACE, requirement_ref=rid)
+    text = init_cmd.run(None, False, None, [], WORKSPACE, model=model, requirement_ref=rid)
+    assert "projects/interactive-reports/" in text

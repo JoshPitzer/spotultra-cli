@@ -86,7 +86,7 @@ The draft includes the template’s freshness measure. When profile.md shows dif
 
 A semantic model and its interactive reports are separate projects. The model project ends when the model is deployed and refreshed; each report binds to that deployed model from its own project under `projects/interactive-reports/`, so a report can be added, revised and shipped without touching the model, and a model project never holds report.yaml.
 
-`spotultra init --requirement <id> --model <dataset GUID> --workspace <workspace GUID>` with `--in-catalog` or `--directory <folder>` (add `--model-workspace <model workspace GUID>` when the model is elsewhere) writes the report project; its `spotultra.yaml` records `model`, `requirement` and `model_project`. From that folder: `spotultra dictionary` reads the deployed model into dictionary.md, the fields the report may use; write `report.yaml`, then run `spotultra check` against the deployed model and `spotultra ship` to deploy the bound report.
+`spotultra init --requirement <id> --model <dataset GUID> --workspace <workspace GUID>` (add `--model-workspace <model workspace GUID>` when the model is elsewhere) writes the report project; its `spotultra.yaml` records `model`, `requirement` and `model_project`. From that folder: `spotultra dictionary` reads the deployed model into dictionary.md, the fields the report may use; write `report.yaml`, then run `spotultra check` against the deployed model and `spotultra ship` to deploy the bound report.
 
 ## report.yaml
 

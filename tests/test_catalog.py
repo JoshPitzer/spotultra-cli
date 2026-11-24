@@ -469,8 +469,8 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tm
     assert session.open_project(folder).name == "CRM Sales Analytics"
     assert f"requirement: {rid} (CRM Sales Analytics); registered in {home / requirement_core.PROJECTS_FILE}; data sources:\nHalverson CRM" in text
 
-    elsewhere = tmp_path / "chosen"
-    init_cmd.run(str(elsewhere), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref="CRM Sales Analytics")
+    init_cmd.run(str(tmp_path / "chosen"), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref="CRM Sales Analytics")
+    elsewhere = tmp_path / "chosen" / "interactive-reports" / "Pipeline Review"
     written = yaml.safe_load((elsewhere / project_spec.PROJECT_FILE).read_text())
     assert uuid.UUID(written["project"]) and written == {
         "project": written["project"],
@@ -532,9 +532,8 @@ def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     assert catalog_cmd.status()["deployed"] == 2
     assert catalog_cmd.report(as_json=True)["state"]["deployed"] == deployed
 
-    chosen = tmp_path / "chosen"
-    init_cmd.run(str(chosen), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref=rid)
-    report_project = session.open_project(chosen)
+    init_cmd.run(str(tmp_path / "chosen"), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref=rid)
+    report_project = session.open_project(tmp_path / "chosen" / "interactive-reports" / "Pipeline Review")
     state.record(report_project, "report", name="Pipeline Review", workspace_id=WORKSPACE, item_id=REPORT_ITEM, deployed_at="2026-01-01T00:05:00Z")
     state.record(report_project, "report", model_id=MODEL_ITEM)
     entry = catalog_inventory.inventory(root)["deployed"][-1]

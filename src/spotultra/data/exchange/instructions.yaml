@@ -136,8 +136,8 @@ refusals:
     {path} is in {found}, but project {project} records its files in {recorded}: this is a copy, or the folder moved. Work in {recorded}, or create a
     new project with `spotultra init --directory {found}`.
   where_to_develop: >-
-    init needs to know where the project's files go. Ask the human whether they want to develop this project in the Spotultra catalog or in another
-    directory of their choosing, then run init again with --in-catalog, or with --directory <the folder they name>.
+    init needs to know where the requirement's projects go. Ask the human whether to develop them in the Spotultra catalog or in a folder they
+    name, then run init again with --in-catalog, or with --directory <the folder they name>.
   connection_not_listed: >-
     the tenant lists no connection with the GUID {connection} for the signed-in account. Obtain the connection's GUID with the Spotultra MCP and
     run `spotultra connection add <connection-guid> --data-source <data source>` again.
@@ -157,8 +157,8 @@ refusals:
     {path}: set `workspace` to the GUID of the workspace to deploy into; obtain it with the Spotultra MCP when only the workspace's name is known.
   report_in_model: >-
     {path} does not belong in a semantic model project: an interactive report is a project of its own under projects/interactive-reports, bound
-    to the deployed model. Run `spotultra init --requirement {requirement} --model <dataset GUID of the deployed model> --workspace {workspace}`
-    with --in-catalog or --directory <folder>, as the human chooses, move report.yaml into the folder it prints, and ship from there
+    to the deployed model. Run `spotultra init --requirement {requirement} --model <dataset GUID of the deployed model> --workspace {workspace}`,
+    move report.yaml into the folder it prints, and ship from there
     (`spotultra guide report-project`).
   init_kind: >-
     init needs exactly one of:
@@ -312,8 +312,8 @@ refusals:
     for a scalar use ROW("v", <expr>) or {{ <expr> }}; for a table pass the table expression
   ship_model_ready: >-
     model ready: {name} in workspace {workspace} (model {model}); {passed} checks passed, {problems} errors. The interactive report is a project
-    of its own: run `spotultra init --requirement {requirement} --model {model} --workspace {workspace}` with --in-catalog or --directory
-    <folder>, as the human chooses (it prints the project's folder), then from that folder `spotultra dictionary`, write report.yaml and
+    of its own: run `spotultra init --requirement {requirement} --model {model} --workspace {workspace}` (it prints the project's folder), then
+    from that folder `spotultra dictionary`, write report.yaml and
     `spotultra ship`; `spotultra guide report-project` explains. Never put report.yaml here
 guid_things:
   project: project

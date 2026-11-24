@@ -27,7 +27,7 @@ projects/
 
 **One data source, many connections.** A data source is a system. Several connections may reach it with different accounts and scopes, so what is known about the source is kept once under the source, and `mapping.json` lists the connections that belong to it.
 
-**Every project has its folder in the catalog.** `init` creates `projects/<kind>/<project GUID>/` with `project.json` recording the project's GUID, kind and the directory its files are in: that folder, with `--in-catalog`, or another directory the user chose, with `--directory`. The project's work folder (`.spotultra/`) is always in the catalog folder. A project without its catalog folder, or found in a folder other than the one recorded, is refused. Settings and names come from the catalog, never from the package.
+**Every project has its folder in the catalog.** `init` creates `projects/<kind>/<project GUID>/` with `project.json` recording the project's GUID, kind and the directory its files are in: that folder, with `--in-catalog`, or another directory the user chose, with `--directory` (for a requirement's project, `<folder>/<kind>/<name>/`, and the requirement keeps the choice for its later projects). The project's work folder (`.spotultra/`) is always in the catalog folder. A project without its catalog folder, or found in a folder other than the one recorded, is refused. Settings and names come from the catalog, never from the package.
 
 **Workspace and workflow belong to a project.** They are written in the project's `spotultra.yaml`, not on the catalog.
 

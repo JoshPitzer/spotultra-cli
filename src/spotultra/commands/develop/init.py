@@ -44,7 +44,7 @@ def run(
 ) -> str:
     if [bool(template), bool(source_file), bool(model)].count(True) != 1:
         raise ProjectError(instructions.text("init_kind"))
-    if bool(directory) == bool(in_catalog):
+    if directory and in_catalog:
         raise ProjectError(instructions.text("where_to_develop"))
     things = layout.texts()["guid_things"]
     for option, value, what in (
@@ -57,13 +57,16 @@ def run(
             raise ProjectError(instructions.text("not_guid", where="init", key=option, value=value, what=things[what]))
     kind = catalog_layout.INTERACTIVE_REPORTS_DIR if model else catalog_layout.SEMANTIC_MODELS_DIR
     root_catalog = catalog_roots.catalog_root()
-    guid = _kept(directory, kind, force, root_catalog) or str(uuid.uuid4())
-    home = session.project_home(root_catalog, kind, guid)
     link = _link(requirement_ref, kind, root_catalog) if requirement_ref else None
-    directory = str(home) if in_catalog else directory
     name = name or (link["name"] if link else None)
     if link and not name:
         raise ProjectError(_texts()["no_project_name"].format(requirement=link["requirement"]))
+    directory, in_catalog = _place(link, directory, in_catalog, kind, name)
+    if bool(directory) == bool(in_catalog):
+        raise ProjectError(instructions.text("where_to_develop"))
+    guid = _kept(directory, kind, force, root_catalog) or str(uuid.uuid4())
+    home = session.project_home(root_catalog, kind, guid)
+    directory = str(home) if in_catalog else directory
     chosen = _chosen_template(report_template)
     if model:
         text = _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
@@ -104,6 +107,19 @@ def run(
     lines.append(_next(told, link, root / MODEL_FILE))
     _authorize(authorized, root, workspace)
     return "\n".join(line for line in lines if line) + "\n"
+
+
+def _place(link: dict | None, directory: str | None, in_catalog: bool, kind: str, name: str | None) -> tuple[str | None, bool]:
+    if link is None:
+        return directory, in_catalog
+    if directory or in_catalog:
+        requirement.set_place(link["home"], in_catalog, str(Path(directory).resolve()) if directory else None)
+    recorded = requirement.place(link["home"])
+    if recorded is None:
+        return None, False
+    if recorded[0]:
+        return None, True
+    return str(Path(str(recorded[1])) / kind / str(name).replace("/", "-")), False
 
 
 def _authorize(authorized: bool, folder: Path, workspace: str) -> None:
