@@ -16,40 +16,8 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
         errors.add(parent, column_name, texts["shape"].format(where=where, keys=sorted(terms.COLUMN_KEYS)))
         return None
     reported = len(errors.messages)
-    problems = specyaml.unknown_keys(spec, terms.COLUMN_KEYS)
-    raw_type = str(spec.get(keys["type"], types["string"])).lower()
-    if raw_type not in terms.TYPES:
-        problems.append(texts["unknown_type"].format(type=raw_type, types=sorted(set(terms.TYPES))))
-    problems += _misplaced(spec, form)
-    if keys["expr"] in spec and ({keys["from"], keys["labels"], keys["m"]} & set(spec)):
-        problems.append(texts["expr_combined"])
-    if keys["m"] in spec and ({keys["from"], keys["labels"]} & set(spec)):
-        problems.append(texts["m_combined"])
-    if keys["m"] in spec and (isinstance(spec[keys["m"]], (dict, list)) or not str(specyaml.raw(spec, keys["m"]) or "").strip()):
-        problems.append(texts["m_needed"])
-    if keys["source_type"] in spec and spec[keys["source_type"]] is not True:
-        problems.append(texts["source_type_true"])
-    converts = keys["format"] in spec and raw_type in (types["date"], types["datetime"])
-    if spec.get(keys["source_type"]) is True and (converts or {keys["culture"], keys["m"], keys["expr"], keys["labels"]} & set(spec)):
-        problems.append(texts["source_type_combined"])
-    labels = spec.get(keys["labels"])
-    if labels is not None and (not isinstance(labels, dict) or not labels):
-        problems.append(texts["labels_mapping"])
-    if isinstance(labels, dict):
-        for k in labels:
-            if isinstance(labels[k], (dict, list)):
-                errors.add(labels, k, texts["label_value"].format(where=where, code=k))
-            elif specyaml.raw(labels, k) in (None, ""):
-                errors.add(labels, k, texts["label_needed"].format(where=where, code=k))
-            elif isinstance(labels, specyaml.Mapping) and k in labels.complex:
-                errors.add(labels, k, texts["label_code"].format(where=where))
-    if keys["else"] in spec and (isinstance(spec[keys["else"]], (dict, list)) or specyaml.raw(spec, keys["else"]) in (None, "")):
-        errors.add(spec, keys["else"], texts["else_needed"].format(where=where))
-    if labels is not None and terms.TYPES.get(raw_type) != data_types["string"]:
-        problems.append(texts["labels_text"])
-    else_sort = specyaml.raw(spec, keys["else_sort"]) or str(context["rules"]["model"]["else_sort"])
-    if else_sort not in keys["else_sorts"].values():
-        problems.append(texts["else_sort"])
+    problems, raw_type, labels = _column_problems(spec, form, keys, types, texts)
+    else_sort = _label_checks(spec, context, labels, raw_type, problems, errors, where, keys, texts, data_types)
     for message in problems:
         errors.add(parent, column_name, texts["prefixed"].format(where=where, message=message))
     if problems or len(errors.messages) > reported:
@@ -70,6 +38,53 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
             return None
         if _row_level(values["expr"], table_name, context["names"]):
             context["row_level"].append(where)
+    extra = _column_extra(spec, context, keys, raw_type, parse_format, labels, else_sort)
+    return Column(column_name, **values), extra
+
+
+def _column_problems(spec, form, keys, types, texts) -> tuple[list, str, object]:
+    problems = specyaml.unknown_keys(spec, terms.COLUMN_KEYS)
+    raw_type = str(spec.get(keys["type"], types["string"])).lower()
+    if raw_type not in terms.TYPES:
+        problems.append(texts["unknown_type"].format(type=raw_type, types=sorted(set(terms.TYPES))))
+    problems += _misplaced(spec, form)
+    if keys["expr"] in spec and ({keys["from"], keys["labels"], keys["m"]} & set(spec)):
+        problems.append(texts["expr_combined"])
+    if keys["m"] in spec and ({keys["from"], keys["labels"]} & set(spec)):
+        problems.append(texts["m_combined"])
+    if keys["m"] in spec and (isinstance(spec[keys["m"]], (dict, list)) or not str(specyaml.raw(spec, keys["m"]) or "").strip()):
+        problems.append(texts["m_needed"])
+    if keys["source_type"] in spec and spec[keys["source_type"]] is not True:
+        problems.append(texts["source_type_true"])
+    converts = keys["format"] in spec and raw_type in (types["date"], types["datetime"])
+    if spec.get(keys["source_type"]) is True and (converts or {keys["culture"], keys["m"], keys["expr"], keys["labels"]} & set(spec)):
+        problems.append(texts["source_type_combined"])
+    labels = spec.get(keys["labels"])
+    if labels is not None and (not isinstance(labels, dict) or not labels):
+        problems.append(texts["labels_mapping"])
+    return problems, raw_type, labels
+
+
+def _label_checks(spec, context, labels, raw_type, problems, errors, where, keys, texts, data_types) -> str:
+    if isinstance(labels, dict):
+        for k in labels:
+            if isinstance(labels[k], (dict, list)):
+                errors.add(labels, k, texts["label_value"].format(where=where, code=k))
+            elif specyaml.raw(labels, k) in (None, ""):
+                errors.add(labels, k, texts["label_needed"].format(where=where, code=k))
+            elif isinstance(labels, specyaml.Mapping) and k in labels.complex:
+                errors.add(labels, k, texts["label_code"].format(where=where))
+    if keys["else"] in spec and (isinstance(spec[keys["else"]], (dict, list)) or specyaml.raw(spec, keys["else"]) in (None, "")):
+        errors.add(spec, keys["else"], texts["else_needed"].format(where=where))
+    if labels is not None and terms.TYPES.get(raw_type) != data_types["string"]:
+        problems.append(texts["labels_text"])
+    else_sort = specyaml.raw(spec, keys["else_sort"]) or str(context["rules"]["model"]["else_sort"])
+    if else_sort not in keys["else_sorts"].values():
+        problems.append(texts["else_sort"])
+    return else_sort
+
+
+def _column_extra(spec, context, keys, raw_type, parse_format, labels, else_sort) -> dict:
     extra = {
         "from": specyaml.raw(spec, keys["from"]),
         "m": specyaml.raw(spec, keys["m"]) if keys["m"] in spec else None,
@@ -84,7 +99,7 @@ def parsed_column(table_name: str, column_name: str, spec, context: dict, parent
         "else": specyaml.raw(spec, keys["else"]),
         "else_sort": else_sort,
     }
-    return Column(column_name, **values), extra
+    return extra
 
 
 def _misplaced(spec: dict, form: str) -> list[str]:
