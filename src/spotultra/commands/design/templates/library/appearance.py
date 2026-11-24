@@ -52,7 +52,7 @@ def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: 
 
 def normalized_slicer(catalog: Catalog, style: dict, definition: str, modes: dict) -> dict:
     result = deepcopy(style)
-    match = re.match(r"^(.*?\])", definition)
+    match = re.match(terms.pattern("leading_field"), definition)
     if match is None:
         raise ProjectError(_messages()["no_slicer_field"])
     result["field_type"] = terms.field_type(catalog._ref(match.group(1), _messages()["selected_slicer"]))

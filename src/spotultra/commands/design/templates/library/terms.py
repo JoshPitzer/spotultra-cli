@@ -30,3 +30,7 @@ def definition_kind(definition: dict, vocabulary: dict) -> str:
     if len(names) != 1:
         raise ProjectError(config.data(*datafiles.MESSAGES_DESIGN)["templates"]["library"]["one_kind"])
     return names[0]
+
+
+def pattern(name: str) -> str:
+    return config.data(*datafiles.REPORT_PATTERNS)[name]

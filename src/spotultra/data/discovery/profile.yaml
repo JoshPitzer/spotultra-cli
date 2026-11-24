@@ -32,3 +32,9 @@ hints:
     date: date
     datetime: datetime
     datetimezone: datetimezone
+patterns:
+  words: '(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[_\s]+'
+  spec_type: '\btype: (\w+)'
+  date_suffix: '\s*Date(Time)?$'
+  iso_date: '^\s*(\d{4})-\d{2}-\d{2}'
+  table_column: '^(.*?)\[(.*)\]$'

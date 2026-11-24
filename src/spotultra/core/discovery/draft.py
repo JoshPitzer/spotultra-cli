@@ -7,11 +7,15 @@ import yaml
 from ... import config, datafiles
 from .. import dax, library
 
-_WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[_\s]+")
+_WORDS = re.compile(config.data(*datafiles.DISCOVERY_PROFILE)["patterns"]["words"])
 
 
 def _texts() -> dict:
     return config.data(*datafiles.MESSAGES_CORE_DISCOVERY)
+
+
+def _patterns() -> dict:
+    return config.data(*datafiles.DISCOVERY_PROFILE)["patterns"]
 
 
 def _lines() -> dict:
@@ -142,7 +146,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
 
 
 def spec_type(spec: str) -> str | None:
-    match = re.search(r"\btype: (\w+)", spec)
+    match = re.search(_patterns()["spec_type"], spec)
     return match.group(1) if match else None
 
 
@@ -160,7 +164,7 @@ def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[
         if date_only:
             spec |= {keys["type"]: types["date"]} | ({keys["format"]: fmt} if fmt else {})
             return [(display, _flow({keys["from"]: raw} | spec if display == raw else spec), None)]
-        base = re.sub(r"\s*Date(Time)?$", "", display) or display
+        base = re.sub(_patterns()["date_suffix"], "", display) or display
         stamp = {**({keys["from"]: raw}), keys["type"]: types["datetime"], **({keys["format"]: fmt} if fmt else {})}
         stamp_name, date_name = f"{base}{draft['datetime_suffix']}", f"{base}{draft['date_suffix']}"
         return [
@@ -251,7 +255,7 @@ def _quarter_m(label: str, date: str) -> str:
 
 
 def _year(value) -> int | None:
-    match = re.match(r"^\s*(\d{4})-\d{2}-\d{2}", str(value or ""))
+    match = re.match(_patterns()["iso_date"], str(value or ""))
     return int(match.group(1)) if match and 1900 < int(match.group(1)) < 2100 else None
 
 
@@ -264,7 +268,7 @@ def _source(table: dict) -> str:
 
 
 def _split(ref: str) -> tuple[str, str]:
-    match = re.match(r"^(.*?)\[(.*)\]$", ref)
+    match = re.match(_patterns()["table_column"], ref)
     return (match.group(1), match.group(2)) if match else (ref, ref)
 
 

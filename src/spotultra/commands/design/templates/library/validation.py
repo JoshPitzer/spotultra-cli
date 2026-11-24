@@ -37,7 +37,7 @@ def visual(library, entry: dict) -> None:
         if key in definition:
             library._ref(definition[key], entry["id"])
     if definition.get("sort"):
-        library._ref(re.sub(r"\s+(?:asc|desc)$", "", definition["sort"], flags=re.I), entry["id"])
+        library._ref(re.sub(terms.pattern("sort_direction"), "", definition["sort"], flags=re.I), entry["id"])
     for name, native in roles.items():
         if native == terms.VALUES_ROLE and name in definition:
             library._numeric[entry["id"]] = tuple(
@@ -71,7 +71,7 @@ def slicer(library, entry: dict) -> None:
     texts = _messages()
     if not isinstance(entry.get("definition"), str) or not isinstance(entry.get("mode"), str):
         raise ProjectError(texts["slicer_fixed"].format(identity=entry["id"]))
-    match = re.fullmatch(r"(.*?\])\s+(\S+)(.*)", entry["definition"])
+    match = re.fullmatch(terms.pattern("slicer_definition"), entry["definition"])
     if match is None or match.group(2) != entry["mode"]:
         raise ProjectError(texts["slicer_definition"].format(identity=entry["id"]))
     ref = library._ref(match.group(1), entry["id"])

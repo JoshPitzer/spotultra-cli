@@ -94,5 +94,5 @@ def slicer(catalog: Catalog, slot, modes: dict, index: int = 0) -> str:
         dates = [entry for entry in records if entry["field_type"] == terms.FIELD_TYPES["date"]]
         records = dates or records
     entry = records[index % len(records)]
-    match = re.fullmatch(r"(.*?\])\s+(\S+)(.*)", entry["definition"])
+    match = re.fullmatch(terms.pattern("slicer_definition"), entry["definition"])
     return match.group(1) + match.group(3)
