@@ -23,7 +23,8 @@ def _usage(command: argparse.ArgumentParser) -> list[str]:
         flag = max(action.option_strings, key=len)
         if action.nargs != 0:
             choices = list(action.choices or [])
-            flag += " " + ("|".join(choices) if choices and len(choices) <= 4 else (action.metavar or action.dest.upper()))
+            limit = session.exchange_names()["output"]["listed_choices"]
+            flag += " " + ("|".join(choices) if choices and len(choices) <= limit else (action.metavar or action.dest.upper()))
         words.append(flag if action.required else f"[{flag}]")
     return words
 

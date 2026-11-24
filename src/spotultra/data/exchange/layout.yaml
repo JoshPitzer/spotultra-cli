@@ -804,6 +804,7 @@ exit_codes:
 output:
   json_indent: 1
   yaml_width: 200
+  listed_choices: 4
 sources_listing:
   template: template
   verified: verified
