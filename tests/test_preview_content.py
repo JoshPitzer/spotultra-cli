@@ -75,7 +75,7 @@ def test_library_is_installed_by_catalog_init_and_resolves_all_bindings_once(cat
     assert summary["model"] == "model.yaml"
     assert set(summary["native_data_visuals"]) >= {entry["visual"] for entry in library["visuals"].values()}
     assert summary["visuals"] == len(data["visuals"])
-    monkeypatch.setattr(selected._fields, "labelled", lambda *args: pytest.fail("selection must not discover or validate new model bindings"))
+    monkeypatch.setattr(Fields, "labelled", lambda *args: pytest.fail("selection must not discover or validate new model bindings"))
     for index in range(100):
         slot = _slot(library, "table", (1, 2, 3))
         definition = library_selection.visual(selected, slot, index)

@@ -57,9 +57,8 @@ class Figures(Base):
     def _card_lines(self, region: dict, width: int, count: int) -> int:
         return layout.lines_for(count, regions.per_line(width, int(region["min_width"]), self.frame.gap))
 
-    @staticmethod
-    def _with_context(items: list) -> bool:
-        given = Base._keys()
+    def _with_context(self, items: list) -> bool:
+        given = self._keys()
         return any(isinstance(v, dict) and (v.get(given["figure_with"]) or v.get(given["figure_trend"])) for v in items)
 
     def _card_refs(self, figures: list[tuple[str, list]]) -> list[Ref]:

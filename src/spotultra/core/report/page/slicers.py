@@ -22,8 +22,8 @@ class Slicers(Base):
         up = min(needed - box.height - down, box.y - ceiling)
         grown = layout.Box(box.x, box.y - up, box.width, box.height + down + up)
         if grown.height < needed:
-            name = self.spec[Base._keys()["page_name"]]
-            note = Base._texts()["slicer_room"].format(name=name, caption=caption, needed=needed, height=grown.height)
+            name = self.spec[self._keys()["page_name"]]
+            note = self._texts()["slicer_room"].format(name=name, caption=caption, needed=needed, height=grown.height)
             if note not in self.factory.notes:
                 self.factory.notes.append(note)
         return grown

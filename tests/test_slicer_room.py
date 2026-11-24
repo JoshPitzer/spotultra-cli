@@ -66,7 +66,8 @@ def test_a_dropdown_needs_room_for_its_header_and_input_at_their_font_sizes(proj
 
 def _room(project_dir, box, others, height=500):
     factory = _factory(project_dir)
-    page = types.SimpleNamespace(factory=factory, frame=types.SimpleNamespace(height=height), spec={"name": "Overview"})
+    page = page_writer.PageWriter.__new__(page_writer.PageWriter)
+    page.factory, page.frame, page.spec = factory, types.SimpleNamespace(height=height), {"name": "Overview"}
     return page_writer.PageWriter._slicer_room(page, box, _dropdown(8, 8), others, "Region"), factory.notes, factory.slicer_height(_dropdown(8, 8))
 
 

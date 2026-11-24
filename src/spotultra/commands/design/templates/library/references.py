@@ -70,7 +70,7 @@ def _report_reference(value, section: str, catalog: Catalog):
     if entry[section_key] == "components":
         return {"catalog_component": entry["id"], **({"width": value["width"]} if "width" in value else {})}
     if entry[section_key] == "visuals":
-        result = catalog._adapt(entry, entry["id"])
+        result = catalog.adapt(entry, entry["id"])
         if "title" in value:
             result[entry["id"]] = value["title"]
         result.update({key: deepcopy(item) for key, item in value.items() if key not in ("catalog", "title")})

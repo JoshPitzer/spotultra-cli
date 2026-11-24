@@ -40,7 +40,7 @@ class Catalog:
         self._components = self._records("components") if self._data.get("components") else []
         self._numeric = {}
         for entry in self._visuals:
-            validation.visual(self, entry)
+            self._numeric[entry["id"]] = validation.visual(self, entry)
         for entry in self._figures:
             validation.figure(self, entry)
         for entry in self._slicers:
@@ -119,6 +119,29 @@ class Catalog:
     def components(self) -> dict:
         return {entry["id"]: deepcopy(entry) for entry in self._data.get("components", [])}
 
+    @property
+    def visuals(self) -> list[dict]:
+        return deepcopy(self._visuals)
+
+    @property
+    def figures(self) -> list[dict]:
+        return deepcopy(self._figures)
+
+    @property
+    def slicers(self) -> list[dict]:
+        return deepcopy(self._slicers)
+
+    @property
+    def composites(self) -> list:
+        return deepcopy(self._composites)
+
+    @property
+    def declared_assets(self) -> dict:
+        return deepcopy(self._data.get("assets") or {})
+
+    def numeric(self, identity: str) -> tuple:
+        return self._numeric[identity]
+
     def describe(self, identity: str, include_vocabulary: bool = False) -> dict:
         selected = self.lookup(identity, include_vocabulary)
         if selected is None:
@@ -154,7 +177,7 @@ class Catalog:
             ids.add(entry["id"])
         return records
 
-    def _ref(self, value, where: str):
+    def ref(self, value, where: str):
         name = next(iter(value)) if isinstance(value, dict) and len(value) == 1 else value
         key = str(name)
         if key in self._bindings:
@@ -169,7 +192,7 @@ class Catalog:
         return ref
 
     @staticmethod
-    def _slicer_identity(entry: dict) -> tuple[str, str | None]:
+    def slicer_identity(entry: dict) -> tuple[str, str | None]:
         return entry["native"], str(entry["native_mode"]).casefold() if entry["native_mode"] else None
 
     def summary(self) -> dict:
@@ -188,7 +211,7 @@ class Catalog:
             keys["components"]: deepcopy(self._data.get("components", [])),
         }
 
-    def _adapt(self, entry: dict, kind: str) -> dict:
+    def adapt(self, entry: dict, kind: str) -> dict:
         source = entry["definition"]
         canonical = terms.definition_kind(source, self._vocabulary)
         roles = self._vocabulary[canonical]["roles"]
@@ -208,14 +231,14 @@ class Catalog:
                 raise ProjectError(_messages()["role_unexposed"].format(kind=kind, role=roles[name]))
         return definition
 
-    def _values(self, entry: dict) -> list:
+    def value_fields(self, entry: dict) -> list:
         definition = entry["definition"]
         kind = terms.definition_kind(definition, self._vocabulary)
         return next(
             (field_list(definition[name]) for name, role in self._vocabulary[kind]["roles"].items() if role == terms.VALUES_ROLE and name in definition), []
         )
 
-    def _bound_roles(self, entry: dict) -> dict[str, list]:
+    def bound_roles(self, entry: dict) -> dict[str, list]:
         definition = entry["definition"]
         mapping = self._vocabulary[terms.definition_kind(definition, self._vocabulary)]["roles"]
         fields = {}
@@ -226,4 +249,4 @@ class Catalog:
 
     def preview_variants(self, native: str) -> list[dict]:
         identity, bindings = layout.names()["result"]["id"], _keys()["variant"]["bindings"]
-        return [{identity: entry["id"], bindings: deepcopy(self._bound_roles(entry))} for entry in self._visuals if entry["native"] == native]
+        return [{identity: entry["id"], bindings: deepcopy(self.bound_roles(entry))} for entry in self._visuals if entry["native"] == native]

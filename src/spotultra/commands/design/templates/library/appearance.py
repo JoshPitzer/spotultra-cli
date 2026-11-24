@@ -15,12 +15,12 @@ def _messages() -> dict:
 
 def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: dict | None = None) -> dict:
     result = deepcopy(style)
-    registry = registry or catalog._registry
+    registry = registry or catalog.registry
     kind = terms.definition_kind(definition, registry)
     native = registry[kind]["visual"]
     pin = style.get("preview_component")
     selected = next(
-        (entry for entry in catalog._visuals if entry["native"] == native and (not pin or entry["id"] == pin) and catalog._adapt(entry, kind) == definition),
+        (entry for entry in catalog.visuals if entry["native"] == native and (not pin or entry["id"] == pin) and catalog.adapt(entry, kind) == definition),
         None,
     )
     if selected is None:
@@ -35,7 +35,7 @@ def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: 
         return result
     values = next((field_list(definition[name]) for name, role in registry[kind]["roles"].items() if role == terms.VALUES_ROLE and name in definition), [])
     texts = _messages()
-    numeric = [index for index, value in enumerate(values) if catalog._ref(value, texts["selected_component"]).type in terms.NUMERIC]
+    numeric = [index for index, value in enumerate(values) if catalog.ref(value, texts["selected_component"]).type in terms.NUMERIC]
     if not numeric:
         raise ProjectError(texts["no_numeric"])
     used, remapped = set(), []
@@ -55,5 +55,5 @@ def normalized_slicer(catalog: Catalog, style: dict, definition: str, modes: dic
     match = re.match(terms.pattern("leading_field"), definition)
     if match is None:
         raise ProjectError(_messages()["no_slicer_field"])
-    result["field_type"] = terms.field_type(catalog._ref(match.group(1), _messages()["selected_slicer"]))
+    result["field_type"] = terms.field_type(catalog.ref(match.group(1), _messages()["selected_slicer"]))
     return result

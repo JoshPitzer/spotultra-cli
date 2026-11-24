@@ -15,13 +15,14 @@ def _pbir() -> dict:
     return config.data(*datafiles.FORMATS_PBIR)
 
 
-def visual(library, entry: dict) -> None:
+def visual(library, entry: dict) -> tuple:
     texts = _messages()
     definition = entry["definition"]
     if not isinstance(definition, dict):
         raise ProjectError(texts["visual_definition"].format(identity=entry["id"]))
-    kind = terms.definition_kind(definition, library._vocabulary)
-    vocabulary = library._vocabulary[kind]
+    vocabularies = library.vocabulary
+    kind = terms.definition_kind(definition, vocabularies)
+    vocabulary = vocabularies[kind]
     if entry.get("native") != vocabulary["visual"]:
         raise ProjectError(texts["visual_native"].format(identity=entry["id"]))
     if "default" in entry and type(entry["default"]) is not bool:
@@ -32,18 +33,17 @@ def visual(library, entry: dict) -> None:
     for name in roles:
         if name in definition:
             for value in field_list(definition[name]):
-                library._ref(value, entry["id"])
+                library.ref(value, entry["id"])
     for key in ("reference",):
         if key in definition:
-            library._ref(definition[key], entry["id"])
+            library.ref(definition[key], entry["id"])
     if definition.get("sort"):
-        library._ref(re.sub(terms.pattern("sort_direction"), "", definition["sort"], flags=re.I), entry["id"])
+        library.ref(re.sub(terms.pattern("sort_direction"), "", definition["sort"], flags=re.I), entry["id"])
+    numeric = ()
     for name, native in roles.items():
         if native == terms.VALUES_ROLE and name in definition:
-            library._numeric[entry["id"]] = tuple(
-                index for index, value in enumerate(field_list(definition[name])) if library._ref(value, entry["id"]).type in terms.NUMERIC
-            )
-    library._numeric.setdefault(entry["id"], ())
+            numeric = tuple(index for index, value in enumerate(field_list(definition[name])) if library.ref(value, entry["id"]).type in terms.NUMERIC)
+    return numeric
 
 
 def figure(library, entry: dict) -> None:
@@ -51,20 +51,20 @@ def figure(library, entry: dict) -> None:
     value = entry["definition"]
     definition = value if isinstance(value, dict) else {value: None}
     names = [name for name in definition if name not in ("with", "trend")]
-    if len(names) != 1 or library._ref(names[0], entry["id"]).kind != kinds["measure"]:
+    if len(names) != 1 or library.ref(names[0], entry["id"]).kind != kinds["measure"]:
         raise ProjectError(texts["figure_measure"].format(identity=entry["id"]))
-    if definition.get("trend") and library._ref(definition["trend"], entry["id"]).kind != kinds["column"]:
+    if definition.get("trend") and library.ref(definition["trend"], entry["id"]).kind != kinds["column"]:
         raise ProjectError(texts["figure_trend"].format(identity=entry["id"]))
     for reference in field_list(definition.get("with") or []):
         if isinstance(reference, dict):
             names = [name for name in reference if name != "detail"]
             if len(names) != 1:
                 raise ProjectError(texts["figure_label"].format(identity=entry["id"]))
-            library._ref(names[0], entry["id"])
+            library.ref(names[0], entry["id"])
             if reference.get("detail"):
-                library._ref(reference["detail"], entry["id"])
+                library.ref(reference["detail"], entry["id"])
         else:
-            library._ref(reference, entry["id"])
+            library.ref(reference, entry["id"])
 
 
 def slicer(library, entry: dict) -> None:
@@ -74,7 +74,7 @@ def slicer(library, entry: dict) -> None:
     match = re.fullmatch(terms.pattern("slicer_definition"), entry["definition"])
     if match is None or match.group(2) != entry["mode"]:
         raise ProjectError(texts["slicer_definition"].format(identity=entry["id"]))
-    ref = library._ref(match.group(1), entry["id"])
+    ref = library.ref(match.group(1), entry["id"])
     if ref.kind != _pbir()["query"]["column"] or entry.get("field_type") != terms.field_type(ref):
         raise ProjectError(texts["slicer_type"].format(identity=entry["id"]))
     if not isinstance(entry.get("native"), str) or "native_mode" not in entry:
@@ -102,7 +102,7 @@ def component(library, entry: dict) -> None:
     if not isinstance(state, dict):
         raise ProjectError(texts["component_state"].format(identity=entry["id"]))
     for role, values in bindings.items():
-        expected = [library._ref(value, entry["id"]).field() for value in field_list(values)]
+        expected = [library.ref(value, entry["id"]).field() for value in field_list(values)]
         projections = state.get(role, {}).get(projections_key, []) if isinstance(state.get(role), dict) else []
         actual = [item.get(field) for item in projections if isinstance(item, dict)] if isinstance(projections, list) else []
         if actual != expected:
@@ -122,7 +122,7 @@ def resources(library, value, identity: str) -> None:
         keys = _pbir()["query"]
         if keys["resource"] in value:
             resource = value[keys["resource"]]
-            if not isinstance(resource, dict) or resource.get(keys["item_name"]) not in (library._data.get("assets") or {}):
+            if not isinstance(resource, dict) or resource.get(keys["item_name"]) not in library.declared_assets:
                 raise ProjectError(_messages()["component_resource"].format(identity=identity))
         for child in value.values():
             resources(library, child, identity)
@@ -132,26 +132,27 @@ def resources(library, value, identity: str) -> None:
 
 
 def completeness(library) -> None:
-    required = {entry["visual"] for entry in library._registry.values()}
-    missing = required - {entry["native"] for entry in library._visuals}
+    visuals = library.visuals
+    required = {entry["visual"] for entry in library.registry.values()}
+    missing = required - {entry["native"] for entry in visuals}
     if missing:
         raise ProjectError(_messages()["visuals_incomplete"].format(natives=config.listed(sorted(missing))))
-    missing_modes = {terms.mode_identity(value) for value in library._modes.values()} - {library._slicer_identity(entry) for entry in library._slicers}
+    missing_modes = {terms.mode_identity(value) for value in library.modes.values()} - {library.slicer_identity(entry) for entry in library.slicers}
     if missing_modes:
         raise ProjectError(_messages()["slicers_incomplete"].format(modes=config.listed(str(value) for value in sorted(missing_modes, key=str))))
     for native in required:
-        defaults = [entry for entry in library._visuals if entry["native"] == native and entry.get("default")]
+        defaults = [entry for entry in visuals if entry["native"] == native and entry.get("default")]
         if len(defaults) != 1:
             raise ProjectError(_messages()["one_default"].format(native=native))
 
 
 def composites(library) -> list:
     texts, measure = _messages(), _pbir()["query"]["measure"]
-    defaults = library._data.get("report_defaults") or {}
+    defaults = library.report_defaults
     if not isinstance(defaults, dict):
         raise ProjectError(texts["defaults_mapping"])
     for name in ("banner", "headline"):
-        if name in defaults and (not isinstance(defaults[name], str) or library._ref(defaults[name], name).kind != measure):
+        if name in defaults and (not isinstance(defaults[name], str) or library.ref(defaults[name], name).kind != measure):
             raise ProjectError(texts["default_measure"].format(name=name))
     found = defaults.get("composite_figures", [])
     if not isinstance(found, list):
@@ -163,7 +164,7 @@ def composites(library) -> list:
         if not isinstance(progress, dict) or set(progress) != {"value", "remaining"}:
             raise ProjectError(texts["composite_progress"])
         for name in [entry[key] for key in ("primary", "comparison", "status", "commentary")] + list(progress.values()):
-            if not isinstance(name, str) or library._ref(name, texts["composite_figure"]).kind != measure:
+            if not isinstance(name, str) or library.ref(name, texts["composite_figure"]).kind != measure:
                 raise ProjectError(texts["composite_measures"])
     return found
 
