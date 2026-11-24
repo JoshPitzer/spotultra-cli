@@ -103,42 +103,50 @@ def problems(entry: dict) -> list[str]:
         if box in seen:
             out.append(texts["visuals_once"])
         seen.add(box)
-        surface = group[styled["surface"]]
-        if not isinstance(surface, dict) or set(surface) != {"objects", "container"}:
-            out.append(texts["surface_keys"])
-        else:
-            for key in ("objects", "container"):
-                out += template_objects.object_problems(texts["surface_part"].format(key=key), surface[key])
-            out += _surface_problems(surface, expected[box][group_keys["surface"]])
+        _saved_surface_problems(group, expected, box, styled, group_keys, texts, out)
         if not isinstance(group[styled["items"]], list):
             out.append(texts["visuals_children"])
             continue
-        originals = {item[item_keys["id"]]: item for item in expected[box][group_keys["items"]]}
-        saved_ids = [item.get("id") for item in group[styled["items"]] if isinstance(item, dict)]
-        if len(saved_ids) != len(originals) or any(not isinstance(identity, str) for identity in saved_ids) or set(saved_ids) != set(originals):
-            out.append(texts["visuals_each"])
-        for item in group[styled["items"]]:
-            if not isinstance(item, dict) or not isinstance(item.get("id"), str) or item["id"] not in originals:
-                continue
-            source = originals[item["id"]]
-            compiled = {"id", "kind", "box", "asset"} if source[item_keys["kind"]] == image else {"id", "kind", "box", "style", "content"}
-            if set(item) != compiled or any(item.get(key) != source[item_keys[key]] for key in ("id", "kind", "box")):
-                out.append(texts["visuals_child"])
-                continue
-            if source[item_keys["kind"]] == image:
-                if item["asset"] != styles.asset_file(source[item_keys["id"]]):
-                    out.append(texts["image_asset"])
-                continue
-            if item["content"] != source[item_keys["content"]]:
-                out.append(texts["text_content"])
-            style = item["style"]
-            if not isinstance(style, dict):
-                out.append(texts["text_style"])
-                continue
-            typography = source[item_keys["typography"]]
-            if style.get("alignment") != source[item_keys["alignment"]] or any(style.get(key) != value for key, value in typography.items()):
-                out.append(texts["text_typography"])
-            out += template_text_runs.text_run_problems({key: value for key, value in style.items() if key != "alignment"}, require_typography=True)
+        _saved_item_problems(group, expected, box, styled, group_keys, item_keys, image, texts, out)
     if seen != set(expected):
         out.append(texts["visuals_cover"])
     return out
+
+
+def _saved_surface_problems(group, expected, box, styled, group_keys, texts, out) -> None:
+    surface = group[styled["surface"]]
+    if not isinstance(surface, dict) or set(surface) != {"objects", "container"}:
+        out.append(texts["surface_keys"])
+    else:
+        for key in ("objects", "container"):
+            out += template_objects.object_problems(texts["surface_part"].format(key=key), surface[key])
+        out += _surface_problems(surface, expected[box][group_keys["surface"]])
+
+
+def _saved_item_problems(group, expected, box, styled, group_keys, item_keys, image, texts, out) -> None:
+    originals = {item[item_keys["id"]]: item for item in expected[box][group_keys["items"]]}
+    saved_ids = [item.get("id") for item in group[styled["items"]] if isinstance(item, dict)]
+    if len(saved_ids) != len(originals) or any(not isinstance(identity, str) for identity in saved_ids) or set(saved_ids) != set(originals):
+        out.append(texts["visuals_each"])
+    for item in group[styled["items"]]:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or item["id"] not in originals:
+            continue
+        source = originals[item["id"]]
+        compiled = {"id", "kind", "box", "asset"} if source[item_keys["kind"]] == image else {"id", "kind", "box", "style", "content"}
+        if set(item) != compiled or any(item.get(key) != source[item_keys[key]] for key in ("id", "kind", "box")):
+            out.append(texts["visuals_child"])
+            continue
+        if source[item_keys["kind"]] == image:
+            if item["asset"] != styles.asset_file(source[item_keys["id"]]):
+                out.append(texts["image_asset"])
+            continue
+        if item["content"] != source[item_keys["content"]]:
+            out.append(texts["text_content"])
+        style = item["style"]
+        if not isinstance(style, dict):
+            out.append(texts["text_style"])
+            continue
+        typography = source[item_keys["typography"]]
+        if style.get("alignment") != source[item_keys["alignment"]] or any(style.get(key) != value for key, value in typography.items()):
+            out.append(texts["text_typography"])
+        out += template_text_runs.text_run_problems({key: value for key, value in style.items() if key != "alignment"}, require_typography=True)

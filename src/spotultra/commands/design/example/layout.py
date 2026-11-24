@@ -286,48 +286,56 @@ def problems(record: dict, specs: dict) -> list[str]:
         if not isinstance(saved, dict) or set(saved) != set(roles):
             out.append(messages["roles"].format(name=name))
             continue
-        for role, source in roles.items():
-            item = saved[role]
-            where = messages["where"].format(name=name, role=role)
-            if (
-                not isinstance(item, dict)
-                or set(item) - {room_keys["element"], room_keys["box"], room_keys["fit"]}
-                or item.get(room_keys["element"]) != source["element"]
-            ):
-                out.append(messages["element"].format(where=where))
-                continue
-            box, glyph, region = item.get(room_keys["box"]), source["element"], source["region"]
-            if not _box(box):
-                out.append(messages["box"].format(where=where))
-                continue
-            font_size = _font_size(record[records["stage"]["targets"]][name], role)
-            fit = item.get(room_keys["fit"], {})
-            if (
-                not isinstance(fit, dict)
-                or (fit and not font_size)
-                or (
-                    font_size
-                    and (
-                        fit.get(fit_keys["font_size"]) != font_size
-                        or fit.get(fit_keys["line_height"]) != text_metrics.line_height(font_size)
-                        or fit_keys["source_room"] not in fit
-                    )
-                )
-            ):
-                out.append(messages["line_height"].format(where=where))
-                continue
-            original = fit.get(fit_keys["source_room"], box)
-            if (
-                not _box(glyph)
-                or not _box(region)
-                or not _box(original)
-                or not _contains(region, original)
-                or not _contains(original, glyph)
-                or box[::2] != original[::2]
-                or not _contains(box, original)
-                or box[3] - box[1] > max(original[3] - original[1], fit.get(fit_keys["line_height"], 0))
-            ):
-                out.append(messages["contain"].format(where=where))
-            if size is None or not _contains([0, 0, *size], box):
-                out.append(messages["canvas"].format(where=where))
+        _role_problems(name, roles, saved, record, records, messages, room_keys, fit_keys, size, out)
     return out
+
+
+def _role_problems(name, roles, saved, record, records, messages, room_keys, fit_keys, size, out) -> None:
+    for role, source in roles.items():
+        item = saved[role]
+        where = messages["where"].format(name=name, role=role)
+        if (
+            not isinstance(item, dict)
+            or set(item) - {room_keys["element"], room_keys["box"], room_keys["fit"]}
+            or item.get(room_keys["element"]) != source["element"]
+        ):
+            out.append(messages["element"].format(where=where))
+            continue
+        box, glyph, region = item.get(room_keys["box"]), source["element"], source["region"]
+        if not _box(box):
+            out.append(messages["box"].format(where=where))
+            continue
+        font_size = _font_size(record[records["stage"]["targets"]][name], role)
+        fit = item.get(room_keys["fit"], {})
+        if (
+            not isinstance(fit, dict)
+            or (fit and not font_size)
+            or (
+                font_size
+                and (
+                    fit.get(fit_keys["font_size"]) != font_size
+                    or fit.get(fit_keys["line_height"]) != text_metrics.line_height(font_size)
+                    or fit_keys["source_room"] not in fit
+                )
+            )
+        ):
+            out.append(messages["line_height"].format(where=where))
+            continue
+        _room_problems(box, glyph, region, fit, fit_keys, size, where, messages, out)
+
+
+def _room_problems(box, glyph, region, fit, fit_keys, size, where, messages, out) -> None:
+    original = fit.get(fit_keys["source_room"], box)
+    if (
+        not _box(glyph)
+        or not _box(region)
+        or not _box(original)
+        or not _contains(region, original)
+        or not _contains(original, glyph)
+        or box[::2] != original[::2]
+        or not _contains(box, original)
+        or box[3] - box[1] > max(original[3] - original[1], fit.get(fit_keys["line_height"], 0))
+    ):
+        out.append(messages["contain"].format(where=where))
+    if size is None or not _contains([0, 0, *size], box):
+        out.append(messages["canvas"].format(where=where))

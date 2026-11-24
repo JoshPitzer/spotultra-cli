@@ -25,19 +25,7 @@ def validated_components(given: object, element: dict, design: dict) -> list[dic
         if not isinstance(component, dict) or component.get(child_keys["role"]) not in figure_components.ROLES:
             raise ProjectError(texts["component_role"].format(roles=config.listed(figure_components.ROLES)))
         role = component[child_keys["role"]]
-        keys = {child_keys["role"], child_keys["box"], child_keys["parts"], child_keys["id"]}
-        if role in figure_components.TEXT_ROLES:
-            keys.update((role_keys["alignment"], role_keys["typography"], child_keys["ink"]))
-        if role in filled:
-            keys.add(child_keys["fill"])
-        if role == roles["status"]:
-            keys.add(child_keys["radius"])
-        if role == roles["progress"]:
-            keys.add(child_keys["track"])
-        if role == roles["unsupported"]:
-            keys.add(child_keys["reason"])
-        if set(component) - keys:
-            raise ProjectError(texts["component_keys"].format(role=role, keys=config.listed(sorted(keys))))
+        _require_component_keys(component, role, child_keys, role_keys, roles, filled, texts)
         box = figure_components.box(component.get(child_keys["box"]))
         if box is None or not figure_components.contains(element[card_box], box):
             raise ProjectError(texts["component_box"].format(role=role, box=component.get(child_keys["box"]), card=list(element[card_box])))
@@ -51,25 +39,46 @@ def validated_components(given: object, element: dict, design: dict) -> list[dic
             if part in claimed or not figure_components.contains(box, measured[part]):
                 raise ProjectError(texts["part_assigned"].format(part=part, identity=identity))
             claimed.add(part)
-        child = {child_keys["role"]: role, child_keys["box"]: list(box), child_keys["parts"]: list(parts), child_keys["id"]: identity}
-        if role in figure_components.TEXT_ROLES:
-            base = design[card_keys["value"]] if role == roles["comparison_value"] else design[card_keys["label"]] or design[card_keys["value"]]
-            child.update(samples.text_role({key: component.get(key, base[key]) for key in samples.ROLE_KEYS}, tuple(element[card_box]), role))
-            if child_keys["ink"] in component:
-                child[child_keys["ink"]] = _component_sample(component, child_keys["ink"], box)
-        if child_keys["fill"] in component or role == roles["progress"]:
-            child[child_keys["fill"]] = _component_sample(component, child_keys["fill"], box)
-        if role == roles["progress"]:
-            child[child_keys["track"]] = _component_sample(component, child_keys["track"], box)
-        if role == roles["status"]:
-            radius = component.get(child_keys["radius"], 0)
-            if type(radius) is not int or not 0 <= radius <= min(box[2] - box[0], box[3] - box[1]) // 2:
-                raise ProjectError(texts["status_radius"])
-            child[child_keys["radius"]] = radius
-        if role == roles["unsupported"]:
-            reason = component.get(child_keys["reason"])
-            if not isinstance(reason, str) or not reason.strip():
-                raise ProjectError(texts["unsupported_reason"])
-            child[child_keys["reason"]] = reason.strip()
+        child = _component_child(component, role, box, parts, identity, element, design, child_keys, card_keys, card_box, roles, texts)
         found[identity] = child
     return list(found.values())
+
+
+def _require_component_keys(component, role, child_keys, role_keys, roles, filled, texts) -> None:
+    keys = {child_keys["role"], child_keys["box"], child_keys["parts"], child_keys["id"]}
+    if role in figure_components.TEXT_ROLES:
+        keys.update((role_keys["alignment"], role_keys["typography"], child_keys["ink"]))
+    if role in filled:
+        keys.add(child_keys["fill"])
+    if role == roles["status"]:
+        keys.add(child_keys["radius"])
+    if role == roles["progress"]:
+        keys.add(child_keys["track"])
+    if role == roles["unsupported"]:
+        keys.add(child_keys["reason"])
+    if set(component) - keys:
+        raise ProjectError(texts["component_keys"].format(role=role, keys=config.listed(sorted(keys))))
+
+
+def _component_child(component, role, box, parts, identity, element, design, child_keys, card_keys, card_box, roles, texts) -> dict:
+    child = {child_keys["role"]: role, child_keys["box"]: list(box), child_keys["parts"]: list(parts), child_keys["id"]: identity}
+    if role in figure_components.TEXT_ROLES:
+        base = design[card_keys["value"]] if role == roles["comparison_value"] else design[card_keys["label"]] or design[card_keys["value"]]
+        child.update(samples.text_role({key: component.get(key, base[key]) for key in samples.ROLE_KEYS}, tuple(element[card_box]), role))
+        if child_keys["ink"] in component:
+            child[child_keys["ink"]] = _component_sample(component, child_keys["ink"], box)
+    if child_keys["fill"] in component or role == roles["progress"]:
+        child[child_keys["fill"]] = _component_sample(component, child_keys["fill"], box)
+    if role == roles["progress"]:
+        child[child_keys["track"]] = _component_sample(component, child_keys["track"], box)
+    if role == roles["status"]:
+        radius = component.get(child_keys["radius"], 0)
+        if type(radius) is not int or not 0 <= radius <= min(box[2] - box[0], box[3] - box[1]) // 2:
+            raise ProjectError(texts["status_radius"])
+        child[child_keys["radius"]] = radius
+    if role == roles["unsupported"]:
+        reason = component.get(child_keys["reason"])
+        if not isinstance(reason, str) or not reason.strip():
+            raise ProjectError(texts["unsupported_reason"])
+        child[child_keys["reason"]] = reason.strip()
+    return child

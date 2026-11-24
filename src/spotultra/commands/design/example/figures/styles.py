@@ -60,49 +60,8 @@ def materialize(entry: dict, canvas) -> list[dict]:
     for chosen in designs:
         look = elements.look(canvas, tuple(chosen[choice["box"]]))
         radius, padding, label = chosen[choice["radius"]], chosen[choice["padding"]], chosen[choice["label"]]
-        objects = {
-            named["value"]: _entry(_text_properties(chosen[choice["value"]], canvas)),
-            named["label"]: _entry(
-                {
-                    show: label is not None,
-                    props["position"]: chosen[choice["label_position"]],
-                    props["match_value_alignment"]: False,
-                    **(_text_properties(label, canvas) if label else {}),
-                }
-            ),
-            named["spacing"]: _entry({props["vertical_spacing"]: chosen[choice["spacing"]]}),
-            named["padding"]: _entry({props["padding_uniform"]: padding, props["padding_individual"]: False}),
-            named["layout"]: _entry(
-                {
-                    props["alignment"]: chosen[choice["vertical_alignment"]],
-                    props["padding_uniform"]: 0,
-                    props["padding_individual"]: False,
-                    props["background_show"]: True,
-                    props["background_fill_color"]: {solid: look[element["fill"]]},
-                    props["background_transparency"]: 0,
-                }
-            ),
-            named["fill_custom"]: _entry({show: True, props["fill_color"]: {solid: look[element["fill"]]}, props["transparency"]: 0}),
-            named["shape_custom_rectangle"]: _entry(
-                {props["tile_shape"]: shapes["rectangle"] if radius == 0 else shapes["rounded"], props["rectangle_rounded_curve"]: radius}
-            ),
-            named["outline"]: _entry({show: False}),
-            named["shadow_custom"]: _entry({show: chosen[choice["shadow"]]}),
-        }
-        container = {
-            named["background"]: [{entry_key: {show: True, props["color"]: {solid: look[element["fill"]]}, props["transparency"]: 0}}],
-            named["border"]: [
-                {
-                    entry_key: {
-                        show: bool(look.get(element["outline"])),
-                        props["radius"]: radius,
-                        **({props["color"]: {solid: look[element["outline"]]}} if look.get(element["outline"]) else {}),
-                    }
-                }
-            ],
-            named["drop_shadow"]: [{entry_key: {show: chosen[choice["shadow"]]}}],
-            named["padding"]: _entry({props[side]: 0 for side in ("left", "top", "right", "bottom")}),
-        }
+        objects = _card_objects(chosen, canvas, look, radius, padding, label, choice, element, named, props, solid, shapes, show)
+        container = _card_container(chosen, look, radius, choice, element, named, props, solid, show, entry_key)
         found.append(
             {
                 styled["box"]: list(chosen[choice["box"]]),
@@ -123,3 +82,54 @@ def materialize(entry: dict, canvas) -> list[dict]:
                 label_box=list(label[role_keys["box"]]) if label else None,
             )
     return found
+
+
+def _card_objects(chosen, canvas, look, radius, padding, label, choice, element, named, props, solid, shapes, show) -> dict:
+    objects = {
+        named["value"]: _entry(_text_properties(chosen[choice["value"]], canvas)),
+        named["label"]: _entry(
+            {
+                show: label is not None,
+                props["position"]: chosen[choice["label_position"]],
+                props["match_value_alignment"]: False,
+                **(_text_properties(label, canvas) if label else {}),
+            }
+        ),
+        named["spacing"]: _entry({props["vertical_spacing"]: chosen[choice["spacing"]]}),
+        named["padding"]: _entry({props["padding_uniform"]: padding, props["padding_individual"]: False}),
+        named["layout"]: _entry(
+            {
+                props["alignment"]: chosen[choice["vertical_alignment"]],
+                props["padding_uniform"]: 0,
+                props["padding_individual"]: False,
+                props["background_show"]: True,
+                props["background_fill_color"]: {solid: look[element["fill"]]},
+                props["background_transparency"]: 0,
+            }
+        ),
+        named["fill_custom"]: _entry({show: True, props["fill_color"]: {solid: look[element["fill"]]}, props["transparency"]: 0}),
+        named["shape_custom_rectangle"]: _entry(
+            {props["tile_shape"]: shapes["rectangle"] if radius == 0 else shapes["rounded"], props["rectangle_rounded_curve"]: radius}
+        ),
+        named["outline"]: _entry({show: False}),
+        named["shadow_custom"]: _entry({show: chosen[choice["shadow"]]}),
+    }
+    return objects
+
+
+def _card_container(chosen, look, radius, choice, element, named, props, solid, show, entry_key) -> dict:
+    container = {
+        named["background"]: [{entry_key: {show: True, props["color"]: {solid: look[element["fill"]]}, props["transparency"]: 0}}],
+        named["border"]: [
+            {
+                entry_key: {
+                    show: bool(look.get(element["outline"])),
+                    props["radius"]: radius,
+                    **({props["color"]: {solid: look[element["outline"]]}} if look.get(element["outline"]) else {}),
+                }
+            }
+        ],
+        named["drop_shadow"]: [{entry_key: {show: chosen[choice["shadow"]]}}],
+        named["padding"]: _entry({props[side]: 0 for side in ("left", "top", "right", "bottom")}),
+    }
+    return container
