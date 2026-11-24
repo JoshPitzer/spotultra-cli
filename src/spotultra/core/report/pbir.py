@@ -3,21 +3,16 @@ import unicodedata
 import uuid
 from datetime import datetime, timezone
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
-
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
-VALUES_PATH = ("report", "pbir.yaml")
-MESSAGES_PATH = ("messages", "core", "report.yaml")
 
 
 def names() -> dict:
-    return config.data(FORMATS_DIR, PBIR_FILE)
+    return config.data(*datafiles.FORMATS_PBIR)
 
 
 def _values() -> dict:
-    return config.data(*VALUES_PATH)
+    return config.data(*datafiles.REPORT_PBIR)
 
 
 SCHEMA = names()["schema"]["root"]
@@ -56,7 +51,7 @@ def datetime_literal(value) -> dict:
             parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
         encoded = parsed.isoformat(timespec=written["timespec"])
     except ValueError:
-        raise SpecError(config.data(*MESSAGES_PATH)["pbir"]["datetime"]) from None
+        raise SpecError(config.data(*datafiles.MESSAGES_CORE_REPORT)["pbir"]["datetime"]) from None
     return {query["expr"]: {query["literal"]: {query["value"]: forms["datetime"].format(value=encoded)}}}
 
 

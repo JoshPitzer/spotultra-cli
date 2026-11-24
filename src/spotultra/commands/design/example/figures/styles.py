@@ -1,4 +1,4 @@
-from ..... import config
+from ..... import config, datafiles
 from .....core.design import elements
 from .....core.report import figure_components, pbir
 from . import design
@@ -29,7 +29,7 @@ def _entry(properties: dict) -> list[dict]:
 
 
 def _compiled_child(component: dict, canvas) -> dict:
-    keys, names, values = design.records(), pbir.names(), config.data(*figure_components.VALUES_PATH)
+    keys, names, values = design.records(), pbir.names(), config.data(*datafiles.REPORT_FIGURES)
     child_keys, fill = keys["figure_component"], keys["element"]["fill"]
     roles = values["roles"]
     child = {key: component[child_keys[key]] for key in ("role", "box", "id")}
@@ -54,7 +54,7 @@ def materialize(entry: dict, canvas) -> list[dict]:
     choice, role_keys, element, styled = keys["figure_design"], keys["figure_role"], keys["element"], keys["style_record"]
     named, props, solid, shapes = names["objects"], names["properties"], names["fill"]["solid"], names["tile_shape_values"]
     show, entry_key = props["show"], named["properties"]
-    unchanged = config.data(*pbir.VALUES_PATH)["text"]["transforms"]["none"]
+    unchanged = config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"]
     designs = design.validate(entry, entry.get(keys["target"]["design"]))
     found = []
     for chosen in designs:

@@ -1,4 +1,4 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from ... import specyaml
 from .. import layout, pbir, regions
@@ -6,11 +6,6 @@ from ..fields import Ref, field_list
 from ..regions import Layout
 from ..visuals.factory import VisualFactory
 from . import context as page_context
-
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-VALUES_PATH = ("report", "page.yaml")
-SLOTS_PATH = ("report", "slots.yaml")
 
 
 class Base:
@@ -46,19 +41,19 @@ class Base:
 
     @staticmethod
     def _texts() -> dict:
-        return config.data(*MESSAGES_PATH)["page"]
+        return config.data(*datafiles.MESSAGES_CORE_REPORT)["page"]
 
     @staticmethod
     def _keys() -> dict:
-        return config.data(*SPEC_KEYS_PATH)["report.yaml"]
+        return config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
 
     @staticmethod
     def _values() -> dict:
-        return config.data(*VALUES_PATH)
+        return config.data(*datafiles.REPORT_PAGE)
 
     @staticmethod
     def _slots() -> dict:
-        return config.data(*SLOTS_PATH)
+        return config.data(*datafiles.REPORT_SLOTS)
 
     def _where(self, key: str, index: int) -> tuple:
         located = self.spec[key] if isinstance(self.spec.get(key), list) else None

@@ -1,12 +1,10 @@
 import copy
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 from .editing import changes, relationships, renames
 from .parsing import terms
 
-EDIT_PATH = ("model", "edit.yaml")
-DEVELOP_MESSAGES = ("messages", "develop.yaml")
 _HANDLERS = {
     "rename_table": renames.rename_table,
     "rename_column": renames.rename_column,
@@ -26,12 +24,12 @@ _HANDLERS = {
 
 
 def _forms() -> dict:
-    texts, names = terms.texts(), config.data(*EDIT_PATH)["operations"]
+    texts, names = terms.texts(), config.data(*datafiles.MODEL_EDIT)["operations"]
     put_table = texts["edit"]["put_table"].format(forms=texts["joins"]["either"].join(terms.keys()["forms"]))
     return {names[key]: put_table if key == "put_table" else texts["edit"]["forms"][key] for key in _HANDLERS}
 
 
-OPERATIONS = {config.data(*EDIT_PATH)["operations"][key]: handler for key, handler in _HANDLERS.items()}
+OPERATIONS = {config.data(*datafiles.MODEL_EDIT)["operations"][key]: handler for key, handler in _HANDLERS.items()}
 FORMS = _forms()
 
 
@@ -47,7 +45,7 @@ def apply(model: dict, operations: list[dict]) -> tuple[dict, list[str]]:
         try:
             changes.append(texts["change"].format(number=i, operation=name, change=OPERATIONS[name](out, args)))
         except SpecError as e:
-            raise SpecError(config.data(*DEVELOP_MESSAGES)["edit"]["operation"].format(number=i, operation=name, error=e)) from None
+            raise SpecError(config.data(*datafiles.MESSAGES_DEVELOP)["edit"]["operation"].format(number=i, operation=name, error=e)) from None
     return out, changes
 
 

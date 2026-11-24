@@ -1,7 +1,7 @@
 from functools import partial
 from pathlib import Path
 
-from .... import config
+from .... import config, datafiles
 from ....core import settings
 from ....core.catalog import content as catalog_content
 from ....core.catalog import logos as catalog_logos
@@ -16,14 +16,10 @@ from . import assignments, from_example
 from .preview import deploy
 
 ACTIONS = tuple(layout.names()["actions"][action] for action in ("new", "set", "default", "check", "preview", "asset", "logo"))
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-REPORT_DIR = "report"
-HEADERS_FILE = "headers.yaml"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["report_template"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["report_template"]
 
 
 def run(
@@ -123,7 +119,7 @@ def asset(folder: Path, file: str | None, remove: str | None, replace: bool) -> 
         return added
     if remove:
         template = catalog_content.read_report_template(folder)
-        places, image = _messages()["used"], config.data(REPORT_DIR, HEADERS_FILE)["item_kinds"]["image"]
+        places, image = _messages()["used"], config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
         used = [
             where
             for where, name in (

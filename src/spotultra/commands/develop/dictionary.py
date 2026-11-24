@@ -1,14 +1,12 @@
-from ... import config
+from ... import config, datafiles
 from ...core.project import Project
 from ...exchange import layout
 from ..shared import session, target
 from ..shared.publish import model_for_report
 
-MESSAGES = ("messages", "develop.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["dictionary"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["dictionary"]
 
 
 def run(project: Project, work: target.Work) -> dict:

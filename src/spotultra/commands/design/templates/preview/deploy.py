@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ..... import config
+from ..... import config, datafiles
 from .....core import pbip, settings, storage
 from .....core.catalog import content as catalog_content
 from .....core.catalog import records as catalog_records
@@ -17,14 +17,10 @@ from ..library import appearance, loading, references
 from . import assembly, stored
 
 MODEL_KEY, REPORT_KEY = stored.ITEM_KEYS
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-REPORT_DIR = "report"
-SLOTS_FILE = "slots.yaml"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["preview"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["preview"]
 
 
 def preview(root: Path, reference: str | None, workspace: str | None, replace: list, gallery: bool = False, component: str | None = None, args=None) -> dict:
@@ -48,7 +44,7 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: l
         library["layout"].pop("slots", None)
         spec = assembly.gallery(model, bound, library, component)
     elif held:
-        roles = config.data(REPORT_DIR, SLOTS_FILE)["roles"]
+        roles = config.data(*datafiles.REPORT_SLOTS)["roles"]
         spec = assembly.composed(assembly.stand_ins(home / assembly.STAND_INS_FILE), held, bound, library["rules"], library["visuals"])
         visual_slots = [slot for slot in library["layout"]["slots"] if slot["role"] == roles["visual"]]
         for slot, definition in zip(visual_slots, spec["pages"][0][slots.PAGE_KEYS[roles["visual"]]], strict=True):

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .... import config
+from .... import config, datafiles
 from ....core import settings, storage, visual_vocabulary
 from ....core.catalog import content as catalog_content
 from ....core.catalog import layout as catalog_layout
@@ -16,24 +16,17 @@ from ....errors import ProjectError
 from ....exchange import layout
 from . import colours
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-EXAMPLE_DIR = "example"
-RECORDS_FILE = "records.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["from_example"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["from_example"]
 
 
 def _records() -> dict:
-    return config.data(EXAMPLE_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _pbir() -> dict:
-    return config.data(FORMATS_DIR, PBIR_FILE)
+    return config.data(*datafiles.FORMATS_PBIR)
 
 
 def arrange(folder: Path, found: dict, logo: bytes | None = None) -> dict:

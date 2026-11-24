@@ -1,13 +1,12 @@
 from pathlib import Path
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
 from .catalog import layout as catalog_layout
 from .catalog import naming as catalog_naming
 from .catalog import roots as catalog_roots
 
 KINDS = catalog_layout.NAMING_KINDS
-MESSAGES_PATH = ("messages", "core", "core.yaml")
 
 
 def governed(project_dir: Path, requirement: str | None = None) -> Path:
@@ -38,4 +37,4 @@ def mismatch(root: Path, kind: str, path: Path, given: str, expected: str) -> st
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["naming"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["naming"]

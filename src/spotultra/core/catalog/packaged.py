@@ -2,13 +2,13 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...errors import ProjectError
 from . import content, layout
 
 
 def settings_source() -> Path:
-    path = config.data_root() / layout.SETTINGS_SOURCE_DIR
+    path = config.data_root().joinpath(*datafiles.SETTINGS_FOLDER)
     if not path.is_dir():
         raise ProjectError(f"shipped settings missing: {path}")
     return path

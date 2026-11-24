@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .... import config
+from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.catalog import logos as catalog_logos
 from ....core.catalog import roots as catalog_roots
@@ -22,19 +22,15 @@ from .slicers import styles as slicer_styles
 from .visuals import checks as visual_checks
 from .visuals import styles as visual_styles
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
 NAVIGATION_TARGET = "canvas-navigation"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["layers"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["layers"]
 
 
 def _records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def run(

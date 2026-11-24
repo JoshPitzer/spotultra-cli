@@ -1,23 +1,22 @@
 from datetime import date
 
-from ... import config
-from .. import dax, library, mcode
+from ... import config, datafiles
+from .. import dax, library
 from . import models, typehints
 
-PROFILE_PATH = ("discovery", "profile.yaml")
 _C = models.COLUMNS
-_A = config.data(*dax.LANGUAGE_PATH)["discovery"]["aliases"]
+_A = config.data(*datafiles.LANGUAGES_DAX)["discovery"]["aliases"]
 _P = library.exchange_names()["profile_record"]
-_T = config.data(*mcode.LANGUAGE)["type_names"]
+_T = config.data(*datafiles.LANGUAGES_M)["type_names"]
 _NUMERIC = set(_T["numeric"])
 
 
 def _forms() -> dict:
-    return config.data(*dax.LANGUAGE_PATH)["discovery"]
+    return config.data(*datafiles.LANGUAGES_DAX)["discovery"]
 
 
 def _limits() -> dict:
-    return config.data(*PROFILE_PATH)["limits"]
+    return config.data(*datafiles.DISCOVERY_PROFILE)["limits"]
 
 
 def _table(name: str) -> str:
@@ -25,7 +24,7 @@ def _table(name: str) -> str:
 
 
 def _columns(table: str, *keys: str) -> tuple[str, ...]:
-    member = config.data(*dax.LANGUAGE_PATH)["references"]["member"]
+    member = config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
     return tuple(member.format(table=table, column=_C[k]) for k in keys)
 
 

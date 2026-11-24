@@ -1,6 +1,6 @@
 import pytest
 
-from spotultra import config
+from spotultra import config, datafiles
 from spotultra.core.model import declare, policy
 
 PARAMETERS = policy.names()
@@ -49,7 +49,7 @@ def _refused(reason: str, parameter: str) -> list[str]:
 
 
 def _reason(name: str, **values: str) -> list[str]:
-    held = config.data(*declare.LANGUAGE)["bound"]["reasons"][name]
+    held = config.data(*datafiles.LANGUAGES_M)["bound"]["reasons"][name]
     return [held["text"].format(**values), *(option.format(**values) for option in held["options"])]
 
 
@@ -142,7 +142,7 @@ def test_a_datetime_filter_column_writes_its_bounds_into_the_filtered_step():
 def test_given_bounds_fill_the_filtered_step_and_leave_the_other_steps_unchanged(column):
     bounds = tuple(declare.bound(p, column)[0] for p in PARAMETERS)
     start, end = bounds
-    filtered = config.data(*declare.LANGUAGE)["steps"]["filtered"]
+    filtered = config.data(*datafiles.LANGUAGES_M)["steps"]["filtered"]
     plain = _steps(declare.table_m(NAVIGATION, _columns(column), None, FILTER))
     steps = _steps(declare.table_m(NAVIGATION, _columns(column), None, FILTER, bounds=bounds))
     assert list(steps) == list(plain)

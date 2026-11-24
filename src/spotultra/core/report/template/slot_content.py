@@ -1,23 +1,18 @@
 import math
 
-from .... import config
+from .... import config, datafiles
 from .. import headers
 from .. import theme as theming
 from . import objects as object_checks
 from . import scalars, text_runs
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "template.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-HEADERS_PATH = ("report", "headers.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["template"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["template"]
 
 
 def _member(where: str, key: str) -> str:
-    return config.data(*PBIR_VALUES_PATH)["styled"]["member"].format(where=where, key=key)
+    return config.data(*datafiles.REPORT_PBIR)["styled"]["member"].format(where=where, key=key)
 
 
 def figure_problems(layout: dict, values: dict) -> list[str]:
@@ -25,7 +20,10 @@ def figure_problems(layout: dict, values: dict) -> list[str]:
     if not isinstance(entries, list):
         return []
     texts = _texts()
-    none, spacings = config.data(*PBIR_VALUES_PATH)["text"]["transforms"]["none"], tuple(config.data(*VALUES_PATH)["character_spacings"].values())
+    none, spacings = (
+        config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"],
+        tuple(config.data(*datafiles.REPORT_TEMPLATE)["character_spacings"].values()),
+    )
     out: list[str] = []
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or not isinstance(entry.get("figure"), dict):
@@ -130,7 +128,7 @@ def control_problems(layout: dict, values: dict) -> list[str]:
 
 def header_problems(layout: dict, values: dict) -> list[str]:
     texts = _texts()
-    none, text = config.data(*PBIR_VALUES_PATH)["text"]["transforms"]["none"], config.data(*HEADERS_PATH)["item_kinds"]["text"]
+    none, text = config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"], config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["text"]
     out = []
     for index, slot in enumerate(layout.get("slots") or []):
         header = slot.get("header") if isinstance(slot, dict) else None

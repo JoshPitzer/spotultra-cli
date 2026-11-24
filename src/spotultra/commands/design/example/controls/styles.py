@@ -1,6 +1,6 @@
-from ..... import config
+from ..... import config, datafiles
 from .....core.design import elements
-from .....core.report import controls, pbir
+from .....core.report import pbir
 from . import design
 
 STATES = tuple(pbir.names()["selector_values"][name] for name in pbir.names()["button_states"])
@@ -96,7 +96,7 @@ def materialize(entry: dict, layer) -> list[dict]:
         keys["control_label"],
         keys["control_action"],
     )
-    objects, props, button = names["objects"], names["properties"], config.data(*controls.VALUES_PATH)["item_kinds"]["button"]
+    objects, props, button = names["objects"], names["properties"], config.data(*datafiles.REPORT_CONTROLS)["item_kinds"]["button"]
     entry_key, show = objects["properties"], props["show"]
     chosen = design.validate(entry, entry.get(keys["target"]["design"]))
     groups = []

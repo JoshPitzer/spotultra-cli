@@ -1,4 +1,4 @@
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import figure_components, pbir
 from .....errors import ProjectError
 from . import components, samples
@@ -13,7 +13,7 @@ def coverage(entry: dict) -> list[dict]:
     keys = records()
     element_keys, part_keys, card_keys, child_keys = keys["element"], keys["figure_part"], keys["figure_card"], keys["figure_component"]
     choice = keys["figure_design"]
-    unsupported = config.data(*figure_components.VALUES_PATH)["roles"]["unsupported"]
+    unsupported = config.data(*datafiles.REPORT_FIGURES)["roles"]["unsupported"]
     try:
         valid = validate(entry, entry[keys["target"]["design"]]) if entry.get(keys["target"]["design"]) else []
     except ProjectError:

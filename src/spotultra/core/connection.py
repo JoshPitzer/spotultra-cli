@@ -1,18 +1,16 @@
 from pathlib import Path
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
 from . import raw
 from .catalog import layout as catalog_layout
 from .catalog import mapping as catalog_mapping
 
-LAYOUT_PATH = ("exchange", "layout.yaml")
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-RECORD_FILE = config.data(*LAYOUT_PATH)["catalog_files"]["connection_record"]
+RECORD_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["connection_record"]
 
 
 def store(root: Path, record: dict, data_source_id: str, tenant_id: str) -> dict:
-    names, texts = config.data(*LAYOUT_PATH), config.data(*MESSAGES_PATH)["connection"]
+    names, texts = config.data(*datafiles.EXCHANGE_LAYOUT), config.data(*datafiles.MESSAGES_CORE_CORE)["connection"]
     keys, entries = names["connection_record"], names["mapping_record"]
     connection_id = str(record.get(names["members"]["connection_id"]) or "").strip()
     if not connection_id:
@@ -51,7 +49,7 @@ def homes(root: Path) -> list[Path]:
 
 def listing(root: Path) -> list[dict]:
     mapping = catalog_mapping.mapping(root)
-    names = config.data(*LAYOUT_PATH)
+    names = config.data(*datafiles.EXCHANGE_LAYOUT)
     keys, shown, members, entries = names["connection_record"], names["catalog_report"], names["members"], names["mapping_record"]
     out = []
     for home in homes(root):

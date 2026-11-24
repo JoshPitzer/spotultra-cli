@@ -9,12 +9,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path, PureWindowsPath
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
-
-LAYOUT_PATH = ("exchange", "layout.yaml")
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-COMMON_PATH = ("messages", "common.yaml")
 
 
 def child_path(parent: Path, name: str, suffix: str = "") -> Path:
@@ -64,7 +60,7 @@ def _directory_transaction(target: Path):
     parent = target.parent
     _directory_or_missing(parent)
     parent.mkdir(parents=True, exist_ok=True)
-    files, lock_suffix = _files(), config.data(*COMMON_PATH)["files"]["lock_suffix"]
+    files, lock_suffix = _files(), config.data(*datafiles.MESSAGES_COMMON)["files"]["lock_suffix"]
     backup = parent / f".{target.name}{files['previous']}"
     journal = parent / f".{target.name}{files['pending']}"
     with lock(parent / f".{target.name}{lock_suffix}"):
@@ -213,16 +209,16 @@ def atomic_text(path: Path, text: str) -> None:
 
 
 def atomic_json(path: Path, data) -> None:
-    atomic_text(path, json.dumps(data, indent=config.data(*LAYOUT_PATH)["output"]["json_indent"]) + "\n")
+    atomic_text(path, json.dumps(data, indent=config.data(*datafiles.EXCHANGE_LAYOUT)["output"]["json_indent"]) + "\n")
 
 
 def _files() -> dict:
-    return config.data(*LAYOUT_PATH)["storage_files"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["storage_files"]
 
 
 def _limits() -> dict:
-    return config.data(*LAYOUT_PATH)["core_limits"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["storage"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["storage"]

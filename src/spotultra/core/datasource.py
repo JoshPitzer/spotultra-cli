@@ -1,14 +1,12 @@
 import uuid
 from pathlib import Path
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
 from . import raw
 from .catalog import layout as catalog_layout
 from .catalog import mapping as catalog_mapping
 
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-RECORD_KEYS = ("exchange", "layout.yaml")
 RECORD_FILE = catalog_layout.DATA_SOURCE_FILE
 
 
@@ -22,7 +20,7 @@ def create(root: Path, name: str, kind: str, aliases: list[str] | None = None, a
     data_source_id = str(uuid.uuid4())
     home = root / catalog_layout.DATA_SOURCES_DIR / data_source_id
     raw.create(home)
-    names = config.data(*RECORD_KEYS)
+    names = config.data(*datafiles.EXCHANGE_LAYOUT)
     keys, entry = names["data_source_record"], names["mapping_record"]
     record = {
         keys["data_source"]: data_source_id,
@@ -67,7 +65,7 @@ def locate(root: Path, reference: str) -> Path:
 
 def listing(root: Path, tenant: str | None) -> list[dict]:
     mapping = catalog_mapping.mapping(root)
-    names = config.data(*RECORD_KEYS)
+    names = config.data(*datafiles.EXCHANGE_LAYOUT)
     keys, shown, documents = names["data_source_record"], names["catalog_report"], names["raw_manifest"]["documents"]
     out = []
     for home in homes(root):
@@ -102,8 +100,8 @@ def _names(root: Path) -> dict[str, str]:
 
 
 def _keys() -> dict:
-    return config.data(*RECORD_KEYS)["data_source_record"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["data_source_record"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["datasource"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["datasource"]

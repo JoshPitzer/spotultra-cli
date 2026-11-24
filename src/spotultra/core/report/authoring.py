@@ -2,18 +2,13 @@ import math
 import re
 from copy import deepcopy
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 from . import pbir
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "authoring.yaml")
-PATTERNS_PATH = ("report", "patterns.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["authoring"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["authoring"]
 
 
 def _binding_keys() -> set:
@@ -27,7 +22,7 @@ def _binding_keys() -> set:
 
 
 def native_capabilities(definition: dict, scope: str | None = None) -> dict:
-    texts, dot = _texts(), config.data(*VALUES_PATH)["target"]["separator"]
+    texts, dot = _texts(), config.data(*datafiles.REPORT_AUTHORING)["target"]["separator"]
     scope = pbir.names()["visual_config"]["objects"] if scope is None else scope
     slots = definition.get("slots") if isinstance(definition, dict) else None
     if not isinstance(slots, dict):
@@ -182,7 +177,7 @@ def _fill(value, descriptor: dict, where: str):
             value = value["color"]
     if value is None and nullable:
         return {shorthand: None}
-    if not isinstance(value, str) or re.fullmatch(config.data(*PATTERNS_PATH)["hex_colour"], value) is None:
+    if not isinstance(value, str) or re.fullmatch(config.data(*datafiles.REPORT_PATTERNS)["hex_colour"], value) is None:
         raise SpecError(_texts()["colour_or_null" if nullable else "colour"].format(where=where))
     return {shorthand: value}
 
@@ -272,7 +267,7 @@ def _typed(value, descriptor: dict, where: str):
 def _staging(slot: dict, controls: dict, context: dict | None, name: str) -> None:
     if context is None or "staging" not in slot:
         return
-    texts, values = _texts(), config.data(*VALUES_PATH)
+    texts, values = _texts(), config.data(*datafiles.REPORT_AUTHORING)
     rule = slot["staging"]
     if not isinstance(rule, dict) or set(rule) != {"when", "requires", "message"}:
         raise SpecError(texts["staging"].format(name=name))
@@ -308,7 +303,7 @@ def materialize(definition: dict, values: object, context: dict | None = None) -
     if values is None:
         return result
     texts, names = _texts(), pbir.names()
-    dot, member = config.data(*VALUES_PATH)["target"]["separator"], config.data(*PBIR_VALUES_PATH)["styled"]["member"]
+    dot, member = config.data(*datafiles.REPORT_AUTHORING)["target"]["separator"], config.data(*datafiles.REPORT_PBIR)["styled"]["member"]
     parts = {names["visual_config"]["objects"]: "objects", names["visual_config"]["container_objects"]: "container"}
     if not isinstance(values, dict):
         raise SpecError(texts["values"])

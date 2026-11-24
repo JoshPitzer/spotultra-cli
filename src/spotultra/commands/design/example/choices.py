@@ -1,4 +1,4 @@
-from .... import config
+from .... import config, datafiles
 from ....core.design import constants, shades
 from ....errors import ProjectError
 from . import navigation as staged_navigation
@@ -8,18 +8,13 @@ from .headers import design as header_design
 from .slicers import design as slicer_design
 from .visuals import design as visual_design
 
-EXAMPLE_DIR = "example"
-RECORDS_FILE = "records.yaml"
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-
 
 def _records() -> dict:
-    return config.data(EXAMPLE_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["choices"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["choices"]
 
 
 def elements(entry: dict) -> list[dict]:

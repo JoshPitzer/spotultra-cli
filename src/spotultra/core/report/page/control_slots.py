@@ -1,13 +1,11 @@
-from .... import config
+from .... import config, datafiles
 from .. import controls, headers, layout, navigation, pbir, slots
 from .base import Base
-
-CONTROLS_PATH = ("report", "controls.yaml")
 
 
 class ControlSlots(Base):
     def _controls(self, found: list[slots.Slot]) -> list[slots.Slot]:
-        given, texts, kinds = self._keys(), self._texts(), config.data(*CONTROLS_PATH)["item_kinds"]
+        given, texts, kinds = self._keys(), self._texts(), config.data(*datafiles.REPORT_CONTROLS)["item_kinds"]
         held = slots.of(found, self._slots()["roles"]["control"])
         key = given["controls"]
         bindings = self.spec.get(key, {})
@@ -46,7 +44,7 @@ class ControlSlots(Base):
             else:
                 self.errors.add(self.spec, given["controls"], texts["control_unbound"].format(identity=identity))
             return None
-        vocab, types = pbir.names(), config.data(*CONTROLS_PATH)["binding_types"]
+        vocab, types = pbir.names(), config.data(*datafiles.REPORT_CONTROLS)["binding_types"]
         props, links = vocab["properties"], vocab["link_types"]
         kind = binding[given["binding_type"]]
         native = {types["clear_slicers"]: links["clear_all_slicers"], types["apply_slicers"]: links["apply_all_slicers"], types["back"]: links["back"]}

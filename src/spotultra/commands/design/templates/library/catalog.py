@@ -1,7 +1,7 @@
 from copy import deepcopy
 from pathlib import Path
 
-from ..... import config
+from ..... import config, datafiles
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
 from .....core.report import palette
@@ -10,14 +10,9 @@ from .....errors import ProjectError, SpecError
 from .....exchange import layout
 from . import terms, validation
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["library"]
 
 
 def _keys() -> dict:
@@ -64,7 +59,7 @@ class Catalog:
         for entry in result._authoring.values():
             palette.validate(entry["palette"])
         native_types = {entry["native"] for section in (result._visuals, result._slicers, result._components) for entry in section}
-        native_types.add(config.data(FORMATS_DIR, PBIR_FILE)["visual_types"]["card"])
+        native_types.add(config.data(*datafiles.FORMATS_PBIR)["visual_types"]["card"])
         missing = native_types - set(result._authoring)
         if missing:
             raise ProjectError(_messages()["authoring_incomplete"].format(natives=config.listed(sorted(missing))))

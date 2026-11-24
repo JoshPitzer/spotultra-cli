@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...core import library, project, requirement
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
@@ -15,8 +15,6 @@ from ...core.storage import atomic_json
 from ...errors import ProjectError
 from ...exchange import instructions, layout, runs
 from . import state
-
-COMMON_PATH = ("messages", "common.yaml")
 
 
 def _record_keys() -> dict:
@@ -69,7 +67,7 @@ def params(items) -> dict[str, str]:
     for item in items or []:
         key, sep, value = item.partition(layout.names()["param_separator"])
         if not sep or not key.strip():
-            raise ProjectError(config.data(*COMMON_PATH)["options"]["param_form"].format(item=item))
+            raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["options"]["param_form"].format(item=item))
         values[key.strip()] = value
     return values
 

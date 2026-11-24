@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...core import connection as core_connection
 from ...core import datasource, library, project, raw, requirement
 from ...core.catalog import install as catalog_install
@@ -15,13 +15,6 @@ from ...core.catalog import roots as catalog_roots
 from ...exchange import instructions, layout
 from ..shared import session
 from ..sources import connection
-
-TEXT_DIR = "catalog"
-STEPS_FILE = "steps.md"
-NEXT_FILE = "next.yaml"
-BRIEF_FILE = "brief.md"
-REPORT_BRIEF_FILE = "brief-report.md"
-MESSAGES = ("messages", "setup.yaml")
 
 
 def evidence() -> Path:
@@ -48,11 +41,11 @@ def run(action: str | None, force: bool, as_json: bool = False):
 
 
 def steps() -> str:
-    return (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
+    return (config.data_root().joinpath(*datafiles.CATALOG_STEPS)).read_text()
 
 
 def next_texts() -> dict:
-    return yaml.safe_load((config.data_root() / TEXT_DIR / NEXT_FILE).read_text()) or {}
+    return yaml.safe_load((config.data_root().joinpath(*datafiles.CATALOG_NEXT)).read_text()) or {}
 
 
 def state() -> dict:
@@ -238,7 +231,7 @@ def brief(found: dict, context: dict) -> str | None:
         bool(settings.get(config_keys["model"])) or (root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / str(project_id)).is_dir()
     )
     return (
-        (config.data_root() / TEXT_DIR / (REPORT_BRIEF_FILE if report_project else BRIEF_FILE))
+        (config.data_root().joinpath(*(datafiles.CATALOG_BRIEF_REPORT if report_project else datafiles.CATALOG_BRIEF)))
         .read_text()
         .format(
             requirement_path=str(home) if home else "(none)",
@@ -270,7 +263,7 @@ def report(as_json: bool = False):
             names["result"]["next"]: following,
             **({report_keys["brief"]: handoff} if handoff else {}),
         }
-    texts = config.data(*MESSAGES)["catalog"]
+    texts = config.data(*datafiles.MESSAGES_SETUP)["catalog"]
     text = texts["report"].format(
         steps=steps(), state=yaml.safe_dump(found, sort_keys=False, allow_unicode=True, width=names["output"]["yaml_width"]), next=following
     )

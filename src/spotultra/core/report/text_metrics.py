@@ -4,13 +4,11 @@ from functools import lru_cache
 
 from PIL import ImageFont
 
-from ... import config
+from ... import config, datafiles
 from . import pbir
 
-VALUES_PATH = ("report", "text.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-TEXTBOX_LINE_HEIGHT_EM = config.data(*VALUES_PATH)["textbox"]["line_height_em"]
-TEXTBOX_PARAGRAPH_FONT_PX = config.data(*VALUES_PATH)["textbox"]["paragraph_font_px"]
+TEXTBOX_LINE_HEIGHT_EM = config.data(*datafiles.REPORT_TEXT)["textbox"]["line_height_em"]
+TEXTBOX_PARAGRAPH_FONT_PX = config.data(*datafiles.REPORT_TEXT)["textbox"]["paragraph_font_px"]
 
 
 def font_pixels(size: str) -> float:
@@ -31,7 +29,7 @@ def line_room(top: int, bottom: int, size: str, lines: int, limit: int) -> tuple
 
 @lru_cache
 def _text_font(families: str, weight: str, variant: str, size: int):
-    fonts, written = config.data(*VALUES_PATH)["fonts"], pbir.names()["text_style_values"]
+    fonts, written = config.data(*datafiles.REPORT_TEXT)["fonts"], pbir.names()["text_style_values"]
     faces = fonts["faces"]
     styled = ((weight == written["bold"], faces["bold"]), (variant == written["italic"], faces["italic"]))
     face = fonts["face_separator"].join(word for enabled, word in styled if enabled)
@@ -55,8 +53,8 @@ def text_width(text: str, style: dict, fit: dict) -> float:
 
 
 def wrapped_lines(text: str, style: dict, width: int, fit: dict) -> int:
-    lines, word_pattern = 0, config.data(*VALUES_PATH)["wrap"]["word"]
-    for paragraph in text.split(config.data(*PBIR_VALUES_PATH)["paragraphs"]["line_break"]):
+    lines, word_pattern = 0, config.data(*datafiles.REPORT_TEXT)["wrap"]["word"]
+    for paragraph in text.split(config.data(*datafiles.REPORT_PBIR)["paragraphs"]["line_break"]):
         lines += 1
         current = ""
         for word in re.findall(word_pattern, paragraph):

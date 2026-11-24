@@ -1,30 +1,26 @@
 import math
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import controls, pbir, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-ITEM_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["control_item"].values())
-LABEL_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["control_label"].values())
-ICON_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["control_icon"].values())
+ITEM_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["control_item"].values())
+LABEL_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["control_label"].values())
+ICON_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["control_icon"].values())
 IDENTIFIER = controls.IDENTIFIER
 
 
 def records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["controls"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["controls"]
 
 
 def _design_messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -97,7 +93,7 @@ def _icon(value: object, parent: tuple) -> dict | None:
 
 def _item(value: object, parent: tuple, used: set[str]) -> dict:
     texts, keys, action_keys = messages(), records()["control_item"], records()["control_action"]
-    values = config.data(*controls.VALUES_PATH)
+    values = config.data(*datafiles.REPORT_CONTROLS)
     kinds, states = values["item_kinds"], values["item_states"]
     if not isinstance(value, dict) or set(value) != ITEM_KEYS:
         raise ProjectError(texts["item_keys"].format(keys=config.listed(sorted(ITEM_KEYS))))

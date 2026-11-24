@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ... import config
+from ... import config, datafiles
 from ...core.catalog.layout import NAMING_KINDS
 from ...core.model import shape
 from ...core.model.semantic import Model
@@ -10,7 +10,6 @@ from ...exchange import instructions, layout, outcomes, runs
 from . import state
 
 MODEL_KIND = NAMING_KINDS[0]
-MESSAGES = ("messages", "shared.yaml")
 
 
 def member(key: str) -> str:
@@ -120,6 +119,6 @@ def table_names(found: Model) -> list[str]:
 
 def refuse_model_commands(project: Project, what: str) -> None:
     if project.report_only:
-        texts = config.data(*MESSAGES)["target"]
+        texts = config.data(*datafiles.MESSAGES_SHARED)["target"]
         where = texts["model_place"].format(workspace=project.model_workspace or project.workspace, model=project.model)
         raise ProjectError(texts["not_managed"].format(where=where, what=what))

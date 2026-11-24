@@ -4,7 +4,7 @@ import string
 
 import pytest
 
-from spotultra import config, help
+from spotultra import config, datafiles, help
 from spotultra.cli import app
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
@@ -69,8 +69,8 @@ def test_shared_options_and_groups_come_from_data():
 
 
 def test_help_files_ship_with_the_package():
-    assert (config.data_root() / help.HELP_DIR / help.ROOT_FILE).is_file()
-    assert len(list((config.data_root() / help.HELP_DIR / help.COMMANDS_DIR).glob("*.yaml"))) == len(help.commands())
+    assert (config.data_root().joinpath(*datafiles.HELP_SPOTULTRA)).is_file()
+    assert len(list((config.data_root().joinpath(*datafiles.HELP_COMMANDS_FOLDER)).glob("*.yaml"))) == len(help.commands())
 
 
 def test_check_help_explains_when_it_reads_the_deployed_model(capsys):

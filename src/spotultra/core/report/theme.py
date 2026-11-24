@@ -1,18 +1,14 @@
 import re
 from dataclasses import dataclass, field
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "theme.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-SLOT = re.compile(config.data(*VALUES_PATH)["slots"]["pattern"])
-RULE_SECTIONS = tuple(config.data(*VALUES_PATH)["rule_sections"])
-STYLE_KINDS = tuple(config.data(*VALUES_PATH)["style_kinds"])
-THEME_KEYS = tuple(config.data(*VALUES_PATH)["theme_keys"])
-OVERRIDE_KEYS = (*THEME_KEYS, *config.data(*VALUES_PATH)["override_extra_keys"])
+SLOT = re.compile(config.data(*datafiles.REPORT_THEME)["slots"]["pattern"])
+RULE_SECTIONS = tuple(config.data(*datafiles.REPORT_THEME)["rule_sections"])
+STYLE_KINDS = tuple(config.data(*datafiles.REPORT_THEME)["style_kinds"])
+THEME_KEYS = tuple(config.data(*datafiles.REPORT_THEME)["theme_keys"])
+OVERRIDE_KEYS = (*THEME_KEYS, *config.data(*datafiles.REPORT_THEME)["override_extra_keys"])
 
 
 @dataclass(frozen=True)
@@ -58,7 +54,7 @@ class Theme:
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["theme"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["theme"]
 
 
 def values_of(theme: dict, layout: dict, override: dict | None = None) -> dict:
@@ -90,7 +86,7 @@ def problems(structure: object, values: dict) -> list[str]:
     filled = fill_value(structure, values, "", missing)
     if missing:
         return missing
-    colors = config.data(*PBIR_PATH)["theme"]["data_colors"]
+    colors = config.data(*datafiles.FORMATS_PBIR)["theme"]["data_colors"]
     if not isinstance(filled.get(colors), list) or not filled[colors]:
         return [_texts()["data_colors"]]
     return []
@@ -107,9 +103,9 @@ def style_problems(structure: object, values: dict) -> list[str]:
 
 def fill_value(node, values: dict, where: str, missing: list[str]):
     if isinstance(node, dict):
-        member = config.data(*PBIR_VALUES_PATH)["styled"]["member"]
+        member = config.data(*datafiles.REPORT_PBIR)["styled"]["member"]
         return {k: fill_value(v, values, member.format(where=where, key=k) if where else str(k), missing) for k, v in node.items()}
-    slots = config.data(*VALUES_PATH)["slots"]
+    slots = config.data(*datafiles.REPORT_THEME)["slots"]
     if isinstance(node, list):
         return [fill_value(v, values, slots["index"].format(where=where, index=i), missing) for i, v in enumerate(node)]
     if isinstance(node, str):
@@ -130,7 +126,7 @@ def fill_value(node, values: dict, where: str, missing: list[str]):
 
 def _lookup(values: dict, path: str) -> tuple[bool, object]:
     node: object = values
-    for part in path.split(config.data(*VALUES_PATH)["slots"]["separator"]):
+    for part in path.split(config.data(*datafiles.REPORT_THEME)["slots"]["separator"]):
         if isinstance(node, dict) and part in node:
             node = node[part]
         elif isinstance(node, list) and part.isdigit() and int(part) < len(node):

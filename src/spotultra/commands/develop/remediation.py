@@ -1,15 +1,13 @@
 import json
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core.project import Project
 from ...exchange import layout
 
-MESSAGES = ("messages", "develop.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)
+    return config.data(*datafiles.MESSAGES_DEVELOP)
 
 
 def build(result: dict) -> dict:

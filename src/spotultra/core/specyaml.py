@@ -2,11 +2,8 @@ from pathlib import Path
 
 import yaml
 
-from .. import config
+from .. import config, datafiles
 from ..errors import SpecError
-
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-COMMON_PATH = ("messages", "common.yaml")
 
 
 class Mapping(dict):
@@ -80,7 +77,7 @@ def load(path: Path, text: str | None = None):
         hint = ""
         if "expected ',' or ']'" in problem:
             hint = texts["flow_list"]
-        raise SpecError(config.data(*COMMON_PATH)["files"]["invalid_yaml"].format(path=where, error=problem + hint)) from None
+        raise SpecError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=where, error=problem + hint)) from None
     if builder.errors:
         raise SpecError(config.listed(builder.errors))
     return data
@@ -148,4 +145,4 @@ def quoted(container, key) -> bool:
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["specyaml"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["specyaml"]

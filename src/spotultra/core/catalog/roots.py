@@ -1,13 +1,13 @@
 import json
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...errors import ConfigError, ProjectError
 from . import inventory, layout
 
 
 def _refusal(name: str, /, **values) -> str:
-    return str(config.data(*layout.EXCHANGE_TEXTS)[layout.REFUSALS_KEY][name]).format(**values)
+    return str(config.data(*datafiles.EXCHANGE_INSTRUCTIONS)[layout.REFUSALS_KEY][name]).format(**values)
 
 
 def read(root: str | Path) -> dict:
@@ -67,7 +67,7 @@ def tenant(required: bool = True) -> str | None:
 
 
 def readme() -> str:
-    path = config.data_root() / "scaffold" / layout.TEMPLATE_FILE
+    path = config.data_root().joinpath(*datafiles.SCAFFOLD_CATALOG)
     if not path.exists():
         raise ProjectError(f"scaffold text missing: {path}")
     return path.read_text()

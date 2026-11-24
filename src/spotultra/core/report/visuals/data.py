@@ -1,7 +1,7 @@
 import re
 from copy import deepcopy
 
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from ... import specyaml
 from .. import authoring, cost, palette, pbir, slots
@@ -10,9 +10,6 @@ from ..template.files import COMMON_KEYS
 from ..template.options import KNOWN_OPTIONS, visual_effect_problems, visual_options
 from ..theme import fill
 from .base import Base
-
-SLOTS_PATH = ("report", "slots.yaml")
-TEMPLATE_PATH = ("report", "template.yaml")
 
 
 class Data(Base):
@@ -70,7 +67,7 @@ class Data(Base):
             if option not in override:
                 continue
             if option in visual_options(entry):
-                spec[option] = False if option == config.data(*TEMPLATE_PATH)["options"]["databars"] else override[option]
+                spec[option] = False if option == config.data(*datafiles.REPORT_TEMPLATE)["options"]["databars"] else override[option]
             elif override[option]:
                 raise SpecError(texts["slot_option"].format(kind=kind, value=spec[kind], option=option))
         allowed = {kind, *entry["roles"], *COMMON_KEYS, *visual_options(entry)}
@@ -93,7 +90,7 @@ class Data(Base):
             if note not in self.notes:
                 self.notes.append(note)
         plotted = {r.prop for items in refs.values() for r, _ in items}
-        chart, tooltips = config.data(*SLOTS_PATH)["visual_kinds"]["chart"], vocab["visual_roles"]["tooltips"]
+        chart, tooltips = config.data(*datafiles.REPORT_SLOTS)["visual_kinds"]["chart"], vocab["visual_roles"]["tooltips"]
         if entry["style"] == chart and hover and self.rule("behaviour")["charts_show_card_tooltips"]:
             extra = [(r, None) for r in hover if r.prop not in plotted]
             if extra:
@@ -165,7 +162,7 @@ class Data(Base):
         vocab = pbir.names()
         names, props, query, suffixes = vocab["objects"], vocab["properties"], vocab["query"], vocab["visual_type_suffixes"]
         ref = self.fields.ref(str(spec[self._keys()["visual_reference"]]))
-        if entry["style"] != config.data(*SLOTS_PATH)["visual_kinds"]["chart"] or ref.kind != query["measure"]:
+        if entry["style"] != config.data(*datafiles.REPORT_SLOTS)["visual_kinds"]["chart"] or ref.kind != query["measure"]:
             raise SpecError(self._texts()["reference_line"].format(kind=kind, value=spec[kind]))
         line = pbir.properties(self._objects("reference_line"), "line")
         line = {

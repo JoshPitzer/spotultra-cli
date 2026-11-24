@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
 from . import library, mcode
 
@@ -21,9 +21,6 @@ WORK_DIR = library.exchange_names()["project_paths"]["work"]
 DISCOVERY_DIR = library.exchange_names()["work_files"]["discovery"]
 PROBE_DIR = library.exchange_names()["work_files"]["probe"]
 WORKFLOWS = tuple(library.spec_keys()[PROJECT_FILE]["workflows"])
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-COMMON_PATH = ("messages", "common.yaml")
-THEME_PATH = ("report", "theme.yaml")
 
 
 @dataclass
@@ -67,9 +64,9 @@ def load(project_dir: str | Path) -> Project:
         given = yaml.safe_load(config_file.read_text()) or {}
     except yaml.MarkedYAMLError as e:
         mark = e.problem_mark or e.context_mark
-        location = config.data(*MESSAGES_PATH)["specyaml"]["location"]
+        location = config.data(*datafiles.MESSAGES_CORE_CORE)["specyaml"]["location"]
         where = location.format(name=config_file, line=mark.line + 1, column=mark.column + 1) if mark else str(config_file)
-        raise ProjectError(config.data(*COMMON_PATH)["files"]["invalid_yaml"].format(path=where, error=e.problem or e.context)) from None
+        raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=where, error=e.problem or e.context)) from None
     if not isinstance(given, dict):
         raise ProjectError(texts["not_mapping"].format(path=config_file))
     workspace = os.environ.get("SPOTULTRA_WORKSPACE") or given.get(keys["workspace"])
@@ -135,7 +132,7 @@ def _theme(value, root: Path, config_file: Path) -> dict:
         if not path.exists():
             raise ProjectError(_texts()["theme_missing"].format(path=config_file, theme=path))
         value = yaml.safe_load(path.read_text()) or {}
-    theme = config.data(*THEME_PATH)
+    theme = config.data(*datafiles.REPORT_THEME)
     allowed = {key for key in (*theme["theme_keys"], *theme["override_extra_keys"]) if key != "brand"}
     if not isinstance(value, dict) or set(value) - allowed:
         raise ProjectError(_texts()["theme_keys"].format(path=config_file, keys=config.listed(sorted(allowed))))
@@ -244,7 +241,7 @@ def fill(text: str, values: dict, kinds: dict | None = None) -> str:
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["project"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["project"]
 
 
 def _keys() -> dict:

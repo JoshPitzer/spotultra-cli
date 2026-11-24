@@ -1,7 +1,7 @@
 import tempfile
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core import checks as checks_spec
 from ...core import dax, naming, settings, specyaml
 from ...core.model.semantic import Model
@@ -12,12 +12,9 @@ from ...exchange import layout
 from ..shared import session, target
 from ..shared.publish import MODEL_KIND, REPORT_KIND, model_name, parse_model, report_palette_members
 
-MESSAGES = ("messages", "develop.yaml")
-SPEC_KEYS = ("project", "spec-keys.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["check"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["check"]
 
 
 def run(project: Project, work: target.Work, shape: Model | None = None) -> dict:
@@ -46,7 +43,7 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
     if model is not None and project.path(REPORT_FILE).exists():
         try:
             spec = report_writer.load(project.path(REPORT_FILE))
-            report_name = config.data(*SPEC_KEYS)[REPORT_FILE]["name"]
+            report_name = config.data(*datafiles.PROJECT_SPEC_KEYS)[REPORT_FILE]["name"]
             expected = naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
             if project.report_only and (spec.get(report_name) or expected) != expected:
                 errors.append(naming.mismatch(governing, REPORT_KIND, project.path(REPORT_FILE), str(spec.get(report_name)), expected))
@@ -76,7 +73,7 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
             loaded, messages = checks_spec.parse(project.path(CHECKS_FILE))
             errors += messages
             if model is not None:
-                check_keys = config.data(*SPEC_KEYS)[CHECKS_FILE]
+                check_keys = config.data(*datafiles.PROJECT_SPEC_KEYS)[CHECKS_FILE]
                 name_key, dax_key, column_key = check_keys["name"], check_keys["dax"], check_keys["column"]
                 for i, c in enumerate(loaded):
                     if not isinstance(c, dict) or name_key not in c or (dax_key not in c and column_key not in c):
@@ -114,7 +111,7 @@ def _expressions(model: Model):
             yield ("measure", m.name), texts["measure_owner"].format(name=m.name), m.expr
         for c in t.columns:
             if c.expr:
-                yield (t.name, c.name), config.data(*dax.LANGUAGE_PATH)["references"]["member"].format(table=t.name, column=c.name), c.expr
+                yield (t.name, c.name), config.data(*datafiles.LANGUAGES_DAX)["references"]["member"].format(table=t.name, column=c.name), c.expr
 
 
 def _resolve(model: Model, where: str, owner: str, expr: str, errors: list[str], warnings: list[str]) -> None:

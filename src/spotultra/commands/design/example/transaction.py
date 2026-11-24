@@ -2,7 +2,7 @@ import json
 import shlex
 from pathlib import Path
 
-from .... import config
+from .... import config, datafiles
 from ....core import storage
 from ....core.design import constants, shades
 from ....core.design.framing import loading as framing_loading
@@ -11,14 +11,11 @@ from ....core.design.margins import surfaces as margins_surfaces
 from ....errors import ProjectError
 from . import staging
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-HELP_PATH = ("help", "commands", "example.yaml")
 GENERATION_FILE = constants.records()["stage_files"]["generation"]
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["transaction"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["transaction"]
 
 
 def pending(stage: Path) -> dict | None:
@@ -56,7 +53,7 @@ def pending(stage: Path) -> dict | None:
 
 def retry(record: dict) -> str:
     records, messages = constants.records(), _messages()
-    keys, actions, options = records["generation"], records["actions"], config.data(*HELP_PATH)["options"]
+    keys, actions, options = records["generation"], records["actions"], config.data(*datafiles.HELP_COMMANDS_EXAMPLE)["options"]
     option, quoted = messages["retry_option"], messages["retry_quoted"]
     if record[keys["action"]] == actions["canvas"]:
         separator = constants.framing_data()["box"]["separator"]

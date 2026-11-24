@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ..... import config
+from ..... import config, datafiles
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
 from .....core.catalog import records as catalog_records
@@ -15,14 +15,10 @@ from .catalog import Catalog
 MODEL_FILE = "model.yaml"
 INVENTORY_FILE = "native-inventory.yaml"
 EXTENSIONS_FILE = visual_vocabulary.EXTENSIONS_FILE
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["library"]
 
 
 def mapping(path: Path) -> dict:
@@ -53,7 +49,7 @@ def context(home: Path, registry: dict, modes: dict):
 
 def _inventory_problems(inventory: dict, library) -> None:
     texts, keys = _messages(), layout.names()["template_library"]
-    statuses, section, card = keys["statuses"], keys["entry"]["section"], config.data(FORMATS_DIR, PBIR_FILE)["visual_types"]["card"]
+    statuses, section, card = keys["statuses"], keys["entry"]["section"], config.data(*datafiles.FORMATS_PBIR)["visual_types"]["card"]
     records = inventory.get("visuals")
     if inventory.get("model") != MODEL_FILE or not isinstance(records, list) or not records:
         raise ProjectError(texts["inventory_invalid"])

@@ -1,4 +1,4 @@
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import controls, figure_components
 from .....errors import ProjectError
 from . import samples
@@ -12,7 +12,7 @@ def _component_sample(given: dict, name: str, box: tuple) -> list[int]:
 
 
 def validated_components(given: object, element: dict, design: dict) -> list[dict]:
-    record, texts, values = samples.records(), samples.messages(), config.data(*figure_components.VALUES_PATH)
+    record, texts, values = samples.records(), samples.messages(), config.data(*datafiles.REPORT_FIGURES)
     child_keys, role_keys, card_keys, card_box = record["figure_component"], record["figure_role"], record["figure_design"], record["element"]["box"]
     roles = values["roles"]
     filled = tuple(roles[name] for name in values["filled_roles"])

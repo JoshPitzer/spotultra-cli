@@ -1,12 +1,8 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from .. import pbir
 from ..fields import Fields
 from ..theme import Theme
-
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-VALUES_PATH = ("report", "visuals.yaml")
 
 
 class Base:
@@ -30,15 +26,15 @@ class Base:
 
     @staticmethod
     def _texts() -> dict:
-        return config.data(*MESSAGES_PATH)["visuals"]
+        return config.data(*datafiles.MESSAGES_CORE_REPORT)["visuals"]
 
     @staticmethod
     def _keys() -> dict:
-        return config.data(*SPEC_KEYS_PATH)["report.yaml"]
+        return config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
 
     @staticmethod
     def _values() -> dict:
-        return config.data(*VALUES_PATH)
+        return config.data(*datafiles.REPORT_VISUALS)
 
     def kinds(self) -> set[str]:
         given = self._keys()

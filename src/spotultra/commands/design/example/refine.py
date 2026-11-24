@@ -1,6 +1,6 @@
 import json
 
-from .... import config
+from .... import config, datafiles
 from ....core.design import elements, shades
 from ....core.design.framing import boxes as framing_boxes
 from ....core.report import slots
@@ -8,23 +8,17 @@ from ....core.report.template import text_runs as template_text_runs
 from ....errors import ProjectError
 from . import choices, cutouts, staging
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-HELP_PATH = ("help", "commands", "example.yaml")
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["refine"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["refine"]
 
 
 def _records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _options() -> dict:
-    return config.data(*HELP_PATH)["options"]
+    return config.data(*datafiles.HELP_COMMANDS_EXAMPLE)["options"]
 
 
 def apply(
@@ -47,7 +41,7 @@ def apply(
         return [target]
     if edit == "design":
         if entry[keys["status"]] != staging.CAPTURED:
-            raise ProjectError(config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["choices"]["not_captured"])
+            raise ProjectError(config.data(*datafiles.MESSAGES_DESIGN)["example"]["choices"]["not_captured"])
         try:
             given = json.loads(value)
         except (TypeError, ValueError, RecursionError) as error:

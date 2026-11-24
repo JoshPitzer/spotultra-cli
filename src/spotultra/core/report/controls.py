@@ -1,28 +1,23 @@
 import re
 from urllib.parse import urlsplit
 
-from ... import config
+from ... import config, datafiles
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "controls.yaml")
-HEADERS_PATH = ("report", "headers.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-BINDING_TYPES = tuple(config.data(*VALUES_PATH)["binding_types"].values())
-ICON_SHAPES = tuple(config.data(*PBIR_PATH)["icon_values"]["shapes"])
-ITEM_KEYS = set(config.data(*VALUES_PATH)["item_keys"])
-IDENTIFIER = re.compile(config.data(*HEADERS_PATH)["identifier"])
+BINDING_TYPES = tuple(config.data(*datafiles.REPORT_CONTROLS)["binding_types"].values())
+ICON_SHAPES = tuple(config.data(*datafiles.FORMATS_PBIR)["icon_values"]["shapes"])
+ITEM_KEYS = set(config.data(*datafiles.REPORT_CONTROLS)["item_keys"])
+IDENTIFIER = re.compile(config.data(*datafiles.REPORT_HEADERS)["identifier"])
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["controls"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["controls"]
 
 
 def binding_problems(value: object) -> list[str]:
     if value is None:
         return []
-    texts, values = _texts(), config.data(*VALUES_PATH)
-    spec = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    texts, values = _texts(), config.data(*datafiles.REPORT_CONTROLS)
+    spec = config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
     type_key, target_key = spec["binding_type"], spec["binding_target"]
     if not isinstance(value, dict) or value.get(type_key) not in BINDING_TYPES:
         return [texts["binding_type"].format(types=config.listed(BINDING_TYPES))]
@@ -43,10 +38,10 @@ def binding_problems(value: object) -> list[str]:
 
 
 def definition_problems(value: object, outer: list | tuple | None = None) -> list[str]:
-    texts, messages = _texts(), config.data(*MESSAGES_PATH)
+    texts, messages = _texts(), config.data(*datafiles.MESSAGES_CORE_REPORT)
     if not isinstance(value, dict) or set(value) != {"items"} or not isinstance(value["items"], list) or not value["items"]:
         return [texts["items"]]
-    values = config.data(*VALUES_PATH)
+    values = config.data(*datafiles.REPORT_CONTROLS)
     kinds = values["item_kinds"]
     out, seen = [], set()
     for index, item in enumerate(value["items"]):

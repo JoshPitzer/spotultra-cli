@@ -1,30 +1,24 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import config
+from .. import config, datafiles
 from ..core.catalog import roots
-
-EXCHANGE_DIR = "exchange"
-TOOLS_FILE = "tools.yaml"
-LAYOUT_FILE = "layout.yaml"
-KINDS_FILE = "kinds.yaml"
-INSTRUCTIONS_FILE = "instructions.yaml"
 
 
 def tools() -> dict:
-    return config.data(EXCHANGE_DIR, TOOLS_FILE)
+    return config.data(*datafiles.EXCHANGE_TOOLS)
 
 
 def names() -> dict:
-    return config.data(EXCHANGE_DIR, LAYOUT_FILE)
+    return config.data(*datafiles.EXCHANGE_LAYOUT)
 
 
 def kinds() -> dict:
-    return config.data(EXCHANGE_DIR, KINDS_FILE)
+    return config.data(*datafiles.EXCHANGE_KINDS)
 
 
 def texts() -> dict:
-    return config.data(EXCHANGE_DIR, INSTRUCTIONS_FILE)
+    return config.data(*datafiles.EXCHANGE_INSTRUCTIONS)
 
 
 def item_type(kind: str) -> str:

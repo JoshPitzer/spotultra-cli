@@ -6,25 +6,21 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
-from .... import config
+from .... import config, datafiles
 from ....core.design import constants, shades
 from ....core.report import navigation, slots
 from ....core.report.template import text_runs as template_text_runs
 from ....errors import ProjectError
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-FILES = tuple(config.data(RECORDS_DIR, RECORDS_FILE)["stage_files"]["navigation"].values())
+FILES = tuple(config.data(*datafiles.EXAMPLE_RECORDS)["stage_files"]["navigation"].values())
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["navigation"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["navigation"]
 
 
 def _records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _box(value):

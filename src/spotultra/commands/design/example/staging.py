@@ -1,10 +1,10 @@
 import json
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import yaml
 
-from .... import config
+from .... import config, datafiles
 from ....core import storage
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import layout as catalog_layout
@@ -12,14 +12,12 @@ from ....core.design import constants
 from ....core.report import slots
 from ....core.report.template import text_runs as template_text_runs
 from ....errors import ProjectError
-from . import texts
 
-TARGETS_FILE = "targets.yaml"
-RECORDS_FILE = "records.yaml"
+TARGETS_FILE = PurePath(*datafiles.EXAMPLE_TARGETS).name
 
 
 def _records() -> dict:
-    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 STAGE_FILE = _records()["stage_files"]["stage"]
@@ -30,18 +28,14 @@ NONE = _records()["option_words"]["none"]
 PENDING, ABSENT = _records()["statuses"]["pending"], _records()["statuses"]["absent"]
 CAPTURED = _records()["statuses"]["captured"]
 CHILD_EXCLUDES = dict(_records()["child_excludes"])
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-LAYOUT_PATH = ("exchange", "layout.yaml")
-COMMON_FILE = "common.yaml"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["staging"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["staging"]
 
 
 def targets() -> dict:
-    data = yaml.safe_load((config.data_root() / texts.TEXT_DIR / TARGETS_FILE).read_text()) or {}
+    data = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_TARGETS)).read_text()) or {}
     messages, layers, designs = _messages(), _records()["actions"]["layers"], tuple(_records()["designs"].values())
     if not isinstance(data, dict):
         raise ProjectError(messages["not_mapping"].format(file=TARGETS_FILE))
@@ -100,7 +94,7 @@ def manifest(stage: Path) -> dict:
 
 def entry(root: Path, example: str) -> dict:
     listed = catalog_examples.examples(root)
-    key = config.data(*LAYOUT_PATH)["example_manifest"]["example"]
+    key = config.data(*datafiles.EXCHANGE_LAYOUT)["example_manifest"]["example"]
     found = [e for e in listed if e[key] == example or e[key].startswith(example)]
     if len(found) != 1:
         known = config.listed(e[key] for e in listed) or _messages()["none_known"]
@@ -109,7 +103,7 @@ def entry(root: Path, example: str) -> dict:
 
 
 def lock(root: Path, example: str):
-    suffix = config.data(MESSAGES_DIR, COMMON_FILE)["files"]["lock_suffix"]
+    suffix = config.data(*datafiles.MESSAGES_COMMON)["files"]["lock_suffix"]
     return storage.lock(catalog_examples.examples_home(root) / catalog_layout.EXAMPLES_LOCKS_DIR / f"{example}{suffix}")
 
 

@@ -1,26 +1,22 @@
 import math
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.design import shades
 from .....core.report import pbir, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-ROLE_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["visual_role"][name] for name in ("box", "alignment", "typography")}
-SURFACE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["visual_surface"].values())
-SHADOW_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["visual_shadow"].values())
+ROLE_KEYS = {config.data(*datafiles.EXAMPLE_RECORDS)["visual_role"][name] for name in ("box", "alignment", "typography")}
+SURFACE_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["visual_surface"].values())
+SHADOW_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["visual_shadow"].values())
 
 
 def records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["visuals"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["visuals"]
 
 
 def panels(entry: dict) -> list[dict]:
@@ -88,7 +84,7 @@ def text_role(value: object, parent: tuple, name: str, background: bool = False)
         named["underline"],
     ):
         raise ProjectError(texts["weight"])
-    if style["transform"] != config.data(*pbir.VALUES_PATH)["text"]["transforms"]["none"] or style["character_spacing"]:
+    if style["transform"] != config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"] or style["character_spacing"]:
         raise ProjectError(texts["dynamic_text"])
     return {
         role["box"]: box,
@@ -139,7 +135,7 @@ def panel_surface(value: object, parent: tuple, size=None) -> dict:
         raise ProjectError(texts["surface_sizes"])
     if value[keys["radius"]] > min(parent[2] - parent[0], parent[3] - parent[1]) // 2:
         raise ProjectError(texts["surface_radius"])
-    shared = config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
+    shared = config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
     return {
         keys["background"]: sampled(value[keys["background"]], parent, shared["surface_background_name"]),
         keys["border"]: sampled(value[keys["border"]], parent, shared["surface_border_name"]),

@@ -1,16 +1,13 @@
 import re
 
-from ... import config
+from ... import config, datafiles
 from . import pbir
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "headers.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-IDENTIFIER = re.compile(config.data(*VALUES_PATH)["identifier"])
+IDENTIFIER = re.compile(config.data(*datafiles.REPORT_HEADERS)["identifier"])
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["headers"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["headers"]
 
 
 def binding_problems(value: object) -> list[str]:
@@ -34,7 +31,7 @@ def content_problems(value: object) -> list[str]:
 
 
 def definition_problems(value: object, outer: list | tuple | None = None) -> list[str]:
-    texts, values, vocab = _texts(), config.data(*VALUES_PATH), pbir.names()
+    texts, values, vocab = _texts(), config.data(*datafiles.REPORT_HEADERS), pbir.names()
     shape, entry, kinds = vocab["objects"]["shape"], vocab["objects"]["properties"], values["item_kinds"]
     if not isinstance(value, dict) or set(value) != {"surface", "items"}:
         return [texts["definition"]]
@@ -70,11 +67,11 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
             continue
         required = {"id", "kind", "box", "style", "content"} if item["kind"] == kinds["text"] else {"id", "kind", "box", "asset"}
         if set(item) != required:
-            out.append(config.data(*MESSAGES_PATH)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(required))))
+            out.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(required))))
             continue
         identity = item["id"]
         if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity):
-            out.append(config.data(*MESSAGES_PATH)["items"]["id"].format(where=where))
+            out.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["items"]["id"].format(where=where))
         elif identity in seen:
             out.append(texts["unique"].format(where=where))
         else:
@@ -94,7 +91,10 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
                 isinstance(item["content"], dict)
                 and "intent" in item["content"]
                 and isinstance(item["style"], dict)
-                and (item["style"].get("transform") != config.data(*PBIR_VALUES_PATH)["text"]["transforms"]["none"] or item["style"].get("character_spacing"))
+                and (
+                    item["style"].get("transform") != config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"]
+                    or item["style"].get("character_spacing")
+                )
             ):
                 out.append(texts["dynamic_style"].format(where=where))
         elif not isinstance(item["asset"], str) or not item["asset"] or "/" in item["asset"] or "\\" in item["asset"] or item["asset"] in (".", ".."):
@@ -151,7 +151,7 @@ def child(item: dict, text: str | None = None, ref=None) -> dict:
     objects, props, visual, types = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_types"]
     entry = objects["properties"]
     container = transparent_container()
-    if item["kind"] == config.data(*VALUES_PATH)["item_kinds"]["image"]:
+    if item["kind"] == config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]:
         return {
             visual["visual_type"]: types["image"],
             visual["objects"]: {

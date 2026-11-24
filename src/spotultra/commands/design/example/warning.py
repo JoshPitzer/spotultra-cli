@@ -1,30 +1,26 @@
-from .... import config
+from .... import config, datafiles
 from ....core.report import slots
 from . import cutouts, layout, staging, texts
 from .figures import design as figure_design
 
-RECORDS_FILE = "records.yaml"
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FRAMING_PATH = ("design", "framing.yaml")
 CHART_AREA_TARGET = "canvas-chart-area"
 FIGURES_TARGET = "canvas-figures"
 
 
 def _records() -> dict:
-    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["warning"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["warning"]
 
 
 def projection(record: dict) -> dict:
     records, messages = _records(), _messages()
     held, keys, detail = records["stage"], records["target"], records["warning"]
     codes, ids, statuses, sources = records["warning_codes"], records["warning_ids"], records["warning_statuses"], records["warning_sources"]
-    cleanup_keys, sides = records["frame_cleanup"], config.data(*FRAMING_PATH)["sides"]
-    candidate_keys = config.data(*FRAMING_PATH)["diagnostics"]
+    cleanup_keys, sides = records["frame_cleanup"], config.data(*datafiles.DESIGN_FRAMING)["sides"]
+    candidate_keys = config.data(*datafiles.DESIGN_FRAMING)["diagnostics"]
     active, details = [], []
     canvas = record[held["targets"]].get("canvas-content", {})
     cleanup = canvas.get(keys["frame_cleanup"], {})

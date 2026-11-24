@@ -1,15 +1,11 @@
-from ... import config
+from ... import config, datafiles
 
-EXCHANGE_NAMES = ("exchange", "layout.yaml")
-KINDS_NAMES = ("exchange", "kinds.yaml")
-LIMITS_PATH = ("catalog", "limits.yaml")
-_FILES = config.data(*EXCHANGE_NAMES)["catalog_files"]
+_FILES = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]
 SCAFFOLD_FILE = _FILES["scaffold"]
 LOGOS_DIR = "_logos"
 DEFAULT_LOGO_FILE = "default-logo.json"
 SCAFFOLD_VERSION = 1
 README_FILE = _FILES["readme"]
-TEMPLATE_FILE = "catalog.md"
 VISUAL_AUTHORING_FILE = "visual-authoring/index.yaml"
 INVENTORY_FILE = _FILES["inventory"]
 DATA_SOURCES_DIR = _FILES["data_sources"]
@@ -26,12 +22,13 @@ DIRS = (
     f"{PROJECTS_DIR}/{SEMANTIC_MODELS_DIR}",
     f"{PROJECTS_DIR}/{INTERACTIVE_REPORTS_DIR}",
 )
-INVENTORY_KEYS = tuple(config.data(*EXCHANGE_NAMES)["records"][key] for key in ("workspace_id", "item_id", "deployed_at", "refreshed_at", "model_id"))
-INVENTORY_PROJECT = config.data(*EXCHANGE_NAMES)["inventory"]["project"]
-INVENTORY_KIND = config.data(*EXCHANGE_NAMES)["inventory"]["kind"]
-INVENTORY_NAME = config.data(*EXCHANGE_NAMES)["records"]["name"]
+INVENTORY_KEYS = tuple(
+    config.data(*datafiles.EXCHANGE_LAYOUT)["records"][key] for key in ("workspace_id", "item_id", "deployed_at", "refreshed_at", "model_id")
+)
+INVENTORY_PROJECT = config.data(*datafiles.EXCHANGE_LAYOUT)["inventory"]["project"]
+INVENTORY_KIND = config.data(*datafiles.EXCHANGE_LAYOUT)["inventory"]["kind"]
+INVENTORY_NAME = config.data(*datafiles.EXCHANGE_LAYOUT)["records"]["name"]
 SETTINGS_DIR = _FILES["settings"]
-SETTINGS_SOURCE_DIR = "settings"
 SETTINGS_README = "README.md"
 NAMING_FILE = "naming-conventions.yaml"
 REPORT_TEMPLATES_DIR = "report-templates"
@@ -51,42 +48,39 @@ EXAMPLES_MANIFEST = _FILES["examples_manifest"]
 EXAMPLES_LOCKS_DIR = _FILES["examples_locks"]
 EXAMPLE_SUFFIXES = tuple(_FILES["example_suffixes"].values())
 PREVIEW_DIR = "preview"
-NAMING_KINDS = tuple(config.data(*KINDS_NAMES))
-VISUAL_AUTHORING_CACHE = config.data(*LIMITS_PATH)["visual_authoring_cache"]
+NAMING_KINDS = tuple(config.data(*datafiles.EXCHANGE_KINDS))
+VISUAL_AUTHORING_CACHE = config.data(*datafiles.CATALOG_LIMITS)["visual_authoring_cache"]
 MCP_SECTION = "mcp"
 DATA_ROOT_KEY = "data_root"
 CATALOG_KEY = "catalog"
 TENANT_FILE_KEY = "tenant"
 TENANT_KEY = "tenant_key"
-EXCHANGE_TEXTS = ("exchange", "instructions.yaml")
 REFUSALS_KEY = "refusals"
 NOT_SET_UP = "not_set_up"
 NO_DATA_ROOT = "no_data_root"
 NO_CATALOG = "no_catalog"
 NO_SCAFFOLD = "no_scaffold"
 NO_TENANT = "no_tenant"
-MESSAGES_PATH = ("messages", "core", "catalog.yaml")
-COMMON_MESSAGES = ("messages", "common.yaml")
 
 
 def exchange_names() -> dict:
-    return config.data(*EXCHANGE_NAMES)
+    return config.data(*datafiles.EXCHANGE_LAYOUT)
 
 
 def messages(section: str) -> dict:
-    return config.data(*MESSAGES_PATH)[section]
+    return config.data(*datafiles.MESSAGES_CORE_CATALOG)[section]
 
 
 def not_found(path) -> str:
-    return config.data(*COMMON_MESSAGES)["files"]["not_found"].format(path=path)
+    return config.data(*datafiles.MESSAGES_COMMON)["files"]["not_found"].format(path=path)
 
 
 def not_mapping(path) -> str:
-    return config.data(*COMMON_MESSAGES)["files"]["not_mapping"].format(path=path)
+    return config.data(*datafiles.MESSAGES_COMMON)["files"]["not_mapping"].format(path=path)
 
 
 def invalid_json(path, error) -> str:
-    return config.data(*COMMON_MESSAGES)["files"]["invalid_json"].format(path=path, error=error)
+    return config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_json"].format(path=path, error=error)
 
 
 def json_indent() -> int:

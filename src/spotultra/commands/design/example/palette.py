@@ -1,13 +1,10 @@
-from .... import config
+from .... import config, datafiles
 from ....core.design import constants, shades
 from . import choices, staging
 
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-
 
 def _records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def measured(found: list[dict]) -> list[str]:

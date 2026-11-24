@@ -1,26 +1,22 @@
 import math
 import re
 
-from ... import config
+from ... import config, datafiles
 from . import controls
-
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "figures.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-PATTERNS_PATH = ("report", "patterns.yaml")
 
 
 def _roles(group: str) -> tuple:
-    values = config.data(*VALUES_PATH)
+    values = config.data(*datafiles.REPORT_FIGURES)
     return tuple(values["roles"][name] for name in values[group])
 
 
 TEXT_ROLES = _roles("text_roles")
-ROLES = tuple(config.data(*VALUES_PATH)["roles"].values())
+ROLES = tuple(config.data(*datafiles.REPORT_FIGURES)["roles"].values())
 TEXT_KEYS = {
-    config.data(*PBIR_PATH)["properties"][name] for name in ("font_family", "font_size", "font_color", "bold", "italic", "underline", "horizontal_alignment")
+    config.data(*datafiles.FORMATS_PBIR)["properties"][name]
+    for name in ("font_family", "font_size", "font_color", "bold", "italic", "underline", "horizontal_alignment")
 }
-COLOR = re.compile(config.data(*PATTERNS_PATH)["hex_colour"])
+COLOR = re.compile(config.data(*datafiles.REPORT_PATTERNS)["hex_colour"])
 
 
 def box(value: object) -> tuple | None:
@@ -40,7 +36,7 @@ def _color(value) -> bool:
 def _text(value) -> bool:
     if not isinstance(value, dict) or set(value) != TEXT_KEYS:
         return False
-    vocab = config.data(*PBIR_PATH)
+    vocab = config.data(*datafiles.FORMATS_PBIR)
     props = vocab["properties"]
     size, color = value[props["font_size"]], value[props["font_color"]]
     return (
@@ -60,7 +56,7 @@ def _text(value) -> bool:
 def problems(style: dict, outer: tuple | list | None = None) -> list[str]:
     if not any(key in style for key in ("components", "value_box", "label_box")):
         return []
-    texts, roles = config.data(*MESSAGES_PATH)["figure_components"], config.data(*VALUES_PATH)["roles"]
+    texts, roles = config.data(*datafiles.MESSAGES_CORE_REPORT)["figure_components"], config.data(*datafiles.REPORT_FIGURES)["roles"]
     children = style.get("components")
     if not isinstance(children, list) or not children:
         return [texts["components"]]

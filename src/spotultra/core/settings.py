@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config
+from .. import config, datafiles
 from ..errors import SpecError
 from .catalog import content as catalog_content
 from .catalog import layout as catalog_layout
@@ -13,9 +13,6 @@ from .catalog import templates as catalog_templates
 from .report import theme
 from .report.template import scalars as template_scalars
 from .report.template import validation as template_validation
-
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-LAYOUT_PATH = ("exchange", "layout.yaml")
 
 
 def template_digest(template: dict) -> str:
@@ -70,7 +67,7 @@ def report_template_in(folder: Path) -> dict:
 
 def problems_in(folder: Path, template: dict | None = None, override: dict | None = None) -> list[str]:
     template = template if template is not None else catalog_content.read_report_template(folder)
-    located = config.data(*MESSAGES_PATH)["specyaml"]["located"]
+    located = config.data(*datafiles.MESSAGES_CORE_CORE)["specyaml"]["located"]
     return [located.format(location=folder / f"{kind}.yaml", message=message) for kind, message in template_validation.template_problems(template, override)]
 
 
@@ -94,7 +91,10 @@ def write_values(folder: Path, values: dict, current: dict, destination: Path) -
     changed = [kind for kind in catalog_layout.TEMPLATE_FILES if merged[kind] != current[kind]]
     for kind in changed:
         (destination / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
-    return {config.data(*LAYOUT_PATH)["template_set"]["changed"]: changes(current, merged), _result_keys()["files"]: [f"{kind}.yaml" for kind in changed]}
+    return {
+        config.data(*datafiles.EXCHANGE_LAYOUT)["template_set"]["changed"]: changes(current, merged),
+        _result_keys()["files"]: [f"{kind}.yaml" for kind in changed],
+    }
 
 
 def changes(before: dict, after: dict, prefix: str = "") -> list[str]:
@@ -149,12 +149,12 @@ def _root(project_dir: Path | None, requirement: str | None) -> Path:
 
 
 def _separator() -> str:
-    return config.data(*LAYOUT_PATH)["template_values"]["path_separator"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["template_values"]["path_separator"]
 
 
 def _result_keys() -> dict:
-    return config.data(*LAYOUT_PATH)["result"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["result"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["settings"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["settings"]

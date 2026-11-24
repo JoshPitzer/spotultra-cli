@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
-from .. import mcode, specyaml
+from .. import specyaml
 from . import declare
 from .parsing import member_spec, model_checks, policy_spec, storage_checks, table_spec, terms
 from .semantic import Column, Model, Table
@@ -51,7 +51,7 @@ def parse(
         measures = [m for i, s in enumerate(listed) if (m := member_spec.parsed_measure(s, names, warnings, errors, listed, i))]
         if measures_table in {t.name for t in tables}:
             errors.add(spec, keys["measures"], texts["model"]["measures_is_table"].format(name=measures_table, key=keys["measures_table"]))
-        shape = config.data(*mcode.LANGUAGE)["measures_table"]
+        shape = config.data(*datafiles.LANGUAGES_M)["measures_table"]
         column = Column(shape["column"], hidden=True)
         tables.append(Table(measures_table, shape["m"].format(column=shape["column"]), [column], measures, desc=str(words["measures_description"])))
     if spec.get(keys["compare"]):

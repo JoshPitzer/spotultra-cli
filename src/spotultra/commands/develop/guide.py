@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...core import library, settings
 from ...core.catalog import content as catalog_content
 from ...core.catalog import records as catalog_records
@@ -17,9 +17,6 @@ from ...exchange import instructions
 from ...exchange import layout as exchange_layout
 from ..shared import publish, session, state
 
-REPORT_GUIDE = "GUIDE-report.md"
-MESSAGES = ("messages", "develop.yaml")
-HELP = ("help", "commands", "guide.yaml")
 BODY_SECTIONS = ("", "## Workflow", "## spotultra.yaml", "## Rules that save iterations")
 LEAVES = {
     "model": ("## model.yaml",),
@@ -31,7 +28,7 @@ LEAVES = {
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["guide"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["guide"]
 
 
 def section_name(key: str) -> str:
@@ -53,7 +50,7 @@ def run(project_dir: str | None = None, section: str | None = None, reference: s
     if project is None:
         return join(_body(), reference)
     if project.report_only:
-        return join(_body(), leaf(section_name("report"), project), (config.data_root() / REPORT_GUIDE).read_text(), reference)
+        return join(_body(), leaf(section_name("report"), project), (config.data_root().joinpath(*datafiles.GUIDE_REPORT)).read_text(), reference)
     if not project.path(MODEL_FILE).exists():
         return join(_body(), reference)
     return leaf(step(project), project)
@@ -104,7 +101,7 @@ def _body() -> str:
 def _sections() -> dict[str, str]:
     found: dict[str, list[str]] = {"": []}
     current = ""
-    for line in (config.data_root() / "GUIDE.md").read_text().replace(_texts()["keys_marker"], _model_keys()).splitlines():
+    for line in (config.data_root().joinpath(*datafiles.GUIDE)).read_text().replace(_texts()["keys_marker"], _model_keys()).splitlines():
         if line.startswith("## "):
             current = line.strip()
             found[current] = []
@@ -224,7 +221,7 @@ def template_section(project: Project | None = None, report_template: str | None
 def register(command) -> None:
     c = command("guide", logged=False)
     c.arg(exchange_layout.names()["arguments"]["section"], nargs="?", choices=list(leaves()))
-    c.arg(instructions.option("report_template"), metavar=config.data(*HELP)["metavars"]["report_template"])
+    c.arg(instructions.option("report_template"), metavar=config.data(*datafiles.HELP_COMMANDS_GUIDE)["metavars"]["report_template"])
 
 
 def invoke(args):

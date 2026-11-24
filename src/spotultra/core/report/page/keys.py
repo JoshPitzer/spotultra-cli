@@ -1,15 +1,12 @@
-from .... import config
-
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-MESSAGES_PATH = ("messages", "core", "report.yaml")
+from .... import config, datafiles
 
 
 def _keys() -> dict:
-    return config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["page"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["page"]
 
 
 def _named(group: str) -> list[str]:

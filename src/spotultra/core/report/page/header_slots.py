@@ -1,16 +1,13 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from .. import headers, layout, slots, text_metrics
 from ..theme import fill
 from .base import Base
 
-HEADERS_PATH = ("report", "headers.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-
 
 class HeaderSlots(Base):
     def _headers(self, found: list[slots.Slot]) -> list[slots.Slot]:
-        given, texts, text = self._keys(), self._texts(), config.data(*HEADERS_PATH)["item_kinds"]["text"]
+        given, texts, text = self._keys(), self._texts(), config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["text"]
         held = slots.of(found, self._slots()["roles"]["header"])
         key = given["headers"]
         bindings = self.spec.get(key, {})
@@ -51,7 +48,7 @@ class HeaderSlots(Base):
 
     def _header_item(self, item: dict, bindings: dict) -> None:
         text, ref = None, None
-        texts, kind = self._texts(), config.data(*HEADERS_PATH)["item_kinds"]["text"]
+        texts, kind = self._texts(), config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["text"]
         if item["kind"] == kind:
             content = item["content"]
             if "text" in content:
@@ -70,11 +67,11 @@ class HeaderSlots(Base):
                         self.factory.notes.append(note)
                 else:
                     ref = self.factory.fields.ref(binding)
-                    if ref.kind != config.data(*PBIR_PATH)["query"]["measure"]:
+                    if ref.kind != config.data(*datafiles.FORMATS_PBIR)["query"]["measure"]:
                         raise SpecError(texts["header_column"].format(id=item["id"]))
         left, top, right, bottom = item["box"]
         if item["kind"] == kind:
             lines = 1 if text is None else text.count("\n") + 1
-            size = item["style"][config.data(*PBIR_PATH)["text_style"]["font_size"]]
+            size = item["style"][config.data(*datafiles.FORMATS_PBIR)["text_style"]["font_size"]]
             top, bottom = text_metrics.line_room(top, bottom, size, lines, self.frame.height)
         self._place(layout.Box(left, top, right - left, bottom - top), headers.child(item, text, ref))

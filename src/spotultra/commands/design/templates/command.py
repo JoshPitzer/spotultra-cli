@@ -1,14 +1,11 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpotUltraError
 from ....exchange import instructions, layout
 from . import preview_compare, report_template
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["command"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["command"]
 
 
 def register(command) -> None:

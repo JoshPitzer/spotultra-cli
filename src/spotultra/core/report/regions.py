@@ -1,22 +1,17 @@
 import math
 from dataclasses import dataclass
 
-from ... import config
+from ... import config, datafiles
 from . import slots
 from .layout import Box, Frame
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "regions.yaml")
-THEME_PATH = ("report", "theme.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-
 
 def _values() -> dict:
-    return config.data(*VALUES_PATH)
+    return config.data(*datafiles.REPORT_REGIONS)
 
 
 def _messages() -> dict:
-    return config.data(*MESSAGES_PATH)["regions"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["regions"]
 
 
 LAYOUT_KEYS = tuple(_values()["layout_keys"])
@@ -24,7 +19,7 @@ LAYOUT_SECTIONS = tuple(_values()["layout_sections"])
 CANVAS_KEYS = tuple(_values()["canvas_keys"])
 CANVAS_NUMBERS = tuple(key for key in CANVAS_KEYS if key != "background")
 BACKGROUND_KEYS = tuple(_values()["background_keys"])
-SCALINGS = tuple(config.data(*PBIR_PATH)["image_values"]["scalings"])
+SCALINGS = tuple(config.data(*datafiles.FORMATS_PBIR)["image_values"]["scalings"])
 CANVAS_POSITIVE = tuple(_values()["canvas_positive"])
 REGION_NAMES = tuple(_values()["region_names"])
 BANDS = tuple(name for name in REGION_NAMES if name != "body")
@@ -294,7 +289,7 @@ def _numbers(where: str, section: dict, keys: tuple[str, ...], positive: tuple[s
 
 
 def _background(value: object) -> bool:
-    slot = config.data(*THEME_PATH)["slots"]
+    slot = config.data(*datafiles.REPORT_THEME)["slots"]
     prefix = _values()["colour_prefix"]
     return value == NONE or (
         isinstance(value, str) and bool(value) and (value.startswith(prefix) or (value.startswith(slot["open"]) and value.endswith(slot["close"])))

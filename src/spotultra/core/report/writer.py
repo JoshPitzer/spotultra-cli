@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 from .. import specyaml, storage
 from ..model.semantic import Model
@@ -15,25 +15,20 @@ from .regions import Layout
 from .theme import Theme
 from .visuals.factory import VisualFactory
 
-VALUES_PATH = ("report", "writer.yaml")
-HEADERS_PATH = ("report", "headers.yaml")
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-LAYOUT_PATH = ("exchange", "layout.yaml")
-NULL_MODEL_ID = config.data(*VALUES_PATH)["null_model_id"]
+NULL_MODEL_ID = config.data(*datafiles.REPORT_WRITER)["null_model_id"]
 
 
 def _spec_keys() -> dict:
-    return config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
 
 
 def load(path: Path) -> dict:
     spec = specyaml.load(Path(path)) or {}
     if not isinstance(spec, dict) or not spec.get(_spec_keys()["pages"]):
-        raise SpecError(config.data(*MESSAGES_PATH)["writer"]["pages"].format(path=path))
+        raise SpecError(config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["pages"].format(path=path))
     errors = specyaml.Errors(path)
     for key in spec_keys.unknown(spec, spec_keys.REPORT_KEYS):
-        message = config.data(*MESSAGES_PATH)["writer"]["report_key"].format(key=key, keys=", ".join(sorted(spec_keys.REPORT_KEYS)))
+        message = config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["report_key"].format(key=key, keys=", ".join(sorted(spec_keys.REPORT_KEYS)))
         errors.add(spec, key, message + spec_keys.gone(key))
     errors.check()
     return spec
@@ -64,7 +59,7 @@ def write(
         visual_authoring=library.get("visual_authoring"),
     )
     vocab = pbir.names()
-    files, marks, ids, given = vocab["files"], vocab["bookmark"], config.data(*VALUES_PATH)["page_ids"], _spec_keys()
+    files, marks, ids, given = vocab["files"], vocab["bookmark"], config.data(*datafiles.REPORT_WRITER)["page_ids"], _spec_keys()
     banner = {given["banner_measure"]: spec[given["banner"]]} if isinstance(spec.get(given["banner"]), str) else spec.get(given["banner"])
     destination = storage.child_path(out_dir, spec.get(given["name"], model.name), files["report_suffix"])
     with storage.staged_directory(destination) as root:
@@ -84,7 +79,7 @@ def write(
         pages = [(i, p) for i, p in enumerate(spec[pages_key]) if isinstance(p, dict) and p.get(name)]
         for i, p in enumerate(spec[pages_key]):
             if not isinstance(p, dict) or not p.get(name):
-                errors.add(spec[pages_key], i, config.data(*MESSAGES_PATH)["writer"]["page_name"])
+                errors.add(spec[pages_key], i, config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["page_name"])
         context = page_context.Context({p[name]: _page_id(i, p[name]) for i, p in pages}, outline=outline)
         context.shown = {context.ids[p[name]] for _, p in pages if not p.get(given["hidden"])}
         for _, p in pages:
@@ -120,7 +115,7 @@ def write(
         known_bookmarks = {bookmark[marks["name"]] for bookmark in context.bookmarks}
         for identity, target in context.control_bookmarks:
             if target not in known_bookmarks:
-                errors.messages.append(config.data(*MESSAGES_PATH)["writer"]["bookmark"].format(identity=identity, target=target))
+                errors.messages.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["bookmark"].format(identity=identity, target=target))
         errors.check()
         schema, listing = vocab["schema"]["key"], vocab["pages"]
         _json(pages_dir / files["pages"], {schema: pbir.schema_url("pages"), listing["page_order"]: order, listing["active_page_name"]: order[0]})
@@ -131,7 +126,7 @@ def write(
             listed = vocab["bookmarks"]
             items = [{listed["name"]: b[marks["name"]]} for b in context.bookmarks]
             _json(bookmarks_dir / files["bookmarks"], {schema: pbir.schema_url("bookmarks"), listed["items"]: items})
-    shown = config.data(*LAYOUT_PATH)["result"]
+    shown = config.data(*datafiles.EXCHANGE_LAYOUT)["result"]
     return {
         shown["folder"]: destination,
         shown["pages"]: len(order),
@@ -143,7 +138,7 @@ def write(
 
 
 def _tooltip_spec(page_spec: dict, wording: str, errors: specyaml.Errors) -> dict:
-    texts, given = config.data(*MESSAGES_PATH)["writer"], _spec_keys()
+    texts, given = config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"], _spec_keys()
     name, held = given["page_name"], given["tooltip"]
     tooltip = page_spec[held]
     if not isinstance(tooltip, dict):
@@ -155,7 +150,7 @@ def _tooltip_spec(page_spec: dict, wording: str, errors: specyaml.Errors) -> dic
 
 
 def _page_id(index: int, name: str) -> str:
-    ids = config.data(*VALUES_PATH)["page_ids"]
+    ids = config.data(*datafiles.REPORT_WRITER)["page_ids"]
     words = re.sub(ids["name_pattern"], ids["separator"], name.lower()).strip(ids["separator"])[: ids["name_chars"]]
     return ids["page"].format(number=index + 1, name=words)
 
@@ -171,13 +166,13 @@ def _emit(pages_dir: Path, page_id: str, page: dict, containers: list[dict], ord
 
 
 def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str, report: dict, assets: dict, asset_types: dict | None = None) -> None:
-    vocab, texts = pbir.names(), config.data(*MESSAGES_PATH)["writer"]
+    vocab, texts = pbir.names(), config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]
     files, packages, keys = vocab["files"], vocab["resources"], vocab["report"]
     resources = root / files["static_resources"] / files["registered_resources"]
     theme_path = storage.child_path(resources, theme.name, files["theme_suffix"])
     theme_file = theme_path.name
     _json(theme_path, theme.power_bi_theme() | {vocab["theme"]["name"]: theme_file})
-    image = config.data(*HEADERS_PATH)["item_kinds"]["image"]
+    image = config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
     used = [name for name in (theme.brand["logo"], Layout(theme.layout).canvas["background"]["image"]) if name != regions.NONE]
     used.extend(slot.navigation["selected_asset"] for slot in Layout(theme.layout).slots if slot.navigation.get("selected_asset"))
     used.extend(item["asset"] for slot in Layout(theme.layout).slots for item in slot.header.get("items", []) if item.get("kind") == image)
@@ -225,4 +220,4 @@ def _write_static(root: Path, theme: Theme, model: Model, data_source: str, mode
 
 def _json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=config.data(*VALUES_PATH)["json"]["indent"], ensure_ascii=False))
+    path.write_text(json.dumps(data, indent=config.data(*datafiles.REPORT_WRITER)["json"]["indent"], ensure_ascii=False))

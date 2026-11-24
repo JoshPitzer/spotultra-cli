@@ -42,6 +42,7 @@ spotultra/
     specyaml.py       YAML loader keeping file:line:col marks and raw scalar text; collects spec errors
     checks.py dax.py pbip.py connections.py
   config.py           settings from data/config/settings.yaml, the installed settings.yaml in the CLI's per-user folder (the Spotultra MCP's data folder), SPOTULTRA_CONFIG, env; shipped data files
+  datafiles.py        the location of every shipped data file under data/, named once
   help.py             CLI help text from data/help (one file per command)
   commands/setup/catalog.py `spotultra catalog`: first-run steps from data/catalog/steps.md, the current state, the next step from data/catalog/next.yaml and the build subagent's brief from data/catalog/brief.md; `catalog init` and `catalog status`
   errors.py           SpotUltraError hierarchy; Pause (NeedsMcp, NeedsUser), which only cli/app.py catches, and Uncertain
@@ -52,39 +53,40 @@ spotultra/
 | Unit | May import |
 |---|---|
 | `errors` | nothing |
-| `config` | errors |
-| `core.dax` | config, errors |
-| `core.pbip` | config |
-| `core.specyaml` | config, errors |
-| `core.mcode` | config, errors |
-| `core.checks` | config, errors, core.specyaml, core.dax |
-| `core.connections` | config |
-| `core.library` | config, errors |
-| `core.catalog` | config, errors, core.storage |
-| `core.storage` | config, errors |
-| `core.raw` | config, errors |
-| `core.datasource` | config, errors, core.catalog, core.raw |
-| `core.connection` | config, errors, core.catalog, core.raw |
-| `core.naming` | config, errors, core.catalog |
-| `core.design` | config, errors |
-| `core.visual_vocabulary` | config, errors, core.catalog |
-| `core.settings` | config, errors, core.catalog, core.report |
-| `core.requirement` | config, errors, core.catalog, core.raw, core.datasource |
-| `core.project` | config, errors, core.library, core.mcode |
-| `core.model` | config, errors, core.dax, core.specyaml, core.mcode, core.storage |
-| `core.report` | config, errors, core.dax, core.model, core.specyaml, core.storage |
-| `core.discovery` | config, core.library, core.dax, core.model, core.project, core.mcode |
-| `exchange` | config, errors, core.catalog, core.project, core.pbip, core.storage |
-| `commands.shared` | config, errors, exchange, core.* |
-| `commands.requirements` | config, errors, exchange, core.* |
+| `datafiles` | nothing |
+| `config` | datafiles, errors |
+| `core.dax` | config, datafiles, errors |
+| `core.pbip` | config, datafiles |
+| `core.specyaml` | config, datafiles, errors |
+| `core.mcode` | config, datafiles, errors |
+| `core.checks` | config, datafiles, errors, core.specyaml, core.dax |
+| `core.connections` | config, datafiles |
+| `core.library` | config, datafiles, errors |
+| `core.catalog` | config, datafiles, errors, core.storage |
+| `core.storage` | config, datafiles, errors |
+| `core.raw` | config, datafiles, errors |
+| `core.datasource` | config, datafiles, errors, core.catalog, core.raw |
+| `core.connection` | config, datafiles, errors, core.catalog, core.raw |
+| `core.naming` | config, datafiles, errors, core.catalog |
+| `core.design` | config, datafiles, errors |
+| `core.visual_vocabulary` | config, datafiles, errors, core.catalog |
+| `core.settings` | config, datafiles, errors, core.catalog, core.report |
+| `core.requirement` | config, datafiles, errors, core.catalog, core.raw, core.datasource |
+| `core.project` | config, datafiles, errors, core.library, core.mcode |
+| `core.model` | config, datafiles, errors, core.dax, core.specyaml, core.mcode, core.storage |
+| `core.report` | config, datafiles, errors, core.dax, core.model, core.specyaml, core.storage |
+| `core.discovery` | config, datafiles, core.library, core.dax, core.model, core.project, core.mcode |
+| `exchange` | config, datafiles, errors, core.catalog, core.project, core.pbip, core.storage |
+| `commands.shared` | config, datafiles, errors, exchange, core.* |
+| `commands.requirements` | config, datafiles, errors, exchange, core.* |
 | `commands.operate` | the same, and commands.shared |
 | `commands.develop` | the same, and commands.shared, commands.operate |
 | `commands.sources` | the same, and commands.shared, commands.develop |
 | `commands.setup` | the same, and commands.shared, commands.sources |
-| `commands.design.example` | config, errors, exchange, core.* |
+| `commands.design.example` | config, datafiles, errors, exchange, core.* |
 | `commands.design.templates` | the same, and commands.shared, commands.design.example |
 | `commands.design.visuals` | the same, and commands.design.example, commands.design.templates |
-| `cli` | config, errors, help, commands.* |
+| `cli` | config, datafiles, errors, help, commands.* |
 
 The command units form a hierarchy without cycles, `commands/` and `commands/design/` hold only packages, package initialisers are empty, and `cli/registry.py` lists every command module under the capability category whose folder it sits in; the same test checks each.
 

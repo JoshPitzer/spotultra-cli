@@ -1,11 +1,7 @@
-from .... import config
+from .... import config, datafiles
 from .. import headers, layout, regions, text_metrics
 from ..theme import fill
 from .base import Base
-
-HEADERS_PATH = ("report", "headers.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-REGIONS_PATH = ("report", "regions.yaml")
 
 
 class Slicers(Base):
@@ -33,7 +29,7 @@ class Slicers(Base):
         return grown
 
     def _labelled_slicer(self, box: layout.Box, text, override: dict | None, others: list[layout.Box]) -> None:
-        vocab = config.data(*PBIR_PATH)
+        vocab = config.data(*datafiles.FORMATS_PBIR)
         visual, filters = self.factory.slicer(text, self._values()["ids"]["slicer_filter"].format(page_id=self.id, visual=self._next_name()), override)
         label = (override or {}).get("label")
         if not label or visual[vocab["visual_config"]["visual_type"]] != vocab["visual_types"]["slicer"]:
@@ -44,13 +40,13 @@ class Slicers(Base):
         left, top, right, bottom = label["box"]
         style = fill(label["style"], self.theme.values())
         top, bottom = text_metrics.line_room(top, bottom, style[vocab["text_style"]["font_size"]], 1, self.frame.height)
-        item = {"kind": config.data(*HEADERS_PATH)["item_kinds"]["text"], "style": style}
+        item = {"kind": config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["text"], "style": style}
         self._place(layout.Box(left, top, right - left, bottom - top), headers.child(item, self.factory.slicer_caption(text)))
 
     def _slicer_lines(self, region: dict, count: int) -> int:
         width = self.frame.content_width - 2 * int(region["padding"])
         capacity = regions.per_line(width, int(region["width"]), self.frame.gap)
-        if count > capacity and region["overflow"] == config.data(*REGIONS_PATH)["slicer_overflow"]["refuse"]:
+        if count > capacity and region["overflow"] == config.data(*datafiles.REPORT_REGIONS)["slicer_overflow"]["refuse"]:
             given = self._keys()
             self.errors.add(
                 self.spec,

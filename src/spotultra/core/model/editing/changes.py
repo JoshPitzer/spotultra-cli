@@ -1,4 +1,4 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from ..parsing import terms
 from ..parsing.terms import COLUMN_KEYS, MEASURE_KEYS, MODEL_KEYS, RELATIONSHIP, TABLE_KEYS
@@ -26,7 +26,7 @@ def set_measure(model: dict, args) -> str:
 
 
 def set_column(model: dict, args) -> str:
-    arguments, texts = config.data(*lookup.EDIT_PATH)["arguments"], terms.texts()
+    arguments, texts = config.data(*datafiles.MODEL_EDIT)["arguments"], terms.texts()
     place = (arguments["table"], arguments["column"])
     args = lookup.operands(args, place, COLUMN_KEYS)
     table, columns, column = lookup.column_of(model, args)
@@ -38,7 +38,7 @@ def set_column(model: dict, args) -> str:
 
 
 def unset_column(model: dict, args) -> str:
-    arguments, texts = config.data(*lookup.EDIT_PATH)["arguments"], terms.texts()
+    arguments, texts = config.data(*datafiles.MODEL_EDIT)["arguments"], terms.texts()
     joined = texts["joins"]["list"].join
     args = lookup.operands(args, (arguments["table"], arguments["column"], arguments["keys"]), ())
     table, columns, column = lookup.column_of(model, args)
@@ -56,7 +56,7 @@ def unset_column(model: dict, args) -> str:
 
 
 def put_column(model: dict, args) -> str:
-    arguments, held, texts = config.data(*lookup.EDIT_PATH)["arguments"], terms.keys()["columns"], terms.texts()["edit"]
+    arguments, held, texts = config.data(*datafiles.MODEL_EDIT)["arguments"], terms.keys()["columns"], terms.texts()["edit"]
     place = (arguments["table"], arguments["column"])
     args = lookup.operands(args, place, COLUMN_KEYS)
     table, spec = lookup.table_of(model, args[arguments["table"]])
@@ -74,7 +74,7 @@ def put_column(model: dict, args) -> str:
 
 
 def put_table(model: dict, args) -> str:
-    named, texts = config.data(*lookup.EDIT_PATH)["arguments"]["name"], terms.texts()["edit"]
+    named, texts = config.data(*datafiles.MODEL_EDIT)["arguments"]["name"], terms.texts()["edit"]
     args = lookup.operands(args, (named,), TABLE_KEYS)
     name, entry = lookup.valid_name(args, named), {k: v for k, v in args.items() if k != named}
     tables = lookup.tables_of(model)
@@ -88,7 +88,7 @@ def put_table(model: dict, args) -> str:
 
 
 def remove(model: dict, args) -> str:
-    arguments, texts = config.data(*lookup.EDIT_PATH)["arguments"], terms.texts()["edit"]
+    arguments, texts = config.data(*datafiles.MODEL_EDIT)["arguments"], terms.texts()["edit"]
     table_key, column_key, measure_key = arguments["table"], arguments["column"], arguments["measure"]
     args = lookup.operands(args, (), (table_key, column_key, measure_key))
     given, counts = set(args), texts["counts"]
@@ -125,7 +125,7 @@ def _touches(line, gone) -> bool:
 
 
 def set_expression(model: dict, args) -> str:
-    arguments, held, texts = config.data(*lookup.EDIT_PATH)["arguments"], terms.keys()["expressions"], terms.texts()["edit"]
+    arguments, held, texts = config.data(*datafiles.MODEL_EDIT)["arguments"], terms.keys()["expressions"], terms.texts()["edit"]
     args = lookup.operands(args, (arguments["name"], arguments["m"]), ())
     name = lookup.valid_name(args, arguments["name"])
     if not isinstance(model.get(held), dict):

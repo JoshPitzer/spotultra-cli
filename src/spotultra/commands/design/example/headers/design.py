@@ -1,30 +1,25 @@
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import headers, pbir, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-TARGETS_FILE = "targets.yaml"
-GROUP_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["header_design"].values())
-SURFACE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["header_surface"].values())
-TEXT_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["header_item"][name] for name in ("id", "kind", "box", "alignment", "typography", "content")}
-IMAGE_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["header_item"][name] for name in ("id", "kind", "box", "logo")}
+GROUP_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["header_design"].values())
+SURFACE_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["header_surface"].values())
+TEXT_KEYS = {config.data(*datafiles.EXAMPLE_RECORDS)["header_item"][name] for name in ("id", "kind", "box", "alignment", "typography", "content")}
+IMAGE_KEYS = {config.data(*datafiles.EXAMPLE_RECORDS)["header_item"][name] for name in ("id", "kind", "box", "logo")}
 IDENTIFIER = headers.IDENTIFIER
 
 
 def records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["headers"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["headers"]
 
 
 def _design_messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -48,7 +43,7 @@ def _contains(outer: tuple, inner: tuple) -> bool:
 
 def remaining(entry: dict) -> list[dict]:
     keys = records()
-    header = next(spec for spec in config.data(RECORDS_DIR, TARGETS_FILE).values() if spec.get("design") == keys["designs"]["header"])
+    header = next(spec for spec in config.data(*datafiles.EXAMPLE_TARGETS).values() if spec.get("design") == keys["designs"]["header"])
     names = entry.get(keys["target"]["names"], {})
     named = {as_box(names.get(key)) for key in header["names"]} if isinstance(names, dict) else set()
     return [item for item in layer_elements(entry) if tuple(item[keys["element"]["box"]]) not in named]
@@ -100,7 +95,7 @@ def _content(value: object) -> dict:
 
 def _item(value: object, parent: tuple, used: set[str]) -> dict:
     keys, texts, vocab = records()["header_item"], messages(), pbir.names()
-    kinds, style_keys, named = config.data(*headers.VALUES_PATH)["item_kinds"], vocab["text_style"], vocab["text_style_values"]
+    kinds, style_keys, named = config.data(*datafiles.REPORT_HEADERS)["item_kinds"], vocab["text_style"], vocab["text_style_values"]
     if not isinstance(value, dict) or value.get(keys["kind"]) not in (kinds["text"], kinds["image"]):
         raise ProjectError(texts["kind"])
     found_keys = TEXT_KEYS if value[keys["kind"]] == kinds["text"] else IMAGE_KEYS
@@ -130,7 +125,7 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
     if style[style_keys["font_weight"]] not in weights or style.get(style_keys["text_decoration"], named["none"]) not in decorations:
         raise ProjectError(texts["weight"])
     content = _content(value[keys["content"]])
-    none = config.data(*headers.PBIR_VALUES_PATH)["text"]["transforms"]["none"]
+    none = config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"]
     if records()["header_content"]["intent"] in content and (style["transform"] != none or style["character_spacing"]):
         raise ProjectError(texts["dynamic_style"])
     return {

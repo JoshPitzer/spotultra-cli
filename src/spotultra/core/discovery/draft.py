@@ -4,17 +4,14 @@ from datetime import date
 
 import yaml
 
-from ... import config
-from .. import dax, library, mcode
+from ... import config, datafiles
+from .. import dax, library
 
-MESSAGES_PATH = ("messages", "core", "discovery.yaml")
-TMDL_PATH = ("formats", "tmdl.yaml")
-PROFILE_PATH = ("discovery", "profile.yaml")
 _WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[_\s]+")
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)
+    return config.data(*datafiles.MESSAGES_CORE_DISCOVERY)
 
 
 def _lines() -> dict:
@@ -26,15 +23,15 @@ def _profiled() -> dict:
 
 
 def _types() -> dict:
-    return config.data(*TMDL_PATH)["column_types"]
+    return config.data(*datafiles.FORMATS_TMDL)["column_types"]
 
 
 def _m() -> dict:
-    return config.data(*mcode.LANGUAGE)
+    return config.data(*datafiles.LANGUAGES_M)
 
 
 def _hinted() -> dict:
-    kinds, types, values = config.data(*PROFILE_PATH)["hints"]["kinds"], _types(), _m()["value_kinds"]
+    kinds, types, values = config.data(*datafiles.DISCOVERY_PROFILE)["hints"]["kinds"], _types(), _m()["value_kinds"]
     return {
         kinds["datetime"]: types["datetime"],
         kinds["datetimezone"]: types["datetime"],
@@ -57,7 +54,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     split = bool(draft["split_words"])
     date_table, date_column, calendar, freshness_table = (str(draft[k]) for k in ("date_table", "date_column", "calendar_expression", "freshness_table"))
     p, lines, keys, types = _profiled(), _lines(), library.spec_keys()["model.yaml"], _types()
-    member, members = config.data(*dax.LANGUAGE_PATH)["references"]["member"], library.exchange_names()["members"]
+    member, members = config.data(*datafiles.LANGUAGES_DAX)["references"]["member"], library.exchange_names()["members"]
     fresh_m = library.spec_keys()["spotultra.yaml"]["freshness_m"]
     tables = [t for t in profile.get(p["tables"]) or [] if t.get(p["columns"])]
     joins = profile.get(p["joins"]) or []
@@ -110,7 +107,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     out.append(lines["section"].format(key=keys["measures"]))
     if source.get(fresh_m):
         fresh = draft["freshness"]
-        expression = config.data(*dax.LANGUAGE_PATH)["discovery"]["min"].format(value=dax.column(freshness_table, members["freshness_modified"]))
+        expression = config.data(*datafiles.LANGUAGES_DAX)["discovery"]["min"].format(value=dax.column(freshness_table, members["freshness_modified"]))
         freshness = {keys["name"]: str(fresh["name"]), keys["expr"]: expression, keys["format"]: str(fresh["format"]), keys["folder"]: str(fresh["folder"])}
         out.append(lines["item"].format(value=_flow(freshness | {keys["desc"]: str(fresh["description"])})))
     out.append(lines["commented"].format(line=lines["add_measures"]))
@@ -177,7 +174,7 @@ def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[
     if is_key or (column.get(p["distinct"]) == table.get(p["rows"]) and raw.upper().endswith("ID")):
         spec[keys["hidden"]] = True
     values = column.get(p["values"])
-    listed = config.data(*PROFILE_PATH)["limits"]["listed_values"]
+    listed = config.data(*datafiles.DISCOVERY_PROFILE)["limits"]["listed_values"]
     if values and kind in (None, types["string"]) and len(values) <= listed and (column.get(p["maxlen"]) or 0) <= 8:
         texts = _texts()
         shown = library.exchange_texts()["joins"]["list"].join(texts["profile"]["value"].format(value=v[p["value"]], count=v[p["count"]]) for v in values)

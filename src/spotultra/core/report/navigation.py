@@ -1,16 +1,12 @@
 import re
 
-from ... import config
+from ... import config, datafiles
 from . import controls, pbir, text_metrics
 from .layout import Box
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-PATTERNS_PATH = ("report", "patterns.yaml")
-CONTROLS_PATH = ("report", "controls.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["navigation"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["navigation"]
 
 
 def _box(value: object, outer: tuple | None) -> bool:
@@ -43,7 +39,7 @@ def problems(value: object, outer: tuple | None) -> list[str]:
     if not isinstance(states, dict) or set(states) != {"normal", "selected"}:
         errors.append(texts["states"])
     else:
-        pattern = config.data(*PATTERNS_PATH)["hex_colour"]
+        pattern = config.data(*datafiles.REPORT_PATTERNS)["hex_colour"]
         for name, state in states.items():
             if not isinstance(state, dict) or set(state) != {"fill", "ink", "outline", "radius"}:
                 errors.append(texts["state"].format(name=name))
@@ -146,7 +142,7 @@ def button(definition: dict, box: Box, caption: str, active: bool, fit: dict) ->
     if label and text[props["font_size"]] < pbir.points(label["typography"][font_size]):
         note = _texts()["fitted"].format(caption=caption, size=text[props["font_size"]], source=label["typography"][font_size])
     return {
-        "kind": config.data(*CONTROLS_PATH)["item_kinds"]["button"],
+        "kind": config.data(*datafiles.REPORT_CONTROLS)["item_kinds"]["button"],
         "label": caption if label else None,
         "label_style": label["typography"] if label else {},
         "objects": {

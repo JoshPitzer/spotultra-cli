@@ -1,33 +1,30 @@
 import re
 
-from .... import config
-from ... import dax, mcode, specyaml
+from .... import config, datafiles
+from ... import mcode, specyaml
 
-SPEC_KEYS = ("project", "spec-keys.yaml")
 MODEL_SECTION = "model.yaml"
 SOURCE_SECTION = "source"
-MESSAGES_PATH = ("messages", "core", "model.yaml")
-FORMAT_PATH = ("formats", "tmdl.yaml")
 
 
 def keys() -> dict:
-    return config.data(*SPEC_KEYS)[MODEL_SECTION]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)[MODEL_SECTION]
 
 
 def texts() -> dict:
-    return config.data(*MESSAGES_PATH)
+    return config.data(*datafiles.MESSAGES_CORE_MODEL)
 
 
 def storage() -> dict:
-    return config.data(*FORMAT_PATH)
+    return config.data(*datafiles.FORMATS_TMDL)
 
 
 def member(table: str, column: str) -> str:
-    return config.data(*dax.LANGUAGE_PATH)["references"]["member"].format(table=table, column=column)
+    return config.data(*datafiles.LANGUAGES_DAX)["references"]["member"].format(table=table, column=column)
 
 
 def source_name() -> str:
-    return config.data(*SPEC_KEYS)[SOURCE_SECTION]["expression"]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)[SOURCE_SECTION]["expression"]
 
 
 def table_keys() -> set[str]:
@@ -94,7 +91,7 @@ TYPES = {name: storage()["data_types"][kind] for name, kind in storage()["column
 RELATIONSHIP = re.compile(keys()["relationship"])
 COLUMN_KEYS = set(keys()["column_keys"])
 COLUMN_FIELDS = set(keys()["column_fields"])
-MODEL_FUNCTIONS = set(config.data(*dax.LANGUAGE_PATH)["row_level"]["model_functions"])
+MODEL_FUNCTIONS = set(config.data(*datafiles.LANGUAGES_DAX)["row_level"]["model_functions"])
 KINDS = dict(storage()["column_types"])
 MEASURE_KEYS = set(keys()["measure_keys"])
 TABLE_KEYS = table_keys()

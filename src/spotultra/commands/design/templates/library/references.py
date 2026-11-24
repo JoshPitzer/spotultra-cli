@@ -1,16 +1,13 @@
 from copy import deepcopy
 
-from ..... import config
+from ..... import config, datafiles
 from .....errors import ProjectError
 from .....exchange import layout
 from .catalog import Catalog
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["library"]
 
 
 def report(spec: dict, catalog: Catalog) -> dict:

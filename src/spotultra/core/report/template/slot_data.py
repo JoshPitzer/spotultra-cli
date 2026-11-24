@@ -1,20 +1,15 @@
-from .... import config
+from .... import config, datafiles
 from .. import theme as theming
 from . import objects as object_checks
 from . import options, scalars
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-SLOTS_PATH = ("report", "slots.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["template"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["template"]
 
 
 def _member(where: str, key: str) -> str:
-    return config.data(*PBIR_VALUES_PATH)["styled"]["member"].format(where=where, key=key)
+    return config.data(*datafiles.REPORT_PBIR)["styled"]["member"].format(where=where, key=key)
 
 
 def slicer_problems(layout: dict, rules: object, values: dict) -> list[str]:
@@ -23,7 +18,7 @@ def slicer_problems(layout: dict, rules: object, values: dict) -> list[str]:
         return []
     modes = rules.get("slicers", {}).get("modes", {}) if isinstance(rules, dict) and isinstance(rules.get("slicers"), dict) else {}
     modes = modes if isinstance(modes, dict) else {}
-    texts, ranges = _texts(), config.data(*PBIR_PATH)["slicer_mode_values"]["range"]
+    texts, ranges = _texts(), config.data(*datafiles.FORMATS_PBIR)["slicer_mode_values"]["range"]
     out: list[str] = []
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or not isinstance(entry.get("slicer"), dict):
@@ -33,7 +28,7 @@ def slicer_problems(layout: dict, rules: object, values: dict) -> list[str]:
             out.append(texts["slicer_mode"].format(where=where, modes=config.listed(modes)))
         mode = modes.get(chosen.get("mode")) if isinstance(chosen.get("mode"), str) else None
         native = mode.get("mode") if isinstance(mode, dict) else mode
-        if str(native or "").lower() in ranges and chosen.get("field_type") == config.data(*SLOTS_PATH)["field_types"]["text"]:
+        if str(native or "").lower() in ranges and chosen.get("field_type") == config.data(*datafiles.REPORT_SLOTS)["field_types"]["text"]:
             out.append(texts["slot_range_mode"].format(where=where))
         for part in ("objects", "container"):
             if part not in chosen:

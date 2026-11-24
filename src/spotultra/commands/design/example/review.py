@@ -1,22 +1,17 @@
 from pathlib import Path
 
-from .... import config
+from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....errors import ProjectError
 from . import readiness, staging, transaction, warning
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["review"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["review"]
 
 
 def _records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def run(stage: Path, context: visual_vocabulary.DesignCatalog) -> dict:

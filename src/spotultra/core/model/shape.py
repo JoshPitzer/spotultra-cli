@@ -1,17 +1,14 @@
-from ... import config
+from ... import config, datafiles
 from . import declare
 from .semantic import Column, Measure, Model, Relationship, Table
 
-FORMAT_PATH = ("formats", "tmdl.yaml")
-SHAPE_PATH = ("model", "shape.yaml")
-LAYOUT_PATH = ("exchange", "layout.yaml")
-TYPES = {reply: config.data(*FORMAT_PATH)["data_types"][kind] for reply, kind in config.data(*SHAPE_PATH)["data_types"].items()}
-GENERATED_TABLES = tuple(config.data(*SHAPE_PATH)["generated_tables"])
+TYPES = {reply: config.data(*datafiles.FORMATS_TMDL)["data_types"][kind] for reply, kind in config.data(*datafiles.MODEL_SHAPE)["data_types"].items()}
+GENERATED_TABLES = tuple(config.data(*datafiles.MODEL_SHAPE)["generated_tables"])
 
 
 def from_rows(name: str, tables: list[dict], columns: list[dict], measures: list[dict], relationships: list[dict]) -> Model:
-    shape, words = config.data(*SHAPE_PATH), config.data(*FORMAT_PATH)
-    f = config.data(*LAYOUT_PATH)["members"]["shape"]
+    shape, words = config.data(*datafiles.MODEL_SHAPE), config.data(*datafiles.FORMATS_TMDL)
+    f = config.data(*datafiles.EXCHANGE_LAYOUT)["members"]["shape"]
     unknown, summarize = words["data_types"][shape["unknown_data_type"]], words["column_defaults"]["summarize"]
     kept = [t for t in tables if not str(t.get(f["name"], "")).startswith(GENERATED_TABLES)]
     by_table = {t[f["name"]]: Table(t[f["name"]], "", hidden=_flag(t.get(f["hidden"])), desc=_text(t.get(f["description"]))) for t in kept}
@@ -65,7 +62,7 @@ def from_rows(name: str, tables: list[dict], columns: list[dict], measures: list
 def _flag(value, default: bool = False) -> bool:
     if value is None:
         return default
-    return str(value).lower() in config.data(*SHAPE_PATH)["flags"]
+    return str(value).lower() in config.data(*datafiles.MODEL_SHAPE)["flags"]
 
 
 def _text(value) -> str | None:

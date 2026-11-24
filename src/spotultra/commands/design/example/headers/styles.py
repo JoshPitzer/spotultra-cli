@@ -1,8 +1,8 @@
 from copy import deepcopy
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.design import elements
-from .....core.report import headers, pbir
+from .....core.report import pbir
 from .....errors import ProjectError
 from . import design
 
@@ -68,7 +68,7 @@ def asset_file(identity: str) -> str:
 def materialize(entry: dict, layer) -> list[dict]:
     keys = design.records()
     styled, group_keys, item_keys = keys["style_record"], keys["header_design"], keys["header_item"]
-    image, color = config.data(*headers.VALUES_PATH)["item_kinds"]["image"], pbir.names()["text_style"]["color"]
+    image, color = config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"], pbir.names()["text_style"]["color"]
     groups = []
     for group in design.validate(entry, entry.get(keys["target"]["design"])):
         _patch(layer, group[group_keys["box"]])
@@ -100,7 +100,7 @@ def materialize(entry: dict, layer) -> list[dict]:
 def assets(entry: dict, layer, image) -> dict:
     keys = design.records()
     group_keys, item_keys = keys["header_design"], keys["header_item"]
-    kind = config.data(*headers.VALUES_PATH)["item_kinds"]["image"]
+    kind = config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
     found = {}
     for group in design.validate(entry, entry.get(keys["target"]["design"])):
         for item in group[group_keys["items"]]:
@@ -113,7 +113,7 @@ def assets(entry: dict, layer, image) -> dict:
 def logo_assets(entry: dict) -> list[str]:
     keys = design.records()
     group_keys, item_keys = keys["header_design"], keys["header_item"]
-    image = config.data(*headers.VALUES_PATH)["item_kinds"]["image"]
+    image = config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
     return [
         asset_file(item[item_keys["id"]])
         for group in entry.get(keys["target"]["design"]) or []
@@ -125,7 +125,7 @@ def logo_assets(entry: dict) -> list[str]:
 
 def asset_names(entry: dict) -> list[str]:
     keys = design.records()
-    styled, image = keys["style_record"], config.data(*headers.VALUES_PATH)["item_kinds"]["image"]
+    styled, image = keys["style_record"], config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
     return [
         item["asset"]
         for group in entry.get(keys["target"]["header_visuals"], [])

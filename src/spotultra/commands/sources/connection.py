@@ -3,7 +3,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core import connection, datasource, library, naming, raw
 from ...core.catalog import layout as catalog_layout
 from ...core.catalog import roots as catalog_roots
@@ -16,12 +16,10 @@ from ..shared import connect, publish, session, state, target
 from . import discover as discover_cmd
 
 PROBE_KIND, DISCOVERY_KIND = catalog_layout.NAMING_KINDS[3], catalog_layout.NAMING_KINDS[2]
-MESSAGES = ("messages", "sources.yaml")
-DAX = ("languages", "dax.yaml")
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["connection"]
+    return config.data(*datafiles.MESSAGES_SOURCES)["connection"]
 
 
 def run(args):
@@ -374,7 +372,10 @@ def _run_probe(project: Project, model, replace: dict, say: Callable[[str], None
     discover_cmd.completed(made[names["result"]["refresh"]])
     queries = requests.Queries().folders("probe")
     file = queries.named(
-        "probe", str(names["queries"]["probe_file"]), config.data(*DAX)["requests"]["evaluate_table"].format(table=probe_model.settings()["table"]), PROBE_KIND
+        "probe",
+        str(names["queries"]["probe_file"]),
+        config.data(*datafiles.LANGUAGES_DAX)["requests"]["evaluate_table"].format(table=probe_model.settings()["table"]),
+        PROBE_KIND,
     )
     [listed] = work.round([runs.Ask("queries", found.arguments(), request=queries.request(), own=PROBE_KIND)])
     rows = listed.rows(file)

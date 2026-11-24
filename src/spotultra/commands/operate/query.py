@@ -1,6 +1,6 @@
 import re
 
-from ... import config
+from ... import config, datafiles
 from ...core import dax
 from ...core.catalog.layout import NAMING_KINDS
 from ...core.discovery import models as discovery_models
@@ -9,14 +9,12 @@ from ...errors import ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import publish, session, target
 
-LANGUAGE = ("languages", "dax.yaml")
 DISCOVERY_KIND = NAMING_KINDS[2]
-MESSAGES = ("messages", "operate.yaml")
 
 
 def run(project: Project, work: target.Work, text: str, model: str | None = None) -> list[dict]:
     head = dax.skip_comments(text)
-    forms = config.data(*LANGUAGE)["query"]
+    forms = config.data(*datafiles.LANGUAGES_DAX)["query"]
     if head.upper().startswith(tuple(forms["statements"])):
         wrapped = text
     elif re.match(forms["scalar_start"], head, re.I):
@@ -44,12 +42,12 @@ def run(project: Project, work: target.Work, text: str, model: str | None = None
 
 
 def _uses_info(text: str) -> bool:
-    family = config.data(*LANGUAGE)["query"]["info_family"]
+    family = config.data(*datafiles.LANGUAGES_DAX)["query"]["info_family"]
     return any(kind == "word" and word.upper().startswith(family) for kind, _, word in dax.tokens(text))
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["query"]
+    return config.data(*datafiles.MESSAGES_OPERATE)["query"]
 
 
 def cell(value) -> str:

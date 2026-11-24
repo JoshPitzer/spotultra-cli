@@ -1,18 +1,16 @@
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core import datasource, raw, requirement
 from ...core.catalog import roots as catalog_roots
 from ...errors import ProjectError
 from ...exchange import instructions, layout
 
 NAME = "data-source"
-TEXTS = ("help", "commands", "data-source.yaml")
-MESSAGES = ("messages", "requirements.yaml")
 
 
 def texts() -> dict:
-    return config.data(*TEXTS)
+    return config.data(*datafiles.HELP_COMMANDS_DATA_SOURCE)
 
 
 def suggestions() -> dict:
@@ -48,10 +46,10 @@ def run(
     actions = layout.names()["actions"]
     if action == actions["new"]:
         result = datasource.create(root, *_answers((name or "").strip(), (kind or "").strip()), aliases, about, no_connection)
-        result[layout.names()["result"]["next"]] = config.data(*MESSAGES)["data_source"]["next_new"].format(name=result["name"])
+        result[layout.names()["result"]["next"]] = config.data(*datafiles.MESSAGES_REQUIREMENTS)["data_source"]["next_new"].format(name=result["name"])
         return result
     home = datasource.locate(root, reference or "")
-    texts = config.data(*MESSAGES)
+    texts = config.data(*datafiles.MESSAGES_REQUIREMENTS)
     files = [file] if isinstance(file, str) else list(file or [])
     if bool(files) == bool(text):
         raise ProjectError(texts["data_source"]["file_or_text"])

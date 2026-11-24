@@ -1,7 +1,7 @@
 import hashlib
 from pathlib import Path
 
-from .... import config
+from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.report.template import text_runs as template_text_runs
 from ....errors import ProjectError
@@ -13,18 +13,13 @@ from .headers import styles as header_styles
 from .slicers import checks as slicer_checks
 from .visuals import checks as visual_checks
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["readiness"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["readiness"]
 
 
 def _records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def unnamed(record: dict, specs: dict) -> list[str]:

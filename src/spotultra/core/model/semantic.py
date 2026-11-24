@@ -1,13 +1,10 @@
 from dataclasses import dataclass, field
 
-from ... import config
-
-FORMAT_PATH = ("formats", "tmdl.yaml")
-LAYOUT_PATH = ("exchange", "layout.yaml")
+from ... import config, datafiles
 
 
 def _storage() -> dict:
-    return config.data(*FORMAT_PATH)
+    return config.data(*datafiles.FORMATS_TMDL)
 
 
 def _string() -> str:
@@ -109,5 +106,5 @@ class Model:
 
     def counts(self) -> dict[str, int]:
         companions = len(self.companions())
-        keys = config.data(*LAYOUT_PATH)["result"]
+        keys = config.data(*datafiles.EXCHANGE_LAYOUT)["result"]
         return {keys["measures"]: len(self.measures()) - companions, **({keys["card_companions"]: companions} if companions else {})}

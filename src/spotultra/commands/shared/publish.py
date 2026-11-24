@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core import library, mcode, naming, pbip, settings
 from ...core.catalog.layout import NAMING_KINDS
 from ...core.discovery import models
@@ -16,11 +16,10 @@ from ...exchange import instructions, layout, outcomes, requests, runs
 from . import connect, report_members, session, state, target
 
 MODEL_KIND, REPORT_KIND = NAMING_KINDS[0], NAMING_KINDS[1]
-MESSAGES = ("messages", "shared.yaml")
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["publish"]
+    return config.data(*datafiles.MESSAGES_SHARED)["publish"]
 
 
 def load_model(project: Project) -> tuple[Model, list[str]]:
@@ -155,7 +154,7 @@ def build_report(
     spec = report_writer.load(project.path(REPORT_FILE))
     if project.report_only:
         spec.setdefault(
-            config.data("project", "spec-keys.yaml")["report.yaml"]["name"], naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
+            config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]["name"], naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
         )
     names = layout.names()
     data_source = names["xmla_source"].format(endpoint=config.get("cloud", "powerbi_xmla"), workspace=workspace_name)

@@ -1,34 +1,24 @@
 import yaml
 
-from .... import config
+from .... import config, datafiles
 from ....errors import ProjectError
-
-TEXT_DIR = "example"
-STEPS_FILE = "steps.md"
-NEXT_FILE = "next.yaml"
-OUTPUT_FILE = "output.yaml"
-DESIGN_FILE = "design.yaml"
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-HELP_PATH = ("help", "commands", "example.yaml")
-RECORDS_FILE = "records.yaml"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["texts"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["texts"]
 
 
 def guidance() -> dict:
-    return yaml.safe_load((config.data_root() / TEXT_DIR / DESIGN_FILE).read_text())
+    return yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
 
 
 def steps(topic: str) -> str:
-    walkthrough = (config.data_root() / TEXT_DIR / STEPS_FILE).read_text()
-    if topic == config.data(TEXT_DIR, RECORDS_FILE)["option_words"]["all"]:
+    walkthrough = (config.data_root().joinpath(*datafiles.EXAMPLE_STEPS)).read_text()
+    if topic == config.data(*datafiles.EXAMPLE_RECORDS)["option_words"]["all"]:
         return walkthrough
     overview, *sections = walkthrough.split("\n## ")
     topics = dict(section.split("\n", 1) for section in sections)
-    if topic == config.data(*HELP_PATH)["defaults"]["steps"]:
+    if topic == config.data(*datafiles.HELP_COMMANDS_EXAMPLE)["defaults"]["steps"]:
         return _messages()["topics"].format(overview=overview.rstrip(), topics=config.listed(topics))
     if topic not in topics:
         raise ProjectError(_messages()["unknown_topic"].format(topic=topic))
@@ -38,7 +28,7 @@ def steps(topic: str) -> str:
 def brief(result: object, action: str | None, layer: str | None = None) -> object:
     if not isinstance(result, dict) or action in (None, "measure"):
         return result
-    guide = yaml.safe_load((config.data_root() / TEXT_DIR / OUTPUT_FILE).read_text())
+    guide = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_OUTPUT)).read_text())
     kept = {name: value for name, value in result.items() if name not in guide["detail"]}
     short = layer.removeprefix("canvas-") if layer else None
     for name in guide["layer"] if short else ():
@@ -53,7 +43,7 @@ def brief(result: object, action: str | None, layer: str | None = None) -> objec
 
 
 def next_step(key: str, **values: str) -> str:
-    texts = yaml.safe_load((config.data_root() / TEXT_DIR / NEXT_FILE).read_text()) or {}
+    texts = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_NEXT)).read_text()) or {}
     return texts[key].format(**values)
 
 

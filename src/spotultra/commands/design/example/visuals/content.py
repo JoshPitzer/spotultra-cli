@@ -1,6 +1,6 @@
 import math
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import pbir, slots
 from .....errors import ProjectError
 from . import samples
@@ -45,7 +45,7 @@ def chart_appearance(value: object, parent: tuple) -> dict:
 
 
 def _columns(value: object, parent: tuple) -> list[dict]:
-    texts, keys, values = samples.messages(), samples.records(), config.data(*slots.VALUES_PATH)
+    texts, keys, values = samples.messages(), samples.records(), config.data(*datafiles.REPORT_SLOTS)
     column, bars_keys = keys["visual_column"], keys["visual_databars"]
     if not isinstance(value, list):
         raise ProjectError(texts["columns"])

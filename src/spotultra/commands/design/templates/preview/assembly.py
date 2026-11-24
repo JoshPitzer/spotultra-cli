@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import slots
 from .....core.report.fields import Fields
 from .....core.report.layout import Box
@@ -15,21 +15,14 @@ from ..library import selection
 from ..library.catalog import Catalog
 
 STAND_INS_FILE = "stand-ins.yaml"
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-REPORT_DIR = "report"
-SLOTS_FILE = "slots.yaml"
-THEME_FILE = "theme.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]
 
 
 def _roles() -> dict:
-    return config.data(REPORT_DIR, SLOTS_FILE)["roles"]
+    return config.data(*datafiles.REPORT_SLOTS)["roles"]
 
 
 def template_library(template: dict, bound: Catalog) -> dict:
@@ -37,7 +30,7 @@ def template_library(template: dict, bound: Catalog) -> dict:
     library["visuals"] = bound.registry
     library["visual_authoring"] = bound.visual_authoring
     rules = bound.model_rules
-    library["rules"] = {**library["rules"], **{section: rules[section] for section in config.data(REPORT_DIR, THEME_FILE)["model_rule_sections"]}}
+    library["rules"] = {**library["rules"], **{section: rules[section] for section in config.data(*datafiles.REPORT_THEME)["model_rule_sections"]}}
     library["rules"]["slicers"]["modes"] = bound.modes
     report_defaults = bound.report_defaults
     if not library["layout"].get("slots") and "allow_card_tooltip_projections" in report_defaults:
@@ -118,7 +111,7 @@ def gallery(model, bound: Catalog, library: dict, component: str | None = None) 
         library["rules"],
         visual_authoring=library["visual_authoring"],
     )
-    role, visual_type = _roles()["visual"], config.data(FORMATS_DIR, PBIR_FILE)["visual_config"]["visual_type"]
+    role, visual_type = _roles()["visual"], config.data(*datafiles.FORMATS_PBIR)["visual_config"]["visual_type"]
     pages = []
     for entry in entries:
         identity, section = entry["id"], entry[keys["entry"]["section"]]

@@ -1,10 +1,8 @@
 from collections import Counter
 
-from ... import config
+from ... import config, datafiles
 from .. import library
 from ..model.semantic import Column, Model, Table
-
-MESSAGES_PATH = ("messages", "core", "discovery.yaml")
 
 
 def settings() -> dict:
@@ -56,7 +54,7 @@ def summarize(rows: list[dict]) -> dict:
 
 
 def choose_template(connection_type: str | None, summary: dict) -> tuple[str | None, str]:
-    texts, record = config.data(*MESSAGES_PATH)["probe"], library.exchange_names()["connection_record"]
+    texts, record = config.data(*datafiles.MESSAGES_CORE_DISCOVERY)["probe"], library.exchange_names()["connection_record"]
     wanted = (connection_type or "").lower()
     fmt = summary.get(record["format"])
     candidates = {name: t for name, t in library.sources().items() if ((t.get("connection") or {}).get("type") or "").lower() == wanted}

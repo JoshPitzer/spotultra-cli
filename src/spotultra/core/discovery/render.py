@@ -1,11 +1,9 @@
 import json
 import unicodedata
 
-from ... import config
+from ... import config, datafiles
 from .. import library
 
-MESSAGES_PATH = ("messages", "core", "discovery.yaml")
-PROFILE_PATH = ("discovery", "profile.yaml")
 _QUOTED = set('|\\"')
 
 
@@ -14,11 +12,11 @@ def _keys() -> dict:
 
 
 def _limits() -> dict:
-    return config.data(*PROFILE_PATH)["limits"]
+    return config.data(*datafiles.DISCOVERY_PROFILE)["limits"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["profile"]
+    return config.data(*datafiles.MESSAGES_CORE_DISCOVERY)["profile"]
 
 
 def _joins() -> dict:

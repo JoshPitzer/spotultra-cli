@@ -1,10 +1,8 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from .. import layout, regions
 from ..fields import Ref
 from .base import Base
-
-REGIONS_PATH = ("report", "regions.yaml")
 
 
 class Figures(Base):
@@ -51,7 +49,7 @@ class Figures(Base):
         limits = self.factory.rule("limits")
         return (
             bool(region)
-            and region["style"] == config.data(*REGIONS_PATH)["figure_styles"]["strip"]
+            and region["style"] == config.data(*datafiles.REPORT_REGIONS)["figure_styles"]["strip"]
             and not self._with_context(items)
             and int(limits["strip_min"]) <= len(items) <= int(limits["strip_max"])
         )

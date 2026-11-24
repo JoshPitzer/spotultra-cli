@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from .... import config
+from .... import config, datafiles
 from ....core import storage
 from ....core.catalog import content as catalog_content
 from ....core.catalog import layout as catalog_layout
@@ -23,14 +23,10 @@ MANAGED_FILES = (
     loading.EXTENSIONS_FILE,
     REPORT_FILE,
 )
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["visuals"]["visual_catalog"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["visuals"]["visual_catalog"]
 
 
 def _keys() -> dict:
@@ -61,7 +57,7 @@ def _authoring(library, native: str, component: str, slot: str | None) -> dict:
         if selected is None:
             raise ProjectError(_messages()["no_slot"].format(component=component, slot=slot))
         return {shown["slot"]: {result["id"]: slot, **selected}}
-    guidance = yaml.safe_load((config.data_root() / "example" / "design.yaml").read_text())
+    guidance = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
     return {
         shown["preview_variants"]: library.preview_variants(native),
         shown["observations"]: visual_design.observations(given, guidance["chart_evidence"]),
@@ -98,7 +94,7 @@ def _listing(root: Path, component: str | None = None, validate_report: bool = F
             if native is None:
                 raise ProjectError(_messages()["unknown_id"].format(component=component))
             selected = {section: keys["inventory_section"], **native}
-        identity = config.data(FORMATS_DIR, PBIR_FILE)["visual_types"]["card"] if selected[section] == "figures" else selected["native"]
+        identity = config.data(*datafiles.FORMATS_PBIR)["visual_types"]["card"] if selected[section] == "figures" else selected["native"]
         return {**result, shown["selected"]: selected, shown["authoring"]: _authoring(library, identity, component, slot)}
     result.update(_summary(library))
     if inventory:

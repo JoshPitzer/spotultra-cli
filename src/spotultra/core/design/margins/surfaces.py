@@ -2,19 +2,15 @@ import json
 import math
 from itertools import pairwise
 
-from .... import config
+from .... import config, datafiles
 from ....errors import ProjectError
 from ..framing.boxes import parse_box
 from ..framing.rounding import validate_radius
 from ..shades import hex_colour, parse_colour
 
-MESSAGES_PATH = ("messages", "core", "design.yaml")
-FRAMING_PATH = ("design", "framing.yaml")
-RECORDS_PATH = ("example", "records.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["surfaces"]
+    return config.data(*datafiles.MESSAGES_CORE_DESIGN)["surfaces"]
 
 
 def parse_surface(text: str, size: tuple[int, int] | None = None) -> dict:
@@ -36,7 +32,7 @@ def _surface_object(pairs: list[tuple]) -> dict:
 
 def surface_choice(surface: dict, size: tuple[int, int] | None) -> dict:
     texts = _texts()
-    held = config.data(*RECORDS_PATH)
+    held = config.data(*datafiles.EXAMPLE_RECORDS)
     keys, gradient_keys = held["surface"], held["gradient"]
     if not isinstance(surface, dict) or set(surface) - set(keys.values()):
         raise ProjectError(texts["shape_and_paint"])
@@ -46,7 +42,7 @@ def surface_choice(surface: dict, size: tuple[int, int] | None) -> dict:
         box = surface[keys["box"]]
         if not isinstance(box, list) or len(box) != 4 or any(type(value) is not int for value in box):
             raise ProjectError(texts["box"])
-        bounds = parse_box(config.data(*FRAMING_PATH)["box"]["separator"].join(map(str, box)), size or (box[2], box[3]))
+        bounds = parse_box(config.data(*datafiles.DESIGN_FRAMING)["box"]["separator"].join(map(str, box)), size or (box[2], box[3]))
         radius = surface.get(keys["radius"], 0)
         radii = [radius] * 4 if type(radius) is int else radius
         if not isinstance(radii, list) or len(radii) != 4:

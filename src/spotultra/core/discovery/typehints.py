@@ -1,24 +1,22 @@
 import re
 from datetime import date
 
-from ... import config
-from .. import library, mcode
+from ... import config, datafiles
+from .. import library
 
-MESSAGES_PATH = ("messages", "core", "discovery.yaml")
-PROFILE_PATH = ("discovery", "profile.yaml")
-TEXT_TYPES = {config.data(*mcode.LANGUAGE)["type_names"][k] for k in ("text", "any")}
+TEXT_TYPES = {config.data(*datafiles.LANGUAGES_M)["type_names"][k] for k in ("text", "any")}
 
 
 def _hints() -> dict:
-    return config.data(*PROFILE_PATH)["hints"]
+    return config.data(*datafiles.DISCOVERY_PROFILE)["hints"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["hints"]
+    return config.data(*datafiles.MESSAGES_CORE_DISCOVERY)["hints"]
 
 
 def _formats() -> dict:
-    return config.data(*mcode.LANGUAGE)["date_formats"]
+    return config.data(*datafiles.LANGUAGES_M)["date_formats"]
 
 
 def _valid(y: int, m: int, d: int) -> bool:

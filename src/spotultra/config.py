@@ -8,15 +8,12 @@ from pathlib import Path
 
 import yaml
 
+from . import datafiles
 from .errors import ConfigError
 
 INSTALL_SECTION = "auth"
 INSTALL_HOME = "home"
 INSTALL_FILE = "settings"
-MESSAGES_DIR = "messages"
-LISTS_FILE = "lists.yaml"
-MESSAGES_FILE = "cli.yaml"
-LAYOUT_PATH = ("exchange", "layout.yaml")
 TIME_FORMAT = "time_format"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
@@ -38,7 +35,7 @@ def clear() -> None:
 
 @cache
 def _shipped() -> dict:
-    shipped = data_root() / "config" / "settings.yaml"
+    shipped = data_root().joinpath(*datafiles.CONFIG_SETTINGS)
     if not shipped.exists():
         raise ConfigError(f"settings not found: {shipped} (set SPOTULTRA_DATA_ROOT)")
     return yaml.safe_load(shipped.read_text()) or {}
@@ -82,11 +79,11 @@ def data(*parts: str) -> dict:
 
 
 def listed(items) -> str:
-    return data(MESSAGES_DIR, LISTS_FILE)["item_separator"].join(items)
+    return data(*datafiles.MESSAGES_LISTS)["item_separator"].join(items)
 
 
 def _times() -> dict:
-    return data(*LAYOUT_PATH)[TIME_FORMAT]
+    return data(*datafiles.EXCHANGE_LAYOUT)[TIME_FORMAT]
 
 
 def stamp(moment: datetime, timespec: str | None = None) -> str:
@@ -104,7 +101,7 @@ def parse(text: str) -> datetime:
 
 
 def _texts() -> dict:
-    return data(MESSAGES_DIR, MESSAGES_FILE)["config"]
+    return data(*datafiles.MESSAGES_CLI)["config"]
 
 
 def get(section: str, key: str) -> str:

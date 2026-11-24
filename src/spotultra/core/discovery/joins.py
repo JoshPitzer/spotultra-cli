@@ -1,14 +1,12 @@
 import re
 
-from ... import config
+from ... import config, datafiles
 from .. import dax, library
 from . import models, profile
 
-PROFILE_PATH = ("discovery", "profile.yaml")
-
 
 def _rules() -> dict:
-    return config.data(*PROFILE_PATH)["joins"]
+    return config.data(*datafiles.DISCOVERY_PROFILE)["joins"]
 
 
 def _words(text: str) -> set[str]:
@@ -42,8 +40,8 @@ def candidates(profiles: list[dict]) -> list[tuple]:
 
 
 def queries(pairs: list[tuple]) -> list[str]:
-    forms = config.data(*dax.LANGUAGE_PATH)["discovery"]
-    v, member = forms["table"].format(table=models.VALUES), config.data(*dax.LANGUAGE_PATH)["references"]["member"]
+    forms = config.data(*datafiles.LANGUAGES_DAX)["discovery"]
+    v, member = forms["table"].format(table=models.VALUES), config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
     item, column, value = (member.format(table=v, column=models.COLUMNS[k]) for k in ("item", "column", "value"))
     keys, aliases = library.exchange_names()["profile_record"], forms["aliases"]
     position = keys["position"]
@@ -63,8 +61,8 @@ def queries(pairs: list[tuple]) -> list[str]:
 
 
 def confirmed(pairs: list[tuple], results: list[dict]) -> list[dict]:
-    keys, aliases = library.exchange_names()["profile_record"], config.data(*dax.LANGUAGE_PATH)["discovery"]["aliases"]
-    name, member = keys["name"], config.data(*dax.LANGUAGE_PATH)["references"]["member"]
+    keys, aliases = library.exchange_names()["profile_record"], config.data(*datafiles.LANGUAGES_DAX)["discovery"]["aliases"]
+    name, member = keys["name"], config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
     contained = [pairs[r[aliases["index"]]] for r in results if not r[aliases["orphans"]]]
     best: dict[tuple[str, str], int] = {}
     for t, c, _, _, score in contained:

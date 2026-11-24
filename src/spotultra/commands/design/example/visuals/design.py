@@ -1,25 +1,20 @@
 from copy import deepcopy
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import authoring as native_authoring
 from .....core.report import pbir, slots
 from .....core.report.template import options as template_options
 from .....errors import ProjectError, SpecError
 from . import content, samples
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-HELP_PATH = ("help", "commands", "example.yaml")
 CHOICE_KEYS = {
-    config.data(RECORDS_DIR, RECORDS_FILE)["visual_panel"][name]
+    config.data(*datafiles.EXAMPLE_RECORDS)["visual_panel"][name]
     for name in ("box", "kind", "visual", "palette", "surface", "title", "subtitle", "chart", "grid")
 }
 
 
 def _design_messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
 
 
 def authoring_definition(visual: str, registry: dict | None, authoring: dict | None) -> dict:
@@ -45,7 +40,7 @@ def named_appearance(chosen: dict, registry: dict | None, authoring: dict | None
 
 def validate(entry: dict, given: object, registry: dict | None = None, authoring: dict | None = None) -> list[dict]:
     keys, texts, design_texts, vocab = samples.records(), samples.messages(), _design_messages(), pbir.names()
-    choice, kinds = keys["visual_panel"], config.data(*slots.VALUES_PATH)["visual_kinds"]
+    choice, kinds = keys["visual_panel"], config.data(*datafiles.REPORT_SLOTS)["visual_kinds"]
     objects, label_position = vocab["objects"], vocab["properties"]["label_position"]
     chart_keys, marks_keys, grid_keys, column_keys, role, gap_keys = (
         keys["visual_chart"],
@@ -110,7 +105,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
                 raise ProjectError(texts["preview_component"])
             found[box][choice["preview_component"]] = pin
         if choice["unrepresented"] in item:
-            problems = slots.appearance_gaps(item[choice["unrepresented"]], config.data(*HELP_PATH)["options"]["design"])
+            problems = slots.appearance_gaps(item[choice["unrepresented"]], config.data(*datafiles.HELP_COMMANDS_EXAMPLE)["options"]["design"])
             if problems:
                 raise ProjectError(config.listed(problems))
             found[box][choice["unrepresented"]] = [

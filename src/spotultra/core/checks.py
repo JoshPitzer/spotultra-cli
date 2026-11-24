@@ -1,17 +1,11 @@
 import re
 from pathlib import Path
 
-from .. import config
+from .. import config, datafiles
 from ..errors import SpecError
 from . import dax, specyaml
 
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-RESULT_PATH = ("exchange", "layout.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-LANGUAGE_PATH = ("languages", "dax.yaml")
-COMMON_PATH = ("messages", "common.yaml")
-TMDL_PATH = ("formats", "tmdl.yaml")
-BUDGET = config.data(*RESULT_PATH)["core_limits"]["check_budget"]
+BUDGET = config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"]["check_budget"]
 
 
 def load(path: Path) -> list[dict]:
@@ -84,7 +78,7 @@ def field(text: str) -> tuple[str, str] | None:
     m = re.compile(_forms()["field"]).match(text)
     if not m:
         return None
-    syntax = config.data(*LANGUAGE_PATH)["syntax"]
+    syntax = config.data(*datafiles.LANGUAGES_DAX)["syntax"]
     table = (m.group(1) or "").replace(syntax["quoted_escaped"], syntax["quoted"]) if m.group(1) else m.group(2).strip()
     return table, m.group(3).strip()
 
@@ -104,9 +98,9 @@ def query(check: dict, column_types: dict[tuple[str, str], str] | None = None) -
     table, column = field(str(check[keys["column"]]))
     ref = dax.column(table, column)
     if kind(check) == keys["in"]:
-        string = config.data(*TMDL_PATH)["data_types"]["string"]
+        string = config.data(*datafiles.FORMATS_TMDL)["data_types"]["string"]
         text = (column_types or {}).get((table.lower(), column.lower()), string) == string
-        separator = config.data(*LANGUAGE_PATH)["syntax"]["list_separator"]
+        separator = config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"]
         literals = separator.join(dax.string(v) if text else _literal(v) for v in check[keys["in"]])
         blanks = forms["not_blank"].format(column=ref) if check.get(keys["blank"]) else ""
         return forms["in_query"].format(column=ref, alias=alias, table=dax.table(table), blanks=blanks, literals=literals)
@@ -116,7 +110,7 @@ def query(check: dict, column_types: dict[tuple[str, str], str] | None = None) -
 def _literal(value) -> str:
     text = str(value).strip()
     if isinstance(value, bool) or text.lower() in ("true", "false"):
-        return config.data(*LANGUAGE_PATH)["visual_queries"]["boolean"].format(value=text.upper())
+        return config.data(*datafiles.LANGUAGES_DAX)["visual_queries"]["boolean"].format(value=text.upper())
     return text if _numeric().match(text) else dax.string(text)
 
 
@@ -172,27 +166,27 @@ def _more(count: int) -> list[str]:
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["checks"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["checks"]
 
 
 def _result_keys() -> dict:
-    return config.data(*RESULT_PATH)["verify"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["verify"]
 
 
 def _spec_keys() -> dict:
-    return config.data(*SPEC_KEYS_PATH)["checks.yaml"]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)["checks.yaml"]
 
 
 def _forms() -> dict:
-    return config.data(*LANGUAGE_PATH)["checks"]
+    return config.data(*datafiles.LANGUAGES_DAX)["checks"]
 
 
 def _alias() -> str:
-    return config.data(*LANGUAGE_PATH)["requests"]["single_alias"]
+    return config.data(*datafiles.LANGUAGES_DAX)["requests"]["single_alias"]
 
 
 def _limits() -> dict:
-    return config.data(*RESULT_PATH)["core_limits"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"]
 
 
 def _shown() -> int:
@@ -211,7 +205,7 @@ def _number(value):
 
 
 def _show(value) -> str:
-    return config.data(*COMMON_PATH)["values"]["blank"] if value is None else str(value)
+    return config.data(*datafiles.MESSAGES_COMMON)["values"]["blank"] if value is None else str(value)
 
 
 def _expected(text: str):

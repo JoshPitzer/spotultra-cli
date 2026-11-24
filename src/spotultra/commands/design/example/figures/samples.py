@@ -1,21 +1,17 @@
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import figure_components, pbir, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-ROLE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["figure_role"].values())
+ROLE_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["figure_role"].values())
 
 
 def records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["figures"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["figures"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -47,7 +43,7 @@ def text_role(given: object, card: tuple, name: str) -> dict:
         raise ProjectError(texts["weight"].format(name=name))
     if typography.get(style_keys["text_decoration"], named["none"]) not in (named["none"], named["underline"]):
         raise ProjectError(texts["decoration"].format(name=name))
-    none = config.data(*pbir.VALUES_PATH)["text"]["transforms"]["none"]
+    none = config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"]
     if name in (keys["figure_design"]["value"], *figure_components.TEXT_ROLES) and (typography["transform"] != none or typography["character_spacing"]):
         raise ProjectError(texts["dynamic_text"])
     return {

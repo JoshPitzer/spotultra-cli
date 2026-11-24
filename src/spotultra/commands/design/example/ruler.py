@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .... import config
+from .... import config, datafiles
 from ....core.design import constants, measure, rendering, shades
 from ....core.design.framing import boxes as framing_boxes
 from ....core.design.framing import canvas as framing_canvas
@@ -13,13 +13,11 @@ from ....errors import ProjectError
 from . import cutouts, readiness, staging, transaction, warning
 from .figures import design as figure_design
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
 FIGURES_TARGET = "canvas-figures"
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["ruler"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["ruler"]
 
 
 def _short(layer: str, specs: dict) -> str:

@@ -1,38 +1,31 @@
 import re
 
-from .... import config
+from .... import config, datafiles
 from .. import regions
 from .. import theme as theming
 from . import options, scalars
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-SCHEMA_PATH = ("report", "theme.yaml")
-VALUES_PATH = ("report", "template.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-HEADERS_PATH = ("report", "headers.yaml")
-SLOTS_PATH = ("report", "slots.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["template"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["template"]
 
 
 def _region_texts() -> dict:
-    return config.data(*MESSAGES_PATH)["regions"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["regions"]
 
 
 def _named(group: str) -> set[str]:
-    given = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    given = config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
     return {given[name] for name in given[group]}
 
 
-BRAND_KEYS = tuple(config.data(*SCHEMA_PATH)["brand_keys"])
-FONT_NUMBERS = tuple(config.data(*SCHEMA_PATH)["font_numbers"])
-FONT_POINTS = re.compile(config.data(*VALUES_PATH)["patterns"]["font_points"])
-FONT_RUNS = tuple(config.data(*SCHEMA_PATH)["font_runs"])
+BRAND_KEYS = tuple(config.data(*datafiles.REPORT_THEME)["brand_keys"])
+FONT_NUMBERS = tuple(config.data(*datafiles.REPORT_THEME)["font_numbers"])
+FONT_POINTS = re.compile(config.data(*datafiles.REPORT_TEMPLATE)["patterns"]["font_points"])
+FONT_RUNS = tuple(config.data(*datafiles.REPORT_THEME)["font_runs"])
 COMMON_KEYS = _named("common_visual_keys")
 RESERVED_KINDS = _named("reserved_kinds")
-VISUAL_ENTRY_KEYS = tuple(config.data(*SCHEMA_PATH)["visual_entry_keys"])
+VISUAL_ENTRY_KEYS = tuple(config.data(*datafiles.REPORT_THEME)["visual_entry_keys"])
 
 
 def theme_problems(theme: dict) -> list[str]:
@@ -52,7 +45,7 @@ def theme_problems(theme: dict) -> list[str]:
         out.append(texts["theme_logo"])
     if not (scalars.whole(theme["brand"].get("logo_width")) and theme["brand"]["logo_width"] > 0):
         out.append(texts["theme_logo_width"])
-    if not isinstance(theme.get("name"), str) or not re.match(config.data(*VALUES_PATH)["patterns"]["theme_name"], theme["name"]):
+    if not isinstance(theme.get("name"), str) or not re.match(config.data(*datafiles.REPORT_TEMPLATE)["patterns"]["theme_name"], theme["name"]):
         out.append(texts["name"])
     for key in ("family", "family_semibold"):
         if not isinstance(theme["fonts"].get(key), str) or not theme["fonts"][key]:
@@ -81,7 +74,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
     if not isinstance(visuals, dict) or not visuals:
         return [texts["visual_kinds"]]
     out: list[str] = []
-    given = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    given = config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
     text_keys = (given["text_box"], given["text_box_body"])
     role_keys = {k for e in visuals.values() if isinstance(e, dict) and isinstance(e.get("roles"), dict) for k in e["roles"]}
     option_names = {option for entry in visuals.values() if isinstance(entry, dict) for option in options.visual_options(entry)}
@@ -101,7 +94,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
         for option in entry.get("options") if isinstance(entry.get("options"), list) else []:
             if option not in options.KNOWN_OPTIONS:
                 out.append(texts["option"].format(name=name, option=option, options=config.listed(options.KNOWN_OPTIONS)))
-            elif entry.get("style") != config.data(*SLOTS_PATH)["visual_kinds"]["grid"]:
+            elif entry.get("style") != config.data(*datafiles.REPORT_SLOTS)["visual_kinds"]["grid"]:
                 out.append(texts["visual_option_grid"].format(name=name, option=option))
             elif option in roles_here or option in COMMON_KEYS:
                 out.append(texts["visual_option_collides"].format(name=name, option=option))
@@ -119,7 +112,7 @@ def visual_entry_problems(visuals: object) -> list[str]:
 
 
 def asset_problems(values: dict, assets: dict) -> list[tuple[str, str]]:
-    texts, image = _texts(), config.data(*HEADERS_PATH)["item_kinds"]["image"]
+    texts, image = _texts(), config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
     named = (
         ("theme", texts["where_logo"], values["brand"]["logo"]),
         ("layout", texts["where_background_image"], values["layout"]["canvas"]["background"]["image"]),

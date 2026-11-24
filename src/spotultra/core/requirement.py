@@ -1,18 +1,16 @@
 import uuid
 from pathlib import Path
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
 from . import datasource, raw
 from .catalog import layout as catalog_layout
 
-LAYOUT_PATH = ("exchange", "layout.yaml")
-MESSAGES_PATH = ("messages", "core", "core.yaml")
 RAW_DIR = raw.RAW_DIR
 MANIFEST_FILE = raw.MANIFEST_FILE
-RECORD_FILE = config.data(*LAYOUT_PATH)["catalog_files"]["requirement_record"]
-PROJECTS_FILE = config.data(*LAYOUT_PATH)["catalog_files"]["requirement_projects"]
-FEEDBACK_DIR = config.data(*LAYOUT_PATH)["catalog_files"]["feedback"]
+RECORD_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["requirement_record"]
+PROJECTS_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["requirement_projects"]
+FEEDBACK_DIR = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["feedback"]
 
 
 def create(root: Path, name: str | None, data_sources: list[str] | None = None) -> dict:
@@ -26,7 +24,7 @@ def create(root: Path, name: str | None, data_sources: list[str] | None = None) 
     keys = _keys()
     written = {keys["requirement"]: requirement_id, keys["name"]: name, keys["data_sources"]: linked, keys["created_utc"]: config.now()}
     raw.write_json(home / RECORD_FILE, written)
-    return {**written, config.data(*LAYOUT_PATH)["result"]["path"]: str(home)}
+    return {**written, config.data(*datafiles.EXCHANGE_LAYOUT)["result"]["path"]: str(home)}
 
 
 def update(root: Path, home: Path, name: str | None, data_sources: list[str] | None) -> dict:
@@ -39,7 +37,7 @@ def update(root: Path, home: Path, name: str | None, data_sources: list[str] | N
     linked = [ds for ds in written.get(keys["data_sources"]) or [] if isinstance(ds, str)]
     written[keys["data_sources"]] = linked + [ds for ds in _linked(root, data_sources or []) if ds not in linked]
     raw.write_json(home / RECORD_FILE, written)
-    return {**written, config.data(*LAYOUT_PATH)["result"]["path"]: str(home)}
+    return {**written, config.data(*datafiles.EXCHANGE_LAYOUT)["result"]["path"]: str(home)}
 
 
 def authorize(home: Path, workspace: str) -> None:
@@ -131,7 +129,7 @@ def homes(root: Path) -> list[Path]:
 
 
 def listing(root: Path) -> list[dict]:
-    names = config.data(*LAYOUT_PATH)
+    names = config.data(*datafiles.EXCHANGE_LAYOUT)
     keys, documents = names["requirement_listing"], names["raw_manifest"]["documents"]
     return [
         {
@@ -148,7 +146,7 @@ def _name(given: str | None) -> str:
     given = (given or "").strip()
     if not given:
         raise ProjectError(_texts()["needs_name"])
-    limit = config.data(*catalog_layout.LIMITS_PATH)["requirement_name"]
+    limit = config.data(*datafiles.CATALOG_LIMITS)["requirement_name"]
     if "\n" in given or len(given) > limit:
         raise ProjectError(_texts()["name_line"].format(max=limit))
     return given
@@ -164,8 +162,8 @@ def _linked(root: Path, references: list[str]) -> list[str]:
 
 
 def _keys() -> dict:
-    return config.data(*LAYOUT_PATH)["requirement_record"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["requirement_record"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["requirement"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["requirement"]

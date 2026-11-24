@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...core import datasource, library, naming, requirement, settings
 from ...core import project as project_spec
 from ...core.catalog import inventory as catalog_inventory
@@ -16,13 +16,9 @@ from ...errors import ProjectError
 from ...exchange import instructions, layout
 from ..shared import session
 
-MESSAGES = ("messages", "develop.yaml")
-SPEC_KEYS = ("project", "spec-keys.yaml")
-HELP = ("help", "commands", "init.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["init"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["init"]
 
 
 def run(
@@ -80,7 +76,7 @@ def run(
         raise ProjectError(_texts()["exists"].format(path=path))
     if link and not link["data_sources"]:
         raise ProjectError(_texts()["no_data_source"].format(requirement=link["requirement"]))
-    keys = spec = config.data(*SPEC_KEYS)[PROJECT_FILE]
+    keys = spec = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
     config_data = {
         keys["project"]: guid,
         keys["name"]: name or root.name,
@@ -100,7 +96,7 @@ def run(
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     session.write_project_record(home, guid, kind, root, session.project_record(home))
     loaded = project_spec.load(root)
-    table_m = project_spec.resolve_source(loaded)[config.data(*SPEC_KEYS)["source"]["table_m"]].strip()
+    table_m = project_spec.resolve_source(loaded)[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
     lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
     lines.append(_texts()["workflow"].format(workflow=loaded.workflow))
@@ -139,7 +135,7 @@ def _templated(template: str, values: dict) -> dict:
     templates = library.sources()
     if template not in templates:
         raise ProjectError(instructions.text("unknown_template", template=template, available=config.listed(templates)))
-    source_keys = config.data(*SPEC_KEYS)["source"]
+    source_keys = config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]
     declared = templates[template].get(source_keys["parameters"]) or {}
     unknown = sorted(set(values) - set(declared))
     if unknown:
@@ -149,7 +145,7 @@ def _templated(template: str, values: dict) -> dict:
     if missing:
         about = config.listed(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
         raise ProjectError(instructions.text("template_missing_params", template=template, about=about))
-    keys = config.data(*SPEC_KEYS)[PROJECT_FILE]
+    keys = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
     return {keys["template"]: template, keys["params"]: values}
 
 
@@ -165,7 +161,7 @@ def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | No
         return None
     folder = Path(directory).expanduser().resolve()
     try:
-        held = (yaml.safe_load((folder / PROJECT_FILE).read_text()) or {}).get(config.data(*SPEC_KEYS)[PROJECT_FILE]["project"])
+        held = (yaml.safe_load((folder / PROJECT_FILE).read_text()) or {}).get(config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]["project"])
     except (OSError, yaml.YAMLError, AttributeError):
         return None
     if not held or not is_guid(str(held)):
@@ -234,7 +230,7 @@ def _init_report(
     texts = _texts()
     if path.exists() and not force:
         raise ProjectError(texts["exists"].format(path=path))
-    keys = spec = config.data(*SPEC_KEYS)[PROJECT_FILE]
+    keys = spec = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
     config_data = {keys["project"]: guid, keys["name"]: name or root.name, keys["workspace"]: workspace, keys["model"]: model}
     if chosen:
         config_data[spec["report_template"]] = chosen
@@ -267,7 +263,7 @@ def _init_report(
 
 def register(command) -> None:
     c = command("init", project=False)
-    metavars, own = layout.texts()["metavars"], config.data(*HELP)["metavars"]
+    metavars, own = layout.texts()["metavars"], config.data(*datafiles.HELP_COMMANDS_INIT)["metavars"]
     c.arg(instructions.option("in_catalog"), action="store_true")
     c.arg(instructions.option("directory"), metavar=metavars["directory"])
     c.arg(instructions.option("requirement"), metavar=own["requirement"])

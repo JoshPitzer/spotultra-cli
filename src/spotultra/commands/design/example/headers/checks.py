@@ -1,8 +1,8 @@
 import hashlib
 import json
 
-from ..... import config
-from .....core.report import headers, pbir
+from ..... import config, datafiles
+from .....core.report import pbir
 from .....core.report.template import objects as template_objects
 from .....core.report.template import scalars as template_scalars
 from .....core.report.template import text_runs as template_text_runs
@@ -48,7 +48,7 @@ def _surface_problems(surface: dict, source: dict) -> list[str]:
     out = []
     if _properties(objects, shown["shape"]) != {props["tile_shape"]: shape, props["rectangle_rounded_curve"]: radius}:
         out.append(texts["surface_shape"])
-    shared = config.data(design.MESSAGES_DIR, design.MESSAGES_FILE)["example"]["design"]
+    shared = config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
     for kind, sample, color, label in (
         (shown["fill"], keys["background"], props["fill_color"], shared["surface_background_name"]),
         (shown["outline"], keys["border"], props["line_color"], shared["surface_border_name"]),
@@ -75,7 +75,7 @@ def _surface_problems(surface: dict, source: dict) -> list[str]:
 def problems(entry: dict) -> list[str]:
     keys, texts = design.records(), design.messages()
     target, styled, group_keys, item_keys = keys["target"], keys["style_record"], keys["header_design"], keys["header_item"]
-    image = config.data(*headers.VALUES_PATH)["item_kinds"]["image"]
+    image = config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
     if entry.get(target["status"]) != keys["statuses"]["captured"]:
         return []
     try:

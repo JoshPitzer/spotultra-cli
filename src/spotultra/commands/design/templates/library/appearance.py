@@ -1,19 +1,16 @@
 import re
 from copy import deepcopy
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import pbir
 from .....core.report.fields import field_list
 from .....errors import ProjectError
 from . import terms
 from .catalog import Catalog
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["library"]
 
 
 def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: dict | None = None) -> dict:

@@ -1,13 +1,12 @@
 import re
 
-from .. import config
+from .. import config, datafiles
 
-LANGUAGE = ("languages", "m.yaml")
-PLACEHOLDER = re.compile(config.data(*LANGUAGE)["template"]["placeholder"])
+PLACEHOLDER = re.compile(config.data(*datafiles.LANGUAGES_M)["template"]["placeholder"])
 
 
 def _language() -> dict:
-    return config.data(*LANGUAGE)
+    return config.data(*datafiles.LANGUAGES_M)
 
 
 def escape(value) -> str:
@@ -64,7 +63,7 @@ def _closing(m: str, j: int) -> int:
 
 
 def references(m: str) -> set[str]:
-    lexical = config.data(*LANGUAGE)["lexical"]
+    lexical = config.data(*datafiles.LANGUAGES_M)["lexical"]
     reader = _Reader(tokens(m, lexical), lexical)
     reader.walk(0, len(reader.found), ())
     return reader.free

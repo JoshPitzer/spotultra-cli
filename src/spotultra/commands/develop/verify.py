@@ -1,7 +1,7 @@
 import json
 from dataclasses import asdict
 
-from ... import config
+from ... import config, datafiles
 from ...core import checks as checks_spec
 from ...core import dax, settings
 from ...core.project import BUILD_DIR, CHECKS_FILE, Project
@@ -12,18 +12,14 @@ from ..shared.publish import REPORT_KIND, load_model
 
 PARTS = ("columns", "measures", "checks", "visuals")
 COLUMNS, MEASURES, CHECKS, VISUALS = PARTS
-MESSAGES = ("messages", "develop.yaml")
-COMMON = ("messages", "common.yaml")
-LANGUAGE = ("languages", "dax.yaml")
-STORAGE = ("formats", "tmdl.yaml")
 
 
 def _check_keys() -> dict:
-    return config.data("project", "spec-keys.yaml")["checks.yaml"]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)["checks.yaml"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["verify"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["verify"]
 
 
 def _chunk() -> int:
@@ -120,7 +116,7 @@ def _sent(answer, queries: requests.Queries) -> int:
 
 
 def _probed(model) -> list[tuple[str, str]]:
-    storage = config.data(*STORAGE)
+    storage = config.data(*datafiles.FORMATS_TMDL)
     queried = {storage["modes"][key] for key in storage["read_at_query"]}
     return [(t.name, c.name) for t in model.tables for c in t.columns if c.expr or t.mode in queried]
 
@@ -151,37 +147,43 @@ def _errors(answer, planned: list) -> dict:
         for member, file in zip(chunk, spare, strict=True):
             error = _error(answer, file)
             if error is not None:
-                about = config.data(*LANGUAGE)["references"]["member"].format(table=member[0], column=member[1]) if isinstance(member, tuple) else member
+                about = (
+                    config.data(*datafiles.LANGUAGES_DAX)["references"]["member"].format(table=member[0], column=member[1])
+                    if isinstance(member, tuple)
+                    else member
+                )
                 errors[about] = error
     return errors
 
 
 def _measures(chunk: list[str]) -> str:
-    query = config.data(*LANGUAGE)["requests"]
-    pairs = config.data(*LANGUAGE)["syntax"]["list_separator"].join(query["measure_pair"].format(name=dax.string(n), reference=_ref(n)) for n in chunk)
+    query = config.data(*datafiles.LANGUAGES_DAX)["requests"]
+    pairs = config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"].join(
+        query["measure_pair"].format(name=dax.string(n), reference=_ref(n)) for n in chunk
+    )
     return query["row"].format(pairs=pairs)
 
 
 def _measure(name: str) -> str:
-    query = config.data(*LANGUAGE)["requests"]
+    query = config.data(*datafiles.LANGUAGES_DAX)["requests"]
     return query["row"].format(pairs=query["measure_pair"].format(name=dax.string(name), reference=_ref(name)))
 
 
 def _columns(chunk: list[tuple[str, str]]) -> str:
-    query = config.data(*LANGUAGE)["requests"]
-    pairs = config.data(*LANGUAGE)["syntax"]["list_separator"].join(
+    query = config.data(*datafiles.LANGUAGES_DAX)["requests"]
+    pairs = config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"].join(
         query["named_pair"].format(alias=query["column_alias"].format(index=j), expression=_probe(t, c)) for j, (t, c) in enumerate(chunk)
     )
     return query["row"].format(pairs=pairs)
 
 
 def _column(member: tuple[str, str]) -> str:
-    query = config.data(*LANGUAGE)["requests"]
+    query = config.data(*datafiles.LANGUAGES_DAX)["requests"]
     return query["row"].format(pairs=query["named_pair"].format(alias=query["single_alias"], expression=_probe(*member)))
 
 
 def _probe(table: str, column: str) -> str:
-    return config.data(*LANGUAGE)["verify"]["column_probe"].format(column=dax.column(table, column))
+    return config.data(*datafiles.LANGUAGES_DAX)["verify"]["column_probe"].format(column=dax.column(table, column))
 
 
 def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | None) -> dict:
@@ -191,11 +193,11 @@ def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | No
         for c in checks
         if checks_spec.kind(c) != _check_keys()["scalar_kind"]
     ]
-    chunks, query = [], config.data(*LANGUAGE)["requests"]
+    chunks, query = [], config.data(*datafiles.LANGUAGES_DAX)["requests"]
     size = _chunk()
     for i in range(0, len(scalar), size):
         chunk = scalar[i : i + size]
-        pairs = config.data(*LANGUAGE)["syntax"]["list_separator"].join(
+        pairs = config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"].join(
             query["check_pair"].format(alias=query["column_alias"].format(index=j), expression=c[_check_keys()["dax"]]) for j, c in enumerate(chunk)
         )
         whole = query["row"].format(pairs=pairs)
@@ -209,7 +211,7 @@ def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | No
 
 
 def _checks(answer, planned: dict) -> list[dict]:
-    results, alias = [], config.data(*LANGUAGE)["requests"]["column_alias"]
+    results, alias = [], config.data(*datafiles.LANGUAGES_DAX)["requests"]["column_alias"]
     for chunk, main, spare in planned["chunks"]:
         if _error(answer, main) is not None:
             results += [_check(answer, c, file) for c, file in zip(chunk, spare, strict=True)]
@@ -229,7 +231,7 @@ def _shaped(answer, check: dict, file) -> dict:
 
 
 def _ref(measure: str) -> str:
-    reference = config.data(*LANGUAGE)["references"]
+    reference = config.data(*datafiles.LANGUAGES_DAX)["references"]
     return reference["measure"].format(name=measure.replace(reference["close"], reference["close_escaped"]))
 
 
@@ -237,7 +239,7 @@ def _check(answer, check: dict, file) -> dict:
     error = _error(answer, file)
     if error is not None:
         return _failed(check, error)
-    return checks_spec.evaluate(check, answer.rows(file)[0][config.data(*LANGUAGE)["requests"]["single_alias"]])
+    return checks_spec.evaluate(check, answer.rows(file)[0][config.data(*datafiles.LANGUAGES_DAX)["requests"]["single_alias"]])
 
 
 def _failed(check: dict, error: str) -> dict:
@@ -298,7 +300,9 @@ def _tally(result: dict, visual: report_query.Visual, rows: list[dict] | None) -
     if any(v is not None for r in rows for v in r.values()):
         result[keys["ok"]] += 1
     else:
-        result[keys["empty"]].append(_entry(visual, config.data(*COMMON)["values"]["blank"] if visual.fields == visual.measures else texts["no_rows"]))
+        result[keys["empty"]].append(
+            _entry(visual, config.data(*datafiles.MESSAGES_COMMON)["values"]["blank"] if visual.fields == visual.measures else texts["no_rows"])
+        )
 
 
 def _record(visual: report_query.Visual) -> dict:

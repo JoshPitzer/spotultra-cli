@@ -1,11 +1,8 @@
-from .... import config
-
-DESIGN_DIR = "design"
-CONSTANTS_FILE = "constants.yaml"
+from .... import config, datafiles
 
 
 def _shades() -> dict:
-    return config.data(DESIGN_DIR, CONSTANTS_FILE)["shades"]
+    return config.data(*datafiles.DESIGN_CONSTANTS)["shades"]
 
 
 def mixed(colour: str, old: str, new: str) -> str:

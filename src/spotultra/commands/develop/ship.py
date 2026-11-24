@@ -3,7 +3,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core import pbip, settings
 from ...core.model.semantic import Model
 from ...core.project import REPORT_FILE, WORKFLOWS, Project
@@ -13,11 +13,9 @@ from ...exchange import instructions, layout, runs
 from ..shared import connect, publish, session, state, target
 from . import check, evidence, remediation, verify
 
-MESSAGES = ("messages", "develop.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["ship"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["ship"]
 
 
 def _order() -> tuple[str, ...]:
@@ -158,7 +156,7 @@ def _stopped(column_errors: dict, failed: bool) -> str:
 
 
 def _space() -> str:
-    return config.data(*MESSAGES)["evidence"]["space"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["evidence"]["space"]
 
 
 class _Timer:

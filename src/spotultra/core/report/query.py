@@ -2,11 +2,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from .. import dax
-
-PBIR_PATH = ("formats", "pbir.yaml")
-LANGUAGE_PATH = ("languages", "dax.yaml")
 
 
 @dataclass(frozen=True)
@@ -20,11 +17,11 @@ class Visual:
 
 
 def _names() -> dict:
-    return config.data(*PBIR_PATH)
+    return config.data(*datafiles.FORMATS_PBIR)
 
 
 def _forms() -> dict:
-    return config.data(*LANGUAGE_PATH)["visual_queries"]
+    return config.data(*datafiles.LANGUAGES_DAX)["visual_queries"]
 
 
 def visual_queries(report_dir: Path):
@@ -97,13 +94,13 @@ def _named(measures: list[str]) -> list[str]:
 
 def _query(columns: list[str], measures: list[str], filters: list[str]) -> str:
     if columns:
-        forms, separator = _forms(), config.data(*LANGUAGE_PATH)["syntax"]["list_separator"]
+        forms, separator = _forms(), config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"]
         return forms["top"].format(rows=forms["top_rows"], arguments=separator.join(columns + filters + _named(measures)))
     return _row(measures, filters)
 
 
 def _row(measures: list[str], filters: list[str]) -> str:
-    forms, separator = _forms(), config.data(*LANGUAGE_PATH)["syntax"]["list_separator"]
+    forms, separator = _forms(), config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"]
     return forms["row"].format(measures=separator.join(_named(measures)), filters="".join(separator + f for f in filters))
 
 
@@ -111,7 +108,7 @@ def _ref(fx: dict) -> tuple[str, str, str]:
     query = _names()["query"]
     kind = query["column"] if query["column"] in fx else query["measure"]
     entity, prop = fx[kind][query["expression"]][query["source_ref"]][query["entity"]], fx[kind][query["property"]]
-    return kind, prop, dax.column(entity, prop) if kind == query["column"] else config.data(*LANGUAGE_PATH)["references"]["measure"].format(name=prop)
+    return kind, prop, dax.column(entity, prop) if kind == query["column"] else config.data(*datafiles.LANGUAGES_DAX)["references"]["measure"].format(name=prop)
 
 
 def _title(visual: dict) -> str | None:
@@ -141,7 +138,7 @@ def _filters(container: dict) -> list[str]:
         condition = condition[query["not"]][query["expression"]] if negate else condition
         column = f[keys["field"]][query["column"]]
         ref = dax.column(column[query["expression"]][query["source_ref"]][query["entity"]], column[query["property"]])
-        values = config.data(*LANGUAGE_PATH)["syntax"]["list_separator"].join(
+        values = config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"].join(
             _value(v[0][query["literal"]][query["value"]]) for v in condition[query["in"]][query["values"]]
         )
         out.append(forms["keep_filter"].format(column=ref, negation=forms["negation"] if negate else "", values=values))

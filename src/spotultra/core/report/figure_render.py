@@ -1,25 +1,19 @@
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 from . import headers, pbir, slots, text_metrics
 from .layout import Box
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-FIGURES_PATH = ("report", "figures.yaml")
-HEADERS_PATH = ("report", "headers.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["figure_render"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["figure_render"]
 
 
 def _roles() -> dict:
-    return config.data(*FIGURES_PATH)["roles"]
+    return config.data(*datafiles.REPORT_FIGURES)["roles"]
 
 
 def _points(size) -> str:
-    return f"{size}{config.data(*PBIR_VALUES_PATH)['sizes']['points']}"
+    return f"{size}{config.data(*datafiles.REPORT_PBIR)['sizes']['points']}"
 
 
 def _box(region):
@@ -55,7 +49,7 @@ def _style(properties):
 
 
 def _text(region, props, ref=None, text=None):
-    item = {"kind": config.data(*HEADERS_PATH)["item_kinds"]["text"], "style": _style(props)}
+    item = {"kind": config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["text"], "style": _style(props)}
     native = headers.child(item, ref=ref, text=text)
     return _box(region), native
 
@@ -96,7 +90,7 @@ def _measure(fields, name, role):
 
 
 def _progress(fields, binding, component):
-    spec = config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    spec = config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
     bound = (spec["progress_value"], spec["progress_remaining"])
     if not isinstance(binding, dict) or set(binding) != set(bound):
         raise SpecError(_texts()["progress"])
@@ -142,7 +136,7 @@ def _text_room(region, outer, boxes, props):
 def visuals(box, style, item, fields, notes):
     texts, roles, vocab = _texts(), _roles(), pbir.names()
     objects, keys = vocab["objects"], vocab["properties"]
-    components = config.data(*SPEC_KEYS_PATH)["report.yaml"]["figure_components"]
+    components = config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]["figure_components"]
     if not isinstance(item, dict) or not isinstance(item.get(components), dict):
         raise SpecError(texts["components"])
     main = {key: value for key, value in item.items() if key != components}
@@ -153,7 +147,7 @@ def visuals(box, style, item, fields, notes):
         raise SpecError(texts["caption"])
     primary, companion = fields.card(field)
     children = style["components"]
-    unbound = tuple(roles[name] for name in config.data(*FIGURES_PATH)["unbound_roles"])
+    unbound = tuple(roles[name] for name in config.data(*datafiles.REPORT_FIGURES)["unbound_roles"])
     dynamic = {child["id"] for child in children if child["role"] not in unbound}
     if set(item[components]) != dynamic:
         raise SpecError(texts["dynamic"].format(field=field, children=config.listed(sorted(dynamic))))

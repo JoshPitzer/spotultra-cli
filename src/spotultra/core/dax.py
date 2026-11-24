@@ -1,14 +1,12 @@
 import re
 from functools import cache
 
-from .. import config
+from .. import config, datafiles
 from ..errors import SpecError
 
-LANGUAGE_PATH = ("languages", "dax.yaml")
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-KEYWORDS = set(config.data(*LANGUAGE_PATH)["syntax"]["keywords"])
-SEPARATOR = config.data(*LANGUAGE_PATH)["joined"]["separator"]
-LONG = config.data(*LANGUAGE_PATH)["joined"]["long"]
+KEYWORDS = set(config.data(*datafiles.LANGUAGES_DAX)["syntax"]["keywords"])
+SEPARATOR = config.data(*datafiles.LANGUAGES_DAX)["joined"]["separator"]
+LONG = config.data(*datafiles.LANGUAGES_DAX)["joined"]["long"]
 
 
 def table(name: str) -> str:
@@ -17,7 +15,7 @@ def table(name: str) -> str:
 
 
 def column(table_name: str, column_name: str) -> str:
-    references = config.data(*LANGUAGE_PATH)["references"]
+    references = config.data(*datafiles.LANGUAGES_DAX)["references"]
     escaped = column_name.replace(references["close"], references["close_escaped"])
     return references["member"].format(table=table(table_name), column=escaped)
 
@@ -51,7 +49,7 @@ def token_at(expr: str, i: int) -> tuple[str, str]:
         kind, close = lexer["delimited"][ch]
         j = _closing(expr, i + 1, close)
         if j is None:
-            raise SpecError(config.data(*MESSAGES_PATH)["dax"]["unterminated"].format(delimiter=ch, position=i + 1, snippet=expr[i:]))
+            raise SpecError(config.data(*datafiles.MESSAGES_CORE_CORE)["dax"]["unterminated"].format(delimiter=ch, position=i + 1, snippet=expr[i:]))
         return kind, expr[i:j]
     if expr.startswith(lexer["line_comments"], i):
         j = expr.find(lexer["line_end"], i)
@@ -145,7 +143,7 @@ def skip_comments(expr: str) -> str:
 
 
 def references(expr: str, tables: list[str]) -> dict:
-    syntax, closing = _syntax(), config.data(*LANGUAGE_PATH)["references"]
+    syntax, closing = _syntax(), config.data(*datafiles.LANGUAGES_DAX)["references"]
     found = {"qualified": [], "bare": [], "strings": set(), "constructed": False}
     spaced = sorted((t for t in tables if not _simple().fullmatch(t)), key=len, reverse=True)
     pending, i = None, 0
@@ -176,7 +174,7 @@ def references(expr: str, tables: list[str]) -> dict:
 
 
 def constructed_column(name: str) -> bool:
-    return bool(re.fullmatch(config.data(*LANGUAGE_PATH)["references"]["constructed_column"], name, re.IGNORECASE))
+    return bool(re.fullmatch(config.data(*datafiles.LANGUAGES_DAX)["references"]["constructed_column"], name, re.IGNORECASE))
 
 
 def string(value: str) -> str:
@@ -215,12 +213,12 @@ def split_joined(text: str | None) -> tuple[list[str], int]:
 
 
 def evaluate_union(rows: list[str]) -> str:
-    forms = config.data(*LANGUAGE_PATH)["union"]
+    forms = config.data(*datafiles.LANGUAGES_DAX)["union"]
     return forms["evaluate"].format(rows=rows[0] if len(rows) == 1 else forms["union"].format(rows=forms["separator"].join(rows)))
 
 
 def reserved_variables(expr: str) -> list[str]:
-    names = config.data(*LANGUAGE_PATH)["reserved"]
+    names = config.data(*datafiles.LANGUAGES_DAX)["reserved"]
     reserved = frozenset(names["functions"]) | frozenset(names["keywords"])
     code = " ".join(text for kind, _, text in tokens(expr) if kind in ("word", "other"))
     seen: dict[str, str] = {}
@@ -233,7 +231,7 @@ def reserved_variables(expr: str) -> list[str]:
 @cache
 def _lexer() -> dict:
     syntax = _syntax()
-    close = config.data(*LANGUAGE_PATH)["references"]["close"]
+    close = config.data(*datafiles.LANGUAGES_DAX)["references"]["close"]
     return {
         "delimited": {syntax["string"]: ("string", syntax["string"]), syntax["quoted"]: ("quoted", syntax["quoted"]), syntax["bracket"]: ("bracket", close)},
         "line_comments": tuple(syntax["line_comments"]),
@@ -255,8 +253,8 @@ def _variable() -> re.Pattern:
 
 
 def _syntax() -> dict:
-    return config.data(*LANGUAGE_PATH)["syntax"]
+    return config.data(*datafiles.LANGUAGES_DAX)["syntax"]
 
 
 def _joined() -> dict:
-    return config.data(*LANGUAGE_PATH)["joined"]
+    return config.data(*datafiles.LANGUAGES_DAX)["joined"]

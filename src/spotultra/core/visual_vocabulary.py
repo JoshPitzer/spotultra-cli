@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
 from .catalog import content as catalog_content
 from .catalog import layout as catalog_layout
@@ -13,7 +13,6 @@ from .catalog import templates as catalog_templates
 
 CATALOG_FILE = "visual-catalog.yaml"
 EXTENSIONS_FILE = "native-extensions.yaml"
-MESSAGES_PATH = ("messages", "core", "core.yaml")
 
 
 def mapping(path: Path) -> dict:
@@ -94,4 +93,4 @@ def read(root: Path, template: dict | None = None) -> DesignCatalog:
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["visual_vocabulary"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["visual_vocabulary"]

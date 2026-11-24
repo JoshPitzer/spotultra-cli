@@ -1,10 +1,8 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from ..parsing import terms
 from ..parsing.terms import RELATIONSHIP
 from . import references
-
-INSTRUCTIONS_PATH = ("exchange", "instructions.yaml")
 
 
 def _ends(text) -> tuple[tuple, str, bool]:
@@ -24,7 +22,7 @@ def _related(model: dict, text) -> tuple[list, int | None]:
 
 def _missing(lines: list, text) -> SpecError:
     texts = terms.texts()["edit"]
-    shown = config.data(*INSTRUCTIONS_PATH)["joins"]["items"].join(map(str, lines)) or texts["none"]
+    shown = config.data(*datafiles.EXCHANGE_INSTRUCTIONS)["joins"]["items"].join(map(str, lines)) or texts["none"]
     return SpecError(texts["no_relationship"].format(text=text, lines=shown))
 
 

@@ -1,14 +1,12 @@
 import json
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core.catalog import inventory as catalog_inventory
 from ...core.catalog import roots as catalog_roots
 from ...core.project import Project
 from ...errors import ProjectError
 from ...exchange import layout
-
-MESSAGES = ("messages", "shared.yaml")
 
 
 def _path(project: Project):
@@ -22,9 +20,9 @@ def read(project: Project) -> dict:
     try:
         data = json.loads(path.read_text())
     except ValueError as e:
-        raise ProjectError(config.data(*MESSAGES)["state"]["not_json"].format(path=path, error=e)) from None
+        raise ProjectError(config.data(*datafiles.MESSAGES_SHARED)["state"]["not_json"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
-        raise ProjectError(config.data(*MESSAGES)["state"]["not_object"].format(path=path))
+        raise ProjectError(config.data(*datafiles.MESSAGES_SHARED)["state"]["not_object"].format(path=path))
     return data
 
 

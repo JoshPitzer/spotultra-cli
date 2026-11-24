@@ -2,20 +2,13 @@ import math
 import re
 from decimal import Decimal
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 from .. import dax, mcode
 from .semantic import Measure
 
-LANGUAGE = ("languages", "m.yaml")
-DAX_PATH = ("languages", "dax.yaml")
-FORMAT_PATH = ("formats", "tmdl.yaml")
-SPEC_PATH = ("project", "spec-keys.yaml")
-LAYOUT_PATH = ("exchange", "layout.yaml")
-SPEC_FILE = config.data(*LAYOUT_PATH)["project_paths"]["model"]
-VALUES_PATH = ("model", "declare.yaml")
-MESSAGES_PATH = ("messages", "core", "model.yaml")
-M_TYPES = config.data(*LANGUAGE)["column_types"]
+SPEC_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["project_paths"]["model"]
+M_TYPES = config.data(*datafiles.LANGUAGES_M)["column_types"]
 
 
 def m_text(value: str) -> str:
@@ -23,7 +16,7 @@ def m_text(value: str) -> str:
 
 
 def converter(kind: str, culture: str, fmt: str) -> str:
-    words = config.data(*LANGUAGE)["converter"]
+    words = config.data(*datafiles.LANGUAGES_M)["converter"]
     shape = words["kinds"][kind]
     options = words["options"].format(format=m_text(fmt), culture=m_text(culture))
     if words["zone_specifier"] in fmt:
@@ -37,7 +30,7 @@ def converter(kind: str, culture: str, fmt: str) -> str:
 
 
 def bound(parameter: str, column: dict | None) -> tuple[str | None, str | None]:
-    language = config.data(*LANGUAGE)
+    language = config.data(*datafiles.LANGUAGES_M)
     words = language["bound"]
     if column is None:
         return _refused(words, "unread", parameter=parameter)
@@ -65,7 +58,7 @@ def _refused(words: dict, reason: str, **values: object) -> tuple[None, str]:
 
 
 def key_pattern(kind: str, fmt: str) -> bool:
-    words = config.data(*LANGUAGE)["bound"]
+    words = config.data(*datafiles.LANGUAGES_M)["bound"]
     return kind in words["keys"]["kinds"] and _pure(fmt, words["pattern"])
 
 
@@ -115,7 +108,7 @@ def table_m(
     navigation: str, columns: list[dict], derived: list[dict] | None = None, filter_column: str | None = None, bounds: tuple[str, str] | None = None
 ) -> str:
     derived = derived or []
-    language = config.data(*LANGUAGE)
+    language = config.data(*datafiles.LANGUAGES_M)
     step, form, temporary = language["steps"], language["forms"], language["temporary"]
     sources = list(dict.fromkeys(c["from"] for c in columns))
     temp = {s: temporary["source"].format(index=i) for i, s in enumerate(sources)}
@@ -175,13 +168,13 @@ def _let(language: dict, steps: list[tuple[str, str]], result: str) -> str:
 
 
 def renamed(m: str, old: str, new: str) -> str:
-    language = config.data(*LANGUAGE)
+    language = config.data(*datafiles.LANGUAGES_M)
     step = language["steps"]["renamed"]
     return _let(language, [(step, m.strip())], language["forms"]["rename"].format(previous=step, pairs=_pairs(language, [(old, new)])))
 
 
 def _indent(expr: str) -> str:
-    shape = config.data(*LANGUAGE)["let"]
+    shape = config.data(*datafiles.LANGUAGES_M)["let"]
     return expr.replace(shape["line"], shape["nested"])
 
 
@@ -190,8 +183,8 @@ _CURRENCY = Decimal("922337203685477.5807")
 
 def key(raw: str, column_type: str, blank_allowed: bool = True) -> tuple[str, object]:
     text = str(raw)
-    types, accepted = config.data(*FORMAT_PATH)["data_types"], config.data(*VALUES_PATH)["label_keys"]
-    literals, texts = config.data(*DAX_PATH)["key_literals"], _texts()["label_keys"]
+    types, accepted = config.data(*datafiles.FORMATS_TMDL)["data_types"], config.data(*datafiles.MODEL_DECLARE)["label_keys"]
+    literals, texts = config.data(*datafiles.LANGUAGES_DAX)["key_literals"], _texts()["label_keys"]
     if column_type == types["int64"]:
         if not re.fullmatch(accepted["integer"], text.strip()):
             raise ValueError(texts["integer"].format(raw=raw))
@@ -225,8 +218,8 @@ def key(raw: str, column_type: str, blank_allowed: bool = True) -> tuple[str, ob
 
 
 def labels(table: str, key_column: str, pairs: list[tuple[str, str]], otherwise: str | None, else_sort: str) -> tuple[str, str]:
-    shape, separator = config.data(*DAX_PATH)["labels"], config.data(*DAX_PATH)["syntax"]["list_separator"]
-    first = config.data(*SPEC_PATH)[SPEC_FILE]["else_sorts"]["first"]
+    shape, separator = config.data(*datafiles.LANGUAGES_DAX)["labels"], config.data(*datafiles.LANGUAGES_DAX)["syntax"]["list_separator"]
+    first = config.data(*datafiles.PROJECT_SPEC_KEYS)[SPEC_FILE]["else_sorts"]["first"]
     ref = dax.column(table, key_column)
     order = list(dict.fromkeys(label.lower() for _, label in pairs))
     if otherwise is not None and otherwise.lower() not in order:
@@ -247,7 +240,7 @@ def labels(table: str, key_column: str, pairs: list[tuple[str, str]], otherwise:
 
 
 def count_measure(expr: str, functions: list[str], counts: set[str] | None = None) -> bool:
-    language = config.data(*DAX_PATH)
+    language = config.data(*datafiles.LANGUAGES_DAX)
     words, references = language["counting"], language["references"]
     tokens = [(kind, text) for kind, _, text in dax.tokens(expr) if kind != "comment" and not (kind == "other" and text.isspace())]
     i = 0
@@ -278,24 +271,24 @@ def count_measures(measures: list[Measure], functions: list[str]) -> set[str]:
 
 
 def zero_display(base: str) -> str:
-    shape = config.data(*DAX_PATH)["zero_display"]
+    shape = config.data(*datafiles.LANGUAGES_DAX)["zero_display"]
     return shape["form"].format(variable=shape["variable"], reference=_reference(base))
 
 
 def zero_display_base(expr: str) -> str | None:
-    language = config.data(*DAX_PATH)
+    language = config.data(*datafiles.LANGUAGES_DAX)
     references = language["references"]
     match = re.match(language["zero_display"]["pattern"], expr or "", re.I | re.S)
     return match.group(2).replace(references["close_escaped"], references["close"]) if match else None
 
 
 def _reference(name: str) -> str:
-    references = config.data(*DAX_PATH)["references"]
+    references = config.data(*datafiles.LANGUAGES_DAX)["references"]
     return references["measure"].format(name=name.replace(references["close"], references["close_escaped"]))
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)
+    return config.data(*datafiles.MESSAGES_CORE_MODEL)
 
 
 def companions(measures: list[Measure], rules: dict) -> list[Measure]:
@@ -312,13 +305,13 @@ def companions(measures: list[Measure], rules: dict) -> list[Measure]:
 
 
 def comparisons(measures: list[Measure], spec: dict | None, rules: dict) -> list[Measure]:
-    names = (spec or {}).get(config.data(*SPEC_PATH)[SPEC_FILE]["prior_year"]) or []
+    names = (spec or {}).get(config.data(*datafiles.PROJECT_SPEC_KEYS)[SPEC_FILE]["prior_year"]) or []
     if not names:
         return []
     words, draft = rules.get("prior_year"), rules.get("draft")
     if not isinstance(words, dict) or not isinstance(draft, dict):
         raise SpecError(_texts()["template_rules"]["prior_year"])
-    forms, percent = config.data(*DAX_PATH)["compare"], config.data(*VALUES_PATH)["percent"]
+    forms, percent = config.data(*datafiles.LANGUAGES_DAX)["compare"], config.data(*datafiles.MODEL_DECLARE)["percent"]
     by_name = {m.name: m for m in measures}
     out: list[Measure] = []
     for name in names:

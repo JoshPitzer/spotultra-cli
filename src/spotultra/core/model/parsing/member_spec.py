@@ -1,6 +1,6 @@
 import re
 
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from ... import dax, specyaml
 from ..semantic import Measure, Relationship
@@ -23,7 +23,7 @@ def parsed_measure(spec, names: list[str], warnings: list[str], errors: specyaml
     except SpecError as e:
         errors.add(parent, index, texts["prefixed"].format(name=name, message=e))
         return None
-    if re.search(config.data(*dax.LANGUAGE_PATH)["measure_checks"]["zero_ended"], expr.strip()):
+    if re.search(config.data(*datafiles.LANGUAGES_DAX)["measure_checks"]["zero_ended"], expr.strip()):
         warnings.append(texts["zero_ended"].format(name=name))
     return Measure(**{**spec, "name": name, "expr": expr})
 
@@ -38,7 +38,7 @@ def parsed_relationship(text, errors: specyaml.Errors, parent, index: int) -> Re
 
 
 def _unquoted(table: str) -> str:
-    syntax = config.data(*dax.LANGUAGE_PATH)["syntax"]
+    syntax = config.data(*datafiles.LANGUAGES_DAX)["syntax"]
     quote = syntax["quoted"]
     table = table.strip()
     return table[1:-1].replace(syntax["quoted_escaped"], quote) if len(table) > 1 and table[0] == table[-1] == quote else table

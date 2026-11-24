@@ -2,17 +2,13 @@ from pathlib import Path
 
 import yaml
 
-from .... import config
+from .... import config, datafiles
 from ....errors import ProjectError
 from ....exchange import layout
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-COMMON_FILE = "common.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["assignments"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["assignments"]
 
 
 def parse(values: list[str], file: str | None) -> dict:
@@ -21,7 +17,7 @@ def parse(values: list[str], file: str | None) -> dict:
     if file:
         path = Path(file)
         if not path.is_file():
-            raise ProjectError(config.data(MESSAGES_DIR, COMMON_FILE)["files"]["not_found"].format(path=path))
+            raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["not_found"].format(path=path))
         try:
             data = yaml.safe_load(path.read_text())
         except (OSError, ValueError, yaml.YAMLError) as e:

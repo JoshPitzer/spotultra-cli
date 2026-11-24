@@ -1,32 +1,28 @@
 import re
 
-from .... import config
+from .... import config, datafiles
 from .. import theme as theming
 from . import objects as object_checks
 from . import options, scalars
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-SCHEMA_PATH = ("report", "theme.yaml")
-VALUES_PATH = ("report", "template.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["template"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["template"]
 
 
-CULTURE = re.compile(config.data(*VALUES_PATH)["patterns"]["culture"])
-FRESHNESS_KEYS = tuple(config.data(*SCHEMA_PATH)["freshness_keys"])
-PRIOR_YEAR_WORDS = tuple(config.data(*SCHEMA_PATH)["prior_year_words"])
-REPORT_BEHAVIOURS = tuple(config.data(*SCHEMA_PATH)["report_behaviours"])
-RULE_KEYS = {section: tuple(keys) for section, keys in config.data(*SCHEMA_PATH)["rule_keys"].items()}
-SYNC_KEYS = tuple(config.data(*SCHEMA_PATH)["sync_keys"])
+CULTURE = re.compile(config.data(*datafiles.REPORT_TEMPLATE)["patterns"]["culture"])
+FRESHNESS_KEYS = tuple(config.data(*datafiles.REPORT_THEME)["freshness_keys"])
+PRIOR_YEAR_WORDS = tuple(config.data(*datafiles.REPORT_THEME)["prior_year_words"])
+REPORT_BEHAVIOURS = tuple(config.data(*datafiles.REPORT_THEME)["report_behaviours"])
+RULE_KEYS = {section: tuple(keys) for section, keys in config.data(*datafiles.REPORT_THEME)["rule_keys"].items()}
+SYNC_KEYS = tuple(config.data(*datafiles.REPORT_THEME)["sync_keys"])
 
 
 def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     out = theming.rule_problems(rules)
     if out:
         return out
-    texts, missing_key = _texts(), config.data(*MESSAGES_PATH)["regions"]["key_missing"]
+    texts, missing_key = _texts(), config.data(*datafiles.MESSAGES_CORE_REPORT)["regions"]["key_missing"]
     out += [texts["rule_section"].format(section=section) for section in rules if section not in theming.RULE_SECTIONS]
     for section, keys in RULE_KEYS.items():
         out += [missing_key.format(where=section, key=key) for key in keys if rules[section].get(key) is None]
@@ -66,7 +62,7 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     if not scalars.positive(rules["verify"]["slow_seconds"]):
         out.append(texts["rule_slow_seconds"])
     out += [texts["rule_model_text"].format(key=key) for key in RULE_KEYS["model"] if not isinstance(rules["model"][key], str) or not rules["model"][key]]
-    if rules["model"]["else_sort"] not in config.data(*VALUES_PATH)["else_sorts"]:
+    if rules["model"]["else_sort"] not in config.data(*datafiles.REPORT_TEMPLATE)["else_sorts"]:
         out.append(texts["rule_else_sort"])
     out += [
         texts["rule_draft_text"].format(key=key)
@@ -91,7 +87,7 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     ]
     if isinstance(rules["model"]["culture"], str) and not CULTURE.match(rules["model"]["culture"]):
         out.append(texts["rule_culture"])
-    forbidden = config.data(*VALUES_PATH)["draft_forbidden"]
+    forbidden = config.data(*datafiles.REPORT_TEMPLATE)["draft_forbidden"]
     out += [
         texts["rule_draft_quote"].format(key=key)
         for key in RULE_KEYS["draft"]

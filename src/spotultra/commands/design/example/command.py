@@ -1,34 +1,27 @@
-from .... import config
+from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import roots as catalog_roots
 from ....errors import ProjectError
 from . import canvas, layers, review, ruler, staging, state, texts
 
-RECORDS_FILE = "records.yaml"
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-HELP_DIR = "help"
-HELP_COMMANDS_DIR = "commands"
-HELP_FILE = "example.yaml"
-LAYOUT_PATH = ("exchange", "layout.yaml")
 CHART_AREA = "canvas-chart-area"
 
 
 def _records() -> dict:
-    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["command"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["command"]
 
 
 def _output() -> dict:
-    return config.data(texts.TEXT_DIR, texts.OUTPUT_FILE)
+    return config.data(*datafiles.EXAMPLE_OUTPUT)
 
 
 def _help() -> dict:
-    return config.data(HELP_DIR, HELP_COMMANDS_DIR, HELP_FILE)
+    return config.data(*datafiles.HELP_COMMANDS_EXAMPLE)
 
 
 def _chart_area() -> tuple[str, str]:
@@ -66,7 +59,7 @@ def run(
 ):
     records = _records()
     actions, keys = records["actions"], records["result"]
-    example_key = config.data(*LAYOUT_PATH)["example_manifest"]["example"]
+    example_key = config.data(*datafiles.EXCHANGE_LAYOUT)["example_manifest"]["example"]
     if colour is not None and (action != actions["background"] or not example or file or steps):
         raise ProjectError(_messages()["colour"])
     if surfaces and (action != actions["background"] or not example or file or steps):

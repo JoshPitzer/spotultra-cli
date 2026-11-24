@@ -6,7 +6,7 @@ import pytest
 import yaml
 from conftest import BOUND_MODEL, WORKSPACE, replay
 
-from spotultra import config
+from spotultra import config, datafiles
 from spotultra.commands.develop import verify
 from spotultra.commands.shared import publish, session, state, target
 from spotultra.core.catalog import records as catalog_records
@@ -332,7 +332,7 @@ def test_summary_explains_empty_visuals_only_when_there_are_some():
     assert "empty_means" not in verify.summary(base, "d")["visuals"]
     entry = {"page": "P", "type": "cardVisual", "title": "", "fields": ["[X]"], "measures": ["[X]"], "detail": "BLANK"}
     out = verify.summary({**base, "visuals": {"ok": 1, "empty": [entry], "errors": []}}, "d")["visuals"]
-    assert out["empty_means"] == config.data(*verify.MESSAGES)["verify"]["empty_means"] and "not a failure" in out["empty_means"]
+    assert out["empty_means"] == config.data(*datafiles.MESSAGES_DEVELOP)["verify"]["empty_means"] and "not a failure" in out["empty_means"]
 
 
 def test_in_check_can_allow_blank(built, tenant):

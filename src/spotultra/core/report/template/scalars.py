@@ -1,11 +1,9 @@
 import math
 import re
 
-from .... import config
+from .... import config, datafiles
 
-PATTERNS_PATH = ("report", "patterns.yaml")
-THEME_PATH = ("report", "theme.yaml")
-COLOUR = re.compile(config.data(*PATTERNS_PATH)["anchored_hex_colour"])
+COLOUR = re.compile(config.data(*datafiles.REPORT_PATTERNS)["anchored_hex_colour"])
 
 
 def colour(value: object) -> bool:
@@ -44,6 +42,6 @@ def number(value: object) -> bool:
 
 def at(data: dict, path: str) -> object:
     node: object = data
-    for part in path.split(config.data(*THEME_PATH)["slots"]["separator"]):
+    for part in path.split(config.data(*datafiles.REPORT_THEME)["slots"]["separator"]):
         node = node.get(part) if isinstance(node, dict) else None
     return node

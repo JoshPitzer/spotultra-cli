@@ -2,25 +2,22 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...errors import ConfigError, ProjectError
 from ...exchange import layout
 
-FOLDER = "capabilities"
 INDEX_FILE = "index.yaml"
 TOP_KEY = "categories"
 LEVEL_KEY = "subcategories"
 LEAF_KEYS = ("ask", "run", "more", "related")
-MESSAGES = ("messages", "setup.yaml")
-COMMON = ("messages", "common.yaml")
 
 
 def home() -> Path:
-    return config.data_root() / FOLDER
+    return config.data_root().joinpath(*datafiles.CAPABILITIES_FOLDER)
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["capabilities"]
+    return config.data(*datafiles.MESSAGES_SETUP)["capabilities"]
 
 
 def _read(path: Path) -> dict:
@@ -29,7 +26,7 @@ def _read(path: Path) -> dict:
     except (OSError, yaml.YAMLError) as e:
         raise ConfigError(_texts()["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
-        raise ConfigError(config.data(*COMMON)["files"]["not_mapping"].format(path=path))
+        raise ConfigError(config.data(*datafiles.MESSAGES_COMMON)["files"]["not_mapping"].format(path=path))
     return data
 
 

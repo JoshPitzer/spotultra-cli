@@ -1,4 +1,4 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from ... import dax, specyaml
 from ..semantic import Model, Table
@@ -97,7 +97,7 @@ def _expressions(model: Model, spec: dict, errors: specyaml.Errors) -> None:
 
 
 def builds_on_dax_columns(where: str, tables: list[Table], names: list[str]) -> bool:
-    table_name, _, column_name = where[:-1].rpartition(config.data(*dax.LANGUAGE_PATH)["syntax"]["bracket"])
+    table_name, _, column_name = where[:-1].rpartition(config.data(*datafiles.LANGUAGES_DAX)["syntax"]["bracket"])
     table = next((t for t in tables if t.name == table_name), None)
     column = next((c for c in table.columns if c.name == column_name), None) if table else None
     if column is None or not column.expr:

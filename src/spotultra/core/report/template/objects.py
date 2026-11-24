@@ -1,12 +1,10 @@
 import string
 
-from .... import config
-
-MESSAGES_PATH = ("messages", "core", "report.yaml")
+from .... import config, datafiles
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["template"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["template"]
 
 
 def object_problems(where: str, objects: object) -> list[str]:

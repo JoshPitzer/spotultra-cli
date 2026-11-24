@@ -1,9 +1,7 @@
 import json
 
-from .. import config
+from .. import config, datafiles
 from ..commands.shared import session
-
-MESSAGES = ("messages", "cli.yaml")
 
 
 def render(result, args) -> str:
@@ -20,7 +18,7 @@ def render(result, args) -> str:
 def _lines(value, pad: str = "", seconds: bool = False) -> list[str]:
     if isinstance(value, list):
         return [line for x in value for line in _item(x, pad)]
-    marks = config.data(*MESSAGES)["render"]
+    marks = config.data(*datafiles.MESSAGES_CLI)["render"]
     stages = session.exchange_names()["result"]["stages"]
     out = []
     for k, v in value.items():
@@ -32,7 +30,7 @@ def _lines(value, pad: str = "", seconds: bool = False) -> list[str]:
 
 
 def _item(value, pad: str) -> list[str]:
-    marks = config.data(*MESSAGES)["render"]
+    marks = config.data(*datafiles.MESSAGES_CLI)["render"]
     if not isinstance(value, dict):
         return [pad + marks["bullet"] + str(value)]
     inner = pad + marks["indent"]

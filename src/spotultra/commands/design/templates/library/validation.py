@@ -1,23 +1,18 @@
 import re
 from pathlib import Path
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.report.fields import field_list
 from .....errors import ProjectError
 from . import terms
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["library"]
 
 
 def _pbir() -> dict:
-    return config.data(FORMATS_DIR, PBIR_FILE)
+    return config.data(*datafiles.FORMATS_PBIR)
 
 
 def visual(library, entry: dict) -> None:

@@ -1,22 +1,15 @@
 import re
 from copy import deepcopy
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.report import slots
 from .....errors import ProjectError
 from . import terms
 from .catalog import Catalog
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
-REPORT_DIR = "report"
-FIGURES_FILE = "figures.yaml"
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["library"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["library"]
 
 
 def selected(library: Catalog, slot, index: int) -> tuple[dict, str]:
@@ -46,7 +39,7 @@ def selected(library: Catalog, slot, index: int) -> tuple[dict, str]:
             candidates = leading or fitting
             return min(candidates, key=lambda entry: len(library._values(entry))), kind
         return max(records, key=lambda entry: len(library._numeric[entry["id"]])), kind
-    pbir = config.data(FORMATS_DIR, PBIR_FILE)
+    pbir = config.data(*datafiles.FORMATS_PBIR)
     objects, show = pbir["objects"], pbir["properties"]["show"]
     legend = any(item.get(objects["properties"], {}).get(show) is True for item in slot.visual.get("objects", {}).get(objects["legend"], []))
     default = next(entry for entry in records if entry.get("default"))
@@ -70,7 +63,7 @@ def figure(catalog: Catalog, slot, index: int = 0):
     if slot.figure.get("components"):
         if not catalog._composites:
             raise ProjectError(_messages()["composite_missing"])
-        figures = config.data(REPORT_DIR, FIGURES_FILE)
+        figures = config.data(*datafiles.REPORT_FIGURES)
         roles = figures["roles"]
         unbound = tuple(roles[name] for name in figures["unbound_roles"])
         record = catalog._composites[index % len(catalog._composites)]

@@ -5,13 +5,11 @@ import textwrap
 from dataclasses import replace
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from .. import dax, storage
 from . import policy
 from .semantic import Column, Measure, Model, Table
 
-FORMAT_PATH = ("formats", "tmdl.yaml")
-KINDS_PATH = ("exchange", "kinds.yaml")
 ITEM_KIND = "semantic_model"
 
 
@@ -23,7 +21,7 @@ def name(n: str) -> str:
 def write(model: Model, out_dir: Path) -> Path:
     words = _words()
     files = words["files"]
-    target = storage.child_path(out_dir, model.name, "." + config.data(*KINDS_PATH)[ITEM_KIND])
+    target = storage.child_path(out_dir, model.name, "." + config.data(*datafiles.EXCHANGE_KINDS)[ITEM_KIND])
     with storage.staged_directory(target) as root:
         definition = root / files["definition"]
         tables_dir = definition / files["tables"]
@@ -83,7 +81,7 @@ def _relationships(model: Model) -> str:
 
 
 def _words() -> dict:
-    return config.data(*FORMAT_PATH)
+    return config.data(*datafiles.FORMATS_TMDL)
 
 
 def _table(t: Table) -> str:

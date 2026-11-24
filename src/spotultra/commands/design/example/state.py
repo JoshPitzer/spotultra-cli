@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from .... import config
+from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.report import controls as report_controls
@@ -10,16 +10,13 @@ from ....core.report.template import options as template_options
 from . import choices, palette, readiness, staging, texts, transaction, warning
 from .visuals import design as visual_design
 
-RECORDS_FILE = "records.yaml"
-LAYOUT_PATH = ("exchange", "layout.yaml")
-
 
 def _records() -> dict:
-    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _example(entry: dict) -> str:
-    return entry[config.data(*LAYOUT_PATH)["example_manifest"]["example"]]
+    return entry[config.data(*datafiles.EXCHANGE_LAYOUT)["example_manifest"]["example"]]
 
 
 def state(root: Path, example: str) -> dict:
@@ -50,7 +47,7 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
     untyped = readiness.untyped(record, specs)
     undecided = readiness.undecided(record, specs, context, stage)
     layout_problems = readiness.text_layout_problems(stage, record, specs)
-    guidance = yaml.safe_load((config.data_root() / texts.TEXT_DIR / texts.DESIGN_FILE).read_text())
+    guidance = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
     designs_chosen = {
         spec["layer"]: {
             records["design_choice"]["recorded"]: record[held["targets"]][name].get(keys["design"]),

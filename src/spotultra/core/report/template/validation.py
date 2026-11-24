@@ -1,4 +1,4 @@
-from .... import config
+from .... import config, datafiles
 from .. import regions
 from .. import theme as theming
 from . import files as file_checks
@@ -6,22 +6,20 @@ from . import rules as rule_checks
 from . import slot_content, slot_data, text_runs
 from . import styles as style_checks
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-
 
 def template_problems(template: dict, override: dict | None = None) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
-    texts = config.data(*MESSAGES_PATH)["template"]
+    texts = config.data(*datafiles.MESSAGES_CORE_REPORT)["template"]
     theme, layout = template.get("theme"), template.get("layout")
     if not isinstance(theme, dict):
-        return [("theme", config.data(*MESSAGES_PATH)["regions"]["layout_mapping"])]
+        return [("theme", config.data(*datafiles.MESSAGES_CORE_REPORT)["regions"]["layout_mapping"])]
     found += [("theme", texts["theme_key"].format(key=key, keys=config.listed(theming.THEME_KEYS))) for key in theme if key not in theming.THEME_KEYS]
     if override:
         found += [
             ("theme", texts["override_key"].format(key=key, keys=config.listed(theming.THEME_KEYS))) for key in override if key not in theming.OVERRIDE_KEYS
         ]
     if not isinstance(layout, dict):
-        found.append(("layout", config.data(*MESSAGES_PATH)["regions"]["layout_mapping"]))
+        found.append(("layout", config.data(*datafiles.MESSAGES_CORE_REPORT)["regions"]["layout_mapping"]))
     if found:
         return found
     values = theming.values_of(theme, layout, override)

@@ -1,26 +1,21 @@
 from dataclasses import dataclass, field
 from itertools import pairwise
 
-from ... import config
+from ... import config, datafiles
 from . import controls, figure_components, headers, navigation
 from .layout import Box
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "slots.yaml")
-SPEC_KEYS_PATH = ("project", "spec-keys.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-
 
 def _values() -> dict:
-    return config.data(*VALUES_PATH)
+    return config.data(*datafiles.REPORT_SLOTS)
 
 
 def _spec() -> dict:
-    return config.data(*SPEC_KEYS_PATH)["report.yaml"]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["slots"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["slots"]
 
 
 ROLES = tuple(_values()["roles"].values())
@@ -101,7 +96,7 @@ def paint_order(boxes: list[Box], panels: list[int]) -> list[int]:
 
 
 def reserved(slot: Slot, inside: list[Slot]) -> dict[str, int]:
-    properties = config.data(*PBIR_PATH)["properties"]
+    properties = config.data(*datafiles.FORMATS_PBIR)["properties"]
     top, bottom = properties["top"], properties["bottom"]
     outer = slot.box
     upper = [other for other in inside if 2 * other.box.y + other.box.height < 2 * outer.y + outer.height]
@@ -121,7 +116,7 @@ def problems(entries: object, canvas: dict) -> list[str]:
     texts = _texts()
     if not isinstance(entries, list) or not entries:
         return [texts["list"].format(keys=config.listed(NUMBERS))]
-    values, member = _values(), config.data(*MESSAGES_PATH)["headers"]["problem"]
+    values, member = _values(), config.data(*datafiles.MESSAGES_CORE_REPORT)["headers"]["problem"]
     roles = values["roles"]
     out: list[str] = []
     margin, right, bottom = int(canvas["margin"]), int(canvas["width"]) - int(canvas["margin"]), int(canvas["height"])
@@ -248,7 +243,7 @@ def appearance_gaps(value: object, where: str) -> list[str]:
 
 
 def supports_legend(binding: str, roles: dict, palette: dict) -> bool:
-    names, bindings = config.data(*PBIR_PATH)["visual_roles"], _values()["legend_bindings"]
+    names, bindings = config.data(*datafiles.FORMATS_PBIR)["visual_roles"], _values()["legend_bindings"]
     series = palette.get("series_roles", (names["series"],))
     if binding == bindings["measures"]:
         return sum(len(roles.get(key, [])) for key in palette.get("measures", (names["y"], names["y2"]))) > 1

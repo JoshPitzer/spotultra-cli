@@ -1,15 +1,13 @@
-from .... import config
+from .... import config, datafiles
 from .. import layout, pbir, regions
 from ..fields import field_list
 from .base import Base
-
-REGIONS_PATH = ("report", "regions.yaml")
 
 
 class Chrome(Base):
     @staticmethod
     def _chrome_words() -> dict:
-        return config.data(*REGIONS_PATH)["chrome_items"]
+        return config.data(*datafiles.REPORT_REGIONS)["chrome_items"]
 
     def _chrome(self, figures: list[tuple[str, list]]) -> layout.Box:
         given, texts = self._keys(), self._texts()

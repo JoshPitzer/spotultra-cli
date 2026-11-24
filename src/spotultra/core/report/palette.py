@@ -3,28 +3,22 @@ import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 from . import pbir
 from .fields import Ref
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "palette.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-PATTERNS_PATH = ("report", "patterns.yaml")
-TMDL_PATH = ("formats", "tmdl.yaml")
-
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["palette"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["palette"]
 
 
 def _modes() -> dict:
-    return config.data(*VALUES_PATH)["modes"]
+    return config.data(*datafiles.REPORT_PALETTE)["modes"]
 
 
 def key(ref: Ref) -> str:
-    return config.data(*VALUES_PATH)["member_key"].format(entity=ref.entity, prop=ref.prop)
+    return config.data(*datafiles.REPORT_PALETTE)["member_key"].format(entity=ref.entity, prop=ref.prop)
 
 
 def validate(profile: object) -> dict:
@@ -94,8 +88,8 @@ def requirements(refs: dict[str, list[Ref]], profile: dict) -> list[Ref]:
 
 
 def _literal(value: object, ref: Ref) -> str:
-    forms, written = pbir.names()["literals"], config.data(*PBIR_VALUES_PATH)["datetime"]
-    types = config.data(*TMDL_PATH)["data_types"]
+    forms, written = pbir.names()["literals"], config.data(*datafiles.REPORT_PBIR)["datetime"]
+    types = config.data(*datafiles.FORMATS_TMDL)["data_types"]
     if value is None:
         return forms["null_value"]
     if ref.type == types["string"] and isinstance(value, str):
@@ -114,7 +108,7 @@ def _literal(value: object, ref: Ref) -> str:
                     parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
                 return forms["datetime"].format(value=parsed.isoformat(timespec=written["timespec"]))
             if isinstance(parsed, date):
-                return forms["datetime"].format(value=config.data(*VALUES_PATH)["midnight"].format(date=parsed.isoformat()))
+                return forms["datetime"].format(value=config.data(*datafiles.REPORT_PALETTE)["midnight"].format(date=parsed.isoformat()))
         except ValueError:
             pass
     raise SpecError(_texts()["incompatible"].format(value=value, key=key(ref), type=ref.type))
@@ -128,7 +122,7 @@ def _selector(ref: Ref, value: str) -> dict:
 
 
 def _colours(values: list[str]) -> list[str]:
-    pattern = config.data(*PATTERNS_PATH)["hex_colour"]
+    pattern = config.data(*datafiles.REPORT_PATTERNS)["hex_colour"]
     if not isinstance(values, list) or any(not isinstance(value, str) or re.fullmatch(pattern, value) is None for value in values):
         raise SpecError(_texts()["colours"])
     return [value.upper() for value in values]

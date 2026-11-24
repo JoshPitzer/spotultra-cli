@@ -1,13 +1,5 @@
-from ... import config
+from ... import config, datafiles
 
-DESIGN_DIR = "design"
-CONSTANTS_FILE = "constants.yaml"
-FRAMING_FILE = "framing.yaml"
-MEASURE_FILE = "measure.yaml"
-RENDERING_FILE = "rendering.yaml"
-MESSAGES_PATH = ("messages", "core", "design.yaml")
-TARGETS_PATH = ("example", "targets.yaml")
-RECORDS_PATH = ("example", "records.yaml")
 TARGET_LAYER = "layer"
 TARGET_FILE = "file"
 CANVAS_TARGET = "canvas-content"
@@ -15,27 +7,27 @@ BACKGROUND_TARGET = "canvas-background"
 
 
 def constants_data() -> dict:
-    return config.data(DESIGN_DIR, CONSTANTS_FILE)
+    return config.data(*datafiles.DESIGN_CONSTANTS)
 
 
 def framing_data() -> dict:
-    return config.data(DESIGN_DIR, FRAMING_FILE)
+    return config.data(*datafiles.DESIGN_FRAMING)
 
 
 def measure_data() -> dict:
-    return config.data(DESIGN_DIR, MEASURE_FILE)
+    return config.data(*datafiles.DESIGN_MEASURE)
 
 
 def rendering_data() -> dict:
-    return config.data(DESIGN_DIR, RENDERING_FILE)
+    return config.data(*datafiles.DESIGN_RENDERING)
 
 
 def messages() -> dict:
-    return config.data(*MESSAGES_PATH)
+    return config.data(*datafiles.MESSAGES_CORE_DESIGN)
 
 
 def records() -> dict:
-    return config.data(*RECORDS_PATH)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _limit(name: str) -> int | float:
@@ -43,12 +35,12 @@ def _limit(name: str) -> int | float:
 
 
 def _target_file(target: str) -> str:
-    return config.data(*TARGETS_PATH)[target][TARGET_FILE]
+    return config.data(*datafiles.EXAMPLE_TARGETS)[target][TARGET_FILE]
 
 
 CANVAS_FILE = _target_file(CANVAS_TARGET)
 BACKGROUND_FILE = _target_file(BACKGROUND_TARGET)
-LAYERS = tuple(target[TARGET_LAYER] for target in config.data(*TARGETS_PATH).values() if TARGET_LAYER in target)
+LAYERS = tuple(target[TARGET_LAYER] for target in config.data(*datafiles.EXAMPLE_TARGETS).values() if TARGET_LAYER in target)
 MARGIN = _limit("margin")
 DIAGONAL = 1 - 2**-0.5
 FRAME_TOLERANCE = _limit("frame_tolerance")

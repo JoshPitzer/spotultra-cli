@@ -2,20 +2,16 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from .... import config
+from .... import config, datafiles
 from ....errors import ProjectError
-
-MESSAGES_PATH = ("messages", "core", "design.yaml")
-FRAMING_PATH = ("design", "framing.yaml")
-RECORDS_PATH = ("example", "records.yaml")
 
 
 def load(path: Path) -> Image.Image:
-    texts = config.data(*MESSAGES_PATH)["loading"]
+    texts = config.data(*datafiles.MESSAGES_CORE_DESIGN)["loading"]
     if not path.is_file():
         raise ProjectError(texts["missing"].format(path=path))
-    matte = config.data(*FRAMING_PATH)["matte"]
-    records = config.data(*RECORDS_PATH)
+    matte = config.data(*datafiles.DESIGN_FRAMING)["matte"]
+    records = config.data(*datafiles.EXAMPLE_RECORDS)
     keys = records["input_normalization"]
     try:
         with Image.open(path) as source:
@@ -56,7 +52,7 @@ def load(path: Path) -> Image.Image:
 def _alpha_corners(alpha: Image.Image) -> dict[str, int]:
     w, h = alpha.size
     px = alpha.load()
-    names = config.data(*RECORDS_PATH)["corner_names"]
+    names = config.data(*datafiles.EXAMPLE_RECORDS)["corner_names"]
     starts = {
         names["top_left"]: (0, 0, 1, 1),
         names["top_right"]: (w - 1, 0, -1, 1),

@@ -3,29 +3,28 @@ from functools import cache
 
 import yaml
 
+from .. import datafiles
 from ..config import data, data_root, listed
 from ..errors import ConfigError, ProjectError
 
-MESSAGES_PATH = ("messages", "core", "core.yaml")
 
-
-def _read(relative: str):
-    path = data_root() / "library" / relative
+def _read(parts: tuple[str, ...]):
+    path = data_root().joinpath(*parts)
     if not path.exists():
         raise ConfigError(f"library file not found: {path}")
     return yaml.safe_load(path.read_text())
 
 
 def exchange_names() -> dict:
-    return data("exchange", "layout.yaml")
+    return data(*datafiles.EXCHANGE_LAYOUT)
 
 
 def spec_keys() -> dict:
-    return data("project", "spec-keys.yaml")
+    return data(*datafiles.PROJECT_SPEC_KEYS)
 
 
 def exchange_texts() -> dict:
-    return data("exchange", "instructions.yaml")
+    return data(*datafiles.EXCHANGE_INSTRUCTIONS)
 
 
 def refusal(name: str, /, **values) -> str:
@@ -34,7 +33,7 @@ def refusal(name: str, /, **values) -> str:
 
 @cache
 def sources() -> dict[str, dict]:
-    folder = data_root() / "library" / "sources"
+    folder = data_root().joinpath(*datafiles.LIBRARY_SOURCES_FOLDER)
     return {f.stem: yaml.safe_load(f.read_text()) for f in sorted(folder.glob("*.yaml"))}
 
 
@@ -74,7 +73,7 @@ def connection_params(template_name: str, path: str) -> dict[str, str]:
 
 @cache
 def probe() -> dict:
-    return _read("probe.yaml")
+    return _read(datafiles.LIBRARY_PROBE)
 
 
 def template_for(connection_type: str | None) -> dict | None:
@@ -83,4 +82,4 @@ def template_for(connection_type: str | None) -> dict | None:
 
 
 def _texts() -> dict:
-    return data(*MESSAGES_PATH)["library"]
+    return data(*datafiles.MESSAGES_CORE_CORE)["library"]

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from .... import config
+from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.design import constants, measure, shades
 from ....core.design.framing import boxes as framing_boxes
@@ -12,23 +12,17 @@ from ....core.design.margins import background as margins_background
 from ....core.design.margins import surfaces as margins_surfaces
 from . import layers, navigation, staging, texts, transaction
 
-RECORDS_FILE = "records.yaml"
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-DESIGN_DIR = "design"
-FRAMING_FILE = "framing.yaml"
-
 
 def _records() -> dict:
-    return config.data(texts.TEXT_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["canvas"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["canvas"]
 
 
 def _framing() -> dict:
-    return config.data(DESIGN_DIR, FRAMING_FILE)
+    return config.data(*datafiles.DESIGN_FRAMING)
 
 
 def capture(raw: Path, stage: Path, box: str | None, radius: int | None = None) -> dict:

@@ -1,20 +1,16 @@
 from itertools import combinations, pairwise
 
-from .... import config
+from .... import config, datafiles
 from ....core.design import constants
 from . import staging
 
-EXAMPLE_DIR = "example"
-RECORDS_FILE = "records.yaml"
-DESIGN_FILE = "design.yaml"
-
 
 def _records() -> dict:
-    return config.data(EXAMPLE_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _role_overlap() -> dict:
-    return config.data(EXAMPLE_DIR, DESIGN_FILE)["role_overlap"]
+    return config.data(*datafiles.EXAMPLE_DESIGN)["role_overlap"]
 
 
 def overlaps(box, other) -> bool:

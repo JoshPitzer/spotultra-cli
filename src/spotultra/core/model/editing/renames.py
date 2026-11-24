@@ -1,11 +1,11 @@
-from .... import config
+from .... import config, datafiles
 from .. import declare
 from ..parsing import terms
 from . import lookup, references
 
 
 def rename_table(model: dict, args) -> str:
-    arguments, keys, texts = config.data(*lookup.EDIT_PATH)["arguments"], terms.keys(), terms.texts()["edit"]
+    arguments, keys, texts = config.data(*datafiles.MODEL_EDIT)["arguments"], terms.keys(), terms.texts()["edit"]
     args = lookup.operands(args, (arguments["from"], arguments["to"]), ())
     old, new = lookup.table_of(model, args[arguments["from"]])[0], lookup.valid_name(args, arguments["to"])
     lookup.require_free(lookup.names_of(model), new, old, texts["what"]["table"])
@@ -25,7 +25,7 @@ def rename_table(model: dict, args) -> str:
 
 
 def rename_column(model: dict, args) -> str:
-    arguments, keys, texts = config.data(*lookup.EDIT_PATH)["arguments"], terms.keys(), terms.texts()["edit"]
+    arguments, keys, texts = config.data(*datafiles.MODEL_EDIT)["arguments"], terms.keys(), terms.texts()["edit"]
     args = lookup.operands(args, (arguments["table"], arguments["from"], arguments["to"]), ())
     table, columns, old = lookup.column_of(model, {arguments["table"]: args[arguments["table"]], arguments["column"]: args[arguments["from"]]})
     new, spec = lookup.valid_name(args, arguments["to"]), lookup.tables_of(model)[table]

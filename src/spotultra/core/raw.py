@@ -3,14 +3,11 @@ import json
 import shutil
 from pathlib import Path
 
-from .. import config
+from .. import config, datafiles
 from ..errors import ProjectError
 
-LAYOUT_PATH = ("exchange", "layout.yaml")
-MESSAGES_PATH = ("messages", "core", "core.yaml")
-COMMON_PATH = ("messages", "common.yaml")
-RAW_DIR = config.data(*LAYOUT_PATH)["catalog_files"]["raw"]
-MANIFEST_FILE = config.data(*LAYOUT_PATH)["catalog_files"]["raw_manifest"]
+RAW_DIR = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["raw"]
+MANIFEST_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["raw_manifest"]
 
 
 def create(home: Path) -> None:
@@ -47,7 +44,7 @@ def add_document(home: Path, path: str | Path, elsewhere: dict[str, Path] | None
 
 
 def add_documents(home: Path, paths: list[str], elsewhere: dict[str, Path] | None = None) -> dict:
-    names, texts = config.data(*LAYOUT_PATH)["raw_batch"], _texts()
+    names, texts = config.data(*datafiles.EXCHANGE_LAYOUT)["raw_batch"], _texts()
     added, held = 0, []
     for source in _expand(paths):
         holder = _holder(home, hashlib.sha256(source.read_bytes()).hexdigest(), elsewhere or {})
@@ -122,23 +119,23 @@ def read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError) as e:
-        raise ProjectError(config.data(*COMMON_PATH)["files"]["unreadable"].format(path=path, error=e)) from None
+        raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
         raise ProjectError(_texts()["not_object"].format(path=path))
     return data
 
 
 def write_json(path: Path, data) -> None:
-    path.write_text(json.dumps(data, indent=config.data(*LAYOUT_PATH)["output"]["json_indent"], ensure_ascii=False) + "\n")
+    path.write_text(json.dumps(data, indent=config.data(*datafiles.EXCHANGE_LAYOUT)["output"]["json_indent"], ensure_ascii=False) + "\n")
 
 
 def _keys() -> dict:
-    return config.data(*LAYOUT_PATH)["raw_manifest"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["raw_manifest"]
 
 
 def _files() -> dict:
-    return config.data(*LAYOUT_PATH)["catalog_files"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["raw"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["raw"]

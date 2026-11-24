@@ -1,10 +1,8 @@
-from .... import config
+from .... import config, datafiles
 from ... import dax
 from ..parsing import terms
 from ..parsing.terms import RELATIONSHIP
 from . import lookup
-
-LANGUAGE_PATH = ("languages", "dax.yaml")
 
 
 def _following(parts: list[tuple[str, str]], i: int) -> str:
@@ -15,7 +13,7 @@ def _following(parts: list[tuple[str, str]], i: int) -> str:
 
 
 def _table_token(kind: str, text: str, following: str, declared: set[str]) -> str | None:
-    syntax = config.data(*LANGUAGE_PATH)["syntax"]
+    syntax = config.data(*datafiles.LANGUAGES_DAX)["syntax"]
     if kind == "quoted":
         return text[1:-1].replace(syntax["quoted_escaped"], syntax["quoted"])
     if kind == "spaced":
@@ -26,7 +24,7 @@ def _table_token(kind: str, text: str, following: str, declared: set[str]) -> st
 
 
 def rewrite(expr: str, tables: list[str], on_table, on_column) -> str:
-    language = config.data(*LANGUAGE_PATH)
+    language = config.data(*datafiles.LANGUAGES_DAX)
     bracket, close, escaped = language["syntax"]["bracket"], language["references"]["close"], language["references"]["close_escaped"]
     parts = list(dax.pieces(expr, tables))
     declared = dax.variables(expr)
@@ -97,7 +95,7 @@ def relink(model: dict, change) -> int:
 
 
 def relationship_line(start: tuple[str, str], arrow: str, end: tuple[str, str], inactive: bool) -> str:
-    shape = config.data(*lookup.EDIT_PATH)["relationship"]
+    shape = config.data(*datafiles.MODEL_EDIT)["relationship"]
     return shape["line"].format(start=start[0], start_column=start[1], arrow=arrow, end=end[0], end_column=end[1]) + (shape["inactive"] if inactive else "")
 
 

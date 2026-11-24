@@ -2,22 +2,18 @@ import hashlib
 import json
 import re
 
-from ... import config
+from ... import config, datafiles
 from .semantic import Model, RefreshPolicy, Table
 
-FORMAT_PATH = ("formats", "tmdl.yaml")
-LANGUAGE_PATH = ("languages", "m.yaml")
-RANGE_PATH = ("model", "refresh.yaml")
-PARAMETER_PATH = ("project", "spec-keys.yaml")
 KEY = "refresh_policy"
 
 
 def _words() -> dict:
-    return config.data(*FORMAT_PATH)[KEY]
+    return config.data(*datafiles.FORMATS_TMDL)[KEY]
 
 
 def _range() -> dict:
-    return config.data(*LANGUAGE_PATH)["range"]
+    return config.data(*datafiles.LANGUAGES_M)["range"]
 
 
 def names() -> tuple[str, str]:
@@ -35,7 +31,7 @@ def refers(m: str) -> set[str]:
 
 
 def expressions() -> dict[str, str]:
-    keys, held = config.data(*PARAMETER_PATH)["source"], config.data(*RANGE_PATH)["range"]
+    keys, held = config.data(*datafiles.PROJECT_SPEC_KEYS)["source"], config.data(*datafiles.MODEL_REFRESH)["range"]
     kind = keys["types"][held["type"]]
     return {
         name: keys["parameter"].format(literal=kind["literal"].format(**held[bound]), type=held["type"])

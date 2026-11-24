@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...core import settings, specyaml
 from ...core.model import edit as editor
 from ...core.model import spec as model_spec
@@ -15,13 +15,10 @@ from ..shared import publish, session, target
 from . import check
 
 FORMS = editor.FORMS
-MESSAGES = ("messages", "develop.yaml")
-COMMON = ("messages", "common.yaml")
-HELP = ("help", "commands", "edit.yaml")
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["edit"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["edit"]
 
 
 def _location() -> re.Pattern:
@@ -80,7 +77,7 @@ def _operations(file: str | None, op: str | None) -> list:
     try:
         found = yaml.safe_load(text)
     except yaml.YAMLError as e:
-        raise SpecError(config.data(*COMMON)["files"]["invalid_yaml"].format(path=name, error=e)) from None
+        raise SpecError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=name, error=e)) from None
     return [found] if isinstance(found, dict) else found
 
 
@@ -136,7 +133,7 @@ def register(command) -> None:
     c = command("edit")
     c.arg(*layout.texts()["options"]["file"])
     c.arg(instructions.option("op"))
-    form_line = config.data(*HELP)["form_line"]
+    form_line = config.data(*datafiles.HELP_COMMANDS_EDIT)["form_line"]
     c.describe([form_line.format(name=k, form=v) for k, v in FORMS.items()])
 
 

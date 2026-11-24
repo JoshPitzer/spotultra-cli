@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from .... import config
+from .... import config, datafiles
 from ....core import pbip, settings, storage
 from ....core.catalog import content as catalog_content
 from ....core.catalog import examples as catalog_examples
@@ -15,28 +15,21 @@ from ..example import layout as example_layout
 from ..example import staging, transaction
 from .preview import stored
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
-LAYOUT_PATH = ("exchange", "layout.yaml")
-RECORDS_PATH = ("example", "records.yaml")
-
 
 def _pbir() -> dict:
-    return config.data(FORMATS_DIR, PBIR_FILE)
+    return config.data(*datafiles.FORMATS_PBIR)
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["comparison_context"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["comparison_context"]
 
 
 def _names() -> dict:
-    return config.data(*LAYOUT_PATH)
+    return config.data(*datafiles.EXCHANGE_LAYOUT)
 
 
 def _records() -> dict:
-    return config.data(*RECORDS_PATH)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _rect(position: dict) -> list:

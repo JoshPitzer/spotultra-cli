@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...errors import ProjectError
 from . import layout, packaged
 
@@ -18,7 +18,7 @@ def naming(root: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text())
     except yaml.YAMLError as e:
-        raise ProjectError(config.data(*layout.COMMON_MESSAGES)["files"]["invalid_yaml"].format(path=path, error=e)) from None
+        raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=path, error=e)) from None
     return _naming(data, path)
 
 

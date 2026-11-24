@@ -1,12 +1,10 @@
 from copy import deepcopy
 
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from .. import pbir
 from ..theme import fill
 from .base import Base
-
-CONTROLS_PATH = ("report", "controls.yaml")
 
 
 class Controls(Base):
@@ -15,7 +13,7 @@ class Controls(Base):
         names, props, runs, keys, query = vocab["objects"], vocab["properties"], vocab["paragraph"], vocab["visual_config"], vocab["query"]
         style = fill({key: item[key] for key in ("objects", "container", "label_style")}, self.theme.values())
         container = pbir.styled(style["container"])
-        if item["kind"] == config.data(*CONTROLS_PATH)["item_kinds"]["text"]:
+        if item["kind"] == config.data(*datafiles.REPORT_CONTROLS)["item_kinds"]["text"]:
             run = {key: value for key, value in style["label_style"].items() if key != "alignment"}
             paragraph = {
                 runs["text_runs"]: [pbir.run(item["label"], run)],

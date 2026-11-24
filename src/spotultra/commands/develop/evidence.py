@@ -4,14 +4,12 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, datafiles
 from ...core import naming
 from ...core.project import REPORT_FILE, Project
 from ...exchange import layout, runs
 from ..shared import connect, publish, session, state, target
 
-MESSAGES = ("messages", "develop.yaml")
-SPEC_KEYS = ("project", "spec-keys.yaml")
 _MODEL_KEYS = tuple(layout.names()["members"]["model_evidence"])
 _REFRESH_KEYS = tuple(layout.names()["members"]["refresh_evidence"])
 _SCHEDULE_KEYS = tuple(layout.names()["members"]["schedule_evidence"])
@@ -19,7 +17,7 @@ _REPORT_KEYS = tuple(layout.names()["members"]["report_evidence"])
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["evidence"]
+    return config.data(*datafiles.MESSAGES_DEVELOP)["evidence"]
 
 
 def gather(project: Project, work: target.Work) -> dict:
@@ -65,7 +63,7 @@ def gather(project: Project, work: target.Work) -> dict:
             default_name = naming.item(publish.REPORT_KIND, project.dir, project.name, project.requirement)
             spec = yaml.safe_load(project.path(REPORT_FILE).read_text()) or {}
             inspected[evidence["report"]] = {
-                evidence["name"]: spec.get(config.data(*SPEC_KEYS)[REPORT_FILE]["name"], default_name),
+                evidence["name"]: spec.get(config.data(*datafiles.PROJECT_SPEC_KEYS)[REPORT_FILE]["name"], default_name),
                 evidence["deployed"]: False,
             }
         binding = _referenced(project)

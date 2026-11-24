@@ -1,15 +1,12 @@
 import json
 from pathlib import Path
 
-from ..... import config
+from ..... import config, datafiles
 from .....core import storage
 from .....core.catalog import roots as catalog_roots
 from .....errors import ProjectError
 from .....exchange import layout
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-COMMON_FILE = "common.yaml"
 WORK_DIR = layout.names()["template_preview"]["work_folder"]
 STATE_FILE = layout.names()["template_preview"]["state_file"]
 BUILD_DIR = layout.names()["template_preview"]["build_folder"]
@@ -17,7 +14,7 @@ ITEM_KEYS = (layout.names()["preview"]["kinds"]["model"], layout.names()["previe
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["preview"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["preview"]
 
 
 def _keys() -> dict:
@@ -48,7 +45,7 @@ def _state_document(home: Path) -> dict:
 def write(home: Path, data: dict) -> None:
     keys = _keys()
     path = home / WORK_DIR / STATE_FILE
-    with storage.lock(path.with_suffix(config.data(MESSAGES_DIR, COMMON_FILE)["files"]["lock_suffix"])):
+    with storage.lock(path.with_suffix(config.data(*datafiles.MESSAGES_COMMON)["files"]["lock_suffix"])):
         records = _state_document(home).get(keys["tenants"], {})
         if not isinstance(records, dict):
             raise ProjectError(_messages()["state_tenants"])

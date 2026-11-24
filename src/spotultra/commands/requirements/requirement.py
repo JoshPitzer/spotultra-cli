@@ -1,10 +1,8 @@
-from ... import config
+from ... import config, datafiles
 from ...core import datasource, raw, requirement
 from ...core.catalog import roots as catalog_roots
 from ...errors import ProjectError
 from ...exchange import instructions, layout
-
-MESSAGES = ("messages", "requirements.yaml")
 
 
 def run(action: str | None, requirement_id: str | None, file: str | None, text: str | None, name: str | None = None, data_sources: list[str] | None = None):
@@ -12,7 +10,7 @@ def run(action: str | None, requirement_id: str | None, file: str | None, text: 
     if action is None:
         return requirement.listing(root)
     actions = layout.names()["actions"]
-    texts = config.data(*MESSAGES)["requirement"]
+    texts = config.data(*datafiles.MESSAGES_REQUIREMENTS)["requirement"]
     if action == actions["new"]:
         result = requirement.create(root, name, data_sources)
         result[layout.names()["result"]["next"]] = texts["next_new"].format(requirement=result[layout.names()["requirement_record"]["requirement"]])

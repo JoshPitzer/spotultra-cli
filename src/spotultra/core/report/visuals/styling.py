@@ -1,16 +1,12 @@
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from .. import pbir
 from ..fields import Ref
 from .base import Base
 
-SLOTS_PATH = ("report", "slots.yaml")
-TEMPLATE_PATH = ("report", "template.yaml")
-TMDL_PATH = ("formats", "tmdl.yaml")
-
 
 def _numeric() -> tuple[str, ...]:
-    types = config.data(*TMDL_PATH)["data_types"]
+    types = config.data(*datafiles.FORMATS_TMDL)["data_types"]
     return types["int64"], types["double"], types["decimal"]
 
 
@@ -25,7 +21,7 @@ class Styling(Base):
         colours: list[str] | None = None,
     ) -> dict:
         texts, given, vocab = self._texts(), self._keys(), pbir.names()
-        options, kinds = config.data(*TEMPLATE_PATH)["options"], config.data(*SLOTS_PATH)["visual_kinds"]
+        options, kinds = config.data(*datafiles.REPORT_TEMPLATE)["options"], config.data(*datafiles.REPORT_SLOTS)["visual_kinds"]
         names, props, roles, query, selector = vocab["objects"], vocab["properties"], vocab["visual_roles"], vocab["query"], vocab["selector"]
         wildcard, matching = vocab["selector_data"]["data_view_wildcard"], vocab["data_view_wildcard"]["matching_option"]
         matrix, table = given["visual_matrix"], given["visual_table"]

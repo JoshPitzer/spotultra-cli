@@ -154,7 +154,7 @@ PACKAGES = {
         "headers.styles": {"headers.design"},
         "slicers.checks": {"slicers.design"},
         "slicers.styles": {"slicers.design"},
-        "staging": {"texts"},
+        "staging": set(),
         "transaction": {"staging"},
         "visuals.content": {"visuals.samples"},
         "figures.checks": {"figures.design", "figures.samples"},

@@ -1,22 +1,17 @@
 from math import ceil
 from statistics import median
 
-from .... import config
+from .... import config, datafiles
 from ....core.design import shades
 from ....exchange import layout
 
-EXAMPLE_DIR = "example"
-COMPARISON_FILE = "comparison.yaml"
-RECORDS_FILE = "records.yaml"
-TARGETS_FILE = "targets.yaml"
-
 
 def _guide() -> dict:
-    return config.data(EXAMPLE_DIR, COMPARISON_FILE)
+    return config.data(*datafiles.EXAMPLE_COMPARISON)
 
 
 def _records() -> dict:
-    return config.data(EXAMPLE_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _keys() -> dict:
@@ -24,7 +19,7 @@ def _keys() -> dict:
 
 
 def _named_roles() -> tuple:
-    return tuple(name for target in config.data(EXAMPLE_DIR, TARGETS_FILE).values() for name in target.get("names", []))
+    return tuple(name for target in config.data(*datafiles.EXAMPLE_TARGETS).values() for name in target.get("names", []))
 
 
 def map_box(box, size, frame):

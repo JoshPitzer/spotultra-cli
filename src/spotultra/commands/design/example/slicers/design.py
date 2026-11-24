@@ -1,34 +1,29 @@
 import statistics
 from itertools import pairwise
 
-from ..... import config
+from ..... import config, datafiles
 from .....core.design import constants
 from .....core.report import pbir, slots
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_DIR = "example"
-RECORDS_FILE = "records.yaml"
-DESIGN_FILE = "design.yaml"
-CHOICE_KEYS = {config.data(RECORDS_DIR, RECORDS_FILE)["slicer_design"][name] for name in ("box", "mode", "field_type", "surface", "header", "items", "slider")}
-ROLE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["slicer_role"].values())
-SURFACE_KEYS = set(config.data(RECORDS_DIR, RECORDS_FILE)["slicer_surface"].values())
+CHOICE_KEYS = {config.data(*datafiles.EXAMPLE_RECORDS)["slicer_design"][name] for name in ("box", "mode", "field_type", "surface", "header", "items", "slider")}
+ROLE_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["slicer_role"].values())
+SURFACE_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["slicer_surface"].values())
 RANGE_MODES = set(pbir.names()["slicer_mode_values"]["range_cased"])
 DATE_MODES = set(pbir.names()["slicer_mode_values"]["relative_cased"])
 
 
 def records() -> dict:
-    return config.data(RECORDS_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["slicers"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["slicers"]
 
 
 def _design_messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["design"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
 
 
 def layer_elements(entry: dict) -> list[dict]:
@@ -87,7 +82,7 @@ def _role(value: object, parent: tuple, name: str, advanced: bool) -> dict:
     weights, decorations = (named["normal"], named["bold"]), (named["none"], named["underline"])
     if style[style_keys["font_weight"]] not in weights or style.get(style_keys["text_decoration"], named["none"]) not in decorations:
         raise ProjectError(texts["weight"])
-    if style["transform"] != config.data(*pbir.VALUES_PATH)["text"]["transforms"]["none"] or style["character_spacing"]:
+    if style["transform"] != config.data(*datafiles.REPORT_PBIR)["text"]["transforms"]["none"] or style["character_spacing"]:
         raise ProjectError(texts["native_text"])
     return {
         keys["box"]: box,
@@ -105,7 +100,7 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
         keys["slicer_slider"],
         keys["slicer_layout"],
     )
-    types = config.data(*slots.VALUES_PATH)["field_types"]
+    types = config.data(*datafiles.REPORT_SLOTS)["field_types"]
     if entry.get(keys["target"]["status"]) != keys["statuses"]["captured"]:
         raise ProjectError(texts["not_captured"])
     if not isinstance(given, list):
@@ -213,7 +208,7 @@ def suggest(entry: dict, modes: dict) -> dict:
 
 
 def tile_layout(element: dict) -> dict | None:
-    keys, limits = records()["element"], config.data(RECORDS_DIR, DESIGN_FILE)["tile_layout"]
+    keys, limits = records()["element"], config.data(*datafiles.EXAMPLE_DESIGN)["tile_layout"]
     shaped = [
         part[keys["box"]]
         for part in element.get(keys["parts"], [])

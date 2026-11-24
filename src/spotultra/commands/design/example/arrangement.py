@@ -1,7 +1,7 @@
 import hashlib
 from pathlib import Path
 
-from .... import config
+from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.design import constants
@@ -9,29 +9,21 @@ from ....errors import ProjectError
 from . import choices, layout, navigation, palette, readiness, staging, transaction
 from .headers import styles as header_styles
 
-EXAMPLE_DIR = "example"
-RECORDS_FILE = "records.yaml"
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-FORMATS_DIR = "formats"
-PBIR_FILE = "pbir.yaml"
-LAYOUT_PATH = ("exchange", "layout.yaml")
-
 
 def _records() -> dict:
-    return config.data(EXAMPLE_DIR, RECORDS_FILE)
+    return config.data(*datafiles.EXAMPLE_RECORDS)
 
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["example"]["arrangement"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["example"]["arrangement"]
 
 
 def _pbir() -> dict:
-    return config.data(FORMATS_DIR, PBIR_FILE)
+    return config.data(*datafiles.FORMATS_PBIR)
 
 
 def _exchange() -> dict:
-    return config.data(*LAYOUT_PATH)
+    return config.data(*datafiles.EXCHANGE_LAYOUT)
 
 
 def arrangement(root: Path, example: str) -> dict:

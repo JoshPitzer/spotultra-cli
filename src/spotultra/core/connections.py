@@ -1,9 +1,8 @@
 from dataclasses import field, make_dataclass
 
-from .. import config
+from .. import config, datafiles
 
-LAYOUT_PATH = ("exchange", "layout.yaml")
-_FIELDS = config.data(*LAYOUT_PATH)["binding_record"]
+_FIELDS = config.data(*datafiles.EXCHANGE_LAYOUT)["binding_record"]
 Match = make_dataclass(
     "Match",
     [

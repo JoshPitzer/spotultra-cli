@@ -4,16 +4,11 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from .. import config
-
-LAYOUT_PATH = ("exchange", "layout.yaml")
-KINDS_PATH = ("exchange", "kinds.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-MESSAGES_PATH = ("messages", "core", "core.yaml")
+from .. import config, datafiles
 
 
 def identify(folder: Path) -> tuple[str, str]:
-    types = {kind: kind for kind in config.data(*KINDS_PATH).values()}
+    types = {kind: kind for kind in config.data(*datafiles.EXCHANGE_KINDS).values()}
     stem, _, suffix = Path(folder).name.rpartition(".")
     if suffix not in types or not stem:
         raise ValueError(_texts()["not_item"].format(folder=folder))
@@ -41,7 +36,7 @@ def bind_for_service(parts: list[dict], model_id: str) -> list[dict]:
     texts = _texts()
     if not isinstance(model_id, str) or not model_id.strip() or any(char in model_id for char in ";=\r\n"):
         raise ValueError(texts["no_model"])
-    keys, pbir = _keys(), config.data(*PBIR_PATH)
+    keys, pbir = _keys(), config.data(*datafiles.FORMATS_PBIR)
     names = pbir["definition"]
     out = []
     found = False
@@ -59,8 +54,8 @@ def bind_for_service(parts: list[dict], model_id: str) -> list[dict]:
 
 
 def _keys() -> dict:
-    return config.data(*LAYOUT_PATH)["definition_part"]
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["definition_part"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["pbip"]
+    return config.data(*datafiles.MESSAGES_CORE_CORE)["pbip"]

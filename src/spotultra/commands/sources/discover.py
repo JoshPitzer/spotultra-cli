@@ -2,7 +2,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...core import connection, naming, pbip, raw, settings
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
@@ -16,16 +16,14 @@ from ..develop import guide
 from ..shared import connect, publish, session, state, target
 
 DISCOVERY_KIND = NAMING_KINDS[2]
-MESSAGES = ("messages", "sources.yaml")
-DAX = ("languages", "dax.yaml")
 
 
 def _source_keys() -> dict:
-    return config.data("project", "spec-keys.yaml")["spotultra.yaml"]
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)["spotultra.yaml"]
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES)["discover"]
+    return config.data(*datafiles.MESSAGES_SOURCES)["discover"]
 
 
 def _profile_json() -> str:
@@ -104,7 +102,7 @@ def _pass(project: Project, work: target.Work, model, folder_work: Path, replace
 
 
 def _listed(project: Project, work: target.Work, found: target.ModelTarget, source: dict) -> tuple[list[dict], dict]:
-    names, evaluate = layout.names(), config.data(*DAX)["requests"]["evaluate_table"]
+    names, evaluate = layout.names(), config.data(*datafiles.LANGUAGES_DAX)["requests"]["evaluate_table"]
     queries = requests.Queries().folders("discovery")
     asked = {"tables": evaluate.format(table=models.TABLES)}
     if source.get(_source_keys()["freshness_m"]):
@@ -131,7 +129,7 @@ def profiled(
     if not listed:
         return [], {keys["notes"]: [], keys["tables"]: [], keys["joins"]: [], keys["unreadable"]: []}
     names = layout.names()["discovery"]
-    evaluate = config.data(*DAX)["requests"]["evaluate_table"]
+    evaluate = config.data(*datafiles.LANGUAGES_DAX)["requests"]["evaluate_table"]
     queries = requests.Queries().folders("discovery", "joins")
     asked = {"schema": evaluate.format(table=models.SCHEMA), "rows": evaluate.format(table=models.ROWS), "failures": profile.failures_query(models.VALUES)}
     asked["stats"] = profile.stats_query()
@@ -315,7 +313,7 @@ def _failures(unreadable: dict, keys: dict) -> str:
 
 
 def _short(error: Exception) -> str:
-    space = config.data("messages", "develop.yaml")["evidence"]["space"]
+    space = config.data(*datafiles.MESSAGES_DEVELOP)["evidence"]["space"]
     return space.join(str(error).split())[: int(layout.names()["limits"]["error_chars"])]
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from PIL import Image, ImageDraw
 
-from .... import config
+from .... import config, datafiles
 from ....core import storage
 from ....core.catalog import content as catalog_content
 from ....core.catalog import roots as catalog_roots
@@ -16,13 +16,9 @@ from ....errors import ProjectError
 from ....exchange import instructions, layout
 from . import comparison_context, comparison_evidence
 
-MESSAGES_DIR = "messages"
-MESSAGES_FILE = "design.yaml"
-RECORDS_PATH = ("example", "records.yaml")
-
 
 def _messages() -> dict:
-    return config.data(MESSAGES_DIR, MESSAGES_FILE)["templates"]["preview_compare"]
+    return config.data(*datafiles.MESSAGES_DESIGN)["templates"]["preview_compare"]
 
 
 def _comparison() -> dict:
@@ -60,7 +56,7 @@ def _reviewed_boxes(design, path=()):
             yield from _reviewed_boxes(child, (*path, key))
     elif isinstance(design, list):
         if len(design) == 4 and all(type(v) is int for v in design):
-            records = config.data(*RECORDS_PATH)
+            records = config.data(*datafiles.EXAMPLE_RECORDS)
             states = records["navigation_states"]
             if path and (path[-1] in (records["design_node"]["box"], states["normal"], states["selected"]) or records["design_choice"]["palette"] in path):
                 yield records["warning_ids"]["path_separator"].join(map(str, path)), design
@@ -72,7 +68,7 @@ def _reviewed_boxes(design, path=()):
 def _annotations(component):
     comparison = _comparison()
     keys, native_box, notes = comparison["component"], comparison["native"]["box"], comparison["annotations"]
-    part_box, name = config.data(*RECORDS_PATH)["element"]["box"], layout.names()["result"]["name"]
+    part_box, name = config.data(*datafiles.EXAMPLE_RECORDS)["element"]["box"], layout.names()["result"]["name"]
     outer = component[keys["box"]]
     reviewed = {path: box for path, box in _reviewed_boxes(component.get(keys["design"]) or {}) if box != outer}
     element = component.get(keys["source_box"])
@@ -114,7 +110,7 @@ def run(reference: str | None, screenshot: str | None, source: str | None, canva
     if not reference:
         raise ProjectError(messages["no_template"])
     root = catalog_roots.catalog_root().resolve()
-    guide = yaml.safe_load((config.data_root() / "example" / "comparison.yaml").read_text())
+    guide = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_COMPARISON)).read_text())
     if not screenshot:
         raise ProjectError(guide["screenshot_required"])
     path = Path(screenshot).expanduser()

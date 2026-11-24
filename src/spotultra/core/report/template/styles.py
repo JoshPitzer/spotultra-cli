@@ -1,23 +1,19 @@
-from .... import config
+from .... import config, datafiles
 from .. import regions
 from .. import theme as theming
 from . import objects as object_checks
 from . import scalars, text_runs
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-SCHEMA_PATH = ("report", "theme.yaml")
-PBIR_PATH = ("formats", "pbir.yaml")
-PBIR_VALUES_PATH = ("report", "pbir.yaml")
-NULL_STRATEGIES = tuple(config.data(*PBIR_PATH)["gradient_values"]["null_strategies"])
-SECTION_KEYS = {kind: tuple(keys) for kind, keys in config.data(*SCHEMA_PATH)["section_keys"].items()}
-WORDING = {key: set(names) for key, names in config.data(*SCHEMA_PATH)["wording"].items()}
+NULL_STRATEGIES = tuple(config.data(*datafiles.FORMATS_PBIR)["gradient_values"]["null_strategies"])
+SECTION_KEYS = {kind: tuple(keys) for kind, keys in config.data(*datafiles.REPORT_THEME)["section_keys"].items()}
+WORDING = {key: set(names) for key, names in config.data(*datafiles.REPORT_THEME)["wording"].items()}
 
 
 def style_key_problems(styles: object) -> list[str]:
     if not isinstance(styles, dict) or any(not isinstance(styles.get(k), dict) for k in ("wording", "text_runs", "heatmap", "chart")):
         return []
-    texts, member = config.data(*MESSAGES_PATH)["template"], config.data(*PBIR_VALUES_PATH)["styled"]["member"]
-    missing_key = config.data(*MESSAGES_PATH)["regions"]["key_missing"]
+    texts, member = config.data(*datafiles.MESSAGES_CORE_REPORT)["template"], config.data(*datafiles.REPORT_PBIR)["styled"]["member"]
+    missing_key = config.data(*datafiles.MESSAGES_CORE_REPORT)["regions"]["key_missing"]
     out: list[str] = [texts["style_section"].format(kind=kind) for kind in styles if kind not in theming.STYLE_KINDS]
     for kind, section in styles.items():
         if kind in ("wording", "text_runs", "container") or not isinstance(section, dict):

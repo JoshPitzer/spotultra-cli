@@ -1,26 +1,22 @@
 import re
 from dataclasses import dataclass
 
-from ... import config
+from ... import config, datafiles
 from ...errors import SpecError
 from ..model.semantic import Model
 from . import pbir
 
-MESSAGES_PATH = ("messages", "core", "report.yaml")
-VALUES_PATH = ("report", "fields.yaml")
-TMDL_PATH = ("formats", "tmdl.yaml")
-
 
 def _values() -> dict:
-    return config.data(*VALUES_PATH)
+    return config.data(*datafiles.REPORT_FIELDS)
 
 
 def _texts() -> dict:
-    return config.data(*MESSAGES_PATH)["fields"]
+    return config.data(*datafiles.MESSAGES_CORE_REPORT)["fields"]
 
 
 def _types() -> dict:
-    return config.data(*TMDL_PATH)["data_types"]
+    return config.data(*datafiles.FORMATS_TMDL)["data_types"]
 
 
 @dataclass(frozen=True)

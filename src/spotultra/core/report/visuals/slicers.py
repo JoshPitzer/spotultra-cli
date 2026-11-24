@@ -1,13 +1,11 @@
 import re
 
-from .... import config
+from .... import config, datafiles
 from ....errors import SpecError
 from .. import pbir
 from ..theme import fill
 from .base import Base
 
-SLOTS_PATH = ("report", "slots.yaml")
-TMDL_PATH = ("formats", "tmdl.yaml")
 RANGE_MODES = tuple(pbir.names()["slicer_mode_values"]["range"])
 RELATIVE_MODES = tuple(pbir.names()["slicer_mode_values"]["relative"])
 
@@ -41,7 +39,7 @@ class Slicers(Base):
         return match.group(3) or ref.prop
 
     def _mode_fits(self, rule: dict, mode: str, field_type: str) -> bool:
-        types = config.data(*SLOTS_PATH)["field_types"]
+        types = config.data(*datafiles.REPORT_SLOTS)["field_types"]
         chosen = rule["modes"].get(mode.lower())
         native = str((chosen.get("mode", "") if isinstance(chosen, dict) else chosen) or "").lower()
         return (
@@ -52,10 +50,10 @@ class Slicers(Base):
 
     def slicer(self, text: str, filter_name: str = "", override: dict | None = None) -> tuple[dict, list[dict]]:
         rule, match, ref = self._slicer_words(text)
-        texts, types, syntax, vocab = self._texts(), config.data(*SLOTS_PATH)["field_types"], self._values()["slicer"], pbir.names()
+        texts, types, syntax, vocab = self._texts(), config.data(*datafiles.REPORT_SLOTS)["field_types"], self._values()["slicer"], pbir.names()
         names, props, visual_keys, query_keys = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_query"]
         override = override or {}
-        data_types = config.data(*TMDL_PATH)["data_types"]
+        data_types = config.data(*datafiles.FORMATS_TMDL)["data_types"]
         numeric = (data_types["int64"], data_types["double"], data_types["decimal"])
         field_type = types["date"] if ref.type == data_types["datetime"] else types["number"] if ref.type in numeric else types["text"]
         usual = rule["date"] if ref.type == data_types["datetime"] else rule["default"]
