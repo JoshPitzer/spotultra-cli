@@ -125,47 +125,12 @@ def _built_page(root: Path, template_id: str, template_sha: str, page: str | Non
         known = stored.read(home)
         if not known.get(saved["report_id"]) or known.get(saved["report_template"]) != template_id:
             raise ProjectError(messages["not_deployed"].format(template=template_id))
-        receipt = known.get(saved["report_build"])
-        if receipt is not None:
-            if not isinstance(receipt, dict) or not isinstance(receipt.get(saved["slot_visuals"]), dict):
-                raise ProjectError(messages["receipt_incomplete"])
-            if receipt.get(saved["template_sha256"]) != template_sha:
-                raise ProjectError(messages["template_changed"].format(template=template_id))
-            folder = storage.child_path(build, receipt.get(saved["folder"]))
-        else:
-            reports = sorted(build.glob(f"*{files['report_suffix']}"))
-            if len(reports) != 1:
-                raise ProjectError(messages["build_unknown"])
-            folder = reports[0]
-        if not folder.is_dir() or folder.resolve() != folder or any(p.is_symlink() for p in folder.rglob("*")):
-            raise ProjectError(messages["build_unusable"])
+        receipt, folder = _built_folder(build, known, saved, files, messages, template_id, template_sha)
         digest = pbip.digest(pbip.bind_for_service(pbip.parts(folder), known[names["records"]["model_id"]]))
         if receipt and receipt.get(saved["sha256"]) != digest:
             raise ProjectError(messages["build_changed"])
-        page_keys, order = pbir["page"], pbir["pages"]
-        pages = folder / files["definition_folder"] / files["pages_folder"]
-        metadata = _json(pages / files["pages"])
-        available = [_json(storage.child_path(pages, key) / files["page"]) for key in metadata[order["page_order"]]]
-        which = page or metadata[order["active_page_name"]]
-        hits = [p for p in available if which in (p[page_keys["name"]], p[page_keys["display_name"]])]
-        if len(hits) != 1:
-            raise ProjectError(messages["page"].format(pages=config.listed(str((p[page_keys["display_name"]], p[page_keys["name"]])) for p in available)))
-        selected = hits[0]
-        native, own, visual_keys = [], comparison["native"], pbir["visual_config"]
-        visuals_dir = storage.child_path(pages, selected[page_keys["name"]]) / files["visuals_folder"]
-        for path in sorted(visuals_dir.glob(f"*/{files['visual']}")):
-            data = _json(path)
-            visual = data.get(pbir["visual"]["visual"], {})
-            native.append(
-                {
-                    names["result"]["name"]: data[pbir["visual"]["name"]],
-                    own["type"]: visual.get(visual_keys["visual_type"]),
-                    own["box"]: _rect(data[pbir["visual"]["position"]]),
-                    own["objects"]: visual.get(visual_keys["objects"], {}),
-                    own["container"]: visual.get(visual_keys["container_objects"], {}),
-                    own["query_roles"]: list(visual.get(visual_keys["query"], {}).get(pbir["visual_query"]["query_state"], {})),
-                }
-            )
+        selected, pages, page_keys = _page_of(folder, pbir, files, messages, page)
+        native = _native_visuals(comparison, pbir, pages, files, selected, page_keys, names)
         mapping = receipt[saved["slot_visuals"]].get(selected[page_keys["name"]]) if receipt else None
         if receipt and not mapping:
             raise ProjectError(messages["page_unslotted"])
@@ -177,6 +142,56 @@ def _built_page(root: Path, template_id: str, template_sha: str, page: str | Non
             mapping,
             {**provenance, recorded["build_sha256"]: digest, recorded["deployment"]: checks["verified"] if receipt else checks["unverified"]},
         )
+
+
+def _built_folder(build, known, saved, files, messages, template_id, template_sha) -> tuple:
+    receipt = known.get(saved["report_build"])
+    if receipt is not None:
+        if not isinstance(receipt, dict) or not isinstance(receipt.get(saved["slot_visuals"]), dict):
+            raise ProjectError(messages["receipt_incomplete"])
+        if receipt.get(saved["template_sha256"]) != template_sha:
+            raise ProjectError(messages["template_changed"].format(template=template_id))
+        folder = storage.child_path(build, receipt.get(saved["folder"]))
+    else:
+        reports = sorted(build.glob(f"*{files['report_suffix']}"))
+        if len(reports) != 1:
+            raise ProjectError(messages["build_unknown"])
+        folder = reports[0]
+    if not folder.is_dir() or folder.resolve() != folder or any(p.is_symlink() for p in folder.rglob("*")):
+        raise ProjectError(messages["build_unusable"])
+    return receipt, folder
+
+
+def _page_of(folder, pbir, files, messages, page) -> tuple:
+    page_keys, order = pbir["page"], pbir["pages"]
+    pages = folder / files["definition_folder"] / files["pages_folder"]
+    metadata = _json(pages / files["pages"])
+    available = [_json(storage.child_path(pages, key) / files["page"]) for key in metadata[order["page_order"]]]
+    which = page or metadata[order["active_page_name"]]
+    hits = [p for p in available if which in (p[page_keys["name"]], p[page_keys["display_name"]])]
+    if len(hits) != 1:
+        raise ProjectError(messages["page"].format(pages=config.listed(str((p[page_keys["display_name"]], p[page_keys["name"]])) for p in available)))
+    selected = hits[0]
+    return selected, pages, page_keys
+
+
+def _native_visuals(comparison, pbir, pages, files, selected, page_keys, names) -> list:
+    native, own, visual_keys = [], comparison["native"], pbir["visual_config"]
+    visuals_dir = storage.child_path(pages, selected[page_keys["name"]]) / files["visuals_folder"]
+    for path in sorted(visuals_dir.glob(f"*/{files['visual']}")):
+        data = _json(path)
+        visual = data.get(pbir["visual"]["visual"], {})
+        native.append(
+            {
+                names["result"]["name"]: data[pbir["visual"]["name"]],
+                own["type"]: visual.get(visual_keys["visual_type"]),
+                own["box"]: _rect(data[pbir["visual"]["position"]]),
+                own["objects"]: visual.get(visual_keys["objects"], {}),
+                own["container"]: visual.get(visual_keys["container_objects"], {}),
+                own["query_roles"]: list(visual.get(visual_keys["query"], {}).get(pbir["visual_query"]["query_state"], {})),
+            }
+        )
+    return native
 
 
 def _components(layout: dict, record: dict, native: list, mapping: dict | None) -> tuple[list, list]:

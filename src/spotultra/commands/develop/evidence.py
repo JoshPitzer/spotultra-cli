@@ -192,6 +192,13 @@ def _readme(project: Project, inspected: dict, binding, verified: dict | None, r
                 status=last.get(members["refresh_status"]), start=last.get(members["refresh_start"], ""), end=last.get(members["refresh_end"], "")
             )
         )
+    _binding_lines(lines, texts, project, bound, binding)
+    _verification_lines(lines, texts, project, verified, checked)
+    _run_lines(lines, texts, runs, log, names)
+    return "\n".join(lines) + "\n"
+
+
+def _binding_lines(lines, texts, project, bound, binding) -> None:
     if project.report_only:
         lines.append(texts["referenced"].format(workspace=project.model_workspace or project.workspace, model=project.model))
     else:
@@ -206,6 +213,9 @@ def _readme(project: Project, inspected: dict, binding, verified: dict | None, r
             )
             for b in binding
         ]
+
+
+def _verification_lines(lines, texts, project, verified, checked) -> None:
     if verified is not None:
         checks = verified.get(checked["checks"]) or []
         failed = [c for c in checks if c.get(checked["status"]) != checked["pass_status"]]
@@ -233,6 +243,9 @@ def _readme(project: Project, inspected: dict, binding, verified: dict | None, r
                     ok=visuals.get(checked["ok"], 0), empty=len(visuals.get(checked["empty"]) or []), errors=len(visuals.get(checked["errors"]) or [])
                 )
             )
+
+
+def _run_lines(lines, texts, runs, log, names) -> None:
     if runs:
         lines += ["", texts["elapsed"], "", texts["runs_table"]]
         lines += [
@@ -253,7 +266,6 @@ def _readme(project: Project, inspected: dict, binding, verified: dict | None, r
             lines += [texts["outside_stages"].format(seconds=outside), texts["total"].format(seconds=shipped[log["seconds"]])]
             if names["stages"]["evidence"] not in shipped[log["stages"]]:
                 lines += ["", texts["evidence_stage"]]
-    return "\n".join(lines) + "\n"
 
 
 def _spent(runs: list[dict], shipped: dict) -> float:

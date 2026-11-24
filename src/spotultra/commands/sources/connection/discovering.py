@@ -41,14 +41,7 @@ def discover(
     details = record.get(names["members"]["connection_details"]) or {}
     source_name = context.source_name(root, stored)
     say = log or (lambda line: print(line, file=sys.stderr))
-    if not template and not source_file:
-        first = work.decide(names["decisions"]["probe_first"], lambda: not stored.get(record_keys["probe"]))
-        info = probe(root, connection_id, workspace, replace, say, work=work)[shown["probe"]] if first else stored.get(record_keys["probe"])
-        stored = raw.read_json(folder / connection.RECORD_FILE)
-        template = info.get(record_keys["template"])
-        if not template:
-            raise ProjectError(instructions.text("discover_no_template", reason=info.get(record_keys["reason"]), source=context.as_m(connection_id, workspace)))
-        say(messages.texts()["template_reason"].format(template=template, reason=info.get(record_keys["reason"])))
+    template = _discovery_template(root, connection_id, workspace, replace, say, work, names, record_keys, shown, folder, stored, template, source_file)
     values = library.connection_params(template, details.get(names["members"]["details_path"]) or "") if template and not params else {}
     values.update(inputs.params(params))
     file, given = inputs.source_file(source_file, values) if source_file else (None, None)
@@ -59,6 +52,24 @@ def discover(
     if draft.is_file():
         (project.work / DISCOVERY_DIR).mkdir(parents=True, exist_ok=True)
         shutil.move(str(draft), str(project.work / DISCOVERY_DIR / names["work_files"]["model_draft"]))
+    model_id, removed, deleted = _discovery_removed(result, names, shown, work, workspace, say)
+    profile = _saved_profile(project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted)
+    return _discovered(connection_id, source_name, workspace, folder, record_keys, shown, given, file, template, values, result, deleted, profile)
+
+
+def _discovery_template(root, connection_id, workspace, replace, say, work, names, record_keys, shown, folder, stored, template, source_file) -> str | None:
+    if not template and not source_file:
+        first = work.decide(names["decisions"]["probe_first"], lambda: not stored.get(record_keys["probe"]))
+        info = probe(root, connection_id, workspace, replace, say, work=work)[shown["probe"]] if first else stored.get(record_keys["probe"])
+        stored = raw.read_json(folder / connection.RECORD_FILE)
+        template = info.get(record_keys["template"])
+        if not template:
+            raise ProjectError(instructions.text("discover_no_template", reason=info.get(record_keys["reason"]), source=context.as_m(connection_id, workspace)))
+        say(messages.texts()["template_reason"].format(template=template, reason=info.get(record_keys["reason"])))
+    return template
+
+
+def _discovery_removed(result, names, shown, work, workspace, say) -> tuple:
     model_id = result.get(names["records"]["model_id"])
     removed = None
     if model_id and not result.get(shown["reused"]):
@@ -67,6 +78,10 @@ def discover(
     deleted = removed is not None
     if deleted:
         say(messages.texts()["discovery_deleted"].format(model=model_id))
+    return model_id, removed, deleted
+
+
+def _saved_profile(project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted) -> dict:
     definition = (
         project.work
         / DISCOVERY_DIR
@@ -94,6 +109,10 @@ def discover(
         recorded()
     else:
         work.apply(removed, recorded)
+    return profile
+
+
+def _discovered(connection_id, source_name, workspace, folder, record_keys, shown, given, file, template, values, result, deleted, profile) -> dict:
     return {
         shown["connection"]: connection_id,
         shown["data_source"]: source_name,
