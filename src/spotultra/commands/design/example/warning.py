@@ -24,6 +24,30 @@ def projection(record: dict) -> dict:
     candidate_keys = config.data(*datafiles.DESIGN_FRAMING)["diagnostics"]
     active, details = [], []
     canvas = record[held["targets"]].get(constants.CANVAS_TARGET, {})
+    _frame_warnings(canvas, keys, cleanup_keys, sides, candidate_keys, records, messages, detail, ids, codes, statuses, active, details)
+    size = record.get(held["canvas_size"]) or canvas.get(keys["size"])
+    if not size and canvas.get(keys["box"]):
+        box = canvas[keys["box"]]
+        size = [box[2] - box[0], box[3] - box[1]]
+    background = record[held["targets"]].get(constants.BACKGROUND_TARGET, {})
+    _background_warnings(background, keys, records, size, messages, detail, ids, codes, statuses, sources, active, details)
+    specs = staging.targets()
+    captures = {
+        spec["layer"]: record[held["targets"]][name]
+        for name, spec in specs.items()
+        if spec["step"] == records["actions"]["layers"] and name in record[held["targets"]]
+    }
+    _chart_gap_warnings(captures, specs, keys, records, messages, detail, ids, codes, statuses, active, details)
+    _figure_warnings(captures, specs, keys, records, messages, detail, codes, statuses, active, details)
+    _overlap_warnings(captures, size, messages, detail, ids, codes, statuses, sources, active, details)
+    sizes = texts.guidance()["text_size"]
+    for warning in (*layout.fit_warnings(record), *layout.size_warnings(record, sizes)):
+        active.append(warning[detail["message"]])
+        details.append(warning)
+    return {held["warnings"]: active, held["resolved_warnings"]: [], held["warning_details"]: details}
+
+
+def _frame_warnings(canvas, keys, cleanup_keys, sides, candidate_keys, records, messages, detail, ids, codes, statuses, active, details) -> None:
     cleanup = canvas.get(keys["frame_cleanup"], {})
     for uncertainty in cleanup.get(cleanup_keys["uncertain"], []):
         corner = uncertainty[records["cleanup_uncertain"]["corner"]]
@@ -56,11 +80,9 @@ def projection(record: dict) -> dict:
                 detail["regions"]: [frame[candidate_keys["box"]]],
             }
         )
-    size = record.get(held["canvas_size"]) or canvas.get(keys["size"])
-    if not size and canvas.get(keys["box"]):
-        box = canvas[keys["box"]]
-        size = [box[2] - box[0], box[3] - box[1]]
-    background = record[held["targets"]].get(constants.BACKGROUND_TARGET, {})
+
+
+def _background_warnings(background, keys, records, size, messages, detail, ids, codes, statuses, sources, active, details) -> None:
     if not background.get(keys["chosen"]):
         span_keys = records["side_disagreement"]
         for index, span in enumerate(background.get(keys["side_disagreement"], []), 1):
@@ -91,12 +113,9 @@ def projection(record: dict) -> dict:
                 detail["regions"]: [[0, top, size[0], bottom]] if size else None,
             }
         )
-    specs = staging.targets()
-    captures = {
-        spec["layer"]: record[held["targets"]][name]
-        for name, spec in specs.items()
-        if spec["step"] == records["actions"]["layers"] and name in record[held["targets"]]
-    }
+
+
+def _chart_gap_warnings(captures, specs, keys, records, messages, detail, ids, codes, statuses, active, details) -> None:
     panel_keys, gap_keys = records["visual_panel"], records["unrepresented"]
     for panel_index, panel in enumerate(captures.get(specs[CHART_AREA_TARGET]["layer"], {}).get(keys["design"]) or [], 1):
         if not isinstance(panel, dict) or not panel.get(panel_keys["visual"]) or slots.appearance_gaps(panel.get(panel_keys["unrepresented"], []), "chart"):
@@ -113,6 +132,9 @@ def projection(record: dict) -> dict:
                     detail["regions"]: [gap[gap_keys["box"]]],
                 }
             )
+
+
+def _figure_warnings(captures, specs, keys, records, messages, detail, codes, statuses, active, details) -> None:
     cards = captures.get(specs[FIGURES_TARGET]["layer"], {})
     if cards.get(keys["design"]):
         card_keys, component_keys, card_box = records["figure_card"], records["figure_component"], records["element"]["box"]
@@ -140,6 +162,9 @@ def projection(record: dict) -> dict:
                         detail["regions"]: [child[component_keys["box"]]],
                     }
                 )
+
+
+def _overlap_warnings(captures, size, messages, detail, ids, codes, statuses, sources, active, details) -> None:
     for overlap in cutouts.role_overlaps(captures, (0, 0, *size) if size else None):
         first, second = overlap[detail["roles"]]
         message = messages["role_overlap"].format(first=first, second=second, pixels=overlap[detail["overlap_pixels"]])
@@ -154,8 +179,3 @@ def projection(record: dict) -> dict:
                 **overlap,
             }
         )
-    sizes = texts.guidance()["text_size"]
-    for warning in (*layout.fit_warnings(record), *layout.size_warnings(record, sizes)):
-        active.append(warning[detail["message"]])
-        details.append(warning)
-    return {held["warnings"]: active, held["resolved_warnings"]: [], held["warning_details"]: details}
