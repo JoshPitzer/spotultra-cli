@@ -13,6 +13,7 @@ from spotultra.commands.shared.publish import building, loading
 from spotultra.commands.shared.session import opening
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
+from spotultra.core.report import pbir
 from spotultra.core.report import query as report_query
 from spotultra.exchange import layout
 
@@ -352,6 +353,25 @@ def test_in_check_can_allow_blank(built, tenant):
 def test_summary_counts_queried_visuals():
     out = verify.summary({"model": "M", "measures": 1, "queries": 1, "visuals": {"ok": 2, "empty": [], "errors": []}}, "d")["visuals"]
     assert out["queried"] == 2 and "built" in out["not_queried"]
+
+
+def test_summary_says_how_many_slicer_defaults_verify_did_not_apply():
+    held = {"ok": 1, "empty": [], "errors": [], "slicer_defaults": 2}
+    out = verify.summary({"model": "M", "measures": 1, "queries": 1, "visuals": held}, "d")["visuals"]
+    assert out["slicer_defaults"].startswith("2 not applied by verify")
+    quiet = verify.summary({"model": "M", "measures": 1, "queries": 1, "visuals": {"ok": 1, "empty": [], "errors": []}}, "d")["visuals"]
+    assert "slicer_defaults" not in quiet
+
+
+def test_slicer_defaults_counts_the_filters_named_for_their_slicer(tmp_path):
+    visual_dir = tmp_path / "definition" / "pages" / "p1" / "visuals" / "p1_v01"
+    visual_dir.mkdir(parents=True)
+    (visual_dir.parent.parent / "page.json").write_text(json.dumps({"name": "p1", "displayName": "Overview"}))
+    default = pbir.categorical_filter("p1_sp1_v01", "Customer", "Segment", ["'A'"])
+    other = pbir.categorical_filter("p1_pf0", "Customer", "Region", ["'West'"])
+    container = {"name": "p1_v01", "visual": {"visualType": "slicer"}, "filterConfig": {"filters": [default, other]}}
+    (visual_dir / "visual.json").write_text(json.dumps(container))
+    assert report_query.slicer_defaults(tmp_path) == 1
 
 
 def test_slow_visual_is_reported_with_its_seconds(built_report, tenant):

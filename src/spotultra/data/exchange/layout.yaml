@@ -590,6 +590,7 @@ verify:
   not_queried: not_queried
   empty_means: empty_means
   slow_means: slow_means
+  slicer_defaults: slicer_defaults
   details: details
   checks_ref: checks_ref
   visual: visual
@@ -634,6 +635,7 @@ evidence:
   deployed: deployed
   error: error
   list_separator: ", "
+  answer_places: [model, report, deploy, data_sources, item_connections, bindings, history, schedule, refresh_runs]
 binding_record:
   type: type
   path: path

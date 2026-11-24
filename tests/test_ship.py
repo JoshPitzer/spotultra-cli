@@ -634,6 +634,8 @@ def test_any_other_failed_refresh_keeps_the_plain_stop(project_dir, served, erro
 def test_ship_names_the_evidence_and_the_service_answers_it_filed(project_dir, served):
     result = _ship(served, project_dir)
     assert all(Path(f).is_file() for f in result["evidence_files"]) and any(f.endswith("ship.json") for f in result["evidence_files"])
-    answers = result["answer_files"]
-    assert {"model", "data_sources", "history", "schedule", "connections"} <= set(answers)
-    assert json.loads(Path(answers["history"]).read_text())["answer"] == served.history
+    assert len(result["answer_files"]) == 1
+    folder, places = next(iter(result["answer_files"].items()))
+    assert {"model/properties.json", "deploy/status.json", "data-sources/list.json", "refresh/history.json", "refresh/schedule.json"} <= set(places)
+    assert all(Path(folder, place).exists() for place in places) and Path(folder).parent.name != "run"
+    assert json.loads(Path(folder, "refresh/history.json").read_text())["answer"] == served.history

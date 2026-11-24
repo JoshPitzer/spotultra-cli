@@ -55,6 +55,20 @@ def grouped_queries(report_dir: Path) -> list[dict]:
     return units
 
 
+def slicer_defaults(report_dir: Path) -> int:
+    names = _names()
+    files, keys, held = names["files"], names["filter"], names["filter_config"]
+    form = config.data(*datafiles.REPORT_PAGE)["ids"]["slicer_filter"]
+    count = 0
+    for page_file in sorted(Path(report_dir, files["definition_folder"], files["pages_folder"]).glob(f"*/{files['page']}")):
+        page = json.loads(page_file.read_text())
+        for visual_file in sorted(page_file.parent.glob(f"{files['visuals_folder']}/*/{files['visual']}")):
+            visual = json.loads(visual_file.read_text())
+            name = form.format(page_id=page[names["page"]["name"]], visual=visual[names["visual"]["name"]])
+            count += sum(f.get(keys["name"]) == name for f in visual.get(held["property"], {}).get(held["filters"], []))
+    return count
+
+
 def _visuals(report_dir: Path):
     names = _names()
     files, container, config_keys = names["files"], names["visual"]["visual"], names["visual_config"]
