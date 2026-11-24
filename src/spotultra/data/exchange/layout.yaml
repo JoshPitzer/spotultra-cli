@@ -590,6 +590,7 @@ verify:
   not_queried: not_queried
   empty_means: empty_means
   slow_means: slow_means
+  slicer_defaults: slicer_defaults
   details: details
   checks_ref: checks_ref
   visual: visual

@@ -68,6 +68,9 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
         result[keys["visuals"]] = _visuals(
             answer, planned["visuals"], float(settings.rules(project.dir, project.requirement, project.report_template)["verify"]["slow_seconds"])
         )
+        defaults = report_query.slicer_defaults(report_dir)
+        if defaults:
+            result[keys["visuals"]][keys["slicer_defaults"]] = defaults
     result[keys["queries"]] = _sent(answer, queries)
     details = save(project, result)
     return result if full else summary(result, str(details))
@@ -107,6 +110,8 @@ def summary(result: dict, details: str) -> dict:
         if visuals.get(keys["slow"]):
             out[keys["visuals"]][keys["slow"]] = [_label(e) for e in visuals[keys["slow"]]]
             out[keys["visuals"]][keys["slow_means"]] = texts["slow_means"]
+        if visuals.get(keys["slicer_defaults"]):
+            out[keys["visuals"]][keys["slicer_defaults"]] = texts["slicer_defaults"].format(count=visuals[keys["slicer_defaults"]])
     out[keys["details"]] = details
     return out
 

@@ -177,6 +177,7 @@ verify:
   label: "{page} / {type}{title} [{fields}]: {detail}"
   no_query: "these have no data query, so `report.visuals` (built) exceeds `queried`:\n{kinds}"
   no_query_kinds: [slicers, titles, banners, text boxes]
+  slicer_defaults: "{count} not applied by verify; a visual empty under one at open still counts as ok"
 remediation:
   kinds:
     refresh: "the model did not refresh: a Power Query or data source error"
