@@ -17,15 +17,6 @@ from ...exchange import instructions
 from ...exchange import layout as exchange_layout
 from ..shared import publish, session, state
 
-BODY_SECTIONS = ("", "## Workflow", "## spotultra.yaml", "## Rules that save iterations")
-LEAVES = {
-    "model": ("## model.yaml",),
-    "report_project": ("## Interactive report project",),
-    "report": ("## report.yaml",),
-    "review": ("## Prototype review",),
-    "hardening": ("## Production hardening", "## checks.yaml"),
-}
-
 
 def _texts() -> dict:
     return config.data(*datafiles.MESSAGES_DEVELOP)["guide"]
@@ -35,8 +26,12 @@ def section_name(key: str) -> str:
     return str(exchange_layout.names()["guide_sections"][key])
 
 
+def _headings() -> dict:
+    return exchange_layout.names()["guide_headings"]
+
+
 def leaves() -> dict[str, tuple[str, ...]]:
-    return {section_name(key): headings for key, headings in LEAVES.items()}
+    return {section_name(key): tuple(headings) for key, headings in _headings()["leaves"].items()}
 
 
 def run(project_dir: str | None = None, section: str | None = None, reference: str = "", report_template: str | None = None) -> str:
@@ -75,7 +70,7 @@ def leaf(section: str, project: Project | None = None) -> str:
         raise ProjectError(_texts()["unknown_section"].format(section=section, sections=config.listed(found)))
     parts = [_sections()[h] for h in found[section]]
     if section == section_name("model") and project is not None and project.workflow == WORKFLOWS[1]:
-        parts.append(_sections()["## checks.yaml"])
+        parts.append(_sections()[_headings()["checks"]])
     if section == section_name("report"):
         parts.insert(0, template_section(project))
     if section == section_name("model") and project and project.source:
@@ -95,14 +90,14 @@ def _source(source: dict) -> str:
 
 
 def _body() -> str:
-    return join(*(_sections()[h] for h in BODY_SECTIONS))
+    return join(*(_sections()[h] for h in _headings()["body"]))
 
 
 def _sections() -> dict[str, str]:
     found: dict[str, list[str]] = {"": []}
     current = ""
     for line in (config.data_root().joinpath(*datafiles.GUIDE)).read_text().replace(_texts()["keys_marker"], _model_keys()).splitlines():
-        if line.startswith("## "):
+        if line.startswith(_headings()["prefix"]):
             current = line.strip()
             found[current] = []
         found[current].append(line)

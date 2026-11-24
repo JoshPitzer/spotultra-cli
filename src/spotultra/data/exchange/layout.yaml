@@ -683,6 +683,16 @@ guide_sections:
   report: report
   review: review
   hardening: hardening
+guide_headings:
+  prefix: "## "
+  body: ["", "## Workflow", "## spotultra.yaml", "## Rules that save iterations"]
+  leaves:
+    model: ["## model.yaml"]
+    report_project: ["## Interactive report project"]
+    report: ["## report.yaml"]
+    review: ["## Prototype review"]
+    hardening: ["## Production hardening", "## checks.yaml"]
+  checks: "## checks.yaml"
 check_status:
   ok: ok
 time_format:
