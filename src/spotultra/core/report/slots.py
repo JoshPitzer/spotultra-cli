@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from ... import config
 from . import controls, figure_components, headers, navigation
@@ -326,7 +327,7 @@ def _shares(sizes: list[int], start: int, end: int, gap: int) -> list[tuple[int,
 
 def _gap(spans: list[tuple[int, int]]) -> int:
     ordered = sorted(spans)
-    found = [later[0] - earlier[1] for earlier, later in zip(ordered, ordered[1:], strict=False) if later[0] > earlier[1]]
+    found = [later[0] - earlier[1] for earlier, later in pairwise(ordered) if later[0] > earlier[1]]
     return min(found, default=0)
 
 
