@@ -8,7 +8,7 @@
 | no requirement | `requirement new --name`, then `requirement add` |
 | a requirement with no raw items | `requirement add --file` or `--text` |
 | the requirement links no data source | take the source's name and kind from the requirement or its documentation (ask the user only when they do not say); `data-source new`; `requirement set --data-source` |
-| a named data source with no stored connection | list the tenant's connections with `spotultra connections --tenant`; record those whose path is the source's location (ask the user only when unclear); `connection add` |
+| a named data source with no stored connection | list the tenant's connections with `spotultra connections --tenant`; record those whose path is the source's location, the ShareableCloud one when several reach it (ask the user only when unclear); `connection add` |
 | a data source with no profiled connection | the connection and the workspace the user named (ask only for what they have not said); `connection discover` |
 | a data source without documents | ask the user for the source documentation; `data-source add` |
 | a documented requirement without a model project | the workspace, connection and folder already given (ask, in one question, only for what is missing); `init --requirement` |
