@@ -2,6 +2,7 @@ import json
 import secrets
 import time
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -53,13 +54,13 @@ def options(args, project: Path | None) -> Options:
     )
 
 
-_open: list["Run"] = []
+_open: ContextVar[tuple["Run", ...]] = ContextVar("spotultra_runs", default=())
 
 
 def finish() -> None:
-    for run in _open:
+    for run in _open.get():
         run.finish()
-    _open.clear()
+    _open.set(())
 
 
 def _read(subject: layout.Subject) -> dict | None:
@@ -106,7 +107,7 @@ class Run:
         found = _read(subject)
         self.record = found if self._resumes(found) else None
         self.previous = None if self.record is not None else found
-        _open.append(self)
+        _open.set((*_open.get(), self))
 
     def _resumes(self, found: dict | None) -> bool:
         k = self.keys

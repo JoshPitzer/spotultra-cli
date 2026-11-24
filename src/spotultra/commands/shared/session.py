@@ -2,6 +2,7 @@ import dataclasses
 import json
 import math
 import sys
+from contextvars import ContextVar
 from pathlib import Path
 
 import yaml
@@ -196,7 +197,7 @@ def progress(line: str) -> None:
     print(line, file=sys.stderr)
 
 
-_current: dict = {}
+_current: ContextVar[dict | None] = ContextVar("spotultra_run", default=None)
 
 
 def _work(project_dir: str | Path | None) -> Path | None:
@@ -209,10 +210,10 @@ def _work(project_dir: str | Path | None) -> Path | None:
 
 
 def begin_run(project_dir: str | Path | None, command: str, argv: list[str], started: str) -> None:
-    _current.clear()
+    _current.set(None)
     if _work(project_dir) is not None:
         keys = layout.names()["run_log"]
-        _current.update({"dir": str(Path(project_dir).resolve()), keys["command"]: command, keys["argv"]: argv, keys["start"]: started})
+        _current.set({"dir": str(Path(project_dir).resolve()), keys["command"]: command, keys["argv"]: argv, keys["start"]: started})
 
 
 def record_run(project_dir: str | Path | None, command: str, argv: list[str], started: str, ended: str, seconds: float, outcome: str, result=None) -> None:
@@ -235,14 +236,15 @@ def record_run(project_dir: str | Path | None, command: str, argv: list[str], st
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open(keys["file_mode"]) as f:
         f.write(json.dumps(entry, default=str) + "\n")
-    _current.clear()
+    _current.set(None)
 
 
 def run_log(found: project.Project, now: str | None = None, seconds: float | None = None, stages: dict | None = None) -> list[dict]:
     path = found.work / layout.names()["run_log"]["file"]
     runs_logged = [run for line in path.read_text().splitlines() if line.strip() for run in [_entry(line)] if run] if path.exists() else []
-    if _current.get("dir") == str(found.dir) and now:
-        current = {k: v for k, v in _current.items() if k != "dir"}
+    held = _current.get() or {}
+    if held.get("dir") == str(found.dir) and now:
+        current = {k: v for k, v in held.items() if k != "dir"}
         keys = layout.names()["run_log"]
         runs_logged.append(
             {
@@ -300,4 +302,4 @@ def _ids(result, prefix: str = "", depth: int = 0) -> dict:
 
 
 def current_start() -> str | None:
-    return _current.get(layout.names()["run_log"]["start"])
+    return (_current.get() or {}).get(layout.names()["run_log"]["start"])
