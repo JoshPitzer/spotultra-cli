@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from ... import config
+from .. import storage
 from . import layout
 
 
@@ -61,7 +62,7 @@ def forget_deployment(root: Path, workspace_id: str, item_id: str) -> list[dict]
 
 
 def _write_inventory(root: Path, data: dict) -> None:
-    (root / layout.INVENTORY_FILE).write_text(json.dumps(data, indent=layout.json_indent()) + "\n")
+    storage.atomic_json(root / layout.INVENTORY_FILE, data)
 
 
 def deployed_model(root: Path, project: str) -> tuple[str | None, str | None, str | None]:

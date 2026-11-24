@@ -1,4 +1,3 @@
-import json
 import shutil
 import uuid
 from collections.abc import Callable
@@ -76,7 +75,7 @@ def publish_report_template(source: Path, folder: Path, record: dict, prepare: C
             record = {**record, example_source: changes[example_source]}
         elif source != folder and (origin := records.template_record(source).get(example_source)):
             record = {**record, example_source: origin}
-        (staged / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=layout.json_indent()) + "\n")
+        storage.atomic_json(staged / layout.TEMPLATE_RECORD, record)
     return {**record, **changes}
 
 

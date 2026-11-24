@@ -22,10 +22,10 @@ def create(force: bool = False) -> dict:
     for name in layout.DIRS:
         (root / name).mkdir(parents=True, exist_ok=True)
     scaffold = {keys["scaffold_version"]: layout.SCAFFOLD_VERSION, keys["created_utc"]: config.now()}
-    marker.write_text(json.dumps(scaffold, indent=layout.json_indent()) + "\n")
+    storage.atomic_json(marker, scaffold)
     for path, empty in ((root / layout.INVENTORY_FILE, {names["inventory"]["deployed"]: []}), (root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE, {})):
         if not path.exists() or force:
-            path.write_text(json.dumps(empty, indent=layout.json_indent()) + "\n")
+            storage.atomic_json(path, empty)
     (root / layout.README_FILE).write_text(roots.readme())
     write_settings(root, force)
     return {names["catalog_report"]["catalog"]: str(root), **scaffold}
@@ -69,10 +69,10 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
         except ValueError:
             created = now
     record = {keys["report_template"]: template_id, keys["name"]: layout.DEFAULT_TEMPLATE, keys["created_utc"]: created, keys["modified_utc"]: now}
-    (folder / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=layout.json_indent()) + "\n")
+    storage.atomic_json(folder / layout.TEMPLATE_RECORD, record)
     current = records.default_id(index) if index.is_file() else None
     if not (current and (templates / current / layout.TEMPLATE_RECORD).is_file()):
-        index.write_text(json.dumps({layout.exchange_names()["template_index"]["default"]: template_id}, indent=layout.json_indent()) + "\n")
+        storage.atomic_json(index, {layout.exchange_names()["template_index"]["default"]: template_id})
     return templates
 
 

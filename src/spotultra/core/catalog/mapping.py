@@ -3,6 +3,7 @@ from pathlib import Path
 
 from ... import config, datafiles
 from ...errors import ProjectError
+from .. import storage
 from . import layout
 
 
@@ -18,7 +19,7 @@ def mapping(root: Path) -> dict:
 
 
 def write_mapping(root: Path, data: dict) -> None:
-    (root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE).write_text(json.dumps(data, indent=layout.json_indent()) + "\n")
+    storage.atomic_json(root / layout.DATA_SOURCES_DIR / layout.MAPPING_FILE, data)
 
 
 def usable_connections(root: Path, data_source_id: str, tenant: str | None, entries: dict | None = None) -> list[str]:

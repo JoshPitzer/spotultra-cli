@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .. import config, datafiles
 from ..errors import ProjectError
+from . import storage
 
 RAW_DIR = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["raw"]
 MANIFEST_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["raw_manifest"]
@@ -126,7 +127,7 @@ def read_json(path: Path) -> dict:
 
 
 def write_json(path: Path, data) -> None:
-    path.write_text(json.dumps(data, indent=config.data(*datafiles.EXCHANGE_LAYOUT)["output"]["json_indent"], ensure_ascii=False) + "\n")
+    storage.atomic_text(path, json.dumps(data, indent=config.data(*datafiles.EXCHANGE_LAYOUT)["output"]["json_indent"], ensure_ascii=False) + "\n")
 
 
 def _keys() -> dict:

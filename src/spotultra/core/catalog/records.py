@@ -77,5 +77,5 @@ def is_uuid(text: str) -> bool:
 
 def touch_report_template(folder: Path) -> dict:
     record = {**template_record(folder), layout.exchange_names()["template_record"]["modified_utc"]: config.now()}
-    (folder / layout.TEMPLATE_RECORD).write_text(json.dumps(record, indent=layout.json_indent()) + "\n")
+    storage.atomic_json(folder / layout.TEMPLATE_RECORD, record)
     return record

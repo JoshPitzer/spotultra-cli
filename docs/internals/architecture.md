@@ -64,7 +64,7 @@ spotultra/
 | `core.library` | config, datafiles, errors |
 | `core.catalog` | config, datafiles, errors, core.storage |
 | `core.storage` | config, datafiles, errors |
-| `core.raw` | config, datafiles, errors |
+| `core.raw` | config, datafiles, errors, core.storage |
 | `core.datasource` | config, datafiles, errors, core.catalog, core.raw |
 | `core.connection` | config, datafiles, errors, core.catalog, core.raw |
 | `core.naming` | config, datafiles, errors, core.catalog |
