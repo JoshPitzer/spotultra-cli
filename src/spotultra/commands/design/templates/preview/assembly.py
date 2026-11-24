@@ -4,6 +4,7 @@ from pathlib import Path
 import yaml
 
 from ..... import config, datafiles
+from .....core.catalog import layout as catalog_layout
 from .....core.report import slots
 from .....core.report.fields import Fields
 from .....core.report.layout import Box
@@ -14,7 +15,7 @@ from .....exchange import layout
 from ..library import selection
 from ..library.catalog import Catalog
 
-STAND_INS_FILE = "stand-ins.yaml"
+STAND_INS_FILE = catalog_layout.STAND_INS_FILE
 
 
 def _messages() -> dict:

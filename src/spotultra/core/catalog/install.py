@@ -80,7 +80,7 @@ def write_palette_baseline(root: Path, force: bool = False) -> None:
     path = root / layout.SETTINGS_DIR / layout.REPORT_TEMPLATES_DIR / layout.PALETTE_BASELINE_FILE
     if path.is_file() and not force:
         return
-    theme = yaml.safe_load((packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE / "theme.yaml").read_text())
+    theme = yaml.safe_load((packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE / f"{layout.THEME_KIND}.yaml").read_text())
     baseline = {"primary": theme["data_colors"][0], "colors": theme["colors"]}
     storage.atomic_text(path, yaml.safe_dump(baseline, sort_keys=False))
 

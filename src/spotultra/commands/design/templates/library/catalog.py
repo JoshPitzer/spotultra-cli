@@ -4,6 +4,7 @@ from pathlib import Path
 from ..... import config, datafiles
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
+from .....core.project import MODEL_FILE
 from .....core.report import palette
 from .....core.report.fields import Fields, field_list
 from .....errors import ProjectError, SpecError
@@ -21,7 +22,7 @@ def _keys() -> dict:
 
 class Catalog:
     def __init__(self, data: dict, model, registry: dict, modes: dict):
-        if not isinstance(data, dict) or data.get("model") != "model.yaml":
+        if not isinstance(data, dict) or data.get("model") != MODEL_FILE:
             raise ProjectError(_messages()["no_model"])
         self._data = deepcopy(data)
         self._model_name = model.name

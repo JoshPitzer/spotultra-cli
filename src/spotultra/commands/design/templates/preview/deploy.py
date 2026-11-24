@@ -7,7 +7,7 @@ from .....core.catalog import records as catalog_records
 from .....core.catalog import roots as catalog_roots
 from .....core.catalog import templates as catalog_templates
 from .....core.model import tmdl
-from .....core.project import is_guid
+from .....core.project import REPORT_FILE, is_guid
 from .....core.report import slots, writer
 from .....errors import ProjectError, ServiceError
 from .....exchange import instructions, layout, requests, runs
@@ -35,7 +35,7 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: l
         template = settings.report_template_in(folder)
         record[layout.names()["preview_state"]["template_sha256"]] = settings.template_digest(template)
     held = slots.read(template["layout"].get("slots"))
-    for name in ("model.yaml", assembly.STAND_INS_FILE if held and not gallery else "report.yaml"):
+    for name in (loading.MODEL_FILE, assembly.STAND_INS_FILE if held and not gallery else REPORT_FILE):
         if not (home / name).is_file():
             raise ProjectError(_messages()["preview_missing"].format(path=home / name))
     model, bound = loading.load(root, template["visuals"], template["rules"]["slicers"]["modes"])
@@ -54,7 +54,7 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: l
             style = assembly.slicer_style(slot.get("slicer") or {}, library["rules"])
             slot["slicer"] = appearance.normalized_slicer(bound, style, definition, bound.modes)
     else:
-        spec = references.report(writer.load(home / "report.yaml"), bound)
+        spec = references.report(writer.load(home / REPORT_FILE), bound)
     with storage.lock(home / stored.WORK_DIR / layout.names()["template_preview"]["deploy_lock"]):
         return _deploy_preview(home, record, spec, model, library, workspace, replace, args)
 

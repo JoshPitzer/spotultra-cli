@@ -11,8 +11,8 @@ from .catalog import layout as catalog_layout
 from .catalog import records as catalog_records
 from .catalog import templates as catalog_templates
 
-CATALOG_FILE = "visual-catalog.yaml"
-EXTENSIONS_FILE = "native-extensions.yaml"
+CATALOG_FILE = catalog_layout.VISUAL_CATALOG_FILE
+EXTENSIONS_FILE = catalog_layout.NATIVE_EXTENSIONS_FILE
 
 
 def mapping(path: Path) -> dict:

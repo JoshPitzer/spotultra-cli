@@ -9,13 +9,13 @@ from ....core.catalog import layout as catalog_layout
 from ....core.catalog import packaged as catalog_packaged
 from ....core.catalog import records as catalog_records
 from ....core.catalog import roots as catalog_roots
+from ....core.project import REPORT_FILE
 from ....errors import ProjectError
 from ....exchange import instructions, layout
 from ..example.visuals import design as visual_design
 from ..templates.library import loading, references, terms
 from ..templates.preview import deploy
 
-REPORT_FILE = "report.yaml"
 MANAGED_FILES = (
     loading.MODEL_FILE,
     terms.CATALOG_FILE,

@@ -5,15 +5,16 @@ import yaml
 from ..... import config, datafiles
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
+from .....core.catalog import layout as catalog_layout
 from .....core.catalog import records as catalog_records
 from .....core.model import spec as model_spec
+from .....core.project import MODEL_FILE
 from .....errors import ProjectError
 from .....exchange import layout
 from . import terms
 from .catalog import Catalog
 
-MODEL_FILE = "model.yaml"
-INVENTORY_FILE = "native-inventory.yaml"
+INVENTORY_FILE = catalog_layout.NATIVE_INVENTORY_FILE
 EXTENSIONS_FILE = visual_vocabulary.EXTENSIONS_FILE
 
 

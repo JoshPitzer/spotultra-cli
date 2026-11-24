@@ -891,6 +891,21 @@ catalog_files:
   requirement_record: requirement.json
   requirement_projects: projects.json
   feedback: feedback
+  logos: _logos
+  default_logo: default-logo.json
+  visual_authoring_index: visual-authoring/index.yaml
+  settings_readme: README.md
+  naming: naming-conventions.yaml
+  report_templates_dir: report-templates
+  default_template: spotultra-default
+  template_files: [theme, layout, visuals, rules, power-bi-theme, styles]
+  visuals_kind: visuals
+  visual_catalog: visual-catalog.yaml
+  theme_kind: theme
+  preview: preview
+  stand_ins: stand-ins.yaml
+  native_inventory: native-inventory.yaml
+  native_extensions: native-extensions.yaml
 core_limits:
   check_budget: 60
   check_shown: 10

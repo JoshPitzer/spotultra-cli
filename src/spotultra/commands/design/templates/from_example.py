@@ -37,9 +37,9 @@ def arrange(folder: Path, found: dict, logo: bytes | None = None) -> dict:
 
 def logo_png(root: Path, name: str | None) -> bytes:
     path = catalog_logos.logo(root, name)
-    if path.suffix.lower() == ".png":
+    if path.suffix.lower() == catalog_layout.PNG_SUFFIX:
         return path.read_bytes()
-    if path.suffix.lower() == ".svg":
+    if path.suffix.lower() == catalog_layout.SVG_SUFFIX:
         raise ProjectError(_messages()["logo_type"].format(file=path.name))
     out = io.BytesIO()
     with Image.open(path) as image:
