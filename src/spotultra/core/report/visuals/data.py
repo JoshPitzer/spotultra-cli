@@ -21,34 +21,8 @@ class Data(Base):
         objects_key, container_key = visual_keys["objects"], visual_keys["container_objects"]
         kind = self._kind(spec)
         if kind == given["catalog_component"]:
-            unknown = specyaml.unknown_keys(spec, {given["catalog_component"], given["visual_width"]})
-            if unknown:
-                raise SpecError(texts["catalog_keys"].format(unknown=unknown[0]))
-            identity = spec[kind]
-            component = self.catalog_components.get(identity)
-            if component is None:
-                raise SpecError(texts["catalog_missing"].format(identity=identity))
-            visual = deepcopy(component["definition"])
-            for part, target in (("objects", objects_key), ("container", container_key)):
-                for key, entries in pbir.styled(fill((override or {}).get(part) or {}, self.theme.values())).items():
-                    pbir.merge_entries(visual.setdefault(target, {}), key, entries)
-            definition = self.visual_authoring.get(visual[visual_keys["visual_type"]])
-            for part in (objects_key, container_key):
-                if part in visual:
-                    visual[part] = authoring.native_objects(definition, visual[part], part)
-            return visual, [], bool(visual.get(visual_keys["query"], {}).get(query_keys["query_state"]))
-        held = override or {}
-        if not self._fits(kind, held):
-            override = {"container": held["container"]} if kind != given["text_box"] and held.get("container") else None
-        preset = deepcopy(self.catalog_defaults.get(kind) or {})
-        for part in ("objects", "container"):
-            base = preset.setdefault(part, {})
-            for key, entries in (override or {}).get(part, {}).items():
-                pbir.merge_entries(base, key, deepcopy(entries))
-        if preset and self.catalog_defaults.get(kind):
-            override = {**preset, **{key: value for key, value in (override or {}).items() if key not in ("objects", "container")}}
-        gaps = (override or {}).get("unrepresented", [])
-        override = fill({key: value for key, value in (override or {}).items() if key not in ("unrepresented", "preview_component")}, self.theme.values())
+            return self._catalog_visual(spec, kind, given, texts, override, visual_keys, query_keys, objects_key, container_key)
+        override, gaps = self._data_override(kind, given, override)
         if kind == given["text_box"]:
             text, body = given["text_box"], given["text_box_body"]
             unknown = specyaml.unknown_keys(spec, {text, body, given["visual_width"]})
@@ -62,6 +36,54 @@ class Data(Base):
         definition = self.visual_authoring.get(entry["visual"])
         override["objects"] = authoring.native_objects(definition, override.get("objects") or {})
         override["container"] = authoring.native_objects(definition, override.get("container") or {}, container_key)
+        spec = self._option_spec(spec, kind, entry, override, texts)
+        refs, chart = self._data_refs(spec, kind, entry, texts, gaps, override, definition, vocab, hover)
+        visual, bare = self._query_visual(spec, kind, entry, given, override, refs, visual_keys, query_keys, objects_key)
+        self._data_container(visual, spec, kind, entry, given, texts, vocab, names, props, container_key, chart, tooltip_page)
+        styled = pbir.styled(override.get("objects") or {})
+        self._data_objects(visual, spec, kind, entry, override, styled, bare, vocab, names, props, objects_key)
+        for key, entries in pbir.panel_container(override.get("container") or {}).items():
+            pbir.merge_entries(visual[container_key], key, entries)
+        visual[objects_key] = authoring.native_objects(definition, visual[objects_key])
+        visual[container_key] = authoring.native_objects(definition, visual[container_key], container_key)
+        return self._data_filters(visual, spec, kind, given, bare, filter_prefix)
+
+    def _catalog_visual(
+        self, spec: dict, kind: str, given: dict, texts: dict, override: dict | None, visual_keys: dict, query_keys: dict, objects_key: str, container_key: str
+    ) -> tuple[dict, list[dict], bool]:
+        unknown = specyaml.unknown_keys(spec, {given["catalog_component"], given["visual_width"]})
+        if unknown:
+            raise SpecError(texts["catalog_keys"].format(unknown=unknown[0]))
+        identity = spec[kind]
+        component = self.catalog_components.get(identity)
+        if component is None:
+            raise SpecError(texts["catalog_missing"].format(identity=identity))
+        visual = deepcopy(component["definition"])
+        for part, target in (("objects", objects_key), ("container", container_key)):
+            for key, entries in pbir.styled(fill((override or {}).get(part) or {}, self.theme.values())).items():
+                pbir.merge_entries(visual.setdefault(target, {}), key, entries)
+        definition = self.visual_authoring.get(visual[visual_keys["visual_type"]])
+        for part in (objects_key, container_key):
+            if part in visual:
+                visual[part] = authoring.native_objects(definition, visual[part], part)
+        return visual, [], bool(visual.get(visual_keys["query"], {}).get(query_keys["query_state"]))
+
+    def _data_override(self, kind: str, given: dict, override: dict | None) -> tuple[dict, list]:
+        held = override or {}
+        if not self._fits(kind, held):
+            override = {"container": held["container"]} if kind != given["text_box"] and held.get("container") else None
+        preset = deepcopy(self.catalog_defaults.get(kind) or {})
+        for part in ("objects", "container"):
+            base = preset.setdefault(part, {})
+            for key, entries in (override or {}).get(part, {}).items():
+                pbir.merge_entries(base, key, deepcopy(entries))
+        if preset and self.catalog_defaults.get(kind):
+            override = {**preset, **{key: value for key, value in (override or {}).items() if key not in ("objects", "container")}}
+        gaps = (override or {}).get("unrepresented", [])
+        override = fill({key: value for key, value in (override or {}).items() if key not in ("unrepresented", "preview_component")}, self.theme.values())
+        return override, gaps
+
+    def _option_spec(self, spec: dict, kind: str, entry: dict, override: dict, texts: dict) -> dict:
         spec = dict(spec)
         for option in KNOWN_OPTIONS:
             if option not in override:
@@ -74,6 +96,11 @@ class Data(Base):
         unknown = specyaml.unknown_keys(spec, allowed)
         if unknown:
             raise SpecError(texts["allowed"].format(kind=kind, value=spec[kind], unknown=unknown[0], allowed=config.listed(sorted(allowed - {kind}))))
+        return spec
+
+    def _data_refs(
+        self, spec: dict, kind: str, entry: dict, texts: dict, gaps: list, override: dict, definition: dict | None, vocab: dict, hover: list[Ref]
+    ) -> tuple[dict, str]:
         refs: dict[str, list[tuple[Ref, str | None]]] = {}
         for key, role in entry["roles"].items():
             if key in spec:
@@ -95,6 +122,11 @@ class Data(Base):
             extra = [(r, None) for r in hover if r.prop not in plotted]
             if extra:
                 refs[tooltips] = [*refs.get(tooltips, []), *extra]
+        return refs, chart
+
+    def _query_visual(
+        self, spec: dict, kind: str, entry: dict, given: dict, override: dict, refs: dict, visual_keys: dict, query_keys: dict, objects_key: str
+    ) -> tuple[dict, dict]:
         state = {role: {query_keys["projections"]: [r.projection(label) for r, label in items]} for role, items in refs.items()}
         note = cost.grid_warning(kind, str(spec[kind]), entry, state, self.rules)
         if note:
@@ -106,6 +138,23 @@ class Data(Base):
         visual[objects_key] = self._style(entry, spec, bare, override.get("gradient"), override.get("objects"), override.get("palette"))
         if spec.get(given["visual_reference"]):
             visual[objects_key] |= self._reference_line(kind, spec, entry)
+        return visual, bare
+
+    def _data_container(
+        self,
+        visual: dict,
+        spec: dict,
+        kind: str,
+        entry: dict,
+        given: dict,
+        texts: dict,
+        vocab: dict,
+        names: dict,
+        props: dict,
+        container_key: str,
+        chart: str,
+        tooltip_page: str | None,
+    ) -> None:
         section = (
             entry["style"] if isinstance(self.theme.styles.get(entry["style"]), dict) and "container" in self.theme.styles[entry["style"]] else "container"
         )
@@ -120,7 +169,21 @@ class Data(Base):
             visual[container_key][names["visual_tooltip"]] = [
                 {names["properties"]: {props["show"]: pbir.literal(True), props["type"]: pbir.literal(canvas), props["section"]: pbir.literal(tooltip_page)}}
             ]
-        styled = pbir.styled(override.get("objects") or {})
+
+    def _data_objects(
+        self,
+        visual: dict,
+        spec: dict,
+        kind: str,
+        entry: dict,
+        override: dict,
+        styled: dict,
+        bare: dict,
+        vocab: dict,
+        names: dict,
+        props: dict,
+        objects_key: str,
+    ) -> None:
         query, paint, data_point = vocab["query"], vocab["fill"], names["data_point"]
         gradient = any(
             query["fill_rule"]
@@ -136,10 +199,8 @@ class Data(Base):
         if override.get("databars"):
             self._scoped_databars(visual[objects_key], bare.get(vocab["visual_roles"]["values"], []), override["databars"], kind, str(spec[kind]))
         self._complete_databar_colors(visual[objects_key])
-        for key, entries in pbir.panel_container(override.get("container") or {}).items():
-            pbir.merge_entries(visual[container_key], key, entries)
-        visual[objects_key] = authoring.native_objects(definition, visual[objects_key])
-        visual[container_key] = authoring.native_objects(definition, visual[container_key], container_key)
+
+    def _data_filters(self, visual: dict, spec: dict, kind: str, given: dict, bare: dict, filter_prefix: str) -> tuple[dict, list[dict], bool]:
         named = self._values()["filter_names"]
         filters = [
             self.fields.filter(f, named["field"].format(prefix=filter_prefix, index=i))

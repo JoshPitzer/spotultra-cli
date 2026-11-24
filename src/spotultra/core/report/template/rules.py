@@ -29,6 +29,26 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
         out += [texts["rule_key"].format(section=section, key=key) for key in rules[section] if key not in keys]
     if out:
         return out
+    _limit_problems(rules, texts, out)
+    _wording_problems(rules, texts, out)
+    _format_problems(rules, texts, out)
+    _slicer_mode_problems(rules, texts, values, out)
+    behaviour = rules["behaviour"]
+    out += [
+        texts["rule_behaviour"].format(key=key)
+        for key in ("buttons_filter_other_visuals", "charts_show_card_tooltips", "charts_value_gradient", "visual_titles")
+        if not isinstance(behaviour[key], bool)
+    ]
+    sync = behaviour["slicers_sync"]
+    if not isinstance(sync, dict) or any(not isinstance(sync.get(key), bool) for key in SYNC_KEYS):
+        out.append(texts["slicers_sync"].format(keys=config.listed(SYNC_KEYS)))
+    report = behaviour["report"]
+    if not isinstance(report, dict) or any(not isinstance(report.get(key), bool) for key in REPORT_BEHAVIOURS):
+        out.append(texts["report_behaviour"].format(keys=config.listed(REPORT_BEHAVIOURS)))
+    return out
+
+
+def _limit_problems(rules: dict, texts: dict, out: list[str]) -> None:
     if scalars.number(rules["recency"]["gap_days"]) and rules["recency"]["gap_days"] < 0:
         out.append(texts["rule_gap_days"])
     out += [
@@ -61,6 +81,9 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
         out.append(texts["rule_points_scale"])
     if not scalars.positive(rules["verify"]["slow_seconds"]):
         out.append(texts["rule_slow_seconds"])
+
+
+def _wording_problems(rules: dict, texts: dict, out: list[str]) -> None:
     out += [texts["rule_model_text"].format(key=key) for key in RULE_KEYS["model"] if not isinstance(rules["model"][key], str) or not rules["model"][key]]
     if rules["model"]["else_sort"] not in config.data(*datafiles.REPORT_TEMPLATE)["else_sorts"]:
         out.append(texts["rule_else_sort"])
@@ -85,6 +108,9 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
         for key in ("name", "change_name")
         if isinstance(rules["prior_year"][key], str) and "{measure}" not in rules["prior_year"][key]
     ]
+
+
+def _format_problems(rules: dict, texts: dict, out: list[str]) -> None:
     if isinstance(rules["model"]["culture"], str) and not CULTURE.match(rules["model"]["culture"]):
         out.append(texts["rule_culture"])
     forbidden = config.data(*datafiles.REPORT_TEMPLATE)["draft_forbidden"]
@@ -104,6 +130,9 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
     if not isinstance(rules["formats"]["date"], str) or not rules["formats"]["date"]:
         out.append(texts["rule_date_format"])
     out += [texts["rule_labels"].format(key=key) for key in RULE_KEYS["labels"] if not isinstance(rules["labels"][key], bool)]
+
+
+def _slicer_mode_problems(rules: dict, texts: dict, values: dict | None, out: list[str]) -> None:
     slicers = rules["slicers"]
     if (
         not isinstance(slicers["modes"], dict)
@@ -127,16 +156,3 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
             for key in ("default", "date")
             if not isinstance(slicers[key], str) or slicers[key] not in slicers["modes"]
         ]
-    behaviour = rules["behaviour"]
-    out += [
-        texts["rule_behaviour"].format(key=key)
-        for key in ("buttons_filter_other_visuals", "charts_show_card_tooltips", "charts_value_gradient", "visual_titles")
-        if not isinstance(behaviour[key], bool)
-    ]
-    sync = behaviour["slicers_sync"]
-    if not isinstance(sync, dict) or any(not isinstance(sync.get(key), bool) for key in SYNC_KEYS):
-        out.append(texts["slicers_sync"].format(keys=config.listed(SYNC_KEYS)))
-    report = behaviour["report"]
-    if not isinstance(report, dict) or any(not isinstance(report.get(key), bool) for key in REPORT_BEHAVIOURS):
-        out.append(texts["report_behaviour"].format(keys=config.listed(REPORT_BEHAVIOURS)))
-    return out

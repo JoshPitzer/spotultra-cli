@@ -69,7 +69,7 @@ def tenant(required: bool = True) -> str | None:
 def readme() -> str:
     path = config.data_root().joinpath(*datafiles.SCAFFOLD_CATALOG)
     if not path.exists():
-        raise ProjectError(f"scaffold text missing: {path}")
+        raise ProjectError(layout.not_found(path))
     return path.read_text()
 
 

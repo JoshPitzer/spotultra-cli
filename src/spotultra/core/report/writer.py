@@ -46,18 +46,7 @@ def write(
     outline: bool = False,
     palette_members: dict | None = None,
 ) -> dict:
-    theme = Theme.from_data(library["theme"], library["layout"], override, library["power-bi-theme"], library["styles"])
-    frames = Layout(theme.layout)
-    factory = VisualFactory(
-        theme,
-        Fields(model),
-        library["visuals"],
-        library.get("rules"),
-        palette_members=palette_members,
-        catalog_defaults=library.get("catalog_defaults"),
-        catalog_components=library.get("catalog_components"),
-        visual_authoring=library.get("visual_authoring"),
-    )
+    theme, frames, factory = _visual_factory(library, model, override, palette_members)
     vocab = pbir.names()
     files, marks, ids, given = vocab["files"], vocab["bookmark"], config.data(*datafiles.REPORT_WRITER)["page_ids"], _spec_keys()
     banner = {given["banner_measure"]: spec[given["banner"]]} if isinstance(spec.get(given["banner"]), str) else spec.get(given["banner"])
@@ -73,60 +62,113 @@ def write(
             library.get("assets") or {},
             library.get("asset_types") or {},
         )
-        pages_dir = root / files["definition_folder"] / files["pages_folder"]
-        errors = specyaml.Errors(spec_path)
-        pages_key, name = given["pages"], given["page_name"]
-        pages = [(i, p) for i, p in enumerate(spec[pages_key]) if isinstance(p, dict) and p.get(name)]
-        for i, p in enumerate(spec[pages_key]):
-            if not isinstance(p, dict) or not p.get(name):
-                errors.add(spec[pages_key], i, config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["page_name"])
-        context = page_context.Context({p[name]: _page_id(i, p[name]) for i, p in pages}, outline=outline)
-        context.shown = {context.ids[p[name]] for _, p in pages if not p.get(given["hidden"])}
-        for _, p in pages:
-            for target in field_list(p.get(given["open"]) or []):
-                context.openers.setdefault(str(target), p[name])
-        wording = theme.style("wording")
-        order, count = [], 0
-        for i, page_spec in pages:
-            page_id = _page_id(i, page_spec[name])
-            tip_id = ids["tooltip"].format(page_id=page_id) if page_spec.get(given["tooltip"]) else None
-            page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-            count += _emit(pages_dir, page_id, page, containers, order)
-            if tip_id:
-                tip_spec = _tooltip_spec(page_spec, str(wording["tooltip_page"]), errors)
-                tip, tip_containers, _ = PageWriter(tip_id, tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
-                count += _emit(pages_dir, tip_id, tip, tip_containers, order)
-            n = ids["first_overflow"]
-            while leftover:
-                more = {
-                    **{k: page_spec[k] for k in (given[name] for name in given["carried"]) if k in page_spec},
-                    name: str(wording["overflow_page"]).format(name=page_spec[name], n=n),
-                    given["visuals"]: leftover,
-                }
-                overflow_id = ids["overflow"].format(page_id=page_id, number=n)
-                page, containers, leftover = PageWriter(overflow_id, more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-                count += _emit(pages_dir, overflow_id, page, containers, order)
-                n += 1
-        for item in library.get("catalog_bookmarks") or []:
-            target = order[item["page"] % len(order)]
-            bookmark = pbir.bookmark(item["name"], item["displayName"], target, [], [])
-            bookmark[marks["options"]][marks["suppress_active_section"]] = False
-            context.bookmarks.append(bookmark)
-        known_bookmarks = {bookmark[marks["name"]] for bookmark in context.bookmarks}
-        for identity, target in context.control_bookmarks:
-            if target not in known_bookmarks:
-                errors.messages.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["bookmark"].format(identity=identity, target=target))
-        errors.check()
-        schema, listing = vocab["schema"]["key"], vocab["pages"]
-        _json(pages_dir / files["pages"], {schema: pbir.schema_url("pages"), listing["page_order"]: order, listing["active_page_name"]: order[0]})
-        bookmarks_dir = root / files["definition_folder"] / files["bookmarks_folder"]
-        for bookmark in context.bookmarks:
-            _json(storage.child_path(bookmarks_dir, bookmark[marks["name"]], files["bookmark_suffix"]), bookmark)
-        if context.bookmarks:
-            listed = vocab["bookmarks"]
-            items = [{listed["name"]: b[marks["name"]]} for b in context.bookmarks]
-            _json(bookmarks_dir / files["bookmarks"], {schema: pbir.schema_url("bookmarks"), listed["items"]: items})
+        pages_dir, errors, name, pages, context = _page_plan(root, files, given, spec, spec_path, outline)
+        order, count = _write_pages(pages, pages_dir, ids, given, name, theme, factory, banner, errors, spec, context, frames)
+        _check_bookmarks(library, order, marks, context, errors)
+        _write_listings(root, pages_dir, vocab, files, marks, order, context)
     shown = config.data(*datafiles.EXCHANGE_LAYOUT)["result"]
+    return _result(shown, destination, order, count, context, factory)
+
+
+def _visual_factory(library: dict, model: Model, override: dict | None, palette_members: dict | None) -> tuple[Theme, Layout, VisualFactory]:
+    theme = Theme.from_data(library["theme"], library["layout"], override, library["power-bi-theme"], library["styles"])
+    frames = Layout(theme.layout)
+    factory = VisualFactory(
+        theme,
+        Fields(model),
+        library["visuals"],
+        library.get("rules"),
+        palette_members=palette_members,
+        catalog_defaults=library.get("catalog_defaults"),
+        catalog_components=library.get("catalog_components"),
+        visual_authoring=library.get("visual_authoring"),
+    )
+    return theme, frames, factory
+
+
+def _page_plan(
+    root: Path, files: dict, given: dict, spec: dict, spec_path: Path | None, outline: bool
+) -> tuple[Path, specyaml.Errors, str, list, page_context.Context]:
+    pages_dir = root / files["definition_folder"] / files["pages_folder"]
+    errors = specyaml.Errors(spec_path)
+    pages_key, name = given["pages"], given["page_name"]
+    pages = [(i, p) for i, p in enumerate(spec[pages_key]) if isinstance(p, dict) and p.get(name)]
+    for i, p in enumerate(spec[pages_key]):
+        if not isinstance(p, dict) or not p.get(name):
+            errors.add(spec[pages_key], i, config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["page_name"])
+    context = page_context.Context({p[name]: _page_id(i, p[name]) for i, p in pages}, outline=outline)
+    context.shown = {context.ids[p[name]] for _, p in pages if not p.get(given["hidden"])}
+    for _, p in pages:
+        for target in field_list(p.get(given["open"]) or []):
+            context.openers.setdefault(str(target), p[name])
+    return pages_dir, errors, name, pages, context
+
+
+def _write_pages(
+    pages: list,
+    pages_dir: Path,
+    ids: dict,
+    given: dict,
+    name: str,
+    theme: Theme,
+    factory: VisualFactory,
+    banner: object,
+    errors: specyaml.Errors,
+    spec: dict,
+    context: page_context.Context,
+    frames: Layout,
+) -> tuple[list[str], int]:
+    wording = theme.style("wording")
+    order, count = [], 0
+    for i, page_spec in pages:
+        page_id = _page_id(i, page_spec[name])
+        tip_id = ids["tooltip"].format(page_id=page_id) if page_spec.get(given["tooltip"]) else None
+        page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
+        count += _emit(pages_dir, page_id, page, containers, order)
+        if tip_id:
+            tip_spec = _tooltip_spec(page_spec, str(wording["tooltip_page"]), errors)
+            tip, tip_containers, _ = PageWriter(tip_id, tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
+            count += _emit(pages_dir, tip_id, tip, tip_containers, order)
+        n = ids["first_overflow"]
+        while leftover:
+            more = {
+                **{k: page_spec[k] for k in (given[name] for name in given["carried"]) if k in page_spec},
+                name: str(wording["overflow_page"]).format(name=page_spec[name], n=n),
+                given["visuals"]: leftover,
+            }
+            overflow_id = ids["overflow"].format(page_id=page_id, number=n)
+            page, containers, leftover = PageWriter(overflow_id, more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
+            count += _emit(pages_dir, overflow_id, page, containers, order)
+            n += 1
+    return order, count
+
+
+def _check_bookmarks(library: dict, order: list[str], marks: dict, context: page_context.Context, errors: specyaml.Errors) -> None:
+    for item in library.get("catalog_bookmarks") or []:
+        target = order[item["page"] % len(order)]
+        bookmark = pbir.bookmark(item["name"], item["displayName"], target, [], [])
+        bookmark[marks["options"]][marks["suppress_active_section"]] = False
+        context.bookmarks.append(bookmark)
+    known_bookmarks = {bookmark[marks["name"]] for bookmark in context.bookmarks}
+    for identity, target in context.control_bookmarks:
+        if target not in known_bookmarks:
+            errors.messages.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]["bookmark"].format(identity=identity, target=target))
+    errors.check()
+
+
+def _write_listings(root: Path, pages_dir: Path, vocab: dict, files: dict, marks: dict, order: list[str], context: page_context.Context) -> None:
+    schema, listing = vocab["schema"]["key"], vocab["pages"]
+    _json(pages_dir / files["pages"], {schema: pbir.schema_url("pages"), listing["page_order"]: order, listing["active_page_name"]: order[0]})
+    bookmarks_dir = root / files["definition_folder"] / files["bookmarks_folder"]
+    for bookmark in context.bookmarks:
+        _json(storage.child_path(bookmarks_dir, bookmark[marks["name"]], files["bookmark_suffix"]), bookmark)
+    if context.bookmarks:
+        listed = vocab["bookmarks"]
+        items = [{listed["name"]: b[marks["name"]]} for b in context.bookmarks]
+        _json(bookmarks_dir / files["bookmarks"], {schema: pbir.schema_url("bookmarks"), listed["items"]: items})
+
+
+def _result(shown: dict, destination: Path, order: list[str], count: int, context: page_context.Context, factory: VisualFactory) -> dict:
     return {
         shown["folder"]: destination,
         shown["pages"]: len(order),

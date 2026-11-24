@@ -11,7 +11,7 @@ from ..errors import ConfigError, ProjectError
 def _read(parts: tuple[str, ...]):
     path = data_root().joinpath(*parts)
     if not path.exists():
-        raise ConfigError(f"library file not found: {path}")
+        raise ConfigError(data(*datafiles.MESSAGES_COMMON)["files"]["not_found"].format(path=path))
     return yaml.safe_load(path.read_text())
 
 
