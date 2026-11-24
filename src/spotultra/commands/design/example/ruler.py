@@ -13,7 +13,7 @@ from ....errors import ProjectError
 from . import cutouts, readiness, staging, transaction, warning
 from .figures import design as figure_design
 
-FIGURES_TARGET = "canvas-figures"
+FIGURES_TARGET = constants.FIGURES_TARGET
 
 
 def _messages() -> dict:

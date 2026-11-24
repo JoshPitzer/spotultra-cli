@@ -2,10 +2,11 @@ from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import roots as catalog_roots
+from ....core.design import constants
 from ....errors import ProjectError
 from . import canvas, layers, review, ruler, staging, state, texts
 
-CHART_AREA = "canvas-chart-area"
+CHART_AREA = constants.CHART_AREA_TARGET
 
 
 def _records() -> dict:

@@ -3,6 +3,7 @@ import json
 import math
 
 from .... import config, datafiles
+from ....core.design import constants
 from ....core.report import slots, text_metrics
 from ....core.report.template import text_runs as template_text_runs
 
@@ -32,7 +33,7 @@ def _size(record: dict) -> list[int] | None:
     size = record.get(records["stage"]["canvas_size"])
     if isinstance(size, (list, tuple)) and len(size) == 2 and all(type(value) is int and value > 0 for value in size):
         return list(size)
-    box = record.get(records["stage"]["targets"], {}).get("canvas-content", {}).get(records["target"]["box"])
+    box = record.get(records["stage"]["targets"], {}).get(constants.CANVAS_TARGET, {}).get(records["target"]["box"])
     return [box[2] - box[0], box[3] - box[1]] if _box(box) else None
 
 

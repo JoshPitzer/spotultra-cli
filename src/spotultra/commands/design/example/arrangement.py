@@ -43,7 +43,7 @@ def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
     if transaction.pending(stage) or not record.get(staging.REVIEWED):
         raise ProjectError(messages["not_reviewed"].format(example=example))
     targets = record[records["stage"]["targets"]]
-    left, top, right, bottom = targets["canvas-content"][keys["box"]]
+    left, top, right, bottom = targets[constants.CANVAS_TARGET][keys["box"]]
     specs = staging.targets()
     placed = {name: targets[name] for name, spec in specs.items() if spec.get("slot") and targets[name][keys["status"]] == staging.CAPTURED}
     unmeasured = [name for name, target in placed.items() if not target.get(keys["elements"])]
@@ -90,7 +90,7 @@ def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
     if navigation.detailed(nav_design):
         regions[designs["navigation"]] = [tuple(item[records["navigation_item"]["box"]]) for item in nav_design[nav_keys["items"]]]
     background = (
-        constants.BACKGROUND_FILE if targets["canvas-background"].get(keys["kind"]) == constants.constants_data()["margins"]["kinds"]["image"] else None
+        constants.BACKGROUND_FILE if targets[constants.BACKGROUND_TARGET].get(keys["kind"]) == constants.constants_data()["margins"]["kinds"]["image"] else None
     )
     asset_names = [name for key, target in placed.items() if specs[key].get("design") == designs["header"] for name in target.get(keys["header_assets"], {})]
     if navigation.detailed(nav_design) and nav_design[nav_keys["surface"]]:
@@ -110,7 +110,7 @@ def _arrangement(root: Path, entry: dict, stage: Path) -> dict:
             source["stage_sha256"]: hashlib.sha256((stage / staging.STAGE_FILE).read_bytes()).hexdigest(),
         },
         "size": (right - left, bottom - top),
-        "colour": targets["canvas-background"].get(keys["colour"]),
+        "colour": targets[constants.BACKGROUND_TARGET].get(keys["colour"]),
         "background": background,
         "assets": assets,
         "logo_assets": [name for key, target in placed.items() if specs[key].get("design") == designs["header"] for name in header_styles.logo_assets(target)],

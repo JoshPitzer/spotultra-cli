@@ -7,7 +7,7 @@ from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.catalog import logos as catalog_logos
 from ....core.catalog import roots as catalog_roots
-from ....core.design import elements, rendering
+from ....core.design import constants, elements, rendering
 from ....core.report import slots
 from ....errors import ProjectError
 from . import choices, cutouts, layout, navigation, refine, staging, transaction, warning
@@ -22,7 +22,7 @@ from .slicers import styles as slicer_styles
 from .visuals import checks as visual_checks
 from .visuals import styles as visual_styles
 
-NAVIGATION_TARGET = "canvas-navigation"
+NAVIGATION_TARGET = constants.NAVIGATION_TARGET
 
 
 def _messages() -> dict:

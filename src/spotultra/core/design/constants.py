@@ -2,8 +2,12 @@ from ... import config, datafiles
 
 TARGET_LAYER = "layer"
 TARGET_FILE = "file"
-CANVAS_TARGET = "canvas-content"
-BACKGROUND_TARGET = "canvas-background"
+TARGET_ROLES = config.data(*datafiles.EXAMPLE_RECORDS)["target_roles"]
+CANVAS_TARGET = TARGET_ROLES["canvas"]
+BACKGROUND_TARGET = TARGET_ROLES["background"]
+CHART_AREA_TARGET = TARGET_ROLES["chart_area"]
+FIGURES_TARGET = TARGET_ROLES["figures"]
+NAVIGATION_TARGET = TARGET_ROLES["navigation"]
 
 
 def constants_data() -> dict:

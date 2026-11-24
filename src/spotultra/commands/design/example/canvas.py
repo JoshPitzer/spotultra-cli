@@ -58,7 +58,7 @@ def capture(raw: Path, stage: Path, box: str | None, radius: int | None = None) 
             }
     if cleanup.get(cleanup_keys["explicit_frame"]) or any(cleanup.get(cleanup_keys["corners"], {}).values()):
         detail[keys["frame_cleanup"]] = cleanup
-    record[records["stage"]["targets"]]["canvas-content"] = staging.captured(constants.CANVAS_FILE, detail)
+    record[records["stage"]["targets"]][constants.CANVAS_TARGET] = staging.captured(constants.CANVAS_FILE, detail)
     staging.write(stage, record)
     transaction.finish(stage)
     return {records["result"]["wrote"]: constants.CANVAS_FILE, **detail}
@@ -71,7 +71,7 @@ def background(stage: Path, context: visual_vocabulary.DesignCatalog, colour: st
     choices = [margins_surfaces.parse_surface(value, canvas.size) for value in surfaces or []]
     base_colour = shades.hex_colour(shades.parse_colour(colour)) if colour is not None else None
     record = staging.manifest(stage)
-    cleanup = record[targets]["canvas-content"].get(keys["frame_cleanup"], {})
+    cleanup = record[targets][constants.CANVAS_TARGET].get(keys["frame_cleanup"], {})
     image, finding = margins_background.background(canvas, cleanup.get(records["frame_cleanup"]["corners"]), cleanup, colour=base_colour, surfaces=choices)
     finding[keys["coverage"]] = measure.coverage(canvas, image)
     finding[keys["chosen"]] = colour is not None or bool(choices)
@@ -82,7 +82,7 @@ def background(stage: Path, context: visual_vocabulary.DesignCatalog, colour: st
     )
     if not kept:
         _reset(stage, record, (actions["layers"],))
-    record[targets]["canvas-background"] = staging.captured(constants.BACKGROUND_FILE, finding)
+    record[targets][constants.BACKGROUND_TARGET] = staging.captured(constants.BACKGROUND_FILE, finding)
     staging.write(stage, record)
     transaction.finish(stage)
     rendered = layers.render(stage, context) if kept else {}

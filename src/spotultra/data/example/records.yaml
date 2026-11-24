@@ -605,3 +605,10 @@ figure_ids:
   part_key: "{left}_{top}_{width}_{height}"
   part: "p{key}"
   component: "{role}_{key}"
+target_roles:
+  canvas: canvas-content
+  background: canvas-background
+  chart_area: canvas-chart-area
+  figures: canvas-figures
+  navigation: canvas-navigation
+target_prefix: "canvas-"

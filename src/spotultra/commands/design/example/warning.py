@@ -1,10 +1,11 @@
 from .... import config, datafiles
+from ....core.design import constants
 from ....core.report import slots
 from . import cutouts, layout, staging, texts
 from .figures import design as figure_design
 
-CHART_AREA_TARGET = "canvas-chart-area"
-FIGURES_TARGET = "canvas-figures"
+CHART_AREA_TARGET = constants.CHART_AREA_TARGET
+FIGURES_TARGET = constants.FIGURES_TARGET
 
 
 def _records() -> dict:
@@ -22,7 +23,7 @@ def projection(record: dict) -> dict:
     cleanup_keys, sides = records["frame_cleanup"], config.data(*datafiles.DESIGN_FRAMING)["sides"]
     candidate_keys = config.data(*datafiles.DESIGN_FRAMING)["diagnostics"]
     active, details = [], []
-    canvas = record[held["targets"]].get("canvas-content", {})
+    canvas = record[held["targets"]].get(constants.CANVAS_TARGET, {})
     cleanup = canvas.get(keys["frame_cleanup"], {})
     for uncertainty in cleanup.get(cleanup_keys["uncertain"], []):
         corner = uncertainty[records["cleanup_uncertain"]["corner"]]
@@ -59,7 +60,7 @@ def projection(record: dict) -> dict:
     if not size and canvas.get(keys["box"]):
         box = canvas[keys["box"]]
         size = [box[2] - box[0], box[3] - box[1]]
-    background = record[held["targets"]].get("canvas-background", {})
+    background = record[held["targets"]].get(constants.BACKGROUND_TARGET, {})
     if not background.get(keys["chosen"]):
         span_keys = records["side_disagreement"]
         for index, span in enumerate(background.get(keys["side_disagreement"], []), 1):

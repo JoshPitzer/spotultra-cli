@@ -9,6 +9,7 @@ from ....core.catalog import content as catalog_content
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import records as catalog_records
 from ....core.catalog import templates as catalog_templates
+from ....core.design import constants
 from ....core.design.framing import loading as framing_loading
 from ....errors import ProjectError
 from ..example import layout as example_layout
@@ -59,7 +60,7 @@ def _review(root: Path, origin: dict | None, source: str | None):
             raise ProjectError(messages["stage_changed"])
         image = framing_loading.load(raw)
         records = _records()
-        left, top, right, bottom = record[records["stage"]["targets"]]["canvas-content"][records["target"]["box"]]
+        left, top, right, bottom = record[records["stage"]["targets"]][constants.CANVAS_TARGET][records["target"]["box"]]
         if not (0 <= left < right <= image.width and 0 <= top < bottom <= image.height):
             raise ProjectError(messages["canvas_outside"])
         return entry, record, digest, image.crop((left, top, right, bottom))

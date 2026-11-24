@@ -30,10 +30,11 @@ def brief(result: object, action: str | None, layer: str | None = None) -> objec
         return result
     guide = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_OUTPUT)).read_text())
     kept = {name: value for name, value in result.items() if name not in guide["detail"]}
-    short = layer.removeprefix("canvas-") if layer else None
+    prefix = config.data(*datafiles.EXAMPLE_RECORDS)["target_prefix"]
+    short = layer.removeprefix(prefix) if layer else None
     for name in guide["layer"] if short else ():
         held = result.get(name)
-        own = next((held[key] for key in (short, f"canvas-{short}") if isinstance(held, dict) and key in held), None)
+        own = next((held[key] for key in (short, f"{prefix}{short}") if isinstance(held, dict) and key in held), None)
         if own is not None:
             kept[name] = {short: own}
     omitted = [name for name in result if name not in kept]
