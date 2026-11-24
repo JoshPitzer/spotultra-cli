@@ -69,9 +69,7 @@ def run(args):
         _discard(root, connection_id)
         raise ProjectError(instructions.text("connection_not_listed", connection=connection_id))
     stored = connection.store(root, found[0], home.name, tenant)
-    stored[names["result"]["next"]] = (
-        f"`spotultra connection` lists stored connections; {datasource.record(home)['name']} now has this connection in {catalog_layout.MAPPING_FILE}"
-    )
+    stored[names["result"]["next"]] = _texts()["next_added"].format(name=datasource.record(home)["name"], mapping=catalog_layout.MAPPING_FILE)
     return stored
 
 
@@ -268,7 +266,7 @@ def discover(
         shown["joins"]: result.get(shown["joins"]),
         shown["deleted"]: deleted,
         shown["definition"]: profile[record_keys["definition"]],
-        shown["next"]: "`spotultra catalog` for the next step; the profile is the schema and values as this connection sees them; run this again to refresh it",
+        shown["next"]: _texts()["next_discovered"],
     }
 
 

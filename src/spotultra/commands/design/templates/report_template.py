@@ -93,10 +93,7 @@ def logo(root: Path, name: str | None, file: str | None, default: bool, replace:
             added.update(catalog_logos.set_default_logo(root, added[names["logo_listing"]["logo"]]))
             added[names["template_result"]["logos"]] = catalog_logos.logos(root)
         else:
-            added[names["result"]["next"]] = (
-                f"`spotultra report-template logo {added['logo']} --default` makes it the logo a new template takes; "
-                f"`--logo {added['logo']}` on `report-template new` or `set` with `--example` gives it to one template"
-            )
+            added[names["result"]["next"]] = _messages()["next_logo"].format(logo=added[names["logo_listing"]["logo"]])
         return added
     if default:
         if not name:
@@ -112,9 +109,9 @@ def asset(folder: Path, file: str | None, remove: str | None, replace: bool) -> 
         raise ProjectError(_messages()["asset_both"])
     if file:
         added = catalog_content.add_asset(folder, file, replace)
-        added[layout.names()["result"]["next"]] = (
-            f"name it: `spotultra report-template set {folder.name} --value theme.brand.logo={added['asset']}` for the logo the header or footer shows, "
-            f"or `--value layout.canvas.background.image={added['asset']}` for the page background"
+        value_keys = _messages()["used"]
+        added[layout.names()["result"]["next"]] = _messages()["next_asset"].format(
+            template=folder.name, asset=added["asset"], logo_key=value_keys["logo"], background_key=value_keys["background"]
         )
         return added
     if remove:

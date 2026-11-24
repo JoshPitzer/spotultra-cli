@@ -67,7 +67,7 @@ def _authoring(library, native: str, component: str, slot: str | None) -> dict:
             name: {shown["label"]: value["label"], shown["target"]: value["target"], shown["controls"]: len(value["properties"])}
             for name, value in given["slots"].items()
         },
-        result["next"]: f"inspect a slot's controls with `spotultra visual-catalog list --id {component} --slot <slot-id>`",
+        result["next"]: _messages()["next_slot"].format(component=component),
     }
 
 

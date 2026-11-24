@@ -6,6 +6,8 @@ connection:
   not_stored: "connection {connection} is not stored in the catalog; `spotultra connection add <id> --data-source <name>` records it first"
   template_reason: "template {template}: {reason}"
   discovery_deleted: "Discovery model {model} deleted from the workspace; its definition stays under the connection"
+  next_added: "`spotultra connection` lists stored connections; {name} now has this connection in {mapping}"
+  next_discovered: "`spotultra catalog` for the next step; the profile is the schema and values as this connection sees them; run this again to refresh it"
 discover:
   profiled: "profiled {count} tables"
   drafted: "model draft: {path}, with:\n{holds}\nnext:\n{steps}"

@@ -8,3 +8,4 @@ capabilities:
 catalog:
   report: "{steps}\n## State\n\n{state}\n## Next\n\n{next}\n"
   brief: "\n## Brief\n\n{brief}"
+  next_init: "the catalog is at {catalog}; `spotultra catalog status` reports it"

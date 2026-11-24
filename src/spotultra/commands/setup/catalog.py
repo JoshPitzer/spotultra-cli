@@ -23,7 +23,7 @@ def evidence() -> Path:
 
 def init(force: bool = False) -> dict:
     result = catalog_install.create(force)
-    result[layout.names()["result"]["next"]] = f"the catalog is at {result['catalog']}; `spotultra catalog status` reports it"
+    result[layout.names()["result"]["next"]] = config.data(*datafiles.MESSAGES_SETUP)["catalog"]["next_init"].format(catalog=result["catalog"])
     return result
 
 

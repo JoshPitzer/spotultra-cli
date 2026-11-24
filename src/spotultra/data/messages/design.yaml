@@ -457,6 +457,8 @@ templates:
     logo_unnamed: "report-template logo --default names the logo; `spotultra report-template logo` lists the catalog's logos"
     logo_alone: "report-template logo <name> takes `--file <image>` to add that logo or `--default` to make it the default"
     asset_both: "report-template asset adds `--file <image>` or removes `--remove <name>`, not both"
+    next_logo: "`spotultra report-template logo {logo} --default` makes it the logo a new template takes; `--logo {logo}` on `report-template new` or `set` with `--example` gives it to one template"
+    next_asset: "name it: `spotultra report-template set {template} --value {logo_key}={asset}` for the logo the header or footer shows, or `--value {background_key}={asset}` for the page background"
     used:
       logo: "theme.brand.logo"
       background: "layout.canvas.background.image"
@@ -573,3 +575,4 @@ visuals:
     asset_missing: "shipped visual catalog asset is missing: {path}"
     slot_needs_id: "--slot requires a selected visual with `visual-catalog list --id <component-id>`"
     id_list_only: "--id selects a prebound component with `visual-catalog list` only"
+    next_slot: "inspect a slot's controls with `spotultra visual-catalog list --id {component} --slot <slot-id>`"
