@@ -7,10 +7,32 @@ binding_types:
   url: url
 targeted_bindings: [page, bookmark, url]
 url_schemes: [http, https]
-item_keys: [id, kind, box, label, label_style, state, intent, binding, objects, container]
+item_keys:
+  id: id
+  kind: kind
+  box: box
+  label: label
+  label_style: label_style
+  state: state
+  intent: intent
+  binding: binding
+  objects: objects
+  container: container
 item_kinds:
   button: button
   text: text
 item_states:
   normal: normal
   selected: selected
+definition_keys:
+  items: items
+navigation_keys:
+  alignment: alignment
+  typography: typography
+  box: box
+  name: name
+state_keys:
+  fill: fill
+  ink: ink
+  outline: outline
+  radius: radius

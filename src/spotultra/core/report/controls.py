@@ -5,7 +5,7 @@ from ... import config, datafiles
 
 BINDING_TYPES = tuple(config.data(*datafiles.REPORT_CONTROLS)["binding_types"].values())
 ICON_SHAPES = tuple(config.data(*datafiles.FORMATS_PBIR)["icon_values"]["shapes"])
-ITEM_KEYS = set(config.data(*datafiles.REPORT_CONTROLS)["item_keys"])
+ITEM_KEYS = set(config.data(*datafiles.REPORT_CONTROLS)["item_keys"].values())
 IDENTIFIER = re.compile(config.data(*datafiles.REPORT_HEADERS)["identifier"])
 
 

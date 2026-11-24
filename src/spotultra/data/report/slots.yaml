@@ -16,6 +16,7 @@ slot_id:
   form: "{role}{separator}{ordinal}"
   separator: ":"
 keys: [role, x, "y", width, height]
+role_key: role
 slicer_keys: [mode, field_type, objects, container, label]
 slicer_label_keys: [box, input, style]
 figure_keys: [objects, container, label_text]

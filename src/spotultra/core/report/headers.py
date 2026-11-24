@@ -15,17 +15,17 @@ def binding_problems(value: object) -> list[str]:
 
 
 def content_problems(value: object) -> list[str]:
-    texts = _texts()
+    texts, keys = _texts(), config.data(*datafiles.REPORT_HEADERS)["content_keys"]
     if not isinstance(value, dict):
         return [texts["content"]]
-    if set(value) == {"text"}:
-        return [] if isinstance(value["text"], str) else [texts["literal"]]
-    if set(value) != {"intent", "binding", "preview"}:
+    if set(value) == {keys["text"]}:
+        return [] if isinstance(value[keys["text"]], str) else [texts["literal"]]
+    if set(value) != {keys["intent"], keys["binding"], keys["preview"]}:
         return [texts["dynamic"]]
-    out = binding_problems(value["binding"])
-    if not isinstance(value["intent"], str) or not value["intent"].strip():
+    out = binding_problems(value[keys["binding"]])
+    if not isinstance(value[keys["intent"]], str) or not value[keys["intent"]].strip():
         out.append(texts["intent"])
-    if not isinstance(value["preview"], str) or not value["preview"].strip():
+    if not isinstance(value[keys["preview"]], str) or not value[keys["preview"]].strip():
         out.append(texts["preview"])
     return out
 
@@ -33,18 +33,19 @@ def content_problems(value: object) -> list[str]:
 def definition_problems(value: object, outer: list | tuple | None = None) -> list[str]:
     texts, values, vocab = _texts(), config.data(*datafiles.REPORT_HEADERS), pbir.names()
     shape, entry, kinds = vocab["objects"]["shape"], vocab["objects"]["properties"], values["item_kinds"]
-    if not isinstance(value, dict) or set(value) != {"surface", "items"}:
+    parts, faces, keys = values["definition_keys"], values["surface_keys"], values["item_keys"]
+    if not isinstance(value, dict) or set(value) != {parts["surface"], parts["items"]}:
         return [texts["definition"]]
     out = []
-    surface = value["surface"]
+    surface = value[parts["surface"]]
     if (
         not isinstance(surface, dict)
-        or set(surface) != {"objects", "container"}
-        or any(not isinstance(surface.get(key), dict) for key in ("objects", "container"))
+        or set(surface) != {faces["objects"], faces["container"]}
+        or any(not isinstance(surface.get(key), dict) for key in (faces["objects"], faces["container"]))
     ):
         out.append(texts["surface"])
     else:
-        entries = surface["objects"].get(shape, [])
+        entries = surface[faces["objects"]].get(shape, [])
         if not isinstance(entries, list):
             out.append(texts["shape"])
         else:
@@ -57,15 +58,15 @@ def definition_problems(value: object, outer: list | tuple | None = None) -> lis
                     reference = isinstance(radius, str) and re.fullmatch(values["reference"], radius)
                     if key in item[entry] and not reference and (type(radius) is not int or radius < 0):
                         out.append(texts["radius"].format(key=key))
-    if not isinstance(value["items"], list) or not value["items"]:
+    if not isinstance(value[parts["items"]], list) or not value[parts["items"]]:
         return [*out, texts["items"]]
     seen = set()
-    for index, item in enumerate(value["items"]):
+    for index, item in enumerate(value[parts["items"]]):
         where = texts["item"].format(index=index)
-        if not isinstance(item, dict) or item.get("kind") not in kinds.values():
+        if not isinstance(item, dict) or item.get(keys["kind"]) not in kinds.values():
             out.append(texts["kind"].format(where=where))
             continue
-        required = {"id", "kind", "box", "style", "content"} if item["kind"] == kinds["text"] else {"id", "kind", "box", "asset"}
+        required = {keys[name] for name in values["text_item_keys" if item[keys["kind"]] == kinds["text"] else "image_item_keys"]}
         if set(item) != required:
             out.append(config.data(*datafiles.MESSAGES_CORE_REPORT)["items"]["must_contain"].format(where=where, keys=config.listed(sorted(required))))
             continue

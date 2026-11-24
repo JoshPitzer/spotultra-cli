@@ -170,11 +170,11 @@ def _fill(value, descriptor: dict, where: str):
         raise SpecError(_texts()["fill"].format(where=where))
     color = solid["color"]
     nullable = isinstance(color, dict) and color.get("nullable") is True
-    shorthand = pbir.names()["fill"]["solid"]
+    shorthand, colour = pbir.names()["fill"]["solid"], pbir.names()["fill"]["color"]
     if isinstance(value, dict) and set(value) == {shorthand}:
         value = value[shorthand]
-        if isinstance(value, dict) and set(value) == {"color"}:
-            value = value["color"]
+        if isinstance(value, dict) and set(value) == {colour}:
+            value = value[colour]
     if value is None and nullable:
         return {shorthand: None}
     if not isinstance(value, str) or re.fullmatch(config.data(*datafiles.REPORT_PATTERNS)["hex_colour"], value) is None:
@@ -183,7 +183,8 @@ def _fill(value, descriptor: dict, where: str):
 
 
 def _typed(value, descriptor: dict, where: str):
-    texts = _texts()
+    texts, values = _texts(), config.data(*datafiles.REPORT_AUTHORING)
+    keys, formats = values["descriptor_keys"], values["formatting_kinds"]
     if not isinstance(descriptor, dict) or not descriptor:
         raise SpecError(texts["type"].format(where=where))
     if "variant" in descriptor:
@@ -237,47 +238,51 @@ def _typed(value, descriptor: dict, where: str):
         if not isinstance(formatting, dict) or len(formatting) != 1:
             raise SpecError(texts["formatting"].format(where=where))
         kind = next(iter(formatting))
-        if kind in ("fontSize", "labelDisplayUnits", "displayUnitsWithoutAuto"):
+        if kind in {formats[name] for name in values["numeric_formatting"]}:
             value = _number(value, where)
-            if kind == "fontSize" and value <= 0:
+            if kind == formats["font_size"] and value <= 0:
                 raise SpecError(texts["font_size"].format(where=where))
             return value
-        return _text(value, where, kind == "fontFamily")
-    if "dateTime" in descriptor:
+        return _text(value, where, kind == formats["font_family"])
+    if keys["date_time"] in descriptor:
         text = _text(value, where)
         try:
-            return {"dateTime": config.parse(text).isoformat()}
+            return {config.data(*datafiles.REPORT_PBIR)["styled"]["date_time"]: config.parse(text).isoformat()}
         except ValueError:
             raise SpecError(texts["datetime"].format(where=where)) from None
-    if "misc" in descriptor or "reference" in descriptor:
+    if keys["misc"] in descriptor or keys["reference"] in descriptor:
         return _text(value, where)
-    if "image" in descriptor:
+    if keys["image"] in descriptor:
         if not isinstance(value, dict):
             raise SpecError(texts["image"].format(where=where))
-        declared = descriptor["image"]
-        properties = declared.get("subProperties") if isinstance(declared, dict) else None
+        declared = descriptor[keys["image"]]
+        properties = declared.get(keys["sub_properties"]) if isinstance(declared, dict) else None
         if not isinstance(properties, dict) or any(not isinstance(item, dict) for item in properties.values()):
             raise SpecError(texts["image_properties"].format(where=where))
-        required = {name for name, item in properties.items() if item.get("required")}
+        required = {name for name, item in properties.items() if item.get(keys["required"])}
         if set(value) - set(properties) or required - set(value):
             raise SpecError(texts["image_match"].format(where=where))
     return deepcopy(value)
 
 
 def _staging(slot: dict, controls: dict, context: dict | None, name: str) -> None:
-    if context is None or "staging" not in slot:
-        return
     texts, values = _texts(), config.data(*datafiles.REPORT_AUTHORING)
-    rule = slot["staging"]
-    if not isinstance(rule, dict) or set(rule) != {"when", "requires", "message"}:
-        raise SpecError(texts["staging"].format(name=name))
-    when, requires = rule["when"], rule["requires"]
-    if not isinstance(when, dict) or set(when) != {"control", "equals"} or not isinstance(when["control"], str):
-        raise SpecError(texts["staging_condition"].format(name=name))
-    actual = controls.get(when["control"])
-    if when["control"] not in controls or type(actual) is not type(when["equals"]) or actual != when["equals"]:
+    staging = values["staging"]
+    if context is None or staging["slot_key"] not in slot:
         return
-    if not isinstance(requires, dict) or set(requires) != {"path", "type"} or not isinstance(requires["path"], str) or not requires["path"]:
+    rule_keys, condition, requirement = staging["rule_keys"], staging["condition_keys"], staging["requirement_keys"]
+    rule = slot[staging["slot_key"]]
+    if not isinstance(rule, dict) or set(rule) != set(rule_keys.values()):
+        raise SpecError(texts["staging"].format(name=name))
+    when, requires = rule[rule_keys["when"]], rule[rule_keys["requires"]]
+    control, equals = condition["control"], condition["equals"]
+    if not isinstance(when, dict) or set(when) != {control, equals} or not isinstance(when[control], str):
+        raise SpecError(texts["staging_condition"].format(name=name))
+    actual = controls.get(when[control])
+    if when[control] not in controls or type(actual) is not type(when[equals]) or actual != when[equals]:
+        return
+    path, kind = requirement["path"], requirement["type"]
+    if not isinstance(requires, dict) or set(requires) != {path, kind} or not isinstance(requires[path], str) or not requires[path]:
         raise SpecError(texts["staging_requirement"].format(name=name))
     value = context
     for key in requires["path"].split(values["staging"]["path_separator"]):

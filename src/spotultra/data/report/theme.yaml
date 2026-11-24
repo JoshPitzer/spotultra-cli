@@ -98,6 +98,10 @@ wording:
   overflow_view: ["n"]
   overflow_page: [name, "n"]
 text_run_names: [page_title, page_subtitle, company, heading, lead, body]
+text_run_settings:
+  transform: transform
+  character_spacing: character_spacing
+  alignment: alignment
 text_run_keys:
   styles: [font_family, font_size, font_style, font_weight, color, text_decoration]
   settings: [transform, character_spacing, alignment]

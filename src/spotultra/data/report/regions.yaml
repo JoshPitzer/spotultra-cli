@@ -1,9 +1,24 @@
 layout_keys: [canvas, order, regions, buttons, budgets, tooltip, fit, slots]
 layout_sections: [canvas, regions, buttons, budgets, tooltip, fit]
-canvas_keys: [width, height, margin, top, gap, grid, columns, radius, background]
+canvas_keys:
+  width: width
+  height: height
+  margin: margin
+  top: top
+  gap: gap
+  grid: grid
+  columns: columns
+  radius: radius
+  background: background
 background_keys: [image, scaling, transparency]
 canvas_positive: [width, height, grid]
-region_names: [header, headline, figures, slicers, body, footer]
+region_names:
+  header: header
+  headline: headline
+  figures: figures
+  slicers: slicers
+  body: body
+  footer: footer
 chrome: [header, footer]
 sides:
   top: top
@@ -28,7 +43,16 @@ body_overflow:
   builder: builder
   views: views
   pages: pages
-band_keys: [side, height, padding, background]
+band_keys:
+  side: side
+  height: height
+  padding: padding
+  background: background
+region_fields:
+  capacity: capacity
+  style: style
+  overflow: overflow
+  fill: fill
 region_keys:
   header: [left, right, capacity]
   footer: [left, right, capacity]

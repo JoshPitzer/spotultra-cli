@@ -16,13 +16,15 @@ def _messages() -> dict:
 
 LAYOUT_KEYS = tuple(_values()["layout_keys"])
 LAYOUT_SECTIONS = tuple(_values()["layout_sections"])
-CANVAS_KEYS = tuple(_values()["canvas_keys"])
-CANVAS_NUMBERS = tuple(key for key in CANVAS_KEYS if key != "background")
+CANVAS = _values()["canvas_keys"]
+CANVAS_KEYS = tuple(CANVAS.values())
+CANVAS_NUMBERS = tuple(key for key in CANVAS_KEYS if key != CANVAS["background"])
 BACKGROUND_KEYS = tuple(_values()["background_keys"])
 SCALINGS = tuple(config.data(*datafiles.FORMATS_PBIR)["image_values"]["scalings"])
 CANVAS_POSITIVE = tuple(_values()["canvas_positive"])
-REGION_NAMES = tuple(_values()["region_names"])
-BANDS = tuple(name for name in REGION_NAMES if name != "body")
+REGION = _values()["region_names"]
+REGION_NAMES = tuple(REGION.values())
+BANDS = tuple(name for name in REGION_NAMES if name != REGION["body"])
 CHROME = tuple(_values()["chrome"])
 SIDES = tuple(_values()["sides"].values())
 ITEMS = tuple(_values()["chrome_items"].values())
@@ -30,7 +32,9 @@ FLEXIBLE = tuple(_values()["chrome_items"][name] for name in _values()["flexible
 FIGURE_STYLES = tuple(_values()["figure_styles"].values())
 OVERFLOW = tuple(_values()["slicer_overflow"].values())
 BODY_OVERFLOW = tuple(_values()["body_overflow"].values())
-BAND_KEYS = tuple(_values()["band_keys"])
+BAND = _values()["band_keys"]
+BAND_KEYS = tuple(BAND.values())
+REGION_FIELDS = _values()["region_fields"]
 REGION_KEYS = {name: (*BAND_KEYS, *keys) if name in BANDS else tuple(keys) for name, keys in _values()["region_keys"].items()}
 REGION_POSITIVE = {name: tuple(keys) for name, keys in _values()["region_positive"].items()}
 BUTTON_KEYS = tuple(_values()["button_keys"])
@@ -188,31 +192,31 @@ def _region_problems(regions: dict) -> list[str]:
         return out
     placed: dict[str, str] = {}
     for name, region in regions.items():
-        if region == NONE and name != "body":
+        if region == NONE and name != REGION["body"]:
             continue
         path = texts["region_path"].format(name=name)
         if not isinstance(region, dict):
-            out.append(texts["mapping" if name == "body" else "band_mapping"].format(where=path))
+            out.append(texts["mapping" if name == REGION["body"] else "band_mapping"].format(where=path))
             continue
         keys = REGION_KEYS[name]
         out += [texts["region_key"].format(name=name, key=key, keys=config.listed(keys)) for key in region if key not in keys]
-        required = tuple(k for k in keys if k != "capacity")
+        required = tuple(k for k in keys if k != REGION_FIELDS["capacity"])
         out += _numbers(path, region, required, REGION_POSITIVE[name], numeric=_numeric_keys(name))
-        if name != "body":
-            if region.get("side") not in SIDES:
+        if name != REGION["body"]:
+            if region.get(BAND["side"]) not in SIDES:
                 out.append(texts["side"].format(name=name, sides=config.listed(SIDES)))
-            if not _background(region.get("background")):
+            if not _background(region.get(BAND["background"])):
                 out.append(texts["background"].format(name=name))
         if name in CHROME:
             out += _item_problems(name, region, placed)
-        if name == "figures" and region.get("style") not in FIGURE_STYLES:
+        if name == REGION["figures"] and region.get(REGION_FIELDS["style"]) not in FIGURE_STYLES:
             out.append(texts["figure_style"].format(styles=config.listed(FIGURE_STYLES)))
-        if name == "slicers":
-            if region.get("overflow") not in OVERFLOW:
+        if name == REGION["slicers"]:
+            if region.get(REGION_FIELDS["overflow"]) not in OVERFLOW:
                 out.append(texts["slicer_overflow"].format(overflows=config.listed(OVERFLOW)))
-            if not isinstance(region.get("fill"), bool):
+            if not isinstance(region.get(REGION_FIELDS["fill"]), bool):
                 out.append(texts["slicer_fill"])
-        if name == "body":
+        if name == REGION["body"]:
             if _number(region.get("row_fill_min")) and not 0 <= region["row_fill_min"] <= 1:
                 out.append(texts["row_fill_min"])
             if region.get("overflow") not in BODY_OVERFLOW:

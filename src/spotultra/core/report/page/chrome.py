@@ -11,6 +11,7 @@ class Chrome(Base):
 
     def _chrome(self, figures: list[tuple[str, list]]) -> layout.Box:
         given, texts = self._keys(), self._texts()
+        names, band = regions.REGION, regions.BAND
         gap = self.frame.gap
         slicers = field_list(self.spec.get(given["slicers"]) or [])
         holder = self.layout.holder(self._chrome_words()["slicers"])
@@ -35,29 +36,29 @@ class Chrome(Base):
             if name in regions.CHROME:
                 if any(self._content(item, inline) for item in [*region["left"], *region["right"]]):
                     heights[name] = regions.band_height(region, 1, gap)
-            elif name == "headline" and headline:
+            elif name == names["headline"] and headline:
                 heights[name] = regions.band_height(region, 1, gap)
-            elif name == "slicers" and region_slicers:
+            elif name == names["slicers"] and region_slicers:
                 lines = self._slicer_lines(region, len(region_slicers))
                 if lines:
                     heights[name] = regions.band_height(region, lines, gap)
-            elif name == "figures" and figures:
-                width = self.frame.content_width - 2 * int(region["padding"])
+            elif name == names["figures"] and figures:
+                width = self.frame.content_width - 2 * int(region[band["padding"]])
                 stack = [self._figure_height(region, key, items, width) for key, items in figures]
-                heights[name] = sum(stack) + gap * (len(stack) - 1) + 2 * int(region["padding"])
-        boxes, body = regions.carve(self.frame, [(name, str(region["side"]), heights[name]) for name, region in self.layout.bands() if name in heights])
+                heights[name] = sum(stack) + gap * (len(stack) - 1) + 2 * int(region[band["padding"]])
+        boxes, body = regions.carve(self.frame, [(name, str(region[band["side"]]), heights[name]) for name, region in self.layout.bands() if name in heights])
         for name, box in boxes.items():
             region = self.layout.region(name)
-            if region["background"] != regions.NONE:
-                self._place(box, self.factory.band(self.theme.resolve(str(region["background"]))))
+            if region[band["background"]] != regions.NONE:
+                self._place(box, self.factory.band(self.theme.resolve(str(region[band["background"]]))))
         for name, box in boxes.items():
             region = self.layout.region(name)
-            inside = regions.inner(box, int(region["padding"]))
+            inside = regions.inner(box, int(region[band["padding"]]))
             if name in regions.CHROME:
                 self._chrome_items(region, inside, inline)
-            elif name == "headline":
+            elif name == names["headline"]:
                 self._attempt(self.spec, given["headline"], lambda b=inside: self._place(b, self.factory.headline(headline)))
-            elif name == "slicers":
+            elif name == names["slicers"]:
                 self._slicers(region, inside, region_slicers)
             else:
                 self._stack(figures, inside.y, inside, int(region["height"]))

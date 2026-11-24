@@ -123,30 +123,36 @@ def join(*parts: str) -> str:
 
 def _page_bindings(slots: list[dict]) -> list[str]:
     texts = _texts()
+    values, headers = config.data(*datafiles.REPORT_SLOTS), config.data(*datafiles.REPORT_HEADERS)
+    controls, figures = config.data(*datafiles.REPORT_CONTROLS), config.data(*datafiles.REPORT_FIGURES)
+    roles, header_keys, content_keys = values["roles"], headers["item_keys"], headers["content_keys"]
+    control_keys, child_keys, child_roles = controls["item_keys"], figures["component_keys"], figures["roles"]
+    unbound = tuple(child_roles[name] for name in figures["unbound_roles"])
     lines = []
     figure = 0
     for slot in slots:
-        role = slot["role"]
-        if role == "header":
-            for item in slot.get("header", {}).get("items", []):
-                content = item.get("content", {})
-                if "intent" in content:
-                    bound = texts["default_measure"].format(binding=content["binding"]) if content["binding"] else texts["required_measure"]
-                    lines.append(texts["header_binding"].format(id=item["id"], intent=content["intent"], bound=bound))
-        elif role == "control":
-            for item in slot.get("control", {}).get("items", []):
-                if item["kind"] == "button":
-                    binding = item["binding"]
+        role = slot[values["role_key"]]
+        if role == roles["header"]:
+            for item in slot.get(role, {}).get(headers["definition_keys"]["items"], []):
+                content = item.get(header_keys["content"], {})
+                if content_keys["intent"] in content:
+                    binding = content[content_keys["binding"]]
+                    bound = texts["default_measure"].format(binding=binding) if binding else texts["required_measure"]
+                    lines.append(texts["header_binding"].format(id=item[header_keys["id"]], intent=content[content_keys["intent"]], bound=bound))
+        elif role == roles["control"]:
+            for item in slot.get(role, {}).get(controls["definition_keys"]["items"], []):
+                if item[control_keys["kind"]] == controls["item_kinds"]["button"]:
+                    binding = item[control_keys["binding"]]
                     flow = yaml.safe_dump(binding, default_flow_style=True, sort_keys=False).strip() if binding else None
                     bound = texts["default_action"].format(binding=flow) if binding else texts["required_action"]
-                    label = item["intent"] or item.get("label") or texts["control_label"]
-                    lines.append(texts["control_binding"].format(id=item["id"], label=label, bound=bound))
-        elif role == "figure":
+                    label = item[control_keys["intent"]] or item.get(control_keys["label"]) or texts["control_label"]
+                    lines.append(texts["control_binding"].format(id=item[control_keys["id"]], label=label, bound=bound))
+        elif role == roles["figure"]:
             figure += 1
-            for child in slot.get("figure", {}).get("components", []):
-                if child["role"] in ("decoration", "unsupported"):
+            for child in slot.get(role, {}).get(figures["style_keys"]["components"], []):
+                if child[child_keys["role"]] in unbound:
                     continue
-                bound = texts["progress_bound"] if child["role"] == "progress" else texts["component_bound"]
+                bound = texts["progress_bound"] if child[child_keys["role"]] == child_roles["progress"] else texts["component_bound"]
                 lines.append(texts["component_binding"].format(figure=figure, id=child["id"], role=child["role"], bound=bound))
     return lines
 

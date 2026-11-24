@@ -137,12 +137,13 @@ def topn_filter(name: str, entity: str, prop: str, n: int, measure_entity: str, 
 
 def styled(node, where: str = ""):
     if isinstance(node, dict):
-        if set(node) == {"resource"}:
-            return resource(node["resource"])
+        shorthand = _values()["styled"]
+        if set(node) == {shorthand["resource"]}:
+            return resource(node[shorthand["resource"]])
         if set(node) == {names()["fill"]["solid"]}:
             return solid(node[names()["fill"]["solid"]])
-        if set(node) == {"dateTime"}:
-            return datetime_literal(node["dateTime"])
+        if set(node) == {shorthand["date_time"]}:
+            return datetime_literal(node[shorthand["date_time"]])
         selector, member = names()["objects"]["selector"], _values()["styled"]["member"]
         return {k: (v if k == selector else styled(v, member.format(where=where, key=k))) for k, v in node.items()}
     if isinstance(node, list):

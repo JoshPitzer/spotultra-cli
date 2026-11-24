@@ -17,7 +17,8 @@ def _box(value: object, outer: tuple | None) -> bool:
 
 
 def problems(value: object, outer: tuple | None) -> list[str]:
-    texts = _texts()
+    texts, values = _texts(), config.data(*datafiles.REPORT_CONTROLS)
+    keys, fields = values["navigation_keys"], values["state_keys"]
     if not isinstance(value, dict) or set(value) - {"label", "icon", "states", "selected_asset"} or not {"label", "icon", "states"} <= value.keys():
         return [texts["keys"]]
     errors = []
@@ -26,27 +27,30 @@ def problems(value: object, outer: tuple | None) -> list[str]:
         errors.append(texts["label_or_icon"])
     if label is not None and (
         not isinstance(label, dict)
-        or set(label) != {"alignment", "typography", "box"}
-        or label["alignment"] not in pbir.names()["alignment_values"].values()
-        or not _box(label["box"], outer)
-        or not isinstance(label["typography"], dict)
+        or set(label) != {keys["alignment"], keys["typography"], keys["box"]}
+        or label[keys["alignment"]] not in pbir.names()["alignment_values"].values()
+        or not _box(label[keys["box"]], outer)
+        or not isinstance(label[keys["typography"]], dict)
     ):
         errors.append(texts["label"])
     if icon is not None and (
-        not isinstance(icon, dict) or set(icon) != {"name", "box"} or icon["name"] not in controls.ICON_SHAPES or not _box(icon["box"], outer)
+        not isinstance(icon, dict)
+        or set(icon) != {keys["name"], keys["box"]}
+        or icon[keys["name"]] not in controls.ICON_SHAPES
+        or not _box(icon[keys["box"]], outer)
     ):
         errors.append(texts["icon"])
-    if not isinstance(states, dict) or set(states) != {"normal", "selected"}:
+    if not isinstance(states, dict) or set(states) != set(values["item_states"].values()):
         errors.append(texts["states"])
     else:
         pattern = config.data(*datafiles.REPORT_PATTERNS)["hex_colour"]
         for name, state in states.items():
-            if not isinstance(state, dict) or set(state) != {"fill", "ink", "outline", "radius"}:
+            if not isinstance(state, dict) or set(state) != set(fields.values()):
                 errors.append(texts["state"].format(name=name))
                 continue
-            for key in ("fill", "ink", "outline"):
+            for key in (fields["fill"], fields["ink"], fields["outline"]):
                 colour = state[key]
-                if colour is None and key != "ink":
+                if colour is None and key != fields["ink"]:
                     continue
                 if not isinstance(colour, str) or not re.fullmatch(pattern, colour):
                     errors.append(texts["colour"].format(name=name, key=key))

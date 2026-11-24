@@ -13,6 +13,8 @@ paragraphs:
   lead_gap: " "
 styled:
   member: "{where}.{key}"
+  resource: resource
+  date_time: dateTime
 stable_id:
   format: "{prefix}-{uuid}"
   separator: "|"
