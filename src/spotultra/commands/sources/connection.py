@@ -94,8 +94,17 @@ def _probe_summary(root: Path, connection_id: str) -> dict | None:
     keys = layout.names()["connection_record"]
     path = connection.home(root, connection_id) / connection.RECORD_FILE
     info = (raw.read_json(path).get(keys["probe"]) if path.is_file() else None) or None
-    shown = [keys[name] for name in ("format", "formats", "template", "datasets")]
+    shown = [keys[name] for name in ("format", "formats", "template", "reason", "datasets")]
     return {k: info.get(k) for k in shown} if info else None
+
+
+def profile_choice(root: Path, connection_id: str) -> dict:
+    keys = layout.names()["connection_record"]
+    path = connection.home(root, connection_id) / connection.RECORD_FILE
+    found = raw.read_json(path) if path.is_file() else {}
+    profile, probe = found.get(keys["profile"]) or {}, found.get(keys["probe"]) or {}
+    found = {keys["template"]: profile.get(keys["template"]) or probe.get(keys["template"]), keys["reason"]: probe.get(keys["reason"])}
+    return {k: v for k, v in found.items() if v}
 
 
 def _profile_summary(root: Path, connection_id: str) -> dict | None:

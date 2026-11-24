@@ -294,7 +294,11 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     assert contents["rows"] == ROWS and contents["template"] == "adls-parquet" and contents["formats"] == {"parquet": 2, "delta": 1}
     stored = json.loads((home / connection.RECORD_FILE).read_text())
     assert stored["probe"]["template"] == "adls-parquet" and stored["probe"]["probed_utc"].endswith("Z") and stored["probe"]["workspace"] == WS
-    assert drive(["connection"], tenant, capsys)[1][0]["probe"]["format"] == "parquet"
+    listed = drive(["connection"], tenant, capsys)[1][0]["probe"]
+    assert listed["format"] == "parquet" and listed["reason"].startswith("parquet found: template adls-parquet")
+    from spotultra.commands.sources import connection as connection_cmd
+
+    assert connection_cmd.profile_choice(catalog_root, LISTED[1]["id"]) == {"template": "adls-parquet", "reason": listed["reason"]}
 
     tenant.calls.clear()
     code, outcome, err = drive(["connection", "discover", LISTED[1]["id"]], tenant, capsys)

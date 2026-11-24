@@ -46,7 +46,8 @@ no_project: >-
   lists them), whether to develop the requirement's projects in the Spotultra catalog or in a folder they name, and their authorization for SpotUltra to create,
   change and refresh the requirement's model and report there. Obtain the workspace's GUID with the Spotultra MCP. Then run
   `spotultra init --requirement {requirement} --source-file <the source file its profile records> --workspace <workspace GUID>` with
-  `--in-catalog`, or `--directory <the folder they named>`, and `--authorized-by-user` with their yes; for a profile that records a template instead, pass `--template <that template>
+  `--in-catalog`, or `--directory <the folder they named>`, and `--authorized-by-user` with their yes; for a profile that records a template instead (the probe chose it from what it found in the source, and State gives its reason; tell the
+  user when the documentation says otherwise), pass `--template <that template>
   --param <each of its parameters>=<its value from the connection's path>` in place of `--source-file`. It creates the project's folder in the catalog, with `--directory` each of the requirement's projects in that folder (`semantic-models/<name>`, `interactive-reports/<name>`), names the project after the requirement, records the
   requirement and its data sources in spotultra.yaml and registers the project in the requirement's projects.json. A report-only requirement
   takes `--model <dataset GUID of the deployed semantic model>` instead of a source. Then run `spotultra catalog` again.

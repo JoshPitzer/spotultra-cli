@@ -95,7 +95,7 @@ def _requirement_state(root: Path, listed: dict, tenant: str | None) -> dict:
         record = datasource.record(ds_home) if (ds_home / datasource.RECORD_FILE).is_file() else {}
         documents = len(raw.manifest(ds_home)[names["raw_manifest"]["documents"]]) if (ds_home / raw.RAW_DIR / raw.MANIFEST_FILE).is_file() else 0
         connections = [
-            {report_keys["connection"]: cid, report_keys["profile"]: connection.profiled(root, cid)}
+            {report_keys["connection"]: cid, report_keys["profile"]: connection.profiled(root, cid), **connection.profile_choice(root, cid)}
             for cid in catalog_mapping.usable_connections(root, ds, tenant, mapping)
         ]
         sources.append(
