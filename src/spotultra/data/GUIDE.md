@@ -113,7 +113,7 @@ Report keys: name, banner (measure or {measure, color: color measure}), pages. P
 - A table can use a chart-styled visual slot. It uses table defaults and keeps the slot's container styling. For table or matrix bars, set `databars: true`. For per-column styling in a template slot, see `spotultra example --steps databars`.
 - Slicer: `'Table[Column] [mode] ["Label"] [= default]'`. See template modes above.
 - Page/visual filters: `Table[Column] = v`, `in a, b`, `not in a, b`. Match the column type.
-- Fields: comma-separated or YAML list (quote `Table[Column]`). Use a list for `{Measure: Label}`.
+- Fields: comma-separated string or list of quoted `Table[Column]`; `{Measure: Label}` needs a list.
 - Card reference labels: `{Revenue: Sales, with: [Orders, {Target: Goal, detail: Attainment}]}`.
 - Composite figure: `{Revenue: Sales, components: {badge: Status, track: {value: Revenue, remaining: Remaining Target}}}`. Bind every listed dynamic child of that figure to dictionary measures.
 - `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
