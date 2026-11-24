@@ -47,13 +47,22 @@ def parse(
     if spec.get(keys["measures"]) and (lake or named):
         _owned(spec, tables, names, warnings, errors, lake)
     elif spec.get(keys["measures"]):
-        listed = spec[keys["measures"]]
-        measures = [m for i, s in enumerate(listed) if (m := member_spec.parsed_measure(s, names, warnings, errors, listed, i))]
-        if measures_table in {t.name for t in tables}:
-            errors.add(spec, keys["measures"], texts["model"]["measures_is_table"].format(name=measures_table, key=keys["measures_table"]))
-        shape = config.data(*datafiles.LANGUAGES_M)["measures_table"]
-        column = Column(shape["column"], hidden=True)
-        tables.append(Table(measures_table, shape["m"].format(column=shape["column"]), [column], measures, desc=str(words["measures_description"])))
+        _measures_table(spec, keys, texts, words, names, warnings, errors, tables, measures_table)
+    name = _comparisons(spec, keys, texts, rules, tables, errors, measures_table, name)
+    return _built_model(path, spec, source, name, keys, rules, tables, errors, warnings, culture, measures_table)
+
+
+def _measures_table(spec, keys, texts, words, names, warnings, errors, tables, measures_table) -> None:
+    listed = spec[keys["measures"]]
+    measures = [m for i, s in enumerate(listed) if (m := member_spec.parsed_measure(s, names, warnings, errors, listed, i))]
+    if measures_table in {t.name for t in tables}:
+        errors.add(spec, keys["measures"], texts["model"]["measures_is_table"].format(name=measures_table, key=keys["measures_table"]))
+    shape = config.data(*datafiles.LANGUAGES_M)["measures_table"]
+    column = Column(shape["column"], hidden=True)
+    tables.append(Table(measures_table, shape["m"].format(column=shape["column"]), [column], measures, desc=str(words["measures_description"])))
+
+
+def _comparisons(spec, keys, texts, rules, tables, errors, measures_table, name) -> str | None:
     if spec.get(keys["compare"]):
         compare, prior, told = keys["compare"], keys["prior_year"], texts["compare"]
         unknown = specyaml.unknown_keys(spec[compare], {prior}) if isinstance(spec[compare], dict) else [told["mapping"]]
@@ -69,6 +78,10 @@ def parse(
         for table in tables:
             if table.name == measures_table and isinstance(spec[compare], dict):
                 table.measures += declare.comparisons(table.measures, spec[compare], rules)
+    return name
+
+
+def _built_model(path, spec, source, name, keys, rules, tables, errors, warnings, culture, measures_table) -> tuple[Model, list[str], list[str], dict]:
     for table in tables:
         table.measures += declare.companions(table.measures, rules)
     given = spec.get(keys["relationships"]) or []

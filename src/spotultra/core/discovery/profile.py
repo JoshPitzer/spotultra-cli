@@ -119,6 +119,27 @@ def summarize(
     found_as = _forms()["aliases"]
     counts = {r[item]: r[_C["rows"]] or 0 for r in rows}
     by_column = {(s[item], s[col]): s for s in stats}
+    kinds, empty, sampled, hours, newest, equal = _lookups(presence, samples, times, pairs, latest, item, col)
+    profiles = []
+    for position, t in listed.items():
+        name, total = t[_C["name"]], counts.get(position, 0)
+        columns = []
+        for c in sorted((s for s in schema if s[item] == position), key=lambda s: s[_C["position"]]):
+            column = _column_profile(c, position, total, by_column, found_as, sampled, presence, kinds, empty)
+            columns.append(column)
+        entry = {_P["name"]: name, _P["rows"]: total, _P["last_modified_utc"]: freshness.get(name), _P["source"]: dict(t), _P["columns"]: columns}
+        entry[_P["position"]] = position
+        if position in hours:
+            entry[_P["times"]] = [{_P["column"]: c, _P["hours"]: h} for c, h in hours[position].items()]
+        if position in equal:
+            entry[_P["equal"]] = equal[position]
+        if position in newest:
+            entry[_P["latest_date"]], entry[_P["latest_column"]] = newest[position][1], newest[position][0]
+        profiles.append(entry)
+    return profiles
+
+
+def _lookups(presence, samples, times, pairs, latest, item, col) -> tuple[dict, dict, dict, dict, dict, dict]:
     kinds: dict[tuple[str, str], dict[str, int]] = {}
     empty: dict[tuple[str, str], int] = {}
     for r in presence or []:
@@ -139,49 +160,38 @@ def summarize(
     for r in pairs or []:
         found = {_P["column"]: r[col], _P["other"]: r[_C["other"]], _P["equal"]: int(r[_C["equal"]] or 0), _P["rows"]: int(r[_C["rows"]] or 0)}
         equal.setdefault(r[item], []).append(found)
-    profiles = []
-    for position, t in listed.items():
-        name, total = t[_C["name"]], counts.get(position, 0)
-        columns = []
-        for c in sorted((s for s in schema if s[item] == position), key=lambda s: s[_C["position"]]):
-            key = (position, c[_C["name"]])
-            s = by_column.get(key, {})
-            numeric = c[_C["type_name"]] in _NUMERIC
-            native = c[_C["type_name"]].replace(_T["suffix"], "")
-            hint = ""
-            low, high = _single(s.get(found_as["min"])), _single(s.get(found_as["max"]))
-            if native in typehints.TEXT_TYPES:
-                values, unparsed = sampled.get(key, ([], 0))
-                hint = typehints.infer([low, high, *values], unparsed)
-            column = {
-                _P["name"]: c[_C["name"]],
-                _P["type"]: native,
-                _P["blank"]: total - (s.get(found_as["nonblank"]) or 0),
-                _P["distinct"]: s.get(found_as["distinct"]) or 0,
-                _P["min"]: s.get(found_as["nmin"]) if numeric else low,
-                _P["max"]: s.get(found_as["nmax"]) if numeric else high,
-                _P["minlen"]: s.get(found_as["minlen"]),
-                _P["maxlen"]: s.get(found_as["maxlen"]),
-                _P["values"]: _listed(s.get(found_as["values"])),
-                _P["parses_as"]: hint,
-            }
-            if presence is not None:
-                present = sum(kinds.get(key, {}).values())
-                column[_P["null"]] = total - present
-                column[_P["empty"]] = empty.get(key, 0)
-                if native == _T["any"]:
-                    column[_P["kinds"]] = typehints.kinds(kinds.get(key, {}))
-            columns.append(column)
-        entry = {_P["name"]: name, _P["rows"]: total, _P["last_modified_utc"]: freshness.get(name), _P["source"]: dict(t), _P["columns"]: columns}
-        entry[_P["position"]] = position
-        if position in hours:
-            entry[_P["times"]] = [{_P["column"]: c, _P["hours"]: h} for c, h in hours[position].items()]
-        if position in equal:
-            entry[_P["equal"]] = equal[position]
-        if position in newest:
-            entry[_P["latest_date"]], entry[_P["latest_column"]] = newest[position][1], newest[position][0]
-        profiles.append(entry)
-    return profiles
+    return kinds, empty, sampled, hours, newest, equal
+
+
+def _column_profile(c, position, total, by_column, found_as, sampled, presence, kinds, empty) -> dict:
+    key = (position, c[_C["name"]])
+    s = by_column.get(key, {})
+    numeric = c[_C["type_name"]] in _NUMERIC
+    native = c[_C["type_name"]].replace(_T["suffix"], "")
+    hint = ""
+    low, high = _single(s.get(found_as["min"])), _single(s.get(found_as["max"]))
+    if native in typehints.TEXT_TYPES:
+        values, unparsed = sampled.get(key, ([], 0))
+        hint = typehints.infer([low, high, *values], unparsed)
+    column = {
+        _P["name"]: c[_C["name"]],
+        _P["type"]: native,
+        _P["blank"]: total - (s.get(found_as["nonblank"]) or 0),
+        _P["distinct"]: s.get(found_as["distinct"]) or 0,
+        _P["min"]: s.get(found_as["nmin"]) if numeric else low,
+        _P["max"]: s.get(found_as["nmax"]) if numeric else high,
+        _P["minlen"]: s.get(found_as["minlen"]),
+        _P["maxlen"]: s.get(found_as["maxlen"]),
+        _P["values"]: _listed(s.get(found_as["values"])),
+        _P["parses_as"]: hint,
+    }
+    if presence is not None:
+        present = sum(kinds.get(key, {}).values())
+        column[_P["null"]] = total - present
+        column[_P["empty"]] = empty.get(key, 0)
+        if native == _T["any"]:
+            column[_P["kinds"]] = typehints.kinds(kinds.get(key, {}))
+    return column
 
 
 def recency(profiles: list[dict], gap_days: int) -> dict | None:

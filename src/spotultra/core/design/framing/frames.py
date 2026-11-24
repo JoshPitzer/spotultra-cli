@@ -124,6 +124,37 @@ def tone_frame(image: Image.Image, colour: tuple[int, int, int], diagnostics: di
 
     names = framing_data()
     keys, rejections = names["diagnostics"], names["rejections"]
+    found = _tone_sides(image, foreign, names, keys, rejections, diagnostics)
+    if found is None:
+        return None
+    edges, thickness, inside, details = found
+    left, right, top, bottom = edges
+    box = (left, top, w - right, h - bottom)
+    if max(thickness) > RING_RATIO * max(min(thickness), 1):
+        if diagnostics is not None:
+            diagnostics[keys["rejection"]] = INCONSISTENT_PERIMETER
+        return None
+    if (box[2] - box[0]) * (box[3] - box[1]) < CANVAS_MIN_SHARE * w * h:
+        if diagnostics is not None:
+            diagnostics[keys["rejection"]] = rejections["small_interior"]
+        return None
+    if foreign(canvas_colour(image, box)):
+        if diagnostics is not None:
+            diagnostics[keys["rejection"]] = rejections["interior_not_canvas"]
+        return None
+    outer_left, outer_right, outer_top, outer_bottom = [side[names["finding"]["outer_depth"]] for side in details[keys["sides"]].values()]
+    outer = (outer_left, outer_top, w - outer_right, h - outer_bottom)
+    support = box if not any((outer_left, outer_right, outer_top, outer_bottom)) else outer
+    if not surrounding.canvas_surround(image, support):
+        if diagnostics is not None:
+            diagnostics[keys["rejection"]] = UNCORROBORATED_EXTERIOR
+        return None
+    if diagnostics is not None:
+        diagnostics.update({keys["accepted"]: True, keys["box"]: list(box)})
+    return box, median_colour(inside)
+
+
+def _tone_sides(image, foreign, names, keys, rejections, diagnostics) -> tuple[list, list, list, dict] | None:
     edges, thickness, inside = [], [], []
     details = {keys["accepted"]: False, keys["method"]: names["methods"]["tone"], keys["sides"]: {}}
     if diagnostics is not None:
@@ -151,30 +182,7 @@ def tone_frame(image: Image.Image, colour: tuple[int, int, int], diagnostics: di
         edges.append(inner)
         thickness.append(inner - outer)
         inside.append(line(inner))
-    left, right, top, bottom = edges
-    box = (left, top, w - right, h - bottom)
-    if max(thickness) > RING_RATIO * max(min(thickness), 1):
-        if diagnostics is not None:
-            diagnostics[keys["rejection"]] = INCONSISTENT_PERIMETER
-        return None
-    if (box[2] - box[0]) * (box[3] - box[1]) < CANVAS_MIN_SHARE * w * h:
-        if diagnostics is not None:
-            diagnostics[keys["rejection"]] = rejections["small_interior"]
-        return None
-    if foreign(canvas_colour(image, box)):
-        if diagnostics is not None:
-            diagnostics[keys["rejection"]] = rejections["interior_not_canvas"]
-        return None
-    outer_left, outer_right, outer_top, outer_bottom = [side[names["finding"]["outer_depth"]] for side in details[keys["sides"]].values()]
-    outer = (outer_left, outer_top, w - outer_right, h - outer_bottom)
-    support = box if not any((outer_left, outer_right, outer_top, outer_bottom)) else outer
-    if not surrounding.canvas_surround(image, support):
-        if diagnostics is not None:
-            diagnostics[keys["rejection"]] = UNCORROBORATED_EXTERIOR
-        return None
-    if diagnostics is not None:
-        diagnostics.update({keys["accepted"]: True, keys["box"]: list(box)})
-    return box, median_colour(inside)
+    return edges, thickness, inside, details
 
 
 def edge_lines(image: Image.Image) -> list[tuple]:

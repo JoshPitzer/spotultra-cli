@@ -99,6 +99,40 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
     px = image.load()
     bp = back.load() if back is not None else None
     x0, y0, x1, y1 = box
+    points, top, estimates, different, difference_total = _region_samples(limits, px, bp, x0, y0, x1, y1, compare_background)
+    colours = [{keys["colour"]: hex_colour(median_colour(group)), keys["share"]: round(len(group) / len(points), share)} for group in top]
+    patch = image.crop(box).convert("RGB")
+    source = Image.new("RGB", patch.size, median_colour(top[0]))
+    red, green, blue = ImageChops.difference(patch, source).split()
+    contrast = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    reference = back.crop(box).convert("RGB") if back is not None else source
+    mask = content_mask(patch, reference)
+    foreign = mask.getbbox()
+    content_box = [foreign[0] + x0, foreign[1] + y0, foreign[2] + x0, foreign[3] + y0] if foreign else None
+    sides = framing_data()["sides"]
+    edges = {sides["left"]: 0, sides["top"]: 0, sides["right"]: patch.width, sides["bottom"]: patch.height}
+    touches = [side for index, (side, edge) in enumerate(edges.items()) if foreign and foreign[index] == edge]
+    gap = block_gap(image.size)
+    blocks = content_blocks(mask, (x0, y0), gap)
+    out = _region_summary(contrast, limits, patch, keys, box, x0, y0, x1, y1, colours, content_box, touches, blocks, gap, back)
+    if profile_axis:
+        out[keys["content_profile"]] = profile(mask, (x0, y0), profile_axis)
+    if back is not None:
+        held = surface(patch, reference, median_colour(top[0]), (x0, y0), gap, profile_axis)
+        if held:
+            out[keys["surface"]] = held
+    if bp is not None:
+        out[keys["content_share"]] = round(different / len(points), share)
+        if compare_background:
+            out[keys["background_comparison"]] = {
+                keys["source_colour"]: colours[0][keys["colour"]],
+                keys["estimated_colour"]: hex_colour(median_colour(max(estimates.values(), key=len))),
+                keys["mean_max_channel_difference"]: round(difference_total / len(points), measure_data()["precision"]["difference"]),
+            }
+    return out
+
+
+def _region_samples(limits, px, bp, x0, y0, x1, y1, compare_background) -> tuple[list, list, dict, int, int]:
     stride = limits["region_stride"]
     points = [(x, y) for y in range(y0, y1, stride) for x in range(x0, x1, stride)]
     buckets: dict[tuple, list] = {}
@@ -117,20 +151,10 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
             else:
                 different += is_far(pixel, estimate, CONTENT_TOLERANCE)
     top = sorted(buckets.values(), key=len, reverse=True)[: limits["colours_listed"]]
-    colours = [{keys["colour"]: hex_colour(median_colour(group)), keys["share"]: round(len(group) / len(points), share)} for group in top]
-    patch = image.crop(box).convert("RGB")
-    source = Image.new("RGB", patch.size, median_colour(top[0]))
-    red, green, blue = ImageChops.difference(patch, source).split()
-    contrast = ImageChops.lighter(ImageChops.lighter(red, green), blue)
-    reference = back.crop(box).convert("RGB") if back is not None else source
-    mask = content_mask(patch, reference)
-    foreign = mask.getbbox()
-    content_box = [foreign[0] + x0, foreign[1] + y0, foreign[2] + x0, foreign[3] + y0] if foreign else None
-    sides = framing_data()["sides"]
-    edges = {sides["left"]: 0, sides["top"]: 0, sides["right"]: patch.width, sides["bottom"]: patch.height}
-    touches = [side for index, (side, edge) in enumerate(edges.items()) if foreign and foreign[index] == edge]
-    gap = block_gap(image.size)
-    blocks = content_blocks(mask, (x0, y0), gap)
+    return points, top, estimates, different, difference_total
+
+
+def _region_summary(contrast, limits, patch, keys, box, x0, y0, x1, y1, colours, content_box, touches, blocks, gap, back) -> dict:
     threshold = contrast.getextrema()[1] / limits["contrast_divisor"]
     samples = contrast.load()
     activity = [any(samples[x, y] > 0 and samples[x, y] >= threshold for x in range(patch.width)) for y in range(patch.height)]
@@ -151,20 +175,6 @@ def region(image: Image.Image, back: Image.Image | None, box: Box, *, compare_ba
         keys["contrast_band_height"]: band_height,
         keys["contrast_band_threshold"]: threshold,
     }
-    if profile_axis:
-        out[keys["content_profile"]] = profile(mask, (x0, y0), profile_axis)
-    if back is not None:
-        held = surface(patch, reference, median_colour(top[0]), (x0, y0), gap, profile_axis)
-        if held:
-            out[keys["surface"]] = held
-    if bp is not None:
-        out[keys["content_share"]] = round(different / len(points), share)
-        if compare_background:
-            out[keys["background_comparison"]] = {
-                keys["source_colour"]: colours[0][keys["colour"]],
-                keys["estimated_colour"]: hex_colour(median_colour(max(estimates.values(), key=len))),
-                keys["mean_max_channel_difference"]: round(difference_total / len(points), measure_data()["precision"]["difference"]),
-            }
     return out
 
 

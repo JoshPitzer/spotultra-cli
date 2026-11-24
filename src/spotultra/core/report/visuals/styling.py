@@ -5,6 +5,37 @@ from ..fields import Ref, numeric_types
 from .base import Base
 
 
+def _heatmap_typography(objects, extra, props, values, properties, scope) -> None:
+    typography_keys = {props[name] for name in ("font_family", "font_size", "bold", "italic", "underline", "horizontal_alignment", "vertical_alignment")}
+    typography = {
+        key: value for item in objects.get(values, []) if not item.get(scope) for key, value in item.get(properties, {}).items() if key in typography_keys
+    }
+    if not extra.get(values):
+        extra[values] = [{properties: {}}]
+    for item in extra[values]:
+        held = item.setdefault(properties, {})
+        item[properties] = {key: value for key, value in held.items() if key not in typography_keys} | typography
+
+
+def _heatmap_scoped(objects, extra, numeric, heat, values, properties, props, scope, query, query_ref, selector, wildcard, matching) -> None:
+    for key, entries in extra.items():
+        for ref in numeric:
+            field = query_ref.format(entity=ref.entity, prop=ref.prop)
+            driver = ref.field() if ref.kind == query["measure"] else {query["select_ref"]: {query["expression_name"]: field}}
+            scoped = [
+                {
+                    **item,
+                    properties: {
+                        **item.get(properties, {}),
+                        **({props["back_color"]: pbir.gradient(heat["low"], heat["high"], heat["nulls"], driver)} if key == values else {}),
+                    },
+                    scope: {selector["data"]: [{wildcard: {matching: 1}}], selector["metadata"]: field},
+                }
+                for item in entries
+            ]
+            pbir.merge_entries(objects, key, scoped)
+
+
 class Styling(Base):
     def _style(
         self,
@@ -35,52 +66,29 @@ class Styling(Base):
                     raise SpecError(texts["heatmap_numeric"].format(visual=entry["visual"], title=spec.get(matrix, spec.get(table, ""))))
                 heat = self._style_of("heatmap")
                 extra = pbir.styled(heat.get("objects") or {})
-                typography_keys = {
-                    props[name] for name in ("font_family", "font_size", "bold", "italic", "underline", "horizontal_alignment", "vertical_alignment")
-                }
-                typography = {
-                    key: value
-                    for item in objects.get(values, [])
-                    if not item.get(scope)
-                    for key, value in item.get(properties, {}).items()
-                    if key in typography_keys
-                }
-                if not extra.get(values):
-                    extra[values] = [{properties: {}}]
-                for item in extra[values]:
-                    held = item.setdefault(properties, {})
-                    item[properties] = {key: value for key, value in held.items() if key not in typography_keys} | typography
-                for key, entries in extra.items():
-                    for ref in numeric:
-                        field = query_ref.format(entity=ref.entity, prop=ref.prop)
-                        driver = ref.field() if ref.kind == query["measure"] else {query["select_ref"]: {query["expression_name"]: field}}
-                        scoped = [
-                            {
-                                **item,
-                                properties: {
-                                    **item.get(properties, {}),
-                                    **({props["back_color"]: pbir.gradient(heat["low"], heat["high"], heat["nulls"], driver)} if key == values else {}),
-                                },
-                                scope: {selector["data"]: [{wildcard: {matching: 1}}], selector["metadata"]: field},
-                            }
-                            for item in entries
-                        ]
-                        pbir.merge_entries(objects, key, scoped)
-            if spec.get(options["databars"]):
-                numeric = [ref for ref in refs.get(roles["values"], []) if ref.type in numeric_types()]
-                numeric = [ref for ref in numeric if ref.kind == query["measure"]] or numeric
-                if not numeric:
-                    raise SpecError(texts["databars_numeric"].format(visual=entry["visual"], title=spec.get(matrix, spec.get(table, ""))))
-                bars = pbir.styled(self._style_of("databars").get("objects") or {})
-                for key, entries in bars.items():
-                    for ref in numeric:
-                        objects[key] = [
-                            *objects.get(key, []),
-                            *({**e, scope: {selector["metadata"]: query_ref.format(entity=ref.entity, prop=ref.prop)}} for e in entries),
-                        ]
+                _heatmap_typography(objects, extra, props, values, properties, scope)
+                _heatmap_scoped(objects, extra, numeric, heat, values, properties, props, scope, query, query_ref, selector, wildcard, matching)
+            self._style_databars(objects, entry, spec, refs, options, texts, roles, query, query_ref, scope, selector, matrix, table)
             return objects
         if entry["style"] != kinds["chart"]:
             return {}
+        return self._style_chart(entry, spec, refs, given, gradient, colours, names, props, roles, query, selector, wildcard, matching)
+
+    def _style_databars(self, objects, entry, spec, refs, options, texts, roles, query, query_ref, scope, selector, matrix, table) -> None:
+        if spec.get(options["databars"]):
+            numeric = [ref for ref in refs.get(roles["values"], []) if ref.type in numeric_types()]
+            numeric = [ref for ref in numeric if ref.kind == query["measure"]] or numeric
+            if not numeric:
+                raise SpecError(texts["databars_numeric"].format(visual=entry["visual"], title=spec.get(matrix, spec.get(table, ""))))
+            bars = pbir.styled(self._style_of("databars").get("objects") or {})
+            for key, entries in bars.items():
+                for ref in numeric:
+                    objects[key] = [
+                        *objects.get(key, []),
+                        *({**e, scope: {selector["metadata"]: query_ref.format(entity=ref.entity, prop=ref.prop)}} for e in entries),
+                    ]
+
+    def _style_chart(self, entry, spec, refs, given, gradient, colours, names, props, roles, query, selector, wildcard, matching) -> dict:
         labels = spec.get(given["visual_labels"])
         if labels is None:
             labels = self._labels_by_default(entry, refs)

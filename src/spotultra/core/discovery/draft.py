@@ -77,6 +77,14 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
         *(lines["expression_line"].format(line=line) for line in calendar_m.splitlines()),
         lines["section"].format(key=keys["tables"]),
     ]
+    dates, column_names = _table_lines(out, tables, p, names, refs, member, lines, keys, types, draft)
+    _extra_tables(out, source, fresh_m, members, types, lines, keys, freshness_table, draft, date_table, date_column, calendar)
+    _measure_lines(out, source, fresh_m, members, lines, keys, freshness_table, draft)
+    _relationship_lines(out, tables, joins, p, names, column_names, split, dates, lines, keys, date_table, date_column)
+    return "\n".join(out) + "\n"
+
+
+def _table_lines(out, tables, p, names, refs, member, lines, keys, types, draft) -> tuple[list, dict]:
     dates: list[tuple[str, str]] = []
     column_names: dict[tuple[str, str], str] = {}
     for table in tables:
@@ -91,6 +99,10 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
                 out.append(lines["noted"].format(line=line, note=note) if note else line)
                 if spec_type(spec) == types["date"]:
                     dates.append((names[table[p["name"]]], display))
+    return dates, column_names
+
+
+def _extra_tables(out, source, fresh_m, members, types, lines, keys, freshness_table, draft, date_table, date_column, calendar) -> None:
     if source.get(fresh_m):
         columns = _flow({members["freshness_name"]: types["string"], members["freshness_modified"]: types["datetime"]})
         out += [
@@ -112,6 +124,9 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
         lines["table_entry"].format(key=keys["m"], value=_scalar(calendar)),
         lines["table_entry"].format(key=keys["columns"], value=_flow(date_columns)),
     ]
+
+
+def _measure_lines(out, source, fresh_m, members, lines, keys, freshness_table, draft) -> None:
     out.append(lines["section"].format(key=keys["measures"]))
     if source.get(fresh_m):
         fresh = draft["freshness"]
@@ -119,6 +134,9 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
         freshness = {keys["name"]: str(fresh["name"]), keys["expr"]: expression, keys["format"]: str(fresh["format"]), keys["folder"]: str(fresh["folder"])}
         out.append(lines["item"].format(value=_flow(freshness | {keys["desc"]: str(fresh["description"])})))
     out.append(lines["commented"].format(line=lines["add_measures"]))
+
+
+def _relationship_lines(out, tables, joins, p, names, column_names, split, dates, lines, keys, date_table, date_column) -> None:
     out.append(lines["section"].format(key=keys["relationships"]))
     rows = {t[p["name"]]: t.get(p["rows"]) or 0 for t in tables}
     connected: dict[str, str] = {}
@@ -146,7 +164,6 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
         out.append(lines["inactive"].format(line=line))
     if dates:
         out.append(lines["commented"].format(line=lines["activate_dates"]))
-    return "\n".join(out) + "\n"
 
 
 def spec_type(spec: str) -> str | None:
