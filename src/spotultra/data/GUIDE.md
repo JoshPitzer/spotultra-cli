@@ -53,7 +53,7 @@ tables:
     columns:
       Customer ID: {from: cust_id, type: int64, hidden: true}
       Customer: {from: name}  # `from` defaults to the column name
-      Joined: {from: joined, type: date, culture: en-GB, format: dd/MM/yyyy}  # format = how text is parsed
+      Joined: {from: joined, type: date, culture: en-GB, format: dd/MM/yyyy}  # format: parses source date text; elsewhere display
       Tier Code: {from: tier, folder: Codes}
       Tier: {from: tier, labels: {G: Gold, S: Silver}, else: Other, else_sort: last}  # + a hidden sort column
       Is Gold: {m: '[Tier Code] = "G"', type: boolean}  # M over declared columns
