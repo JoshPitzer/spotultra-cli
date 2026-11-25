@@ -14,6 +14,7 @@ SQL_PROJECT = "name: Shop\nworkspace: W\nsource: {template: sql, params: {Server
 DELTA_PROJECT = "name: Shop\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: 'https://acct.dfs.core.windows.net/lake/sales'}}\n"
 BARE_PROJECT = "name: Shop\nworkspace: W\n"
 PROFILE = [{"name": "dbo.Orders", "source": {"Name": "dbo.Orders", "Schema": "dbo", "Item": "Orders"}}]
+PROFILED = [{**PROFILE[0], "columns": [{"name": "OrderID"}, {"name": "Customer"}]}]
 SOURCES = {
     "sql": (SQL_PROJECT, "dbo.Orders", ["Server", "Database", "Source"], "Sql.Database(Server, Database)"),
     "delta": (DELTA_PROJECT, "Orders", ["SourceUrl", "Source"], "AzureStorage.DataLake(SourceUrl, [HierarchicalNavigation = true])"),
@@ -443,3 +444,17 @@ def test_source_type_is_refused_where_the_cli_would_still_convert_the_column(pro
     text = SOURCE_TYPED.format(source=SOURCES["sql"][1], mode="").replace("Customer: {}", f"Customer: {column}")
     errors = _errors(project_dir, text)
     assert any("Orders[Customer]" in e and message in e for e in errors), errors
+
+
+def test_a_source_name_the_saved_profile_does_not_list_is_a_warning(project_dir, monkeypatch):
+    monkeypatch.setitem(globals(), "PROFILE", PROFILED)
+    _, warnings = _built(project_dir, ORDERS.format(source="dbo.Orders", mode=""))
+    assert warnings == []
+    _, warnings = _built(project_dir, ORDERS.format(source="dbo.Orders", mode="").replace("OrderID", "OrderId"))
+    assert warnings == ["table Orders: the saved profile lists no source column OrderId"]
+    _, warnings = _built(project_dir, ORDERS.format(source="Returns", mode=""), DELTA_PROJECT)
+    assert warnings == ["table Orders: `source:` names a table the saved profile does not list"]
+    project = _project(project_dir, ORDERS.format(source="Returns", mode=""), DELTA_PROJECT)
+    saved = {"tables": PROFILED, "unreadable": [{"name": "Returns"}]}
+    (project_dir / ".spotultra" / "discovery" / "profile.json").write_text(json.dumps(saved))
+    assert loading.load_model(project)[1] == []

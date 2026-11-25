@@ -23,7 +23,7 @@ def model_source(project: Project) -> dict | None:
     item = source_keys["item"]
     table_m = resolved[source_keys["table_m"]].strip()
     needed = set(mcode.PLACEHOLDER.findall(table_m)) - {name}
-    rows, kinds_of = _profile_rows(project)
+    rows, kinds_of, columns_of = _profile_rows(project)
     template = project.source.get(library.spec_keys()[PROJECT_FILE]["template"], names["profile_source"]["laid_over"])
 
     def navigate(reference, kinds: dict | None = None) -> str:
@@ -42,7 +42,15 @@ def model_source(project: Project) -> dict | None:
             values = {item: reference, **{k: "" if v is None else v for k, v in row.items()}, **values}
         return fill(table_m, values, _item_kind(kinds_of.get(reference) or {}, rows.get(reference) or {}))
 
-    return {"expressions": resolved["expressions"], "navigate": navigate}
+    def unlisted(reference, origins: list[str]) -> list[str] | None:
+        table = reference.get(name) if isinstance(reference, dict) else reference
+        if table is None or not any(columns_of.values()):
+            return []
+        if table not in columns_of:
+            return None
+        return [o for o in origins if o not in columns_of[table]] if columns_of[table] else []
+
+    return {"expressions": resolved["expressions"], "navigate": navigate, "unlisted": unlisted}
 
 
 def _item_kind(kinds: dict, row: dict) -> dict:
@@ -56,14 +64,17 @@ def _kinds(given: dict, rows: dict, kinds_of: dict) -> dict:
     return _item_kind({k: kind for k, kind in kinds.items() if k in row and str(row[k]) == str(given.get(k))}, given)
 
 
-def _profile_rows(project: Project) -> tuple[dict[str, dict], dict[str, dict]]:
+def _profile_rows(project: Project) -> tuple[dict[str, dict], dict[str, dict], dict[str, list[str]]]:
     path = project.work / DISCOVERY_DIR / layout.names()["work_files"]["profile_json"]
     if not path.exists():
-        return {}, {}
+        return {}, {}, {}
     keys = layout.names()["profile_record"]
     try:
-        tables = json.loads(path.read_text()).get(keys["tables"]) or []
+        saved = json.loads(path.read_text())
     except ValueError:
-        return {}, {}
+        return {}, {}, {}
+    tables = saved.get(keys["tables"]) or []
     held = {t[keys["name"]]: t.get(keys["source"]) or {models.COLUMNS["name"]: t[keys["name"]]} for t in tables}
-    return held, {t[keys["name"]]: t.get(keys["source_kinds"]) or {} for t in tables}
+    kinds_of = {t[keys["name"]]: t.get(keys["source_kinds"]) or {} for t in tables}
+    unread = {u[keys["name"]]: [] for u in saved.get(keys["unreadable"]) or []}
+    return held, kinds_of, {**unread, **{t[keys["name"]]: [c[keys["name"]] for c in t.get(keys["columns"]) or []] for t in tables}}

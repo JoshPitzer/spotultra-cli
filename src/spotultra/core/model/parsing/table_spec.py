@@ -234,10 +234,20 @@ def _navigate(
     if not plain:
         errors.add(parent, table_name, texts["source_columns"].format(table=table_name))
         return None
+    _unlisted(table_name, reference, plain, source, context)
     if refresh is None:
         return declare.table_m(navigation, plain, derived)
     bounds = policy_spec.bounds(table_name, spec, refresh, plain, errors)
     return None if bounds is None else declare.table_m(navigation, plain, derived, refresh.filter, bounds)
+
+
+def _unlisted(table_name: str, reference, plain: list[dict], source: dict, context: dict) -> None:
+    texts = terms.texts()["table"]
+    missing = source["unlisted"](reference, [p["from"] for p in plain]) if source.get("unlisted") else []
+    if missing is None:
+        context["warnings"].append(texts["source_unprofiled"].format(table=table_name))
+    elif missing:
+        context["warnings"].append(texts["from_unprofiled"].format(table=table_name, columns=terms.listed(missing)))
 
 
 def _labels(
