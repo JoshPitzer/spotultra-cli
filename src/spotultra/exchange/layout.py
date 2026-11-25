@@ -33,6 +33,10 @@ def status_tool(role: str) -> str:
     return str(tools()["tools"][role]["status"])
 
 
+def has_status(role: str) -> bool:
+    return "status" in tools()["tools"][role]
+
+
 def changes(role: str) -> bool:
     return bool(tools()["tools"][role].get("changes"))
 

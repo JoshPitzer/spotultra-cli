@@ -127,6 +127,7 @@ guide:
   text_box: "- `text`: a text box (`text: Title`, `body:` lines: `# heading`, `**Label:** text`)"
   every_visual: "Every visual takes sort (`Field asc|desc`), filters, width, subtitle; charts also labels (true/false)."
 init:
+  no_workspace: "requirement {requirement} records no workspace: pass {option} <GUID>, or run `spotultra connection discover` with {option} first"
   no_project_name: "requirement {requirement} has no name: run `spotultra requirement set {requirement} --name \"<what the deliverable is called>\"`, then init again"
   exists: "{path} already exists; pass --force to overwrite it"
   no_data_source: "requirement {requirement} names no data source: run `spotultra requirement set {requirement} --data-source <id|name>`; `spotultra data-source` lists them"

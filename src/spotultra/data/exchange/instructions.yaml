@@ -31,6 +31,7 @@ options:
   help: [-h, --help]
   max_rows: --max-rows
   data_source: --data-source
+  capacity: --capacity
   kind: --kind
   no_connection: --no-connection
   alias: --alias
@@ -52,6 +53,19 @@ instruction:
   workspace: workspace
   then: then
   text: text
+needs_workspace:
+  create: |-
+    No workspace is named {name}. SpotUltra is about to create it{capacity}, and the human has not authorized that.
+    Ask for their authorization to create it and to change items in it for this requirement. With their yes, run: {then}
+    Without it, stop: nothing has been sent to the tenant.
+  on_capacity: " on capacity {capacity}"
+  no_capacity: |-
+    No workspace is named {name}, and no active capacity is visible; a workspace created without one is a Pro workspace.
+    Ask the human to make a capacity available, then run: {then}
+  several_capacities: |-
+    No workspace is named {name}, and several capacities are active:
+    {capacities}
+    Ask the human which one, then run: {then}
 needs_user:
   text: |-
     SpotUltra is about to change the tenant for subject {subject}, in workspace {workspace}, and the human has not authorized that for this workspace. It will:
@@ -328,6 +342,7 @@ catalog_placeholders:
 placeholders:
   requirement: <id>
   connection_id: <id>
+  capacity: <capacity GUID>
 joins:
   items: "; "
   list: ", "

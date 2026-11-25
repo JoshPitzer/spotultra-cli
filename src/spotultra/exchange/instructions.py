@@ -63,6 +63,13 @@ def needs_user(subject: layout.Subject, workspace: str, changes: list[str], comm
     return NeedsUser(layout.texts()["keys"]["needs_user"], content, content[keys["text"]])
 
 
+def needs_workspace(kind: str, command: list, **values) -> NeedsUser:
+    keys, words = layout.texts()["instruction"], layout.texts()["needs_workspace"]
+    filled = words[kind].format(then=shlex.join(command), **values)
+    content = {keys["then"]: command, keys["text"]: filled.strip() + "\n"}
+    return NeedsUser(layout.texts()["keys"]["needs_user"], content, content[keys["text"]])
+
+
 def change(role: str, **values) -> str:
     return str(layout.texts()["needs_user"]["changes"][role]).format(**values)
 

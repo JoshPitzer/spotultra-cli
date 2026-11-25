@@ -182,6 +182,8 @@ class Tenant:
         self.model = {"name": "Shop Semantic Model"}
         self.report = {"datasetId": BOUND_MODEL, "webUrl": "https://app.powerbi.example/report"}
         self.workspace = {"displayName": "Test", "type": "Workspace"}
+        self.workspaces: list[dict] = []
+        self.capacities: list[dict] = []
         self.schedule: dict = {}
         self.failures: dict[str, dict] = {}
         self.items: dict[str, str] = {}
@@ -318,6 +320,13 @@ class Tenant:
             self._file(folder, ("model", "properties.json"), run_id, self.model)
         elif tool == "read_report":
             self._file(folder, ("report", "properties.json"), run_id, self.report)
+        elif tool == "find_workspaces":
+            values = {"matches": [w for w in self.workspaces if w["name"].casefold() == arguments["display_name"].casefold()]}
+        elif tool == "list_capacities":
+            values = {"capacities": self.capacities}
+        elif tool == "create_workspace":
+            values = {"id": str(uuid.uuid4()), "name": arguments["display_name"], "created": True}
+            self.workspaces.append({"id": values["id"], "name": values["name"], "capacity": arguments.get("capacity")})
         return {"tool": tool, "status": "completed", "values": values}
 
     def _query(self, folder: dict, entry: dict, run_id: str) -> bool:

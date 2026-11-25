@@ -14,6 +14,7 @@ from ...core.catalog import templates as catalog_templates
 from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, is_guid
 from ...errors import ProjectError
 from ...exchange import instructions, layout
+from ..shared import workspaces
 from ..shared.session import authorization, inputs, opening, project_records
 
 
@@ -26,7 +27,7 @@ def run(
     in_catalog: bool,
     template: str | None,
     params: list[str],
-    workspace: str,
+    workspace: str | None,
     connection: str | None = None,
     name: str | None = None,
     force: bool = False,
@@ -38,6 +39,7 @@ def run(
     source_file: str | None = None,
     authorized: bool = False,
 ) -> str:
+    workspace = _workspace(workspace, requirement_ref)
     _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection)
     kind = catalog_layout.INTERACTIVE_REPORTS_DIR if model else catalog_layout.SEMANTIC_MODELS_DIR
     root_catalog = catalog_roots.catalog_root()
@@ -58,6 +60,18 @@ def run(
         return text
     root, path, config_data = _project_values(params, source_file, template, directory, force, link, guid, name, workspace, connection, chosen, workflow)
     return _write_project(root, path, config_data, home, guid, kind, link, authorized, workspace)
+
+
+def _workspace(given: str | None, requirement_ref: str | None) -> str:
+    keys = layout.names()["requirement_record"]
+    held = requirement.workspace(requirement.find(catalog_roots.catalog_root(), requirement_ref)) if requirement_ref else {}
+    if given is None or workspaces.same_name(held.get(keys["workspace_name"]), given):
+        given = held.get(keys["workspace_id"])
+    if not given and requirement_ref:
+        raise ProjectError(_texts()["no_workspace"].format(requirement=requirement_ref, option=instructions.option("workspace")))
+    if not given:
+        raise ProjectError(instructions.text("guid_missing", what=layout.texts()["guid_things"]["workspace"], option=instructions.option("workspace")))
+    return str(given)
 
 
 def _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection) -> None:
@@ -285,7 +299,7 @@ def register(command) -> None:
     c.arg(instructions.option("model"))
     c.arg(instructions.option("model_workspace"))
     c.arg(instructions.option("param"), action="append", default=[], metavar=own["param"])
-    c.arg(instructions.option("workspace"), required=True, metavar=metavars["guid"])
+    c.arg(instructions.option("workspace"), metavar=metavars["guid"])
     c.arg(instructions.option("connection"))
     c.arg(instructions.option("name"))
     c.arg(instructions.option("force"), action="store_true")

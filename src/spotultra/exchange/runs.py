@@ -279,7 +279,7 @@ class Run:
         k = self.keys
         held = self.previous if self.previous and run_id and self.previous.get(k["run_id"]) == run_id else {}
         steps = [s for s in held.get(k["steps"]) or [] if not s.get(k["settled"])]
-        statuses = {layout.tool_name(role): layout.status_tool(role) for role in layout.tools()["tools"]}
+        statuses = {layout.tool_name(role): layout.status_tool(role) for role in layout.tools()["tools"] if layout.has_status(role)}
         for step in steps:
             while outcomes.status(self._ask_status(statuses[step[k["tool"]]], run_id, step[k["step"]])) == "running":
                 pass

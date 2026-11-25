@@ -11,6 +11,11 @@ connection:
   discovery_deleted: "Discovery model {model} deleted from the workspace; its definition stays under the connection"
   next_added: "`spotultra connection` lists stored connections; {name} now has this connection in {mapping}"
   next_discovered: "`spotultra catalog` for the next step; the profile is the schema and values as this connection sees them; run this again to refresh it"
+workspace:
+  match: "{name} {id}"
+  several: "several workspaces are named {name}; pass the GUID of one:\n{matches}"
+  capacities_unread: "capacities could not be read: {error}"
+  capacity_unknown: "no active capacity is {capacity}; active:\n{capacities}"
 discover:
   profiled: "profiled {count} tables"
   drafted: "model draft: {path}, with:\n{holds}\nnext:\n{steps}"

@@ -53,6 +53,18 @@ def authorized(home: Path, workspace: str) -> bool:
     return workspace in (record(home).get(_keys()["authorized_workspaces"]) or [])
 
 
+def workspace(home: Path) -> dict:
+    held = record(home).get(_keys()["workspace"])
+    return held if isinstance(held, dict) else {}
+
+
+def set_workspace(home: Path, name: str | None, workspace_id: str) -> None:
+    keys = _keys()
+    written = record(home)
+    written[keys["workspace"]] = {keys["workspace_name"]: name, keys["workspace_id"]: workspace_id}
+    raw.write_json(home / RECORD_FILE, written)
+
+
 def place(home: Path) -> tuple[bool, str | None] | None:
     keys, written = _keys(), record(home)
     if written.get(keys["in_catalog"]):

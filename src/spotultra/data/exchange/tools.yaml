@@ -13,10 +13,15 @@ tools:
   model: {name: read_model, status: read_status}
   report: {name: read_report, status: read_status}
   delete: {name: delete_model, status: delete_status, changes: true}
+  find_workspaces: {name: find_workspaces}
+  create_workspace: {name: create_workspace, changes: true}
+  capacities: {name: list_capacities}
 arguments:
   workspace: workspace
   item: item
   type: type
+  display_name: display_name
+  capacity: capacity
 controls:
   subject: subject
   run_id: run_id
@@ -60,6 +65,14 @@ values:
   url: url
   status: status
   bound: bound
+  matches: matches
+  capacities: capacities
+workspace:
+  id: id
+  name: name
+  state: state
+  active: Active
+  normalization: NFC
 requests:
   queries:
     clear: clear

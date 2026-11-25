@@ -3,12 +3,13 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import SOURCES_AS_M, TENANT, drive
+from conftest import SOURCES_AS_M, TENANT, drive, serving
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.shared import workspaces
 from spotultra.commands.sources.connection import tenant_work
 from spotultra.core import connection, requirement
 from spotultra.core.catalog import layout as catalog_layout
@@ -17,6 +18,7 @@ from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.discovery import models
 from spotultra.core.discovery import probe as probe_model
 from spotultra.core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, WORK_DIR
+from spotultra.errors import NeedsUser, ProjectError
 
 LISTED = [
     {
@@ -134,6 +136,42 @@ def test_a_connection_holds_its_yes_on_the_one_requirement_naming_its_data_sourc
     requirement.create(catalog_root, "Other", [crm])
     code, _, err = drive(["connection", "probe", LISTED[0]["id"], "--workspace", WS], tenant, capsys)
     assert code == 2 and "several requirements name" in err and all(h.name in err for h in requirement.naming(catalog_root, crm))
+
+
+def test_a_workspace_name_is_resolved_and_recorded_on_the_requirement(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    tenant.connections = LISTED
+    _add(tenant, capsys, LISTED[0]["id"], crm)
+    [home] = requirement.naming(catalog_root, crm)
+    tenant.workspaces = [{"id": WS, "name": "Sales"}, {"id": OTHER_CONNECTION, "name": "Twin"}, {"id": REPLACED, "name": "twin"}]
+    args = cli_parser.build().parse_args(["connection", "probe", LISTED[0]["id"], "--workspace", "sales"])
+    with serving(tenant):
+        assert workspaces.resolve("sales", home, args) == WS
+        assert requirement.workspace(home) == {"name": "Sales", "id": WS}
+        tenant.calls.clear()
+        assert workspaces.resolve("SALES", home, args) == WS and tenant.calls == []
+        with pytest.raises(ProjectError, match="several workspaces are named Twin"):
+            workspaces.resolve("Twin", home, args)
+
+
+def test_a_missing_workspace_is_created_only_with_the_users_yes_on_one_active_capacity(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    tenant.connections = LISTED
+    _add(tenant, capsys, LISTED[0]["id"], crm)
+    [home] = requirement.naming(catalog_root, crm)
+    words = ["connection", "probe", LISTED[0]["id"], "--workspace", "New"]
+    with serving(tenant):
+        with pytest.raises(NeedsUser, match="no active capacity"):
+            workspaces.resolve("New", home, cli_parser.build().parse_args(words))
+        tenant.capacities = [{"id": WS, "name": "Trial", "state": "Active"}, {"id": REPLACED, "name": "Old", "state": "Suspended"}]
+        with pytest.raises(NeedsUser, match=f"about to create it on capacity {WS}"):
+            workspaces.resolve("New", home, cli_parser.build().parse_args(words))
+        assert tenant.workspaces == []
+        made = workspaces.resolve("New", home, cli_parser.build().parse_args([*words, "--authorized-by-user"]))
+        assert tenant.workspaces == [{"id": made, "name": "New", "capacity": WS}] and requirement.authorized(home, made)
+        tenant.capacities.append({"id": OTHER_CONNECTION, "name": "Second", "state": "Active"})
+        with pytest.raises(NeedsUser, match="several capacities are active"):
+            workspaces.resolve("Newer", home, cli_parser.build().parse_args(["connection", "probe", LISTED[0]["id"], "--workspace", "Newer"]))
 
 
 def test_cli_parses_connection_commands_and_keeps_them_out_of_the_guide():

@@ -9,6 +9,7 @@ from ....core.catalog.layout import DISCOVERY_KIND, PROBE_KIND
 from ....core.project import WORK_DIR, is_guid
 from ....errors import ProjectError
 from ....exchange import instructions, layout, runs
+from ...shared import workspaces
 from ...shared.publish import replacing
 from . import messages, tenant_work
 from .discovering import discover
@@ -40,6 +41,8 @@ def run(args):
     parent = _parent(root, connection_id, getattr(args, instructions.dest("requirement")), needed)
     work = tenant_work.connection_work(root, connection_id, args, parent)
     workspace = getattr(args, instructions.dest("workspace"))
+    if parent and workspace:
+        workspace = workspaces.resolve(workspace, parent, args)
     if action == actions["discover"]:
         return discover(
             root,
@@ -107,6 +110,7 @@ def register(command) -> None:
     c.arg(instructions.option("template"))
     c.arg(instructions.option("workspace"))
     c.arg(instructions.option("requirement"))
+    c.arg(instructions.option("capacity"))
     c.arg(instructions.option("param"), action="append", default=[], metavar="NAME=VALUE")
     c.arg(instructions.option("source_file"), metavar=layout.texts()["metavars"]["source_file"])
     c.replace()
