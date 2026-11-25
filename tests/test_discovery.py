@@ -41,12 +41,9 @@ def test_a_table_that_returns_the_limit_is_marked_a_sample():
     [whole] = profile.summarize({0: {"Name": "T"}}, schema, [{"Item": 0, "Rows": 9}], [], {}, limit=10)
     [cut] = profile.summarize({0: {"Name": "T"}}, schema, [{"Item": 0, "Rows": 10}], [], {}, limit=10)
     assert "sampled" not in whole and cut["sampled"] == 10
-    assert "## T (9 rows)" in render.markdown("P", {"tables": [whole], "joins": []}) and "are samples" not in render.markdown(
-        "P", {"tables": [whole], "joins": []}
-    )
-    assert "## T (first 10 rows)" in render.markdown("P", {"tables": [cut], "joins": []}) and "are samples" in render.markdown(
-        "P", {"tables": [cut], "joins": []}
-    )
+    plain, marked = (render.markdown("P", {"tables": [t], "joins": []}) for t in (whole, cut))
+    assert "## T (9 rows)" in plain and "are samples" not in plain
+    assert "## T (first 10 rows)" in marked and "are samples" in marked
 
 
 def test_confirmed_keeps_best_contained_match():
