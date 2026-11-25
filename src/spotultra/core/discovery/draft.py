@@ -50,7 +50,8 @@ def _hinted() -> dict:
 
 
 def _native() -> dict:
-    return {name: _types()[kind] for kind, name in _m()["type_names"]["native"].items()}
+    names, types = _m()["type_names"], _types()
+    return {name: types[kind] for kind, name in names["native"].items()} | {name: types[kind] for name, kind in names["native_also"].items()}
 
 
 def words(name: str, split: bool = True) -> str:

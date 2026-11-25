@@ -31,7 +31,7 @@ table:
   no_source: "spotultra.yaml has no `source`"
   source_template: "table {table}: `source:` needs the project's source template: {reason}"
   source_columns: "table {table}: a `source:` table needs at least one column"
-  labels_from: "{where}: `labels:` needs `from:` (the code column)"
+  labels_from: "{where}: `labels:` needs `from:` <code column> (in an `m:` table, another declared column)"
   key_taken: "{where}: cannot add hidden key column '{key}': the name is taken"
   from_unknown: "{where}: `from: {origin}` is not a column of this table"
   sort_taken: "{where}: cannot add sort column '{sort}': the name is taken; set sort_by"

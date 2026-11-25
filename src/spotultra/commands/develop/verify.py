@@ -57,7 +57,7 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
     answers = work.labelled_round(found, ask) if project.report_only else (work.round(ask) if ask else [])
     answer = answers[0] if answers else None
     keys = layout.names()["verify"]
-    result = {keys["model"]: (work.label or found.model_id) if project.report_only else model.name, keys["measures"]: len(names)}
+    result = {keys["model"]: work.label or found.model_id} if project.report_only else {keys["model"]: model.name, keys["measures"]: len(names)}
     if "columns" in planned:
         result[keys["column_errors"]] = _errors(answer, planned["columns"])
     if "measures" in planned:
@@ -91,7 +91,8 @@ def merge(first: dict, second: dict) -> dict:
 
 def summary(result: dict, details: str) -> dict:
     keys, texts = layout.names()["verify"], _texts()
-    out = {keys["model"]: result[keys["model"]], keys["measures"]: result[keys["measures"]], keys["measure_errors"]: result.get(keys["measure_errors"], {})}
+    counted = {keys["measures"]: result[keys["measures"]]} if keys["measures"] in result else {}
+    out = {keys["model"]: result[keys["model"]], **counted, keys["measure_errors"]: result.get(keys["measure_errors"], {})}
     out |= {keys["column_errors"]: result.get(keys["column_errors"], {}), keys["queries"]: result[keys["queries"]]}
     if keys["checks"] in result:
         failed = [c for c in result[keys["checks"]] if c[keys["status"]] != keys["pass_status"]]
