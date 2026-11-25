@@ -82,9 +82,15 @@ def test_each_data_source_binds_the_connection_its_entry_names_without_matching(
 
 
 def test_an_entry_binds_only_the_data_source_whose_type_and_path_it_holds():
-    entries = [_entry({**SOURCES[3], "path": SOURCES[3]["path"].rstrip("/")}, "c")]
+    entries = [_entry({**SOURCES[3], "path": "https://acct.dfs.core.windows.net/silver/other/"}, "c")]
     [m] = _match([SOURCES[3]], [_conn("c", "Unrelated", "elsewhere")], entries)
     assert m.connection_id is None and m.reason == REASONS["no_match"]
+
+
+def test_case_and_a_trailing_slash_do_not_keep_an_entry_from_matching():
+    entries = [_entry({**SOURCES[3], "path": SOURCES[3]["path"].rstrip("/").upper()}, "c")]
+    [m] = _match([SOURCES[3]], [_conn("c", "Unrelated", "elsewhere")], entries)
+    assert (m.connection_id, m.path) == ("c", SOURCES[3]["path"])
 
 
 def test_the_single_connection_binds_a_model_with_one_data_source():
