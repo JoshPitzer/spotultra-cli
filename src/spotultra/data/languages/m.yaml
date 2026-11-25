@@ -152,6 +152,7 @@ type_names:
   text: Text
   any: Any
   native: {int64: Int64, double: Double, boolean: Boolean, datetime: DateTime, date: Date, decimal: Decimal}
+  native_also: {Int32: int64, Int16: int64, Int8: int64, Currency: decimal, Number: double}
 value_kinds: {number: number, logical: logical}
 date_formats:
   separators: {iso: "'T'", space: " "}

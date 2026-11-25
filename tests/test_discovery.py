@@ -251,6 +251,14 @@ def test_recency_query_limits_itself_to_datetime_columns():
     assert query.count("ISBLANK(") == 2
 
 
+def test_the_draft_types_every_whole_number_width_and_currency_and_number():
+    from spotultra.core.discovery import draft
+
+    native = draft._native()
+    assert [native[name] for name in ("Int32", "Int16", "Int8", "Currency", "Number")] == ["int64", "int64", "int64", "decimal", "double"]
+    assert native["Int64"] == "int64" and "Percentage" not in native
+
+
 def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, project_dir):
 
     from spotultra.commands.shared.publish.navigation import model_source
