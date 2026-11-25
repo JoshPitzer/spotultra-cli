@@ -98,6 +98,10 @@ def named_sources(home: Path) -> list[str]:
     return [ds for ds in record(home).get(_keys()["data_sources"]) or [] if isinstance(ds, str)]
 
 
+def naming(root: Path, data_source_id: str) -> list[Path]:
+    return [home for home in homes(root) if data_source_id in named_sources(home)]
+
+
 def name(home: Path) -> str | None:
     value = record(home).get(_keys()["name"])
     return value.strip() if isinstance(value, str) and value.strip() else None

@@ -4,6 +4,9 @@ connection:
   no_formats: none recognised
   needs_data_source: "connection add needs --data-source <id|name|alias>, the data source this connection reaches; `spotultra data-source` lists them"
   not_stored: "connection {connection} is not stored in the catalog; `spotultra connection add <id> --data-source <name>` records it first"
+  no_requirement: "no requirement names this connection's data source; `spotultra requirement set <id> --data-source {data_source}` links it"
+  not_named: "requirement {requirement} does not name this connection's data source; `spotultra requirement set {requirement} --data-source {data_source}` links it"
+  several_requirements: "several requirements name this data source; pass {option} <id>:\n{requirements}"
   template_reason: "template {template}: {reason}"
   discovery_deleted: "Discovery model {model} deleted from the workspace; its definition stays under the connection"
   next_added: "`spotultra connection` lists stored connections; {name} now has this connection in {mapping}"

@@ -1,7 +1,8 @@
 import shutil
 from pathlib import Path
 
-from ....core import connection, datasource
+from .... import config
+from ....core import connection, datasource, raw, requirement
 from ....core.catalog import layout as catalog_layout
 from ....core.catalog import roots as catalog_roots
 from ....core.catalog.layout import DISCOVERY_KIND, PROBE_KIND
@@ -35,7 +36,9 @@ def run(args):
             )
         )
     replace = replacing.replacements(getattr(args, instructions.dest("replace")), (PROBE_KIND, DISCOVERY_KIND))
-    work = tenant_work.connection_work(root, connection_id, args)
+    needed = action in (actions["discover"], actions["probe"])
+    parent = _parent(root, connection_id, getattr(args, instructions.dest("requirement")), needed)
+    work = tenant_work.connection_work(root, connection_id, args, parent)
     workspace = getattr(args, instructions.dest("workspace"))
     if action == actions["discover"]:
         return discover(
@@ -75,6 +78,25 @@ def _discard(root: Path, connection_id: str) -> None:
         folder.rmdir()
 
 
+def _parent(root: Path, connection_id: str, given: str | None, needed: bool) -> Path | None:
+    record = connection.home(root, connection_id) / connection.RECORD_FILE
+    if not needed or not record.is_file():
+        return None
+    data_source = str(raw.read_json(record).get(layout.names()["connection_record"]["data_source"]))
+    found, texts = requirement.naming(root, data_source), messages.texts()
+    if given:
+        chosen = requirement.find(root, given)
+        if chosen not in found:
+            raise ProjectError(texts["not_named"].format(requirement=chosen.name, data_source=data_source))
+        return chosen
+    if len(found) == 1:
+        return found[0]
+    if found:
+        listed = config.listed(home.name for home in found)
+        raise ProjectError(texts["several_requirements"].format(option=instructions.option("requirement"), requirements=listed))
+    raise ProjectError(texts["no_requirement"].format(data_source=data_source))
+
+
 def register(command) -> None:
     names = layout.names()
     actions = names["actions"]
@@ -84,6 +106,7 @@ def register(command) -> None:
     c.arg(instructions.option("data_source"))
     c.arg(instructions.option("template"))
     c.arg(instructions.option("workspace"))
+    c.arg(instructions.option("requirement"))
     c.arg(instructions.option("param"), action="append", default=[], metavar="NAME=VALUE")
     c.arg(instructions.option("source_file"), metavar=layout.texts()["metavars"]["source_file"])
     c.replace()

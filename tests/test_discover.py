@@ -236,10 +236,11 @@ def test_discover_reuses_a_profile_made_from_a_source_file_only_while_the_source
 
     from spotultra.commands.develop import init as init_cmd
     from spotultra.commands.requirements import datasource as datasource_cmd
-    from spotultra.core import connection
+    from spotultra.core import connection, requirement
     from spotultra.core.project import MODEL_FILE
 
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    requirement.create(catalog_root, "Sales", [crm])
     cid = "33333333-3333-3333-3333-333333333333"
     tenant.connections = [{"id": cid, "displayName": "reach", "connectionDetails": {"type": given["type"], "path": given["path"]}}]
     tenant.data_sources = [given["data_source"]]
@@ -378,8 +379,10 @@ def test_names_differing_only_by_case_are_two_items(project_dir, fake, tenant):
 def test_an_empty_connection_profile_satisfies_the_catalog(catalog_root, tenant, capsys, tmp_path):
     from spotultra.commands.requirements import datasource as datasource_cmd
     from spotultra.commands.sources.connection import summaries
+    from spotultra.core import requirement
 
-    datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    requirement.create(catalog_root, "Sales", [crm])
     cid = "44444444-4444-4444-4444-444444444444"
     tenant.connections = [{"id": cid, "displayName": "reach", "connectionDetails": {"type": "Web", "path": "https://example.invalid"}}]
     source = Source()

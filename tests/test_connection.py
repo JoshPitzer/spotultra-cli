@@ -9,9 +9,11 @@ from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup import catalog as catalog_cmd
-from spotultra.core import connection
+from spotultra.commands.sources.connection import tenant_work
+from spotultra.core import connection, requirement
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import mapping as catalog_mapping
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.discovery import models
 from spotultra.core.discovery import probe as probe_model
 from spotultra.core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, WORK_DIR
@@ -44,6 +46,9 @@ def _home(root, connection_id):
 def _add(tenant, capsys, connection_id, data_source):
     code, printed, err = drive(["connection", "add", connection_id, "--data-source", data_source], tenant, capsys)
     assert code == 0, err
+    root = catalog_roots.catalog_root()
+    if not requirement.naming(root, printed["data_source"]):
+        requirement.create(root, "Sales", [printed["data_source"]])
     return printed
 
 
@@ -104,6 +109,31 @@ def test_add_refuses_unknown_connections_missing_arguments_and_a_second_data_sou
     code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", erp], tenant, capsys)
     assert code == 2 and "already reaches data source Halverson CRM" in err
     assert catalog_mapping.mapping(catalog_root)[erp]["connections"] == {}
+
+
+def test_probe_and_discover_refuse_a_connection_whose_data_source_no_requirement_names(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    tenant.connections = LISTED
+    code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", crm], tenant, capsys)
+    assert code == 0, err
+    for action in ("probe", "discover"):
+        code, _, err = drive(["connection", action, LISTED[0]["id"], "--workspace", WS], tenant, capsys)
+        assert code == 2 and "no requirement names this connection's data source" in err and "requirement set" in err
+    assert _tools(tenant) == ["read_connections"]
+
+
+def test_a_connection_holds_its_yes_on_the_one_requirement_naming_its_data_source(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    tenant.connections = LISTED
+    _add(tenant, capsys, LISTED[0]["id"], crm)
+    [home] = requirement.naming(catalog_root, crm)
+    args = cli_parser.build().parse_args(["connection", "probe", LISTED[0]["id"]])
+    tenant_work.connection_work(catalog_root, LISTED[0]["id"], args, home).run.authorization.record(WS)
+    stored = json.loads((_home(catalog_root, LISTED[0]["id"]) / connection.RECORD_FILE).read_text())
+    assert requirement.authorized(home, WS) and "authorized_workspace" not in stored
+    requirement.create(catalog_root, "Other", [crm])
+    code, _, err = drive(["connection", "probe", LISTED[0]["id"], "--workspace", WS], tenant, capsys)
+    assert code == 2 and "several requirements name" in err and all(h.name in err for h in requirement.naming(catalog_root, crm))
 
 
 def test_cli_parses_connection_commands_and_keeps_them_out_of_the_guide():
