@@ -24,7 +24,7 @@ no_profile: >-
   (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
   Obtain the workspace's GUID with the Spotultra MCP and run `spotultra connection discover <connection-guid> --workspace <workspace GUID>`.
   It has the Spotultra MCP deploy a temporary Discovery model through that connection. Write the source as M in a file and pass `--source-file <file>`
-  (set `sample_rows` there for a large source), or pass `--template <name>` when a shipped template reads it; with neither, it probes to pick a template. Check the returned profile.md path and Discovery model deletion
+  (`sample_rows` there sets the rows read per table), or pass `--template <name>` when a shipped template reads it; with neither, it probes to pick a template. Check the returned profile.md path and Discovery model deletion
   status. Rerun to refresh the profile. Continue with `spotultra catalog`.
 no_source_documentation: >-
   read requirement {requirement} ({title}) first: its raw items in `<catalog>/requirements/{requirement}/raw/` say which terms, codes, dates and

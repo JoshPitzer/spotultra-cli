@@ -182,7 +182,7 @@ def test_guide_project_example_loads(workbench):
     block = re.search(r"## spotultra.yaml\n\n```yaml\n(.*?)```", (config.data_root() / "GUIDE.md").read_text(), re.S).group(1)
     (workbench / "spotultra.yaml").write_text(block)
     loaded = project.load(workbench)
-    assert loaded.source["sample_rows"] == 100000 and loaded.connection == "<connection GUID>"
+    assert loaded.source["sample_rows"] == 1000 and loaded.connection == "<connection GUID>"
 
 
 def test_sources_listing_names_each_template_parameter():

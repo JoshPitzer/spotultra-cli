@@ -95,6 +95,7 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
         [
             catalog_layout.SETTINGS_README,
             catalog_layout.NAMING_FILE,
+            catalog_layout.DISCOVERY_FILE,
             "preview",
             catalog_layout.REPORT_TEMPLATES_DIR,
             Path(catalog_layout.VISUAL_AUTHORING_FILE).parts[0],

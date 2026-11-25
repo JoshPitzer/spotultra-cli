@@ -27,10 +27,12 @@ def markdown(title: str, profile: dict) -> str:
     k, texts, joined = _keys(), _texts(), _joins()["items"]
     lines = [texts["title"].format(title=title), "", texts["legend"], ""]
     lines += [*profile.get(k["notes"], []), ""] if profile.get(k["notes"]) else []
+    lines += [texts["sampled"], ""] if any(t.get(k["sampled"]) for t in profile[k["tables"]]) else []
     lines += _unreadable(profile.get(k["unreadable"]) or [])
     for t in profile[k["tables"]]:
         modified = texts["modified"].format(modified=t[k["last_modified_utc"]]) if t.get(k["last_modified_utc"]) else ""
-        lines += [texts["table"].format(name=cell(t[k["name"]]), rows=t[k["rows"]], modified=modified), "", texts["columns_header"], texts["columns_rule"]]
+        heading = texts["table_sampled" if t.get(k["sampled"]) else "table"]
+        lines += [heading.format(name=cell(t[k["name"]]), rows=t[k["rows"]], modified=modified), "", texts["columns_header"], texts["columns_rule"]]
         lines += [_row(c) for c in t[k["columns"]]]
         if t.get(k["times"]):
             times = joined.join(texts["time"].format(column=cell(x[k["column"]]), hours=_hours(x[k["hours"]])) for x in t[k["times"]])

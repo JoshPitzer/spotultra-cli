@@ -11,6 +11,7 @@ scaffold.json            marks this directory as the catalog: scaffold_version, 
 inventory.json           everything SpotUltra has deployed from this catalog: workspace, model and report GUIDs, by project GUID and kind; `ship` and `deploy` write it, `remove-model` drops the item
 _settings/               every default the user may change; written from SpotUltra's defaults at `catalog init`, read at run time from here only
   README.md              what each setting holds
+  discovery.yaml           `sample_rows`: the rows `discover` reads of each table
   naming-conventions.yaml  how deployed items are named from the project name: `semantic_model`, `report`, `discovery` and `probe` patterns over `{name}`
   report-templates/      how interactive reports look and what they may contain, one directory per template, named by GUID
     report-templates.json  which template is the default, by GUID

@@ -11,6 +11,7 @@
 ```
 _settings/
   README.md                   what each setting holds
+  discovery.yaml              the rows `discover` reads of each table
   naming-conventions.yaml     how deployed items are named from the project name
   report-templates/
     report-templates.json     which template is the default: `default`, its GUID

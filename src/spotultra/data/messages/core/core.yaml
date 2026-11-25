@@ -30,6 +30,7 @@ settings:
   not_template: "not a template file:\n{unknown}\na path starts with one of:\n{files}"
   not_mapping: "a template file holds a mapping; give a path into it, such as {first}.<key>=<value>:\n{kinds}"
   refused: "refused, nothing written:"
+  no_discovery: "{path} is missing or empty: it holds `sample_rows`, the rows discover reads of each table; add it, or set `sample_rows` in the source"
   baseline_unreadable: "{path}: cannot read the catalog's palette baseline: {error}"
   baseline_shape: "{path}: the palette baseline needs a primary color and a nonempty colors mapping"
   not_hex: "{path}: {name!r} must name a six-digit hex color"

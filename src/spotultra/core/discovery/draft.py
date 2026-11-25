@@ -197,7 +197,8 @@ def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[
         spec[keys["type"]] = kind
     if fmt and kind in (types["double"], types["boolean"]):
         spec[keys["format"]] = fmt
-    if is_key or (column.get(p["distinct"]) == table.get(p["rows"]) and raw.upper().endswith(_heuristics()["key_suffix"])):
+    unique = not table.get(p["sampled"]) and column.get(p["distinct"]) == table.get(p["rows"])
+    if is_key or (unique and raw.upper().endswith(_heuristics()["key_suffix"])):
         spec[keys["hidden"]] = True
     values = column.get(p["values"])
     listed = config.data(*datafiles.DISCOVERY_PROFILE)["limits"]["listed_values"]

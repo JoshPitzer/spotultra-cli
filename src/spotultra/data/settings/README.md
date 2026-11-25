@@ -3,6 +3,7 @@
 Everything in this directory is a default the user may change. `spotultra catalog init` wrote it from SpotUltra's shipped defaults; from then on SpotUltra reads these files, and only these, at run time. A setting that fits one file is one file here; a setting with many parts gets its own directory.
 
 ```
+discovery.yaml            what `discover` reads: `sample_rows`, the rows read of each table (a project's `sample_rows` overrides it)
 naming-conventions.yaml   how deployed items are named from the project name: one pattern per kind over {name}
                           (semantic_model, report, discovery, probe); {requirement} is also available
 report-templates/_logos/  the catalog's logos, one image per logo named by the logo, and default-logo.json naming the default;

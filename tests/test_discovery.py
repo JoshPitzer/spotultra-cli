@@ -19,6 +19,36 @@ def test_join_candidates_need_name_affinity():
     assert not any(c == "RegardingObjectID" for c, _ in pairs)
 
 
+def test_a_sampled_table_is_not_the_unique_side_of_a_join_candidate():
+    orders = _table("Order", 100, ("OrderID", 100, 0), ("OwnerUserID", 8, 0))
+    whole = _table("AppUser", 10, ("AppUserID", 10, 0))
+    assert any(kt["name"] == "AppUser" for _, _, kt, _, _ in joins.candidates([whole, orders]))
+    assert not any(kt["name"] == "AppUser" for _, _, kt, _, _ in joins.candidates([{**whole, "sampled": 10}, orders]))
+
+
+def test_discover_needs_its_row_limit_from_the_source_or_the_catalog(catalog_root):
+    from spotultra.core.catalog import layout as catalog_layout
+    from spotultra.errors import SpecError
+
+    assert settings.discovery()["sample_rows"] == 1000
+    (catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE).unlink()
+    with pytest.raises(SpecError, match="sample_rows"):
+        settings.discovery()
+
+
+def test_a_table_that_returns_the_limit_is_marked_a_sample():
+    schema = [{"Item": 0, "Name": "Id", "Position": 0, "TypeName": "Int64.Type"}]
+    [whole] = profile.summarize({0: {"Name": "T"}}, schema, [{"Item": 0, "Rows": 9}], [], {}, limit=10)
+    [cut] = profile.summarize({0: {"Name": "T"}}, schema, [{"Item": 0, "Rows": 10}], [], {}, limit=10)
+    assert "sampled" not in whole and cut["sampled"] == 10
+    assert "## T (9 rows)" in render.markdown("P", {"tables": [whole], "joins": []}) and "are samples" not in render.markdown(
+        "P", {"tables": [whole], "joins": []}
+    )
+    assert "## T (first 10 rows)" in render.markdown("P", {"tables": [cut], "joins": []}) and "are samples" in render.markdown(
+        "P", {"tables": [cut], "joins": []}
+    )
+
+
 def test_confirmed_keeps_best_contained_match():
     accounts = _table("Account", 3, ("AccountID", 3, 0), ("AccountName", 3, 0))
     orders = _table("Order", 9, ("OrderID", 9, 0), ("AccountKey", 3, 0))

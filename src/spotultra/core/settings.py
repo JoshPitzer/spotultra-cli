@@ -144,6 +144,19 @@ def visuals(project_dir: Path | None = None, requirement: str | None = None, cho
     return report_template(project_dir, requirement, chosen=chosen)["visuals"]
 
 
+def discovery() -> dict:
+    path = catalog_roots.catalog_root() / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
+    if not path.is_file():
+        raise SpecError(_texts()["no_discovery"].format(path=path))
+    try:
+        data = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as e:
+        raise SpecError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=path, error=e)) from None
+    if not isinstance(data, dict):
+        raise SpecError(_texts()["no_discovery"].format(path=path))
+    return data
+
+
 def _root(project_dir: Path | None, requirement: str | None) -> Path:
     return catalog_roots.catalog_root()
 

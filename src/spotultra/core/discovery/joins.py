@@ -23,7 +23,8 @@ def _affinity(column: str, key_table: str, key_column: str) -> int:
 def candidates(profiles: list[dict]) -> list[tuple]:
     record, rules = library.exchange_names()["profile_record"], _rules()
     columns, rows, distinct, blank, name = (record[k] for k in ("columns", "rows", "distinct", "blank", "name"))
-    keys = [(t, c) for t in profiles for c in t[columns] if t[rows] and c.get(distinct) == t[rows] and not c.get(blank)]
+    whole = [t for t in profiles if t[rows] and not t.get(record["sampled"])]
+    keys = [(t, c) for t in whole for c in t[columns] if c.get(distinct) == t[rows] and not c.get(blank)]
     pairs = []
     for t in profiles:
         for c in t[columns]:

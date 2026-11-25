@@ -196,7 +196,7 @@ refusals:
 
     `params` (their values)
 
-    `sample_rows`, for a large source
+    `sample_rows`, the rows read per table
   probe_unbound: >-
     no shipped source template binds to connection type {type}, so the probe has no connector call to list it with. That limits the probe, not
     the source: {source}

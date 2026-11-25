@@ -30,7 +30,7 @@ source:  # the M, from `--source-file`; or {template: <name>, params: {...}}
   source_m: Sql.Database(Server, "Sales")  # e.g.; the `Source` expression
   list_m: Table.SelectRows(Source, each [Kind] = "Table")
   table_m: Source{[Name = "{{Name}}"]}[Data]
-  sample_rows: 100000  # set if large
+  sample_rows: 1000  # rows per table; default
 connection: <connection GUID>  # binds a model's only source
 connections: [{type: <type>, path: <path>, connection: <GUID>}]  # per source, from `spotultra connections`
 workflow: prototype  # or production

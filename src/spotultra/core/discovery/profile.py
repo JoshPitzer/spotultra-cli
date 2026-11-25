@@ -114,6 +114,7 @@ def summarize(
     times: list[dict] | None = None,
     pairs: list[dict] | None = None,
     latest: list[dict] | None = None,
+    limit: int | None = None,
 ) -> list[dict]:
     item, col = _C["item"], _C["column"]
     found_as = _forms()["aliases"]
@@ -129,6 +130,8 @@ def summarize(
             columns.append(column)
         entry = {_P["name"]: name, _P["rows"]: total, _P["last_modified_utc"]: freshness.get(name), _P["source"]: dict(t), _P["columns"]: columns}
         entry[_P["position"]] = position
+        if limit and total >= limit:
+            entry[_P["sampled"]] = limit
         if position in hours:
             entry[_P["times"]] = [{_P["column"]: c, _P["hours"]: h} for c, h in hours[position].items()]
         if position in equal:
@@ -197,7 +200,7 @@ def _column_profile(c, position, total, by_column, found_as, sampled, presence, 
 def recency(profiles: list[dict], gap_days: int) -> dict | None:
     rows = []
     for t in profiles:
-        if not t.get(_P["last_modified_utc"]) or not t.get(_P["latest_date"]):
+        if t.get(_P["sampled"]) or not t.get(_P["last_modified_utc"]) or not t.get(_P["latest_date"]):
             continue
         written = _date(str(t[_P["last_modified_utc"]]))
         gap = (written - _date(t[_P["latest_date"]])).days if written else None

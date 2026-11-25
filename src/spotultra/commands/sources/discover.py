@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 from ... import config, datafiles
@@ -36,7 +37,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     folder_work = project.work / DISCOVERY_DIR
     workspace = project.workspace
     name = naming.item(DISCOVERY_KIND, project.dir, project.name, project.requirement)
-    sample_rows = source.get(_source_keys()["sample_rows"])
+    sample_rows = _limit(source)
     navigate = navigation.model_source(project)["navigate"]
     listing = models.listing(name, source)
 
@@ -122,6 +123,12 @@ def split(source: dict, row: dict) -> tuple[dict, dict]:
     return {c: v for c, v in row.items() if c not in marked}, kinds
 
 
+def _limit(source: dict) -> int | None:
+    key = _source_keys()["sample_rows"]
+    value = source.get(key) or settings.discovery().get(key)
+    return int(value) if value else None
+
+
 def profiled(
     project: Project, work: target.Work, found: target.ModelTarget, source: dict, listed: list[dict], freshness: dict, log: Callable[[str], None]
 ) -> tuple[list, dict]:
@@ -156,7 +163,8 @@ def profiled(
         {keys["name"]: values[p][0].get(columns["name"]), keys["source"]: values[p][0], keys["source_kinds"]: values[p][1], keys["failed"]: failed[p]}
         for p in sorted(failed)
     ]
-    first = profile.summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, None)
+    summarize = partial(profile.summarize, limit=_limit(source))
+    first = summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, None)
     candidates = joins.candidates(first)
     more = requests.Queries()
     recency_file = more.named("discovery", names["recency"], profile.recency_query(), "recency") if times is not None and freshness else None
@@ -175,7 +183,7 @@ def profiled(
             notes.append(instructions.text("discover_unavailable", what=instructions.text("discover_joins"), error=_short(next(e for e in errors if e))))
         else:
             found_joins = joins.confirmed(candidates, [r for f in join_files for r in later.rows(f)])
-    profiles = profile.summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, latest) if latest is not None else first
+    profiles = summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, latest) if latest is not None else first
     for entry in profiles:
         entry[keys["source_kinds"]] = values[entry[keys["position"]]][1]
     log(_texts()["profiled"].format(count=len(profiles)))
