@@ -100,8 +100,11 @@ class Fields:
             return ref, None
         return Ref(measure, self.measures[companion], companion, ref.type), ref.prop
 
-    def filter(self, text: str, name: str) -> dict:
+    def filter(self, text: str, name: str, visual: bool = False) -> dict:
         syntax = _values()["filter"]
+        compared = re.match(_values()["patterns"]["measure_filter"], str(text))
+        if compared and compared.group(1) in self.measures:
+            return self._measure_filter(text, name, visual, compared)
         match = re.match(_values()["patterns"]["filter"], str(text), re.I)
         if not match:
             raise SpecError(_texts()["filter"].format(text=text))
@@ -109,6 +112,14 @@ class Fields:
         operator = match.group(2).lower()
         raw = [match.group(3).strip()] if operator == syntax["equals"] else [v.strip() for v in match.group(3).split(syntax["separator"])]
         return pbir.categorical_filter(name, ref.entity, ref.prop, [_typed(v, ref.type) for v in raw], negate=operator == syntax["negated"])
+
+    def _measure_filter(self, text: str, name: str, visual: bool, compared: re.Match) -> dict:
+        if not visual:
+            raise SpecError(_texts()["filter_measure_page"].format(text=text))
+        literals, measure, number = pbir.names()["literals"], compared.group(1), compared.group(3)
+        literal = literals["number" if literals["decimal_point"] in number else "integer"].format(value=number)
+        kind = _values()["filter"]["comparisons"][compared.group(2)]
+        return pbir.measure_filter(name, self.measures[measure], measure, kind, literal)
 
     def top(self, text: str, column: Ref, name: str) -> dict:
         match = re.match(_values()["patterns"]["top"], str(text), re.I)

@@ -137,6 +137,7 @@ filter:
 filter_values:
   categorical: Categorical
   top_n: TopN
+  advanced: Advanced
   how_created: User
   drillthrough: Drillthrough
 objects:

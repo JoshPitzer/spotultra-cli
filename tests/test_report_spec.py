@@ -510,6 +510,23 @@ def test_labels_replace_the_axis_only_for_one_series_over_categories(project_dir
     assert _prop(labelled, "labels", "show") == "true"
 
 
+def test_a_visual_takes_a_measure_compared_with_a_number_and_a_page_refuses_it(project_dir, report_dir, tmp_path):
+    path = report_dir / "report.yaml"
+    text = path.read_text()
+    path.write_text(text.replace("Order[Id] not in 0", "Revenue >= 1.5"))
+    result = _build(project_dir, report_dir, tmp_path)
+    table = next(v for v in _visuals(result) if v["visual"]["visualType"] == "tableEx")
+    [held] = table["filterConfig"]["filters"]
+    compared = held["filter"]["Where"][0]["Condition"]["Comparison"]
+    assert held["type"] == "Advanced" and held["field"]["Measure"]["Property"] == "Revenue"
+    assert compared["ComparisonKind"] == 2 and compared["Right"]["Literal"]["Value"] == "1.5D"
+    assert compared["Left"]["Measure"]["Property"] == "Revenue"
+    assert all("1.5" not in query for query in dict(report_query.visual_queries(result["folder"])).values())
+    path.write_text(text.replace("Customer[Segment] in A, B", "Revenue > 0"))
+    with pytest.raises(SpecError, match="a measure filters a visual, not a page"):
+        _build(project_dir, report_dir, tmp_path)
+
+
 def test_top_n_ranks_the_first_column_by_a_measure(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("        values: Order[Id], Revenue\n", "        values: Order[Id], Revenue\n        top: 5 by Revenue\n"))

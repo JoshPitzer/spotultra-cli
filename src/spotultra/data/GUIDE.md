@@ -112,7 +112,7 @@ Report keys: name, banner (measure or {measure, color: color measure}), pages. P
 - Bind the listed IDs on each page: `headers: {updated: Last Refresh}`, `controls: {details: {type: page, target: Details}, return_button: {type: back}}`.
 - A table can use a chart-styled visual slot. It uses table defaults and keeps the slot's container styling. For table or matrix bars, set `databars: true`. For per-column styling in a template slot, see `spotultra example --steps databars`.
 - Slicer: `'Table[Column] [mode] ["Label"] [= default]'`. See template modes above.
-- Page/visual filters: `Table[Column] = v`, `in a, b`, `not in a, b`. Match the column type.
+- Filters: `Table[Column] = v`, `in a, b`, `not in a, b`; visuals also `Measure > 0`. Match types.
 - Fields: comma-separated string or list of quoted `Table[Column]`; `{Measure: Label}` needs a list.
 - Quote values containing `: `.
 - Card reference labels: `{Revenue: Sales, with: [Orders, {Target: Goal, detail: Attainment}]}`.

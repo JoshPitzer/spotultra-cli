@@ -145,7 +145,7 @@ def _filters(container: dict) -> list[str]:
     query, keys, held = names["query"], names["filter"], names["filter_config"]
     out = []
     for f in container.get(held["property"], {}).get(held["filters"], []):
-        if keys["filter"] not in f or f.get(keys["type"]) == names["filter_values"]["top_n"]:
+        if keys["filter"] not in f or f.get(keys["type"]) in (names["filter_values"]["top_n"], names["filter_values"]["advanced"]):
             continue
         condition = f[keys["filter"]][query["where"]][0][query["condition"]]
         negate = query["not"] in condition

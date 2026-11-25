@@ -203,7 +203,7 @@ class Data(Base):
     def _data_filters(self, visual: dict, spec: dict, kind: str, given: dict, bare: dict, filter_prefix: str) -> tuple[dict, list[dict], bool]:
         named = self._values()["filter_names"]
         filters = [
-            self.fields.filter(f, named["field"].format(prefix=filter_prefix, index=i))
+            self.fields.filter(f, named["field"].format(prefix=filter_prefix, index=i), True)
             for i, f in enumerate(field_list(spec.get(given["visual_filters"]) or []))
         ]
         if spec.get(given["visual_top"]) is not None:

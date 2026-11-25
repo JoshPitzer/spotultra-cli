@@ -102,6 +102,24 @@ def categorical_filter(name: str, entity: str, prop: str, values: list[str], neg
     }
 
 
+def measure_filter(name: str, entity: str, measure: str, kind: int, literal: str) -> dict:
+    vocab = names()
+    query, sources, codes, keys, kinds = vocab["query"], vocab["query_sources"], vocab["query_values"], vocab["filter"], vocab["filter_values"]
+    left = {query["measure"]: {query["expression"]: {query["source_ref"]: {query["source"]: sources["table"]}}, query["property"]: measure}}
+    compared = {query["comparison_kind"]: kind, query["left"]: left, query["right"]: {query["literal"]: {query["value"]: literal}}}
+    return {
+        keys["name"]: name,
+        keys["field"]: field(query["measure"], entity, measure),
+        keys["type"]: kinds["advanced"],
+        keys["how_created"]: kinds["how_created"],
+        keys["filter"]: {
+            query["version"]: codes["version"],
+            query["from"]: [{query["name"]: sources["table"], query["entity"]: entity, query["type"]: 0}],
+            query["where"]: [{query["condition"]: {query["comparison"]: compared}}],
+        },
+    }
+
+
 def topn_filter(name: str, entity: str, prop: str, n: int, measure_entity: str, measure: str) -> dict:
     vocab = names()
     query, sources, codes, keys, kinds = vocab["query"], vocab["query_sources"], vocab["query_values"], vocab["filter"], vocab["filter_values"]

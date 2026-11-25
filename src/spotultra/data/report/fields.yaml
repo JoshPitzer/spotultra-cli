@@ -1,6 +1,7 @@
 patterns:
   field: '^\s*''?(.+?)''?\[(.+?)\]\s*$'
   filter: '^\s*(.+?\[.+?\])\s+(=|in|not in)\s+(.+)$'
+  measure_filter: '^\s*(.+?)\s*(>=|<=|=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$'
   top_level_comma: ',(?![^\[]*\])'
   top: '^\s*(\d+)\s+by\s+(.+?)\s*$'
 measure_brackets: "[]"
@@ -8,5 +9,6 @@ filter:
   equals: "="
   negated: not in
   separator: ","
+  comparisons: {"=": 0, ">": 1, ">=": 2, "<": 3, "<=": 4}
 percent: "%"
 value_quotes: "'\""

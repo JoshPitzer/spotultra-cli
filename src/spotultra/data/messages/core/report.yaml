@@ -73,7 +73,8 @@ cost:
   grid_cost: "the report template's rules.yaml needs `grid_cost` with:\n`style`\n`min_columns`\n`min_tables`"
   grid_warning: "{kind} '{title}': {columns} columns from {tables} tables and no measure make the service enumerate every combination (over 100 s per query in earlier runs, and readers wait as long): add a measure, even a row count, or take the columns from one table"
 fields:
-  filter: "filter '{text}': use one of:\n'Table[Column] = value'\n'in a, b'\n'not in a, b'"
+  filter: "filter '{text}': use one of:\n'Table[Column] = value'\n'in a, b'\n'not in a, b'\n'Measure > number' on a visual"
+  filter_measure_page: "filter '{text}': a measure filters a visual, not a page; put it in the visual's `filters`"
   unknown_column: "unknown column {table}[{column}]"
   unknown_measure: "unknown measure '{name}' (write columns as Table[Column])"
   labelled: "{item}: write a labelled field as {{Field: Label}}"
