@@ -43,23 +43,23 @@ theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 
 ```yaml
 name: Sales Analytics  # the draft's; keep it
-culture: en-US  # optional; model culture and default parsing culture
+culture: en-US  # optional; model and default parsing culture
 expressions:  # optional shared M (Source is injected)
   Clean: '(t as table) => Table.SelectRows(t, each [Amount] <> null)'
 tables:
-  Customer:  # declarative: M generated
+  Customer:  # the default
     desc: One row per customer.
-    source: customer  # a table listed in profile.md, or a mapping of its list columns
+    source: customer  # a table in profile.md, or a mapping
     columns:
       Customer ID: {from: cust_id, type: int64, hidden: true}
       Customer: {from: name}  # `from` defaults to the column name
       Joined: {from: joined, type: date, culture: en-GB, format: dd/MM/yyyy}  # format = how text is parsed
       Tier Code: {from: tier, folder: Codes}
       Tier: {from: tier, labels: {G: Gold, S: Silver}, else: Other, else_sort: last}  # + a hidden sort column
-      Is Gold: {m: '[Tier Code] = "G"', type: boolean}  # Power Query over declared columns
+      Is Gold: {m: '[Tier Code] = "G"', type: boolean}  # M over declared columns
       Orders: {type: int64, expr: "COUNTROWS(RELATEDTABLE(Sales))"}  # DAX: needs a relationship
   Sales:
-    m: |  # raw Power Query for joins or custom logic
+    m: |  # to join, union or reshape
       let S = Clean(Source{[Name = "sales"]}[Content]) in S
     columns: {Customer ID: int64 hidden, Amount: decimal, Ship Date: date}
 measures:  # in the hidden measures table
@@ -74,7 +74,7 @@ relationships:
 
 <!-- model keys -->
 
-Use column `m:` for row-level Power Query over declared columns. Use DAX `expr` for relationship-dependent values (`RELATED`, `LOOKUPVALUE`), or `check` warns. In an `m:` table add an M step.
+Default to `source:` (one source entity; renames, types, labels); use `m:` only to join, union or reshape. Both mix in one model. Row-level logic: column `m:`, or an M step in an `m:` table. Look up another table's value by relationship or DAX `expr` (`RELATED`, `LOOKUPVALUE`), not in M.
 
 `source:` tables: `Source` and its parameters come from spotultra.yaml unless model.yaml defines `Source`. Generated M types columns by `culture` (an unconvertible value is an error); a date or datetime `format` also trims text, nulls "" and converts datetimezone to UTC. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text ignores case. Blank codes get `else`; without it, unmapped codes show as themselves, after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
 
@@ -152,7 +152,7 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 ## Rules that save iterations
 
 - If documentation and data disagree, follow the data and say so. Value counts compare text case-insensitively.
-- Tables navigate from `Source`. Write a model's further sources as `m:` tables or `expressions:`.
+- Tables navigate from `Source`. Further sources: `m:` tables or `expressions:`.
 - Measures are additive at their own grain only; never sum a header value after joining to its lines.
 - One active path between two tables; role-playing dates use inactive relationships plus `USERELATIONSHIP`, or `TREATAS`.
 - Never end a measure with `+ 0` (tables then cross-join). A measure in a boolean CALCULATE filter must go in a VAR first.
