@@ -137,6 +137,12 @@ def test_guide_growth_is_capped(project_dir, monkeypatch):
     assert len(guide_cmd.run(reference=cli_reference.text())) <= 8700
 
 
+def test_the_model_guide_says_which_column_keys_are_for_source_tables_only(project_dir, monkeypatch):
+    monkeypatch.chdir(project_dir)
+    text = guide_cmd.run(section="model")
+    assert "labels, else, else_sort (" in text and "`source:` tables only: from, m, culture, strict, source_type." in text
+
+
 def test_guide_model_example_builds_offline(workbench):
     import re
 

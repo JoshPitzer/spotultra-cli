@@ -107,8 +107,8 @@ guide:
   keys_marker: "<!-- model keys -->"
   model_keys: >-
     Model keys: {model} (`compare: {{prior_year: [measures]}}` adds the prior-year measures the template names). Table keys: m or source,
-    {tables}. Column keys: {columns}; in a `source:` table only, also {source_columns} (`labels` sort in the order written, `else_sort` is
-    first or last). Measure keys: {measures}. Types: {types}.
+    {tables}. Column keys: {columns}, {label_columns} (`labels` sort as written, `else_sort` is first or last); `source:` tables only:
+    {source_columns}. An `m:` table's M sets names and types. Measure keys: {measures}. Types: {types}.
   no_bindings: "Page bindings: none."
   any_kind: any
   slot_style: "{family}/{visual}"

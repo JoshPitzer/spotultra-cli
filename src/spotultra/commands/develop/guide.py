@@ -108,12 +108,13 @@ def _sections() -> dict[str, str]:
 
 def _model_keys() -> str:
     found, listed = model_terms.keys(), model_terms.listed
-    fields = found["column_fields"]
+    fields, sourced = found["column_fields"], found["forms"]["source"]["columns"]
     return _texts()["model_keys"].format(
         model=listed(found["model_keys"]),
         tables=listed(found["table_keys"]),
         columns=listed(fields),
-        source_columns=listed(k for k in found["column_keys"] if k not in fields),
+        label_columns=listed(k for k in found["column_keys"] if k not in fields and k not in sourced),
+        source_columns=listed(k for k in found["column_keys"] if k in sourced),
         measures=listed(found["measure_keys"]),
         types=listed(dict.fromkeys(model_terms.KINDS.values())),
     )
