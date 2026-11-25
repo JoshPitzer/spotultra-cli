@@ -76,7 +76,7 @@ relationships:
 
 Use column `m:` for row-level Power Query over declared columns. Use DAX `expr` for relationship-dependent values (`RELATED`, `LOOKUPVALUE`), or `check` warns. In an `m:` table add an M step.
 
-`source:` tables: the template's `Source` and parameters are added from spotultra.yaml unless model.yaml defines `Source`. Generated M trims text, turns "" into null, converts datetimezone to UTC, parses text with `culture`/`format`, and nulls conversion errors unless `strict: true`. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text compares case-insensitively. Blank codes get `else`; without `else`, unmapped codes show as themselves, sorted after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
+`source:` tables: `Source` and its parameters come from spotultra.yaml unless model.yaml defines `Source`. Generated M types columns by `culture` (an unconvertible value is an error); a date or datetime `format` also trims text, nulls "" and converts datetimezone to UTC. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text ignores case. Blank codes get `else`; without it, unmapped codes show as themselves, after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
 
 The draft relates Date to each fact date. Use `USERELATIONSHIP` for secondary dates.
 
