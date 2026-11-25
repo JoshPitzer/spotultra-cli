@@ -110,7 +110,7 @@ single_sign_on:
 members:
   workspace_name: displayName
   model_name: &model_name name
-  report_dataset: datasetId
+  report_dataset: &report_dataset datasetId
   report_url: &report_url webUrl
   refresh_status: &refresh_status status
   refresh_id: id
@@ -129,7 +129,7 @@ members:
   refresh_types: [Scheduled, OnDemand, ViaApi, ViaXmlaEndpoint, ViaEnhancedApi, OnDemandTraining]
   refresh_evidence: [*refresh_status, *refresh_type, *refresh_start, *refresh_end]
   schedule_evidence: [enabled, days, times, localTimeZoneId]
-  report_evidence: [*report_member_id, *report_member_name, *report_url, deployed]
+  report_evidence: [*report_member_id, *report_member_name, *report_url, *report_dataset, deployed]
   datasource_type: datasourceType
   connection_details: connectionDetails
   refresh_exception: serviceExceptionJson

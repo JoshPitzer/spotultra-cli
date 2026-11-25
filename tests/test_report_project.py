@@ -178,6 +178,8 @@ def test_ship_deploys_only_the_report_bound_across_workspaces(report_project):
     project = opening.open_project(root)
     binding = json.loads((project.work / "evidence" / "binding.json").read_text())
     assert binding["referenced_model"] == BOUND_MODEL and binding["model_workspace"] == ANALYTICS and binding["managed_here"] is False
+    inspected = json.loads((project.work / "evidence" / "inspect.json").read_text())
+    assert inspected["report"]["datasetId"] == BOUND_MODEL and inspected["report_bound_to_intended_model"] is True
     readme = (project.work / "evidence" / "README.md").read_text()
     assert (
         f"referenced ({ANALYTICS} / {BOUND_MODEL})" in readme and "Data source binding" not in readme and "Measures:" not in readme and "- Visuals:" in readme
