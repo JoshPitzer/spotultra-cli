@@ -10,3 +10,6 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Session working trees
+.claude/worktrees/
