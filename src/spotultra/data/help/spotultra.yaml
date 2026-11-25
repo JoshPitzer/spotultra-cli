@@ -19,6 +19,6 @@ reference:
   title: Command reference (generated from the CLI)
   intro: >-
     Every command also takes `--json` (before or after the command name); project commands take `-p <folder>` (default `.`). A command that
-    needs the tenant calls the Spotultra MCP itself and returns when the work is done; it returns `needs_user` when it needs the human's
+    needs the tenant calls the Spotultra MCP itself and returns when the work is done; it returns `needs_user` (exit 0) when it needs the human's
     authorization (then run its `then` command, which adds `--authorized-by-user`); `--approved-by-user` approves changing an item the
     project did not author.
