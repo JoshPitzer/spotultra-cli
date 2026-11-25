@@ -562,7 +562,6 @@ result:
   bookmarks: bookmarks
   slot_visuals: slot_visuals
   relationships: relationships
-  card_companions: card_companions
 verify:
   model: model
   measures: measures

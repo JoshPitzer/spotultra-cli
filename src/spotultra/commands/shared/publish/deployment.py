@@ -23,14 +23,12 @@ def deploy_model(
     item = ask.arguments[layout.tools()["arguments"]["item"]] or runs.Later(ask, "item_id")
     deployed, sources, connections = work.round([ask, *connect.reads(item, workspace, MODEL_KIND)])
     item_id = recorded_deploy(project, work, deployed, MODEL_KIND, name, workspace, parts)
-    companions = keys["card_companions"]
     result = {
         keys["model"]: name,
         keys["id"]: item_id,
         keys["created"]: deployed.value("created"),
         keys["tables"]: built[keys["tables"]],
         keys["measures"]: built[keys["measures"]],
-        **({companions: built[companions]} if companions in built else {}),
         keys["warnings"]: built[keys["warnings"]],
     }
     fingerprints = policy.fingerprints(model or load_model(project)[0])

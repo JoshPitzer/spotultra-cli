@@ -163,11 +163,11 @@ def test_count_detection_follows_measure_references():
     assert declare.count_measures(measures, ["countrows", "distinctcount"]) == {"Account Count", "No Active", "Alias"}
 
 
-def test_model_counts_report_companions_apart(project_dir):
+def test_model_counts_leave_companions_out(project_dir):
     model, _ = model_spec.load(project_dir / "model.yaml", rules={**template_rules(), **RULES})
-    assert model.counts() == {"measures": 2, "card_companions": 1}
+    assert model.counts() == {"measures": 2}
     plain, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
-    assert plain.counts() == {"measures": 2, "card_companions": 1}
+    assert plain.counts() == {"measures": 2}
 
 
 def test_compare_prior_year_generates_measures(tmp_path):
