@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 from conftest import WORKSPACE, Tenant, replay
@@ -157,3 +158,21 @@ def test_remediation_counts_only_a_refresh_that_did_not_succeed(status, failed):
     result = {shown["model"]: {shown["model"]: "Shop", shown["refresh"]: {members["refresh_status"]: status}}}
     codes = [f[names["remediation"]["kind"]] for f in remediation.build(result)[names["remediation"]["failures"]]]
     assert (names["remediation"]["codes"]["refresh"] in codes) is failed
+
+
+def test_catalog_connections_are_those_the_catalog_records_for_the_projects_data_sources(catalog_root, monkeypatch):
+    held = {"crm": ["c2", "c1"], "erp": ["c3"]}
+    monkeypatch.setattr(connect.catalog_roots, "tenant", lambda: "t")
+    monkeypatch.setattr(connect.catalog_mapping, "usable_connections", lambda root, ds, tenant: held[ds])
+    both = SimpleNamespace(data_sources=["crm", "erp"], connection=None)
+    assert connect.catalog_connections(both) == ("c1", "c2", "c3") and connect.named(both) is None
+    assert connect.named(SimpleNamespace(data_sources=["erp"], connection=None)) == "c3"
+
+
+def test_ship_binds_the_recorded_connection_when_a_personal_one_shares_its_path(project_dir, modes, monkeypatch):
+    other = "00000000-0000-4000-8000-0000000000c8"
+    personal = {"id": "00000000-0000-4000-8000-0000000000c9", "displayName": "p", "connectivityType": "PersonalCloud", "connectionDetails": SQL}
+    modes.connections = [*modes.connections, personal]
+    monkeypatch.setattr(connect, "catalog_connections", lambda project: (CONNECTION, other))
+    _ship(modes, project_dir)
+    assert _record(project_dir)["connection_ids"] == [CONNECTION]

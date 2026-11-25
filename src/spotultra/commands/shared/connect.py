@@ -16,19 +16,31 @@ def plan(data_sources: outcomes.Answers, connections: outcomes.Answers, project:
     keys = library.spec_keys()[PROJECT_FILE]
     names = layout.names()
     return matcher.match(
-        listed, tenant, project.connections, named(project), members=names["members"], keys=keys, reasons=reasons, signed=names["single_sign_on"]
+        listed,
+        tenant,
+        project.connections,
+        named(project),
+        members=names["members"],
+        keys=keys,
+        reasons=reasons,
+        signed=names["single_sign_on"],
+        recorded=catalog_connections(project),
     )
 
 
 def named(project: Project) -> str | None:
     if project.connection or not project.data_sources:
         return project.connection
+    held = catalog_connections(project)
+    return held[0] if len(held) == 1 else None
+
+
+def catalog_connections(project: Project) -> tuple[str, ...]:
     try:
         root, tenant = catalog_roots.catalog_root(), catalog_roots.tenant()
-        held = {cid for ds in project.data_sources for cid in catalog_mapping.usable_connections(root, ds, tenant)}
+        return tuple(sorted({cid for ds in project.data_sources for cid in catalog_mapping.usable_connections(root, ds, tenant)}))
     except SpotUltraError:
-        return None
-    return next(iter(held)) if len(held) == 1 else None
+        return ()
 
 
 def reads(found: ModelTarget | runs.Later, workspace: str, own: str | None = None) -> list[runs.Ask]:

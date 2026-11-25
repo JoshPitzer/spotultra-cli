@@ -31,6 +31,7 @@ def match(
     keys: dict,
     reasons: dict,
     signed: dict,
+    recorded: tuple[str, ...] = (),
 ) -> list[Match]:
     listed = {c.get(members["connection_id"]): c for c in connections}
     short = preferred if len(sources) == 1 else None
@@ -48,6 +49,7 @@ def match(
             results.append(_named(kind, path, listed.get(named or short), named or short, reasons, members))
             continue
         chosen = [c for c in connections if _details(c, members).get(members["details_type"]) == kind and _same(c, target, members)]
+        chosen = [c for c in chosen if c.get(members["connection_id"]) in recorded] or chosen
         if len(chosen) == 1:
             results.append(_bound(kind, path, chosen[0], members))
         elif not chosen:

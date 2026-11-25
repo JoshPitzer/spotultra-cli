@@ -31,9 +31,9 @@ def _entry(details, cid):
     return {KEYS["connection_type"]: details["type"], KEYS["connection_path"]: details["path"], KEYS["connection_guid"]: cid}
 
 
-def _match(sources, found, entries=(), preferred=None):
+def _match(sources, found, entries=(), preferred=None, recorded=()):
     listed = [_source(d, f"ds{n}") for n, d in enumerate(sources)]
-    return connections.match(listed, found, list(entries), preferred, members=MEMBERS, keys=KEYS, reasons=REASONS, signed=SIGNED)
+    return connections.match(listed, found, list(entries), preferred, members=MEMBERS, keys=KEYS, reasons=REASONS, signed=SIGNED, recorded=tuple(recorded))
 
 
 @pytest.mark.parametrize("details", SOURCES)
@@ -107,6 +107,29 @@ def test_the_single_connection_is_ignored_for_a_model_with_several_data_sources(
     found = [_conn("c", "Unrelated", "elsewhere"), _conn("w", SOURCES[2]["type"], SOURCES[2]["path"])]
     first, second = _match(SOURCES[1:3], found, preferred="c")
     assert first.connection_id is None and first.reason == REASONS["no_match"] and second.connection_id == "w"
+
+
+def test_each_data_source_binds_the_connection_the_catalog_records_among_several_on_its_path():
+    crm, erp = SOURCES[3], {**SOURCES[3], "path": "https://acct.dfs.core.windows.net/silver/erp/"}
+    found = [
+        _conn("shared-crm", crm["type"], crm["path"].rstrip("/")),
+        _conn("personal-crm", crm["type"], crm["path"], "PersonalCloud"),
+        _conn("shared-erp", erp["type"], erp["path"].rstrip("/")),
+        _conn("personal-erp", erp["type"], erp["path"], "PersonalCloud"),
+    ]
+    assert [m.connection_id for m in _match([crm, erp], found, recorded=("shared-crm", "shared-erp"))] == ["shared-crm", "shared-erp"]
+    assert [m.connection_id for m in _match([crm, erp], found)] == [None, None]
+
+
+def test_two_recorded_connections_on_one_path_still_ask_for_the_guid():
+    details = SOURCES[1]
+    found = [
+        _conn("a", details["type"], details["path"]),
+        _conn("b", details["type"], details["path"]),
+        _conn("p", details["type"], details["path"], "PersonalCloud"),
+    ]
+    [m] = _match([details], found, recorded=("a", "b"))
+    assert m.connection_id is None and "a\nb" in m.reason and "\np" not in m.reason
 
 
 @pytest.mark.parametrize(("entries", "preferred"), [([_entry(SOURCES[0], "gone")], None), ([], "gone")])
