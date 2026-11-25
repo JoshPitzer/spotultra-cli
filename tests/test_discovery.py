@@ -214,6 +214,11 @@ def test_each_item_contributes_under_try_and_a_failure_is_a_row_in_its_own_table
     assert '[Item = 0, Name = "Orders", Table = SampledTable(SourceItem0)]' in model.expressions["SourceItems"]
     assert '[Item = 1, Name = "orders", Table = SampledTable(SourceItem1)]' in model.expressions["SourceItems"]
     assert "Table.Buffer(t)" in model.expressions["ForcedTable"] and "(v) => v = v" in model.expressions["ForcedTable"]
+    values = model.expressions["ItemValues"]
+    written = '[Format = "yyyy-MM-dd HH:mm:ss", Culture = "en-US"])'
+    assert f"if _ is datetimezone then DateTime.ToText(DateTimeZone.RemoveZone(DateTimeZone.ToUtc(_)), {written}" in values
+    assert f"if _ is datetime then DateTime.ToText(_, {written}" in values
+    assert "if _ is date or _ is time then ValueText(_)" in values and 'else Text.From(_, "en-US")}})),' in values
     for table, function, kind in (("_Schema", "ItemSchema", "schema"), ("_Rows", "ItemRows", "rows"), ("_Values", "ItemValues", "values")):
         found = model.table(table)
         assert f"Found = try ForcedTable({function}(r))" in found.m and "if Found[HasError] then" in found.m

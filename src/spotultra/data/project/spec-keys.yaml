@@ -263,6 +263,9 @@ discovery:
               Pairs = Table.TransformColumns(T, List.Transform(List.RemoveItems(Table.ColumnNames(T), {{"{c[row]}"}}),
                   (col) => {{col, each if _ = null then null else {{{g[value_kind]}(_),
                       if List.Contains({{"list", "record", "table", "binary", "function", "other"}}, {g[value_kind]}(_)) then "[" & {g[value_kind]}(_) & "]"
+                      else if _ is datetimezone then DateTime.ToText(DateTimeZone.RemoveZone(DateTimeZone.ToUtc(_)), [Format = "yyyy-MM-dd HH:mm:ss", Culture = "en-US"])
+                      else if _ is datetime then DateTime.ToText(_, [Format = "yyyy-MM-dd HH:mm:ss", Culture = "en-US"])
+                      else if _ is date or _ is time then {g[value_text]}(_)
                       else Text.From(_, "en-US")}}}})),
               Long = Table.UnpivotOtherColumns(Pairs, {{"{c[row]}"}}, "{c[column]}", "{c[pair]}"),
               Typed = Table.AddColumn(Table.AddColumn(Long, "{c[value]}", each [{c[pair]}]{{1}}, type text), "{c[kind]}", each [{c[pair]}]{{0}}, type text)
