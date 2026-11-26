@@ -14,6 +14,7 @@ check:
   unknown_table: "{prefix}: unknown table '{table}' in {table}[{name}]"
   unknown_column: "{prefix}: unknown column {table}[{name}]"
   unknown_reference: "{prefix}: [{name}] is not a measure or column in the model"
+  no_row_context: "{prefix}: {table}[{name}] is read outside every function call, where a measure has no row context and the query fails; aggregate it (SUM, MAX, SELECTEDVALUE, ...) or refer to a measure"
 dictionary:
   title: "# Model dictionary: {name}"
   intro: Visible tables, columns and measures with their descriptions, for report authoring. Hidden objects and expressions are omitted.
@@ -102,8 +103,6 @@ guide:
   catalog_default: catalog default
   heading: "## The report template: {name} ({selection})"
   page_slots: "Page slots: {figures} figures, {visuals} visuals, {slicers} slicers."
-  text_limits: "Subtitles run to {subtitle} characters{labels}."
-  label_fit: "; each card and strip label fits its callout on one line"
   keys_marker: "<!-- model keys -->"
   model_keys: >-
     Model keys: {model} (`compare: {{prior_year: [measures]}}` adds the prior-year measures the template names). Table keys: m, source (`from_source` names
@@ -114,9 +113,7 @@ guide:
   slot_style: "{family}/{visual}"
   slot_styles: "Visual slot styles in order: {styles}."
   overflow: Move overflow to another page. Slotted pages omit headline, strip, views and open.
-  page_limits: >-
-    Page limits: {page} figures and visuals combined, {visuals} charts and tables, {views} views. Available body space can reduce fit.
-    Overflow policy: {overflow}.
+  page_limits: "Overflow policy: {overflow}; body space can reduce fit."
   visual_options: "; also {options} as a key of the visual"
   visual_option: "`{option}: true`"
   visual_name: "`{name}`"
@@ -200,3 +197,17 @@ remediation:
     check: a check evaluated to a value other than expected
     check_error: "a check could not be evaluated: its DAX or a measure it uses failed"
   expected: "got {got!r}, expected {expect!r}"
+rules:
+  stated:
+    checks:
+      check:
+        budget: "At most {core_limits[check_budget]} checks."
+  unstated:
+    fragment:
+      check: [check_owner, field_owner, measure_owner, table_owner, located, unparsed]
+    project:
+      check: [report_missing]
+    obvious:
+      check: [unknown_reference, unknown_table, unknown_column, no_checks]
+    same:
+      check: {reserved_variable: measure.zero_ended, no_row_context: measure.zero_ended}

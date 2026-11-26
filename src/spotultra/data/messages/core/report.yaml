@@ -490,3 +490,60 @@ theme:
   slot_missing: "{where}: slot {node} names no theme value"
   slot_mapping: "{where}: slot {node} names a mapping, not a value"
   slot_whole: "{where}: `{node}` is not a whole slot such as {{{{colors.ink}}}}"
+rules:
+  stated:
+    report:
+      cost:
+        grid_warning: "`{rules[grid_cost][style]}` visuals with {rules[grid_cost][min_columns]}+ columns from {rules[grid_cost][min_tables]}+ tables also take a measure."
+      fields:
+        filter_measure_page: "Measures filter visuals, never pages."
+        rename: "Fields: a comma-separated string, or a list quoting each `Table[Column]`; `{{Field: Label}}` only in a list; quote values with `: `, a leading `[`, or a comma inside `{{...}}`."
+      page:
+        budget: "Per page at most {layout[budgets][page]} figures and visuals, {layout[budgets][visuals]} charts and tables, {rules[limits][views]} views; move the rest to `views` or an `open` page."
+        subtitle_long: "Subtitles fit {layout[budgets][subtitle_chars]} characters."
+      visuals:
+        card_label: {rule: "Card and strip labels fit one line.", when: [rules, limits, label_fit]}
+        strip_count: "Strips hold {rules[limits][strip_min]} to {rules[limits][strip_max]} figures, cards at most {rules[limits][reference_labels]} reference labels, each a measure."
+        slicer_range: "Range slicers take date or number columns, relative ones dates; `heatmap` and `databars` a numeric value."
+  unstated:
+    fragment:
+      page: [header_binding, budget_total, budget_charts, overflow_views, overflow_pages, view_label, control_problem, header_problem, gone]
+      visuals: [effects]
+    shape:
+      items: "*"
+      fields: [filter, labelled, top]
+      page: [width_positive, width_columns, view_needs, view_key, controls_mapping, headers_mapping, retired, page_key]
+      visuals: [slicer_mode, allowed, no_fields, type_key, catalog_keys, text_keys, subtitle, slicer_usage, option_bool]
+      writer: [pages, report_key, page_name, tooltip, tooltip_key]
+      figure_render: [font, caption]
+    obvious:
+      fields: [unknown_column, unknown_measure, top_measure]
+      page: [open_unknown, control_unknown, control_unbound, control_page_unknown, header_unknown, header_unbound, header_column, slots_held]
+      visuals: [card_trend, headline, reference_line, top_column]
+      figure_render: [binding, dynamic, measure, progress, components, main]
+    template:
+      authoring: "*"
+      controls: "*"
+      cost: [grid_cost]
+      headers: "*"
+      navigation: "*"
+      slots: "*"
+      figure_components: "*"
+      palette: "*"
+      regions: "*"
+      template: "*"
+      theme: "*"
+      pbir: "*"
+      page: [margins, slicers_region, figures_region, headline_region, control_definition, control_page_absent, control_bookmark_absent, controls_template, headers_template, slicer_room, slicers_wrap, unplaced, text_room_one, text_room]
+      visuals: [rules_section, card_design, control_shape, slot_option, legend, databar_column, databar_type]
+      writer: [bookmark, asset, resource_type]
+      figure_render: [surface, unsupported]
+    project:
+      visuals: [catalog_missing]
+    notice:
+      page: [control_reference, header_sample]
+      visuals: [unrepresented]
+      figure_render: [compact]
+    same:
+      page: {overflow: page.budget, views_limit: page.budget}
+      visuals: {strip_label: visuals.card_label, reference_labels: visuals.strip_count, reference_measure: visuals.strip_count, slicer_relative: visuals.slicer_range, heatmap_numeric: visuals.slicer_range, databars_numeric: visuals.slicer_range}

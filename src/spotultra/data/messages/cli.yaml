@@ -10,3 +10,7 @@ config:
 help:
   no_option: "{path}: no help for option {name}"
   no_argument: "{path}: no help for argument {flag}"
+rules:
+  unstated:
+    project:
+      config: "*"

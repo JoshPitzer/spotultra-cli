@@ -121,3 +121,26 @@ project:
   source_name: "{path}: source name {name} must be letters and digits, starting with a letter (it prefixes the source's expressions, such as {example})"
   source_names_clash: "sources {first} and {other} both define the expression {name}; rename a parameter or a source"
   in_source: "source {name}: {message}"
+rules:
+  unstated:
+    fragment:
+      checks: [values_in, in_values, between, value_count, group_value, more, other_values, failed_groups, source_help, prefixed, min_max, got_blank, no_groups, groups]
+      specyaml: [location, line_location, located]
+    shape:
+      checks: [not_list, needs, in_list, between_pair, column_range, by_field, blank_in, blank_column, dax_or_column, scalar_only, dax_only]
+      dax: "*"
+      specyaml: [duplicate, unknown_keys]
+    obvious:
+      checks: [needs_source, column_field]
+    project:
+      datasource: "*"
+      library: "*"
+      naming: "*"
+      pbip: "*"
+      project: "*"
+      raw: "*"
+      requirement: "*"
+      settings: "*"
+      storage: "*"
+    same:
+      specyaml: {flow_list: fields.rename, flow_key: fields.rename}

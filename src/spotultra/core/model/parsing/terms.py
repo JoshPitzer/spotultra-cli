@@ -78,6 +78,11 @@ def named(items) -> str:
     return joins["list"].join(joins["key"].format(key=item) for item in items)
 
 
+def mode_lists() -> dict[str, str]:
+    modes = storage()["modes"]
+    return {key: either(modes[m] for m in value) for key, value in keys().items() if isinstance(value, list) and value and all(m in modes for m in value)}
+
+
 def either(items) -> str:
     joins = texts()["joins"]
     return joins["either"].join(joins["key"].format(key=item) for item in items)

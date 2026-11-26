@@ -188,3 +188,71 @@ label_keys:
 template_rules:
   card_zero: "the report template's rules.yaml needs `card_zero` with `suffix` and `functions`"
   prior_year: "compare: prior_year needs the report template's rules.yaml `prior_year` and `draft` sections"
+rules:
+  stated:
+    model:
+      table:
+        source_unprofiled: "`source:` tables and their `from:` columns are ones profile.md lists."
+        sort_taken: "`labels:` claims `<column>{rules[model][sort_suffix]}` (unless `sort_by`) and, on `source:` tables, `<from>` or `<from>{rules[model][key_suffix]}` unless a column reads `from:`."
+        codes_duplicate: "`labels:` makes a text column; codes take the code column's type, are unique (text ignoring case), never dates; in an `m:` table `from:` names a declared column, never looping; on a `source:` table blank codes take `else`."
+        field_entry: "Quote a `fields:` value that starts with `[`."
+      column:
+        expr_combined: "`expr` and `m:` take no `from:` or `labels:`; `source_type: true` takes no `culture`, converting `format`, `m:`, `expr` or `labels:`."
+      refresh_policy:
+        filter_needed: "`refresh_policy`: `source:` tables set `filter`, `m:` tables filter on RangeStart and RangeEnd; nothing else takes those names."
+      model:
+        duplicate_measure: "Measure names are unique among measures, the `<measure>{rules[card_zero][suffix]}` companions and column names (any case)."
+        measures_table_needed: "With a {modes[no_measures_table]} table, `measures_table` names one of the model's tables."
+        sort_circular: "`sort_by` never names a column computed from the sorted one."
+        row_level: "An own-row calculation is a column `m:`, not `expr`."
+        lake_mixed: "Direct Lake on SQL: one source, no other storage mode, no calculated table over it; Direct Lake tables take no `expr` or `labels:`."
+        entity_direct_query: "directQuery over a source is an `m:` table; an `entity:` in directQuery reads a published model."
+      measure:
+        zero_ended: "No measure ends with `+ 0` or reads a column outside a function call; DAX variables start with `_`."
+  unstated:
+    fragment:
+      joins: "*"
+      forms: "*"
+      table: [prefixed, cycle_step, codes_case, codes_same]
+      column: [prefixed]
+      model: [lake_flavours, companion_taken]
+      measure: [prefixed]
+      compare: [prefixed]
+      refresh_policy: [prefixed, unbounded]
+    shape:
+      table: [form_none, form_several, value_needed, key_needs_form, mode_unknown, mode_needs_form, form_modes, mode_none, form_refuses, dax_needed, dax_unparsed, fields_list]
+      column: [misplaced, misplaced_labels, shape, unknown_type, source_type_true, m_needed, labels_mapping, label_value, label_needed, label_code, else_needed, else_sort]
+      model: [name_tables, tables_needed, unknown_keys]
+      measure: [needs]
+      relationship: [form]
+      compare: [mapping]
+      refresh_policy: [mapping, window, granularity, periods, offset, polling, hybrid]
+    obvious:
+      table: [needs_columns, expression_unknown, field_unknown, source_columns, labels_from]
+      model: [sort_missing, relationship_column, measures_is_table]
+      compare: [unknown_measure, calendar]
+    project:
+      table: [expression_no_source, no_source, source_template]
+      model: [not_found]
+    template:
+      model: [rules_needed]
+      template_rules: "*"
+    notice:
+      table: [strict]
+      column: [no_fold]
+      model: [lake_calculated_warned, own_source]
+      refresh_policy: [without_policy]
+    same:
+      table: {from_unprofiled: table.source_unprofiled, key_taken: table.sort_taken, from_unknown: table.codes_duplicate, cycle: table.codes_duplicate}
+      column: {m_combined: column.expr_combined, source_type_combined: column.expr_combined, labels_text: table.codes_duplicate}
+      model:
+        measure_named_column: model.duplicate_measure
+        measures_table_unknown: model.measures_table_needed
+        lake_source: model.lake_mixed
+        lake_calculated: model.lake_mixed
+        lake_column: model.lake_mixed
+        lake_labels: model.lake_mixed
+      refresh_policy: {filter_source_only: refresh_policy.filter_needed, m_unfiltered: refresh_policy.filter_needed, reserved_expression: refresh_policy.filter_needed, reserved_parameter: refresh_policy.filter_needed}
+      label_keys: {integer: table.codes_duplicate, int64_range: table.codes_duplicate, finite: table.codes_duplicate, number: table.codes_duplicate, decimal: table.codes_duplicate, boolean: table.codes_duplicate, blank: table.codes_duplicate, dated: table.codes_duplicate}
+    other_command:
+      edit: "*"

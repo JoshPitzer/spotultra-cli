@@ -1,0 +1,40 @@
+key: rules
+stated: stated
+unstated: unstated
+same: same
+whole: "*"
+rule: rule
+when: when
+path: "{section}.{key}"
+target: '(?P<section>\w+)\.(?P<key>\w+)'
+scope:
+  - {file: [messages, core, model.yaml]}
+  - {file: [messages, core, report.yaml]}
+  - {file: [messages, core, catalog.yaml]}
+  - {file: [messages, develop.yaml], sections: [check]}
+  - {file: [messages, core, core.yaml], sections: [checks, dax, specyaml, datasource, library, naming, pbip, project, raw, requirement, settings, storage]}
+  - {file: [messages, shared.yaml], sections: [state, target, publish]}
+  - {file: [messages, common.yaml], sections: [files, values]}
+  - {file: [messages, cli.yaml], sections: [config]}
+  - {file: [messages, lists.yaml], sections: [item_separator]}
+leaves:
+  hardening: [checks]
+commands: {discover: model, dictionary: report}
+pointers: {model: discover, report: dictionary}
+shown:
+  model: [model]
+  report: [report]
+  checks: [checks]
+reasons:
+  fragment: part of another message, never shown alone
+  shape: the form of a key or value (a type, a required or unknown key, a list or mapping), which the key reference and examples give and the message names
+  template: about a report template or the catalog's settings, which the author of model.yaml or report.yaml does not write
+  project: about spotultra.yaml, the catalog, the saved state or a missing file, not the authored file
+  notice: reports a consequence or a choice once made; there is nothing to follow beforehand
+  obvious: the key reference, the examples or the template section already show it
+  same: stated by the rule it names
+  other_command: a message of another command
+heading: "## Check rules"
+line: "- {rule}"
+pointer: "Check rules: `spotultra guide {section} --rules`."
+no_catalog: "The rules with their limits print once a catalog and its report template are selected."

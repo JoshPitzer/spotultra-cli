@@ -285,7 +285,7 @@ def _drafted(project: Project, summary: dict, source: dict, work: Path, log: Cal
         )
     )
     log(texts["drafted"].format(path=drafted, holds=config.listed(texts["draft_holds"]), steps=config.listed(texts["draft_steps"])))
-    log(guide.leaf("model", project))
+    log(guide.leaf("model", project, rules=True))
     shown, profiled = names["result"], names["profile_record"]
     return {
         shown["tables"]: len(summary.get(profiled["tables"]) or []),
