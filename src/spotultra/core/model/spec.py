@@ -141,12 +141,13 @@ def _expressions(spec: dict, source: dict | None, warnings: list[str]) -> dict[s
     keys = terms.keys()
     expressions = dict(spec.get(keys["expressions"]) or {})
     injected = (source or {}).get("expressions") or {}
-    groups = (source or {}).get("groups") or {terms.source_name(): list(injected)}
-    first = ((source or {}).get("names") or [None])[0]
+    named = terms.resolved_keys()
+    groups = (source or {}).get(named["groups"]) or {terms.source_name(): list(injected)}
+    reads = (source or {}).get(named["reads"]) or (lambda chosen: terms.source_name())
     tables = [t for t in spec[keys["tables"]].values() if isinstance(t, dict)]
     added: dict[str, str] = {}
     for name, members in groups.items():
-        if not injected or not any(_reads(t, name, first) for t in tables):
+        if not injected or not any(_reads(t, name, reads) for t in tables):
             continue
         if name in expressions:
             if str(expressions[name]).strip() != str(injected.get(name, "")).strip():
@@ -156,9 +157,8 @@ def _expressions(spec: dict, source: dict | None, warnings: list[str]) -> dict[s
     return {**added, **expressions} if added else expressions
 
 
-def _reads(table: dict, name: str, first: str | None) -> bool:
+def _reads(table: dict, name: str, reads) -> bool:
     keys = terms.keys()
     if keys["source"] in table:
-        chosen = specyaml.raw(table, keys["from_source"]) if keys["from_source"] in table else None
-        return terms.source_name(None if chosen == first else chosen) == name
+        return reads(specyaml.raw(table, keys["from_source"]) if keys["from_source"] in table else None) == name
     return name in mcode.references(str(table.get(keys["m"]) or "")) or terms.reads_source(table, name)

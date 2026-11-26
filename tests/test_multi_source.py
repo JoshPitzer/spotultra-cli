@@ -76,6 +76,7 @@ def _connected(catalog_root, tenant, capsys, profiled=("CRM", "ERP")) -> dict:
         home = connection.home(catalog_root, cid)
         (home / WORK_DIR / DISCOVERY_DIR).mkdir(parents=True)
         (home / WORK_DIR / DISCOVERY_DIR / "profile.json").write_text(render.to_json(PROFILES[name]))
+        (home / PROFILE_FILE).write_text(f"# Source profile: {name}\n")
         stored = json.loads((home / connection.RECORD_FILE).read_text())
         stored["profile"] = {"template": "adls-delta", "params": {"SourceUrl": f"{LAKE}/{name.lower()}"}, "workspace": WORKSPACE, "model_id": None}
         (home / connection.RECORD_FILE).write_text(json.dumps(stored))
@@ -123,6 +124,11 @@ def test_init_without_a_requirement_names_sources_by_qualifier(workbench):
     assert list(loaded.sources) == ["CRM", "ERP"] and loaded.source == loaded.sources["CRM"]
     with pytest.raises(ProjectError, match="with several sources, qualify each"):
         init_cmd.run(str(workbench / "r"), False, ["CRM=adls-csv", "adls-delta"], ["SourceUrl=u"], WORKSPACE)
+    with pytest.raises(ProjectError, match=r"--param ERP\.<parameter> names source ERP, which no --template ERP=<template>.*given are:\nCRM"):
+        init_cmd.run(str(workbench / "t"), False, ["CRM=adls-csv"], ["CRM.SourceUrl=u1", "ERP.SourceUrl=u2"], WORKSPACE)
+    with pytest.raises(ProjectError, match=r"--param ERP\.<parameter> names source ERP.*given are:\n\(none named\)"):
+        init_cmd.run(str(workbench / "u"), False, "adls-csv", ["SourceUrl=u", "ERP.SourceUrl=u2"], WORKSPACE)
+    assert not (workbench / "t").exists() and not (workbench / "u").exists()
 
 
 def test_single_source_init_is_unchanged(catalog_root, tenant, capsys, workbench):

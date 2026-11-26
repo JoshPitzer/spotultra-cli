@@ -4,7 +4,7 @@ from functools import partial
 from pathlib import Path
 
 from ... import config, datafiles
-from ...core import connection, naming, pbip, raw, settings
+from ...core import connection, naming, pbip, settings
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog.layout import DISCOVERY_KIND
@@ -268,7 +268,7 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
         "\n".join(render.markdown(texts["source_title"].format(title=project.name, source=name), summary) for name, summary in summaries.items())
     )
     (work / _profile_json()).write_text(render.to_json({names["profile_record"]["sources"]: summaries}))
-    first = next(iter(resolved))
+    first = project.first_source
     written = _drafted(project, draft.merged(summaries, first), resolved[first], work, log)
     return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
 
@@ -308,10 +308,9 @@ def _candidates(project: Project, source: dict | None = None):
     for ds in project.data_sources:
         for connection_id in catalog_mapping.usable_connections(root, ds, tenant, mapping):
             home = connection.home(root, connection_id)
-            record_file, saved = home / connection.RECORD_FILE, home / WORK_DIR / DISCOVERY_DIR / _profile_json()
-            if not record_file.is_file() or not saved.is_file():
+            saved, profile_info = home / WORK_DIR / DISCOVERY_DIR / _profile_json(), connection.profile(root, connection_id)
+            if not saved.is_file() or not profile_info:
                 continue
-            profile_info = raw.read_json(record_file).get(layout.names()["connection_record"]["profile"]) or {}
             if not _same_source(source, profile_info):
                 continue
             yield connection_id, home, profile_info, saved

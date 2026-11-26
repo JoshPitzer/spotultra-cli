@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from ....core import connection, library, raw
-from ....core.project import PROFILE_FILE
 from ....exchange import layout
 
 
@@ -39,10 +38,10 @@ def _profile_summary(root: Path, connection_id: str) -> dict | None:
     if not profiled(root, connection_id):
         return None
     keys = layout.names()["connection_record"]
-    info = raw.read_json(connection.home(root, connection_id) / connection.RECORD_FILE).get(keys["profile"]) or {}
+    info = connection.profile(root, connection_id)
     shown = [keys[name] for name in ("template", "params", "source_file")]
     return {keys["profiled_utc"]: info.get(keys["profiled_utc"]), **{k: info[k] for k in shown if k in info}}
 
 
 def profiled(root: Path, connection_id: str) -> bool:
-    return (connection.home(root, connection_id) / PROFILE_FILE).is_file()
+    return connection.profiled(root, connection_id)

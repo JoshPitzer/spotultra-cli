@@ -23,9 +23,12 @@ def member(table: str, column: str) -> str:
     return config.data(*datafiles.LANGUAGES_DAX)["references"]["member"].format(table=table, column=column)
 
 
-def source_name(named: str | None = None) -> str:
-    found = config.data(*datafiles.PROJECT_SPEC_KEYS)[SOURCE_SECTION]
-    return found["expression"] if named is None else found["qualified"].format(source=named, name=found["expression"])
+def source_name() -> str:
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)[SOURCE_SECTION]["expression"]
+
+
+def resolved_keys() -> dict:
+    return config.data(*datafiles.PROJECT_SPEC_KEYS)[SOURCE_SECTION]["resolved"]
 
 
 def table_keys() -> set[str]:

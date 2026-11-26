@@ -69,6 +69,10 @@ def references(m: str) -> set[str]:
     return reader.free
 
 
+def qualified(source: str | None, name: str) -> str:
+    return name if source is None else config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["qualified"].format(source=source, name=name)
+
+
 def renamed(m: str, names: dict[str, str]) -> str:
     lexical = config.data(*datafiles.LANGUAGES_M)["lexical"]
     reader = _Reader(tokens(m, lexical), lexical)

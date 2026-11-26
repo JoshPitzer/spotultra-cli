@@ -797,7 +797,7 @@ replace_separator: "="
 param_separator: "="
 source_qualifier: "="
 param_qualifier: "."
-source_naming: {words: "[A-Za-z0-9]+", lead: S, again: "{name}{n}"}
+source_naming: {words: "[A-Za-z0-9]+", joined: "", lead: S, again: "{name}{n}", first_again: 2}
 limits:
   outcome_chars: 200
   error_chars: 300

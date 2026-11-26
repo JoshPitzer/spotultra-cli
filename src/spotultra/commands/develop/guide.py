@@ -10,7 +10,7 @@ from ...core.catalog import roots as catalog_roots
 from ...core.catalog import templates as catalog_templates
 from ...core.catalog.layout import MODEL_KIND
 from ...core.model.parsing import terms as model_terms
-from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project, expression_name
+from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, Project
 from ...core.report import theme as theme_mod
 from ...core.report.template import options as template_options
 from ...errors import ProjectError, SpecError, SpotUltraError
@@ -77,7 +77,7 @@ def leaf(section: str, project: Project | None = None) -> str:
         parts.insert(0, template_section(project))
     if section == section_name("model") and project and project.sources:
         named = exchange_layout.texts()["guide"]["named_source"]
-        parts += [named.format(name=n, expression=expression_name(None if i == 0 else n)) + _source(s) for i, (n, s) in enumerate(project.sources.items())]
+        parts += [named.format(name=n, expression=project.source_expression(n)) + _source(s) for n, s in project.sources.items()]
     elif section == section_name("model") and project and project.source:
         parts.append(_source(project.source))
     return join(*parts)

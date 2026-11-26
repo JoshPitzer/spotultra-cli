@@ -3,7 +3,7 @@ import json
 from .... import config, datafiles
 from ....core import library, mcode
 from ....core.discovery import models
-from ....core.project import DISCOVERY_DIR, PROJECT_FILE, Project, expression_name, fill, resolve_sources
+from ....core.project import DISCOVERY_DIR, PROJECT_FILE, Project, fill, resolve_sources
 from ....errors import ProjectError
 from ....exchange import layout
 
@@ -20,20 +20,17 @@ def model_source(project: Project) -> dict | None:
     except ProjectError as e:
         return {"error": str(e)}
     profiled = _profile_rows(project)
-    first = next(iter(resolved))
     template_key, laid = library.spec_keys()[PROJECT_FILE]["template"], layout.names()["profile_source"]["laid_over"]
-    given = project.sources or {None: project.source}
+    given = project.named_sources
     navigators = {
         name: _navigator(found[library.spec_keys()["source"]["table_m"]].strip(), profiled.get(name, ({}, {}, {})), given[name].get(template_key, laid))
         for name, found in resolved.items()
     }
 
     def pick(source: str | None):
-        if source is not None and source not in navigators:
-            raise ProjectError(
-                _texts()["source_unknown"].format(name=source, names=config.listed(n for n in navigators if n is not None) or _texts()["no_sources"])
-            )
-        return navigators[first if source is None else source]
+        if source is not None and source not in project.sources:
+            raise ProjectError(_texts()["source_unknown"].format(name=source, names=config.listed(project.sources) or _texts()["no_sources"]))
+        return navigators[project.first_source if source is None else source]
 
     def navigate(reference, kinds: dict | None = None, source: str | None = None) -> str:
         return pick(source)[0](reference, kinds)
@@ -41,9 +38,10 @@ def model_source(project: Project) -> dict | None:
     def unlisted(reference, origins: list[str], source: str | None = None) -> list[str] | None:
         return pick(source)[1](reference, origins)
 
+    named = library.spec_keys()["source"]["resolved"]
     expressions = {k: v for found in resolved.values() for k, v in found["expressions"].items()}
-    groups = {expression_name(None if name == first else name): list(found["expressions"]) for name, found in resolved.items()}
-    return {"expressions": expressions, "groups": groups, "names": list(resolved), "navigate": navigate, "unlisted": unlisted}
+    groups = {project.source_expression(name): list(found["expressions"]) for name, found in resolved.items()}
+    return {"expressions": expressions, named["groups"]: groups, named["reads"]: project.source_expression, "navigate": navigate, "unlisted": unlisted}
 
 
 def _navigator(table_m: str, profiled: tuple, template: str):
@@ -101,7 +99,7 @@ def _profile_rows(project: Project) -> dict[str | None, tuple[dict[str, dict], d
         return {}
     if keys["sources"] in saved:
         return {name: _rows(summary, keys) for name, summary in (saved[keys["sources"]] or {}).items()}
-    return {None: _rows(saved, keys), **({next(iter(project.sources)): _rows(saved, keys)} if project.sources else {})}
+    return {None: _rows(saved, keys), project.first_source: _rows(saved, keys)}
 
 
 def _rows(saved: dict, keys: dict) -> tuple[dict[str, dict], dict[str, dict], dict[str, list[str]]]:

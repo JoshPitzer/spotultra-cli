@@ -148,6 +148,8 @@ init:
   source_twice: "source {name} is given more than once; give each source one --template or --source-file"
   source_unqualified: "with several sources, qualify each: `--template NAME=<template>`, `--source-file NAME=<file>`, `--param NAME.<parameter>=<value>`"
   no_connections: none recorded
+  param_source_unknown: "--param {name}.<parameter> names source {name}, which no --template {name}=<template> or --source-file {name}=<file> gives; the sources given are:\n{names}"
+  no_named_sources: "(none named)"
   next_report: "next: `spotultra dictionary` (reads the deployed model into dictionary.md), write report.yaml, `spotultra check`, `spotultra ship`"
 workflow:
   chosen: "workflow: {workflow} ({path})"

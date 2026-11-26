@@ -232,7 +232,7 @@ def _navigate(
         errors.add(spec, named, texts["value_needed"].format(table=table_name, key=terms.either([named])))
         return None
     try:
-        navigation = source["navigate"](reference, None, chosen) if chosen is not None else source["navigate"](reference)
+        navigation = source["navigate"](reference, None, chosen)
     except SpotUltraError as e:
         errors.add(spec, named if chosen is not None and named in spec else key, texts["prefixed"].format(table=table_name, message=e))
         return None
@@ -246,11 +246,9 @@ def _navigate(
     return None if bounds is None else declare.table_m(navigation, plain, derived, refresh.filter, bounds)
 
 
-def _unlisted(table_name: str, reference, plain: list[dict], source: dict, context: dict, chosen: str | None = None) -> None:
+def _unlisted(table_name: str, reference, plain: list[dict], source: dict, context: dict, chosen: str | None) -> None:
     texts = terms.texts()["table"]
-    origins = [p["from"] for p in plain]
-    found = source.get("unlisted")
-    missing = (found(reference, origins, chosen) if chosen is not None else found(reference, origins)) if found else []
+    missing = source["unlisted"](reference, [p["from"] for p in plain], chosen) if source.get("unlisted") else []
     if missing is None:
         context["warnings"].append(texts["source_unprofiled"].format(table=table_name))
     elif missing:

@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 from .... import config, datafiles
-from ....core import datasource, library, naming, requirement, settings
+from ....core import datasource, naming, requirement, settings
 from ....core import project as project_spec
 from ....core.catalog import inventory as catalog_inventory
 from ....core.catalog import layout as catalog_layout
@@ -15,7 +15,7 @@ from ....core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, is_guid
 from ....errors import ProjectError
 from ....exchange import instructions, layout
 from ...shared import workspaces
-from ...shared.session import authorization, inputs, opening, project_records
+from ...shared.session import authorization, opening, project_records
 from . import sources as init_sources
 
 
@@ -103,7 +103,7 @@ def _project_values(params, source_file, template, directory, force, link, guid,
         raise ProjectError(_texts()["exists"].format(path=path))
     if link and not link["data_sources"]:
         raise ProjectError(_texts()["no_data_source"].format(requirement=link["requirement"]))
-    sources, connections, several = _sources(template, source_file, params, link)
+    sources, connections, several = init_sources.resolved(template, source_file, params, link)
     keys = spec = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
     config_data = {
         keys["project"]: guid,
@@ -125,60 +125,17 @@ def _project_values(params, source_file, template, directory, force, link, guid,
     return root, path, config_data
 
 
-def _sources(template: list[str], source_file: list[str], params: list[str], link: dict | None) -> tuple[dict, list[dict], bool]:
-    chosen, values = init_sources.given(template, source_file, params)
-    if not link:
-        init_sources.checked(chosen, values, None)
-        return {k: _explicit(v, values.get(k) or {}) for k, v in chosen.items()}, [], any(k is not None for k in chosen)
-    root = link["root"]
-    named = init_sources.names(root, link["data_sources"])
-    init_sources.checked(chosen, values, list(named))
-    first = next(iter(named))
-    if None in chosen and first in chosen:
-        raise ProjectError(_texts()["source_twice"].format(name=first))
-    if None in chosen:
-        chosen[first] = chosen.pop(None)
-    if None in values:
-        values[first] = {**values.pop(None), **values.get(first, {})}
-    sources, connections = {}, []
-    for name, data_source in named.items():
-        if name in chosen:
-            sources[name], reached = _explicit(chosen[name], values.get(name) or {}), init_sources.reaching(root, data_source)
-        else:
-            found, reached = init_sources.derived(root, name, data_source)
-            sources[name] = _over(found, values.get(name) or {})
-        held = init_sources.entry(root, reached) if reached else None
-        if held:
-            connections.append(held)
-    return sources, connections, len(named) > 1
-
-
-def _explicit(given: tuple[str, str], values: dict) -> dict:
-    kind, value = given
-    return _templated(value, values) if kind == "template" else _given(value, values)
-
-
-def _over(source: dict, values: dict) -> dict:
-    keys = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
-    merged = {**source, keys["params"]: {**(source.get(keys["params"]) or {}), **values}}
-    if merged.get(keys["template"]) in library.sources():
-        return _templated(merged[keys["template"]], merged[keys["params"]])
-    project_spec.resolve(merged)
-    return merged
-
-
 def _write_project(root, path, config_data, home, guid, kind, link, authorized, workspace) -> str:
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
     loaded = project_spec.load(root)
-    table_m = project_spec.resolve_sources(loaded)
-    named = config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]
+    resolved = project_spec.resolve_sources(loaded)[loaded.first_source]
+    table_m = resolved[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
-    lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=next(iter(table_m.values()))[named].strip())]
+    lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
     if loaded.sources:
-        first = next(iter(loaded.sources))
-        lines.append(_texts()["sources_written"].format(names=config.listed(loaded.sources), first=first))
+        lines.append(_texts()["sources_written"].format(names=config.listed(loaded.sources), first=loaded.first_source))
     lines.append(_texts()["workflow"].format(workflow=loaded.workflow))
     lines.append(_next(told, link, root / MODEL_FILE))
     _authorize(authorized, root, workspace)
@@ -209,31 +166,6 @@ def _next(told: dict, link: dict | None, model: Path) -> str:
     if model.exists():
         return told["next_model"].format(path=model)
     return told["next"].format(model=MODEL_FILE)
-
-
-def _templated(template: str, values: dict) -> dict:
-    templates = library.sources()
-    if template not in templates:
-        raise ProjectError(instructions.text("unknown_template", template=template, available=config.listed(templates)))
-    source_keys = config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]
-    declared = templates[template].get(source_keys["parameters"]) or {}
-    unknown = sorted(set(values) - set(declared))
-    if unknown:
-        listed = config.listed(declared) or instructions.text("no_parameters")
-        raise ProjectError(instructions.text("template_unknown_params", template=template, unknown=config.listed(unknown), declared=listed))
-    missing = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and source_keys["parameter_default"] in v)]
-    if missing:
-        about = config.listed(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
-        raise ProjectError(instructions.text("template_missing_params", template=template, about=about))
-    keys = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
-    return {keys["template"]: template, keys["params"]: values}
-
-
-def _given(path: str, values: dict) -> dict:
-    file, given = inputs.source_file(path, values)
-    source = project_spec.given_source(given)
-    project_spec.resolve_source(project_spec.Project(file.parent, file.stem, "", source))
-    return source
 
 
 def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | None:
@@ -269,12 +201,7 @@ def _registered(link: dict | None, guid: str) -> str:
     if not link:
         return ""
     requirement.register_project(link["home"], link["kind"], guid)
-    named = layout.names()["data_source_record"]["name"]
-    names = (
-        config.listed(datasource.record(link["root"] / catalog_layout.DATA_SOURCES_DIR / ds).get(named) or ds for ds in link["data_sources"])
-        if link["data_sources"]
-        else _texts()["no_data_sources"]
-    )
+    names = config.listed(datasource.label(link["root"], ds) for ds in link["data_sources"]) if link["data_sources"] else _texts()["no_data_sources"]
     return _texts()["registered"].format(requirement=link["requirement"], name=link["name"], names=names, path=link["home"] / requirement.PROJECTS_FILE)
 
 

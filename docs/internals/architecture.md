@@ -13,7 +13,7 @@ spotultra/
     requirements/     requirement (new, add, check), datasource (new, add, check)
     sources/          connection, connections, sources, discover
       connection/     the `connection` command as a package with a declared import graph: command (its arguments, the action chosen, and add), probing (probe), discovering (discover), summaries (the stored connections listed), context (the workspace, names and source a probe or discovery takes), tenant_work (a connection's tenant work), messages
-    develop/          init (command, and sources: each source's entry and connection from the requirement's profiled connections), guide, workflow, model, report, deploy, check, edit, ship (stages and remediation.json), remediation (remediation.json from a ship result), verify, evidence, dictionary (dictionary.md for report authoring)
+    develop/          init (command; sources, which resolves each source from given (the --template, --source-file and --param qualifiers) and profiles (names, saved profiles and connection entries from the catalog)), guide, workflow, model, report, deploy, check, edit, ship (stages and remediation.json), remediation (remediation.json from a ship result), verify, evidence, dictionary (dictionary.md for report authoring)
     design/
       example/        the image workflow as a package with a declared import graph, detailed below
       templates/      command (`report-template` and its compare), report_template (the actions: list, new, set, default, check, logo, asset), assignments (the values `set` takes), from_example (a reviewed stage carried into a template's layout, styles and assets), colours (palette-following tints and contrast), preview_compare, comparison_context, comparison_evidence

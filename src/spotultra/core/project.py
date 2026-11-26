@@ -47,6 +47,20 @@ class Project:
         return self.dir / name
 
     @property
+    def named_sources(self) -> dict:
+        return self.sources or {None: self.source}
+
+    @property
+    def first_source(self) -> str | None:
+        return next(iter(self.sources), None)
+
+    def prefix(self, source: str | None) -> str | None:
+        return None if source in (None, self.first_source) else source
+
+    def source_expression(self, source: str | None = None) -> str:
+        return mcode.qualified(self.prefix(source), _spec()["expression"])
+
+    @property
     def work(self) -> Path:
         return (self.home or self.dir) / WORK_DIR
 
@@ -77,7 +91,7 @@ def load(project_dir: str | Path) -> Project:
     sources = _sources(given, config_file)
     if sources and given.get(keys["source"]):
         raise ProjectError(texts["source_and_sources"].format(path=config_file))
-    source = next(iter(sources.values())) if sources else source
+    source = sources[next(iter(sources))] if sources else source
     model = given.get(keys["model"])
     if model and (root / MODEL_FILE).exists():
         raise ProjectError(texts["model_and_file"].format(path=config_file, model=model, model_file=MODEL_FILE))
@@ -120,7 +134,7 @@ def _sources(given: dict, config_file: Path) -> dict:
         raise ProjectError(texts["sources_mapping"].format(path=config_file))
     for name in found:
         if not re.fullmatch(spec["source_name"], str(name)):
-            example = spec["qualified"].format(source=name, name=spec["expression"])
+            example = mcode.qualified(str(name), spec["expression"])
             raise ProjectError(texts["source_name"].format(path=config_file, name=name, example=example))
     raw = (yaml.load(config_file.read_text(), Loader=yaml.BaseLoader) or {}).get(keys["sources"]) or {}
     return {
@@ -182,17 +196,13 @@ def resolve_source(project: Project) -> dict:
     return resolve(project.source)
 
 
-def source_names(project: Project) -> list[str | None]:
-    return list(project.sources) or [None]
-
-
 def resolve_sources(project: Project) -> dict[str | None, dict]:
     if not project.sources:
         return {None: resolve(project.source)}
     resolved, owners = {}, {}
-    for i, (name, given) in enumerate(project.sources.items()):
+    for name, given in project.sources.items():
         try:
-            resolved[name] = resolve(given, None if i == 0 else name)
+            resolved[name] = resolve(given, project.prefix(name))
         except ProjectError as e:
             raise ProjectError(_texts()["in_source"].format(name=name, message=e)) from None
         for expression in resolved[name]["expressions"]:
@@ -200,11 +210,6 @@ def resolve_sources(project: Project) -> dict[str | None, dict]:
                 raise ProjectError(_texts()["source_names_clash"].format(first=owners[expression], other=name, name=expression))
             owners[expression] = name
     return resolved
-
-
-def expression_name(name: str | None) -> str:
-    keys = _spec()
-    return keys["expression"] if name is None else keys["qualified"].format(source=name, name=keys["expression"])
 
 
 def resolve(given: dict, prefix: str | None = None) -> dict:
@@ -239,7 +244,7 @@ def resolve(given: dict, prefix: str | None = None) -> dict:
     expressions[keys["expression"]] = source[named["source_m"]].strip()
     if prefix is None:
         return {**source, "expressions": expressions}
-    names = {k: keys["qualified"].format(source=prefix, name=k) for k in expressions}
+    names = {k: mcode.qualified(prefix, k) for k in expressions}
     m_keys = (named["source_m"], named["list_m"], keys["table_m"], named["freshness_m"])
     moved = {k: mcode.renamed(str(source[k]), names) for k in m_keys if source.get(k)}
     return {**source, **moved, "expressions": {names[k]: mcode.renamed(v, names) for k, v in expressions.items()}}

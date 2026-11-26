@@ -110,6 +110,7 @@ source:
   reserved: [Source]
   source_name: '[A-Za-z][A-Za-z0-9]*'
   qualified: '{source}_{name}'
+  resolved: {groups: groups, reads: reads}
   parameter: '{literal} meta [IsParameterQuery = true, Type = "{type}", IsParameterQueryRequired = true]'
   default_type: Text
   syntax:
