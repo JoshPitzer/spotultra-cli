@@ -11,6 +11,7 @@ from spotultra.commands.develop import guide
 from spotultra.commands.shared.session import opening
 from spotultra.core import check_rules
 from spotultra.core.catalog import records as catalog_records
+from spotultra.core.model.parsing import terms
 from spotultra.errors import SpecError
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
@@ -65,7 +66,7 @@ def _project(project_dir):
 
 def _values(project) -> dict:
     _, template, layout = guide._template(project, None)
-    return {"layout": layout, "rules": template["rules"], "core_limits": config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"]}
+    return {"layout": layout, "rules": template["rules"], "core_limits": config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"], "modes": terms.mode_lists()}
 
 
 def test_every_check_message_has_a_statement_or_a_reason():
@@ -99,9 +100,9 @@ def test_statements_fill_their_limits_from_the_template_check_reads(project_dir,
                 if not field:
                     continue
                 namespace, *path = re.findall(r"\w+", field)
-                if namespace == "core_limits":
-                    continue
                 file = folder / f"{namespace}.yaml"
+                if not file.is_file():
+                    continue
                 original = file.read_text()
                 held = yaml.safe_load(original)
                 node = held

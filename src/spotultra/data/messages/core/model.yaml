@@ -193,8 +193,8 @@ rules:
     model:
       table:
         source_unprofiled: "`source:` tables and their `from:` columns are ones profile.md lists."
-        sort_taken: "`labels:` adds a `<column>{rules[model][sort_suffix]}` column unless `sort_by` is set and, on a `source:` table, a hidden `<from>` column (`<from>{rules[model][key_suffix]}` if taken) unless one reads `from:`; keep those names free."
-        codes_duplicate: "`labels:` makes a text column; codes take the code column's type, are unique (text ignoring case), never dates, and `from:` never loops; on a `source:` table blank codes take `else`."
+        sort_taken: "`labels:` claims `<column>{rules[model][sort_suffix]}` (unless `sort_by`) and, on `source:` tables, `<from>` or `<from>{rules[model][key_suffix]}` unless a column reads `from:`."
+        codes_duplicate: "`labels:` makes a text column; codes take the code column's type, are unique (text ignoring case), never dates; in an `m:` table `from:` names a declared column, never looping; on a `source:` table blank codes take `else`."
         field_entry: "Quote a `fields:` value that starts with `[`."
       column:
         expr_combined: "`expr` and `m:` take no `from:` or `labels:`; `source_type: true` takes no `culture`, converting `format`, `m:`, `expr` or `labels:`."
@@ -202,7 +202,7 @@ rules:
         filter_needed: "`refresh_policy`: `source:` tables set `filter`, `m:` tables filter on RangeStart and RangeEnd; nothing else takes those names."
       model:
         duplicate_measure: "Measure names are unique among measures, the `<measure>{rules[card_zero][suffix]}` companions and column names (any case)."
-        measures_table_needed: "With a Direct Lake table, `measures_table` names one of the model's tables."
+        measures_table_needed: "With a {modes[no_measures_table]} table, `measures_table` names one of the model's tables."
         sort_circular: "`sort_by` never names a column computed from the sorted one."
         row_level: "An own-row calculation is a column `m:`, not `expr`."
         lake_mixed: "Direct Lake on SQL: one source, no other storage mode, no calculated table over it; Direct Lake tables take no `expr` or `labels:`."

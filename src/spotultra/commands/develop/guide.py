@@ -99,7 +99,9 @@ def rules_section(group: str, project: Project | None = None, report_template: s
     if found is None:
         return check_rules.unavailable()
     _, template, layout = found
-    return "\n".join(check_rules.lines(group, layout=layout, rules=template["rules"], core_limits=exchange_layout.names()["core_limits"]))
+    return "\n".join(
+        check_rules.lines(group, layout=layout, rules=template["rules"], core_limits=exchange_layout.names()["core_limits"], modes=model_terms.mode_lists())
+    )
 
 
 def _template(project: Project | None, report_template: str | None) -> tuple | None:
