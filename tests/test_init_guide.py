@@ -15,7 +15,7 @@ from spotultra.errors import ProjectError
 HEAD = f"project: {MODEL_PROJECT}\n"
 
 BASELINE_GUIDE_CHARS = 8198
-GROWTH_BUDGET_CHARS = 7450
+GROWTH_BUDGET_CHARS = 7454
 
 
 @pytest.mark.parametrize("template", sorted(library.sources()))

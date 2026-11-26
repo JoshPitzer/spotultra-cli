@@ -494,17 +494,17 @@ rules:
   stated:
     report:
       cost:
-        grid_warning: "A grid with {rules[grid_cost][min_columns]}+ columns from {rules[grid_cost][min_tables]}+ tables also takes a measure."
+        grid_warning: "`{rules[grid_cost][style]}` visuals with {rules[grid_cost][min_columns]}+ columns from {rules[grid_cost][min_tables]}+ tables also take a measure."
       fields:
         filter_measure_page: "Measures filter visuals, never pages."
-        rename: "Fields: one comma-separated string, or a list quoting each `Table[Column]`; `{{Field: Label}}` only in a list."
+        rename: "Fields: a comma-separated string, or a list quoting each `Table[Column]`; `{{Field: Label}}` only in a list; quote values with `: `, a leading `[`, or a comma inside `{{...}}`."
       page:
         budget: "Per page at most {layout[budgets][page]} figures and visuals, {layout[budgets][visuals]} charts and tables, {rules[limits][views]} views; move the rest to `views` or an `open` page."
-        subtitle_long: "Subtitles fit {layout[budgets][subtitle_chars]} characters: scope only, the date basis goes in titles."
+        subtitle_long: "Subtitles fit {layout[budgets][subtitle_chars]} characters."
       visuals:
         card_label: {rule: "Card and strip labels fit one line.", when: [rules, limits, label_fit]}
-        strip_count: "Strips hold {rules[limits][strip_min]} to {rules[limits][strip_max]} figures, cards at most {rules[limits][reference_labels]} reference labels."
-        slicer_range: "Range slicers take date or number columns, relative ones dates."
+        strip_count: "Strips hold {rules[limits][strip_min]} to {rules[limits][strip_max]} figures, cards at most {rules[limits][reference_labels]} reference labels, each a measure."
+        slicer_range: "Range slicers take date or number columns, relative ones dates; `heatmap` and `databars` a numeric value."
   unstated:
     fragment:
       page: [header_binding, budget_total, budget_charts, overflow_views, overflow_pages, view_label, control_problem, header_problem, gone]
@@ -517,10 +517,10 @@ rules:
       writer: [pages, report_key, page_name, tooltip, tooltip_key]
       figure_render: [font, caption]
     obvious:
-      fields: [unknown_column, top_measure]
+      fields: [unknown_column, unknown_measure, top_measure]
       page: [open_unknown, control_unknown, control_unbound, control_page_unknown, header_unknown, header_unbound, header_column, slots_held]
-      visuals: [card_trend, headline, reference_line, top_column, heatmap_numeric]
-      figure_render: [binding]
+      visuals: [card_trend, headline, reference_line, top_column]
+      figure_render: [binding, dynamic, measure, progress, components, main]
     template:
       authoring: "*"
       controls: "*"
@@ -545,7 +545,5 @@ rules:
       visuals: [unrepresented]
       figure_render: [compact]
     same:
-      fields: [unknown_measure]
-      page: [overflow, views_limit]
-      visuals: [strip_label, reference_labels, reference_measure, slicer_relative, databars_numeric]
-      figure_render: [dynamic, measure, progress, components, main]
+      page: {overflow: page.budget, views_limit: page.budget}
+      visuals: {strip_label: visuals.card_label, reference_labels: visuals.strip_count, reference_measure: visuals.strip_count, slicer_relative: visuals.slicer_range, heatmap_numeric: visuals.slicer_range, databars_numeric: visuals.slicer_range}

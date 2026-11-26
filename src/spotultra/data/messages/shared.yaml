@@ -9,3 +9,13 @@ publish:
   no_sources: "(none: this project reads one source, which `source:` tables navigate without `from_source`)"
   navigate_needs: "source '{reference}': the {template} template also needs {needed}, which come from discovery; run `spotultra discover` ({profile} keeps them) or write `source: {{{mapping}}}`"
   mapping_entry: "{key}: ..."
+rules:
+  unstated:
+    project:
+      state: "*"
+      target: "*"
+      publish: [navigate_needs]
+    obvious:
+      publish: [source_unknown]
+    fragment:
+      publish: [no_sources, mapping_entry]

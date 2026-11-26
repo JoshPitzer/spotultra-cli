@@ -14,7 +14,6 @@ check:
   unknown_table: "{prefix}: unknown table '{table}' in {table}[{name}]"
   unknown_column: "{prefix}: unknown column {table}[{name}]"
   unknown_reference: "{prefix}: [{name}] is not a measure or column in the model"
-  no_row_context: "{prefix}: {table}[{name}] is read outside every function, where a measure has no row context and the query fails; aggregate the column (SUM, MAX, SELECTEDVALUE, ...) or refer to a measure"
 dictionary:
   title: "# Model dictionary: {name}"
   intro: Visible tables, columns and measures with their descriptions, for report authoring. Hidden objects and expressions are omitted.
@@ -199,10 +198,6 @@ remediation:
   expected: "got {got!r}, expected {expect!r}"
 rules:
   stated:
-    model:
-      check:
-        reserved_variable: "Prefix DAX variables with `_`."
-        no_row_context: "Measures read columns only inside functions."
     checks:
       check:
         budget: "At most {core_limits[check_budget]} checks."
@@ -212,8 +207,6 @@ rules:
     project:
       check: [report_missing]
     obvious:
-      check: [unknown_reference, no_checks]
+      check: [unknown_reference, unknown_table, unknown_column, no_checks]
     same:
-      check: [unknown_table, unknown_column]
-    other_command:
-      edit: "*"
+      check: {reserved_variable: measure.zero_ended}

@@ -28,6 +28,7 @@ options:
   name: --name
   workflow: --workflow
   report_template: --report-template
+  rules: --rules
   help: [-h, --help]
   max_rows: --max-rows
   data_source: --data-source

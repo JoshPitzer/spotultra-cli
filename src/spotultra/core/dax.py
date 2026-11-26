@@ -144,9 +144,9 @@ def skip_comments(expr: str) -> str:
 
 def references(expr: str, tables: list[str]) -> dict:
     syntax, closing = _syntax(), config.data(*datafiles.LANGUAGES_DAX)["references"]
-    found = {"qualified": [], "bare": [], "strings": set(), "constructed": False, "unwrapped": []}
+    found = {"qualified": [], "bare": [], "strings": set(), "constructed": False}
     spaced = sorted((t for t in tables if not _simple().fullmatch(t)), key=len, reverse=True)
-    pending, i, depth = None, 0, 0
+    pending, i = None, 0
     while i < len(expr):
         name = next((t for t in spaced if _spaced_at(expr, i, t)), None) if _starts_word(expr, i) else None
         if name:
@@ -161,12 +161,9 @@ def references(expr: str, tables: list[str]) -> dict:
             found["strings"].add(text[1:-1].replace(syntax["string_escaped"], syntax["string"]))
         if kind == "other" and text == closing["constructor_open"]:
             found["constructed"] = True
-        depth += (kind == "other" and text == closing["call_open"]) - (kind == "other" and text == closing["call_close"])
         if kind == "bracket":
             column = text[1:-1].replace(closing["close_escaped"], closing["close"])
             (found["qualified"].append((pending, column)) if pending is not None else found["bare"].append(column))
-            if pending is not None and depth <= 0:
-                found["unwrapped"].append((pending, column))
             pending = None
             continue
         if kind in ("word", "quoted") and _next_code(expr, i) == syntax["bracket"]:

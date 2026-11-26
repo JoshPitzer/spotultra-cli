@@ -14,7 +14,7 @@ from spotultra.commands.operate import query as query_cmd
 from spotultra.commands.shared.publish import deployment
 from spotultra.commands.shared.session import opening
 from spotultra.commands.sources import discover
-from spotultra.core import authoring
+from spotultra.core import check_rules
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.model import shape
 from spotultra.core.project import load
@@ -160,7 +160,7 @@ def test_check_and_dictionary_read_the_deployed_model(report_project):
     text = (root / "dictionary.md").read_text()
     assert written["measures"] == 2 and "| Segment | string | Segment. |" in text and "Order[CustomerId] -> Customer[Id]" in text
     assert "| measure | folder | description |" in text and "| measure | format |" not in text
-    assert written["rules"] == guide_cmd.rules_section(authoring.printed_by(dictionary.COMMAND), opening.open_project(root))
+    assert written["rules"] == guide_cmd.rules_section(check_rules.printed_by(dictionary.COMMAND), opening.open_project(root))
     (root / "report.yaml").write_text((root / "report.yaml").read_text().replace("values: [Revenue]", "values: [Profit]"))
     with pytest.raises(SpecError, match="unknown measure 'Profit'"):
         replay(tenant, root, lambda project, work: check.run(project, work), command="check")

@@ -56,3 +56,17 @@ mapping:
 packaged:
   unreadable: "{path}: cannot read the shipped visual catalog: {error}"
   no_vocabulary: "{path}: the visual catalog declares no vocabulary for the default report template"
+rules:
+  unstated:
+    project:
+      empty: "*"
+      examples: "*"
+      content: "*"
+      naming: "*"
+      logos: "*"
+      templates: "*"
+      records: "*"
+      install: "*"
+      roots: "*"
+      mapping: "*"
+      packaged: "*"

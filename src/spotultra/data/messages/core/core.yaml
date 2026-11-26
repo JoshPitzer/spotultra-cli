@@ -122,10 +122,6 @@ project:
   source_names_clash: "sources {first} and {other} both define the expression {name}; rename a parameter or a source"
   in_source: "source {name}: {message}"
 rules:
-  stated:
-    report:
-      specyaml:
-        flow_key: "Quote a value holding `: `, or a comma inside `{{...}}`."
   unstated:
     fragment:
       checks: [values_in, in_values, between, value_count, group_value, more, other_values, failed_groups, source_help, prefixed, min_max, got_blank, no_groups, groups]
@@ -136,5 +132,15 @@ rules:
       specyaml: [duplicate, unknown_keys]
     obvious:
       checks: [needs_source, column_field]
+    project:
+      datasource: "*"
+      library: "*"
+      naming: "*"
+      pbip: "*"
+      project: "*"
+      raw: "*"
+      requirement: "*"
+      settings: "*"
+      storage: "*"
     same:
-      specyaml: [flow_list]
+      specyaml: {flow_list: fields.rename, flow_key: fields.rename}

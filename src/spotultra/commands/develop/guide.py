@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 from ... import config, datafiles
-from ...core import authoring, library, settings
+from ...core import check_rules, library, settings
 from ...core.catalog import content as catalog_content
 from ...core.catalog import records as catalog_records
 from ...core.catalog import roots as catalog_roots
@@ -36,10 +36,12 @@ def leaves() -> dict[str, tuple[str, ...]]:
     return {section_name(key): tuple(headings) for key, headings in _headings()["leaves"].items()}
 
 
-def run(project_dir: str | None = None, section: str | None = None, reference: str = "", report_template: str | None = None) -> str:
+def run(project_dir: str | None = None, section: str | None = None, reference: str = "", report_template: str | None = None, rules: bool = False) -> str:
     if report_template is not None and (section != section_name("report") or not report_template.strip()):
         raise ProjectError(_texts()["template_needs_report"])
     project = opening.open_project(project_dir) if project_dir and Path(project_dir, PROJECT_FILE).exists() else None
+    if rules and section:
+        return join(*(rules_section(group, project, report_template) for group in check_rules.shown_by(_leaf_key(section))))
     if report_template is not None:
         return template_section(project, report_template)
     if section:
@@ -80,22 +82,24 @@ def leaf(section: str, project: Project | None = None, rules: bool = False) -> s
         parts += [named.format(name=n, expression=project.source_expression(n)) + _source(s) for n, s in project.sources.items()]
     elif section == section_name("model") and project and project.source:
         parts.append(_source(project.source))
-    held = next((k for k in _headings()["leaves"] if section_name(k) == section), section)
-    parts += [rules_section(group, project) for group in authoring.groups(held)]
-    pointer, group = authoring.pointer(held), authoring.pointed(held)
-    parts += [rules_section(group, project)] if rules and group else [pointer] if pointer else []
+    held = _leaf_key(section)
+    if check_rules.pointed(held) and not rules:
+        parts.append(check_rules.pointer(section))
+    else:
+        parts += [rules_section(group, project) for group in check_rules.shown_by(held)]
     return join(*parts)
 
 
+def _leaf_key(section: str) -> str:
+    return next((k for k in _headings()["leaves"] if section_name(k) == section), section)
+
+
 def rules_section(group: str, project: Project | None = None, report_template: str | None = None) -> str:
-    try:
-        found = _template(project, report_template)
-    except SpecError:
-        found = None
+    found = _template(project, report_template)
     if found is None:
-        return authoring.unavailable()
+        return check_rules.unavailable()
     _, template, layout = found
-    return "\n".join(authoring.lines(group, layout=layout, rules=template["rules"], core_limits=exchange_layout.names()["core_limits"]))
+    return "\n".join(check_rules.lines(group, layout=layout, rules=template["rules"], core_limits=exchange_layout.names()["core_limits"]))
 
 
 def _template(project: Project | None, report_template: str | None) -> tuple | None:
@@ -254,7 +258,8 @@ def register(command) -> None:
     c = command("guide", logged=False)
     c.arg(exchange_layout.names()["arguments"]["section"], nargs="?", choices=list(leaves()))
     c.arg(instructions.option("report_template"), metavar=config.data(*datafiles.HELP_COMMANDS_GUIDE)["metavars"]["report_template"])
+    c.arg(instructions.option("rules"), action="store_true")
 
 
 def invoke(args):
-    return run(args.project, args.section, args.reference(), getattr(args, instructions.dest("report_template")))
+    return run(args.project, args.section, args.reference(), getattr(args, instructions.dest("report_template")), getattr(args, instructions.dest("rules")))

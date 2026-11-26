@@ -1,5 +1,5 @@
 from ... import config, datafiles
-from ...core import authoring
+from ...core import check_rules
 from ...core.project import Project
 from ...exchange import layout
 from ..shared import target
@@ -49,7 +49,7 @@ def run(project: Project, work: target.Work) -> dict:
         keys["tables"]: sum(1 for t in model.tables if not t.hidden and any(not c.hidden for c in t.columns)),
         keys["measures"]: len(measures),
         keys["chars"]: len(text),
-        keys["rules"]: guide.rules_section(authoring.printed_by(COMMAND), project),
+        keys["rules"]: guide.rules_section(check_rules.printed_by(COMMAND), project),
     }
 
 
