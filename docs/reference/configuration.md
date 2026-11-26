@@ -25,12 +25,18 @@ One environment variable is not a settings key: `SPOTULTRA_WORKSPACE` overrides 
 
 The CLI never signs in. A command that needs the tenant calls the Spotultra MCP's `spotultra/cli` tools itself, through the endpoint the running MCP publishes in `spotultra-data/endpoints/cli/` ([tenant work](../internals/tenant-work.md)). The texts, wait intervals, tool names, protocol names and the endpoint layout it uses are data in `src/spotultra/data/exchange/`.
 
+## Sources of a model project
+
+`spotultra.yaml` holds one `source:` (a template with `params`, or the M keys) or, for several data sources, `sources:`, a map from a short name (letters and digits, starting with a letter) to what `source:` holds. The first source keeps the names a single source has: its expression is `Source` and its parameters are named as the template declares them. Every other source NAME has the expression `NAME_Source` and parameters `NAME_<parameter>` (`source.qualified` in `data/project/spec-keys.yaml`); its `source_m`, `list_m`, `table_m` and `freshness_m` are rewritten to those names (free identifiers only). A model.yaml `source:` table reads the first source; `from_source: NAME` makes it read source NAME, with every key a `source:` table takes. Each source's expressions are added to the model only when a table reads it. `source:` and `sources:` together are refused.
+
 ## Data source connections
 
 The CLI never sends credentials and never creates connections; a missing connection is created through the Spotultra MCP under the human's authorization. When a model is deployed the CLI reads the model's data sources and the tenant's connections from the files the Spotultra MCP saved and asks the MCP to bind them. The model's data sources are the item connections the MCP's `read_data_sources` files as `data-sources/connections.json` under the model, each with the type and path the bind takes; the CLI sends each one's type and path unchanged and composes none. A data source is bound, with no matching:
 
 - to the connection its entry in the project's `connections` names, an entry being `{type, path, connection}` with the type and path exactly as `spotultra connections` prints them and the connection's GUID;
 - when the model has a single data source and no entry for it, to the connection the project's `connection` names, or the one connection the catalog records for the project's data sources.
+
+A multi-source project (`sources:` in spotultra.yaml) has one `connections` entry per source, written by `init --requirement` from each data source's connection, so each source's data source binds to its own connection.
 
 Otherwise it is matched against the tenant's connections: the one connection with the same type and the same path, ignoring case and a trailing `/`, is bound, whatever its connectivity. A data source with no such connection or with several, or whose named connection the tenant does not list, stops the deploy before any refresh, with a text that shows its type and path and asks for an entry in `connections` with the connection's GUID.
 

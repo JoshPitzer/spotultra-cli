@@ -39,6 +39,8 @@ theme: {colors: {accent: "#1B8CF5"}}  # optional overrides, or a file
 
 `list_m` is a table from `Source` with unique `Name` plus any `list_columns`; `table_m` is one table from `Source`, with `{{Name}}` in text, `#"..."` or as a value.
 
+Several sources: `sources:` in place of `source:`, one entry per short name holding what `source:` holds (`ERP: {template: adls-delta, params: {SourceUrl: ...}}`), and a `connections:` entry each; `init --requirement` writes both from the profiled connections. The first is `Source` with its parameters as named; another, ERP, is `ERP_Source` with `ERP_SourceUrl`. `discover` merges each source's connection profile.
+
 ## model.yaml
 
 ```yaml
@@ -76,7 +78,7 @@ relationships:
 
 Default to `source:` (one source entity; renames, types, labels); use `m:` only to join, union or reshape. Both mix in one model. Row-level logic: column `m:`, or an M step in an `m:` table. Look up another table's value by relationship or DAX `expr` (`RELATED`, `LOOKUPVALUE`), not in M.
 
-`source:` tables: `Source` and its parameters come from spotultra.yaml unless model.yaml defines `Source`. Generated M types columns by `culture` (an unconvertible value is an error); a date or datetime `format` also trims text, nulls "" and converts datetimezone to UTC. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text ignores case. Blank codes get `else`; without it, unmapped codes show as themselves, after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
+`source:` tables read the first source; `from_source: ERP` reads source ERP with the same keys. Each source's expression and parameters come from spotultra.yaml unless model.yaml defines it. Generated M types columns by `culture` (an unconvertible value is an error); a date or datetime `format` also trims text, nulls "" and converts datetimezone to UTC. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text ignores case. Blank codes get `else`; without it, unmapped codes show as themselves, after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
 
 The draft relates Date to each fact date. Use `USERELATIONSHIP` for secondary dates.
 
@@ -152,7 +154,7 @@ A fact about the data is a check, not a `query`. `source` is documentation, stru
 ## Rules that save iterations
 
 - If documentation and data disagree, follow the data and say so. Value counts compare text case-insensitively.
-- Tables navigate from `Source`. Further sources: `m:` tables or `expressions:`.
+- Tables navigate from `Source`, or another source with `from_source:`. Conform sources with relationships or a `dax:` table, never M that merges two connections (refresh fails the privacy firewall).
 - Measures are additive at their own grain only; never sum a header value after joining to its lines.
 - One active path between two tables; role-playing dates use inactive relationships plus `USERELATIONSHIP`, or `TREATAS`.
 - Never end a measure with `+ 0` (tables then cross-join). A measure in a boolean CALCULATE filter must go in a VAR first.

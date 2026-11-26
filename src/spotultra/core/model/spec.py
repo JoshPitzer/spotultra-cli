@@ -2,7 +2,7 @@ from pathlib import Path
 
 from ... import config, datafiles
 from ...errors import SpecError
-from .. import specyaml
+from .. import mcode, specyaml
 from . import declare
 from .parsing import member_spec, model_checks, policy_spec, storage_checks, table_spec, terms
 from .semantic import Column, Model, Table
@@ -141,13 +141,24 @@ def _expressions(spec: dict, source: dict | None, warnings: list[str]) -> dict[s
     keys = terms.keys()
     expressions = dict(spec.get(keys["expressions"]) or {})
     injected = (source or {}).get("expressions") or {}
-    uses = any(isinstance(t, dict) and (keys["source"] in t or terms.reads_m_source(t.get(keys["m"]))) for t in spec[keys["tables"]].values())
-    uses = uses or any(terms.reads_source(t) for t in spec[keys["tables"]].values())
-    if not injected or not uses:
-        return expressions
-    name = terms.source_name()
-    if name in expressions:
-        if str(expressions[name]).strip() != str(injected.get(name, "")).strip():
-            warnings.append(terms.texts()["model"]["own_source"].format(source=name))
-        return expressions
-    return {**injected, **expressions}
+    groups = (source or {}).get("groups") or {terms.source_name(): list(injected)}
+    first = ((source or {}).get("names") or [None])[0]
+    tables = [t for t in spec[keys["tables"]].values() if isinstance(t, dict)]
+    added: dict[str, str] = {}
+    for name, members in groups.items():
+        if not injected or not any(_reads(t, name, first) for t in tables):
+            continue
+        if name in expressions:
+            if str(expressions[name]).strip() != str(injected.get(name, "")).strip():
+                warnings.append(terms.texts()["model"]["own_source"].format(source=name))
+            continue
+        added.update({k: injected[k] for k in members})
+    return {**added, **expressions} if added else expressions
+
+
+def _reads(table: dict, name: str, first: str | None) -> bool:
+    keys = terms.keys()
+    if keys["source"] in table:
+        chosen = specyaml.raw(table, keys["from_source"]) if keys["from_source"] in table else None
+        return terms.source_name(None if chosen == first else chosen) == name
+    return name in mcode.references(str(table.get(keys["m"]) or "")) or terms.reads_source(table, name)

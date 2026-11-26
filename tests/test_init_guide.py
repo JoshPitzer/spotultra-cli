@@ -6,8 +6,8 @@ from conftest import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.develop import guide as guide_cmd
-from spotultra.commands.develop import init as init_cmd
 from spotultra.commands.develop import workflow as workflow_cmd
+from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.sources import sources as sources_cmd
 from spotultra.core import library, project
 from spotultra.errors import ProjectError
@@ -15,7 +15,7 @@ from spotultra.errors import ProjectError
 HEAD = f"project: {MODEL_PROJECT}\n"
 
 BASELINE_GUIDE_CHARS = 8198
-GROWTH_BUDGET_CHARS = 7350
+GROWTH_BUDGET_CHARS = 8100
 
 
 @pytest.mark.parametrize("template", sorted(library.sources()))
@@ -238,7 +238,7 @@ def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_temp
     model = guide_cmd.run(str(workbench / "p"), "model")
     assert "This project's source: its own M" in model and given["source_m"] in model and "Web.Contents" not in model
     args = cli_parser.build().parse_args(["init", "--in-catalog", "--source-file", str(file), "--workspace", WORKSPACE])
-    assert args.source_file == str(file) and args.template is None
+    assert args.source_file == [str(file)] and args.template == []
     file.write_text(given["text"].replace("params:", "unused:", 1))
     if declared:
         with pytest.raises(ProjectError, match="source needs params"):
@@ -253,6 +253,6 @@ def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp
     file = tmp_path / "source.yaml"
     file.write_text(SOURCES_AS_M[0]["text"])
     for template, source_file, model in (("sql", str(file), None), (None, None, None), (None, str(file), WORKSPACE), ("sql", None, WORKSPACE)):
-        with pytest.raises(ProjectError, match="init needs exactly one of:\n--template <source template> for a model project\n--source-file"):
+        with pytest.raises(ProjectError, match="init needs one of:\n--template <source template> for a model project"):
             init_cmd.run(str(workbench / "p"), False, template, [], WORKSPACE, model=model, source_file=source_file)
     assert not (workbench / "p").exists()

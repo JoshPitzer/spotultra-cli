@@ -226,24 +226,31 @@ def _navigate(
         return None
     value = spec[key]
     reference = {k: specyaml.raw(value, k) for k in value} if isinstance(value, dict) else specyaml.raw(spec, key)
+    named = terms.keys()["from_source"]
+    chosen = specyaml.raw(spec, named) if named in spec else None
+    if named in spec and not _text(spec, named):
+        errors.add(spec, named, texts["value_needed"].format(table=table_name, key=terms.either([named])))
+        return None
     try:
-        navigation = source["navigate"](reference)
+        navigation = source["navigate"](reference, None, chosen) if chosen is not None else source["navigate"](reference)
     except SpotUltraError as e:
-        errors.add(spec, key, texts["prefixed"].format(table=table_name, message=e))
+        errors.add(spec, named if chosen is not None and named in spec else key, texts["prefixed"].format(table=table_name, message=e))
         return None
     if not plain:
         errors.add(parent, table_name, texts["source_columns"].format(table=table_name))
         return None
-    _unlisted(table_name, reference, plain, source, context)
+    _unlisted(table_name, reference, plain, source, context, chosen)
     if refresh is None:
         return declare.table_m(navigation, plain, derived)
     bounds = policy_spec.bounds(table_name, spec, refresh, plain, errors)
     return None if bounds is None else declare.table_m(navigation, plain, derived, refresh.filter, bounds)
 
 
-def _unlisted(table_name: str, reference, plain: list[dict], source: dict, context: dict) -> None:
+def _unlisted(table_name: str, reference, plain: list[dict], source: dict, context: dict, chosen: str | None = None) -> None:
     texts = terms.texts()["table"]
-    missing = source["unlisted"](reference, [p["from"] for p in plain]) if source.get("unlisted") else []
+    origins = [p["from"] for p in plain]
+    found = source.get("unlisted")
+    missing = (found(reference, origins, chosen) if chosen is not None else found(reference, origins)) if found else []
     if missing is None:
         context["warnings"].append(texts["source_unprofiled"].format(table=table_name))
     elif missing:

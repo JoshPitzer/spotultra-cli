@@ -193,7 +193,7 @@ def test_names_where_guids_belong_are_refused(project_dir):
 
 
 def test_init_asks_where_the_project_is_developed_and_records_it(catalog_root, tmp_path):
-    from spotultra.commands.develop import init
+    from spotultra.commands.develop.init import command as init
 
     with pytest.raises(ProjectError, match="develop them in the Spotultra catalog or in a folder they"):
         init.run(None, False, "sql", ["Server=s", "Database=d"], WORKSPACE)

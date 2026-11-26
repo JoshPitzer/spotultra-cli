@@ -21,3 +21,10 @@ discover:
   drafted: "model draft: {path}, with:\n{holds}\nnext:\n{steps}"
   draft_holds: [typed columns, relationships, Date and freshness tables]
   draft_steps: [rename, drop, label, then add measures]
+  source_title: "{title}, source {source}"
+  workspace_placeholder: "<the project's workspace>"
+  sources_unprofiled: >-
+    this project reads several sources, and discover merges the profile each one's connection saved; no connection of the project's data sources has a
+    saved profile of source(s) {names} as spotultra.yaml gives them (the same template and params, or the same source file). Profile each through
+    its connection with `spotultra connection discover <connection-guid> --workspace {workspace}` and the same `--template <template> --param
+    <name>=<value>` or `--source-file <file>` (`spotultra connections` lists the catalog's connections), then run `spotultra discover` again.

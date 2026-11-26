@@ -12,7 +12,7 @@ from spotultra.cli import app
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.develop import guide as guide_cmd
-from spotultra.commands.develop import init as init_cmd
+from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.setup import about as about_cmd
 from spotultra.commands.setup import capabilities
 from spotultra.commands.setup import catalog as catalog_cmd
@@ -310,7 +310,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     datasource_cmd.run("add", "Halverson CRM", None, None, None, None, None, "The CRM holds accounts, opportunities and activities.")
     report = catalog_cmd.report(as_json=True)
     assert "is documented and has no project" in report["next"] and f"--requirement {rid}" in report["next"]
-    assert "--source-file <the source file its profile records>" in report["next"]
+    assert "source from its profiled connection's saved profile" in report["next"] and "--source-file NAME=<file>" in report["next"]
     assert report["state"]["next_project"] == {"requirement": rid, "name": "Pipeline View", "kind": catalog_layout.SEMANTIC_MODELS_DIR}
 
     init_cmd.run(None, True, "adls-csv", ["SourceUrl=https://lake/silver/crm"], WORKSPACE, requirement_ref=rid)

@@ -116,3 +116,8 @@ project:
   params_needed: "source needs params:\n{params}"
   params_empty: "source params are empty; give each a value:\n{params}"
   missing_value: "missing template value: {key}"
+  source_and_sources: "{path}: give `source` for a project that reads one data source or `sources` for several, not both"
+  sources_mapping: "{path}: `sources` maps a short name to what `source` holds, such as:\nsources:\n  CRM: {{template: adls-delta, params: {{SourceUrl: ...}}}}\n  ERP: {{template: adls-delta, params: {{SourceUrl: ...}}}}"
+  source_name: "{path}: source name {name} must be letters and digits, starting with a letter (it prefixes the source's expressions, such as {example})"
+  source_names_clash: "sources {first} and {other} both define the expression {name}; rename a parameter or a source"
+  in_source: "source {name}: {message}"

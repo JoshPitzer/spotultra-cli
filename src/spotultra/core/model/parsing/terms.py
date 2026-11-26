@@ -1,7 +1,7 @@
 import re
 
 from .... import config, datafiles
-from ... import mcode, specyaml
+from ... import specyaml
 
 MODEL_SECTION = "model.yaml"
 SOURCE_SECTION = "source"
@@ -23,8 +23,9 @@ def member(table: str, column: str) -> str:
     return config.data(*datafiles.LANGUAGES_DAX)["references"]["member"].format(table=table, column=column)
 
 
-def source_name() -> str:
-    return config.data(*datafiles.PROJECT_SPEC_KEYS)[SOURCE_SECTION]["expression"]
+def source_name(named: str | None = None) -> str:
+    found = config.data(*datafiles.PROJECT_SPEC_KEYS)[SOURCE_SECTION]
+    return found["expression"] if named is None else found["qualified"].format(source=named, name=found["expression"])
 
 
 def table_keys() -> set[str]:
@@ -62,15 +63,11 @@ def own_source(spec, name: str) -> str:
     return shape["source"].format(name=name.replace(shape["close"], shape["close_escaped"]))
 
 
-def reads_m_source(m) -> bool:
-    return source_name() in mcode.references(str(m or ""))
-
-
-def reads_source(spec) -> bool:
+def reads_source(spec, name: str | None = None) -> bool:
     form, found = form_of(spec), keys()
     if form is None or found["expression"] not in found["forms"][form]["keys"]:
         return False
-    return (specyaml.raw(spec, found["expression"]) or source_name()) == source_name()
+    return (specyaml.raw(spec, found["expression"]) or source_name()) == (name or source_name())
 
 
 def named(items) -> str:

@@ -10,8 +10,8 @@ from ...core.catalog import roots as catalog_roots
 from ...core.catalog.layout import DISCOVERY_KIND
 from ...core.discovery import draft, joins, models, profile, render
 from ...core.model import tmdl
-from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR, Project, resolve_source
-from ...errors import ServiceError, SpotUltraError
+from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR, Project, resolve_source, resolve_sources
+from ...errors import ProjectError, ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..develop import guide
 from ..shared import connect, state, target
@@ -33,6 +33,8 @@ def _profile_json() -> str:
 
 def run(project: Project, work: target.Work, log: Callable[[str], None] = print, replace: dict | None = None) -> dict:
     target.refuse_model_commands(project, "discover")
+    if len(project.sources) > 1:
+        return _merged(project, log)
     source = resolve_source(project)
     folder_work = project.work / DISCOVERY_DIR
     workspace = project.workspace
@@ -224,10 +226,55 @@ def _digest(model, folder_work: Path) -> str:
 
 
 def _write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None]) -> dict:
-    names, texts = layout.names(), _texts()
     work.mkdir(parents=True, exist_ok=True)
     project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
     (work / _profile_json()).write_text(render.to_json(summary))
+    return _drafted(project, summary, source, work, log)
+
+
+def _same_source(source: dict, profiled: dict) -> bool:
+    names = layout.names()
+    record, compared, params = names["connection_record"], names["profile_source"]["compared"], _source_keys()["params"]
+    held, keys = (profiled[record["source"]], compared["source"]) if record["source"] in profiled else (profiled, compared["template"])
+
+    def plain(given: dict, key: str):
+        value = given.get(key)
+        return {k: str(v) for k, v in (value or {}).items()} if key == params else value or None
+
+    return isinstance(held, dict) and all(plain(source, key) == plain(held, key) for key in keys)
+
+
+def _merged(project: Project, log: Callable[[str], None]) -> dict:
+    resolved = resolve_sources(project)
+    names, found, missing = layout.names(), {}, []
+    for name, given in project.sources.items():
+        candidate = next(_candidates(project, given), None)
+        if candidate is None:
+            missing.append(name)
+            continue
+        connection_id, home, profile_info, saved = candidate
+        profiled_utc = profile_info.get(names["connection_record"]["profiled_utc"])
+        log(layout.texts()["progress"]["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled_utc))
+        found[name] = (connection_id, json.loads(saved.read_text()))
+    if missing:
+        raise ProjectError(
+            _texts()["sources_unprofiled"].format(names=config.listed(missing), workspace=project.workspace or _texts()["workspace_placeholder"])
+        )
+    summaries = {name: summary for name, (_, summary) in found.items()}
+    work = project.work / DISCOVERY_DIR
+    work.mkdir(parents=True, exist_ok=True)
+    texts = _texts()
+    project.path(PROFILE_FILE).write_text(
+        "\n".join(render.markdown(texts["source_title"].format(title=project.name, source=name), summary) for name, summary in summaries.items())
+    )
+    (work / _profile_json()).write_text(render.to_json({names["profile_record"]["sources"]: summaries}))
+    first = next(iter(resolved))
+    written = _drafted(project, draft.merged(summaries, first), resolved[first], work, log)
+    return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
+
+
+def _drafted(project: Project, summary: dict, source: dict, work: Path, log: Callable[[str], None]) -> dict:
+    names, texts = layout.names(), _texts()
     drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / names["work_files"]["model_draft"]
     drafted.write_text(
         draft.model_yaml(
@@ -248,19 +295,8 @@ def _write(project: Project, source: dict, work: Path, summary: dict, log: Calla
     }
 
 
-def _same_source(source: dict, profiled: dict) -> bool:
-    names = layout.names()
-    record, compared, params = names["connection_record"], names["profile_source"]["compared"], _source_keys()["params"]
-    held, keys = (profiled[record["source"]], compared["source"]) if record["source"] in profiled else (profiled, compared["template"])
-
-    def plain(given: dict, key: str):
-        value = given.get(key)
-        return {k: str(v) for k, v in (value or {}).items()} if key == params else value or None
-
-    return isinstance(held, dict) and all(plain(source, key) == plain(held, key) for key in keys)
-
-
-def _candidates(project: Project):
+def _candidates(project: Project, source: dict | None = None):
+    source = project.source if source is None else source
     if not project.data_sources:
         return
     try:
@@ -276,7 +312,7 @@ def _candidates(project: Project):
             if not record_file.is_file() or not saved.is_file():
                 continue
             profile_info = raw.read_json(record_file).get(layout.names()["connection_record"]["profile"]) or {}
-            if not _same_source(project.source, profile_info):
+            if not _same_source(source, profile_info):
                 continue
             yield connection_id, home, profile_info, saved
 

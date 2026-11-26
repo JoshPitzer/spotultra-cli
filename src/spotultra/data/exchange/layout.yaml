@@ -266,6 +266,8 @@ profile_source:
     template: [template, params, parameters, source_m, list_m, table_m, sample_rows]
     source: [parameters, params, source_m, list_m, table_m, sample_rows]
 profile_record:
+  sources: sources
+  from_source: from_source
   recency: recency
   notes: notes
   tables: tables
@@ -793,6 +795,9 @@ connection_project_name: "{source} {connection}"
 xmla_source: "{endpoint}/{workspace}"
 replace_separator: "="
 param_separator: "="
+source_qualifier: "="
+param_qualifier: "."
+source_naming: {words: "[A-Za-z0-9]+", lead: S, again: "{name}{n}"}
 limits:
   outcome_chars: 200
   error_chars: 300

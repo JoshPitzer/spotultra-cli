@@ -75,6 +75,7 @@ spotultra.yaml:
   model: model
   connection: connection
   source: source
+  sources: sources
   template: template
   params: params
   theme: theme
@@ -107,6 +108,8 @@ source:
   parameter_default: default
   expression: Source
   reserved: [Source]
+  source_name: '[A-Za-z][A-Za-z0-9]*'
+  qualified: '{source}_{name}'
   parameter: '{literal} meta [IsParameterQuery = true, Type = "{type}", IsParameterQueryRequired = true]'
   default_type: Text
   syntax:
@@ -308,6 +311,7 @@ model.yaml:
   measures: measures
   m: m
   source: source
+  from_source: from_source
   measures_table: measures_table
   mode: mode
   entity: entity
@@ -326,7 +330,7 @@ model.yaml:
   texts: [mode, entity, schema, expression, dax, field, label]
   forms:
     m: {keys: [refresh_policy], columns: []}
-    source: {keys: [refresh_policy], columns: [from, culture, strict, m, source_type]}
+    source: {keys: [refresh_policy, from_source], columns: [from, culture, strict, m, source_type]}
     entity: {keys: [schema, expression], columns: [from], modes: [direct_lake, direct_query], kind: entity, needs_columns: true}
     dax: {keys: [], columns: [from], modes: [], kind: calculated, needs_columns: true, bracketed: true}
     fields: {keys: [], columns: [], modes: [], kind: calculated, refuses: [columns]}
@@ -367,5 +371,5 @@ model.yaml:
   relationship: '^\s*(.+?)\[(.+?)\]\s*(->|<->)\s*(.+?)\[(.+?)\]\s*(inactive)?\s*$'
   both_directions: "<->"
   scalar_order: [name, culture, measures_table]
-  text_keys: [name, desc, folder, format, expr, m, source, from, else, else_sort, sort_by, culture, category, summarize, type]
+  text_keys: [name, desc, folder, format, expr, m, source, from_source, from, else, else_sort, sort_by, culture, category, summarize, type]
   text_maps: [labels, source, expressions]

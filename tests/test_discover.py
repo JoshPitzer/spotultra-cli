@@ -234,7 +234,7 @@ def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_
 def test_discover_reuses_a_profile_made_from_a_source_file_only_while_the_source_is_the_same(catalog_root, workbench, tenant, capsys, tmp_path, given):
     import yaml
 
-    from spotultra.commands.develop import init as init_cmd
+    from spotultra.commands.develop.init import command as init_cmd
     from spotultra.commands.requirements import datasource as datasource_cmd
     from spotultra.core import connection, requirement
     from spotultra.core.project import MODEL_FILE
