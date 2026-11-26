@@ -14,6 +14,7 @@ check:
   unknown_table: "{prefix}: unknown table '{table}' in {table}[{name}]"
   unknown_column: "{prefix}: unknown column {table}[{name}]"
   unknown_reference: "{prefix}: [{name}] is not a measure or column in the model"
+  no_row_context: "{prefix}: {table}[{name}] is read outside every function call, where a measure has no row context and the query fails; aggregate it (SUM, MAX, SELECTEDVALUE, ...) or refer to a measure"
 dictionary:
   title: "# Model dictionary: {name}"
   intro: Visible tables, columns and measures with their descriptions, for report authoring. Hidden objects and expressions are omitted.
@@ -209,4 +210,4 @@ rules:
     obvious:
       check: [unknown_reference, unknown_table, unknown_column, no_checks]
     same:
-      check: {reserved_variable: measure.zero_ended}
+      check: {reserved_variable: measure.zero_ended, no_row_context: measure.zero_ended}

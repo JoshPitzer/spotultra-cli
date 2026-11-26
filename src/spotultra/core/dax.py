@@ -144,14 +144,14 @@ def skip_comments(expr: str) -> str:
 
 def references(expr: str, tables: list[str]) -> dict:
     syntax, closing = _syntax(), config.data(*datafiles.LANGUAGES_DAX)["references"]
-    found = {"qualified": [], "bare": [], "strings": set(), "constructed": False}
+    found = {"qualified": [], "bare": [], "strings": set(), "constructed": False, "unwrapped": []}
     spaced = sorted((t for t in tables if not _simple().fullmatch(t)), key=len, reverse=True)
-    pending, i = None, 0
+    pending, i, calls, called = None, 0, [], False
     while i < len(expr):
         name = next((t for t in spaced if _spaced_at(expr, i, t)), None) if _starts_word(expr, i) else None
         if name:
             pending = expr[i : i + len(name)] if _next_code(expr, i + len(name)) == syntax["bracket"] else None
-            i += len(name)
+            i, called = i + len(name), False
             continue
         kind, text = token_at(expr, i)
         i += len(text)
@@ -161,9 +161,16 @@ def references(expr: str, tables: list[str]) -> dict:
             found["strings"].add(text[1:-1].replace(syntax["string_escaped"], syntax["string"]))
         if kind == "other" and text == closing["constructor_open"]:
             found["constructed"] = True
+        if kind == "other" and text == closing["call_open"]:
+            calls.append(called)
+        elif kind == "other" and text == closing["call_close"] and calls:
+            calls.pop()
+        called = kind == "word"
         if kind == "bracket":
             column = text[1:-1].replace(closing["close_escaped"], closing["close"])
             (found["qualified"].append((pending, column)) if pending is not None else found["bare"].append(column))
+            if pending is not None and not any(calls):
+                found["unwrapped"].append((pending, column))
             pending = None
             continue
         if kind in ("word", "quoted") and _next_code(expr, i) == syntax["bracket"]:

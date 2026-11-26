@@ -208,7 +208,7 @@ rules:
         lake_mixed: "Direct Lake on SQL: one source, no other storage mode, no calculated table over it; Direct Lake tables take no `expr` or `labels:`."
         entity_direct_query: "directQuery over a source is an `m:` table; an `entity:` in directQuery reads a published model."
       measure:
-        zero_ended: "No measure ends with `+ 0`; DAX variables start with `_`."
+        zero_ended: "No measure ends with `+ 0` or reads a column outside a function call; DAX variables start with `_`."
   unstated:
     fragment:
       joins: "*"

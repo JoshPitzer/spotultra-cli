@@ -16,7 +16,7 @@ from spotultra.errors import SpecError
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 ENTRY = PACKAGE / "commands" / "develop" / "check.py"
 SPEC = config.data(*datafiles.CHECK_RULES)
-LIST_CHARS = {"model": 1400, "report": 700, "checks": 40}
+LIST_CHARS = {"model": 1450, "report": 700, "checks": 40}
 USES = re.compile(r"datafiles\.(MESSAGES_\w+)\)(?:\[\"(\w+)\"\])?")
 
 

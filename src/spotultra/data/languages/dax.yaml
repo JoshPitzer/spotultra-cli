@@ -4,6 +4,8 @@ references:
   close_escaped: "]]"
   member: "{table}[{column}]"
   constructor_open: "{"
+  call_open: "("
+  call_close: ")"
   constructed_column: "Value[0-9]*"
 requests:
   evaluate_table: "EVALUATE '{table}'"
