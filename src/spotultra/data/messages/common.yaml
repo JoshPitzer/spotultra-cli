@@ -9,3 +9,13 @@ values:
   blank: BLANK
 options:
   param_form: "--param {item}: use NAME=VALUE"
+rules:
+  stated: {}
+  unstated:
+    shape:
+      files: [invalid_yaml, invalid_json, not_mapping, unreadable]
+    project:
+      files: [not_found]
+    fragment:
+      files: [lock_suffix]
+      values: [blank]

@@ -33,6 +33,7 @@ spotultra/
     design/           raster tooling for example report images: canvas framing, background estimation, the ruler and layer rendering; its internal hierarchy is detailed below
     naming.py         the naming convention for deployed items: the catalog's _settings/naming-conventions.yaml (written from data/settings/naming-conventions.yaml at catalog init), rendered over the project name
     library.py        reads data/library (source templates, probe)
+    authoring.py      the authoring rules: each `check` message's upfront statement (the `rules:` section beside it in its messages file, scoped by data/authoring/rules.yaml), rendered with the template values `check` reads into `guide model`, `guide report`, `guide hardening`, `discover` and `dictionary`; `uncovered` and `stale` keep every message stated or marked with the reason it needs none
     settings.py       a project's report template (theme, layout, power-bi-theme, styles, visuals, rules, assets) from the catalog that governs it, the one spotultra.yaml names or the default, validated on every read; set_values merges values into a template, validates the result and writes only what changed
     mcode.py          Power Query (M) generation shared by project, model and discovery, and the names an M expression reads from outside itself (`references`)
     model/            semantic types, spec (model.yaml loaded and parsed) over parsing/ (terms, table_spec, column_spec, member_spec, model_checks, policy_spec, storage_checks: the storage modes and calculated tables Direct Lake allows beside each other), TMDL writer, policy (a table's refresh policy: its TMDL properties, the RangeStart and RangeEnd parameters and the compatibility features it uses), declare (companions), edit (the operations on a model.yaml dict, applied) over editing/ (lookup, references, renames, changes, relationships, yaml_text), shape (deployed model rows to Model)
@@ -65,6 +66,7 @@ spotultra/
 | `core.checks` | config, datafiles, errors, core.specyaml, core.dax |
 | `core.connections` | config, datafiles |
 | `core.library` | config, datafiles, errors |
+| `core.authoring` | config, datafiles |
 | `core.catalog` | config, datafiles, errors, core.storage |
 | `core.storage` | config, datafiles, errors |
 | `core.raw` | config, datafiles, errors, core.storage |

@@ -490,3 +490,76 @@ theme:
   slot_missing: "{where}: slot {node} names no theme value"
   slot_mapping: "{where}: slot {node} names a mapping, not a value"
   slot_whole: "{where}: `{node}` is not a whole slot such as {{{{colors.ink}}}}"
+rules:
+  stated:
+    report:
+      cost:
+        grid_warning: "A table or matrix with {rules[grid_cost][min_columns]} or more columns from {rules[grid_cost][min_tables]} or more tables also has a measure, even a row count."
+      fields:
+        filter_measure_page: "A measure filters a visual (its `filters`), never a page."
+        unknown_column: "Every field is a column `Table[Column]` or a measure that the model holds, spelled as dictionary.md lists it."
+        rename: "A labelled field `{{Field: Label}}` goes in a YAML list, not in a comma-separated string."
+        top_measure: "`top` ranks by a measure."
+      page:
+        budget: "A page holds at most {layout[budgets][page]} figures and visuals and {layout[budgets][visuals]} charts and tables; group more into `views` or move detail to a page reached by `open`."
+        views_limit: "A page has at most {rules[limits][views]} views."
+        open_unknown: "`open` names pages of the report."
+        subtitle_long: "A page subtitle fits {layout[budgets][subtitle_chars]} characters on one line: it names the scope, and the date basis goes in measure descriptions and visual titles."
+        control_unknown: "`controls:` binds only the control ids the template section lists."
+        control_unbound: "Every control button the template section lists is bound to an action in `controls:`."
+        control_page_unknown: "A control's page target is a page of the report."
+        header_unknown: "`headers:` binds only the dynamic header ids the template section lists."
+        header_unbound: "Every dynamic header the template section lists is bound to a measure in `headers:`."
+        header_column: "A header binds a measure, never a column."
+        slots_held: "On a slotted template, a page has no more figures, visuals or slicers than the template section counts slots for."
+      visuals:
+        card_label: {rule: "A card or strip label fits one line of its callout; the date basis belongs in visual titles.", when: [rules, limits, label_fit]}
+        card_trend: "A card `trend` names a date column."
+        strip_count: "A strip holds {rules[limits][strip_min]} to {rules[limits][strip_max]} related figures."
+        reference_labels: "A card has at most {rules[limits][reference_labels]} reference labels, each a measure."
+        headline: "A headline names a text measure."
+        reference_line: "A chart `reference` names a measure."
+        top_column: "`top` needs a column to rank: the chart's category, or a table's first column."
+        slicer_range: "A range slicer mode takes a date or numeric column, a relative mode a date column."
+        heatmap_numeric: "`heatmap` and `databars` need a numeric value field."
+      figure_render:
+        binding: "A composite figure binds a measure for every dynamic component the template section lists."
+  unstated:
+    fragment:
+      page: [header_binding, budget_total, budget_charts, overflow_views, overflow_pages, view_label, control_problem, header_problem, gone]
+      visuals: [effects]
+    shape:
+      items: "*"
+      fields: [filter, labelled, top]
+      page: [width_positive, width_columns, view_needs, view_key, controls_mapping, headers_mapping, retired, page_key]
+      visuals: [slicer_mode, allowed, no_fields, type_key, catalog_keys, text_keys, subtitle, slicer_usage, option_bool]
+      writer: [pages, report_key, page_name, tooltip, tooltip_key]
+      figure_render: [font, caption]
+    template:
+      authoring: "*"
+      controls: "*"
+      cost: [grid_cost]
+      headers: "*"
+      navigation: "*"
+      slots: "*"
+      figure_components: "*"
+      palette: "*"
+      regions: "*"
+      template: "*"
+      theme: "*"
+      pbir: "*"
+      page: [margins, slicers_region, figures_region, headline_region, control_definition, control_page_absent, control_bookmark_absent, controls_template, headers_template, slicer_room, slicers_wrap, unplaced, text_room_one, text_room]
+      visuals: [rules_section, card_design, control_shape, slot_option, legend, databar_column, databar_type]
+      writer: [bookmark, asset, resource_type]
+      figure_render: [surface, unsupported]
+    project:
+      visuals: [catalog_missing]
+    notice:
+      page: [control_reference, header_sample]
+      visuals: [unrepresented]
+      figure_render: [compact]
+    same:
+      fields: [unknown_measure]
+      page: [overflow]
+      visuals: [strip_label, reference_measure, slicer_relative, databars_numeric]
+      figure_render: [dynamic, measure, progress, components, main]

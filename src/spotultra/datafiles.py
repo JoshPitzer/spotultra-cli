@@ -1,3 +1,4 @@
+AUTHORING_RULES = ("authoring", "rules.yaml")
 CAPABILITIES_FOLDER = ("capabilities",)
 CATALOG_BRIEF = ("catalog", "brief.md")
 CATALOG_BRIEF_REPORT = ("catalog", "brief-report.md")

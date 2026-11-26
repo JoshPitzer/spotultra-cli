@@ -1,9 +1,11 @@
 from ... import config, datafiles
+from ...core import authoring
 from ...core.project import Project
 from ...exchange import layout
 from ..shared import target
 from ..shared.publish.loading import model_for_report
 from ..shared.session import command_run, opening
+from . import guide
 
 
 def _texts() -> dict:
@@ -45,6 +47,7 @@ def run(project: Project, work: target.Work) -> dict:
         keys["tables"]: sum(1 for t in model.tables if not t.hidden and any(not c.hidden for c in t.columns)),
         keys["measures"]: len(measures),
         keys["chars"]: len(text),
+        keys["rules"]: guide.join(*(guide.rules_section(group, project) for group in authoring.dictionary_groups())),
     }
 
 

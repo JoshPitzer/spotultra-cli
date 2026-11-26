@@ -159,6 +159,15 @@ def test_check_and_dictionary_read_the_deployed_model(report_project):
     text = (root / "dictionary.md").read_text()
     assert written["measures"] == 2 and "| Segment | string | Segment. |" in text and "Order[CustomerId] -> Customer[Id]" in text
     assert "| measure | folder | description |" in text and "| measure | format |" not in text
+    from spotultra.core import authoring
+
+    assert all(
+        rule.splitlines()[0] in written["rules"]
+        for g in authoring.dictionary_groups()
+        for held in authoring.statements(g).values()
+        for rule in held
+        if isinstance(rule, str) and "{" not in rule
+    )
     (root / "report.yaml").write_text((root / "report.yaml").read_text().replace("values: [Revenue]", "values: [Profit]"))
     with pytest.raises(SpecError, match="unknown measure 'Profit'"):
         replay(tenant, root, lambda project, work: check.run(project, work), command="check")

@@ -534,6 +534,7 @@ result:
   tables: tables
   measures: measures
   chars: chars
+  rules: rules
   path: path
   changes: changes
   errors: errors

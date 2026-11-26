@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 from ... import config, datafiles
-from ...core import library, settings
+from ...core import authoring, library, settings
 from ...core.catalog import content as catalog_content
 from ...core.catalog import records as catalog_records
 from ...core.catalog import roots as catalog_roots
@@ -80,7 +80,34 @@ def leaf(section: str, project: Project | None = None) -> str:
         parts += [named.format(name=n, expression=project.source_expression(n)) + _source(s) for n, s in project.sources.items()]
     elif section == section_name("model") and project and project.source:
         parts.append(_source(project.source))
+    held = next((k for k in _headings()["leaves"] if section_name(k) == section), section)
+    parts += [rules_section(group, project) for group in authoring.groups(held, project is not None and project.workflow == WORKFLOWS[1])]
     return join(*parts)
+
+
+def rules_section(group: str, project: Project | None = None, report_template: str | None = None) -> str:
+    try:
+        found = _template(project, report_template)
+    except SpecError:
+        found = None
+    if found is None:
+        return authoring.unavailable()
+    _, template, layout = found
+    return "\n".join(authoring.lines(group, layout=layout, rules=template["rules"], core_limits=exchange_layout.names()["core_limits"]))
+
+
+def _template(project: Project | None, report_template: str | None) -> tuple | None:
+    root = catalog_roots.catalog_root(required=bool(project) or report_template is not None)
+    if root is None:
+        return None
+    chosen = report_template or (project.report_template if project else None)
+    folder = catalog_templates.locate_report_template(root, chosen) if chosen else catalog_records.report_template_dir(root)
+    template = catalog_content.read_report_template(folder)
+    override = project.theme if project and report_template is None else None
+    problems = settings.problems_in(folder, template, override)
+    if problems:
+        raise SpecError("\n".join(problems))
+    return folder, template, theme_mod.values_of(template["theme"], template["layout"], override)["layout"]
 
 
 def _source(source: dict) -> str:
@@ -165,19 +192,13 @@ def _page_bindings(slots: list[dict]) -> list[str]:
 
 def template_section(project: Project | None = None, report_template: str | None = None) -> str:
     texts, joins = _texts(), exchange_layout.texts()["joins"]
-    root = catalog_roots.catalog_root(required=bool(project) or report_template is not None)
     lookup = texts["lookup"]
-    if root is None:
+    found = _template(project, report_template)
+    if found is None:
         return texts["no_catalog"].format(lookup=lookup)
+    folder, template, layout = found
     chosen = report_template or (project.report_template if project else None)
-    folder = catalog_templates.locate_report_template(root, chosen) if chosen else catalog_records.report_template_dir(root)
-    template = catalog_content.read_report_template(folder)
-    override = project.theme if project and report_template is None else None
-    problems = settings.problems_in(folder, template, override)
-    if problems:
-        raise SpecError("\n".join(problems))
     name = catalog_records.template_record(folder)[exchange_layout.names()["template_record"]["name"]]
-    layout = theme_mod.values_of(template["theme"], template["layout"], override)["layout"]
     rules = template["rules"]
     facts = texts["slicer_modes"].format(
         modes=joins["list"].join(rules["slicers"]["modes"]), date=rules["slicers"]["date"], default=rules["slicers"]["default"]
@@ -185,8 +206,7 @@ def template_section(project: Project | None = None, report_template: str | None
     selection = texts["named_template"] if report_template is not None else texts["project_selection"] if chosen else texts["catalog_default"]
     lines = [texts["heading"].format(name=name, selection=selection), lookup, ""]
     _slot_lines(lines, texts, joins, layout, rules)
-    labels = texts["label_fit"] if rules["limits"]["label_fit"] else ""
-    lines += [texts["text_limits"].format(subtitle=layout["budgets"]["subtitle_chars"], labels=labels), facts, ""]
+    lines += [facts, ""]
     _visual_lines(lines, texts, joins, template)
     lines.append(texts["text_box"])
     lines.append("")

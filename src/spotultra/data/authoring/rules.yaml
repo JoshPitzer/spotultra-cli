@@ -1,0 +1,52 @@
+key: rules
+stated: stated
+unstated: unstated
+whole: "*"
+rule: rule
+when: when
+path: "{section}.{key}"
+scope:
+  - {file: MESSAGES_CORE_MODEL}
+  - {file: MESSAGES_CORE_REPORT}
+  - {file: MESSAGES_DEVELOP, sections: [check, edit]}
+  - {file: MESSAGES_CORE_CORE, sections: [checks, dax, specyaml]}
+  - {file: MESSAGES_COMMON, sections: [files, values]}
+leaves:
+  model: [model]
+  report: [report]
+  hardening: [checks]
+production: [checks]
+dictionary: report
+shown:
+  model: [model, yaml]
+  report: [report, yaml]
+  checks: [checks]
+reasons:
+  fragment: part of another message, never shown alone
+  shape: the form of a key or value (a type, a required or unknown key, a list or mapping), which the key reference and examples give and the message names
+  template: about a report template or the catalog's settings, which the author of model.yaml or report.yaml does not write
+  project: about spotultra.yaml, the catalog or a missing file, not the authored file
+  notice: reports a consequence or a choice once made; there is nothing to follow beforehand
+  same: stated by another rule of its section
+  other_command: a message of another command
+heading: "## Rules `check` holds the file to"
+intro: "Follow these as you write; `check` refuses or warns on each."
+section: "{heading}:"
+line: "- {rule}"
+headings:
+  table: Tables
+  column: Columns
+  model: Model
+  measure: Measures
+  compare: Comparisons
+  refresh_policy: Refresh policy
+  label_keys: Label codes
+  check: DAX
+  cost: Query cost
+  fields: Fields
+  page: Pages
+  visuals: Visuals
+  figure_render: Figures
+  checks: Checks
+  specyaml: YAML
+no_catalog: "The rules with their limits print once a catalog and its report template are selected."
