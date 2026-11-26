@@ -106,8 +106,8 @@ guide:
   label_fit: "; each card and strip label fits its callout on one line"
   keys_marker: "<!-- model keys -->"
   model_keys: >-
-    Model keys: {model} (`compare: {{prior_year: [measures]}}` adds the prior-year measures the template names). Table keys: m or source,
-    {tables}. Column keys: {columns}, {label_columns} (`labels` sort as written, `else_sort` is first or last); `source:` tables only:
+    Model keys: {model} (`compare: {{prior_year: [measures]}}` adds the prior-year measures the template names). Table keys: m, source (`from_source` names
+    another source) or dax (a DAX calculated table), {tables}. Column keys: {columns}, {label_columns} (`labels` sort as written, `else_sort` is first or last); `source:` tables only:
     {source_columns}. An `m:` table's M sets names and types. Measure keys: {measures}. Types: {types}.
   no_bindings: "Page bindings: none."
   any_kind: any
@@ -138,6 +138,18 @@ init:
     report project: the report is named '{report}' and binds to the deployed semantic model '{model}' in workspace '{workspace}'; nothing
     here builds, deploys or refreshes that model
   report_template: "report template: {name}"
+  sources_written: "sources: {names}; tables name theirs with `from_source:` (none means {first}); the model guide says how"
+  source_unprofiled: >-
+    data source {data_source} has no saved connection profile to take its source from ({connections}). Profile it with `spotultra connection discover
+    <connection-guid> --workspace <workspace>`, or give its source here as `--template {name}=<template> --param {name}.<parameter>=<value>` or
+    `--source-file {name}=<file>`
+  source_profiles: "data source {data_source} has several profiled connections ({connections}); give its source as `--template {name}=<template> --param {name}.<parameter>=<value>` or `--source-file {name}=<file>`"
+  source_unknown: "{given} names source {name}; this project's sources are:\n{names}"
+  source_twice: "source {name} is given more than once; give each source one --template or --source-file"
+  source_unqualified: "with several sources, qualify each: `--template NAME=<template>`, `--source-file NAME=<file>`, `--param NAME.<parameter>=<value>`"
+  no_connections: none recorded
+  param_source_unknown: "--param {name}.<parameter> names source {name}, which no --template {name}=<template> or --source-file {name}=<file> gives; the sources given are:\n{names}"
+  no_named_sources: "(none named)"
   next_report: "next: `spotultra dictionary` (reads the deployed model into dictionary.md), write report.yaml, `spotultra check`, `spotultra ship`"
 workflow:
   chosen: "workflow: {workflow} ({path})"

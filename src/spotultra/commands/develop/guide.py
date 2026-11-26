@@ -75,7 +75,10 @@ def leaf(section: str, project: Project | None = None) -> str:
         parts.append(_sections()[_headings()["checks"]])
     if section == section_name("report"):
         parts.insert(0, template_section(project))
-    if section == section_name("model") and project and project.source:
+    if section == section_name("model") and project and project.sources:
+        named = exchange_layout.texts()["guide"]["named_source"]
+        parts += [named.format(name=n, expression=project.source_expression(n)) + _source(s) for n, s in project.sources.items()]
+    elif section == section_name("model") and project and project.source:
         parts.append(_source(project.source))
     return join(*parts)
 

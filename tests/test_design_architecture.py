@@ -251,6 +251,12 @@ PACKAGES = {
         "building": {"loading", "member_palette"},
         "deployment": {"bind_refresh", "building", "deploying", "loading", "refreshing"},
     },
+    "commands.develop.init": {
+        "given": set(),
+        "profiles": set(),
+        "sources": {"given", "profiles"},
+        "command": {"sources"},
+    },
     "commands.sources.connection": {
         "context": set(),
         "messages": set(),

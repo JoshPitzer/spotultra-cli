@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from ....core import datasource, library
-from ....core.catalog import layout as catalog_layout
 from ....core.project import PROJECT_FILE, is_guid
 from ....errors import ProjectError
 from ....exchange import instructions, layout
@@ -25,10 +24,7 @@ def project_name(source_name: str | None, connection_id: str) -> str:
 
 
 def source_name(root: Path, stored: dict) -> str | None:
-    names = layout.names()
-    data_source = stored.get(names["connection_record"]["data_source"])
-    source_home = root / catalog_layout.DATA_SOURCES_DIR / str(data_source)
-    return datasource.record(source_home).get(names["data_source_record"]["name"]) if (source_home / datasource.RECORD_FILE).is_file() else data_source
+    return datasource.label(root, stored.get(layout.names()["connection_record"]["data_source"]))
 
 
 def template_config(template: str, values: dict) -> dict:

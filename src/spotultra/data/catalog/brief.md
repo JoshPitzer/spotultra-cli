@@ -10,7 +10,7 @@ They are two projects. The semantic model is built in the project folder below. 
 
 - Requirement: `{requirement_path}/raw/` (what the user handed over, as received; `manifest.json` lists it)
 - Source documentation: {source_paths} (each `raw/`, as received)
-- Connection profile, the schema and values as the connection sees them: {profile_paths}
+- Connection profile, the schema and values as the connection sees them: {profile_paths} (one per data source; the project reads each as its own source)
 - Project folder, already initialised with `spotultra.yaml`: `{project_folder}`
 
 Read nothing else outside the project folder except through the SpotUltra CLI. If the CLI does not give you something you need, stop and say so in your hand-back.

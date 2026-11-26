@@ -48,6 +48,12 @@ def record(home: Path) -> dict:
     return raw.read_json(home / RECORD_FILE)
 
 
+def label(root: Path, data_source_id: str | None) -> str | None:
+    home = root / catalog_layout.DATA_SOURCES_DIR / str(data_source_id)
+    named = config.data(*datafiles.EXCHANGE_LAYOUT)["data_source_record"]["name"]
+    return (record(home).get(named) or data_source_id) if data_source_id and (home / RECORD_FILE).is_file() else data_source_id
+
+
 def locate(root: Path, reference: str) -> Path:
     reference = (reference or "").strip()
     if not reference:

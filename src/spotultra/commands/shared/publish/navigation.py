@@ -3,7 +3,7 @@ import json
 from .... import config, datafiles
 from ....core import library, mcode
 from ....core.discovery import models
-from ....core.project import DISCOVERY_DIR, PROJECT_FILE, Project, fill, resolve_source
+from ....core.project import DISCOVERY_DIR, PROJECT_FILE, Project, fill, resolve_sources
 from ....errors import ProjectError
 from ....exchange import layout
 
@@ -16,15 +16,39 @@ def model_source(project: Project) -> dict | None:
     if not project.source:
         return None
     try:
-        resolved = resolve_source(project)
+        resolved = resolve_sources(project)
     except ProjectError as e:
         return {"error": str(e)}
+    profiled = _profile_rows(project)
+    template_key, laid = library.spec_keys()[PROJECT_FILE]["template"], layout.names()["profile_source"]["laid_over"]
+    given = project.named_sources
+    navigators = {
+        name: _navigator(found[library.spec_keys()["source"]["table_m"]].strip(), profiled.get(name, ({}, {}, {})), given[name].get(template_key, laid))
+        for name, found in resolved.items()
+    }
+
+    def pick(source: str | None):
+        if source is not None and source not in project.sources:
+            raise ProjectError(_texts()["source_unknown"].format(name=source, names=config.listed(project.sources) or _texts()["no_sources"]))
+        return navigators[project.first_source if source is None else source]
+
+    def navigate(reference, kinds: dict | None = None, source: str | None = None) -> str:
+        return pick(source)[0](reference, kinds)
+
+    def unlisted(reference, origins: list[str], source: str | None = None) -> list[str] | None:
+        return pick(source)[1](reference, origins)
+
+    named = library.spec_keys()["source"]["resolved"]
+    expressions = {k: v for found in resolved.values() for k, v in found["expressions"].items()}
+    groups = {project.source_expression(name): list(found["expressions"]) for name, found in resolved.items()}
+    return {"expressions": expressions, named["groups"]: groups, named["reads"]: project.source_expression, "navigate": navigate, "unlisted": unlisted}
+
+
+def _navigator(table_m: str, profiled: tuple, template: str):
+    rows, kinds_of, columns_of = profiled
     names, source_keys, name = layout.names(), library.spec_keys()["source"], models.COLUMNS["name"]
     item = source_keys["item"]
-    table_m = resolved[source_keys["table_m"]].strip()
     needed = set(mcode.PLACEHOLDER.findall(table_m)) - {name}
-    rows, kinds_of, columns_of = _profile_rows(project)
-    template = project.source.get(library.spec_keys()[PROJECT_FILE]["template"], names["profile_source"]["laid_over"])
 
     def navigate(reference, kinds: dict | None = None) -> str:
         if isinstance(reference, dict):
@@ -50,7 +74,7 @@ def model_source(project: Project) -> dict | None:
             return None
         return [o for o in origins if o not in columns_of[table]] if columns_of[table] else []
 
-    return {"expressions": resolved["expressions"], "navigate": navigate, "unlisted": unlisted}
+    return navigate, unlisted
 
 
 def _item_kind(kinds: dict, row: dict) -> dict:
@@ -64,15 +88,21 @@ def _kinds(given: dict, rows: dict, kinds_of: dict) -> dict:
     return _item_kind({k: kind for k, kind in kinds.items() if k in row and str(row[k]) == str(given.get(k))}, given)
 
 
-def _profile_rows(project: Project) -> tuple[dict[str, dict], dict[str, dict], dict[str, list[str]]]:
+def _profile_rows(project: Project) -> dict[str | None, tuple[dict[str, dict], dict[str, dict], dict[str, list[str]]]]:
     path = project.work / DISCOVERY_DIR / layout.names()["work_files"]["profile_json"]
     if not path.exists():
-        return {}, {}, {}
+        return {}
     keys = layout.names()["profile_record"]
     try:
         saved = json.loads(path.read_text())
     except ValueError:
-        return {}, {}, {}
+        return {}
+    if keys["sources"] in saved:
+        return {name: _rows(summary, keys) for name, summary in (saved[keys["sources"]] or {}).items()}
+    return {None: _rows(saved, keys), project.first_source: _rows(saved, keys)}
+
+
+def _rows(saved: dict, keys: dict) -> tuple[dict[str, dict], dict[str, dict], dict[str, list[str]]]:
     tables = saved.get(keys["tables"]) or []
     held = {t[keys["name"]]: t.get(keys["source"]) or {models.COLUMNS["name"]: t[keys["name"]]} for t in tables}
     kinds_of = {t[keys["name"]]: t.get(keys["source_kinds"]) or {} for t in tables}

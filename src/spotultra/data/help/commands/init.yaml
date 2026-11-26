@@ -3,11 +3,11 @@ arguments:
   --in-catalog: "develop the project in the Spotultra catalog: its files go in its GUID folder there; ask the human whether they want this or --directory. With --requirement the choice is recorded on the requirement, and its later projects need neither option"
   --directory: "develop in this folder, which the human chose; with --requirement, each of its projects is created in it as <folder>/semantic-models or interactive-reports/<project name> and the choice is recorded on the requirement, else the project's files go in the folder itself; the catalog keeps the GUID folder, work folder and a record of the folder"
   --requirement: "the requirement this project serves (id, id prefix or name); the project is created inside the catalog, named from its name, linked to its data sources (`spotultra requirement set` changes both), and registered in its projects.json"
-  --template: "source template (`spotultra sources`); a model project takes it or --source-file, a report project neither"
-  --source-file: "model project: a YAML file holding the source written as M, as spotultra.yaml `source` holds it (`parameters`, `params`, `source_m`, `list_m`, `table_m`), such as the one a connection's profile records; written into spotultra.yaml laid over the `custom` template with its own `parameters` (none when absent) in place of the template's, in place of --template"
+  --template: "source template (`spotultra sources`); a model project takes it or --source-file, a report project neither. With several sources, NAME=TEMPLATE for each (NAME is the source's name in spotultra.yaml `sources`, from the data source's name with --requirement; unqualified means the first). With --requirement, a source given neither is taken from its data source's saved connection profile"
+  --source-file: "model project: a YAML file holding the source written as M, as spotultra.yaml `source` holds it (`parameters`, `params`, `source_m`, `list_m`, `table_m`), such as the one a connection's profile records; written into spotultra.yaml laid over the `custom` template with its own `parameters` (none when absent) in place of the template's, in place of --template; NAME=FILE for source NAME of several"
   --model: "report project: dataset GUID of the deployed semantic model the report binds to"
   --model-workspace: "report project: the GUID of the model's workspace when it differs from --workspace"
-  --param: "template parameter NAME=VALUE; repeat for each the template declares; with --source-file, a value set on top of the file's `params`"
+  --param: "template parameter NAME=VALUE; repeat for each the template declares; with --source-file, a value set on top of the file's `params`; SOURCE.NAME=VALUE sets it for source SOURCE"
   --workspace: "the GUID of the workspace to deploy into; with --requirement, default: the workspace its connection was discovered in"
   --connection: the GUID of the connection that reaches the source, bound as named with no matching when the model has a single data source; saved profiles are tried in project source order, then tenant connection registration order
   --name: "project name: the naming convention makes every deployed name from it, by default `<name> Semantic Model` and `<name> Report` (default: the requirement's overview name, else the folder name)"
@@ -16,6 +16,8 @@ arguments:
   --authorized-by-user: "the human has authorized SpotUltra to create, change and refresh the requirement's items in --workspace; recorded on the requirement, so its projects ask nothing more (on the project when it has no requirement)"
   --report-template: "the report template this project builds with, by id or name (`spotultra report-template` lists them; default: the catalog's default template); written as `report_template` in spotultra.yaml, by id, only when given: a project without it follows the catalog's default, including a later change of default"
 metavars:
+  template: "[NAME=]TEMPLATE"
+  source_file: "[NAME=]FILE"
   requirement: ID
-  param: "NAME=VALUE"
+  param: "[SOURCE.]NAME=VALUE"
   report_template: "ID|NAME"

@@ -7,6 +7,7 @@ from .catalog import layout as catalog_layout
 from .catalog import mapping as catalog_mapping
 
 RECORD_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["connection_record"]
+PROFILE_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["project_paths"]["profile"]
 
 
 def store(root: Path, record: dict, data_source_id: str, tenant_id: str) -> dict:
@@ -47,6 +48,29 @@ def homes(root: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_dir() and (p / RECORD_FILE).is_file()) if folder.is_dir() else []
 
 
+def profiled(root: Path, connection_id: str) -> bool:
+    return (home(root, connection_id) / PROFILE_FILE).is_file()
+
+
+def profile(root: Path, connection_id: str) -> dict:
+    record = home(root, connection_id) / RECORD_FILE
+    if not profiled(root, connection_id) or not record.is_file():
+        return {}
+    return raw.read_json(record).get(config.data(*datafiles.EXCHANGE_LAYOUT)["connection_record"]["profile"]) or {}
+
+
+def details(stored: dict) -> tuple[str | None, str | None]:
+    names = config.data(*datafiles.EXCHANGE_LAYOUT)
+    members = names["members"]
+    found = (stored.get(names["connection_record"]["connection"]) or {}).get(members["connection_details"]) or {}
+    return found.get(members["details_type"]), found.get(members["details_path"])
+
+
+def stored_details(root: Path, connection_id: str) -> tuple[str | None, str | None]:
+    record = home(root, connection_id) / RECORD_FILE
+    return details(raw.read_json(record)) if record.is_file() else (None, None)
+
+
 def listing(root: Path) -> list[dict]:
     mapping = catalog_mapping.mapping(root)
     names = config.data(*datafiles.EXCHANGE_LAYOUT)
@@ -55,14 +79,14 @@ def listing(root: Path) -> list[dict]:
     for home in homes(root):
         stored = raw.read_json(home / RECORD_FILE)
         record = stored.get(keys["connection"]) or {}
-        details = record.get(members["connection_details"]) or {}
+        kind, path = details(stored)
         source = stored.get(keys["data_source"])
         out.append(
             {
                 shown["connection"]: home.name,
                 shown["name"]: record.get(members["connection_name"]),
-                shown["type"]: details.get(members["details_type"]),
-                shown["path"]: details.get(members["details_path"]),
+                shown["type"]: kind,
+                shown["path"]: path,
                 shown["data_source"]: (mapping.get(source) or {}).get(entries["name"]) or source,
                 shown["observed_utc"]: stored.get(keys["observed_utc"]),
             }

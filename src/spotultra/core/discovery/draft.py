@@ -85,12 +85,33 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def merged(summaries: dict, first: str) -> dict:
+    p, member = _profiled(), config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
+    taken = {t[p["name"]] for t in summaries.get(first, {}).get(p["tables"]) or []}
+    tables, joins = [], []
+    for name, summary in summaries.items():
+        renamed = {}
+        for table in summary.get(p["tables"]) or []:
+            held = table[p["name"]]
+            shown = held if name == first or held not in taken else _lines()["source_table"].format(source=name, table=held)
+            taken.add(shown)
+            renamed[held] = shown
+            meta = table.get(p["source"]) or {library.spec_keys()["discovery"]["columns"]["name"]: held}
+            tables.append({**table, p["name"]: shown, p["source"]: meta, **({} if name == first else {p["from_source"]: name})})
+        for join in summary.get(p["joins"]) or []:
+            ends = {k: _split(join[k]) for k in (p["from"], p["to"])}
+            joins.append({**join, **{k: member.format(table=renamed.get(t, t), column=c) for k, (t, c) in ends.items()}})
+    return {p["tables"]: tables, p["joins"]: joins}
+
+
 def _table_lines(out, tables, p, names, refs, member, lines, keys, types, draft) -> tuple[list, dict]:
     dates: list[tuple[str, str]] = []
     column_names: dict[tuple[str, str], str] = {}
     for table in tables:
         out.append(lines["table"].format(name=_key(names[table[p["name"]]])))
         out.append(lines["table_entry"].format(key=keys["source"], value=_source(table)))
+        if table.get(p["from_source"]):
+            out.append(lines["table_entry"].format(key=keys["from_source"], value=_scalar(table[p["from_source"]])))
         out.append(lines["table_section"].format(key=keys["columns"]))
         for column in table[p["columns"]]:
             for display, spec, note in _column(table, column, member.format(table=table[p["name"]], column=column[p["name"]]) in refs, draft):
@@ -285,9 +306,9 @@ def _year(value) -> int | None:
 
 def _source(table: dict) -> str:
     p = _profiled()
-    meta = table.get(p["source"]) or {}
-    if set(meta) <= {library.spec_keys()["discovery"]["columns"]["name"]}:
-        return _scalar(table[p["name"]])
+    meta, name = table.get(p["source"]) or {}, library.spec_keys()["discovery"]["columns"]["name"]
+    if set(meta) <= {name}:
+        return _scalar(meta.get(name, table[p["name"]]))
     return _flow(meta)
 
 

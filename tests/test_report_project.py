@@ -9,7 +9,7 @@ from spotultra import config
 from spotultra.commands.design.templates import report_template
 from spotultra.commands.develop import check, dictionary, edit, ship
 from spotultra.commands.develop import guide as guide_cmd
-from spotultra.commands.develop import init as init_cmd
+from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.operate import query as query_cmd
 from spotultra.commands.shared.publish import deployment
 from spotultra.commands.shared.session import opening

@@ -46,6 +46,7 @@ profile:
   midnight: ", {count:,} at 00:00)"
   close: ")"
 draft:
+  source_table: "{source} {table}"
   entry: "{key}: {value}"
   section: "{key}:"
   expression: "  {name}: |"

@@ -69,7 +69,24 @@ def references(m: str) -> set[str]:
     return reader.free
 
 
-def tokens(m: str, lexical: dict) -> list[tuple[str, bool]]:
+def qualified(source: str | None, name: str) -> str:
+    return name if source is None else config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["qualified"].format(source=source, name=name)
+
+
+def renamed(m: str, names: dict[str, str]) -> str:
+    lexical = config.data(*datafiles.LANGUAGES_M)["lexical"]
+    reader = _Reader(tokens(m, lexical), lexical)
+    reader.walk(0, len(reader.found), ())
+    out, at = [], 0
+    for i in sorted(reader.spots):
+        text, _, start, end = reader.found[i]
+        if text in names:
+            out += [m[at:start], names[text]]
+            at = end
+    return "".join([*out, m[at:]])
+
+
+def tokens(m: str, lexical: dict) -> list[tuple[str, bool, int, int]]:
     comments, texts, quoted, quote = lexical["comments"], lexical["texts"], lexical["quoted"], lexical["quote"]
     symbols = sorted(lexical["symbols"], key=len, reverse=True)
     identifier, skipped, keywords = re.compile(lexical["identifier"]), re.compile(lexical["skipped"]), set(lexical["keywords"])
@@ -83,26 +100,26 @@ def tokens(m: str, lexical: dict) -> list[tuple[str, bool]]:
             i = len(m) if j < 0 else j + len(comments[comment])
         elif m.startswith(quoted, i):
             j = _closing(m, i + len(quoted))
-            found.append((m[i + len(quoted) : j - len(quote)].replace(lexical["escaped_quote"], quote), True))
+            found.append((m[i + len(quoted) : j - len(quote)].replace(lexical["escaped_quote"], quote), True, i, j))
             i = j
         elif text is not None:
             i = _closing(m, i + len(text))
         elif match := skipped.match(m, i):
             i = match.end()
         elif match := identifier.match(m, i):
-            found.append((match.group(), match.group() not in keywords))
+            found.append((match.group(), match.group() not in keywords, i, match.end()))
             i = match.end()
         elif symbol is not None:
-            found.append((symbol, False))
+            found.append((symbol, False, i, i + len(symbol)))
             i += len(symbol)
         else:
             i += 1
     return found
 
 
-def _pairs(found: list[tuple[str, bool]], groups: dict) -> dict[int, int]:
+def _pairs(found: list[tuple[str, bool, int, int]], groups: dict) -> dict[int, int]:
     pairs, open_at = {}, []
-    for i, (text, name) in enumerate(found):
+    for i, (text, name, _, _) in enumerate(found):
         if not name and text in groups:
             open_at.append(i)
         elif not name and open_at and text == groups[found[open_at[-1]][0]]:
@@ -111,17 +128,19 @@ def _pairs(found: list[tuple[str, bool]], groups: dict) -> dict[int, int]:
 
 
 class _Reader:
-    def __init__(self, found: list[tuple[str, bool]], lexical: dict):
+    def __init__(self, found: list[tuple[str, bool, int, int]], lexical: dict):
         self.found, self.words = found, lexical
         self.pairs = _pairs(found, lexical["groups"])
         self.free: set[str] = set()
+        self.spots: set[int] = set()
 
     def walk(self, start: int, end: int, scopes: tuple[frozenset, ...]) -> None:
         i = start
         while i < end:
-            text, name = self.found[i]
+            text, name = self.found[i][:2]
             if name and not any(text in scope for scope in scopes):
                 self.free.add(text)
+                self.spots.add(i)
             if name:
                 i += 1
             elif i in self.pairs:

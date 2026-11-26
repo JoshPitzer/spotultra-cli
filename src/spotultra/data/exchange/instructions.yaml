@@ -175,13 +175,15 @@ refusals:
     move report.yaml into the folder it prints, and ship from there
     (`spotultra guide report-project`).
   init_kind: >-
-    init needs exactly one of:
+    init needs one of:
 
-    --template <source template> for a model project
+    --template <source template> for a model project (repeat as --template NAME=<template> for each of several sources)
 
-    --source-file <YAML file holding the source written as M> for a model project
+    --source-file <YAML file holding the source written as M> for a model project (repeat as --source-file NAME=<file>)
 
     --model <dataset GUID of the deployed semantic model> for a report project
+
+    With --requirement, a model project takes each source it is not given from its data source's saved connection profile.
   unknown_template: "unknown source template '{template}'; available:\n{available}"
   template_unknown_params: "template {template} has no parameters:\n{unknown}\nits parameters:\n{declared}"
   template_missing_params: "template {template} needs --param for:\n{about}"
@@ -357,6 +359,7 @@ init:
   next_model: "next: `spotultra check`; {path} already exists, and `spotultra discover` leaves it alone"
   next_requirement: "next: `spotultra catalog`; it prints the Brief to give a fresh agent that builds this project"
 guide:
+  named_source: "## Source {name}, the expression `{expression}`\n\n"
   template_source: "## This project's source template: {template}\n\n```yaml\n{source}\n```"
   own_source: "## This project's source: its own M, from spotultra.yaml `source`\n\n```yaml\n{source}\n```"
 connection_next:

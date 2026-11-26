@@ -1,6 +1,6 @@
 from conftest import WORKSPACE
 
-from spotultra.commands.develop import init as init_cmd
+from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.requirements import requirement as requirement_cmd
 from spotultra.core.project import MODEL_FILE

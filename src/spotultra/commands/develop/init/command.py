@@ -3,19 +3,20 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles
-from ...core import datasource, library, naming, requirement, settings
-from ...core import project as project_spec
-from ...core.catalog import inventory as catalog_inventory
-from ...core.catalog import layout as catalog_layout
-from ...core.catalog import records as catalog_records
-from ...core.catalog import roots as catalog_roots
-from ...core.catalog import templates as catalog_templates
-from ...core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, is_guid
-from ...errors import ProjectError
-from ...exchange import instructions, layout
-from ..shared import workspaces
-from ..shared.session import authorization, inputs, opening, project_records
+from .... import config, datafiles
+from ....core import datasource, naming, requirement, settings
+from ....core import project as project_spec
+from ....core.catalog import inventory as catalog_inventory
+from ....core.catalog import layout as catalog_layout
+from ....core.catalog import records as catalog_records
+from ....core.catalog import roots as catalog_roots
+from ....core.catalog import templates as catalog_templates
+from ....core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, is_guid
+from ....errors import ProjectError
+from ....exchange import instructions, layout
+from ...shared import workspaces
+from ...shared.session import authorization, opening, project_records
+from . import sources as init_sources
 
 
 def _texts() -> dict:
@@ -40,7 +41,8 @@ def run(
     authorized: bool = False,
 ) -> str:
     workspace = _workspace(workspace, requirement_ref)
-    _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection)
+    template, source_file = _listed(template), _listed(source_file)
+    _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection, bool(requirement_ref))
     kind = catalog_layout.INTERACTIVE_REPORTS_DIR if model else catalog_layout.SEMANTIC_MODELS_DIR
     root_catalog = catalog_roots.catalog_root()
     link = _link(requirement_ref, kind, root_catalog) if requirement_ref else None
@@ -74,8 +76,8 @@ def _workspace(given: str | None, requirement_ref: str | None) -> str:
     return str(given)
 
 
-def _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection) -> None:
-    if [bool(template), bool(source_file), bool(model)].count(True) != 1:
+def _check_options(template, source_file, model, directory, in_catalog, workspace, model_workspace, connection, linked) -> None:
+    if (model and (template or source_file)) or not (model or template or source_file or linked):
         raise ProjectError(instructions.text("init_kind"))
     if directory and in_catalog:
         raise ProjectError(instructions.text("where_to_develop"))
@@ -90,25 +92,30 @@ def _check_options(template, source_file, model, directory, in_catalog, workspac
             raise ProjectError(instructions.text("not_guid", where="init", key=option, value=value, what=things[what]))
 
 
+def _listed(value) -> list[str]:
+    return [value] if isinstance(value, str) else list(value or [])
+
+
 def _project_values(params, source_file, template, directory, force, link, guid, name, workspace, connection, chosen, workflow) -> tuple[Path, Path, dict]:
-    values = inputs.params(params)
-    source = _given(source_file, values) if source_file else _templated(template, values)
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
     if path.exists() and not force:
         raise ProjectError(_texts()["exists"].format(path=path))
     if link and not link["data_sources"]:
         raise ProjectError(_texts()["no_data_source"].format(requirement=link["requirement"]))
+    sources, connections, several = init_sources.resolved(template, source_file, params, link)
     keys = spec = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
     config_data = {
         keys["project"]: guid,
         keys["name"]: name or root.name,
         keys["workspace"]: workspace,
-        keys["source"]: source,
+        **({keys["sources"]: sources} if several else {keys["source"]: next(iter(sources.values()))}),
     }
     if link:
         config_data[spec["requirement"]] = link["requirement"]
         config_data[spec["data_sources"]] = link["data_sources"]
+    if several and connections:
+        config_data[spec["connections"]] = connections
     if connection:
         config_data[keys["connection"]] = connection
     if chosen:
@@ -123,9 +130,12 @@ def _write_project(root, path, config_data, home, guid, kind, link, authorized, 
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
     loaded = project_spec.load(root)
-    table_m = project_spec.resolve_source(loaded)[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
+    resolved = project_spec.resolve_sources(loaded)[loaded.first_source]
+    table_m = resolved[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
     lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
+    if loaded.sources:
+        lines.append(_texts()["sources_written"].format(names=config.listed(loaded.sources), first=loaded.first_source))
     lines.append(_texts()["workflow"].format(workflow=loaded.workflow))
     lines.append(_next(told, link, root / MODEL_FILE))
     _authorize(authorized, root, workspace)
@@ -156,31 +166,6 @@ def _next(told: dict, link: dict | None, model: Path) -> str:
     if model.exists():
         return told["next_model"].format(path=model)
     return told["next"].format(model=MODEL_FILE)
-
-
-def _templated(template: str, values: dict) -> dict:
-    templates = library.sources()
-    if template not in templates:
-        raise ProjectError(instructions.text("unknown_template", template=template, available=config.listed(templates)))
-    source_keys = config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]
-    declared = templates[template].get(source_keys["parameters"]) or {}
-    unknown = sorted(set(values) - set(declared))
-    if unknown:
-        listed = config.listed(declared) or instructions.text("no_parameters")
-        raise ProjectError(instructions.text("template_unknown_params", template=template, unknown=config.listed(unknown), declared=listed))
-    missing = [k for k, v in declared.items() if k not in values and not (isinstance(v, dict) and source_keys["parameter_default"] in v)]
-    if missing:
-        about = config.listed(instructions.text("template_param_about", name=k, about=(declared[k] or {}).get("about", "")) for k in missing)
-        raise ProjectError(instructions.text("template_missing_params", template=template, about=about))
-    keys = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
-    return {keys["template"]: template, keys["params"]: values}
-
-
-def _given(path: str, values: dict) -> dict:
-    file, given = inputs.source_file(path, values)
-    source = project_spec.given_source(given)
-    project_spec.resolve_source(project_spec.Project(file.parent, file.stem, "", source))
-    return source
 
 
 def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | None:
@@ -216,12 +201,7 @@ def _registered(link: dict | None, guid: str) -> str:
     if not link:
         return ""
     requirement.register_project(link["home"], link["kind"], guid)
-    named = layout.names()["data_source_record"]["name"]
-    names = (
-        config.listed(datasource.record(link["root"] / catalog_layout.DATA_SOURCES_DIR / ds).get(named) or ds for ds in link["data_sources"])
-        if link["data_sources"]
-        else _texts()["no_data_sources"]
-    )
+    names = config.listed(datasource.label(link["root"], ds) for ds in link["data_sources"]) if link["data_sources"] else _texts()["no_data_sources"]
     return _texts()["registered"].format(requirement=link["requirement"], name=link["name"], names=names, path=link["home"] / requirement.PROJECTS_FILE)
 
 
@@ -294,8 +274,8 @@ def register(command) -> None:
     c.arg(instructions.option("in_catalog"), action="store_true")
     c.arg(instructions.option("directory"), metavar=metavars["directory"])
     c.arg(instructions.option("requirement"), metavar=own["requirement"])
-    c.arg(instructions.option("template"))
-    c.arg(instructions.option("source_file"), metavar=metavars["source_file"])
+    c.arg(instructions.option("template"), action="append", default=[], metavar=own["template"])
+    c.arg(instructions.option("source_file"), action="append", default=[], metavar=own["source_file"])
     c.arg(instructions.option("model"))
     c.arg(instructions.option("model_workspace"))
     c.arg(instructions.option("param"), action="append", default=[], metavar=own["param"])
