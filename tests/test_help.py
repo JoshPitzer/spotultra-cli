@@ -61,6 +61,7 @@ def test_shared_options_and_groups_come_from_data():
         "report-template",
         "example",
         "visual-catalog",
+        "workspaces",
     } == cli_reference.CATALOG_COMMANDS
     with pytest.raises(ConfigError, match="no help for argument --nope"):
         help.argument("ship", "--nope")

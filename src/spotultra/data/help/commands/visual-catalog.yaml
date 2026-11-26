@@ -10,4 +10,4 @@ arguments:
   action: "list: inspect predefined entries and their named appearance slots; preview: deploy the catalog gallery or one --id; check: validate shared-model bindings, composition and YAML capabilities; install: install the product's shared preview model, visual library, default composition and global authoring definitions"
   --id: "list or preview: exact component id. List shows its definition and appearance slots; use inventory:<native-id> for the native inventory record."
   --slot: "list --id: inspect one named authoring slot and its available typed appearance controls; their values are recorded under `appearance` with `spotultra example <example> layers --layer chart-area --design`"
-  --workspace: "preview: the GUID of the Power BI workspace; obtain it with the Spotultra MCP; defaults to the saved preview workspace"
+  --workspace: "preview: the GUID of the Power BI workspace; `spotultra workspaces <name>` gives it; defaults to the saved preview workspace"

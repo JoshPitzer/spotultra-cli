@@ -3,7 +3,7 @@ group: catalog
 arguments:
   action: "new: create a template from an existing one; set: change values; default: make it the default; check: validate; preview: select prebuilt model-bound visuals, apply the template appearance and deploy the report; compare: inspect the deployed preview against the reviewed source (`example --steps compare`); correct an inaccurate interpretation via the CLI. If the interpretation is accurate and the preview still differs, keep the evidence and report the suspected defect to the user; asset: add, remove or list the template's images; logo: list the catalog's logos, add one with --file or name the default with --default; neither: list them"
   report-template: "set, default, check, preview, compare, asset: the template's id, a prefix of the id that names one template, or its name; logo: the logo's name (with --file, the name to store it under; default: the file's name)"
-  --workspace: "preview: the GUID of the workspace for the preview model and report; obtain it with the Spotultra MCP; default: the workspace the preview last used"
+  --workspace: "preview: the GUID of the workspace for the preview model and report; `spotultra workspaces <name>` gives it; default: the workspace the preview last used"
   --name: "new: what the user calls this house style; ask them"
   --from: "new: the template to copy, by id or name (default: the current default template)"
   --default: "new: make the new template the default as well; logo: make the named logo the default, the one a new template with a logo slot takes"

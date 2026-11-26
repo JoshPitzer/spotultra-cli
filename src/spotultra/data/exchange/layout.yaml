@@ -226,6 +226,12 @@ run_log:
     stopped: "stopped: {stopped}"
 project_config:
   template: template
+workspace_lookup:
+  name: name
+  exists: exists
+  workspaces: workspaces
+  workspace_id: workspace_id
+  next: next
 tenant_connections:
   connection_id: connection_id
   name: name

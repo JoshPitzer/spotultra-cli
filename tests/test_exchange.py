@@ -248,3 +248,16 @@ def test_connections_tenant_lists_the_tenants_connections_from_anywhere(catalog_
     assert code == 0 and printed == [{"connection_id": "00000000-0000-4000-8000-0000000000ee", "name": "lake", "connectivity": "ShareableCloud", **details}]
     code, _, err = drive(["connections"], tenant, capsys)
     assert code == 2 and "`spotultra connections --tenant` lists the tenant's connections" in err
+
+
+def test_workspaces_looks_a_workspace_up_by_name_and_creates_nothing(catalog_root, tenant, capsys, tmp_path, monkeypatch):
+    one, two, three = (f"00000000-0000-4000-8000-00000000000{n}" for n in (1, 2, 3))
+    tenant.workspaces = [{"id": one, "name": "Sales"}, {"id": two, "name": "Twin"}, {"id": three, "name": "twin"}]
+    monkeypatch.chdir(tmp_path)
+    code, printed, _ = drive(["workspaces", "sales"], tenant, capsys)
+    assert code == 0 and printed["exists"] is True and printed["workspaces"] == [{"workspace_id": one, "name": "Sales"}] and one in printed["next"]
+    code, printed, _ = drive(["workspaces", "Twin"], tenant, capsys)
+    assert code == 0 and printed["exists"] is True and {w["workspace_id"] for w in printed["workspaces"]} == {two, three} and "ask the user" in printed["next"]
+    code, printed, _ = drive(["workspaces", "Missing"], tenant, capsys)
+    assert code == 0 and printed == {"name": "Missing", "exists": False, "workspaces": [], "next": printed["next"]} and "nothing was created" in printed["next"]
+    assert {tool for tool, _ in tenant.calls} == {"find_workspaces"} and len(tenant.workspaces) == 3

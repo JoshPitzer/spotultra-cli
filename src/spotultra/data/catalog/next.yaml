@@ -22,7 +22,8 @@ no_profile: >-
   Profile through the connection the model reads from (ask the user only when several are recorded and nothing says which), in the workspace the user
   named for this work, which the project deploys to as well; ask for one only when they named none: their personal workspace
   (https://app.powerbi.com/groups/me/list?ctid={tenant}) or another workspace (https://app.powerbi.com/groups/<workspace id>/list?ctid={tenant}).
-  Run `spotultra connection discover <connection-guid> --workspace "<its name or GUID>"`; a name that does not exist is created with the user's yes.
+  `spotultra workspaces "<its name>"` gives its GUID and creates nothing. Run `spotultra connection discover <connection-guid> --workspace "<its GUID>"`, or
+  `--workspace "<its name>"` for one that does not exist yet, which creates it with the user's yes.
   It has the Spotultra MCP deploy a temporary Discovery model through that connection. Write the source as M in a file and pass `--source-file <file>`
   (`sample_rows` there sets the rows read per table), or pass `--template <name>` when a shipped template reads it; with neither, it probes to pick a template. Check the returned profile.md path and Discovery model deletion
   status. Rerun to refresh the profile. Continue with `spotultra catalog`.

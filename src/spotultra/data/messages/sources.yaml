@@ -14,6 +14,9 @@ connection:
 workspace:
   match: "{name} {id}"
   several: "several workspaces are named {name}; pass the GUID of one:\n{matches}"
+  found: "the workspace named {name} exists; pass its GUID {id} as --workspace. Nothing was created or changed"
+  found_several: "several workspaces are named {name}; ask the user which one and pass its GUID as --workspace. Nothing was created or changed"
+  missing: "no workspace the signed-in user can see is named {name}; nothing was created or changed. Ask the user whether to use another workspace or have one created"
   capacities_unread: "capacities could not be read: {error}"
   capacity_unknown: "no active capacity is {capacity}; active:\n{capacities}"
 discover:

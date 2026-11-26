@@ -1,0 +1,4 @@
+help: "find a workspace by its name and print its GUID, read-only: nothing in the tenant is created or changed; use it before passing --workspace a workspace the user named"
+group: catalog
+arguments:
+  name: "the workspace's display name, matched ignoring case"

@@ -22,6 +22,21 @@ def same_name(first: str | None, second: str) -> bool:
     return bool(first) and unicodedata.normalize(form, first).strip().lower() == unicodedata.normalize(form, second).strip().lower()
 
 
+def matches(given: str) -> list[dict]:
+    tools = layout.tools()
+    return runs.read("find_workspaces", {tools["arguments"]["display_name"]: given}).values.get(tools["values"]["matches"]) or []
+
+
+def lookup(given: str) -> dict:
+    members, keys, texts = layout.tools()["workspace"], layout.names()["workspace_lookup"], _texts()
+    found = [{keys["workspace_id"]: m.get(members["id"]), keys["name"]: m.get(members["name"])} for m in matches(given)]
+    if len(found) == 1:
+        told = texts["found"].format(name=found[0][keys["name"]], id=found[0][keys["workspace_id"]])
+    else:
+        told = texts["found_several" if found else "missing"].format(name=given)
+    return {keys["name"]: given, keys["exists"]: bool(found), keys["workspaces"]: found, keys["next"]: told}
+
+
 def resolve(given: str, home: Path, args) -> str:
     keys, tools = layout.names()["requirement_record"], layout.tools()
     members, held = tools["workspace"], requirement.workspace(home)
@@ -31,7 +46,7 @@ def resolve(given: str, home: Path, args) -> str:
         return given
     if same_name(held.get(keys["workspace_name"]), given):
         return str(held[keys["workspace_id"]])
-    found = runs.read("find_workspaces", {tools["arguments"]["display_name"]: given}).values.get(tools["values"]["matches"]) or []
+    found = matches(given)
     if len(found) > 1:
         raise ProjectError(_texts()["several"].format(name=given, matches=_named(found)))
     chosen = found[0] if found else _create(given, home, args)
