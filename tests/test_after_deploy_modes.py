@@ -72,7 +72,7 @@ def _tools(tenant, *names):
 
 
 def _inspected(project_dir):
-    return json.loads((opening.open_project(project_dir).work / "evidence" / "inspect.json").read_text())
+    return json.loads((opening.open_project(project_dir).evidence / "inspect.json").read_text())
 
 
 def test_not_refreshable_answer_is_a_refresh_that_succeeded(project_dir, modes):
@@ -147,7 +147,7 @@ def test_evidence_records_a_filed_data_source_failure(project_dir, modes):
     modes.sources_error = SOURCES_FAILED
     _evidence(modes, project_dir)
     assert _inspected(project_dir)["datasources"] == {"error": SOURCES_FAILED}
-    binding = json.loads((opening.open_project(project_dir).work / "evidence" / "binding.json").read_text())
+    binding = json.loads((opening.open_project(project_dir).evidence / "binding.json").read_text())
     assert [b["connection_id"] for b in binding] == [CONNECTION]
 
 

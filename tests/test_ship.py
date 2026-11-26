@@ -77,7 +77,7 @@ def _runs(project_dir):
 
 
 def _readme(project_dir):
-    return (_work(project_dir) / "evidence" / "README.md").read_text()
+    return (opening.open_project(project_dir).evidence / "README.md").read_text()
 
 
 def _deployed(project_dir):
@@ -97,7 +97,7 @@ def test_first_ship_deploys_everything_and_writes_evidence(project_dir, served):
     assert _deploys(served) == ["deploy_item", "refresh_model"]
     assert _rounds(project_dir) == MODEL_DEPLOY + CHECKS + EVIDENCE
     assert result["checks"]["passed"] == 1 and "report" not in result and "visuals" not in result["verify"]
-    folder = _work(project_dir) / "evidence"
+    folder = opening.open_project(project_dir).evidence
     assert {p.name for p in folder.iterdir()} >= {"README.md", "inspect.json", "binding.json", "verify.json", "ship.json", "state.json"}
     readme = (folder / "README.md").read_text()
     assert "## Data source binding" in readme and "| SQL | s.database.windows.net;d | c | ShareableCloud |" in readme
@@ -199,7 +199,7 @@ def test_column_errors_lead_the_stop_message(project_dir, served):
     assert result["checks"]["column_errors"] == {"Customer[Broken]": error} and _reports(served) == []
     assert result["stopped"] == f"ship stopped:\ncalculated column Customer[Broken]: {error}\nchecks or measures failed; fix them and run ship again"
     assert result["verify"]["column_errors"] == {"Customer[Broken]": error}
-    assert json.loads((_work(project_dir) / "evidence" / "verify.json").read_text())["column_errors"] == {"Customer[Broken]": error}
+    assert json.loads((opening.open_project(project_dir).evidence / "verify.json").read_text())["column_errors"] == {"Customer[Broken]": error}
 
 
 def test_until_model_and_from_order(project_dir, served):
@@ -239,7 +239,7 @@ def test_evidence_inspect_is_concise(project_dir, served):
     _evidence(served, project_dir)
     assert _rounds(project_dir) == EVIDENCE
     assert all(arguments == {"workspace": WORKSPACE, "item": DEPLOYED} for tool, arguments in served.calls if tool != "read_connections")
-    concise = json.loads((_work(project_dir) / "evidence" / "inspect.json").read_text())
+    concise = json.loads((opening.open_project(project_dir).evidence / "inspect.json").read_text())
     assert concise["model"] == {"name": "Shop"} and concise["model_id"] == DEPLOYED and concise["workspace_id"] == WORKSPACE
     assert concise["refresh_history"] == [{"status": "Completed", "startTime": "s", "endTime": "e"}]
     assert concise["datasources"] == [{"type": "Sql", "server": "s"}]
@@ -262,7 +262,7 @@ def test_concise_inspect_summarises_refresh_errors(project_dir, served):
     served.history = [{"status": "Failed", "serviceExceptionJson": error}, {"status": "Failed", "serviceExceptionJson": error}]
     served.schedule = {"enabled": True, "days": ["Monday", "Friday"], "times": ["06:30"]}
     _evidence(served, project_dir)
-    concise = json.loads((_work(project_dir) / "evidence" / "inspect.json").read_text())
+    concise = json.loads((opening.open_project(project_dir).evidence / "inspect.json").read_text())
     first, second = concise["refresh_history"]
     assert first["error"].startswith("ProcessingError: Expression.Error") and len(first["error"]) < 140 and "error" not in second
     assert concise["refresh_schedule"]["days"] == "Monday, Friday"
@@ -299,7 +299,7 @@ def test_stage_seconds_are_unrounded_and_sum_with_outside_row(project_dir, serve
     stages = result["stages"]
     assert {"check", "build", "model", "checks", "verify save", "evidence"} <= set(stages) and "report" not in stages
     assert all(isinstance(v, float) for v in stages.values())
-    data = json.loads((_work(project_dir) / "evidence" / "ship.json").read_text())
+    data = json.loads((opening.open_project(project_dir).evidence / "ship.json").read_text())
     assert set(data["stages"]) >= {"model", "verify save"}
 
 
@@ -335,7 +335,7 @@ def test_stage_exception_writes_ids_and_evidence_then_raises(project_dir, served
     code, _, _ = drive(["ship", "-p", str(project_dir)], served, capsys)
     run = _runs(project_dir)[-1]
     assert code == 2 and run["ids"].get("model.id") == served.items["Shop"] and run["outcome"].startswith("error: checks rejected")
-    shipped = json.loads((_work(project_dir) / "evidence" / "ship.json").read_text())
+    shipped = json.loads((opening.open_project(project_dir).evidence / "ship.json").read_text())
     assert shipped["failed"].startswith("checks: checks rejected") and "model" in shipped
 
 
@@ -428,7 +428,7 @@ def test_readme_explains_evidence_time_during_ship(project_dir, served, capsys):
     drive(["ship", "-p", str(project_dir)], served, capsys)
     readme = _readme(project_dir)
     assert "counted under outside stages here" in readme
-    shipped = json.loads((_work(project_dir) / "evidence" / "ship.json").read_text())
+    shipped = json.loads((opening.open_project(project_dir).evidence / "ship.json").read_text())
     assert shipped["stages"]["evidence"] >= 0
     drive(["evidence", "-p", str(project_dir)], served, capsys)
     readme = _readme(project_dir)
@@ -445,7 +445,7 @@ def test_ship_check_summary_is_not_duplicated(project_dir, served, expected):
         _ship(served, project_dir, start="report")
     assert summary["passed"] == int(expected == 0)
     assert len(summary["failed"]) == int(expected != 0)
-    folder = _work(project_dir) / "evidence"
+    folder = opening.open_project(project_dir).evidence
     assert json.loads((folder / "ship.json").read_text())["verify"] == result["verify"]
     details = json.loads((folder / "verify.json").read_text())["checks"]
     assert len(details) == 1 and details[0]["name"] == "rows"

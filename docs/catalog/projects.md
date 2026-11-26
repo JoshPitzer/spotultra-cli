@@ -11,12 +11,14 @@ projects/
     model.yaml           the semantic model
     checks.yaml          reconciliation checks (production workflow)
     profile.md           the source profile discover wrote or reused
-    .spotultra/          state, run log, evidence and remediation written by ship
+    evidence/            the evidence written by ship, beside the project files
+    .spotultra/          state, run log and remediation written by ship
   interactive-reports/<project-id>/
     spotultra.yaml       name, workspace, model (the deployed model's name), model_project, requirement, workflow, report_template
     report.yaml          the interactive report
     dictionary.md        the deployed model as the report may use it
-    .spotultra/          state, run log, evidence and remediation written by ship
+    evidence/            the evidence written by ship, beside the project files
+    .spotultra/          state, run log and remediation written by ship
 ```
 
 ## Creating a project
@@ -37,7 +39,7 @@ Deployed items are named from the catalog's naming convention, `_settings/naming
 
 - `.spotultra/state.json` in each project's catalog folder records what it deployed, by item kind (`semantic_model`, `report`, `discovery`, `probe`): the item's GUID and workspace GUID, its name as a label, definition hashes, refresh ids, bound connections. A deploy creates the item when its kind has no GUID and updates that GUID when it has; `ship` uses it to skip an unchanged model or report. `--replace <kind>=<GUID>` with `--approved-by-user` updates an item this project did not deploy.
 - `inventory.json` at the catalog root is the catalog-wide view: one entry per deployed item with its project GUID and kind, requirement, workspace and item GUIDs, its name as a label, and deploy and refresh times. Every deploy and refresh passes through one function that keeps it; `remove-model` drops the entry with the item.
-- `.spotultra/evidence/` holds the README, bindings, verify results and the run log table from the last ship; `remediation.json` lists every failure with its kind and detail.
+- `evidence/` holds the README, bindings, verify results and the run log table from the last ship. It is in the folder that holds the project files, so with `--directory` it is in that directory, while `.spotultra/` stays in the catalog folder; `remediation.json` lists every failure with its kind and detail.
 - `.spotultra/runlog.jsonl` records every project command with its arguments, timing and outcome (`needs_user` for a pause).
 - `.spotultra/run/run.json` holds the current run of a command that needs the tenant, and `payload/` the definition its deploy sends ([tenant work](../internals/tenant-work.md)).
 

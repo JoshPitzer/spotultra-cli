@@ -18,6 +18,7 @@ CHECKS_FILE = library.exchange_names()["project_paths"]["checks"]
 PROFILE_FILE = library.exchange_names()["project_paths"]["profile"]
 BUILD_DIR = library.exchange_names()["project_paths"]["build"]
 WORK_DIR = library.exchange_names()["project_paths"]["work"]
+EVIDENCE_DIR = library.exchange_names()["evidence"]["folder"]
 DISCOVERY_DIR = library.exchange_names()["work_files"]["discovery"]
 PROBE_DIR = library.exchange_names()["work_files"]["probe"]
 WORKFLOWS = tuple(library.spec_keys()[PROJECT_FILE]["workflows"])
@@ -65,8 +66,16 @@ class Project:
         return (self.home or self.dir) / WORK_DIR
 
     @property
+    def evidence(self) -> Path:
+        return evidence_folder(self.dir)
+
+    @property
     def report_only(self) -> bool:
         return bool(self.model)
+
+
+def evidence_folder(files: str | Path) -> Path:
+    return Path(files) / EVIDENCE_DIR
 
 
 def load(project_dir: str | Path) -> Project:

@@ -130,7 +130,7 @@ def run(project: Project, work: target.Work, ship_result: dict | None = None, ga
     laid = names["evidence"]
     gathered = gathered or gather(project, work)
     inspected, binding = gathered["inspected"], gathered["binding"]
-    folder = project.work / laid["folder"]
+    folder = project.evidence
     folder.mkdir(parents=True, exist_ok=True)
     verify_name = names["verify"]["file"]
     verify_file = project.work / verify_name

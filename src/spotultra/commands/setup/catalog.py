@@ -17,8 +17,8 @@ from ..shared.session import project_records
 from ..sources.connection import summaries
 
 
-def evidence() -> Path:
-    return Path(project.WORK_DIR, layout.names()["evidence"]["folder"])
+def evidence(home: Path) -> Path:
+    return project.evidence_folder(project_records.recorded_directory(home) or home)
 
 
 def init(force: bool = False) -> dict:
@@ -107,8 +107,8 @@ def _requirement_state(root: Path, listed: dict, tenant: str | None) -> dict:
                 report_keys["folder"]: str(
                     project_records.recorded_directory(project_records.project_home(root, kind, pid)) or project_records.project_home(root, kind, pid)
                 ),
-                report_keys["built"]: (project_records.project_home(root, kind, pid) / evidence()).is_dir(),
-                report_keys["evidence"]: str(project_records.project_home(root, kind, pid) / evidence()),
+                report_keys["built"]: evidence(project_records.project_home(root, kind, pid)).is_dir(),
+                report_keys["evidence"]: str(evidence(project_records.project_home(root, kind, pid))),
             }
             for pid in ids
         ]

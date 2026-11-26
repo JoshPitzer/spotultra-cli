@@ -324,7 +324,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     folder = Path(registered[0]["folder"])
     assert report["next"].startswith(f"project {folder} of requirement {rid}") and "Do not build it yourself" in report["next"]
     assert report["state"]["build"] == {"project": str(folder), "requirement": rid} and "unregistered_projects" not in report["state"]
-    assert registered[0]["evidence"] == str(folder / ".spotultra" / "evidence") and f"its evidence in {registered[0]['evidence']}" in report["next"]
+    assert registered[0]["evidence"] == str(folder / "evidence") and f"its evidence in {registered[0]['evidence']}" in report["next"]
     brief = report["brief"]
     assert (
         brief.startswith("# Build brief")
@@ -336,7 +336,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     assert "spotultra guide -p" in brief and "Do not set a refresh schedule" in brief and f"`{connection.home(root, CONNECTION) / 'profile.md'}`" in brief
     text = catalog_cmd.report()
     assert text.rstrip().endswith(brief.rstrip()) and "## Brief" in text
-    (folder / catalog_cmd.evidence()).mkdir(parents=True)
+    catalog_cmd.evidence(folder).mkdir(parents=True)
     model_project = opening.open_project(folder)
     state.record(model_project, "semantic_model", name="Pipeline Model", workspace_id=WORKSPACE, item_id=MODEL_ITEM)
     state.record(model_project, "discovery", name="X Discovery", workspace_id=WORKSPACE, item_id=DISCOVERY_ITEM)
@@ -376,7 +376,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         and "{" not in brief
     )
     assert "spotultra dictionary" in brief and "Nothing here builds, deploys or refreshes the model" in brief
-    (report_folder / catalog_cmd.evidence()).mkdir(parents=True)
+    catalog_cmd.evidence(report_folder).mkdir(parents=True)
     report = catalog_cmd.report(as_json=True)
     assert report["next"] == catalog_cmd.next_texts()["built"] and "brief" not in report and "build" not in report["state"]
     (root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "22222222-2222-2222-2222-222222222222").mkdir()
@@ -824,3 +824,14 @@ def test_logo_adds_lists_and_changes_the_default_and_leaves_templates_alone(data
     assert catalog_logos.default_logo(root).name == "contoso.png" and catalog_logos.logo(root, "house-mark").name == "house-mark.png"
     for t in catalog_records.report_templates(root):
         assert catalog_content.read_assets(root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR / t["report_template"]) == {}
+
+
+def test_evidence_of_a_project_in_a_chosen_directory_is_written_beside_its_files(catalog_root, tmp_path):
+    files = tmp_path / "chosen" / "semantic-models" / "Shop"
+    files.mkdir(parents=True)
+    guid = str(uuid.uuid4())
+    folder = make_project(catalog_root, catalog_layout.SEMANTIC_MODELS_DIR, guid, f"name: Shop\nworkspace: {WORKSPACE}\n", directory=files)
+    home = catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / guid
+    project = opening.open_project(folder)
+    assert project.evidence == files.resolve() / "evidence" and project.work == home / ".spotultra"
+    assert catalog_cmd.evidence(home) == files.resolve() / "evidence"
