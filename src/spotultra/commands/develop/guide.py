@@ -66,7 +66,7 @@ def _model_shipped(project: Project) -> bool:
         return False
 
 
-def leaf(section: str, project: Project | None = None) -> str:
+def leaf(section: str, project: Project | None = None, rules: bool = False) -> str:
     found = leaves()
     if section not in found:
         raise ProjectError(_texts()["unknown_section"].format(section=section, sections=config.listed(found)))
@@ -81,7 +81,9 @@ def leaf(section: str, project: Project | None = None) -> str:
     elif section == section_name("model") and project and project.source:
         parts.append(_source(project.source))
     held = next((k for k in _headings()["leaves"] if section_name(k) == section), section)
-    parts += [rules_section(group, project) for group in authoring.groups(held, project is not None and project.workflow == WORKFLOWS[1])]
+    parts += [rules_section(group, project) for group in authoring.groups(held)]
+    pointer, group = authoring.pointer(held), authoring.pointed(held)
+    parts += [rules_section(group, project)] if rules and group else [pointer] if pointer else []
     return join(*parts)
 
 
@@ -229,12 +231,7 @@ def _slot_lines(lines, texts, joins, layout, rules) -> None:
             lines.append(texts["slot_styles"].format(styles=joins["list"].join(styles)))
         lines.append(texts["overflow"])
     else:
-        budgets = layout["budgets"]
-        lines.append(
-            texts["page_limits"].format(
-                page=budgets["page"], visuals=budgets["visuals"], views=rules["limits"]["views"], overflow=layout["regions"]["body"]["overflow"]
-            )
-        )
+        lines.append(texts["page_limits"].format(overflow=layout["regions"]["body"]["overflow"]))
         lines.append(texts["no_bindings"])
 
 

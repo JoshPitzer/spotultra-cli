@@ -15,6 +15,7 @@ from spotultra.core.catalog import records as catalog_records
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 CHECKED = ["core/model", "core/report", "core/dax.py", "core/checks.py", "core/specyaml.py", "commands/develop/check.py"]
 SPEC = config.data(*datafiles.AUTHORING_RULES)
+LIST_CHARS = {"model": 1100, "report": 700, "checks": 60}
 
 
 def _groups() -> list[str]:
@@ -99,13 +100,23 @@ def test_a_conditional_statement_follows_its_condition(project_dir, catalog_root
                 file.write_text(original)
 
 
-def test_the_guide_shows_each_leafs_rules(project_dir):
+def test_each_list_is_printed_once_and_the_guide_points_to_it(project_dir):
     _settings(project_dir)
     project = opening.open_project(project_dir)
     for leaf, groups in SPEC["leaves"].items():
         text = guide.leaf(guide.section_name(leaf), project)
-        assert SPEC["heading"] in text
-        assert all(_text(rule).format(**_values(project)) in text for group in groups for rule in _rules(group) if not isinstance(rule, dict))
+        assert text.count(SPEC["heading"]) == len(groups)
+    for leaf, command in SPEC["pointers"].items():
+        pointed = guide.leaf(guide.section_name(leaf), project)
+        printed = guide.leaf(guide.section_name(leaf), project, rules=True)
+        assert SPEC["pointer"].format(command=command) in pointed and SPEC["heading"] not in pointed
+        assert printed.count(SPEC["heading"]) == 1 and SPEC["pointer"].format(command=command) not in printed
+
+
+def test_each_list_stays_within_its_size(project_dir):
+    _settings(project_dir)
+    project = opening.open_project(project_dir)
+    assert {group: len(guide.rules_section(group, project)) <= LIST_CHARS[group] for group in _groups()} == dict.fromkeys(_groups(), True)
 
 
 def test_a_measure_reading_a_column_outside_every_function_is_refused(project_dir):

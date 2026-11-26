@@ -123,24 +123,18 @@ project:
   in_source: "source {name}: {message}"
 rules:
   stated:
-    checks:
-      checks:
-        needs_source: "Every check names its `source`."
-        column_field: "A column check's `column` and a check's `by` are `Table[Column]` names."
-        dax_or_column: "A check has `dax` or `column`, never both; a column check has `in:` or `between:`."
-        scalar_only: "`in:` and `between:` on a `dax` check need a scalar check, without `by:`."
-        dax_only: "`expect`, `tolerance`, `relative` and `by` belong to `dax` checks; `blank:` to column checks with `in:`."
-    yaml:
+    report:
       specyaml:
-        flow_list: "A flow list `[...]` never holds unquoted `Table[Column]` items: quote each, or write one comma-separated string."
-        flow_key: "A value with a comma inside `{{...}}` is quoted."
+        flow_key: "Quote a value holding `: `, or a comma inside `{{...}}`."
   unstated:
     fragment:
       checks: [values_in, in_values, between, value_count, group_value, more, other_values, failed_groups, source_help, prefixed, min_max, got_blank, no_groups, groups]
       specyaml: [location, line_location, located]
     shape:
-      checks: [not_list, needs, in_list, between_pair]
+      checks: [not_list, needs, in_list, between_pair, column_range, by_field, blank_in, blank_column, dax_or_column, scalar_only, dax_only]
       dax: "*"
       specyaml: [duplicate, unknown_keys]
+    obvious:
+      checks: [needs_source, column_field]
     same:
-      checks: [column_range, by_field, blank_in, blank_column]
+      specyaml: [flow_list]

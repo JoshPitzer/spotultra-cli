@@ -494,36 +494,17 @@ rules:
   stated:
     report:
       cost:
-        grid_warning: "A table or matrix with {rules[grid_cost][min_columns]} or more columns from {rules[grid_cost][min_tables]} or more tables also has a measure, even a row count."
+        grid_warning: "A grid with {rules[grid_cost][min_columns]}+ columns from {rules[grid_cost][min_tables]}+ tables also takes a measure."
       fields:
-        filter_measure_page: "A measure filters a visual (its `filters`), never a page."
-        unknown_column: "Every field is a column `Table[Column]` or a measure that the model holds, spelled as dictionary.md lists it."
-        rename: "A labelled field `{{Field: Label}}` goes in a YAML list, not in a comma-separated string."
-        top_measure: "`top` ranks by a measure."
+        filter_measure_page: "Measures filter visuals, never pages."
+        rename: "Fields: one comma-separated string, or a list quoting each `Table[Column]`; `{{Field: Label}}` only in a list."
       page:
-        budget: "A page holds at most {layout[budgets][page]} figures and visuals and {layout[budgets][visuals]} charts and tables; group more into `views` or move detail to a page reached by `open`."
-        views_limit: "A page has at most {rules[limits][views]} views."
-        open_unknown: "`open` names pages of the report."
-        subtitle_long: "A page subtitle fits {layout[budgets][subtitle_chars]} characters on one line: it names the scope, and the date basis goes in measure descriptions and visual titles."
-        control_unknown: "`controls:` binds only the control ids the template section lists."
-        control_unbound: "Every control button the template section lists is bound to an action in `controls:`."
-        control_page_unknown: "A control's page target is a page of the report."
-        header_unknown: "`headers:` binds only the dynamic header ids the template section lists."
-        header_unbound: "Every dynamic header the template section lists is bound to a measure in `headers:`."
-        header_column: "A header binds a measure, never a column."
-        slots_held: "On a slotted template, a page has no more figures, visuals or slicers than the template section counts slots for."
+        budget: "Per page at most {layout[budgets][page]} figures and visuals, {layout[budgets][visuals]} charts and tables, {rules[limits][views]} views; move the rest to `views` or an `open` page."
+        subtitle_long: "Subtitles fit {layout[budgets][subtitle_chars]} characters: scope only, the date basis goes in titles."
       visuals:
-        card_label: {rule: "A card or strip label fits one line of its callout; the date basis belongs in visual titles.", when: [rules, limits, label_fit]}
-        card_trend: "A card `trend` names a date column."
-        strip_count: "A strip holds {rules[limits][strip_min]} to {rules[limits][strip_max]} related figures."
-        reference_labels: "A card has at most {rules[limits][reference_labels]} reference labels, each a measure."
-        headline: "A headline names a text measure."
-        reference_line: "A chart `reference` names a measure."
-        top_column: "`top` needs a column to rank: the chart's category, or a table's first column."
-        slicer_range: "A range slicer mode takes a date or numeric column, a relative mode a date column."
-        heatmap_numeric: "`heatmap` and `databars` need a numeric value field."
-      figure_render:
-        binding: "A composite figure binds a measure for every dynamic component the template section lists."
+        card_label: {rule: "Card and strip labels fit one line.", when: [rules, limits, label_fit]}
+        strip_count: "Strips hold {rules[limits][strip_min]} to {rules[limits][strip_max]} figures, cards at most {rules[limits][reference_labels]} reference labels."
+        slicer_range: "Range slicers take date or number columns, relative ones dates."
   unstated:
     fragment:
       page: [header_binding, budget_total, budget_charts, overflow_views, overflow_pages, view_label, control_problem, header_problem, gone]
@@ -535,6 +516,11 @@ rules:
       visuals: [slicer_mode, allowed, no_fields, type_key, catalog_keys, text_keys, subtitle, slicer_usage, option_bool]
       writer: [pages, report_key, page_name, tooltip, tooltip_key]
       figure_render: [font, caption]
+    obvious:
+      fields: [unknown_column, top_measure]
+      page: [open_unknown, control_unknown, control_unbound, control_page_unknown, header_unknown, header_unbound, header_column, slots_held]
+      visuals: [card_trend, headline, reference_line, top_column, heatmap_numeric]
+      figure_render: [binding]
     template:
       authoring: "*"
       controls: "*"
@@ -560,6 +546,6 @@ rules:
       figure_render: [compact]
     same:
       fields: [unknown_measure]
-      page: [overflow]
-      visuals: [strip_label, reference_measure, slicer_relative, databars_numeric]
+      page: [overflow, views_limit]
+      visuals: [strip_label, reference_labels, reference_measure, slicer_relative, databars_numeric]
       figure_render: [dynamic, measure, progress, components, main]

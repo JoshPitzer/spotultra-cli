@@ -113,9 +113,7 @@ guide:
   slot_style: "{family}/{visual}"
   slot_styles: "Visual slot styles in order: {styles}."
   overflow: Move overflow to another page. Slotted pages omit headline, strip, views and open.
-  page_limits: >-
-    Page limits: {page} figures and visuals combined, {visuals} charts and tables, {views} views. Available body space can reduce fit.
-    Overflow policy: {overflow}.
+  page_limits: "Overflow policy: {overflow}; body space can reduce fit."
   visual_options: "; also {options} as a key of the visual"
   visual_option: "`{option}: true`"
   visual_name: "`{name}`"
@@ -203,18 +201,18 @@ rules:
   stated:
     model:
       check:
-        reserved_variable: "A DAX variable is never named after a DAX function or reserved word: prefix it with `_`."
-        unknown_reference: "DAX names only the model's tables, columns as `Table[Column]` and measures as `[Measure]`."
-        no_row_context: "A measure reads a column only inside a function, such as an aggregation: outside every function it has no row context."
+        reserved_variable: "Prefix DAX variables with `_`."
+        no_row_context: "Measures read columns only inside functions."
     checks:
       check:
-        budget: "checks.yaml stays within {core_limits[check_budget]} checks: the documented control totals, one row count per table and the requirement's decisions."
-        no_checks: "A production model project has checks.yaml."
+        budget: "At most {core_limits[check_budget]} checks."
   unstated:
     fragment:
       check: [check_owner, field_owner, measure_owner, table_owner, located, unparsed]
     project:
       check: [report_missing]
+    obvious:
+      check: [unknown_reference, no_checks]
     same:
       check: [unknown_table, unknown_column]
     other_command:

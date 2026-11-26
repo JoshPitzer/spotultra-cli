@@ -192,46 +192,25 @@ rules:
   stated:
     model:
       table:
-        needs_columns: "An `entity:` or `dax:` table lists at least one column read from it (not `expr` or `labels:`)."
-        expression_unknown: "An `entity:` table's `expression` names one of model.yaml `expressions:`, or is left out to read the project's source."
-        field_unknown: "Each `fields:` entry is a model column as `Table[Column]` or a measure as `[Measure]`."
-        source_columns: "A `source:` table declares at least one column."
-        source_unprofiled: "A `source:` names a table profile.md lists for that source (`from_source:` names another source)."
-        from_unprofiled: "Each `from:` of a `source:` table is a column profile.md lists for that table."
-        labels_from: "A `labels:` column has `from:`, its code column (in an `m:` table, another declared column), and `from:` never loops back."
-        sort_taken: "`labels:` adds a hidden `<from>{rules[model][key_suffix]}` code column and a `<column>{rules[model][sort_suffix]}` sort column: keep those names free or set `sort_by`."
-        codes_duplicate: "Label codes are unique; text codes differ by more than letter case."
+        source_unprofiled: "`source:` tables and their `from:` columns are ones profile.md lists."
+        sort_taken: "`labels:` adds `<from>{rules[model][key_suffix]}` and `<column>{rules[model][sort_suffix]}` columns: leave those names free."
+        codes_duplicate: "Label codes are unique, ignoring case."
       column:
-        expr_combined: "A column computed in DAX (`expr`) or Power Query (`m:`) takes neither `from:` nor `labels:`, and never both."
-        source_type_combined: "`source_type: true` keeps the source's type, so the column takes no `culture`, converting `format`, `m:`, `expr` or `labels:`."
-        labels_text: "A `labels:` column is text: no `type`, or `string`."
-      model:
-        duplicate_measure: "Measure names are unique, counting the card companions SpotUltra adds as `<measure>{rules[card_zero][suffix]}`."
-        measures_table_needed: "In a model with a Direct Lake table, `measures_table` names one of the model's own tables."
-        lake_mixed: "Direct Lake tables on a SQL endpoint share their model with no other storage mode."
-        lake_source: "All Direct Lake tables on a SQL endpoint read the same source."
-        lake_calculated: "A calculated table never references a Direct Lake table on a SQL endpoint."
-        entity_direct_query: "An `entity:` table in directQuery reads a published semantic model; other directQuery tables are `m:` tables with `mode: directQuery`."
-        lake_column: "A Direct Lake table has no `expr` or `labels:` columns: compute them in the source."
-        sort_missing: "`sort_by` names a column of the same table."
-        sort_circular: "`sort_by` names a column that is not computed from the sorted column."
-        measure_named_column: "A measure never shares a name with a column of the model, ignoring letter case."
-        relationship_column: "Both ends of a relationship are existing `Table[Column]` names."
-        row_level: "A calculated column that reads only its own row is derived in Power Query instead: a column `m:`, or a step in an `m:` table."
-        measures_is_table: "No table is named `{rules[model][measures_table]}`, the measures table SpotUltra adds, unless `measures_table` names it."
-      measure:
-        zero_ended: "A measure never ends with `+ 0`."
-      compare:
-        unknown_measure: "`compare: {{prior_year: [...]}}` lists measures of the model."
-        calendar: "`compare` needs the calendar table `{rules[draft][date_table]}` with its `{rules[draft][date_column]}` column."
-      refresh_policy:
-        filter_needed: "A `source:` table with `refresh_policy` sets `filter`, the source column its periods are taken from."
-        filter_source_only: "An `m:` table with `refresh_policy` filters on RangeStart and RangeEnd in its own M; `filter` is for `source:` tables."
-        reserved_expression: "In a model with `refresh_policy`, no expression or source parameter is named RangeStart or RangeEnd."
+        expr_combined: "`expr` and `m:` take no `from:` or `labels:`."
       label_keys:
-        integer: "Label codes are written in the code column's type: whole numbers for int64, numbers for double and decimal, true or false for boolean."
-        dated: "A date or datetime column takes no `labels:`; use `expr`."
-        blank: "A blank label code never matches: blank codes take `else`."
+        integer: "Label codes take the code column's type; blank codes take `else`."
+      refresh_policy:
+        filter_needed: "`refresh_policy`: `source:` tables set `filter`, `m:` tables filter on RangeStart and RangeEnd; nothing else takes those names."
+      model:
+        duplicate_measure: "Measure names are unique, also against the `<measure>{rules[card_zero][suffix]}` companions."
+        measure_named_column: "No measure shares a column's name, in any case."
+        sort_circular: "`sort_by` never names a column computed from the sorted one."
+        row_level: "An own-row calculation is a column `m:`, not `expr`."
+        lake_mixed: "Direct Lake on SQL: one source, no other storage mode, no calculated table over it."
+        lake_column: "Direct Lake tables take no `expr` or `labels:`."
+        entity_direct_query: "directQuery over a source is an `m:` table; an `entity:` in directQuery reads a published model."
+      measure:
+        zero_ended: "No measure ends with `+ 0`."
   unstated:
     fragment:
       joins: "*"
@@ -250,6 +229,12 @@ rules:
       relationship: [form]
       compare: [mapping]
       refresh_policy: [mapping, window, granularity, periods, offset, polling, hybrid]
+    obvious:
+      table: [needs_columns, expression_unknown, field_unknown, source_columns, labels_from]
+      column: [source_type_combined, labels_text]
+      model: [measures_table_needed, sort_missing, relationship_column, measures_is_table]
+      compare: [unknown_measure, calendar]
+      label_keys: [dated]
     project:
       table: [expression_no_source, no_source, source_template]
       model: [not_found]
@@ -262,10 +247,10 @@ rules:
       model: [lake_calculated_warned, own_source]
       refresh_policy: [without_policy]
     same:
-      table: [key_taken, from_unknown, cycle]
+      table: [from_unprofiled, key_taken, from_unknown, cycle]
       column: [m_combined]
-      model: [measures_table_unknown, lake_labels]
-      refresh_policy: [m_unfiltered, reserved_parameter]
-      label_keys: [int64_range, finite, number, decimal, boolean]
+      model: [measures_table_unknown, lake_source, lake_calculated, lake_labels]
+      refresh_policy: [filter_source_only, m_unfiltered, reserved_expression, reserved_parameter]
+      label_keys: [int64_range, finite, number, decimal, boolean, blank]
     other_command:
       edit: "*"

@@ -76,9 +76,9 @@ relationships:
 
 <!-- model keys -->
 
-Default to `source:` (one source entity; renames, types, labels); use `m:` only to join, union or reshape. Both mix in one model. Row-level logic: column `m:`, or an M step in an `m:` table. Look up another table's value by relationship or DAX `expr` (`RELATED`, `LOOKUPVALUE`), not in M.
+Default to `source:` (one source entity; renames, types, labels); use `m:` only to join, union or reshape. Both mix in one model. Look up another table's value by relationship or DAX `expr` (`RELATED`, `LOOKUPVALUE`), not in M.
 
-`source:` tables read the first source; `from_source: ERP` reads source ERP with the same keys. Each source's expression and parameters come from spotultra.yaml unless model.yaml defines it. Generated M types columns by `culture` (an unconvertible value is an error); a date or datetime `format` also trims text, nulls "" and converts datetimezone to UTC. `labels:` keys match the code column literally (`NO`, `010` stay text), typed like it; text ignores case. Blank codes get `else`; without it, unmapped codes show as themselves, after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
+`source:` tables read the first source; `from_source: ERP` reads source ERP with the same keys. Each source's expression and parameters come from spotultra.yaml unless model.yaml defines it. Generated M types columns by `culture` (an unconvertible value is an error); a date or datetime `format` also trims text, nulls "" and converts datetimezone to UTC. `labels:` keys match the code column literally (`NO`, `010` stay text); unmapped codes show as themselves, after the labels. Templates with extra list columns (sql: Schema, Item) need `discover` first or a mapping.
 
 The draft relates Date to each fact date. Use `USERELATIONSHIP` for secondary dates.
 
@@ -115,13 +115,11 @@ Report keys: name, banner (measure or {measure, color: color measure}), pages. P
 - A table can use a chart-styled visual slot. It uses table defaults and keeps the slot's container styling. For table or matrix bars, set `databars: true`. For per-column styling in a template slot, see `spotultra example --steps databars`.
 - Slicer: `'Table[Column] [mode] ["Label"] [= default]'`. See template modes above.
 - Filters: `Table[Column] = v`, `in a, b`, `not in a, b`; visuals also `Measure > 0`. Match types.
-- Quote values containing `: `.
 - Card reference labels: `{Revenue: Sales, with: [Orders, {Target: Goal, detail: Attainment}]}`.
 - Composite figure: `{Revenue: Sales, components: {badge: Status, track: {value: Revenue, remaining: Remaining Target}}}`. Bind every listed dynamic child of that figure to dictionary measures.
 - `top: 10 by Revenue` keeps the top rows; `labels:` overrides the default; `reference: Measure` draws a line across a chart.
 
 - `views:` a list of `{name, visuals}`, chart sets switched by buttons. `open: [Page]` adds a button there and a return button. `tooltip: {figures, visuals}` is the charts' hover page.
-- Use `check` for actual fit. Split overflow across pages or supported `views`.
 
 ## Prototype review
 

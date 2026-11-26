@@ -25,11 +25,13 @@ def statements(group: str) -> dict[str, list[str]]:
 
 
 def lines(group: str, **values) -> list[str]:
-    spec = _spec()
-    out = [spec["heading"], "", spec["intro"]]
+    spec, grouped = _spec(), {}
     for section, held in statements(group).items():
         shown = [spec["line"].format(rule=text.format(**values)) for each in held if (text := _applies(each, values, spec)) is not None]
-        out += ["", spec["section"].format(heading=spec["headings"][section]), *shown] if shown else []
+        grouped.setdefault(spec["headings"][group][section], []).extend(shown)
+    out = [spec["heading"]]
+    for heading, shown in grouped.items():
+        out += [spec["section"].format(heading=heading), *shown] if shown else []
     return out
 
 
@@ -42,16 +44,22 @@ def _applies(entry, values: dict, spec: dict) -> str | None:
     return entry[spec["rule"]] if found else None
 
 
-def groups(leaf: str, production: bool = False) -> list[str]:
-    spec = _spec()
-    return [
-        *(spec["leaves"].get(leaf) or []),
-        *(spec["production"] if production and leaf in spec["leaves"] and spec["leaves"][leaf] != spec["production"] else []),
-    ]
+def groups(leaf: str) -> list[str]:
+    return list(_spec()["leaves"].get(leaf) or [])
 
 
-def dictionary_groups() -> list[str]:
-    return groups(_spec()["dictionary"])
+def printed_by(command: str) -> str:
+    return _spec()["commands"][command]
+
+
+def pointer(leaf: str) -> str | None:
+    command = _spec()["pointers"].get(leaf)
+    return _spec()["pointer"].format(command=command) if command else None
+
+
+def pointed(leaf: str) -> str | None:
+    command = _spec()["pointers"].get(leaf)
+    return printed_by(command) if command else None
 
 
 def unavailable() -> str:
