@@ -64,6 +64,10 @@ def skipped(result: dict) -> list[str]:
     return result.get(_keys()[0]["skipped"]) or []
 
 
+def index_error(result: dict) -> str | None:
+    return result.get(_keys()[0]["index_error"])
+
+
 def recorded(profile: dict) -> str | None:
     found = profile.get(library.exchange_names()["connection_record"]["status"])
     return found if found and found != _statuses()["ok"] else None
@@ -166,18 +170,38 @@ def _number(value):
 
 def _key_notes(result: dict, items: dict) -> list[str]:
     keys, _, texts = _keys()
-    k = keys["key"]
+    k, t = keys["key"], keys["table"]
+    rows = {row[t["source"]]: row.get(t["rows_profiled"]) for row in tables(result)}
     return [
-        texts["key"].format(item=items.get(row[k["source"]], row[k["source"]]), columns=row[k["columns"]], rows=row.get(k["rows"]))
+        texts["key"].format(item=items.get(row[k["source"]], row[k["source"]]), columns=row[k["columns"]], rows=rows.get(row[k["source"]]))
         for row in result.get(keys["keys"]) or []
-        if row.get(k["unique"])
+        if unique(row, rows.get(row[k["source"]]))
     ]
 
 
-def orphan_rows(row: dict) -> int | None:
+def _difference(row: dict, whole: str, part: str) -> int | None:
     j = _keys()[0]["join"]
-    keyed, matched = row.get(j["with_key"]), row.get(j["matched"])
-    return None if keyed is None or matched is None else keyed - matched
+    held, taken = row.get(j[whole]), row.get(j[part])
+    return None if held is None or taken is None else held - taken
+
+
+def orphan_rows(row: dict) -> int | None:
+    return _difference(row, "with_key", "matched")
+
+
+def unmatched_keys(row: dict) -> int | None:
+    return _difference(row, "from_keys", "referenced")
+
+
+def coverage(row: dict) -> float | None:
+    j = _keys()[0]["join"]
+    referenced, keys = row.get(j["referenced"]), row.get(j["to_keys"])
+    return None if referenced is None or not keys else round(referenced / keys, names.kit_settings()["rounding"]["rate"])
+
+
+def unique(row: dict, rows: int | None) -> bool | None:
+    distinct = row.get(_keys()[0]["key"]["distinct"])
+    return None if distinct is None or rows is None else distinct == rows
 
 
 def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
@@ -195,11 +219,11 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
             "target": texts["link"].format(table=to, columns=row[j["to_columns"]]),
             "matched": row[j["matched"]],
             "with_key": row.get(j["with_key"]),
-            "unmatched": row.get(j["unmatched"]),
+            "unmatched": unmatched_keys(row),
             "orphans": orphan_rows(row),
-            "coverage": row.get(j["to_coverage"]),
+            "coverage": coverage(row),
         }
-        whole = not row.get(j["unmatched"]) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])
+        whole = not unmatched_keys(row) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])
         link = {p["from"]: member.format(table=frm, column=row[j["from_columns"]]), p["to"]: member.format(table=to, column=row[j["to_columns"]])}
-        found.append((link, whole, texts["join_whole" if whole else "join_orphans"].format(**shown), row[j["matched"]], row.get(j["to_coverage"]) or 0))
+        found.append((link, whole, texts["join_whole" if whole else "join_orphans"].format(**shown), row[j["matched"]], coverage(row) or 0))
     return found

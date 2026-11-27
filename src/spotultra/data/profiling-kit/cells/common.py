@@ -85,12 +85,8 @@ def fmt_bytes(n):
         value /= base
 
 
-def percent(part, whole, digits="pct"):
+def percent(part, whole, digits):
     return round(settings()["percent"] * part / whole, settings()["rounding"][digits])
-
-
-def ratio(part, whole):
-    return round(part / whole, settings()["rounding"]["rate"])
 
 
 def ceil_count(count, fraction):

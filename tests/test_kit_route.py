@@ -90,8 +90,9 @@ def _measured(join, unmatched, coverage=1.0):
         "to_columns": ",".join(join["to_columns"]),
         "from_rows_with_key": 4,
         "matched_rows": 4 - unmatched,
-        "unmatched_distinct_keys": unmatched,
-        "to_coverage": coverage,
+        "to_distinct_keys": 1000,
+        "to_keys_referenced": round(coverage * 1000),
+        "from_distinct_keys": round(coverage * 1000) + unmatched,
         "type_mismatch": False,
     }
 
@@ -141,7 +142,7 @@ def _crm_kit(status="ok"):
             _column("contact", 1, "ContactID", "bigint", "numeric", 4, "1", "4"),
             _column("contact", 2, "AccountID", "bigint", "numeric", 3, "1", "3"),
         ],
-        [{"source": "account", "columns": "AccountID", "unique": True, "rows": 3}, {"source": "contact", "columns": "ContactID", "unique": True, "rows": 4}],
+        [{"source": "account", "columns": "AccountID", "distinct_count": 3}, {"source": "contact", "columns": "ContactID", "distinct_count": 4}],
         {("Contact", "AccountID", "Account", "AccountID"): 1.0},
         status,
     )
@@ -316,7 +317,7 @@ def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_on_m
             _column("industry", 1, "Code", "string", "string", 2, "A", "B", [["A", 1], ["B", 1]]),
             _column("orderline", 1, "OrderLineID", "int", "numeric", 40, "1", "40"),
         ],
-        [{"source": "crmuser", "columns": "CRMUserID", "unique": True, "rows": 4}],
+        [{"source": "crmuser", "columns": "CRMUserID", "distinct_count": 4}],
         {("Account", "OwnerUserID", "CRMUser", "CRMUserID"): 0.5, ("Account", "LineNumber", "OrderLine", "OrderLineID"): 0.05},
     )
     _source(tenant, capsys, CRM, "Halverson CRM")
@@ -520,11 +521,12 @@ def test_a_partial_refresh_over_a_complete_profile_says_the_complete_one_is_kept
 def test_a_record_the_lakehouse_cannot_read_is_named_with_the_way_to_rewrite_it(catalog_root, tenant, capsys):
     _fabric(tenant, CRM)
     inner, damaged = tenant.kit, "Files/profiles/AzureDataLakeStorage/22222222-2222-2222-2222-222222222222/source.json"
-    tenant.kit = lambda request: {**inner(request), "skipped": [damaged]}
+    tenant.kit = lambda request: {**inner(request), "skipped": [damaged], "index_error": "RuntimeError: no room"}
     _source(tenant, capsys, CRM, "Halverson CRM")
     plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
     code, _, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
     assert code == 0 and f"the profiling lakehouse holds {damaged}, which cannot be read" in err and "--refresh" in err, err
+    assert "the profile is stored, but Files/profiles/index.json could not be rewritten (RuntimeError: no room)" in err
 
 
 def test_the_connection_listing_and_the_catalog_report_say_a_profile_is_partial(catalog_root, tenant, capsys):

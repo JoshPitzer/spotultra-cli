@@ -102,9 +102,7 @@ def file_column_row(index, name, dtype, tc, rows, exact, agg):
         "column_name": name,
         "data_type": dtype,
         "type_class": tc,
-        "rows": rows,
         "nulls": rows - nn,
-        "null_pct": percent(rows - nn, rows) if rows else None,
         "distinct_count": as_int(get("distinct")),
         "distinct_exact": exact if column_alias(index, "distinct") in agg else None,
         "min_value": as_text(get("min")),
@@ -202,9 +200,7 @@ def find_keys(engine, view, rows, columns, declared, opts):
         kind = kinds["declared"] if ks in declared_lists else kinds["candidate"]
         if kind == kinds["candidate"] and d != rows:
             continue
-        keys.append(
-            {"columns": settings()["list_separator"].join(ks), "kind": kind, "rows": rows, "distinct_count": d, "duplicates": rows - d, "unique": d == rows}
-        )
+        keys.append({"columns": settings()["list_separator"].join(ks), "kind": kind, "distinct_count": d})
     return keys
 
 
@@ -239,12 +235,9 @@ def check_join(engine, j, views, rows_of, coltypes):
         "from_rows": rows_of[j["from"]],
         "from_rows_with_key": with_key,
         "matched_rows": matched,
-        "match_rate": ratio(matched, with_key) if with_key else None,
         "from_distinct_keys": f_keys,
-        "unmatched_distinct_keys": f_keys - fkm,
         "to_distinct_keys": t_keys,
         "to_keys_referenced": fkm,
-        "to_coverage": ratio(fkm, t_keys) if t_keys else None,
         "type_mismatch": mism,
         "note": j.get("note"),
     }
@@ -304,8 +297,6 @@ def new_file_table(s):
         "rows_profiled": None,
         "sampled": False,
         "sample_note": None,
-        "column_count": None,
-        "keys": None,
         "size_bytes": None,
         "size_files": None,
         "size_method": None,
@@ -338,9 +329,7 @@ def register_file_source(engine, s, t, plan, opts, found):
 def profile_file_source(engine, s, t, plan, opts, found):
     info, rows = register_file_source(engine, s, t, plan, opts, found)
     cols, values = profile_columns(engine, info["view"], rows, opts)
-    t["column_count"] = len(cols)
     ks = find_keys(engine, info["view"], rows, cols, s.get("keys") or [], opts)
-    t["keys"] = settings()["keys_separator"].join(k["columns"] for k in ks if k["unique"]) or None
     found["columns"] += [dict(c, source=s["name"]) for c in cols]
     found["keys"] += [dict(k, source=s["name"]) for k in ks]
     found["values"] += [dict(v, source=s["name"]) for v in values]

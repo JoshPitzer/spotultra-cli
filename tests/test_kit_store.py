@@ -30,6 +30,8 @@ class Lake:
         return self.files.get(rel)
 
     def put_file(self, rel, text):
+        if self.failing and rel.endswith("/" + self.failing):
+            raise RuntimeError("the write failed")
         self.files[rel] = text
 
     def write_rows(self, rel, schema, rows):
@@ -73,7 +75,7 @@ def _measured(lake, connection=CRM, status="ok", rows=3):
             {"source": "account", "item": "Account", "status": "ok", "rows_total": rows},
         ],
         "columns": [{"source": "account", "ordinal": 2, "column_name": "Status"}, {"source": "account", "ordinal": 1, "column_name": "AccountID"}],
-        "keys": [{"source": "account", "columns": "AccountID", "unique": True, "rows": rows}],
+        "keys": [{"source": "account", "columns": "AccountID", "distinct_count": rows}],
         "values": [
             {"source": "account", "column_name": "Status", "value": "I", "count": 1},
             {"source": "account", "column_name": "Status", "value": "A", "count": 2},
@@ -236,7 +238,7 @@ def test_the_files_route_fills_the_relationship_columns_both_routes_share_and_le
     row = cells["check_join"](Checked(), planned, {"contact": "v_contact", "account": "v_account"}, {"contact": 4}, types)
     columns = {c for c, _ in cells["store_kinds"]()["relationships"]["columns"]}
     assert set(row) <= columns and row["origin"] == "suggested" and row["outcome"] == "checked"
-    assert row["matched_rows"] == 3 and row["to_coverage"] == 0.666667 and row["type_mismatch"] is False
+    assert row["matched_rows"] == 3 and kit_result.coverage(row) == 0.666667 and kit_result.unmatched_keys(row) == 1 and row["type_mismatch"] is False
     assert columns - set(row) == {"enabled", "trusted", "to_key_unique", "to_duplicate_keys", "to_duplicate_rows", "index_supported", "est_scan_bytes"}
     skipped = cells["failed_join"](planned, "a side failed", "skipped")
     assert set(skipped) <= columns and skipped["outcome"] == "skipped"
@@ -262,6 +264,76 @@ def test_an_enforced_relationship_that_was_not_queried_is_stored_with_its_counts
     cells["run_profile"](lake, _request("plan"))
     [row] = _result(lake, "plan")["relationships"]
     assert row["origin"] == "declared" and row["outcome"] == "enforced" and row["enabled"] is True and row["trusted"] is True
-    counted = ("from_rows", "from_rows_with_key", "matched_rows", "to_coverage", "to_duplicate_keys", "to_duplicate_rows", "est_scan_bytes")
+    counted = ("from_rows", "from_rows_with_key", "matched_rows", "to_keys_referenced", "to_duplicate_keys", "to_duplicate_rows", "est_scan_bytes")
     assert all(row[c] is None for c in counted) and kit_result.orphan_rows(row) is None
     assert kit_result.orphan_rows({"from_rows_with_key": 4, "matched_rows": 3}) == 1
+
+
+def _damaged_records(good):
+    def without(key):
+        return {k: v for k, v in good.items() if k != key}
+
+    shapes = ["", '{"connection": "' + ERP, "[]", '"text"', "7", "{}"]
+    shapes += [json.dumps(without(key)) for key in ("connection", "name", "details", "refreshed_utc", "status", "contents")]
+    wrong = [
+        {"connection": 7},
+        {"connection": CRM},
+        {"name": ["ERP"]},
+        {"details": "AzureDataLakeStorage"},
+        {"details": {"type": "SQL"}},
+        {"details": {}},
+        {"refreshed_utc": 20261127},
+        {"status": "failed"},
+        {"status": None},
+        {"contents": []},
+        {"contents": {}},
+        {"contents": {"tables": "0"}},
+        {"contents": {"tables": -1}},
+        {"contents": {"tables": True}},
+        {"contents": {"widgets": 0}},
+        {"attempt": {"status": "partial"}},
+        {"attempt": []},
+    ]
+    return shapes + [json.dumps({**good, **change}) for change in wrong]
+
+
+def test_a_neighbour_record_in_any_damaged_shape_is_skipped_and_named_and_never_fails_another_store():
+    cells, lake = _cells(), Lake()
+    _measured(lake, ERP)
+    cells["run_profile"](lake, _request("joins", connection=ERP, joins=[], name="ERP silver"))
+    path = f"Files/profiles/AzureDataLakeStorage/{ERP}/source.json"
+    good = json.loads(lake.files[path])
+    _measured(lake)
+    for damaged in _damaged_records(good):
+        lake.files[path] = damaged
+        assert json.loads(cells["run_profile"](lake, _request("joins", joins=[])))["status"] == "ok", damaged
+        assert _result(lake, "joins")["skipped"] == [path], damaged
+        assert set(json.loads(lake.files["Files/profiles/index.json"])["connections"]) == {CRM}, damaged
+        assert cells["stored_profile"](lake, _request("plan", connection=ERP)["store"]) == (None, [path]), damaged
+        with pytest.raises(AssertionError, match="the source was touched"):
+            cells["run_profile"](lake, _request("plan", connection=ERP))
+
+
+def test_a_record_naming_a_version_the_store_lacks_is_not_reused_and_an_index_that_cannot_be_written_is_reported():
+    cells, lake = _cells(), Lake()
+    _measured(lake)
+    cells["run_profile"](lake, _request("joins", joins=[]))
+    path = f"Files/profiles/AzureDataLakeStorage/{CRM}/source.json"
+    record = json.loads(lake.files[path])
+    lake.files[path] = json.dumps({**record, "contents": {**record["contents"], "tables": 9}})
+    assert cells["stored_profile"](lake, _request("plan")["store"]) == (None, [path])
+    lake.failing = "index.json"
+    head = json.loads(cells["run_profile"](lake, _request("joins", joins=[])))
+    assert head["status"] == "ok" and "the write failed" in _result(lake, "joins")["index_error"]
+    assert _source(lake)["contents"] == {kind: 1 for kind in KINDS}
+
+
+def test_the_store_holds_only_what_was_measured_or_declared_and_the_rest_is_computed_where_read():
+    stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in _cells()["store_kinds"]().items()}
+    computed = {"tables": {"column_count", "keys"}, "columns": {"rows", "null_pct"}, "keys": {"rows", "duplicates", "unique"}}
+    computed["relationships"] = {"match_rate", "unmatched_distinct_keys", "to_coverage", "orphan_rows"}
+    assert all(not (stored[kind] & names) for kind, names in computed.items())
+    row = {"from_rows_with_key": 10, "matched_rows": 7, "from_distinct_keys": 5, "to_keys_referenced": 4, "to_distinct_keys": 8}
+    assert (kit_result.orphan_rows(row), kit_result.unmatched_keys(row), kit_result.coverage(row)) == (3, 1, 0.5)
+    assert kit_result.unique({"distinct_count": 4}, 4) is True and kit_result.unique({"distinct_count": 3}, 4) is False
+    assert kit_result.unique({"distinct_count": 4}, None) is None and kit_result.coverage({"to_keys_referenced": 0, "to_distinct_keys": 0}) is None

@@ -73,6 +73,7 @@ result:
   refreshed: refreshed_utc
   attempt: attempt
   skipped: skipped
+  index_error: index_error
   table:
     source: source
     item: item
@@ -102,8 +103,7 @@ result:
   key:
     source: source
     columns: columns
-    unique: unique
-    rows: rows
+    distinct: distinct_count
   value:
     source: source
     column: column_name
@@ -116,8 +116,9 @@ result:
     to_columns: to_columns
     with_key: from_rows_with_key
     matched: matched_rows
-    unmatched: unmatched_distinct_keys
-    to_coverage: to_coverage
+    from_keys: from_distinct_keys
+    referenced: to_keys_referenced
+    to_keys: to_distinct_keys
     type_mismatch: type_mismatch
   list_separator: ","
   numeric_class: numeric

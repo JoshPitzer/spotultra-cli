@@ -1,10 +1,10 @@
 {
   "structures": {
     "tabular": {
-      "tables": "each table: its rows, its size, and whether it was read whole or sampled",
-      "columns": "each column: its type, nulls, distinct count and range",
-      "keys": "each key and whether it is unique",
-      "relationships": "each relationship: where it came from and what became of it, and its referential integrity: of from_rows_with_key keyed rows, matched_rows find their row, so the orphan rows are their difference and no column holds them; a relationship the source enforces and that was therefore not queried has outcome enforced and no counts",
+      "tables": "each table: its rows (total and profiled), its size, and whether it was read whole or sampled; its column count and keys are its columns and keys rows, so no column here holds them",
+      "columns": "each column: its type, nulls, distinct count and range; its rows are the table's rows_profiled and its null share nulls over them, computed where read, so no column here holds them",
+      "keys": "each key: its columns, kind and distinct count; whether it is unique (distinct count equal to the table's rows_profiled) and its duplicates (their difference) are computed where read, so no column holds them",
+      "relationships": "each relationship: where it came from and what became of it, and its referential integrity as measured: from_rows_with_key, matched_rows, from_distinct_keys, to_keys_referenced and to_distinct_keys are stored; the orphan rows (from_rows_with_key minus matched_rows), the unmatched distinct keys (from_distinct_keys minus to_keys_referenced) and the target's coverage (to_keys_referenced over to_distinct_keys) are computed where read, so no column holds them; a relationship the source enforces and that was therefore not queried has outcome enforced and no counts",
       "values": "the values of each low-cardinality column, with their counts"
     }
   },

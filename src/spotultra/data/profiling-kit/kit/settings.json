@@ -40,7 +40,6 @@
   "byte_base": 1024,
   "percent": 100,
   "rounding": {
-    "pct": 3,
     "share": 2,
     "rate": 6,
     "fraction": 3
@@ -59,7 +58,6 @@
   "key_name_pattern": "(id|key|code|number|num|no)$",
   "note_separator": "; ",
   "list_separator": ",",
-  "keys_separator": ";",
   "extension_separator": ".",
   "statuses": {
     "ok": "ok",

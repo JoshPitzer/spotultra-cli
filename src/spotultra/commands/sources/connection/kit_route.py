@@ -57,9 +57,11 @@ def _run_settings(root: Path) -> dict:
 
 
 def _told(result: dict, say) -> None:
-    paths = kit_result.skipped(result)
+    paths, failed = kit_result.skipped(result), kit_result.index_error(result)
     if paths:
         say(messages.texts()["kit_skipped"].format(paths=config.listed(paths)))
+    if failed:
+        say(messages.texts()["kit_index"].format(error=failed))
 
 
 def _shown(work, connection_id: str) -> bool:
