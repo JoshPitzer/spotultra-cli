@@ -38,16 +38,7 @@
         ["min_length", "long"],
         ["max_length", "long"],
         ["blank_count", "long"],
-        ["castable_json", "string"],
-        ["source_type", "string"],
-        ["type_max_length", "long"],
-        ["precision", "long"],
-        ["scale", "long"],
-        ["nullable", "boolean"],
-        ["collation", "string"],
-        ["measure_source", "string"],
-        ["measure_note", "string"],
-        ["stats_updated", "string"]
+        ["castable_json", "string"]
       ],
       "order": [["source", true], ["ordinal", true]]
     },
@@ -55,7 +46,6 @@
       "columns": [
         ["source", "string"],
         ["columns", "string"],
-        ["kind", "string"],
         ["distinct_count", "long"]
       ],
       "order": [["source", true], ["columns", true]]
@@ -68,17 +58,11 @@
         ["to_columns", "string"],
         ["origin", "string"],
         ["outcome", "string"],
-        ["enabled", "boolean"],
-        ["trusted", "boolean"],
         ["from_rows_with_key", "long"],
         ["matched_rows", "long"],
         ["from_distinct_keys", "long"],
         ["to_distinct_keys", "long"],
         ["to_keys_referenced", "long"],
-        ["to_duplicate_keys", "long"],
-        ["to_duplicate_rows", "long"],
-        ["index_supported", "boolean"],
-        ["est_scan_bytes", "long"],
         ["type_mismatch", "boolean"],
         ["note", "string"]
       ],

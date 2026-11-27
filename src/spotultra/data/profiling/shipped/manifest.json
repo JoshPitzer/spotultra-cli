@@ -1,11 +1,38 @@
 {
   "structures": {
     "tabular": {
-      "tables": "each table: its rows (total and profiled), its size, and whether it was read whole or sampled; its column count and keys are its columns and keys rows, so no column here holds them",
-      "columns": "each column: its type, nulls, distinct count and range; its rows are the table's rows_profiled and its null share nulls over them, computed where read, so no column here holds them",
-      "keys": "each key: its columns, kind and distinct count; whether it is unique (distinct count equal to the table's rows_profiled) and its duplicates (their difference) are computed where read, so no column holds them",
-      "relationships": "each relationship: where it came from and what became of it, and its referential integrity as measured: from_rows_with_key, matched_rows, from_distinct_keys, to_keys_referenced and to_distinct_keys are stored; the orphan rows (from_rows_with_key minus matched_rows), the unmatched distinct keys (from_distinct_keys minus to_keys_referenced) and the target's coverage (to_keys_referenced over to_distinct_keys) are computed where read, so no column holds them; a relationship the source enforces and that was therefore not queried has outcome enforced and no counts",
-      "values": "the values of each low-cardinality column, with their counts"
+      "tables": {
+        "holds": "each table: its rows (total and profiled), its size, and whether it was read whole or sampled; its column count and keys are its columns and keys rows, so no column here holds them",
+        "facts": {
+          "location": "where the table was read: the path of its folder or file",
+          "sample_note": "how a sampled table was read: the files or share of rows read, and any cap",
+          "size_files": "how many data files the table's size was summed over",
+          "size_method": "how its size was found: from the Delta log or by listing its files"
+        }
+      },
+      "columns": {
+        "holds": "each column: its type, nulls, distinct count and range; its rows are the table's rows_profiled and its null share nulls over them, computed where read, so no column here holds them",
+        "facts": {
+          "distinct_exact": "whether the distinct count is exact or an approximation",
+          "mean": "the mean of a numeric column",
+          "stddev": "the standard deviation of a numeric column",
+          "castable_json": "for a text column, the share of its values that read as each probed type"
+        }
+      },
+      "keys": {
+        "holds": "each unique key found: its columns and distinct count; whether it is unique (distinct count equal to the table's rows_profiled) is computed where read, so no column holds it"
+      },
+      "relationships": {
+        "holds": "each relationship checked and its referential integrity as measured: from_rows_with_key, matched_rows, from_distinct_keys, to_keys_referenced and to_distinct_keys are stored; the orphan rows (from_rows_with_key minus matched_rows), the unmatched distinct keys (from_distinct_keys minus to_keys_referenced) and the target's coverage (to_keys_referenced over to_distinct_keys) are computed where read, so no column holds them",
+        "facts": {
+          "origin": "where the relationship came from: suggested by SpotUltra's candidates or requested",
+          "outcome": "what became of it: checked, skipped (a side could not be read) or failed",
+          "note": "why it was skipped or failed, or what limits the check, such as a sampled target"
+        }
+      },
+      "values": {
+        "holds": "the values of each low-cardinality column, with their counts"
+      }
     }
   },
   "connectors": {

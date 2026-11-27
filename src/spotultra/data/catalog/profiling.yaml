@@ -43,7 +43,10 @@ manifest:
   optional:
     structures: mapping
     structures.*: mapping
-    structures.*.*: string
+    structures.*.*: mapping
+    structures.*.*.holds: string
+    structures.*.*.facts: mapping
+    structures.*.*.facts.*: string
 entry:
   required:
     structure: string

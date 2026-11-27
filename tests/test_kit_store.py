@@ -243,34 +243,11 @@ def test_the_files_route_fills_the_relationship_columns_both_routes_share_and_le
     columns = {c for c, _ in cells["store_kinds"]()["relationships"]["columns"]}
     assert set(row) <= columns and row["origin"] == "suggested" and row["outcome"] == "checked"
     assert row["matched_rows"] == 3 and kit_result.coverage(row) == 0.666667 and kit_result.unmatched_keys(row) == 1 and row["type_mismatch"] is False
-    assert columns - set(row) == {"enabled", "trusted", "to_duplicate_keys", "to_duplicate_rows", "index_supported", "est_scan_bytes"}
+    assert columns == set(row)
     skipped = cells["failed_join"](planned, "a side failed", "skipped")
     assert set(skipped) <= columns and skipped["outcome"] == "skipped"
     [requested] = cells["planned_joins"]({"joins": [{"from": "A", "to": "B", "from_columns": ["X"]}]})
     assert requested["origin"] == "requested"
-
-
-def test_an_enforced_relationship_that_was_not_queried_is_stored_with_its_counts_absent_never_zero():
-    cells, lake = _cells(), Lake()
-    _measured(lake)
-    measured = json.loads(lake.files[kit_request.result_file(kit_request.run_id(CRM, "measure"))])
-    enforced = {
-        "from_source": "contact",
-        "from_columns": "AccountID",
-        "to_source": "account",
-        "to_columns": "AccountID",
-        "origin": "declared",
-        "outcome": "enforced",
-    }
-    enforced.update(enabled=True, trusted=True)
-    request = _request("joins", joins=[])
-    cells["store_profile"](lake, request["store"], {**measured, "relationships": [enforced]}, "ok", lambda held: held)
-    cells["run_profile"](lake, _request("plan"))
-    [row] = _result(lake, "plan")["relationships"]
-    assert row["origin"] == "declared" and row["outcome"] == "enforced" and row["enabled"] is True and row["trusted"] is True
-    counted = ("from_rows_with_key", "matched_rows", "to_keys_referenced", "to_duplicate_keys", "to_duplicate_rows", "est_scan_bytes")
-    assert all(row[c] is None for c in counted) and kit_result.orphan_rows(row) is None
-    assert kit_result.orphan_rows({"from_rows_with_key": 4, "matched_rows": 3}) == 1
 
 
 def _damaged_records(good):
@@ -366,3 +343,53 @@ def test_the_neighbour_step_cannot_fail_a_run_whatever_reading_or_listing_raises
         assert result["stored"] == _source(lake) and [t["item"] for t in result["tables"]] == ["Account", "Contact"], error
         index = lake.files.get("Files/profiles/index.json")
         assert (index is None) if indexed is None else set(json.loads(index)["connections"]) == indexed, error
+
+
+class Counted(dict):
+    dialect = "spark"
+
+    def __missing__(self, key):
+        return 3
+
+    def query(self, sql):
+        return [{"o": "1", "v": "A", "n": 3}] if " AS o," in sql else [self]
+
+
+def _written(cells):
+    table = cells["new_file_table"]({"name": "account", "item": "Account", "path": "Files/x", "format": "delta"})
+    column = cells["file_column_row"](0, "AccountID", "int", "numeric", 3, True, {})
+    keys = cells["find_keys"](Counted(), "v", 3, [{**column, "nulls": 0, "distinct_count": 3, "distinct_exact": True}], [], {"key_pair_columns": 2})
+    listed = cells["add_top_values"](Counted(), "v", [{**column, "distinct_count": 1}], {"listed_values": 5})
+    planned = cells["planned_joins"]({"joins": [{"from": "Contact", "to": "Account", "from_columns": ["AccountID"]}]})[0]
+    planned["to_keys"] = planned["to"]
+    types = {"contact": {"AccountID": "int"}, "account": {"AccountID": "int"}}
+    joined = cells["check_join"](Checked(), planned, {"contact": "v", "account": "v"}, types)
+    failed = cells["failed_join"](planned, "x", "failed")
+    source = {"source"}
+    return {
+        "tables": set(table),
+        "columns": set(column) | source,
+        "keys": set(keys[0]) | source,
+        "values": set(listed[0]) | source,
+        "relationships": set(joined) | set(failed),
+    }
+
+
+def test_every_stored_column_is_written_by_the_route_and_read_by_the_cli_or_declared_a_catalog_fact():
+    cells = _cells()
+    stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in cells["store_kinds"]().items()}
+    written = _written(cells)
+    route = kit_names.route()["result"]
+    reads = {
+        kind: set(route[name].values())
+        for kind, name in (("tables", "table"), ("columns", "column"), ("keys", "key"), ("relationships", "join"), ("values", "value"))
+    }
+    manifest = json.loads(config.data_root().joinpath("profiling", "shipped", "manifest.json").read_text())
+    structure = manifest["structures"]["tabular"]
+    facts = {kind: set(structure[kind].get("facts") or {}) for kind in stored}
+    assert set(structure) == set(stored)
+    for kind, columns in stored.items():
+        assert columns <= written[kind], (kind, columns - written[kind])
+        assert columns <= reads[kind] | facts[kind], (kind, columns - reads[kind] - facts[kind])
+        assert facts[kind] <= columns - reads[kind], (kind, facts[kind] - (columns - reads[kind]))
+        assert all(structure[kind]["holds"] and all(facts_text for facts_text in (structure[kind].get("facts") or {}).values()) for kind in stored)

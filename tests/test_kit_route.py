@@ -551,7 +551,7 @@ def test_an_older_catalogs_shipped_manifest_is_refused_and_plain_init_brings_the
     older = json.loads(shipped.read_text())
     older.pop("structures")
     shipped.write_text(json.dumps(older))
-    user.write_text(json.dumps({"structures": {"lean": {"tables": "rows"}}, "connectors": {}}))
+    user.write_text(json.dumps({"structures": {"lean": {"tables": {"holds": "rows"}}}, "connectors": {}}))
     held = {path: path.read_text() for path in (user, state)}
     code, _, err = drive(["connection", "discover", CRM["id"]], tenant, capsys)
     assert code == 2 and str(shipped) in err and "Run `spotultra catalog init`" in err, err

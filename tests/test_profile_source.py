@@ -196,7 +196,7 @@ def test_check_reports_each_problem_by_file_and_path(catalog_root):
 
 
 def test_check_refuses_a_structure_no_manifest_defines_and_a_kind_the_kit_does_not_keep(catalog_root):
-    manifest = {"structures": {"lean": {"tables": "rows", "documents": "pages", "columns": 3}}, "connectors": {}}
+    manifest = {"structures": {"lean": {"tables": {"holds": "rows"}, "documents": {"holds": "pages"}, "columns": {"holds": 3}}}, "connectors": {}}
     _write(_user(catalog_root) / "manifest.json", manifest)
     _add_user(catalog_root, "mine", {"extends": "mysql", "name": "mine"}, "Mine", {"source": "mine", "slot": {}, "structure": "flat", "proven": False})
     _add_user(catalog_root, "lean", {"extends": "mysql", "name": "lean"}, "Lean", {"source": "lean", "slot": {}, "structure": "lean", "proven": False})
@@ -205,12 +205,12 @@ def test_check_refuses_a_structure_no_manifest_defines_and_a_kind_the_kit_does_n
     text, user = str(error.value), _user(catalog_root) / "manifest.json"
     assert f"{user}: connectors.Mine.structure: names the structure 'flat', which no manifest defines under structures:" in text
     assert f"{user}: structures.lean.documents: the profiling kit keeps no kind of fact 'documents'" in text
-    assert f"{user}: structures.lean.columns: should be a string" in text
+    assert f"{user}: structures.lean.columns.holds: should be a string" in text
     assert "structures.lean.tables" not in text
 
 
 def test_a_users_own_structure_survives_init_force_and_serves_the_user_entries_that_name_it(catalog_root):
-    manifest = {"structures": {"lean": {"tables": "rows", "columns": "types"}}, "connectors": {}}
+    manifest = {"structures": {"lean": {"tables": {"holds": "rows"}, "columns": {"holds": "types"}}}, "connectors": {}}
     _write(_user(catalog_root) / "manifest.json", manifest)
     _add_user(catalog_root, "mine", {"extends": "mysql", "name": "mine"}, "Mine", {"source": "mine", "slot": {}, "structure": "lean", "proven": False})
     before = (_user(catalog_root) / "manifest.json").read_text()
@@ -222,7 +222,7 @@ def test_a_users_own_structure_survives_init_force_and_serves_the_user_entries_t
 
 
 def test_check_refuses_an_empty_structure_and_one_that_shadows_a_shipped_one(catalog_root):
-    manifest = {"structures": {"tabular": {"tables": "rows"}, "bare": {}}, "connectors": {}}
+    manifest = {"structures": {"tabular": {"tables": {"holds": "rows"}}, "bare": {}}, "connectors": {}}
     _write(_user(catalog_root) / "manifest.json", manifest)
     _add_user(catalog_root, "mine", {"extends": "mysql", "name": "mine"}, "Mine", {"source": "mine", "slot": {}, "structure": "tabular", "proven": False})
     with pytest.raises(SpecError) as error:

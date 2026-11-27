@@ -196,11 +196,9 @@ def find_keys(engine, view, rows, columns, declared, opts):
     declared_lists = [list(x) for x in declared]
     for i, ks in enumerate(checks):
         d = int(res[aliases[i]])
-        kinds = settings()["key_kinds"]
-        kind = kinds["declared"] if ks in declared_lists else kinds["candidate"]
-        if kind == kinds["candidate"] and d != rows:
+        if ks not in declared_lists and d != rows:
             continue
-        keys.append({"columns": settings()["list_separator"].join(ks), "kind": kind, "distinct_count": d})
+        keys.append({"columns": settings()["list_separator"].join(ks), "distinct_count": d})
     return keys
 
 

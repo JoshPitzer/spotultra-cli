@@ -76,21 +76,13 @@
   "route": "files",
   "relationships": {
     "origins": {
-      "declared": "declared",
       "requested": "requested",
       "suggested": "suggested"
     },
     "outcomes": {
-      "enforced": "enforced",
       "checked": "checked",
-      "not_checked": "not_checked",
       "skipped": "skipped",
-      "failed": "failed",
-      "suggested": "suggested"
+      "failed": "failed"
     }
-  },
-  "key_kinds": {
-    "declared": "declared",
-    "candidate": "candidate"
   }
 }
