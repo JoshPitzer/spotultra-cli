@@ -1,29 +1,120 @@
 {
   "type_classes": {
-    "order": ["complex", "string", "numeric", "temporal", "boolean", "binary"],
+    "order": [
+      "complex",
+      "string",
+      "numeric",
+      "temporal",
+      "boolean",
+      "binary"
+    ],
     "classes": {
-      "complex": {"prefixes": ["array", "map", "struct"], "suffixes": ["[]"], "contains": ["<"]},
-      "string": {"names": ["string", "varchar", "char", "text"], "prefixes": ["varchar", "char"]},
-      "numeric": {
-        "names": ["tinyint", "smallint", "int", "integer", "bigint", "long", "float", "double", "real", "hugeint", "utinyint", "usmallint", "uinteger", "ubigint"],
-        "prefixes": ["decimal", "numeric"]
+      "complex": {
+        "prefixes": [
+          "array",
+          "map",
+          "struct"
+        ],
+        "suffixes": [
+          "[]"
+        ],
+        "contains": [
+          "<"
+        ]
       },
-      "temporal": {"prefixes": ["timestamp", "date", "time"]},
-      "boolean": {"names": ["boolean", "bool"]},
-      "binary": {"names": ["binary", "blob", "bytea", "varbinary"]}
+      "string": {
+        "names": [
+          "string",
+          "varchar",
+          "char",
+          "text"
+        ],
+        "prefixes": [
+          "varchar",
+          "char"
+        ]
+      },
+      "numeric": {
+        "names": [
+          "tinyint",
+          "smallint",
+          "int",
+          "integer",
+          "bigint",
+          "long",
+          "float",
+          "double",
+          "real",
+          "hugeint",
+          "utinyint",
+          "usmallint",
+          "uinteger",
+          "ubigint"
+        ],
+        "prefixes": [
+          "decimal",
+          "numeric"
+        ]
+      },
+      "temporal": {
+        "prefixes": [
+          "timestamp",
+          "date",
+          "time"
+        ]
+      },
+      "boolean": {
+        "names": [
+          "boolean",
+          "bool"
+        ]
+      },
+      "binary": {
+        "names": [
+          "binary",
+          "blob",
+          "bytea",
+          "varbinary"
+        ]
+      }
     },
     "default": "other"
   },
   "key_types": {
     "text_class": "string",
     "number_class": "numeric",
-    "fraction_prefixes": ["double", "float", "real"],
+    "fraction_prefixes": [
+      "double",
+      "float",
+      "real"
+    ],
     "decimal_scale_pattern": "decimal\\(\\d+,\\s*(\\d+)\\)",
     "whole_scale": "0",
     "approx_key_share": 0.95,
     "unnamed_single_keys": 3
   },
-  "cast_probes": [["integer", "BIGINT"], ["decimal", "DOUBLE"], ["date", "DATE"], ["timestamp", "TIMESTAMP"], ["boolean", "BOOLEAN"]],
+  "cast_probes": [
+    [
+      "integer",
+      "BIGINT"
+    ],
+    [
+      "decimal",
+      "DOUBLE"
+    ],
+    [
+      "date",
+      "DATE"
+    ],
+    [
+      "timestamp",
+      "TIMESTAMP"
+    ],
+    [
+      "boolean",
+      "BOOLEAN"
+    ]
+  ],
   "measures": {
     "nonnull": "count({column})",
     "distinct": "count(DISTINCT {column})",
@@ -37,10 +128,32 @@
     "cast": "count(TRY_CAST(trim({column}) AS {target}))"
   },
   "measures_by_class": {
-    "numeric": ["distinct", "min", "max", "mean", "stdev"],
-    "string": ["distinct", "min", "max", "min_len", "max_len", "blank", "cast"],
-    "temporal": ["distinct", "min", "max"],
-    "boolean": ["distinct", "min", "max"]
+    "numeric": [
+      "distinct",
+      "min",
+      "max",
+      "mean",
+      "stdev"
+    ],
+    "string": [
+      "distinct",
+      "min",
+      "max",
+      "min_len",
+      "max_len",
+      "blank",
+      "cast"
+    ],
+    "temporal": [
+      "distinct",
+      "min",
+      "max"
+    ],
+    "boolean": [
+      "distinct",
+      "min",
+      "max"
+    ]
   },
   "alias": "c{index}_{measure}",
   "cast_alias": "c{index}_cast_{label}",
@@ -67,19 +180,39 @@
   "keys_view_suffix": "#keys",
   "default_format": "delta",
   "default_seed": 42,
-  "count_total_formats": ["delta", "table", "parquet"],
+  "count_total_formats": [
+    "delta",
+    "table",
+    "parquet"
+  ],
   "memory_units": {
     "pattern": "^\\s*([0-9]+(?:\\.[0-9]+)?)\\s*([a-zA-Z]*)\\s*$",
     "default_unit": "m",
     "units": {
-      "b": 1, "k": 1024, "kb": 1024, "m": 1048576, "mb": 1048576,
-      "g": 1073741824, "gb": 1073741824, "t": 1099511627776, "tb": 1099511627776
+      "b": 1,
+      "k": 1024,
+      "kb": 1024,
+      "m": 1048576,
+      "mb": 1048576,
+      "g": 1073741824,
+      "gb": 1073741824,
+      "t": 1099511627776,
+      "tb": 1099511627776
     }
   },
   "dialects": {
     "spark": {
-      "quote": {"template": "`{text}`", "escape": [["`", "``"]]},
+      "quote": {
+        "template": "`{text}`",
+        "escape": [
+          [
+            "`",
+            "``"
+          ]
+        ]
+      },
       "approx_distinct": "approx_count_distinct({column}, {rsd})"
     }
-  }
+  },
+  "item_separator": ", "
 }

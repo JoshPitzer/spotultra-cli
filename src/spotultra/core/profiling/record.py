@@ -6,7 +6,7 @@ from .. import storage
 from . import files, names, validate
 
 
-def proven(root: Path, connection_type: str) -> dict:
+def proven(root: Path, connection_type: str, run_settings: dict) -> dict:
     manifest, keys = names.manifest_keys(), names.result_keys()
     path = files.manifest_path(files.user_folder(root))
     data = files.read(path)
@@ -17,7 +17,7 @@ def proven(root: Path, connection_type: str) -> dict:
     problems = validate.entry_problems(root, path, connection_type, entry)
     name = entry.get(manifest["source"])
     if isinstance(name, str):
-        problems += validate.source(root, name)[1]
+        problems += validate.source(root, name, run_settings)[1]
     if problems:
         raise SpecError(config.listed(problems))
     entry[manifest["proven"]] = True

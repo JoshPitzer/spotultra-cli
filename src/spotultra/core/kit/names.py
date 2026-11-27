@@ -5,6 +5,10 @@ def route() -> dict:
     return config.data(*datafiles.PROFILING_KIT_ROUTE)
 
 
+def kit_settings() -> dict:
+    return config.data(*datafiles.PROFILING_KIT_SETTINGS)
+
+
 def notebook() -> dict:
     return config.data(*datafiles.PROFILING_KIT_NOTEBOOK)
 

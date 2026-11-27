@@ -6,7 +6,7 @@ from . import names
 def ipynb(cells: dict[str, str], data: dict) -> str:
     nb = names.notebook()
     keys, document = nb["cell"], nb["document"]
-    literal = json.dumps(json.dumps({nb["data_root"]: data}, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+    literal = json.dumps(json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
     body = [_cell(nb, keys["markdown"], nb["markdown"])]
     for entry in nb["cells"]:
         text = nb["data_cell"].format(variable=nb["data_variable"], literal=literal) if entry.get("data") else cells[entry["file"]]

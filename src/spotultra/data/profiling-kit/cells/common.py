@@ -1,16 +1,15 @@
-import json, re, uuid, datetime
+import datetime
+import json
+import re
+import uuid
 
 
 def kit_data(name):
-    return KIT_DATA["kit"][name]
+    return KIT_DATA[name]
 
 
 def settings():
     return kit_data("settings")
-
-
-def kit_version():
-    return settings()["version"]
 
 
 def message(key, **values):
@@ -39,7 +38,7 @@ def as_int(value):
     if value is None:
         return None
     if isinstance(value, str):
-        value = value.strip().lstrip("﻿")
+        value = value.strip().lstrip(settings()["strip_chars"])
         if not value:
             return None
         try:
@@ -113,8 +112,12 @@ def type_class(data_type, rules):
     t = str(data_type or "").lower().strip()
     for name in rules["order"]:
         r = rules["classes"].get(name) or {}
-        if (t in r.get("names", []) or t.startswith(tuple(r.get("prefixes", [])))
-                or t.endswith(tuple(r.get("suffixes", []))) or any(x in t for x in r.get("contains", []))):
+        if (
+            t in r.get("names", [])
+            or t.startswith(tuple(r.get("prefixes", [])))
+            or t.endswith(tuple(r.get("suffixes", [])))
+            or any(x in t for x in r.get("contains", []))
+        ):
             return name
     return rules["default"]
 
@@ -123,12 +126,10 @@ def error_text(e):
     return as_text(settings()["error_format"].format(kind=type(e).__name__, text=e), "error")
 
 
-def run_id_for(req, required):
+def run_id_for(req):
     rule = settings()["run_id"]
     rid = req.get("run_id")
     if rid is None:
-        if required:
-            raise ValueError(message("run_id_required"))
         rid = uuid.uuid4().hex[: rule["random_hex_chars"]]
     rid = str(rid)
     if not re.fullmatch(rule["pattern"], rid):
@@ -140,7 +141,7 @@ def parse_request(request):
     req = json.loads(request) if isinstance(request, str) else json.loads(json.dumps(request))
     if not req.get("sources"):
         raise ValueError(message("no_sources"))
-    req["run_id"] = run_id_for(req, False)
+    req["run_id"] = run_id_for(req)
     req.setdefault("joins", [])
     return req
 
@@ -150,7 +151,8 @@ def run_folder(run_id):
 
 
 def run_file(run_id, key):
-    return run_folder(run_id) + "/" + settings()["layout"]["files"][key]
+    layout = settings()["layout"]
+    return run_folder(run_id) + layout["separator"] + layout["files"][key]
 
 
 def put_json(engine, rel, obj):
@@ -158,16 +160,23 @@ def put_json(engine, rel, obj):
 
 
 def run_row(run_id, started, status, route, stage, req, summary):
-    return {"run_id": run_id, "started_utc": started, "finished_utc": now_utc(), "status": status,
-            "kit_version": kit_version(), "route": route, "stage": stage, "request_json": json.dumps(req),
-            "summary_json": summary}
+    return {
+        "run_id": run_id,
+        "started_utc": started,
+        "finished_utc": now_utc(),
+        "status": status,
+        "route": route,
+        "stage": stage,
+        "request_json": json.dumps(req),
+        "summary_json": summary,
+    }
 
 
 def write_results(engine, run_id, result, opts):
     if not opts["write_results"]:
         return
-    schemas = kit_data("tables")
-    for name, rows in result.items():
+    tables = kit_data("tables")
+    for role, rows in result.items():
         if rows:
-            schema = schemas[name]
-            engine.write(name, schema, [{c: r.get(c) for c, _ in schema} for r in rows], run_id)
+            schema = tables[role]["columns"]
+            engine.write(tables[role]["name"], schema, [{c: r.get(c) for c, _ in schema} for r in rows], run_id)

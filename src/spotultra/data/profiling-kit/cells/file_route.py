@@ -76,12 +76,14 @@ def cast_alias(index, label):
 def column_items(engine, index, name, tc, exact, opts):
     rules, dialect = file_rules(), file_dialect(engine)
     c = file_quote(engine, name)
-    item = lambda expr, alias: fill(rules["aggregate_item"], {"expr": expr, "alias": alias})
+
+    def item(expr, alias):
+        return fill(rules["aggregate_item"], {"expr": expr, "alias": alias})
+
     out = [item(fill(rules["measures"]["nonnull"], {"column": c}), column_alias(index, "nonnull"))]
     for m in rules["measures_by_class"].get(tc, []):
         if m == "cast":
-            out += [item(fill(rules["measures"]["cast"], {"column": c, "target": target}), cast_alias(index, label))
-                    for label, target in rules["cast_probes"]]
+            out += [item(fill(rules["measures"]["cast"], {"column": c, "target": target}), cast_alias(index, label)) for label, target in rules["cast_probes"]]
         elif m == "distinct" and not exact:
             out.append(item(fill(dialect["approx_distinct"], {"column": c, "rsd": opts["approx_rsd"]}), column_alias(index, m)))
         else:
@@ -90,15 +92,31 @@ def column_items(engine, index, name, tc, exact, opts):
 
 
 def file_column_row(index, name, dtype, tc, rows, exact, agg):
-    get = lambda m: agg.get(column_alias(index, m))
+
+    def get(m):
+        return agg.get(column_alias(index, m))
+
     nn = as_int(get("nonnull")) or 0
-    row = {"ordinal": index + 1, "column_name": name, "data_type": dtype, "type_class": tc,
-           "rows": rows, "nulls": rows - nn, "null_pct": percent(rows - nn, rows) if rows else None,
-           "distinct_count": as_int(get("distinct")), "distinct_exact": exact if column_alias(index, "distinct") in agg else None,
-           "min_value": as_text(get("min")), "max_value": as_text(get("max")),
-           "mean": as_float(get("mean")), "stddev": as_float(get("stdev")),
-           "min_length": as_int(get("min_len")), "max_length": as_int(get("max_len")),
-           "blank_count": as_int(get("blank")), "castable_json": None, "top_values_json": None}
+    row = {
+        "ordinal": index + 1,
+        "column_name": name,
+        "data_type": dtype,
+        "type_class": tc,
+        "rows": rows,
+        "nulls": rows - nn,
+        "null_pct": percent(rows - nn, rows) if rows else None,
+        "distinct_count": as_int(get("distinct")),
+        "distinct_exact": exact if column_alias(index, "distinct") in agg else None,
+        "min_value": as_text(get("min")),
+        "max_value": as_text(get("max")),
+        "mean": as_float(get("mean")),
+        "stddev": as_float(get("stdev")),
+        "min_length": as_int(get("min_len")),
+        "max_length": as_int(get("max_len")),
+        "blank_count": as_int(get("blank")),
+        "castable_json": None,
+        "top_values_json": None,
+    }
     if "cast" in file_rules()["measures_by_class"].get(tc, []) and nn:
         probes = {label: as_int(agg.get(cast_alias(index, label))) for label, _ in file_rules()["cast_probes"]}
         row["castable_json"] = json.dumps({lb: percent(n, nn, "share") for lb, n in probes.items()})
@@ -110,8 +128,7 @@ def add_top_values(engine, view, out, opts):
     low = [r for r in out if r["distinct_count"] is not None and 0 < r["distinct_count"] <= opts["top_values_max_distinct"]]
     if not low or opts["top_values"] <= 0:
         return
-    branches = [fill(rules["top_values_branch"], {"ordinal": r["ordinal"], "column": file_quote(engine, r["column_name"]), "view": view})
-                for r in low]
+    branches = [fill(rules["top_values_branch"], {"ordinal": r["ordinal"], "column": file_quote(engine, r["column_name"]), "view": view}) for r in low]
     res = engine.query(fill(rules["top_values_query"], {"branches": rules["union"].join(branches)}))
     by = {}
     for x in res:
@@ -130,7 +147,7 @@ def profile_columns(engine, view, rows, opts):
         tc = file_type_class(dtype)
         items += column_items(engine, i, name, tc, exact, opts)
         plan.append((i, name, dtype, tc))
-    agg = engine.query(fill(rules["aggregate_query"], {"items": ", ".join(items), "view": view}))[0] if items else {}
+    agg = engine.query(fill(rules["aggregate_query"], {"items": rules["item_separator"].join(items), "view": view}))[0] if items else {}
     out = [file_column_row(i, name, dtype, tc, rows, exact, agg) for i, name, dtype, tc in plan]
     add_top_values(engine, view, out, opts)
     return out
@@ -154,31 +171,38 @@ def find_keys(engine, view, rows, columns, declared, opts):
     if rows == 0:
         return keys
     eligible = [c for c in columns if key_type(c) and c["nulls"] == 0]
-    singles = [c for c in eligible if c["distinct_count"] is not None
-               and c["distinct_count"] >= rows * (1 if c["distinct_exact"] else rule["approx_key_share"])]
+    singles = [
+        c for c in eligible if c["distinct_count"] is not None and c["distinct_count"] >= rows * (1 if c["distinct_exact"] else rule["approx_key_share"])
+    ]
     named = [c for c in singles if key_like(c["column_name"])]
     singles = named or singles[: rule["unnamed_single_keys"]]
     checks = [[c["column_name"]] for c in singles]
     if not singles:
         ranked = sorted(eligible, key=lambda c: (not key_like(c["column_name"]), -(c["distinct_count"] or 0)))[: opts["key_pair_columns"]]
-        checks = [[a["column_name"], b["column_name"]] for i, a in enumerate(ranked) for b in ranked[i + 1:]]
+        checks = [[a["column_name"], b["column_name"]] for i, a in enumerate(ranked) for b in ranked[i + 1 :]]
     for d in declared:
         if d not in checks:
             checks.append(list(d))
     if not checks:
         return keys
     aliases = [fill(rules["key_count_alias"], {"index": i}) for i in range(len(checks))]
-    sub = [fill(rules["key_count_item"], {"columns": ", ".join(file_quote(engine, c) for c in ks), "view": view, "index": i, "alias": aliases[i]})
-           for i, ks in enumerate(checks)]
-    res = engine.query(fill(rules["key_count_query"], {"items": ", ".join(sub)}))[0]
+    sub = [
+        fill(
+            rules["key_count_item"], {"columns": rules["item_separator"].join(file_quote(engine, c) for c in ks), "view": view, "index": i, "alias": aliases[i]}
+        )
+        for i, ks in enumerate(checks)
+    ]
+    res = engine.query(fill(rules["key_count_query"], {"items": rules["item_separator"].join(sub)}))[0]
     declared_lists = [list(x) for x in declared]
     for i, ks in enumerate(checks):
         d = int(res[aliases[i]])
-        kind = "declared" if ks in declared_lists else "candidate"
-        if kind == "candidate" and d != rows:
+        kinds = settings()["key_kinds"]
+        kind = kinds["declared"] if ks in declared_lists else kinds["candidate"]
+        if kind == kinds["candidate"] and d != rows:
             continue
-        keys.append({"columns": settings()["list_separator"].join(ks), "kind": kind, "rows": rows, "distinct_count": d,
-                     "duplicates": rows - d, "unique": d == rows})
+        keys.append(
+            {"columns": settings()["list_separator"].join(ks), "kind": kind, "rows": rows, "distinct_count": d, "duplicates": rows - d, "unique": d == rows}
+        )
     return keys
 
 
@@ -189,7 +213,8 @@ def check_join(engine, j, views, rows_of, coltypes):
     fq = [file_quote(engine, a) for a in fc]
     tq = [file_quote(engine, b) for b in tc]
     parts = {
-        "from_view": fv, "to_view": tv,
+        "from_view": fv,
+        "to_view": tv,
         "on": rule["and"].join(fill(rule["on_item"], {"from_column": a, "index": i}) for i, a in enumerate(fq)),
         "not_null": rule["and"].join(fill(rule["not_null_item"], {"from_column": a}) for a in fq),
         "not_null_plain": rule["and"].join(fill(rule["not_null_plain_item"], {"from_column": a}) for a in fq),
@@ -200,54 +225,91 @@ def check_join(engine, j, views, rows_of, coltypes):
     r = engine.query(fill(rule["query"], parts))[0]
     with_key, matched = int(r["with_key"]), int(r["matched"])
     f_keys, t_keys, fkm = int(r["f_keys"]), int(r["t_keys"]), int(r["f_keys_matched"])
-    mism = any(file_type_class(coltypes[j["from"]].get(a, "")) != file_type_class(coltypes[j["to"]].get(b, ""))
-               for a, b in zip(fc, tc))
+    mism = any(file_type_class(coltypes[j["from"]].get(a, "")) != file_type_class(coltypes[j["to"]].get(b, "")) for a, b in zip(fc, tc, strict=True))
     sep = settings()["list_separator"]
-    return {"from_source": j["from"], "from_columns": sep.join(fc), "to_source": j["to"],
-            "to_columns": sep.join(tc), "declared": j.get("declared", True),
-            "from_rows": rows_of[j["from"]], "from_rows_with_key": with_key, "matched_rows": matched,
-            "match_rate": ratio(matched, with_key) if with_key else None,
-            "from_distinct_keys": f_keys, "unmatched_distinct_keys": f_keys - fkm,
-            "to_distinct_keys": t_keys, "to_keys_referenced": fkm,
-            "to_coverage": ratio(fkm, t_keys) if t_keys else None, "type_mismatch": mism,
-            "note": j.get("note")}
+    return {
+        "from_source": j["from"],
+        "from_columns": sep.join(fc),
+        "to_source": j["to"],
+        "to_columns": sep.join(tc),
+        "declared": j.get("declared", True),
+        "from_rows": rows_of[j["from"]],
+        "from_rows_with_key": with_key,
+        "matched_rows": matched,
+        "match_rate": ratio(matched, with_key) if with_key else None,
+        "from_distinct_keys": f_keys,
+        "unmatched_distinct_keys": f_keys - fkm,
+        "to_distinct_keys": t_keys,
+        "to_keys_referenced": fkm,
+        "to_coverage": ratio(fkm, t_keys) if t_keys else None,
+        "type_mismatch": mism,
+        "note": j.get("note"),
+    }
 
 
 def plan_source(s, size, budget, spent, memory):
     b, files = size.get("bytes"), size.get("files")
+    strategies = settings()["strategies"]
     rows_cap = int(min(s.get("max_rows") or budget["max_rows_profiled"], budget["max_rows_profiled"]))
     bytes_cap, memory_note = memory_cap(budget, memory)
-    plan = {"strategy": None, "est_scan_bytes": None, "file_fraction": None, "max_rows": rows_cap, "size_bytes": b,
-            "row_fraction": s.get("sample_fraction"), "note": None}
+    plan = {
+        "strategy": None,
+        "est_scan_bytes": None,
+        "file_fraction": None,
+        "max_rows": rows_cap,
+        "size_bytes": b,
+        "row_fraction": s.get("sample_fraction"),
+        "note": None,
+    }
     if b is None:
         if not budget["allow_unsized"]:
-            plan.update(strategy="skip", note=join_notes(message("unsized_skip"), memory_note))
+            plan.update(strategy=strategies["skip"], note=join_notes(message("unsized_skip"), memory_note))
             return plan
-        plan.update(strategy="capped", note=join_notes(message("unsized_capped", rows=rows_cap), memory_note))
+        plan.update(strategy=strategies["capped"], note=join_notes(message("unsized_capped", rows=rows_cap), memory_note))
         return plan
     if b <= budget["full_scan_max_bytes"]:
-        plan.update(strategy="full", est_scan_bytes=b, note=message("full", size=fmt_bytes(b)))
+        plan.update(strategy=strategies["full"], est_scan_bytes=b, note=message("full", size=fmt_bytes(b)))
     elif files and files > 1:
         frac = max(min(budget["sample_target_bytes"], bytes_cap) / b, 1 / files)
         k = max(1, ceil_count(files, frac))
         est = int(b * k / files)
-        plan.update(strategy="file_sample", est_scan_bytes=est, file_fraction=k / files,
-                    note=message("file_sample", size=fmt_bytes(b), files=files, k=k, est=fmt_bytes(est)))
+        plan.update(
+            strategy=strategies["file_sample"],
+            est_scan_bytes=est,
+            file_fraction=k / files,
+            note=message("file_sample", size=fmt_bytes(b), files=files, k=k, est=fmt_bytes(est)),
+        )
     else:
-        plan.update(strategy="row_sample", est_scan_bytes=b, note=message("row_sample", size=fmt_bytes(b), rows=rows_cap))
+        plan.update(strategy=strategies["row_sample"], est_scan_bytes=b, note=message("row_sample", size=fmt_bytes(b), rows=rows_cap))
     if plan["est_scan_bytes"] > bytes_cap:
-        plan.update(strategy="skip", note=message("over_source", note=plan["note"], cap=fmt_bytes(bytes_cap)))
+        plan.update(strategy=strategies["skip"], note=message("over_source", note=plan["note"], cap=fmt_bytes(bytes_cap)))
     elif spent + plan["est_scan_bytes"] > budget["max_scan_bytes_total"]:
-        plan.update(strategy="skip", note=message("over_run", note=plan["note"], cap=fmt_bytes(budget["max_scan_bytes_total"])))
+        plan.update(strategy=strategies["skip"], note=message("over_run", note=plan["note"], cap=fmt_bytes(budget["max_scan_bytes_total"])))
     plan["note"] = join_notes(plan["note"], memory_note)
     return plan
 
 
 def new_file_table(s):
-    return {"source": s["name"], "item": s["item"], "location": s["path"], "format": s["format"], "status": "ok", "error": None,
-            "rows_total": None, "rows_profiled": None, "sampled": False, "sample_note": None,
-            "column_count": None, "keys": None, "size_bytes": None, "size_files": None, "size_method": None,
-            "strategy": None, "est_scan_bytes": None, "plan_note": None}
+    return {
+        "source": s["name"],
+        "item": s["item"],
+        "location": s["path"],
+        "format": s["format"],
+        "status": settings()["statuses"]["ok"],
+        "error": None,
+        "rows_total": None,
+        "rows_profiled": None,
+        "sampled": False,
+        "sample_note": None,
+        "column_count": None,
+        "keys": None,
+        "size_bytes": None,
+        "size_files": None,
+        "size_method": None,
+        "strategy": None,
+        "est_scan_bytes": None,
+        "plan_note": None,
+    }
 
 
 def profile_file_source(engine, s, t, plan, opts, found):
@@ -279,31 +341,42 @@ def profile_file_source(engine, s, t, plan, opts, found):
 def planned_joins(req, ok, keys, coltypes, opts):
     todo = []
     for j in req["joins"]:
-        todo.append({"from": safe_name(j["from"]), "to": safe_name(j["to"]),
-                     "from_columns": list(j["from_columns"]), "to_columns": list(j.get("to_columns") or j["from_columns"]),
-                     "declared": True, "note": j.get("note")})
+        todo.append(
+            {
+                "from": safe_name(j["from"]),
+                "to": safe_name(j["to"]),
+                "from_columns": list(j["from_columns"]),
+                "to_columns": list(j.get("to_columns") or j["from_columns"]),
+                "declared": True,
+                "note": j.get("note"),
+            }
+        )
     if opts["auto_joins"]:
         seen = {(x["from"], tuple(x["from_columns"]), x["to"]) for x in todo}
         sep = settings()["list_separator"]
-        unique_singles = {(k["source"], k["columns"]) for k in keys
-                          if k["unique"] and sep not in k["columns"] and key_like(k["columns"])}
+        unique_singles = {(k["source"], k["columns"]) for k in keys if k["unique"] and sep not in k["columns"] and key_like(k["columns"])}
         for src, col in sorted(unique_singles):
             for other in sorted(ok - {src}):
                 if col in coltypes.get(other, {}) and (other, (col,), src) not in seen and len(todo) < len(req["joins"]) + opts["auto_join_limit"]:
-                    todo.append({"from": other, "to": src, "from_columns": [col], "to_columns": [col],
-                                 "declared": False, "note": message("same_name_join")})
+                    todo.append({"from": other, "to": src, "from_columns": [col], "to_columns": [col], "declared": False, "note": message("same_name_join")})
                     seen.add((other, (col,), src))
     return todo
 
 
 def failed_join(jj, note):
     sep = settings()["list_separator"]
-    return {"from_source": jj["from"], "to_source": jj["to"], "from_columns": sep.join(jj["from_columns"]),
-            "to_columns": sep.join(jj["to_columns"]), "declared": jj["declared"], "note": note}
+    return {
+        "from_source": jj["from"],
+        "to_source": jj["to"],
+        "from_columns": sep.join(jj["from_columns"]),
+        "to_columns": sep.join(jj["to_columns"]),
+        "declared": jj["declared"],
+        "note": note,
+    }
 
 
 def run_joins(engine, req, tables, found, opts):
-    ok = {t["source"] for t in tables if t["status"] == "ok"}
+    ok = {t["source"] for t in tables if t["status"] == settings()["statuses"]["ok"]}
     joins = []
     for jj in planned_joins(req, ok, found["keys"], found["coltypes"], opts):
         if jj["from"] not in ok or jj["to"] not in ok:
@@ -324,6 +397,7 @@ def run_profile(engine, request):
     expand_sources(engine, req)
     check_file_sources(req)
     opts, budget, run_id, started = req["options"], req["budget"], req["run_id"], now_utc()
+    statuses, strategies = settings()["statuses"], settings()["strategies"]
     memory = engine.memory_bytes()
     found = {"views": {}, "rows_of": {}, "coltypes": {}, "colrows": {}, "keys_full": {}, "columns": [], "keys": []}
     tables, spent = [], 0
@@ -334,27 +408,29 @@ def run_profile(engine, request):
             t.update(size_bytes=size.get("bytes"), size_files=size.get("files"), size_method=size.get("method"))
             plan = plan_source(s, size, budget, spent, memory)
             t.update(strategy=plan["strategy"], est_scan_bytes=plan["est_scan_bytes"], plan_note=plan["note"])
-            if plan["strategy"] == "skip":
-                t["status"] = "skipped"
+            if plan["strategy"] == strategies["skip"]:
+                t["status"] = statuses["skipped"]
             else:
                 spent += plan["est_scan_bytes"] or 0
                 if budget["size_only"]:
-                    t["status"] = "planned"
+                    t["status"] = statuses["planned"]
                 else:
                     profile_file_source(engine, s, t, plan, opts, found)
         except Exception as e:
-            t["status"], t["error"] = "failed", error_text(e)
+            t["status"], t["error"] = statuses["failed"], error_text(e)
         tables.append(t)
     joins = run_joins(engine, req, tables, found, opts)
-    failed = [t for t in tables if t["status"] == "failed"]
-    done = [t for t in tables if t["status"] in ("ok", "planned", "skipped")]
-    status = "ok" if not failed else ("partial" if done else "failed")
-    head = {"run_id": run_id, "status": status, "kit_version": kit_version(), "route": "files", "size_only": budget["size_only"]}
-    result = {"profile_runs": [run_row(run_id, started, status, "files", "done", req, json.dumps(head))],
-              "profile_tables": [dict(t, run_id=run_id) for t in tables],
-              "profile_columns": [dict(c, run_id=run_id) for c in found["columns"]],
-              "profile_keys": [dict(k, run_id=run_id) for k in found["keys"]],
-              "profile_joins": [dict(j, run_id=run_id) for j in joins]}
+    failed = [t for t in tables if t["status"] == statuses["failed"]]
+    done = [t for t in tables if t["status"] in (statuses["ok"], statuses["planned"], statuses["skipped"])]
+    status = statuses["ok"] if not failed else (statuses["partial"] if done else statuses["failed"])
+    head = {"run_id": run_id, "status": status, "route": settings()["route"], "size_only": budget["size_only"]}
+    result = {
+        "runs": [run_row(run_id, started, status, settings()["route"], settings()["stage"], req, json.dumps(head))],
+        "tables": [dict(t, run_id=run_id) for t in tables],
+        "columns": [dict(c, run_id=run_id) for c in found["columns"]],
+        "keys": [dict(k, run_id=run_id) for k in found["keys"]],
+        "joins": [dict(j, run_id=run_id) for j in joins],
+    }
     write_results(engine, run_id, result, opts)
     put_json(engine, run_file(run_id, "result"), dict(head, tables=tables, columns=found["columns"], keys=found["keys"], joins=joins))
     return json.dumps(head)

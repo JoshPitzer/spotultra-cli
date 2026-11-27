@@ -7,14 +7,17 @@ from . import names
 
 
 def _keys() -> tuple[dict, dict, dict]:
-    rules = names.route()
-    return rules["result"], library.exchange_names()["profile_record"], names.messages()["profile"]
+    return names.route()["result"], library.exchange_names()["profile_record"], names.messages()["profile"]
+
+
+def _statuses() -> dict:
+    return names.kit_settings()["statuses"]
 
 
 def tables(result: dict, status: str | None = None) -> list[dict]:
     keys = _keys()[0]
     found = result.get(keys["tables"]) or []
-    return [t for t in found if status is None or t.get(keys["table"]["status"]) == keys["statuses"][status]]
+    return [t for t in found if status is None or t.get(keys["table"]["status"]) == _statuses()[status]]
 
 
 def plan(result: dict) -> tuple[list[str], int]:
@@ -32,7 +35,7 @@ def plan(result: dict) -> tuple[list[str], int]:
         )
         for row in tables(result)
     ]
-    planned = (keys["statuses"]["planned"], keys["statuses"]["ok"])
+    planned = (_statuses()["planned"], _statuses()["ok"])
     return lines, sum(row.get(t["est_scan_bytes"]) or 0 for row in tables(result) if row.get(t["status"]) in planned)
 
 
@@ -52,7 +55,7 @@ def formats(result: dict) -> dict:
 
 def profile(result: dict, item_key: str) -> dict:
     keys, p, texts = _keys()
-    t, statuses = keys["table"], keys["statuses"]
+    t, statuses = keys["table"], _statuses()
     items = {row[t["source"]]: row[t["item"]] for row in tables(result)}
     columns: dict[str, list[dict]] = {}
     for c in result.get(keys["columns"]) or []:

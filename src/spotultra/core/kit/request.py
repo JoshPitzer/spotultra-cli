@@ -7,8 +7,9 @@ def run_id(connection_id: str, step: str) -> str:
 
 
 def lakehouse_path(workspace: str, lakehouse: str, relative: str) -> str:
-    place = names.route()["lakehouse"]
-    return place["root"].format(workspace=workspace, lakehouse=lakehouse) + place["separator"] + relative
+    layout, keys = names.kit_settings()["layout"], names.route()["request"]
+    root = layout["onelake_root"].format_map({keys["workspace_id"]: workspace, keys["lakehouse_id"]: lakehouse})
+    return root + layout["separator"] + relative
 
 
 def request_file(kit_run: str) -> str:
@@ -16,7 +17,8 @@ def request_file(kit_run: str) -> str:
 
 
 def result_file(kit_run: str) -> str:
-    return names.route()["lakehouse"]["result"].format(run_id=kit_run)
+    layout = names.kit_settings()["layout"]
+    return layout["runs"].format(run_id=kit_run) + layout["separator"] + layout["files"][names.route()["lakehouse"]["result"]]
 
 
 def body(kit_run: str, workspace: str, lakehouse: str, source: str, read: str, run_settings: dict, size_only: bool) -> dict:
@@ -31,3 +33,12 @@ def body(kit_run: str, workspace: str, lakehouse: str, source: str, read: str, r
         keys["options"]: dict(run_settings[chosen["options"]]),
         keys["joins"]: [],
     }
+
+
+def run_settings(discovery: dict) -> dict:
+    return discovery[names.route()["settings"]["section"]]
+
+
+def flat_settings(discovery: dict) -> dict:
+    chosen, held = names.route()["settings"], run_settings(discovery)
+    return {**held[chosen["budget"]], **held[chosen["options"]]}

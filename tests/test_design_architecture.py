@@ -284,7 +284,7 @@ PACKAGES = {
         "kit_items": {"kit_state"},
         "kit_passes": {"kit_items", "messages"},
         "kit_profile": {"context", "messages"},
-        "kit_route": {"context", "kit_items", "kit_passes", "kit_profile", "kit_state"},
+        "kit_route": {"context", "kit_items", "kit_passes", "kit_profile", "kit_state", "messages"},
         "discovering": {"context", "kit_route", "messages", "probing"},
         "command": {"discovering", "messages", "probing", "summaries", "tenant_work"},
     },

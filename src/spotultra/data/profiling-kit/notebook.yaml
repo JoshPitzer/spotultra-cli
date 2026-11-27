@@ -27,7 +27,6 @@ data_cell: 'import json
 
   '
 data_variable: KIT_DATA
-data_root: kit
 folders:
   cells: cells
   kit: kit

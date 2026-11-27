@@ -1,19 +1,4 @@
 {
-  "version": "0.3.0",
-  "items": {
-    "lakehouse": {
-      "name": "lh_profiling",
-      "description": "Data profiling kit: answers and results of profiling runs (Files/profiling, Tables/profile_*) and shortcuts to sources (Files/sources)."
-    },
-    "notebook": {
-      "name": "nb_profile",
-      "description": "Data profiling kit: profiles files in place and plans and reads the answers of sources behind a connection, then returns a compact summary."
-    },
-    "pipeline": {
-      "name": "pl_profile",
-      "description": "Data profiling kit: asks a source the questions nb_profile plans, one at a time through one connection, lands only the answers in Files/profiling/runs/<run_id>/answers, and runs nb_profile after each round."
-    }
-  },
   "layout": {
     "onelake_root": "abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}",
     "runs": "Files/profiling/runs/{run_id}",
@@ -21,7 +6,8 @@
       "result": "result.json",
       "error": "error.txt"
     },
-    "table": "Tables/{name}"
+    "table": "Tables/{name}",
+    "separator": "/"
   },
   "run_id": {
     "pattern": "[A-Za-z0-9][A-Za-z0-9_.-]*",
@@ -32,8 +18,7 @@
   "text_limits": {
     "value": 200,
     "error": 500,
-    "top_value": 60,
-    "summary_value": 40
+    "top_value": 60
   },
   "truncation_mark": "…",
   "error_format": "{kind}: {text}",
@@ -63,27 +48,29 @@
     "replacement": "_",
     "prefix": "t_"
   },
-  "object_name": {
-    "with_schema": "{schema}.{name}",
-    "without_schema": "{name}"
-  },
   "key_name_pattern": "(id|key|code|number|num|no)$",
-  "true_texts": [
-    "1",
-    "true",
-    "yes",
-    "y",
-    "t"
-  ],
-  "false_texts": [
-    "0",
-    "false",
-    "no",
-    "n",
-    "f"
-  ],
   "note_separator": "; ",
   "list_separator": ",",
   "keys_separator": ";",
-  "measure_source_separator": "+"
+  "extension_separator": ".",
+  "statuses": {
+    "ok": "ok",
+    "planned": "planned",
+    "skipped": "skipped",
+    "failed": "failed",
+    "partial": "partial"
+  },
+  "strategies": {
+    "skip": "skip",
+    "capped": "capped",
+    "full": "full",
+    "file_sample": "file_sample",
+    "row_sample": "row_sample"
+  },
+  "route": "files",
+  "stage": "done",
+  "key_kinds": {
+    "declared": "declared",
+    "candidate": "candidate"
+  }
 }

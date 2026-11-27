@@ -7,18 +7,9 @@ name: spotultra_profiling
 kinds:
   lakehouse: profiling_lakehouse
   notebook: profiling_notebook
-manifest:
-  files: files
-  path: path
-  read: read
-  shortcut: shortcut
-  connection: connection
-  pipeline: [source, slot]
 lakehouse:
-  root: "abfss://{workspace}@onelake.dfs.fabric.microsoft.com/{lakehouse}"
+  result: result
   request: "Files/profiling/requests/{run_id}.json"
-  result: "Files/profiling/runs/{run_id}/result.json"
-  separator: /
   shortcut:
     path: Files/sources
     name: "{connection}"
@@ -103,11 +94,6 @@ result:
     unmatched: unmatched_distinct_keys
     to_coverage: to_coverage
     type_mismatch: type_mismatch
-  statuses:
-    ok: ok
-    planned: planned
-    skipped: skipped
-    failed: failed
   list_separator: ","
   numeric_class: numeric
 types:

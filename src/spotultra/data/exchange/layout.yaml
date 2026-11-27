@@ -100,6 +100,7 @@ decisions:
   preview_model: preview_model
   preview_report: preview_report
   kit_route: kit_route
+  kit_plan: kit_plan_shown
   kit_item: "{kind}_kit"
 project_record:
   project: project
@@ -958,6 +959,10 @@ profiling_manifest:
   proven: proven
   proven_utc: proven_utc
   files: files
+  path: path
+  read: read
+  shortcut: shortcut
+  connection: connection
 profiling_result:
   connection_type: connection_type
   file: file

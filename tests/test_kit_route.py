@@ -139,13 +139,14 @@ def test_the_notebook_holds_the_kit_cells_and_data_and_no_source_file():
     assert [cell["metadata"]["tags"][0] for cell in code] == [entry["tag"] for entry in rules["cells"]]
     ast.parse("".join("".join(cell["source"]) for cell in code))
     data = json.loads(json.loads("".join(code[1]["source"]).split(" = json.loads(", 1)[1].rsplit(")", 1)[0]))
-    assert set(data["kit"]) == {"settings", "messages", "file_route", "spark", "tables"}
+    assert set(data) == {"settings", "messages", "file_route", "spark", "tables"}
+    assert "version" not in data["settings"] and all("pipeline" not in str(value) for value in data["settings"].values())
 
 
 def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it_is(catalog_root):
     settings = yaml.safe_load((catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE).read_text())["profiling"]
     packaged = yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text())["profiling"]
-    assert settings == packaged and settings["budget"]["max_grant_percent"] == 5
+    assert settings == packaged and "maxdop" not in settings["budget"] and "size_only" not in settings["budget"]
     body = kit_request.body("r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, True)
     assert body["budget"]["size_only"] is True and body["options"] == settings["options"]
     assert body["sources"] == [{"name": "crm", "path": "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", "expand": True}]
@@ -220,7 +221,7 @@ def test_a_connection_type_without_a_files_entry_is_refused_on_fabric_capacity(c
     _source(tenant, capsys, WEB, "Web feed")
     readme = catalog_root / catalog_layout.PROFILING_DIR / catalog_layout.README_FILE
     code, _, err = drive(["connection", "discover", SQL["id"], "--workspace", WS], tenant, capsys)
-    assert code == 2 and "profiled through a pipeline, which SpotUltra cannot run in Fabric yet" in err and str(readme) in err
+    assert code == 2 and "profiled through the pipeline route, which SpotUltra cannot run in Fabric yet" in err and str(readme) in err
     code, _, err = drive(["connection", "discover", WEB["id"], "--workspace", WS], tenant, capsys)
     assert code == 2 and "no profiling source file covers the connection type Web" in err and str(readme) in err
     assert "deploy_item" not in _tools(tenant)
@@ -235,3 +236,47 @@ def test_the_result_maps_onto_the_profile_and_a_join_with_orphans_is_not_drafted
     measured["tables"][1]["status"] = "failed"
     measured["tables"][1]["error"] = "boom"
     assert kit_result.profile(measured, "Name")["unreadable"] == [{"name": "Contact", "failed": [{"contribution": "Profiling", "message": "boom"}]}]
+
+
+def _until_plan(tenant, capsys, argv):
+    code, asked, err = drive(argv, tenant, capsys, authorize=False)
+    assert code == 0, err
+    if "only to describe itself" not in asked["needs_user"]["text"]:
+        code, asked, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+        assert code == 0, err
+    return asked
+
+
+def test_approval_given_before_the_plan_was_shown_still_pauses_after_the_plan(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS, "--approved-by-user"])
+    assert "Account (delta): planned" in plan["needs_user"]["text"]
+    assert _tools(tenant).count("run_item_job") == 1 and not (connection.home(catalog_root, CRM["id"]) / PROFILE_FILE).exists()
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and result["tables"] == 2, err
+    assert _tools(tenant).count("run_item_job") == 2
+
+
+def test_another_fabric_workspace_than_the_recorded_one_is_refused(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
+    other = "00000000-0000-4000-8000-0000000000a9"
+    tenant.workspace = {**tenant.workspace, "id": other}
+    tenant.calls.clear()
+    code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", other], tenant, capsys)
+    assert code == 2 and f"profiles in one Fabric workspace, {WS}" in err and f"--workspace {other} is another" in err
+    assert "deploy_item" not in _tools(tenant) and kit_state.read(catalog_root)["profiling_lakehouse"]["workspace_id"] == WS
+
+
+def test_a_files_form_with_neither_read_nor_shortcut_is_a_reported_problem(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    user = catalog_root / catalog_layout.PROFILING_DIR / catalog_layout.PROFILING_USER_DIR / catalog_layout.PROFILING_MANIFEST
+    user.write_text(
+        json.dumps({"connectors": {"AzureDataLakeStorage": {"files": [{"path": "https://onelake.dfs.fabric.microsoft.com/{rest}"}], "proven": False}}})
+    )
+    code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys)
+    assert code == 2 and "connectors.AzureDataLakeStorage.files.0: should hold exactly one of:\nread\nshortcut" in err
+    assert "deploy_item" not in _tools(tenant)
