@@ -10,7 +10,7 @@ from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.requirements import requirement as requirement_cmd
-from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.core import requirement
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.errors import ProjectError

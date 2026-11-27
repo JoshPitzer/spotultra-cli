@@ -7,7 +7,7 @@ from conftest import install_data_folder
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
-from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.core import datasource, raw
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import mapping as catalog_mapping

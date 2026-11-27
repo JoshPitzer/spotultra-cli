@@ -22,6 +22,24 @@ json_types:
   boolean: boolean
   "null": "null"
 descriptor_keys:
+  all_members: "allMembers"
+  value: "value"
+  solid: "solid"
+  color: "color"
+  nullable: "nullable"
+  variant: "variant"
+  variant_delete_empty: "variantDeleteEmpty"
+  bool: "bool"
+  numeric: "numeric"
+  integer: "integer"
+  text: "text"
+  none: "none"
+  enumeration: "enumeration"
+  flags_enumeration: "flagsEnumeration"
+  enumeration_list: "enumerationList"
+  members: "members"
+  fill: "fill"
+  formatting: "formatting"
   date_time: dateTime
   misc: misc
   reference: reference

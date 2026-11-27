@@ -263,7 +263,7 @@ def _hierarchy(join: dict, tables: list[dict]) -> bool:
     table = next((t for t in tables if t[p["name"]] == a[0]), None)
     column = next((c for c in table[p["columns"]] if c[p["name"]] == a[1]), None) if table else None
     rows = table.get(p["rows"]) or 0 if table else 0
-    return bool(column and rows and (column.get(p["null"]) or 0) / rows >= 0.5)
+    return bool(column and rows and (column.get(p["null"]) or 0) / rows >= _heuristics()["hierarchy_null_share"])
 
 
 def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -> str:
@@ -278,8 +278,13 @@ def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -
                     year = _year(bound)
                     if year:
                         years.append(year)
-    start = min(years) if years else date.today().year - 2
-    end = max(years) + 1 if years else date.today().year + 1
+    margins = _heuristics()["calendar_margins"]
+    if years:
+        start, latest = min(years), max(years)
+    else:
+        latest = date.today().year
+        start = latest - margins["fallback_years_before"]
+    end = latest + margins["years_after"]
     days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
     lexical = _m()["lexical"]
     quote, escaped = lexical["quote"], lexical["escaped_quote"]

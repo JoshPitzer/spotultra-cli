@@ -3,9 +3,10 @@ from itertools import pairwise
 
 from ..... import config, datafiles
 from .....core.design import constants
-from .....core.report import pbir, slots
+from .....core.report import pbir
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
+from ..measurements import layer_elements
 
 CHOICE_KEYS = {config.data(*datafiles.EXAMPLE_RECORDS)["slicer_design"][name] for name in ("box", "mode", "field_type", "surface", "header", "items", "slider")}
 ROLE_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["slicer_role"].values())
@@ -24,15 +25,6 @@ def messages() -> dict:
 
 def _design_messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
-
-
-def layer_elements(entry: dict) -> list[dict]:
-    keys = records()
-    found = {}
-    for region in entry.get(keys["target"]["elements"], []):
-        for item in region[keys["element_group"]["items"]]:
-            found.setdefault(tuple(item[keys["element"]["box"]]), item)
-    return [found[box] for box in slots.reading_order(list(found))]
 
 
 def as_box(value: object) -> tuple | None:

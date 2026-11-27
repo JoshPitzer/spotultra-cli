@@ -3,22 +3,12 @@ import json
 import pytest
 from kit_test_support import KINDS, PARENT, Lake, SourceLake, _body, _measured, _request, _result, _source_cells, drive_pipeline
 
-from spotultra import config, datafiles
+from spotultra import config
 from spotultra.core.kit import names as kit_names
 from spotultra.core.kit import result as kit_result
 
 CRM = "11111111-1111-1111-1111-111111111111"
 ERP = "22222222-2222-2222-2222-222222222222"
-
-
-def _cells():
-    home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER)
-    rules = kit_names.notebook()
-    data = {p.stem: json.loads(p.read_text()) for p in (home / rules["folders"]["kit"]).glob("*.json")}
-    found = {"KIT_DATA": data}
-    for name in ("common.py", "file_route.py", "store.py"):
-        exec(compile((home / rules["folders"]["cells"] / name).read_text(), name, "exec"), found)
-    return found
 
 
 def _source(lake, connection=CRM, kind="AzureDataLakeStorage"):
@@ -30,9 +20,9 @@ def _rows(lake, step):
 
 
 def test_relate_and_store_writes_each_kind_then_source_json_then_the_index():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
-    cells["run_profile"](lake, _request("joins", joins=[]))
+    cells["run_request"](lake, _request("joins", joins=[]), 0)
     record = _source(lake)
     assert record["contents"] == {kind: 0 for kind in KINDS} and record["status"] == "ok" and record["refreshed_utc"]
     assert record["connection"] == CRM and record["name"] == "CRM silver" and record["details"]["type"] == "AzureDataLakeStorage"
@@ -45,7 +35,7 @@ def test_relate_and_store_writes_each_kind_then_source_json_then_the_index():
 
 
 def test_a_stored_profile_is_returned_by_the_plan_pass_without_touching_the_source_unless_refreshed():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     cells["run_profile"](lake, _request("joins", joins=[]))
     head = json.loads(cells["run_profile"](lake, _request("plan")))
@@ -57,7 +47,7 @@ def test_a_stored_profile_is_returned_by_the_plan_pass_without_touching_the_sour
 
 
 def test_a_run_failing_part_way_leaves_the_last_complete_profile_whole():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     cells["run_profile"](lake, _request("joins", joins=[]))
     before = _source(lake)
@@ -76,7 +66,7 @@ def test_a_run_failing_part_way_leaves_the_last_complete_profile_whole():
 
 
 def test_a_second_connection_gets_its_own_folder_and_both_are_in_the_index():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     _measured(lake, ERP, "partial")
     cells["run_profile"](lake, _request("joins", joins=[]))
@@ -87,7 +77,7 @@ def test_a_second_connection_gets_its_own_folder_and_both_are_in_the_index():
 
 
 def test_a_measure_that_failed_whole_is_not_stored():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake, status="failed")
     head = json.loads(cells["run_profile"](lake, _request("joins", joins=[])))
     assert head["status"] == "failed" and "stored" not in _result(lake, "joins") and not lake.delta
@@ -95,7 +85,7 @@ def test_a_measure_that_failed_whole_is_not_stored():
 
 
 def test_a_partial_refresh_keeps_the_complete_profile_and_records_the_attempt_beside_it():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     cells["run_profile"](lake, _request("joins", joins=[]))
     complete = _source(lake)
@@ -114,7 +104,7 @@ def test_a_partial_refresh_keeps_the_complete_profile_and_records_the_attempt_be
 
 
 def test_a_partial_refresh_that_cannot_read_the_record_leaves_it_and_names_it_while_a_complete_one_rewrites_it():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     cells["run_profile"](lake, _request("joins", joins=[]))
     path, complete, versions = f"Files/profiles/AzureDataLakeStorage/{CRM}/source.json", _source(lake), {k: len(v) for k, v in lake.delta.items()}
@@ -132,7 +122,7 @@ def test_a_partial_refresh_that_cannot_read_the_record_leaves_it_and_names_it_wh
 
 
 def test_a_damaged_record_of_another_connection_never_blocks_a_store_and_is_named():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake, ERP)
     cells["run_profile"](lake, _request("joins", connection=ERP, joins=[], name="ERP silver"))
     damaged = f"Files/profiles/AzureDataLakeStorage/{ERP}/source.json"
@@ -147,7 +137,7 @@ def test_a_damaged_record_of_another_connection_never_blocks_a_store_and_is_name
 
 
 def test_the_store_refuses_a_request_whose_names_or_kinds_it_cannot_trust_before_writing_anything():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     refusals = [
         ({"details": {"type": "../../requests"}}, "cannot name a folder"),
@@ -164,7 +154,7 @@ def test_the_store_refuses_a_request_whose_names_or_kinds_it_cannot_trust_before
 
 
 def test_a_connection_whose_type_changed_keeps_one_folder_under_its_current_type():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     cells["run_profile"](lake, _request("joins", joins=[]))
     cells["run_profile"](lake, _request("joins", joins=[], kind="SQL"))
@@ -181,7 +171,7 @@ class Checked:
 
 
 def test_the_files_route_fills_the_relationship_columns_both_routes_share_and_leaves_the_source_ones_empty():
-    cells = _cells()
+    cells = _source_cells()
     request = cells["parse_request"](_request("joins", joins=[{"from": "Contact", "to": "Account", "from_columns": ["AccountID"], "origin": "suggested"}]))
     [planned] = cells["planned_joins"](request)
     planned["to_keys"] = planned["to"]
@@ -227,7 +217,7 @@ def _damaged_records(good):
 
 
 def test_a_neighbour_record_in_any_damaged_shape_is_skipped_and_named_and_never_fails_another_store():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake, ERP)
     cells["run_profile"](lake, _request("joins", connection=ERP, joins=[], name="ERP silver"))
     path = f"Files/profiles/AzureDataLakeStorage/{ERP}/source.json"
@@ -244,7 +234,7 @@ def test_a_neighbour_record_in_any_damaged_shape_is_skipped_and_named_and_never_
 
 
 def test_a_record_naming_a_version_the_store_lacks_is_not_reused_and_an_index_that_cannot_be_written_is_reported():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake)
     cells["run_profile"](lake, _request("joins", joins=[]))
     path = f"Files/profiles/AzureDataLakeStorage/{CRM}/source.json"
@@ -258,7 +248,7 @@ def test_a_record_naming_a_version_the_store_lacks_is_not_reused_and_an_index_th
 
 
 def test_the_store_holds_only_what_was_measured_or_declared_and_the_rest_is_computed_where_read():
-    stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in _cells()["store_kinds"]().items()}
+    stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in _source_cells()["store_kinds"]().items()}
     computed = {"tables": {"column_count", "keys"}, "columns": {"rows", "null_pct"}, "keys": {"rows", "duplicates", "unique", "distinct_count"}}
     computed["relationships"] = {"match_rate", "unmatched_distinct_keys", "to_coverage", "orphan_rows"}
     assert all(not (stored[kind] & names) for kind, names in computed.items())
@@ -268,7 +258,7 @@ def test_the_store_holds_only_what_was_measured_or_declared_and_the_rest_is_comp
 
 
 def test_the_neighbour_step_cannot_fail_a_run_whatever_reading_or_listing_raises():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     _measured(lake, ERP)
     cells["run_profile"](lake, _request("joins", connection=ERP, joins=[], name="ERP silver"))
     record = f"Files/profiles/AzureDataLakeStorage/{ERP}/source.json"
@@ -329,7 +319,7 @@ def _source_written(catalog_root):
 
 
 def test_every_stored_column_is_written_by_a_route_and_read_by_the_cli_or_declared_a_catalog_fact(catalog_root):
-    cells = _cells()
+    cells = _source_cells()
     stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in cells["store_kinds"]().items()}
     files, source = _written(cells), _source_written(catalog_root)
     written = {kind: files[kind] | source[kind] for kind in KINDS}
@@ -352,7 +342,7 @@ def test_every_stored_column_is_written_by_a_route_and_read_by_the_cli_or_declar
 
 
 def test_partial_commit_decides_from_a_single_read_of_the_prior_complete_record():
-    cells, lake = _cells(), Lake()
+    cells, lake = _source_cells(), Lake()
     store = _request("plan")["store"]
     rows = {kind: [] for kind in store["contents"]}
     previous, _, _ = cells["commit_profile"](lake, store, rows, "ok")

@@ -1,25 +1,8 @@
-import hashlib
-import json
-
 from .....core.report import slots
 from .....core.report.template import objects as template_objects
 from .....errors import ProjectError
+from ..measurements import fingerprint
 from . import design
-
-
-def fingerprint(entry: dict) -> str:
-    keys = design.records()
-    element = keys["element"]
-    looked = (element["box"], element["fill"], element["around"], element["outline"], element["ink"])
-    measured = [
-        {
-            **{key: item[key] for key in looked if key in item},
-            "parts": [{key: part[key] for key in looked if key in part} for part in item.get(element["parts"], [])],
-        }
-        for item in design.layer_elements(entry)
-    ]
-    source = {"design": entry.get(keys["target"]["design"]), "elements": measured}
-    return hashlib.sha256(json.dumps(source, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def problems(entry: dict, modes: dict) -> list[str]:

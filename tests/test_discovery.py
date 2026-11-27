@@ -396,3 +396,26 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, projec
     project = Project(project_dir, "Shop", "ws", {"template": "adls-parquet", "params": {"SourceUrl": "https://x.dfs.core.windows.net/c/p"}})
     model, _, messages, _ = model_spec.parse(path, model_source(project), rules=settings.rules(project_dir))
     assert messages == [] and [t.name for t in model.tables][:3] == ["Sales Order", "Customer", "Region"] and len(model.relationships) == 5
+
+
+def test_draft_uses_configured_hierarchy_threshold_and_calendar_margins(monkeypatch):
+    from datetime import date
+
+    from spotultra import config, datafiles
+    from spotultra.core.discovery import draft
+
+    policy = config.data(*datafiles.DISCOVERY_PROFILE)["draft"]
+    monkeypatch.setitem(policy, "hierarchy_null_share", 0.75)
+    monkeypatch.setitem(policy, "calendar_margins", {"fallback_years_before": 4, "years_after": 3})
+    column = {"name": "Parent", "null": 2, "type": "Date", "min": "2019-05-01", "max": "2022-08-01"}
+    table = {"name": "Tree", "rows": 4, "columns": [column]}
+    join = {"from": "Tree[Parent]"}
+
+    assert not draft._hierarchy(join, [table])
+    column["null"] = 3
+    assert draft._hierarchy(join, [table])
+    year = date.today().year
+    for tables, start, end in (([table], 2019, 2025), ([], year - 4, year + 3)):
+        calendar = draft._calendar(tables, template_rules()["draft"], "en-US", "Date")
+        days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
+        assert f"List.Dates(#date({start}, 1, 1), {days}," in calendar

@@ -1,25 +1,27 @@
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import ExifTags, Image, ImageOps
 
 from .... import config, datafiles
 from ....errors import ProjectError
+from ..constants import framing_data
+from ..shades import parse_colour
 
 
 def load(path: Path) -> Image.Image:
     texts = config.data(*datafiles.MESSAGES_CORE_DESIGN)["loading"]
     if not path.is_file():
         raise ProjectError(texts["missing"].format(path=path))
-    matte = config.data(*datafiles.DESIGN_FRAMING)["matte"]
+    matte = framing_data()["matte"]
     records = config.data(*datafiles.EXAMPLE_RECORDS)
     keys = records["input_normalization"]
     try:
         with Image.open(path) as source:
             encoded_size, encoded_mode = list(source.size), source.mode
             exif = source.getexif()
-            orientation = exif.get(274)
+            orientation = exif.get(ExifTags.Base.Orientation)
             if orientation is not None and type(orientation) is not int:
-                del exif[274]
+                del exif[ExifTags.Base.Orientation]
                 source.info["exif"] = exif.tobytes()
                 orientation = None
             upright = ImageOps.exif_transpose(source)
@@ -30,7 +32,7 @@ def load(path: Path) -> Image.Image:
                 rgba = upright.convert("RGBA")
                 composited = rgba.getchannel("A").getextrema()[0] < 255
                 alpha_corners = _alpha_corners(rgba.getchannel("A")) if composited else None
-                image = Image.alpha_composite(Image.new("RGBA", upright.size, (255, 255, 255, 255)), rgba).convert("RGB") if composited else rgba.convert("RGB")
+                image = Image.alpha_composite(Image.new("RGBA", upright.size, parse_colour(matte)), rgba).convert("RGB") if composited else rgba.convert("RGB")
                 image.info.update(upright.info)
                 image.info.pop("transparency", None)
             else:

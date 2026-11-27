@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from conftest import BOUND_MODEL, WORKSPACE, drive, replay
 
+from spotultra import config, datafiles
 from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.commands.develop import ship
 from spotultra.commands.shared import target
@@ -94,3 +95,11 @@ def test_ship_hashes_the_transmitted_binding_for_unchanged_detection(report_dir,
     result = replay(tenant, report_dir, report)
     assert result["skipped"] == "definition unchanged and bound to the model"
     assert [tool for tool, _ in tenant.calls if tool == "deploy_item"] == []
+
+
+def test_service_binding_uses_its_own_format(monkeypatch):
+    values = config.data(*datafiles.FORMATS_PBIR)["definition_values"]
+    monkeypatch.setitem(values, "service_connection_string", "bound:{model_id}")
+    part = _part("definition.pbir", {"datasetReference": {}})
+    result = _binding(pbip.bind_for_service([part], "  model  "))
+    assert result["datasetReference"]["byConnection"]["connectionString"] == "bound:model"

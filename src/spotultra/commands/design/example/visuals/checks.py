@@ -7,6 +7,7 @@ from .....core.report import pbir, slots
 from .....core.report.template import objects as template_objects
 from .....core.report.template import scalars as template_scalars
 from .....errors import ProjectError
+from .. import measurements
 from . import design, samples, styles
 
 STYLE_KEYS = set(slots.VISUAL_KEYS) - {"preview_component", "legend_binding", "unrepresented"}
@@ -16,7 +17,7 @@ def fingerprint(entry: dict, registry: dict | None = None, authoring: dict | Non
     keys = samples.records()
     element, choice, target = keys["element"], keys["visual_panel"], keys["target"]
     looked = tuple(element[name] for name in ("box", "fill", "around", "outline", "ink", "marks", "parts"))
-    measured = [{key: item[key] for key in looked if key in item} for item in samples.panels(entry)]
+    measured = [{key: item[key] for key in looked if key in item} for item in measurements.layer_elements(entry)]
     source = {"design": entry.get(target["design"]), "elements": measured}
     named = [item for item in entry.get(target["design"]) or [] if isinstance(item, dict) and item.get(choice["appearance"])]
     if named:

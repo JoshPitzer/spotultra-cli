@@ -3,6 +3,7 @@ import hashlib
 import pytest
 from PIL import Image, ImageDraw
 
+from spotultra import config, datafiles
 from spotultra.core.design.framing import loading as framing_loading
 from spotultra.errors import ProjectError
 
@@ -176,3 +177,16 @@ def test_unreadable_input_keeps_a_path_specific_product_error(contents, tmp_path
         path.write_bytes(contents)
     with pytest.raises(ProjectError, match=r"broken\.png: (not an image Pillow can read|the stored image is missing)"):
         framing_loading.load(path)
+
+
+def test_configured_matte_controls_transparent_and_blended_pixels(tmp_path, monkeypatch):
+    monkeypatch.setitem(config.data(*datafiles.DESIGN_FRAMING), "matte", "#204060")
+    image = Image.new("RGBA", (3, 1))
+    image.putdata([(200, 160, 120, alpha) for alpha in (0, 128, 255)])
+    path = tmp_path / "configured.png"
+    image.save(path)
+
+    loaded = framing_loading.load(path)
+
+    assert list(loaded.getdata()) == [(32, 64, 96), (116, 112, 108), (200, 160, 120)]
+    assert loaded.info["input_normalization"]["alpha_matte"] == "#204060"

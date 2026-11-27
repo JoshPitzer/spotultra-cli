@@ -5,7 +5,8 @@ from ..commands.develop import check, deploy, dictionary, edit, evidence, guide,
 from ..commands.develop.init import command as init
 from ..commands.operate import query, remove_model, remove_project
 from ..commands.requirements import datasource, requirement
-from ..commands.setup import about, capabilities, catalog
+from ..commands.setup import about, capabilities
+from ..commands.setup.catalog import command as catalog
 from ..commands.sources import connections, discover, profile_source, sources, workspaces
 from ..commands.sources.connection import command as connection
 

@@ -9,7 +9,7 @@ from conftest import SOURCES_AS_M, TENANT, drive, serving
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
-from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.commands.shared import workspaces
 from spotultra.commands.sources.connection import tenant_work
 from spotultra.core import connection, requirement

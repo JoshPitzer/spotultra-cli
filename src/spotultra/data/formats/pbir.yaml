@@ -353,6 +353,8 @@ definition:
   connection_string: connectionString
 definition_values:
   version: "4.0"
+  service_connection_string: "semanticmodelid={model_id}"
+  model_id_forbidden: ";=\r\n"
   connection_string: "Data Source={data_source};Initial Catalog={model};semanticmodelid={model_id}"
 version:
   version: version

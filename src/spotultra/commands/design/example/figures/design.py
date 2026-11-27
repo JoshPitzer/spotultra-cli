@@ -1,6 +1,7 @@
 from ..... import config, datafiles
 from .....core.report import figure_components, pbir
 from .....errors import ProjectError
+from .. import measurements
 from . import components, samples
 from .samples import messages, records
 
@@ -20,7 +21,7 @@ def coverage(entry: dict) -> list[dict]:
         valid = []
     designs = {tuple(item[choice["box"]]): item for item in valid}
     result = []
-    for element in samples.layer_elements(entry):
+    for element in measurements.layer_elements(entry):
         design = designs.get(tuple(element[element_keys["box"]]), {})
         claimed = {part: child[child_keys["role"]] for child in design.get(choice["components"], []) for part in child[child_keys["parts"]]}
         parts = [
@@ -56,7 +57,7 @@ def validate(entry: dict, given: object) -> list[dict]:
         raise ProjectError(texts["not_captured"])
     if not isinstance(given, list):
         raise ProjectError(texts["not_list"])
-    cards = {tuple(element[keys["element"]["box"]]): element for element in samples.layer_elements(entry)}
+    cards = {tuple(element[keys["element"]["box"]]): element for element in measurements.layer_elements(entry)}
     chosen = {}
     for item in given:
         if not isinstance(item, dict) or set(item) - {choice["components"]} != CHOICE_KEYS:
@@ -98,7 +99,7 @@ def validate(entry: dict, given: object) -> list[dict]:
 def suggest(entry: dict) -> dict:
     keys = records()
     choice, design = keys["design_choice"], keys["figure_design"]
-    measured = samples.layer_elements(entry)
+    measured = measurements.layer_elements(entry)
     empty = ("radius", "shadow", "padding", "spacing", "vertical_alignment", "label_position", "value", "label")
     return {
         choice["value"]: [{design["box"]: list(item[keys["element"]["box"]]), **{design[name]: None for name in empty}} for item in measured],

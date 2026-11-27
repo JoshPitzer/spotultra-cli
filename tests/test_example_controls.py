@@ -377,3 +377,25 @@ def test_saved_visual_coverage_cannot_drop_a_group_child():
     entry = _saved()
     entry["control_visuals"][2]["items"].pop()
     assert control_checks.problems(entry)
+
+
+def test_shared_layer_measurements_preserve_role_order_selection_and_saved_digests():
+    from spotultra.commands.design.example import measurements
+    from spotultra.commands.design.example.figures import checks as figure_checks
+    from spotultra.commands.design.example.headers import checks as header_checks
+    from spotultra.commands.design.example.headers import design as header_design
+    from spotultra.commands.design.example.slicers import checks as slicer_checks
+    from spotultra.commands.design.example.slicers import design as slicer_design
+    from spotultra.commands.design.example.visuals import checks as visual_checks
+
+    left = {"box": [0, 0, 9, 9], "fill": "first", "parts": [{"ink": "orange", "unused": True}]}
+    right = {"box": [20, 0, 29, 9], "ink": "blue"}
+    below = {"box": [0, 20, 9, 29]}
+    entry = {"design": [], "names": {"logo": left["box"]}, "elements": [{"items": [below, right, left]}, {"items": [{**left, "fill": "second"}]}]}
+
+    for select in (control_design.layer_elements, measurements.layer_elements, header_design.layer_elements, slicer_design.layer_elements):
+        assert select(entry) == [left, right, below]
+    for check in (control_checks, figure_checks, slicer_checks):
+        assert check.fingerprint(entry) == "d44825f91ca7e36cbea92aea56e3027dfd5eaa73f7df9bd8f313952190d43faf"
+    assert header_checks.fingerprint(entry) == "d0eae8c5c8ccb978dd5b9791e8ada0014749babe73667e21112fbd1de6d63bcd"
+    assert visual_checks.fingerprint(entry) == "031acc57675e2b7502a7b4b1cbf624f6d07c424e980b4e39eed3bb06d9b85867"

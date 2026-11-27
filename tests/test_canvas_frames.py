@@ -1,6 +1,7 @@
 import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
+from spotultra import config, datafiles
 from spotultra.core.design import measure
 from spotultra.core.design.framing import boxes as framing_boxes
 from spotultra.core.design.framing import canvas as framing_canvas
@@ -84,28 +85,33 @@ def test_raw_ruler_exposes_the_same_perimeter_proposal_as_canvas_detection():
     assert all(candidate["sides"][side]["inner_depth"] == measured[side]["canvas_at"] for side in candidate["sides"])
 
 
-def test_corner_cleanup_preserves_bbox_geometry_and_disconnected_nearby_content():
+@pytest.mark.parametrize("matte,rgb", [("#FFFFFF", (255, 255, 255)), ("#204060", (32, 64, 96))])
+def test_corner_cleanup_preserves_bbox_geometry_and_disconnected_nearby_content(matte, rgb, monkeypatch):
+    monkeypatch.setitem(config.data(*datafiles.DESIGN_FRAMING), "matte", matte)
     image = Image.new("RGB", (640, 420), "white")
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((12, 8, 623, 407), radius=14, fill=(135, 200, 230), outline=(25, 30, 40), width=3)
+    frame = image.copy()
     draw.rectangle((27, 18, 29, 20), fill=(25, 30, 40))
     original = image.tobytes()
     box = framing_canvas.canvas_box(image)
     exact = framing_boxes.crop(image, box)
     cleaned, evidence = framing_cleanup.clean_frame_corners(image, box)
+    assert evidence["matte"] == matte
     assert cleaned.mode == "RGB" and cleaned.size == exact.size
     assert evidence["explicit_frame"] and evidence["removed_pixels"] > 0
     assert evidence["source_corners"] == framing_rounding.corners(exact)
     assert all(value > 0 for value in evidence["corners"].values())
     assert cleaned.getpixel((27 - box[0], 18 - box[1])) == (25, 30, 40)
     assert image.tobytes() == original
-    changes = {point for region in evidence["regions"] for point in [(region["box"][0], region["box"][1])]}
+    exterior = {i for i, pixel in enumerate(frame.crop(box).getdata()) if pixel == (25, 30, 40)}
+    changes = {i for i, (before, after) in enumerate(zip(exact.getdata(), cleaned.getdata(), strict=True)) if before != after}
     assert changes
-    for y in range(cleaned.height):
-        for x in range(cleaned.width):
-            if cleaned.getpixel((x, y)) != exact.getpixel((x, y)):
-                assert cleaned.getpixel((x, y)) == (255, 255, 255)
-                assert any(region["box"][0] <= x < region["box"][2] and region["box"][1] <= y < region["box"][3] for region in evidence["regions"])
+    assert changes == exterior
+    for i in changes:
+        x, y = i % cleaned.width, i // cleaned.width
+        assert cleaned.getpixel((x, y)) == rgb
+        assert any(region["box"][0] <= x < region["box"][2] and region["box"][1] <= y < region["box"][3] for region in evidence["regions"])
 
 
 def test_corner_cleanup_keeps_frame_connected_interior_content_when_ambiguous():

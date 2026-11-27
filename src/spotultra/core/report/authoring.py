@@ -152,10 +152,11 @@ def _text(value, where: str, nonempty: bool = False):
 
 
 def _members(descriptor: dict, where: str) -> list:
-    members = descriptor.get("allMembers") if isinstance(descriptor, dict) else None
-    if not isinstance(members, list) or not members or any(not isinstance(member, dict) or "value" not in member for member in members):
+    keys = config.data(*datafiles.REPORT_AUTHORING)["descriptor_keys"]
+    members = descriptor.get(keys["all_members"]) if isinstance(descriptor, dict) else None
+    if not isinstance(members, list) or not members or any(not isinstance(member, dict) or keys["value"] not in member for member in members):
         raise SpecError(_texts()["members"].format(where=where))
-    return [member["value"] for member in members]
+    return [member[keys["value"]] for member in members]
 
 
 def _enumeration(value, descriptor: dict, where: str):
@@ -165,11 +166,12 @@ def _enumeration(value, descriptor: dict, where: str):
 
 
 def _fill(value, descriptor: dict, where: str):
-    solid = descriptor.get("solid") if isinstance(descriptor, dict) else None
-    if not isinstance(solid, dict) or "color" not in solid:
+    keys = config.data(*datafiles.REPORT_AUTHORING)["descriptor_keys"]
+    solid = descriptor.get(keys["solid"]) if isinstance(descriptor, dict) else None
+    if not isinstance(solid, dict) or keys["color"] not in solid:
         raise SpecError(_texts()["fill"].format(where=where))
-    color = solid["color"]
-    nullable = isinstance(color, dict) and color.get("nullable") is True
+    color = solid[keys["color"]]
+    nullable = isinstance(color, dict) and color.get(keys["nullable"]) is True
     shorthand, colour = pbir.names()["fill"]["solid"], pbir.names()["fill"]["color"]
     if isinstance(value, dict) and set(value) == {shorthand}:
         value = value[shorthand]
@@ -187,40 +189,40 @@ def _typed(value, descriptor: dict, where: str):
     keys, formats = values["descriptor_keys"], values["formatting_kinds"]
     if not isinstance(descriptor, dict) or not descriptor:
         raise SpecError(texts["type"].format(where=where))
-    if "variant" in descriptor:
-        return _typed_variant(value, descriptor, where, texts)
-    if "bool" in descriptor:
+    if keys["variant"] in descriptor:
+        return _typed_variant(value, descriptor, where, texts, keys)
+    if keys["bool"] in descriptor:
         if type(value) is not bool:
             raise SpecError(texts["bool"].format(where=where))
         return value
-    if "numeric" in descriptor or "integer" in descriptor:
-        return _number(value, where, "integer" in descriptor)
-    if "text" in descriptor:
+    if keys["numeric"] in descriptor or keys["integer"] in descriptor:
+        return _number(value, where, keys["integer"] in descriptor)
+    if keys["text"] in descriptor:
         return _text(value, where)
-    if "none" in descriptor:
+    if keys["none"] in descriptor:
         if value is not None:
             raise SpecError(texts["none"].format(where=where))
         return None
-    if "enumeration" in descriptor:
-        return _enumeration(value, descriptor["enumeration"], where)
-    if "flagsEnumeration" in descriptor:
-        return _typed_flags(value, descriptor, where, texts)
-    if "enumerationList" in descriptor:
+    if keys["enumeration"] in descriptor:
+        return _enumeration(value, descriptor[keys["enumeration"]], where)
+    if keys["flags_enumeration"] in descriptor:
+        return _typed_flags(value, descriptor, where, texts, keys)
+    if keys["enumeration_list"] in descriptor:
         if not isinstance(value, list):
             raise SpecError(texts["enumeration_list"].format(where=where))
-        declared = descriptor["enumerationList"]
+        declared = descriptor[keys["enumeration_list"]]
         if not isinstance(declared, dict):
             raise SpecError(texts["list_members"].format(where=where))
-        members = declared.get("members", {})
+        members = declared.get(keys["members"], {})
         return [_enumeration(item, members, where) for item in value]
     return _typed_rest(value, descriptor, where, texts, values, keys, formats)
 
 
-def _typed_variant(value, descriptor: dict, where: str, texts: dict):
-    variants = descriptor["variant"]
+def _typed_variant(value, descriptor: dict, where: str, texts: dict, keys: dict):
+    variants = descriptor[keys["variant"]]
     if not isinstance(variants, list) or not variants:
         raise SpecError(texts["variants"].format(where=where))
-    if descriptor.get("variantDeleteEmpty") and value == "":
+    if descriptor.get(keys["variant_delete_empty"]) and value == "":
         return None
     for variant in variants:
         try:
@@ -230,10 +232,10 @@ def _typed_variant(value, descriptor: dict, where: str, texts: dict):
     raise SpecError(texts["variant"].format(where=where))
 
 
-def _typed_flags(value, descriptor: dict, where: str, texts: dict):
+def _typed_flags(value, descriptor: dict, where: str, texts: dict, keys: dict):
     value = _number(value, where, True)
     mask = 0
-    for member in _members(descriptor["flagsEnumeration"], where):
+    for member in _members(descriptor[keys["flags_enumeration"]], where):
         if type(member) is not int or member < 0:
             raise SpecError(texts["flag_members"].format(where=where))
         mask |= member
@@ -243,10 +245,10 @@ def _typed_flags(value, descriptor: dict, where: str, texts: dict):
 
 
 def _typed_rest(value, descriptor: dict, where: str, texts: dict, values: dict, keys: dict, formats: dict):
-    if "fill" in descriptor:
-        return _fill(value, descriptor["fill"], where)
-    if "formatting" in descriptor:
-        formatting = descriptor["formatting"]
+    if keys["fill"] in descriptor:
+        return _fill(value, descriptor[keys["fill"]], where)
+    if keys["formatting"] in descriptor:
+        formatting = descriptor[keys["formatting"]]
         if not isinstance(formatting, dict) or len(formatting) != 1:
             raise SpecError(texts["formatting"].format(where=where))
         kind = next(iter(formatting))
