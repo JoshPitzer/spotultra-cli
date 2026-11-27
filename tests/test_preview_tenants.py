@@ -1,6 +1,6 @@
 import json
 
-from conftest import Tenant, drive
+from exchange_test_support import Tenant, drive
 
 from spotultra.commands.design.templates.preview import stored as preview_stored
 from spotultra.core.catalog import content as catalog_content

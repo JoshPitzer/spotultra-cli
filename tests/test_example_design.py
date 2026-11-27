@@ -2,8 +2,8 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import prebound_catalog, staged_slicer, staged_visual, template_rules
 from PIL import Image, ImageDraw
+from visual_test_support import prebound_catalog, staged_slicer, staged_visual, template_rules
 
 from spotultra.commands.design.example import arrangement as example_arrangement
 from spotultra.commands.design.example import command as example

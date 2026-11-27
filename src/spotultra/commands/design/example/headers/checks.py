@@ -1,5 +1,6 @@
 from ..... import config, datafiles
 from .....core.report import pbir
+from .....core.report.layout import bounds
 from .....core.report.template import objects as template_objects
 from .....core.report.template import scalars as template_scalars
 from .....core.report.template import text_runs as template_text_runs
@@ -79,11 +80,7 @@ def problems(entry: dict) -> list[str]:
         return [*out, texts["visuals_list"]]
     expected, seen = {tuple(group[group_keys["box"]]): group for group in chosen}, set()
     for group in records:
-        if (
-            not isinstance(group, dict)
-            or set(group) != {styled["box"], styled["surface"], styled["items"]}
-            or design.as_box(group[styled["box"]]) not in expected
-        ):
+        if not isinstance(group, dict) or set(group) != {styled["box"], styled["surface"], styled["items"]} or bounds(group[styled["box"]]) not in expected:
             out.append(texts["visuals_box"])
             continue
         box = tuple(group[styled["box"]])

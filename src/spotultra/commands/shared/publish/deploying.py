@@ -34,17 +34,21 @@ def deploy_ask(
     decision = work.decide(str(decision or layout.names()["decisions"]["deploy"]).format(kind=kind), decide)
     keys = layout.names()["decision"]
     item = decision.get(keys["item"]) if decision.get(keys["action"]) == keys["actions"]["update"] else None
+    ask = prepared_deploy(kind, workspace, item_type, name, Path(folder).name, parts, item, bool(decision.get(keys["replaced"])))
+    return ask, parts, name
+
+
+def prepared_deploy(kind: str, workspace: str, item_type: str, name: str, folder_name: str, parts: list[dict], item: str | None, replaced: bool) -> runs.Ask:
     request_keys, arguments = layout.tools()["requests"]["deploy"], layout.tools()["arguments"]
-    ask = runs.Ask(
+    return runs.Ask(
         "deploy",
         {arguments["workspace"]: workspace, arguments["type"]: item_type, arguments["item"]: item},
-        request={request_keys["display_name"]: name, request_keys["payload"]: Path(folder).name},
-        payload=(Path(folder).name, parts),
-        own=kind if item and not decision.get(keys["replaced"]) else None,
-        foreign=instructions.text("foreign_item", kind=kind, item=item) if decision.get(keys["replaced"]) else None,
+        request={request_keys["display_name"]: name, request_keys["payload"]: folder_name},
+        payload=(folder_name, parts),
+        own=kind if item and not replaced else None,
+        foreign=instructions.text("foreign_item", kind=kind, item=item) if replaced else None,
         change=instructions.change("update" if item else "create", type=item_type, name=name, item=item),
     )
-    return ask, parts, name
 
 
 def recorded_deploy(project: Project, work: target.Work, answer: outcomes.Answers, kind: str, name: str, workspace: str, parts: list[dict], **more) -> str:

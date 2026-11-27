@@ -1,14 +1,10 @@
-import json
-import textwrap
-
 import pytest
+from model_test_support import SQL_PROJECT, _project
 
 from spotultra.commands.shared.publish import loading
 from spotultra.core.model.semantic import RefreshPolicy
-from spotultra.core.project import load
 from spotultra.errors import SpecError
 
-SQL_PROJECT = "name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: srv, Database: db}}\n"
 CSV_PROJECT = "name: Shop\nworkspace: W\nsource: {template: adls-csv, params: {SourceUrl: u}}\n"
 EXCEL_PROJECT = "name: Shop\nworkspace: W\nsource: {template: excel-online, params: {Url: u}}\n"
 PROFILE = [{"name": "dbo.Orders", "source": {"Name": "dbo.Orders", "Schema": "dbo", "Item": "Orders"}}]
@@ -48,16 +44,6 @@ tables:
 """
 M_POLICY = "{rolling_window: {granularity: month, periods: 24}, incremental: {granularity: day, periods: 3}}"
 WITHOUT_POLICY = "    refresh_policy: {policy}\n"
-
-
-def _project(project_dir, model: str, project: str = SQL_PROJECT, profile: list[dict] | None = None):
-    (project_dir / "spotultra.yaml").write_text(project)
-    (project_dir / "model.yaml").write_text(textwrap.dedent(model))
-    if profile is not None:
-        folder = project_dir / ".spotultra" / "discovery"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "profile.json").write_text(json.dumps({"tables": profile}))
-    return load(project_dir)
 
 
 def _source_model(project_dir, navigation: str, policy: str = POLICY, ordered: str = DATETIME):

@@ -86,3 +86,9 @@ def centred(box: Box, height: int) -> int:
 
 def lines_for(count: int, per_line: int) -> int:
     return max(1, -(-count // per_line))
+
+
+def bounds(value: object) -> tuple | None:
+    if not isinstance(value, list) or len(value) != 4 or any(type(number) is not int for number in value):
+        return None
+    return tuple(value) if value[0] < value[2] and value[1] < value[3] else None

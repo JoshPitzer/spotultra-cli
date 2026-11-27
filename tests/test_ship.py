@@ -4,11 +4,13 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import MODEL_PROJECT, TENANT, WORKSPACE, drive, replay, serving
+from catalog_test_support import MODEL_PROJECT, TENANT, WORKSPACE
+from exchange_test_support import drive, replay, serving
 
 from spotultra import config
 from spotultra.cli import app
-from spotultra.commands.develop import check, evidence, ship
+from spotultra.commands.develop import check, ship
+from spotultra.commands.develop.evidence import command as evidence
 from spotultra.commands.shared import state
 from spotultra.commands.shared.publish import building, deployment, loading
 from spotultra.commands.shared.session import opening

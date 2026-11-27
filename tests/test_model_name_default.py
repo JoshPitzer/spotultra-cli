@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import replay, template_rules
+from exchange_test_support import replay
+from visual_test_support import template_rules
 
 from spotultra.commands.develop import check
 from spotultra.commands.develop import edit as edit_flow

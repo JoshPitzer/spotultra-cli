@@ -1,8 +1,9 @@
 import json
 
 import pytest
-from conftest import WORKSPACE, drive
-from test_header_stage_to_template import TITLE, _cli, _record, _stage
+from catalog_test_support import WORKSPACE
+from exchange_test_support import drive
+from header_test_support import TITLE, _cli, _record, _stage
 
 from spotultra.commands.design.example import staging as example_staging
 from spotultra.commands.design.templates import comparison_context

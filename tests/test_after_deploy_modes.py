@@ -2,9 +2,11 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from conftest import WORKSPACE, Tenant, replay
+from catalog_test_support import WORKSPACE
+from exchange_test_support import Tenant, replay
 
-from spotultra.commands.develop import evidence, remediation, ship
+from spotultra.commands.develop import remediation, ship
+from spotultra.commands.develop.evidence import command as evidence
 from spotultra.commands.shared import connect, state, target
 from spotultra.commands.shared.publish import bind_refresh
 from spotultra.commands.shared.session import opening

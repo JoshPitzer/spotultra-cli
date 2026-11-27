@@ -1,5 +1,6 @@
 from ..... import config, datafiles
 from .....core.report import headers, pbir
+from .....core.report.layout import bounds
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 from ..measurements import layer_elements
@@ -23,12 +24,6 @@ def _design_messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
 
 
-def as_box(value: object) -> tuple | None:
-    if not isinstance(value, list) or len(value) != 4 or any(type(number) is not int for number in value):
-        return None
-    return tuple(value) if value[0] < value[2] and value[1] < value[3] else None
-
-
 def _contains(outer: tuple, inner: tuple) -> bool:
     return outer[0] <= inner[0] < inner[2] <= outer[2] and outer[1] <= inner[1] < inner[3] <= outer[3]
 
@@ -37,14 +32,14 @@ def remaining(entry: dict) -> list[dict]:
     keys = records()
     header = next(spec for spec in config.data(*datafiles.EXAMPLE_TARGETS).values() if spec.get("design") == keys["designs"]["header"])
     names = entry.get(keys["target"]["names"], {})
-    named = {as_box(names.get(key)) for key in header["names"]} if isinstance(names, dict) else set()
+    named = {bounds(names.get(key)) for key in header["names"]} if isinstance(names, dict) else set()
     return [item for item in layer_elements(entry) if tuple(item[keys["element"]["box"]]) not in named]
 
 
 def _sample(value: object, parent: tuple, name: str) -> list | None:
     if value is None:
         return None
-    box = as_box(value)
+    box = bounds(value)
     if box is None or not _contains(parent, box):
         raise ProjectError(messages()["sample_box"].format(name=name, value=value, parent=list(parent)))
     return list(box)
@@ -142,7 +137,7 @@ def validate(entry: dict, given: object) -> list[dict]:
     for group in given:
         if not isinstance(group, dict) or set(group) != GROUP_KEYS:
             raise ProjectError(texts["group_keys"])
-        box = as_box(group[group_keys["box"]])
+        box = bounds(group[group_keys["box"]])
         if box is None or box not in boxes or box in found:
             why = (
                 _design_messages()["named_twice"]

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import template_rules
+from visual_test_support import template_rules
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.design.templates import report_template

@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import template_rules
+from visual_test_support import template_rules
 
 from spotultra.core import settings
 from spotultra.core.catalog import records as catalog_records

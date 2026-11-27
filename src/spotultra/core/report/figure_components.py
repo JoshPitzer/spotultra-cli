@@ -3,6 +3,7 @@ import re
 
 from ... import config, datafiles
 from . import controls
+from .layout import bounds
 
 
 def _roles(group: str) -> tuple:
@@ -17,12 +18,6 @@ TEXT_KEYS = {
     for name in ("font_family", "font_size", "font_color", "bold", "italic", "underline", "horizontal_alignment")
 }
 COLOR = re.compile(config.data(*datafiles.REPORT_PATTERNS)["hex_colour"])
-
-
-def box(value: object) -> tuple | None:
-    if not isinstance(value, list) or len(value) != 4 or any(type(number) is not int for number in value):
-        return None
-    return tuple(value) if value[0] < value[2] and value[1] < value[3] else None
 
 
 def contains(outer: tuple | list, inner: tuple | list) -> bool:
@@ -64,7 +59,7 @@ def problems(style: dict, outer: tuple | list | None = None) -> list[str]:
     for key in ("value_box", "label_box"):
         if key == "label_box" and key in style and style[key] is None:
             continue
-        bounds = box(style.get(key))
+        bounds = bounds(style.get(key))
         if bounds is None or (outer is not None and not contains(outer, bounds)):
             out.append(texts["card_box"].format(key=key))
     ids = set()
@@ -91,7 +86,7 @@ def problems(style: dict, outer: tuple | list | None = None) -> list[str]:
             keys.add("reason")
             if not isinstance(child.get("reason"), str) or not child["reason"].strip():
                 out.append(texts["reason"].format(where=where))
-        bounds = box(child.get("box"))
+        bounds = bounds(child.get("box"))
         if bounds is None or (outer is not None and not contains(outer, bounds)):
             out.append(texts["box"].format(where=where))
         if role == roles["status"]:

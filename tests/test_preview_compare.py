@@ -2,9 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import WORKSPACE, drive
+from catalog_test_support import WORKSPACE
+from exchange_test_support import drive
+from header_test_support import _cli, _record, _stage
 from PIL import Image, ImageDraw
-from test_header_stage_to_template import _cli, _record, _stage
 
 from spotultra.cli import app
 

@@ -85,7 +85,7 @@ def test_project_yaml_error_is_located(tmp_path):
 
 def test_missing_model_yaml_says_to_write_it(tmp_path):
     import pytest
-    from conftest import template_rules
+    from visual_test_support import template_rules
 
     from spotultra.core.model import spec
     from spotultra.errors import SpecError
@@ -101,7 +101,7 @@ def test_unknown_model_keys_are_located(tmp_path):
     from spotultra.errors import SpecError
 
     (tmp_path / "model.yaml").write_text("name: M\ntables:\n  T: {m: 'x', columns: {A: string}}\nexpression:\n  F: 'x'\n")
-    from conftest import template_rules
+    from visual_test_support import template_rules
 
     with pytest.raises(SpecError, match=r"model.yaml:4:1: model: unknown keys \['expression'\]"):
         spec.load(tmp_path / "model.yaml", rules=template_rules())

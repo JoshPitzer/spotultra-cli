@@ -4,7 +4,7 @@ import shutil
 
 import pytest
 import yaml
-from conftest import drive
+from exchange_test_support import drive
 from kit_test_support import (
     PARENT,
     SOURCE,
@@ -13,16 +13,20 @@ from kit_test_support import (
     WS,
     Lake,
     SourceLake,
+    _add_user,
     _body,
     _catalog_answer,
+    _fabric,
     _measured,
     _request,
     _result,
+    _run_settings,
+    _source,
     _source_cells,
+    _tools,
     drive_pipeline,
     sql_answer,
 )
-from test_kit_route import _fabric, _source, _tools
 
 from spotultra.commands.sources.connection import kit_items, kit_profile, kit_source, kit_state
 from spotultra.core import connection, library
@@ -796,7 +800,6 @@ def test_invalid_top_value_counts_are_not_saved_as_measurements(frequency):
 
 
 def test_invalid_database_definition_stops_before_refresh_and_its_repair_allows_retry(catalog_root, tenant, capsys):
-    from test_profile_source import _add_user
 
     cells, lake = _source_cells(), SourceLake()
     setup = _ready(tenant, capsys, lambda req: _pipeline(cells, lake, req))
@@ -960,8 +963,6 @@ def test_publication_checks_the_selected_frequency_against_the_selected_null_cou
 def test_cli_approved_sample_estimate_matches_the_measures_and_top_value_queries(catalog_root, tenant, capsys, monkeypatch):
     import sys
 
-    from test_profile_source import _add_user
-
     cells, lake, queries = _source_cells(), SourceLake(), []
     original_catalog, answer = _catalog_answer, _answer
 
@@ -1046,7 +1047,6 @@ def test_cli_approved_sample_estimate_matches_the_measures_and_top_value_queries
     ],
 )
 def test_unverified_units_are_rejected_by_checker_and_packaged_query_generator(catalog_root, path, form):
-    from test_profile_source import _add_user, _run_settings
 
     from spotultra.core.profiling import validate
     from spotultra.errors import SpecError

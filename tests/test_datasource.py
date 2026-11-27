@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import install_data_folder
+from catalog_test_support import install_data_folder
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference

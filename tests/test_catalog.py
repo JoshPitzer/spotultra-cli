@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import BOUND_MODEL, WORKSPACE, Tenant, drive, install_data_folder, make_project, replay
+from catalog_test_support import BOUND_MODEL, WORKSPACE, install_data_folder, make_project
+from exchange_test_support import Tenant, drive, replay
 from PIL import Image
 
 from spotultra import config

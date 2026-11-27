@@ -4,7 +4,8 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from conftest import BOUND_MODEL, WORKSPACE, drive, replay
+from catalog_test_support import BOUND_MODEL, WORKSPACE
+from exchange_test_support import drive, replay
 
 from spotultra import config, datafiles
 from spotultra.commands.design.templates.preview import stored as preview_stored

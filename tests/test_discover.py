@@ -1,7 +1,8 @@
 import json
 
 import pytest
-from conftest import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE, drive, replay
+from catalog_test_support import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
+from exchange_test_support import drive, replay
 
 from spotultra.commands.shared import state
 from spotultra.commands.shared.session import opening

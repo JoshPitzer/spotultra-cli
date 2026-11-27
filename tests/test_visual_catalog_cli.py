@@ -8,7 +8,7 @@ import yaml
 
 from spotultra.cli import app
 from spotultra.cli import parser as cli_parser
-from spotultra.commands.design.visuals import visual_catalog
+from spotultra.commands.design.visuals.visual_catalog import command as visual_catalog
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import packaged as catalog_packaged

@@ -1,7 +1,8 @@
 import json
 from copy import deepcopy
 
-from conftest import WORKSPACE, drive
+from catalog_test_support import WORKSPACE
+from exchange_test_support import drive
 
 from spotultra.commands.design.templates.library import loading as library_loading
 from spotultra.core import settings

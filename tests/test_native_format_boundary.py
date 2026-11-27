@@ -2,8 +2,8 @@ from copy import deepcopy
 
 import pytest
 import yaml
-from conftest import staged_text, staged_visual
 from PIL import Image
+from visual_test_support import staged_text, staged_visual
 
 from spotultra import config, datafiles
 from spotultra.commands.design.example.visuals import styles as visual_styles

@@ -3,6 +3,7 @@ from copy import deepcopy
 from ..... import config, datafiles
 from .....core.report import authoring as native_authoring
 from .....core.report import pbir, slots
+from .....core.report.layout import bounds
 from .....core.report.template import options as template_options
 from .....errors import ProjectError, SpecError
 from .. import measurements
@@ -83,7 +84,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
 def _checked(item, optional, boxes, found, choice, kinds, registry, texts, design_texts) -> tuple:
     if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - optional:
         raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
-    box = samples.boxed(item[choice["box"]])
+    box = bounds(item[choice["box"]])
     if box is None or box not in boxes or box in found:
         why = design_texts["named_twice"] if box in found else design_texts["not_one_of"].format(boxes=config.listed(map(str, sorted(map(list, boxes)))))
         raise ProjectError(texts["panel_box"].format(box=item[choice["box"]], why=why))

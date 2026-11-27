@@ -2,44 +2,19 @@ import json
 from pathlib import Path
 
 import pytest
+from kit_test_support import _add_user, _home, _run_settings, _user, _write
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.sources import profile_source
-from spotultra.core import settings as catalog_settings
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import packaged as catalog_packaged
-from spotultra.core.kit import request as kit_request
 from spotultra.core.profiling import entries, files, names, resolve, validate
 from spotultra.errors import ProjectError, SpecError
 
 
-def _run_settings() -> dict:
-    return kit_request.flat_settings(catalog_settings.discovery())
-
-
-def _home(root: Path) -> Path:
-    return root / catalog_layout.PROFILING_DIR
-
-
 def _shipped(root: Path) -> Path:
     return _home(root) / catalog_layout.PROFILING_SHIPPED_DIR
-
-
-def _user(root: Path) -> Path:
-    return _home(root) / catalog_layout.PROFILING_USER_DIR
-
-
-def _write(path: Path, data: dict) -> None:
-    path.write_text(json.dumps(data))
-
-
-def _add_user(root: Path, name: str, source: dict, kind: str | None = None, entry: dict | None = None) -> None:
-    _write(_user(root) / f"{name}.json", source)
-    if kind:
-        manifest = json.loads((_user(root) / "manifest.json").read_text())
-        manifest["connectors"][kind] = entry or {"source": name, "slot": {"type": "MySqlSource"}, "structure": "tabular", "proven": False}
-        _write(_user(root) / "manifest.json", manifest)
 
 
 def test_init_writes_profiling_from_the_package_and_force_leaves_user_alone(catalog_root):

@@ -1,4 +1,5 @@
 from .....core.report import controls, pbir
+from .....core.report.layout import bounds
 from .....core.report.template import objects as template_objects
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
@@ -25,7 +26,7 @@ def problems(entry: dict) -> list[str]:
     expected = {tuple(group[group_keys["box"]]): group for group in chosen}
     seen = set()
     for group in records:
-        if not isinstance(group, dict) or set(group) != {styled["box"], styled["items"]} or design.as_box(group[styled["box"]]) not in expected:
+        if not isinstance(group, dict) or set(group) != {styled["box"], styled["items"]} or bounds(group[styled["box"]]) not in expected:
             out.append(texts["visuals_box"])
             continue
         box = tuple(group[styled["box"]])

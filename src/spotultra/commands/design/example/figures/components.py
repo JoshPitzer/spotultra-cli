@@ -1,11 +1,12 @@
 from ..... import config, datafiles
 from .....core.report import controls, figure_components
+from .....core.report.layout import bounds
 from .....errors import ProjectError
 from . import samples
 
 
 def _component_sample(given: dict, name: str, box: tuple) -> list[int]:
-    sample = figure_components.box(given.get(name))
+    sample = bounds(given.get(name))
     if sample is None or not figure_components.contains(box, sample):
         raise ProjectError(samples.messages()["component_sample"].format(name=name))
     return list(sample)
@@ -26,7 +27,7 @@ def validated_components(given: object, element: dict, design: dict) -> list[dic
             raise ProjectError(texts["component_role"].format(roles=config.listed(figure_components.ROLES)))
         role = component[child_keys["role"]]
         _require_component_keys(component, role, child_keys, role_keys, roles, filled, texts)
-        box = figure_components.box(component.get(child_keys["box"]))
+        box = bounds(component.get(child_keys["box"]))
         if box is None or not figure_components.contains(element[card_box], box):
             raise ProjectError(texts["component_box"].format(role=role, box=component.get(child_keys["box"]), card=list(element[card_box])))
         identity = component.get(child_keys["id"], record["figure_ids"]["component"].format(role=role, key=samples.part_key(element[card_box], box)))

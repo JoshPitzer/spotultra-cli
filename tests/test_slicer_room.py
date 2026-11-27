@@ -1,7 +1,7 @@
 import types
 
-from test_example_slicers import MODES, _canvas, _choice, _properties, _role, _stage
-from test_navigator_layout import _factory
+from slicer_test_support import MODES, _canvas, _choice, _properties, _role, _stage
+from visual_factory_test_support import _factory
 
 from spotultra.commands.design.example.slicers import checks as slicer_checks
 from spotultra.commands.design.example.slicers import design as slicer_design

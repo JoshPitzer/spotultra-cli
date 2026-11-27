@@ -3,7 +3,9 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from conftest import BOUND_MODEL, WORKSPACE, replay, template_rules
+from catalog_test_support import BOUND_MODEL, WORKSPACE
+from exchange_test_support import replay
+from visual_test_support import template_rules
 
 from spotultra.commands.develop import check
 from spotultra.commands.shared import report_members, state, target

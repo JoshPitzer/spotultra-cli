@@ -14,7 +14,9 @@ from ...exchange import instructions, layout, runs
 from ..shared import connect, state, target
 from ..shared.publish import bind_refresh, building, deploying, deployment, loading, member_palette, refreshing
 from ..shared.session import command_run, opening, output
-from . import check, evidence, remediation, verify
+from . import check, remediation, verify
+from .evidence import collection, publication
+from .evidence import command as evidence
 
 
 def _texts() -> dict:
@@ -178,7 +180,7 @@ class _Timer:
 
 def _finish(project: Project, work: target.Work, result: dict, verified: dict, timed: _Timer) -> dict:
     try:
-        gathered, problem = evidence.gather(project, work), None
+        gathered, problem = collection.gather(project, work), None
     except SpotUltraError as e:
         gathered, problem = None, e
     names = layout.names()
@@ -199,7 +201,7 @@ def _finish(project: Project, work: target.Work, result: dict, verified: dict, t
         result[shipped] = written[shipped]
         result[keys["evidence_files"]] = written[keys["files"]]
         result[keys["answer_files"]] = written[keys["answer_files"]]
-        evidence.save_ship(result[keys["evidence"]], result)
+        publication.save_ship(result[keys["evidence"]], result)
         result[keys["remediation"]][recorded["summary_file"]] = str(remediation.save(project, result[keys["evidence"]], summary))
     except SpotUltraError as e:
         result[keys["evidence"]] = _texts()["not_written"].format(error=e)[: int(names["limits"]["error_chars"])]

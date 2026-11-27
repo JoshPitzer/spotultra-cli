@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import SOURCES_AS_M, TENANT, drive, serving
+from catalog_test_support import SOURCES_AS_M, TENANT
+from exchange_test_support import drive, serving
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference

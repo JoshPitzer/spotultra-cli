@@ -3,7 +3,9 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import WORKSPACE, replay, template_rules
+from catalog_test_support import WORKSPACE
+from exchange_test_support import replay
+from visual_test_support import template_rules
 
 from spotultra.commands.develop import check, verify
 from spotultra.commands.operate import query as query_cmd

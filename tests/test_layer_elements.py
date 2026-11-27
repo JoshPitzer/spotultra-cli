@@ -1,8 +1,8 @@
 import json
 
 import pytest
-from conftest import staged_visual
 from PIL import Image, ImageDraw
+from visual_test_support import staged_visual
 
 from spotultra.commands.design.example import arrangement as example_arrangement
 from spotultra.commands.design.example import command as example

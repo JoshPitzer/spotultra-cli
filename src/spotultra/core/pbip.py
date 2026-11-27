@@ -15,14 +15,18 @@ def identify(folder: Path) -> tuple[str, str]:
     return types[suffix], stem
 
 
-def parts(folder: Path) -> list[dict]:
+def definition_part(path: str, data: bytes) -> dict:
     keys = _keys()
+    return {keys["path"]: path, keys["payload"]: base64.b64encode(data).decode(), keys["payload_type"]: keys["inline"]}
+
+
+def parts(folder: Path) -> list[dict]:
     root = Path(folder)
     out = []
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root).as_posix()
         if p.is_file() and not any(seg.startswith(".") for seg in rel.split("/")):
-            out.append({keys["path"]: rel, keys["payload"]: base64.b64encode(p.read_bytes()).decode(), keys["payload_type"]: keys["inline"]})
+            out.append(definition_part(rel, p.read_bytes()))
     return out
 
 

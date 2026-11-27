@@ -3,7 +3,8 @@ import re
 import textwrap
 
 import pytest
-from conftest import BOUND_MODEL, REPORT, REPORT_PROJECT, make_project, replay
+from catalog_test_support import BOUND_MODEL, REPORT, REPORT_PROJECT, make_project
+from exchange_test_support import replay
 
 from spotultra import config
 from spotultra.commands.design.templates import report_template

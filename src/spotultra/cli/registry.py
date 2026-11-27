@@ -1,7 +1,8 @@
 from ..commands.design.example import command as example
 from ..commands.design.templates import command as report_template
-from ..commands.design.visuals import visual_catalog
-from ..commands.develop import check, deploy, dictionary, edit, evidence, guide, model, report, ship, verify, workflow
+from ..commands.design.visuals.visual_catalog import command as visual_catalog
+from ..commands.develop import check, deploy, dictionary, edit, guide, model, report, ship, verify, workflow
+from ..commands.develop.evidence import command as evidence
 from ..commands.develop.init import command as init
 from ..commands.operate import query, remove_model, remove_project
 from ..commands.requirements import datasource, requirement

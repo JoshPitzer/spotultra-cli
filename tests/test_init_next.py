@@ -1,4 +1,4 @@
-from conftest import WORKSPACE
+from catalog_test_support import WORKSPACE
 
 from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.requirements import datasource as datasource_cmd

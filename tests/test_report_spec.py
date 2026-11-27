@@ -2,7 +2,8 @@ import json
 
 import pytest
 import yaml
-from conftest import MODEL_PROJECT, WORKSPACE, template_rules
+from catalog_test_support import MODEL_PROJECT, WORKSPACE
+from visual_test_support import template_rules
 
 from spotultra.core import settings
 from spotultra.core.catalog import records as catalog_records

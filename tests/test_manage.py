@@ -1,5 +1,6 @@
 import pytest
-from conftest import WORKSPACE, replay
+from catalog_test_support import WORKSPACE
+from exchange_test_support import replay
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.operate import remove_model as remove_model_cmd

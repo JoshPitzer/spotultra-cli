@@ -3,8 +3,8 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from conftest import prebound_catalog, staged_slicer, staged_text, staged_visual, template_rules
 from PIL import Image, ImageDraw
+from visual_test_support import prebound_catalog, staged_slicer, staged_text, staged_visual, template_rules
 
 from spotultra.cli import app
 from spotultra.commands.design.example import staging as example_staging

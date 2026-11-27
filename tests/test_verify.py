@@ -4,7 +4,8 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 import yaml
-from conftest import BOUND_MODEL, WORKSPACE, replay
+from catalog_test_support import BOUND_MODEL, WORKSPACE
+from exchange_test_support import replay
 
 from spotultra import config, datafiles
 from spotultra.commands.develop import verify

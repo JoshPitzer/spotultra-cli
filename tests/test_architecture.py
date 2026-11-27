@@ -135,6 +135,28 @@ def _imported_units(path: Path, parts: list[str]) -> set[str]:
     return found
 
 
+def test_import_table_documents_every_governed_unit():
+    architecture = (PACKAGE.parents[1] / "docs" / "internals" / "architecture.md").read_text()
+    table = architecture.split("| Unit | May import |", 1)[1].split("\n\n", 1)[0]
+    assert set(re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)) == set(DEPENDS_ON)
+
+
+def test_test_support_does_not_depend_on_test_suites_or_fixture_discovery():
+    folder = Path(__file__).parent
+    suites = {path.stem for path in folder.glob("test_*.py")} | {"conftest"}
+    violations = []
+    for path in folder.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                modules = [node.module or "", *(f"{node.module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            violations.extend((path.name, node.lineno, module) for module in modules if module.split(".")[-1] in suites)
+    assert not violations, violations
+
+
 def test_every_module_is_assigned_to_a_unit():
     assert {_unit(parts) for _, parts in _modules()} <= set(DEPENDS_ON)
 

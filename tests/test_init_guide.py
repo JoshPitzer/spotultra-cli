@@ -1,7 +1,7 @@
 import argparse
 
 import pytest
-from conftest import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
+from catalog_test_support import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference

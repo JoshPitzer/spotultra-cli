@@ -4,6 +4,7 @@ from itertools import pairwise
 from ..... import config, datafiles
 from .....core.design import constants
 from .....core.report import pbir
+from .....core.report.layout import bounds
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 from ..measurements import layer_elements
@@ -27,14 +28,8 @@ def _design_messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
 
 
-def as_box(value: object) -> tuple | None:
-    if not isinstance(value, list) or len(value) != 4 or any(type(number) is not int for number in value):
-        return None
-    return tuple(value) if value[0] < value[2] and value[1] < value[3] else None
-
-
 def _sample(value: object, parent: tuple, name: str) -> list:
-    box = as_box(value)
+    box = bounds(value)
     if box is None or not (parent[0] <= box[0] < box[2] <= parent[2] and parent[1] <= box[1] < box[3] <= parent[3]):
         raise ProjectError(messages()["sample_box"].format(name=name, value=value, parent=list(parent)))
     return list(box)
@@ -122,7 +117,7 @@ def validate(entry: dict, given: object, modes: dict) -> list[dict]:
 def _choice_basics(item: object, choice: dict, boxes: list, chosen: dict, types: dict, modes: dict, texts: dict) -> tuple:
     if not isinstance(item, dict) or not set(item) >= CHOICE_KEYS or set(item) - CHOICE_KEYS - {choice["layout"]}:
         raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
-    box = as_box(item[choice["box"]])
+    box = bounds(item[choice["box"]])
     if box is None or box not in boxes or box in chosen:
         why = (
             _design_messages()["named_twice"]

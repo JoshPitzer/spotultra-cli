@@ -2,6 +2,7 @@ import math
 
 from ..... import config, datafiles
 from .....core.report import controls, pbir
+from .....core.report.layout import bounds
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 from ..measurements import layer_elements
@@ -24,12 +25,6 @@ def _design_messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
 
 
-def as_box(value: object) -> tuple | None:
-    if not isinstance(value, list) or len(value) != 4 or any(type(number) is not int for number in value):
-        return None
-    return tuple(value) if value[0] < value[2] and value[1] < value[3] else None
-
-
 def _contains(outer: tuple, inner: tuple) -> bool:
     return outer[0] <= inner[0] < inner[2] <= outer[2] and outer[1] <= inner[1] < inner[3] <= outer[3]
 
@@ -45,7 +40,7 @@ def _label(value: object, parent: tuple) -> dict | None:
     style_keys, named = vocab["text_style"], vocab["text_style_values"]
     if not isinstance(value, dict) or set(value) != LABEL_KEYS or not isinstance(value[keys["text"]], str) or not value[keys["text"]].strip():
         raise ProjectError(texts["label_keys"])
-    box = as_box(value[keys["box"]])
+    box = bounds(value[keys["box"]])
     if box is None or not _contains(parent, box):
         raise ProjectError(texts["label_box"].format(box=value[keys["box"]], parent=list(parent)))
     if value[keys["alignment"]] not in vocab["alignment_values"].values():
@@ -71,7 +66,7 @@ def _icon(value: object, parent: tuple) -> dict | None:
     keys, texts, vocab = records()["control_icon"], messages(), pbir.names()
     if not isinstance(value, dict) or set(value) != ICON_KEYS:
         raise ProjectError(texts["icon_keys"])
-    box = as_box(value[keys["box"]])
+    box = bounds(value[keys["box"]])
     if box is None or not _contains(parent, box):
         raise ProjectError(texts["icon_box"].format(box=value[keys["box"]], parent=list(parent)))
     if value[keys["name"]] not in controls.ICON_SHAPES:
@@ -93,7 +88,7 @@ def _item(value: object, parent: tuple, used: set[str]) -> dict:
     if not isinstance(identity, str) or not IDENTIFIER.fullmatch(identity) or identity in used:
         raise ProjectError(texts["child_id"])
     used.add(identity)
-    box = as_box(value[keys["box"]])
+    box = bounds(value[keys["box"]])
     if box is None or not _contains(parent, box):
         raise ProjectError(texts["child_box"].format(box=value[keys["box"]], parent=list(parent)))
     if value[keys["kind"]] not in (kinds["button"], kinds["text"]):
@@ -139,7 +134,7 @@ def validate(entry: dict, given: object) -> list[dict]:
     for group in given:
         if not isinstance(group, dict) or set(group) != {group_keys["box"], group_keys["items"]}:
             raise ProjectError(texts["group_keys"])
-        box = as_box(group[group_keys["box"]])
+        box = bounds(group[group_keys["box"]])
         if box is None or box not in boxes or box in found:
             why = (
                 _design_messages()["named_twice"]

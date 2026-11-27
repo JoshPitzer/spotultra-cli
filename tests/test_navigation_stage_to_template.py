@@ -1,8 +1,8 @@
 import json
 
 import pytest
-from conftest import staged_text
 from PIL import Image, ImageDraw
+from visual_test_support import staged_text
 
 from spotultra import config
 from spotultra.commands.design.example import command as example
