@@ -38,7 +38,7 @@ arguments:
     background: repeat a JSON surface in back-to-front order over automatic reconstruction or --colour.
     Each uses a box or polygon points and a solid colour or linear gradient; rectangles allow per-corner radii.
     See `example --steps surfaces` for the schema and quoted examples. Supply the full surface set each time; a rerun keeps the captured layers, renders them again against the new background and clears review.
-  --radius: "canvas with --box: matte the pixels outside a measured rounded boundary white, using this integer radius in cropped-canvas pixels; omit for an exact rectangular crop"
+  --radius: "canvas with --box: set the rounded boundary with an integer radius in cropped-canvas pixels. Pixels outside it use the configured matte (white by default). Omit for an exact rectangular crop"
   --row: "measure: list the runs of colour along row Y, from left to right, within --box when given; --crop also writes that box to open; a run holds the pixels within the reported tolerance of its first pixel, and runs shorter than three pixels are reported as mixed with their median colour"
   --column: "measure: list the runs of colour along column X, from top to bottom, within --box when given; --crop also writes that box to open"
   --profile: "measure with --box: rows or columns; lists where content starts and ends on every row or column of the box, joining consecutive lines with the same extent, so a curved or slanted edge is traced in one call"

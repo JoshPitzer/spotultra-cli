@@ -12,7 +12,7 @@ If the interpretation is wrong, correct it in the relevant layer, render, review
 
 `spotultra example --file <image>` stores the image in the catalog as an example, by GUID, once. `spotultra example` lists every example's state and gives the one next step for the first unfinished example; `spotultra example <example>` reports one, and a prefix of the id names an example in every command. Each step returns the updated state and next instruction; act on it. Never describe an image from memory: open the file. Boxes are `left,top,right,bottom` in pixels with right and bottom exclusive, the same convention the tool prints.
 
-Input decoding follows EXIF display orientation and places transparent pixels over an opaque white matte; `input_normalization` records what was applied. The stored original stays unchanged.
+Input decoding follows EXIF display orientation and composites transparent pixels onto the configured opaque matte (white by default). `input_normalization` records what was applied. The stored original stays unchanged.
 
 Commands use the catalog in the Spotultra MCP's data folder, recorded in the CLI's settings when the CLI was installed.
 
