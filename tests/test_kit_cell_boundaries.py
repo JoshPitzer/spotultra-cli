@@ -10,6 +10,7 @@ import pytest
 from kit_test_support import _request, _source_cells
 
 from spotultra.commands.sources.connection import kit_items
+from spotultra.core.kit import names as kit_names
 
 
 def _notebook():
@@ -39,6 +40,25 @@ def test_notebook_global_owners_precede_their_consumers():
     for index, names in references:
         assert not [name for name in names if owners.get(name, index) > index]
     assert {"build_model", "questions_for", "parse_request", "consistent_frequencies", "SparkEngine"} <= owners.keys()
+    assert len({owners["SqlQuestions"], owners["ODataQuestions"], owners["questions_for"]}) == 3
+
+
+def test_request_progress_measurements_and_read_limits_have_separate_owners():
+    cells = _notebook()["cells"][1:]
+    entries = kit_names.notebook()["cells"]
+    domains = {"source_work.py": "status_doc", "measurement.py": "consistent_frequencies", "read_budget.py": "row_limit"}
+    policy_names = set(domains.values())
+    inspected = set()
+    for entry, cell in zip(entries, cells, strict=True):
+        filename = entry.get("file")
+        if filename not in domains:
+            continue
+        symbols = symtable.symtable("".join(cell["source"]), filename, "exec")
+        defined = {s.get_name() for s in symbols.get_symbols() if s.is_assigned()}
+        assert defined & policy_names == {domains[filename]}
+        assert not (_references(symbols) & (policy_names - {domains[filename]}))
+        inspected.add(filename)
+    assert inspected == domains.keys()
 
 
 def test_spark_adapters_load_before_the_only_host_exit_and_preserve_plan_bytes(monkeypatch):
