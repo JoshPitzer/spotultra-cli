@@ -102,6 +102,10 @@ cells:
   tag: kit-core
 - file: source_route.py
   tag: kit-core
+- file: protocol_json.py
+  tag: kit-core
+- file: protocol_run.py
+  tag: kit-core
 - file: run.py
   tag: kit-core
 - file: spark_paths.py

@@ -25,4 +25,5 @@ profile:
   plan_kind: "{count} {kind}"
   check_capped: "{count} more relationships the source does not declare were possible by name and type but not checked, over profiling.budget.max_join_checks ({cap})"
 pipeline:
+  protocol_slot: "Declarative JSON profiling requires the managed HTTP GET transport."
   unfilled: "the pipeline's Copy step still holds {tokens}: the profiling manifest entry's slot needs values its path pattern does not give; add a path pattern naming them to the entry"

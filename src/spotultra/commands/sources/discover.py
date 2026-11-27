@@ -286,7 +286,7 @@ def _usable_inventory(root: Path, connection_id: str, info: dict) -> bool:
         return True
     identity = kit_names.kit_settings()["inventory_provenance"]
     if identity["field"] in info:
-        return info[identity["field"]] == identity["current"]
+        return info[identity["field"]] in (identity["current"], identity["opaque"])
     kind, _ = connection.stored_details(root, connection_id)
     entry = entries.entry(root, kind) if kind else None
     return bool(entry and entries.route_of(entry[1]) == layout.names()["profiling_manifest"]["files"])

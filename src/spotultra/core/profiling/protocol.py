@@ -1,0 +1,58 @@
+import re
+
+
+def validate(source: dict, limits: dict) -> None:
+    def require(test, field):
+        if not test:
+            raise ValueError(field)
+
+    def fields(obj, required, optional=()):
+        require(isinstance(obj, dict) and set(required) <= obj.keys() <= set(required) | set(optional), ", ".join(required))
+
+    def pointer(value):
+        require(isinstance(value, list) and len(value) <= limits["depth"] and all(isinstance(k, str) and k for k in value), "JSON field path")
+
+    def request(spec, bindings):
+        fields(spec, ["path"], ["query"])
+        path = spec["path"]
+        require(isinstance(path, str) and len(path) <= limits["request_bytes"], "request path")
+        for part in path.split("/"):
+            require((part == "{id}" and "id" in bindings) or re.fullmatch(r"[A-Za-z0-9_~-][A-Za-z0-9._~-]*", part), "relative path segment")
+        query = spec.get("query", {})
+        require(isinstance(query, dict), "request query")
+        require(len(path.encode()) + sum(len(str(k).encode()) + len(str(v).encode()) for k, v in query.items()) <= limits["request_bytes"], "query size")
+        for key, value in query.items():
+            require(isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_.~-]+", key), "query parameter name")
+            require(isinstance(value, str) and (not any(c in value for c in "{}") or value in bindings.values()), "query parameter value")
+
+    fields(source, ["name", "description", "style", "sink", "metadata", "projection", "access"], ["count"])
+    for key in ("projection", "access"):
+        require(isinstance(source[key], str) and bool(source[key].strip()), key)
+    meta = source["metadata"]
+    fields(meta, ["request", "items", "id"], ["paging", "fields"])
+    request(meta["request"], {})
+    pointer(meta["items"])
+    pointer(meta["id"])
+    if "paging" in meta:
+        paging = meta["paging"]
+        fields(paging, ["cursor", "parameter", "missing_is_end"])
+        pointer(paging["cursor"])
+        require(bool(paging["cursor"]) and type(paging["missing_is_end"]) is bool, "paging")
+        param = paging["parameter"]
+        require(isinstance(param, str) and re.fullmatch(r"[A-Za-z0-9_.~-]+", param) and param not in meta["request"].get("query", {}), "paging parameter")
+    if "fields" in meta:
+        fields(meta["fields"], ["items", "name", "type"])
+        for value in meta["fields"].values():
+            pointer(value)
+    if "count" in source:
+        count = source["count"]
+        fields(count, ["request", "value", "when", "kind"])
+        request(count["request"], {"id": "{id}"})
+        require("{id}" in count["request"]["path"].split("/") or "{id}" in count["request"].get("query", {}).values(), "object-specific count request")
+        pointer(count["value"])
+        when = count["when"]
+        if type(when) is not bool:
+            fields(when, ["path", "equals"])
+            pointer(when["path"])
+            require(type(when["equals"]) in (str, bool, int), "capability equality")
+        require(count["kind"] in ("measured", "declared", "estimated"), "count kind")

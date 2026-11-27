@@ -131,7 +131,9 @@ def commit_profile(engine, store, rows, status, provenance=None):
 def stored_profile(engine, store):
     folder = source_folder(store)
     record, damaged = read_record(engine, store["details"]["type"], store["connection"])
-    if record is None:
+    if record is None or record.get("protocol_signature") != store.get("protocol_signature"):
+        return None, damaged
+    if "protocol_signature" in store and record["status"] != settings()["statuses"]["ok"]:
         return None, damaged
     try:
         rows = read_contents(engine, folder, record["contents"])

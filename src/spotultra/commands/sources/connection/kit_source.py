@@ -37,6 +37,9 @@ class Source:
         self.kind = kit_names.route()["kinds"]["pipeline"]
         self.job, self.kit_run, self.pairs, self.left, self.say = None, None, [], 0, say
 
+    def declarative(self):
+        return self.source[kit_names.route()["source"]["resolved"]]["style"] == kit_names.kit_settings()["protocol_style"]
+
     def pipeline(self, entry: dict, values: dict) -> None:
         route = kit_names.route()
         kinds, keys = route["kinds"], route["source"]
@@ -52,7 +55,9 @@ class Source:
         self.job = ("pipeline", found[self.kind], self.kind)
         names = layout.names()
         known = kit_state.item(self.state, self.kind).get(names["records"]["kit_run"])
-        self.kit_run = self.work.decide(names["decisions"]["kit_source_run"], lambda: known or request.source_run_id(self.connection_id))
+        self.kit_run = self.work.decide(
+            names["decisions"]["kit_source_run"], lambda: (known if not self.declarative() else None) or request.source_run_id(self.connection_id)
+        )
         kit_state.record(self.state, self.kind, **{names["records"]["kit_run"]: self.kit_run})
 
     def _ask(self, size_only: bool) -> dict:
@@ -93,7 +98,10 @@ class Source:
 
     def plan(self) -> dict:
         planned = self._completed_plan()
-        if kit_result.stored(planned) is not None:
+        if self.declarative() and planned.get("protocol_error"):
+            self.done()
+            raise ProjectError(planned["protocol_error"])
+        if self.declarative() or kit_result.stored(planned) is not None:
             return planned
         self.pairs, self.left = kit_relationships.planned_pairs(planned, request.join_cap(self.run_settings))
         return self._completed_plan() if self.pairs else planned
@@ -111,6 +119,8 @@ class Source:
         raise self._unfinished(name)
 
     def related(self, measured: dict) -> dict:
+        if self.declarative():
+            return kit_result.protocol_profile(measured)
         return kit_relationships.source_related(measured, self.left, request.join_cap(self.run_settings))
 
     def done(self) -> None:

@@ -185,3 +185,23 @@ sinks:
               value: '@item().file'
               type: Expression
     translator: null
+
+http_get_slot:
+  type: BinarySource
+  storeSettings:
+    type: HttpReadSettings
+    requestMethod: GET
+    requestTimeout: '{{QUERY_TIMEOUT}}'
+  formatSettings:
+    type: BinaryReadSettings
+  datasetSettings:
+    annotations: []
+    type: Binary
+    typeProperties:
+      location:
+        type: HttpServerLocation
+        relativeUrl:
+          value: '@concat(item().path, if(empty(item().query), '''', concat(''?'', item().query)))'
+          type: Expression
+    externalReferences:
+      connection: '{{CONNECTION_ID}}'

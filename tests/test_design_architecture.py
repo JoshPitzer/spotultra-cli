@@ -67,7 +67,8 @@ PACKAGES = {
         "render": {"names", "paths"},
         "resolve": {"files", "names"},
         "entries": {"files", "names"},
-        "validate": {"entries", "files", "names", "paths", "render", "resolve"},
+        "protocol": set(),
+        "validate": {"entries", "files", "names", "paths", "protocol", "render", "resolve"},
         "record": {"files", "names", "validate"},
     },
     "core.model": {

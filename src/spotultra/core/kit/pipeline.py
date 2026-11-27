@@ -55,6 +55,10 @@ def definition(slot: dict, source: dict, ids: dict, slot_values: dict) -> str:
         tokens["isolation"]: source.get(keys["isolation_level"]) or None,
         tokens["timeout"]: p["query_timeout"],
     }
+    if source.get("style") == kit["protocol_style"]:
+        if slot != kit["protocol_slot"]:
+            raise ProjectError(names.messages()["pipeline"]["protocol_slot"])
+        slot = p["http_get_slot"]
     source_slot = filled(slot, given)
     sink = p["sinks"][source[keys["sink"]]]
     linked = _fill(p["linked_service"], workspace_id=ids[keys["workspace"]], lakehouse_id=ids[keys["lakehouse"]], root_folder=p["root_folder"])

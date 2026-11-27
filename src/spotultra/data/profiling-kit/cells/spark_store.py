@@ -20,6 +20,17 @@ class SparkStore(SparkPaths):
         df = self.spark.read.format(rules["write_format"]).option(rules["version_option"], version).load(self.resolve(rel))
         return [r.asDict() for r in df.orderBy(*[spark_functions.col(c).asc() if up else spark_functions.col(c).desc() for c, up in order]).collect()]
 
+    def protocol_reply(self, rel, limit):
+        path = self.resolve(rel)
+        parent, name = path.rsplit("/", 1)
+        size = next((f.size for f in self.fs.ls(parent) if f.name == name and not f.isDir), None)
+        if size is None or size > limit:
+            raise ValueError(message("protocol_reply_bound"))
+        text = self.fs.head(path, limit + 1)
+        if len(text.encode()) != size:
+            raise ValueError(message("protocol_reply_bound"))
+        return text
+
     def read_text(self, rel):
         path = self.resolve(rel)
         return self.fs.head(path, spark_rules()["head_bytes"]) if self.fs.exists(path) else None

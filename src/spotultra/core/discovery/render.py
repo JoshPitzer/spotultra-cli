@@ -32,7 +32,16 @@ def markdown(title: str, profile: dict) -> str:
     for t in profile[k["tables"]]:
         modified = texts["modified"].format(modified=t[k["last_modified_utc"]]) if t.get(k["last_modified_utc"]) else ""
         heading = texts["table_sampled" if t.get(k["sampled"]) else "table"]
-        lines += [heading.format(name=cell(t[k["name"]]), rows=t[k["rows"]], modified=modified), "", texts["columns_header"], texts["columns_rule"]]
+        if t.get("count_kind"):
+            heading = texts["protocol_table"]
+        lines += [
+            heading.format(
+                name=cell(t[k["name"]]), rows=t[k["rows"]] if t[k["rows"]] is not None else texts["unknown"], kind=t.get("count_kind"), modified=modified
+            ),
+            "",
+            texts["columns_header"],
+            texts["columns_rule"],
+        ]
         lines += [_row(c) for c in t[k["columns"]]]
         if t.get(k["times"]):
             times = joined.join(texts["time"].format(column=cell(x[k["column"]]), hours=_hours(x[k["hours"]])) for x in t[k["times"]])
@@ -102,10 +111,10 @@ def _row(c: dict) -> str:
     k = _keys()
     return _texts()["column_row"].format(
         name=cell(c[k["name"]]),
-        type=c[k["type"]],
-        null=c.get(k["null"], c.get(k["blank"])) or 0,
-        empty=c.get(k["empty"]) or 0,
-        distinct=c.get(k["distinct"]),
+        type=cell(c.get("native_type", c[k["type"]])),
+        null=_texts()["unknown"] if "native_type" in c else c.get(k["null"], c.get(k["blank"])) or 0,
+        empty=_texts()["unknown"] if "native_type" in c else c.get(k["empty"]) or 0,
+        distinct=_texts()["unknown"] if "native_type" in c and c.get(k["distinct"]) is None else c.get(k["distinct"]),
         min=_cut(cell(c.get(k["min"]))),
         max=_cut(cell(c.get(k["max"]))),
         minlen=c.get(k["minlen"]),

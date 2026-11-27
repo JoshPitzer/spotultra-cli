@@ -1,0 +1,202 @@
+import json
+from urllib.parse import parse_qs
+
+import pytest
+from exchange_test_support import drive
+from kit_test_support import SQL, WS, SourceLake, _add_user, _body, _fabric, _source, _source_cells
+
+from spotultra.core import connection
+from spotultra.core.kit import request as kit_request
+from spotultra.core.project import DISCOVERY_DIR, WORK_DIR
+from spotultra.exchange import layout
+
+
+def descriptor():
+    return {
+        "style": "json_pages",
+        "sink": "binary",
+        "name": "workshop",
+        "description": "Read equipment metadata.",
+        "access": "Fabric HTTP connection with inventory and size read permissions.",
+        "projection": "Only native field names and types are retained; ordering is unavailable.",
+        "metadata": {
+            "request": {"path": "assets/catalog", "query": {"view": "schema"}},
+            "items": ["response", "assets"],
+            "id": ["ref"],
+            "fields": {"items": ["props"], "name": ["key"], "type": ["shape"]},
+            "paging": {"cursor": ["after"], "parameter": "resume", "missing_is_end": False},
+        },
+        "count": {
+            "request": {"path": "metrics", "query": {"asset": "{id}"}},
+            "when": {"path": ["stats"], "equals": "available"},
+            "value": ["samples", "total"],
+            "kind": "measured",
+        },
+    }
+
+
+class Workshop:
+    def __init__(self):
+        self.token = "two/?+ first"
+        self.bad = None
+        self.calls = []
+        self.lake = SourceLake()
+        self.cells = _source_cells()
+        self.lake.protocol_reply = lambda path, limit: self.lake.answers.get(path)
+
+    def get(self, item):
+        path, query = item["path"], parse_qs(item.get("query", ""))
+        self.calls.append((path, query))
+        if path == "assets/catalog":
+            ids = ["rack.a", "rack/a"]
+            if "resume" in query:
+                assert query["resume"] == [self.token]
+                if self.bad == "page":
+                    return "{}"
+                ids = ["third"]
+            rows = [{"ref": i, "stats": "none" if i == "third" else "available", "props": [{"key": "reading", "shape": "float"}]} for i in ids]
+            return json.dumps({"response": {"assets": rows}, "after": None if ids == ["third"] else self.token})
+        assert path == "metrics"
+        identity = query["asset"][0]
+        return json.dumps({"samples": {} if self.bad == "count" else {"total": {"rack.a": 17, "rack/a": 0}[identity]}})
+
+    def pipeline(self, req):
+        rid = req["run_id"]
+        self.cells["request_file"] = kit_request.source_request_file(rid, req)
+        for i in range(4):
+            if i:
+                batch = json.loads(self.lake.files[self.cells["run_file"](rid, "next")])
+                if not batch:
+                    break
+                for item in batch:
+                    self.lake.answers[self.cells["answers_folder"](rid) + "/" + item["file"]] = self.get(item)
+            self.cells["run_request"](self.lake, req, i)
+        return json.loads(self.lake.files[kit_request.result_file(rid)])
+
+
+def test_discover_native_pages_approval_counts_partial_and_reuse(catalog_root, tenant, capsys):
+    given = {**SQL, "connectionDetails": {"type": "WorkshopHttp", "path": "fixture/workshop"}}
+    _fabric(tenant, given)
+    _source(tenant, capsys, given, "Equipment")
+    api = Workshop()
+    tenant.kit = api.pipeline
+    cmd = ["connection", "discover", given["id"], "--workspace", WS]
+    code, _, err = drive(cmd, tenant, capsys, authorize=False)
+    assert code != 0 and not api.calls, err
+    reg = {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular", "proven": False}
+    _add_user(catalog_root, "workshop", descriptor(), given["connectionDetails"]["type"], reg)
+    code, _, err = drive(["profile-source", "check", "workshop"], tenant, capsys)
+    assert code == 0, err
+
+    def plan(fresh):
+        code, paused, err = drive(cmd + (["--refresh"] if fresh else []), tenant, capsys, authorize=False)
+        if code == 0 and "--authorized-by-user" in paused.get("needs_user", {}).get("then", []):
+            code, paused, err = drive(paused["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+        assert code == 0, err
+        assert "--approved-by-user" in paused["needs_user"]["then"]
+        return paused["needs_user"]["then"][1:]
+
+    def finish(words):
+        code, result, err = drive(words, tenant, capsys, authorize=False)
+        assert code == 0, err
+        return result
+
+    def profile():
+        path = connection.home(catalog_root, given["id"]) / WORK_DIR / DISCOVERY_DIR / layout.names()["work_files"]["profile_json"]
+        return json.loads(path.read_text())
+
+    approved = plan(True)
+    assert [p for p, _ in api.calls] == ["assets/catalog", "assets/catalog"]
+    assert finish(approved)["status"] == "ok"
+    assert [q["asset"][0] for p, q in api.calls if p == "metrics"] == ["rack.a", "rack/a"]
+    first = profile()
+    assert {r["name"]: r["rows"] for r in first["tables"]} == {"rack.a": 17, "rack/a": 0, "third": None}
+    assert all(r["columns"][0]["native_type"] == "float" and r["columns"][0]["distinct"] is None for r in first["tables"])
+    assert {r["name"]: r["count_kind"] for r in first["tables"]} == {"rack.a": "measured", "rack/a": "measured", "third": "unavailable"}
+    assert "ordering is unavailable" in str(first["notes"])
+    api.calls.clear()
+    assert finish(plan(False))["status"] == "ok" and not api.calls and profile() == first
+    api.token = "fresh +&? token"
+    approved = plan(True)
+    api.bad = "count"
+    assert finish(approved)["status"] == "partial"
+    assert {r["name"]: (r["rows"], r["count_supported"]) for r in profile()["tables"]} == {
+        "rack.a": (None, True),
+        "rack/a": (None, True),
+        "third": (None, False),
+    }
+    api.calls.clear()
+    assert finish(plan(False))["status"] == "ok" and not api.calls and profile() == first
+    api.bad = "page"
+    code, _, err = drive([*cmd, "--refresh"], tenant, capsys)
+    assert code != 0 and "incomplete" in err
+    api.bad = None
+    assert finish(plan(True))["status"] == "ok" and profile() == first
+
+
+@pytest.mark.parametrize("path", ["../outside", "https://example.test/catalog", "/inventory", "items/{id}"])
+def test_definition_rejects_non_relative_inventory(catalog_root, tenant, capsys, path):
+    spec = descriptor()
+    spec["metadata"]["request"]["path"] = path
+    _add_user(catalog_root, "workshop", spec, "WorkshopHttp", {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular"})
+    code, _, err = drive(["profile-source", "check", "workshop"], tenant, capsys)
+    assert code != 0 and "relative path segment" in err
+
+
+def test_runtime_binds_approved_limits_and_returns_partial_on_repeat_cursor(catalog_root):
+    api = Workshop()
+    req = _body(catalog_root, "fixture", True, refresh=True)
+    req["source"]["resolved"] = descriptor()
+    assert api.pipeline(req)["stage"] == "planned"
+    req["budget"]["size_only"] = False
+    req["budget"]["max_rows_profiled"] += 1
+    with pytest.raises(ValueError, match="plan"):
+        api.pipeline(req)
+    assert [p for p, _ in api.calls] == ["assets/catalog", "assets/catalog"]
+    req["budget"]["size_only"] = True
+    req["run_id"] = "repeat"
+    api.get = lambda item: json.dumps({"response": {"assets": []}, "after": "same"})
+    attempt = api.pipeline(req)
+    assert attempt["status"] == "partial" and attempt["protocol_error"]
+
+
+def test_reply_budget_and_partial_only_version_retry(catalog_root):
+    api = Workshop()
+    req = _body(catalog_root, "limited", True, refresh=True)
+    req["source"]["resolved"] = descriptor()
+    req["budget"]["max_scan_bytes_total"] = 8
+    attempt = api.pipeline(req)
+    assert attempt["status"] == "partial" and attempt["stored"]["status"] == "partial"
+    req["run_id"], req["refresh"] = "retry", False
+    req["budget"]["max_scan_bytes_total"] = 4096
+    assert api.pipeline(req)["stage"] == "planned"
+    req["budget"]["size_only"] = False
+    complete = api.pipeline(req)
+    assert complete["status"] == "ok" and complete["stored"]["contents"] != attempt["stored"]["contents"]
+    proof = api.cells["settings"]()["inventory_provenance"]
+    assert complete["stored"][proof["field"]] == complete[proof["field"]] == proof["opaque"]
+    assert complete["stored"]["protocol_signature"] == complete["protocol_signature"]
+    assert proof["field"] not in attempt["stored"]
+    api.calls.clear()
+    req["budget"]["size_only"], req["run_id"] = True, "reuse"
+    reused = api.pipeline(req)
+    assert reused["stored"] == complete["stored"] and reused[proof["field"]] == proof["opaque"] and not api.calls
+    req["source"]["resolved"]["metadata"]["request"]["query"]["view"] = "other"
+    req["run_id"] = "changed"
+    assert api.pipeline(req)["stage"] == "planned" and api.calls
+
+
+@pytest.mark.parametrize(("kind", "calls"), [("measured", 0), ("estimated", 2), ("declared", 2)])
+def test_exact_count_setting_preserves_other_count_kinds(catalog_root, kind, calls):
+    api = Workshop()
+    req = _body(catalog_root, "count_kinds", True, refresh=True)
+    spec = descriptor()
+    spec["count"]["kind"] = kind
+    req["source"]["resolved"] = spec
+    req["budget"]["exact_row_count"] = False
+    plan = api.pipeline(req)
+    assert plan["measure_pass"]["by_kind"]["row_count"] == calls
+    req["budget"]["size_only"] = False
+    result = api.pipeline(req)
+    assert len([p for p, _ in api.calls if p == "metrics"]) == calls
+    assert {r["strategy"] for r in result["tables"]} == {"unavailable", kind if calls else "disabled"}

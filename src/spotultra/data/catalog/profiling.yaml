@@ -57,6 +57,12 @@ entry:
       read: string
       shortcut: mapping
 styles:
+  json_pages:
+    required: {metadata: mapping, projection: string, access: string, sink: string}
+    optional: {count: mapping}
+    values: {sink: [binary]}
+    questions: {}
+    placeholders: {}
   sql:
     measure_names: measures_by_class
     measure_definitions: measures

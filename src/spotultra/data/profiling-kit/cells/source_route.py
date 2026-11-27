@@ -24,7 +24,7 @@ def reuse_stored(engine, req):
         return skipped, None
     proof = settings()["inventory_provenance"]
     head = {
-        proof["field"]: proof["current"],
+        proof["field"]: held["stored"].get(proof["field"], proof["current"]),
         "run_id": req["run_id"],
         "request_file": request_file,
         "status": held["stored"]["status"],
