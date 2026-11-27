@@ -2,8 +2,7 @@ import math
 import re
 
 from ... import config, datafiles
-from . import controls
-from .layout import bounds
+from . import controls, layout
 
 
 def _roles(group: str) -> tuple:
@@ -59,7 +58,7 @@ def problems(style: dict, outer: tuple | list | None = None) -> list[str]:
     for key in ("value_box", "label_box"):
         if key == "label_box" and key in style and style[key] is None:
             continue
-        bounds = bounds(style.get(key))
+        bounds = layout.bounds(style.get(key))
         if bounds is None or (outer is not None and not contains(outer, bounds)):
             out.append(texts["card_box"].format(key=key))
     ids = set()
@@ -86,7 +85,7 @@ def problems(style: dict, outer: tuple | list | None = None) -> list[str]:
             keys.add("reason")
             if not isinstance(child.get("reason"), str) or not child["reason"].strip():
                 out.append(texts["reason"].format(where=where))
-        bounds = bounds(child.get("box"))
+        bounds = layout.bounds(child.get("box"))
         if bounds is None or (outer is not None and not contains(outer, bounds)):
             out.append(texts["box"].format(where=where))
         if role == roles["status"]:
