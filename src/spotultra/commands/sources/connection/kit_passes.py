@@ -25,12 +25,12 @@ def shortcut(work, workspace: str, lakehouse: str, connection_id: str, target: d
     made.ok()
 
 
-def run_pass(work, step: str, connection_id: str, workspace: str, items: dict, read: str, run_settings: dict) -> dict:
+def run_pass(work, step: str, connection_id: str, workspace: str, items: dict, read: str, run_settings: dict, joins: list[dict] | None = None) -> dict:
     route, arguments, requests = kit_names.route(), layout.tools()["arguments"], layout.tools()["requests"]
     kinds = route["kinds"]
     lakehouse, notebook = items[kinds["lakehouse"]], items[kinds["notebook"]]
     kit_run = request.run_id(connection_id, step)
-    body = request.body(kit_run, workspace, lakehouse, connection_id, read, run_settings, step == route["size_only_pass"])
+    body = request.body(kit_run, workspace, lakehouse, connection_id, read, run_settings, step == route["size_only_pass"], joins)
     folder = route["payloads"]["request"].format(run_id=kit_run)
     file = request.request_file(kit_run)
     asks = [

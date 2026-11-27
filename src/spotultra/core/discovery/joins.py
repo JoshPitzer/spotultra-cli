@@ -62,14 +62,22 @@ def queries(pairs: list[tuple]) -> list[str]:
 
 
 def confirmed(pairs: list[tuple], results: list[dict]) -> list[dict]:
-    keys, aliases = library.exchange_names()["profile_record"], config.data(*datafiles.LANGUAGES_DAX)["discovery"]["aliases"]
-    name, member = keys["name"], config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
-    contained = [pairs[r[aliases["index"]]] for r in results if not r[aliases["orphans"]]]
-    best: dict[tuple[str, str], int] = {}
-    for t, c, _, _, score in contained:
-        best[(t[name], c[name])] = max(score, best.get((t[name], c[name]), 0))
+    aliases = config.data(*datafiles.LANGUAGES_DAX)["discovery"]["aliases"]
+    return chosen(pairs, [r[aliases["index"]] for r in results if not r[aliases["orphans"]]])
+
+
+def links(pairs: list[tuple]) -> list[dict]:
+    keys, member = library.exchange_names()["profile_record"], config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
+    name = keys["name"]
     return [
-        {keys["from"]: member.format(table=t[name], column=c[name]), keys["to"]: member.format(table=kt[name], column=kc[name])}
-        for t, c, kt, kc, score in contained
-        if score == best[(t[name], c[name])]
+        {keys["from"]: member.format(table=t[name], column=c[name]), keys["to"]: member.format(table=kt[name], column=kc[name])} for t, c, kt, kc, _ in pairs
     ]
+
+
+def chosen(pairs: list[tuple], contained: list[int]) -> list[dict]:
+    name, found = library.exchange_names()["profile_record"]["name"], links(pairs)
+    best: dict[tuple[str, str], int] = {}
+    for i in contained:
+        t, c, _, _, score = pairs[i]
+        best[(t[name], c[name])] = max(score, best.get((t[name], c[name]), 0))
+    return [found[i] for i in contained if pairs[i][4] == best[(pairs[i][0][name], pairs[i][1][name])]]

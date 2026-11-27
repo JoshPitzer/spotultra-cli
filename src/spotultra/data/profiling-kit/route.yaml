@@ -17,8 +17,10 @@ lakehouse:
 passes:
   plan: "{connection}-plan"
   measure: "{connection}-measure"
+  joins: "{connection}-joins"
 size_only_pass: plan
 measure_pass: measure
+joins_pass: joins
 payloads:
   notebook: profiling-notebook
   lakehouse: profiling-lakehouse
@@ -45,7 +47,13 @@ request:
   budget: budget
   options: options
   size_only: size_only
+  joins_only: joins_only
+  listed_values: listed_values
   joins: joins
+  from: from
+  to: to
+  from_columns: from_columns
+  to_columns: to_columns
 result:
   status: status
   tables: tables

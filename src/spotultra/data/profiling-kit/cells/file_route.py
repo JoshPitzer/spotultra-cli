@@ -125,8 +125,8 @@ def file_column_row(index, name, dtype, tc, rows, exact, agg):
 
 def add_top_values(engine, view, out, opts):
     rules = file_rules()
-    low = [r for r in out if r["distinct_count"] is not None and 0 < r["distinct_count"] <= opts["top_values_max_distinct"]]
-    if not low or opts["top_values"] <= 0:
+    low = [r for r in out if r["distinct_count"] is not None and 0 < r["distinct_count"] <= opts["listed_values"]]
+    if not low:
         return
     branches = [fill(rules["top_values_branch"], {"ordinal": r["ordinal"], "column": file_quote(engine, r["column_name"]), "view": view}) for r in low]
     res = engine.query(fill(rules["top_values_query"], {"branches": rules["union"].join(branches)}))
@@ -134,8 +134,9 @@ def add_top_values(engine, view, out, opts):
     for x in res:
         by.setdefault(int(x["o"]), []).append([as_text(x["v"], "top_value"), int(x["n"])])
     for r in low:
-        r["distinct_count"], r["distinct_exact"] = len(by.get(r["ordinal"], [])), True
-        r["top_values_json"] = json.dumps(by.get(r["ordinal"], [])[: opts["top_values"]], ensure_ascii=False)
+        values = by.get(r["ordinal"], [])
+        r["distinct_count"], r["distinct_exact"] = len(values), True
+        r["top_values_json"] = json.dumps(values, ensure_ascii=False) if len(values) <= opts["listed_values"] else None
 
 
 def profile_columns(engine, view, rows, opts):
@@ -312,7 +313,7 @@ def new_file_table(s):
     }
 
 
-def profile_file_source(engine, s, t, plan, opts, found):
+def register_file_source(engine, s, t, plan, opts, found):
     info = engine.register(s, opts, plan)
     found["views"][s["name"]] = info["view"]
     found["views"][s["name"] + file_rules()["keys_view_suffix"]] = info.get("keys_view") or info["view"]
@@ -327,40 +328,33 @@ def profile_file_source(engine, s, t, plan, opts, found):
     if info.get("rows_total_estimated"):
         t["sample_note"] = join_notes(t["sample_note"], message("rows_estimated"))
     found["keys_full"][s["name"]] = info.get("keys_full", True)
+    found["rows_of"][s["name"]] = rows
+    found["coltypes"][s["name"]] = dict(engine.columns(info["view"]))
+    return info, rows
+
+
+def profile_file_source(engine, s, t, plan, opts, found):
+    info, rows = register_file_source(engine, s, t, plan, opts, found)
     cols = profile_columns(engine, info["view"], rows, opts)
     t["column_count"] = len(cols)
     ks = find_keys(engine, info["view"], rows, cols, s.get("keys") or [], opts)
     t["keys"] = settings()["keys_separator"].join(k["columns"] for k in ks if k["unique"]) or None
-    found["rows_of"][s["name"]] = rows
-    found["coltypes"][s["name"]] = {c["column_name"]: c["data_type"] for c in cols}
-    found["colrows"][s["name"]] = cols
     found["columns"] += [dict(c, source=s["name"]) for c in cols]
     found["keys"] += [dict(k, source=s["name"]) for k in ks]
 
 
-def planned_joins(req, ok, keys, coltypes, opts):
-    todo = []
-    for j in req["joins"]:
-        todo.append(
-            {
-                "from": safe_name(j["from"]),
-                "to": safe_name(j["to"]),
-                "from_columns": list(j["from_columns"]),
-                "to_columns": list(j.get("to_columns") or j["from_columns"]),
-                "declared": True,
-                "note": j.get("note"),
-            }
-        )
-    if opts["auto_joins"]:
-        seen = {(x["from"], tuple(x["from_columns"]), x["to"]) for x in todo}
-        sep = settings()["list_separator"]
-        unique_singles = {(k["source"], k["columns"]) for k in keys if k["unique"] and sep not in k["columns"] and key_like(k["columns"])}
-        for src, col in sorted(unique_singles):
-            for other in sorted(ok - {src}):
-                if col in coltypes.get(other, {}) and (other, (col,), src) not in seen and len(todo) < len(req["joins"]) + opts["auto_join_limit"]:
-                    todo.append({"from": other, "to": src, "from_columns": [col], "to_columns": [col], "declared": False, "note": message("same_name_join")})
-                    seen.add((other, (col,), src))
-    return todo
+def planned_joins(req):
+    return [
+        {
+            "from": safe_name(j["from"]),
+            "to": safe_name(j["to"]),
+            "from_columns": list(j["from_columns"]),
+            "to_columns": list(j.get("to_columns") or j["from_columns"]),
+            "declared": True,
+            "note": j.get("note"),
+        }
+        for j in req["joins"]
+    ]
 
 
 def failed_join(jj, note):
@@ -375,10 +369,10 @@ def failed_join(jj, note):
     }
 
 
-def run_joins(engine, req, tables, found, opts):
+def run_joins(engine, req, tables, found):
     ok = {t["source"] for t in tables if t["status"] == settings()["statuses"]["ok"]}
     joins = []
-    for jj in planned_joins(req, ok, found["keys"], found["coltypes"], opts):
+    for jj in planned_joins(req):
         if jj["from"] not in ok or jj["to"] not in ok:
             joins.append(failed_join(jj, message("join_side_failed")))
             continue
@@ -392,14 +386,21 @@ def run_joins(engine, req, tables, found, opts):
     return joins
 
 
+def joined_sources(req):
+    named = {safe_name(j[side]) for j in req["joins"] for side in ("from", "to")}
+    req["sources"] = [s for s in req["sources"] if s["name"] in named]
+
+
 def run_profile(engine, request):
     req = parse_request(request)
     expand_sources(engine, req)
     check_file_sources(req)
+    if req["budget"]["joins_only"]:
+        joined_sources(req)
     opts, budget, run_id, started = req["options"], req["budget"], req["run_id"], now_utc()
     statuses, strategies = settings()["statuses"], settings()["strategies"]
     memory = engine.memory_bytes()
-    found = {"views": {}, "rows_of": {}, "coltypes": {}, "colrows": {}, "keys_full": {}, "columns": [], "keys": []}
+    found = {"views": {}, "rows_of": {}, "coltypes": {}, "keys_full": {}, "columns": [], "keys": []}
     tables, spent = [], 0
     for s in req["sources"]:
         t = new_file_table(s)
@@ -414,12 +415,14 @@ def run_profile(engine, request):
                 spent += plan["est_scan_bytes"] or 0
                 if budget["size_only"]:
                     t["status"] = statuses["planned"]
+                elif budget["joins_only"]:
+                    register_file_source(engine, s, t, plan, opts, found)
                 else:
                     profile_file_source(engine, s, t, plan, opts, found)
         except Exception as e:
             t["status"], t["error"] = statuses["failed"], error_text(e)
         tables.append(t)
-    joins = run_joins(engine, req, tables, found, opts)
+    joins = run_joins(engine, req, tables, found)
     failed = [t for t in tables if t["status"] == statuses["failed"]]
     done = [t for t in tables if t["status"] in (statuses["ok"], statuses["planned"], statuses["skipped"])]
     status = statuses["ok"] if not failed else (statuses["partial"] if done else statuses["failed"])

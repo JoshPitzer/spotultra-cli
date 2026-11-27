@@ -232,6 +232,7 @@ def test_discover_through_a_connection_profiles_into_its_folder(catalog_root, te
         (home / PROFILE_FILE).read_text().startswith("# Source profile")
         and not (home / MODEL_FILE).exists()
         and (home / WORK_DIR / DISCOVERY_DIR / "model.draft.yaml").is_file()
+        and f"model draft: {home / WORK_DIR / DISCOVERY_DIR / 'model.draft.yaml'}," in err
     )
     stored = json.loads((home / connection.RECORD_FILE).read_text())
     assert (

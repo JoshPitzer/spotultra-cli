@@ -12,9 +12,5 @@ profiling:
     exact_distinct_max_rows: 5000000
     exact_distinct_max_columns: 30
     approx_rsd: 0.02
-    top_values: 5
-    top_values_max_distinct: 50
     key_pair_columns: 6
-    auto_joins: true
-    auto_join_limit: 20
     write_results: true

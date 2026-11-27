@@ -71,8 +71,7 @@ def profile(result: dict, item_key: str) -> dict:
             continue
         profiled.append(_table(row, columns.get(row[t["source"]], []), len(profiled) + 1, item_key))
     notes += _key_notes(result, items)
-    joins, join_notes = _joins(result, items)
-    return {p["notes"]: notes + join_notes, p["tables"]: profiled, p["joins"]: joins, p["unreadable"]: unreadable}
+    return {p["notes"]: notes, p["tables"]: profiled, p["joins"]: [], p["unreadable"]: unreadable}
 
 
 def _table(row: dict, found: list[dict], position: int, item_key: str) -> dict:
@@ -98,6 +97,7 @@ def _column(c: dict) -> dict:
     nulls, empty = c.get(k["nulls"]) or 0, c.get(k["blank"]) or 0
     numeric = c.get(k["type_class"]) == keys["numeric_class"]
     listed = json.loads(c[k["top_values"]]) if c.get(k["top_values"]) else None
+    listed = listed if listed and len(listed) == (c.get(k["distinct"]) or 0) else None
     return {
         p["name"]: c[k["name"]],
         p["type"]: native(c.get(k["type"])),
@@ -140,11 +140,12 @@ def _key_notes(result: dict, items: dict) -> list[str]:
     ]
 
 
-def _joins(result: dict, items: dict) -> tuple[list[dict], list[str]]:
+def joins(result: dict) -> list[tuple[dict, bool, str, int]]:
     keys, p, texts = _keys()
-    j, separator = keys["join"], keys["list_separator"]
+    j, separator, t = keys["join"], keys["list_separator"], keys["table"]
+    items = {row[t["source"]]: row[t["item"]] for row in tables(result)}
     member = config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
-    joins, lines = [], []
+    found = []
     for row in result.get(keys["joins"]) or []:
         if row.get(j["matched"]) is None:
             continue
@@ -158,7 +159,6 @@ def _joins(result: dict, items: dict) -> tuple[list[dict], list[str]]:
             "coverage": row.get(j["to_coverage"]),
         }
         whole = not row.get(j["unmatched"]) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])
-        lines.append(texts["join_whole" if whole else "join_orphans"].format(**shown))
-        if whole:
-            joins.append({p["from"]: member.format(table=frm, column=row[j["from_columns"]]), p["to"]: member.format(table=to, column=row[j["to_columns"]])})
-    return joins, lines
+        link = {p["from"]: member.format(table=frm, column=row[j["from_columns"]]), p["to"]: member.format(table=to, column=row[j["to_columns"]])}
+        found.append((link, whole, texts["join_whole" if whole else "join_orphans"].format(**shown), row[j["matched"]]))
+    return found

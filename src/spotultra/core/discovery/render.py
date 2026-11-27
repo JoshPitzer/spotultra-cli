@@ -25,7 +25,7 @@ def _joins() -> dict:
 
 def markdown(title: str, profile: dict) -> str:
     k, texts, joined = _keys(), _texts(), _joins()["items"]
-    lines = [texts["title"].format(title=title), "", texts["legend"], ""]
+    lines = [texts["title"].format(title=title), "", texts["legend"].format(listed=_limits()["listed_values"]), ""]
     lines += [*profile.get(k["notes"], []), ""] if profile.get(k["notes"]) else []
     lines += [texts["sampled"], ""] if any(t.get(k["sampled"]) for t in profile[k["tables"]]) else []
     lines += _unreadable(profile.get(k["unreadable"]) or [])

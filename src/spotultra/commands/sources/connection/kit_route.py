@@ -69,4 +69,7 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, wo
     if not _shown(work, connection_id) or not work.run.given.approved:
         raise kit_passes.pause(work, plan, chosen, context.source_name(root, stored) or connection_id)
     measured = kit_passes.run_pass(work, route["measure_pass"], connection_id, chosen, items, read, run_settings)
-    return kit_profile.write(root, connection_id, stored, connection_type, path, measured, say)
+    pairs = kit_profile.candidates(measured)
+    checks = request.join_checks(pairs)
+    checked = kit_passes.run_pass(work, route["joins_pass"], connection_id, chosen, items, read, run_settings, checks) if checks else {}
+    return kit_profile.write(root, connection_id, stored, connection_type, path, measured, checked, pairs, say)

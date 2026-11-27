@@ -31,7 +31,7 @@ def _profile_json() -> str:
     return layout.names()["work_files"]["profile_json"]
 
 
-def run(project: Project, work: target.Work, log: Callable[[str], None] = print, replace: dict | None = None) -> dict:
+def run(project: Project, work: target.Work, log: Callable[[str], None] = print, replace: dict | None = None, into: Path | None = None) -> dict:
     target.refuse_model_commands(project, "discover")
     if len(project.sources) > 1:
         return _merged(project, log)
@@ -50,7 +50,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     records, choices = names["records"], names["decision"]["profile_choices"]
     decided = work.decide(names["decisions"]["profile"], lambda: _profile(project, workspace, listing, profiling, folder_work))
     if decided == choices["reuse"]:
-        reused = _reuse(project, source, folder_work, log)
+        reused = _reuse(project, source, folder_work, log, into)
         if reused:
             return reused
     result = {}
@@ -82,7 +82,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     unreadable = [instructions.text("discover_unreadable", name=u[keys["name"]], error=_failures(u, keys)) for u in summary[keys["unreadable"]]]
     for line in unreadable:
         log(line)
-    result.update({records["model_id"]: model_id}, **write(project, source, folder_work, summary, log))
+    result.update({records["model_id"]: model_id}, **write(project, source, folder_work, summary, log, into))
     notes = summary[keys["notes"]]
     return {**result, **({names["result"]["notes"]: notes} if notes else {}), **({names["result"]["unreadable"]: unreadable} if unreadable else {})}
 
@@ -225,11 +225,11 @@ def _digest(model, folder_work: Path) -> str:
     return pbip.digest(pbip.parts(tmdl.write(model, folder_work)))
 
 
-def write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None]) -> dict:
+def write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None], into: Path | None = None) -> dict:
     work.mkdir(parents=True, exist_ok=True)
     project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
     (work / _profile_json()).write_text(render.to_json(summary))
-    return _drafted(project, summary, source, work, log)
+    return _drafted(project, summary, source, work, log, into)
 
 
 def _same_source(source: dict, profiled: dict) -> bool:
@@ -273,9 +273,9 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
     return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
 
 
-def _drafted(project: Project, summary: dict, source: dict, work: Path, log: Callable[[str], None]) -> dict:
+def _drafted(project: Project, summary: dict, source: dict, work: Path, log: Callable[[str], None], into: Path | None = None) -> dict:
     names, texts = layout.names(), _texts()
-    drafted = project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / names["work_files"]["model_draft"]
+    drafted = into or (project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / names["work_files"]["model_draft"])
     drafted.write_text(
         draft.model_yaml(
             naming.item("semantic_model", project.dir, project.name, project.requirement),
@@ -320,14 +320,14 @@ def _reusable(project: Project) -> bool:
     return next(_candidates(project), None) is not None
 
 
-def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None]) -> dict | None:
+def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None], into: Path | None = None) -> dict | None:
     for connection_id, home, profile_info, saved in _candidates(project):
         summary = json.loads(saved.read_text())
         names = layout.names()
         model_id = names["records"]["model_id"]
         profiled_utc = profile_info.get(names["connection_record"]["profiled_utc"])
         log(layout.texts()["progress"]["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled_utc))
-        return {names["result"]["reused"]: connection_id, model_id: profile_info.get(model_id), **write(project, source, work, summary, log)}
+        return {names["result"]["reused"]: connection_id, model_id: profile_info.get(model_id), **write(project, source, work, summary, log, into)}
     return None
 
 

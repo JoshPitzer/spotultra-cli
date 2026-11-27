@@ -19,7 +19,6 @@
   "row_fraction": "random {fraction:g} of rows",
   "rows_estimated": "rows_total estimated from the files read",
   "target_sampled": "target sampled: match rate is a lower bound",
-  "same_name_join": "same column name; target is unique",
   "join_side_failed": "skipped: a side failed or is unknown",
   "join_failed": "failed: {error}",
   "listing_over": "listing over {n} files",

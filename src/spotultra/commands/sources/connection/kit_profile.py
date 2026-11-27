@@ -1,22 +1,41 @@
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
 from .... import config
 from ....core import connection, library, raw
-from ....core.discovery import probe, render
+from ....core.discovery import joins, probe, render
 from ....core.kit import result as kit_result
-from ....core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, Project, resolve_source
+from ....core.project import DISCOVERY_DIR, PROFILE_FILE, Project, resolve_source
 from ....exchange import layout
 from .. import discover as discover_cmd
 from . import context, messages
 
 
-def write(root: Path, connection_id: str, stored: dict, connection_type: str, path: str, measured: dict, say: Callable[[str], None]) -> dict:
+def _summary(measured: dict) -> dict:
+    return kit_result.profile(measured, library.spec_keys()["discovery"]["columns"]["name"])
+
+
+def candidates(measured: dict) -> list[tuple]:
+    return joins.candidates(_summary(measured)[layout.names()["profile_record"]["tables"]])
+
+
+def _related(summary: dict, checked: dict, pairs: list[tuple]) -> dict:
+    keys = layout.names()["profile_record"]
+    found = {(link[keys["from"]], link[keys["to"]]): (whole, line, matched) for link, whole, line, matched in kit_result.joins(checked)}
+    measured = [found.get((link[keys["from"]], link[keys["to"]])) for link in joins.links(pairs)]
+    drafted = joins.chosen(pairs, [i for i, held in enumerate(measured) if held and held[0]])
+    chosen = {(link[keys["from"]], link[keys["to"]]) for link in drafted}
+    lines = [line for pair, (whole, line, matched) in found.items() if pair in chosen or (not whole and matched)]
+    return {**summary, keys["joins"]: drafted, keys["notes"]: summary[keys["notes"]] + lines}
+
+
+def write(
+    root: Path, connection_id: str, stored: dict, connection_type: str, path: str, measured: dict, checked: dict, pairs: list[tuple], say: Callable[[str], None]
+) -> dict:
     names = layout.names()
     record_keys, shown = names["connection_record"], names["result"]
     folder = connection.home(root, connection_id)
-    summary = kit_result.profile(measured, library.spec_keys()["discovery"]["columns"]["name"])
+    summary = _related(_summary(measured), checked, pairs)
     template, reason = probe.choose_template(connection_type, kit_result.formats(measured))
     say(reason)
     params = library.connection_params(template, path) if template else {}
@@ -26,10 +45,7 @@ def write(root: Path, connection_id: str, stored: dict, connection_type: str, pa
     work = project.work / DISCOVERY_DIR
     work.mkdir(parents=True, exist_ok=True)
     if template:
-        discover_cmd.write(project, resolve_source(project), work, summary, say)
-        draft = folder / MODEL_FILE
-        if draft.is_file():
-            shutil.move(str(draft), str(work / names["work_files"]["model_draft"]))
+        discover_cmd.write(project, resolve_source(project), work, summary, say, work / names["work_files"]["model_draft"])
     else:
         (folder / PROFILE_FILE).write_text(render.markdown(project.name, summary))
         (work / names["work_files"]["profile_json"]).write_text(render.to_json(summary))

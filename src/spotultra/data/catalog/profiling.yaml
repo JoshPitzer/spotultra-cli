@@ -28,6 +28,8 @@ settings:
   max_top_columns: 50
   maxdop: 1
   max_grant_percent: 5
+  top_values: 5
+  top_values_max_distinct: 50
   summary_max_bytes: 28000
 file:
   extends: string

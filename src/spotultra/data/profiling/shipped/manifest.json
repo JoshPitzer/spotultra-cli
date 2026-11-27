@@ -15,6 +15,16 @@
               "connectionId": "{connection}"
             }
           }
+        },
+        {
+          "path": "https://{account}.dfs.core.windows.net/{container}",
+          "shortcut": {
+            "adlsGen2": {
+              "location": "https://{account}.dfs.core.windows.net",
+              "subpath": "/{container}",
+              "connectionId": "{connection}"
+            }
+          }
         }
       ],
       "proven": false
