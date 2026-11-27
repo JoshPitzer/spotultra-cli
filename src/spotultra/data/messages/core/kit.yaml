@@ -10,3 +10,5 @@ profile:
   link: "{table}[{columns}]"
   join_whole: "{source} -> {target}: every one of {with_key} keyed rows finds its row ({matched} matched), covering {coverage} of the target's keys"
   join_orphans: "{source} -> {target}: {unmatched} distinct keys find no row ({matched} of {with_key} keyed rows matched); not drafted as a relationship"
+  join_thin: "{line}; not drafted: it references under {floor} of the target's keys, too few to tell a relationship from a coincidence of values"
+  join_tied: "{line}; not drafted: another key fits as well, by name and by measured coverage, so measurement cannot tell which one it is"

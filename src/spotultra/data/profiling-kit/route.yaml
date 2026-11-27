@@ -31,6 +31,7 @@ settings:
   section: profiling
   budget: budget
   options: options
+  path: "profiling.{section}.{key}"
 request:
   run_id: run_id
   lakehouse: lakehouse

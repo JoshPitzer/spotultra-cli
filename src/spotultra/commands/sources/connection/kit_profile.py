@@ -4,6 +4,7 @@ from pathlib import Path
 from .... import config
 from ....core import connection, library, raw
 from ....core.discovery import joins, probe, render
+from ....core.kit import names as kit_names
 from ....core.kit import result as kit_result
 from ....core.project import DISCOVERY_DIR, PROFILE_FILE, Project, resolve_source
 from ....exchange import layout
@@ -20,12 +21,14 @@ def candidates(measured: dict) -> list[tuple]:
 
 
 def _related(summary: dict, checked: dict, pairs: list[tuple]) -> dict:
-    keys = layout.names()["profile_record"]
-    found = {(link[keys["from"]], link[keys["to"]]): (whole, line, matched) for link, whole, line, matched in kit_result.joins(checked)}
+    keys, texts = layout.names()["profile_record"], kit_names.messages()["profile"]
+    found = {(link[keys["from"]], link[keys["to"]]): held for link, *held in kit_result.joins(checked)}
     measured = [found.get((link[keys["from"]], link[keys["to"]])) for link in joins.links(pairs)]
-    drafted = joins.chosen(pairs, [i for i, held in enumerate(measured) if held and held[0]])
+    contained = [i for i, held in enumerate(measured) if held and held[0]]
+    drafted, refused = joins.chosen(pairs, contained, {i: measured[i][3] for i in contained})
     chosen = {(link[keys["from"]], link[keys["to"]]) for link in drafted}
-    lines = [line for pair, (whole, line, matched) in found.items() if pair in chosen or (not whole and matched)]
+    lines = [line for pair, (whole, line, matched, _) in found.items() if pair in chosen or (not whole and matched)]
+    lines += [texts["join_" + reason].format(line=measured[i][1], floor=joins.floor()) for i, reason in refused.items()]
     return {**summary, keys["joins"]: drafted, keys["notes"]: summary[keys["notes"]] + lines}
 
 

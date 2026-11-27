@@ -10,6 +10,7 @@ from spotultra.commands.sources.connection import kit_items, kit_state
 from spotultra.core import connection, requirement
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import roots as catalog_roots
+from spotultra.core.discovery import joins as discovery_joins
 from spotultra.core.discovery import render
 from spotultra.core.kit import names as kit_names
 from spotultra.core.kit import reach as kit_reach
@@ -79,7 +80,7 @@ def _column(source, ordinal, name, data_type, type_class, distinct, low=None, hi
     }
 
 
-def _measured(join, unmatched):
+def _measured(join, unmatched, coverage=1.0):
     return {
         "from_source": join["from"].lower(),
         "from_columns": ",".join(join["from_columns"]),
@@ -88,7 +89,7 @@ def _measured(join, unmatched):
         "from_rows_with_key": 4,
         "matched_rows": 4 - unmatched,
         "unmatched_distinct_keys": unmatched,
-        "to_coverage": 1.0,
+        "to_coverage": coverage,
         "type_mismatch": False,
     }
 
@@ -99,7 +100,8 @@ def _kit_of(items, columns, keys, whole):
         named = {j[side].lower() for j in request["joins"] for side in ("from", "to")}
         tables = [_table(source, item, planned, rows) for source, item, rows in items if not joined or source in named]
         if planned or joined:
-            checked = [_measured(j, 0 if (j["from"], *j["from_columns"], j["to"], *j["to_columns"]) in whole else 2) for j in request["joins"]]
+            pairs = [((j["from"], *j["from_columns"], j["to"], *j["to_columns"]), j) for j in request["joins"]]
+            checked = [_measured(j, 0, whole[key]) if key in whole else _measured(j, 2) for key, j in pairs]
             return {"run_id": request["run_id"], "status": "ok", "tables": tables, "columns": [], "keys": [], "joins": checked}
         return {"run_id": request["run_id"], "status": "ok", "tables": tables, "columns": columns, "keys": keys, "joins": []}
 
@@ -115,7 +117,7 @@ _kit = _kit_of(
         _column("contact", 2, "AccountID", "bigint", "numeric", 3, "1", "3"),
     ],
     [{"source": "account", "columns": "AccountID", "unique": True, "rows": 3}, {"source": "contact", "columns": "ContactID", "unique": True, "rows": 4}],
-    {("Contact", "AccountID", "Account", "AccountID")},
+    {("Contact", "AccountID", "Account", "AccountID"): 1.0},
 )
 
 
@@ -178,8 +180,8 @@ def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_paus
     assert code == 0, err
     assert "--authorized-by-user" in asked["needs_user"]["then"] and "create the Lakehouse" in asked["needs_user"]["text"]
     assert _tools(tenant) == ["read_workspace", "list_capacities"]
-    code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
-    assert code == 0, err
+    code, plan, plan_err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0, plan_err
     text = plan["needs_user"]["text"]
     assert "Account (delta): planned, 2000 bytes" in text and "In all about 4000 bytes" in text
     assert plan["needs_user"]["then"][-1] == "--approved-by-user"
@@ -210,6 +212,7 @@ def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_paus
     draft = (home / WORK_DIR / DISCOVERY_DIR / "model.draft.yaml").read_text()
     assert "Contact" in draft and "Account" in draft
     assert f"model draft: {home / WORK_DIR / DISCOVERY_DIR / 'model.draft.yaml'}," in err and not (home / "model.yaml").exists()
+    assert "in the profiling workspace, under the human's authorization: create the Notebook" in plan_err
     recorded = json.loads((home / connection.RECORD_FILE).read_text())["profile"]
     assert recorded["template"] == "adls-delta" and recorded["tables"] == 2 and "workspace" not in recorded
     held = kit_state.read(catalog_root)
@@ -265,19 +268,22 @@ def test_the_result_maps_onto_the_profile_and_lists_a_columns_values_only_when_a
     assert kit_result.profile(measured, "Name")["unreadable"] == [{"name": "Contact", "failed": [{"contribution": "Profiling", "message": "boom"}]}]
 
 
-def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_when_measured_whole(catalog_root, tenant, capsys):
+def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_on_measured_evidence(catalog_root, tenant, capsys):
     _fabric(tenant, CRM)
     tenant.kit = _kit_of(
-        [("account", "Account", 3), ("crmuser", "CRMUser", 4), ("industry", "Industry", 2)],
+        [("account", "Account", 3), ("crmuser", "CRMUser", 4), ("industry", "Industry", 2), ("orderline", "OrderLine", 40)],
         [
             _column("account", 1, "AccountID", "int", "numeric", 3, "1", "3"),
             _column("account", 2, "OwnerUserID", "int", "numeric", 2, "1", "4"),
             _column("account", 3, "IndustryCode", "string", "string", 2, "A", "B", [["A", 2], ["B", 1]]),
+            _column("account", 4, "LineNumber", "int", "numeric", 2, "1", "2"),
             _column("crmuser", 1, "CRMUserID", "int", "numeric", 4, "1", "4"),
+            _column("crmuser", 2, "UserLogin", "string", "string", 4, "a", "d"),
             _column("industry", 1, "Code", "string", "string", 2, "A", "B", [["A", 1], ["B", 1]]),
+            _column("orderline", 1, "OrderLineID", "int", "numeric", 40, "1", "40"),
         ],
         [{"source": "crmuser", "columns": "CRMUserID", "unique": True, "rows": 4}],
-        {("Account", "OwnerUserID", "CRMUser", "CRMUserID")},
+        {("Account", "OwnerUserID", "CRMUser", "CRMUserID"): 0.5, ("Account", "LineNumber", "OrderLine", "OrderLineID"): 0.05},
     )
     _source(tenant, capsys, CRM, "Halverson CRM")
     plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
@@ -286,10 +292,51 @@ def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_when
     checks = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "joins"))])["joins"]
     asked = {(j["from"], j["from_columns"][0], j["to"], j["to_columns"][0]) for j in checks}
     assert {("Account", "OwnerUserID", "CRMUser", "CRMUserID"), ("Account", "IndustryCode", "Industry", "Code")} <= asked
+    assert ("Account", "OwnerUserID", "CRMUser", "UserLogin") not in asked
     home = connection.home(catalog_root, CRM["id"])
     profile = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
     assert profile["joins"] == [{"from": "Account[OwnerUserID]", "to": "CRMUser[CRMUserID]"}] and result["joins"] == 1
     assert any("Account[IndustryCode] -> Industry[Code]" in note and "2 distinct keys find no row" in note for note in profile["notes"])
+    assert any(note.startswith("Account[LineNumber] -> OrderLine[OrderLineID]") and "references under 0.1" in note for note in profile["notes"])
+
+
+def test_a_tie_that_measurement_cannot_break_drafts_nothing_and_coverage_breaks_one():
+    key = {"name": "ID"}
+    pairs = [
+        ({"name": "Order"}, {"name": "ProductID"}, {"name": "Product"}, key, 3),
+        ({"name": "Order"}, {"name": "ProductID"}, {"name": "Item"}, key, 3),
+        ({"name": "Order"}, {"name": "ProductID"}, {"name": "Other"}, key, 1),
+    ]
+    assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 1.0, 1: 0.4, 2: 1.0}) == ([{"from": "Order[ProductID]", "to": "Product[ID]"}], {})
+    assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 0.4, 1: 0.4, 2: 1.0}) == ([], {0: "tied", 1: "tied"})
+    assert discovery_joins.chosen(pairs, [0, 1], None) == ([], {0: "tied", 1: "tied"})
+    assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 0.05, 1: 0.4, 2: 1.0}) == ([{"from": "Order[ProductID]", "to": "Item[ID]"}], {0: "thin"})
+
+
+def test_a_workspace_given_by_its_id_is_recorded_on_the_requirement_only_once_it_answered(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    parent = requirement.find(catalog_root, "Sales")
+    tenant.failures["read_workspace"] = {"code": "operation_failed", "message": "The provided workspace was not found"}
+    code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys)
+    assert code == 2 and "not found" in err and requirement.workspace(parent).get("id") != WS
+    tenant.failures.clear()
+    plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
+    assert requirement.workspace(parent).get("id") != WS
+    code, _, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and requirement.workspace(parent).get("id") == WS, err
+
+
+def test_settings_from_an_earlier_catalog_are_refused_with_the_way_to_bring_them_in(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    path = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
+    held = yaml.safe_load(path.read_text())
+    held["profiling"]["options"]["top_values"] = 5
+    path.write_text(yaml.safe_dump(held))
+    code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys)
+    assert code == 2 and "profiling.options.top_values" in err and "spotultra catalog init --force" in err
+    assert "deploy_item" not in _tools(tenant)
 
 
 def _until_plan(tenant, capsys, argv):

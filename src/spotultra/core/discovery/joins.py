@@ -20,9 +20,16 @@ def _affinity(column: str, key_table: str, key_column: str) -> int:
     return (rules["same_name"] if column == key_column else 0) + rules["table_word"] * len(words & _words(key_table)) + len(words & _words(key_column))
 
 
+def _joinable(left: str | None, right: str | None) -> bool:
+    rules = _rules()
+    if not left or not right or left in rules["untyped"] or right in rules["untyped"]:
+        return True
+    return any(left in group and right in group for group in rules["type_groups"])
+
+
 def candidates(profiles: list[dict]) -> list[tuple]:
     record, rules = library.exchange_names()["profile_record"], _rules()
-    columns, rows, distinct, blank, name = (record[k] for k in ("columns", "rows", "distinct", "blank", "name"))
+    columns, rows, distinct, blank, name, kind = (record[k] for k in ("columns", "rows", "distinct", "blank", "name", "type"))
     whole = [t for t in profiles if t[rows] and not t.get(record["sampled"])]
     keys = [(t, c) for t in whole for c in t[columns] if c.get(distinct) == t[rows] and not c.get(blank)]
     pairs = []
@@ -34,7 +41,10 @@ def candidates(profiles: list[dict]) -> list[tuple]:
             scored = [
                 (_affinity(c[name], kt[name], kc[name]), kt, kc)
                 for kt, kc in keys
-                if not (kt is t and kc is c) and c.get(distinct, 0) <= kt[rows] and not (is_key and c[name] != kc[name])
+                if not (kt is t and kc is c)
+                and c.get(distinct, 0) <= kt[rows]
+                and not (is_key and c[name] != kc[name])
+                and _joinable(c.get(kind), kc.get(kind))
             ]
             pairs += [(t, c, kt, kc, score) for score, kt, kc in scored if score]
     return pairs
@@ -63,7 +73,7 @@ def queries(pairs: list[tuple]) -> list[str]:
 
 def confirmed(pairs: list[tuple], results: list[dict]) -> list[dict]:
     aliases = config.data(*datafiles.LANGUAGES_DAX)["discovery"]["aliases"]
-    return chosen(pairs, [r[aliases["index"]] for r in results if not r[aliases["orphans"]]])
+    return chosen(pairs, [r[aliases["index"]] for r in results if not r[aliases["orphans"]]])[0]
 
 
 def links(pairs: list[tuple]) -> list[dict]:
@@ -74,10 +84,26 @@ def links(pairs: list[tuple]) -> list[dict]:
     ]
 
 
-def chosen(pairs: list[tuple], contained: list[int]) -> list[dict]:
-    name, found = library.exchange_names()["profile_record"]["name"], links(pairs)
-    best: dict[tuple[str, str], int] = {}
+def floor() -> float:
+    return _rules()["min_coverage"]
+
+
+def chosen(pairs: list[tuple], contained: list[int], coverage: dict[int, float] | None = None) -> tuple[list[dict], dict[int, str]]:
+    name, found, least = library.exchange_names()["profile_record"]["name"], links(pairs), floor()
+    refused = {i: "thin" for i in contained if coverage is not None and (coverage.get(i) or 0) < least}
+    groups: dict[tuple[str, str], list[int]] = {}
     for i in contained:
-        t, c, _, _, score = pairs[i]
-        best[(t[name], c[name])] = max(score, best.get((t[name], c[name]), 0))
-    return [found[i] for i in contained if pairs[i][4] == best[(pairs[i][0][name], pairs[i][1][name])]]
+        if i not in refused:
+            groups.setdefault((pairs[i][0][name], pairs[i][1][name]), []).append(i)
+    drafted = []
+    for held in groups.values():
+        top = max(pairs[i][4] for i in held)
+        best = [i for i in held if pairs[i][4] == top]
+        if coverage is not None:
+            high = max(coverage[i] for i in best)
+            best = [i for i in best if coverage[i] == high]
+        if len(best) > 1:
+            refused.update(dict.fromkeys(best, "tied"))
+        else:
+            drafted += best
+    return [found[i] for i in sorted(drafted)], refused

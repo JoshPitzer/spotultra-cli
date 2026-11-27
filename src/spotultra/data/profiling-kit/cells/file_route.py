@@ -176,7 +176,7 @@ def find_keys(engine, view, rows, columns, declared, opts):
         c for c in eligible if c["distinct_count"] is not None and c["distinct_count"] >= rows * (1 if c["distinct_exact"] else rule["approx_key_share"])
     ]
     named = [c for c in singles if key_like(c["column_name"])]
-    singles = named or singles[: rule["unnamed_single_keys"]]
+    singles = named + [c for c in singles if c not in named][: rule["unnamed_single_keys"]]
     checks = [[c["column_name"]] for c in singles]
     if not singles:
         ranked = sorted(eligible, key=lambda c: (not key_like(c["column_name"]), -(c["distinct_count"] or 0)))[: opts["key_pair_columns"]]

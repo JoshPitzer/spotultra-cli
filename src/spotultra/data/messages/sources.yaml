@@ -6,6 +6,8 @@ connection:
     Show the human these tables and what would be read, and ask whether to profile them. With their yes, run: {then}
     Without it, stop: nothing more is read.
   kit_workspace: "the catalog profiles in one Fabric workspace, {recorded}, recorded in {state}; --workspace {given} is another, so nothing was done. Run the command with --workspace {recorded}, or without --workspace"
+  kit_settings: "{path} holds other profiling settings than this SpotUltra ships, so the catalog was made by an earlier one:\n{keys}\nRun `spotultra catalog init --force`, which brings in the shipped settings, then run this command again"
+  kit_deployed: "in the profiling workspace, under the human's authorization: {change}"
   kit_no_template: "the profile is written, but no source template reads this connection's format, so no model draft was made: {reason}"
   probe: "probe: {entries} entries; formats:\n{formats}\n{reason}"
   probe_format: "{format}: {count}"

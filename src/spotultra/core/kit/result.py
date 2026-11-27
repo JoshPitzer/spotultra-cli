@@ -140,7 +140,7 @@ def _key_notes(result: dict, items: dict) -> list[str]:
     ]
 
 
-def joins(result: dict) -> list[tuple[dict, bool, str, int]]:
+def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
     keys, p, texts = _keys()
     j, separator, t = keys["join"], keys["list_separator"], keys["table"]
     items = {row[t["source"]]: row[t["item"]] for row in tables(result)}
@@ -160,5 +160,5 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int]]:
         }
         whole = not row.get(j["unmatched"]) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])
         link = {p["from"]: member.format(table=frm, column=row[j["from_columns"]]), p["to"]: member.format(table=to, column=row[j["to_columns"]])}
-        found.append((link, whole, texts["join_whole" if whole else "join_orphans"].format(**shown), row[j["matched"]]))
+        found.append((link, whole, texts["join_whole" if whole else "join_orphans"].format(**shown), row[j["matched"]], row.get(j["to_coverage"]) or 0))
     return found

@@ -7,7 +7,7 @@ from ....core import naming, pbip
 from ....core.kit import names as kit_names
 from ....core.kit import notebook
 from ....exchange import instructions, layout, runs
-from . import kit_state
+from . import kit_state, messages
 
 
 def part(path: str, text: str) -> dict:
@@ -34,7 +34,7 @@ def _decision(known: dict, workspace: str, digest: str | None) -> dict:
     return {keys["action"]: actions["update"], keys["item"]: item}
 
 
-def items(root: Path, work, workspace: str) -> dict[str, str]:
+def items(root: Path, work, workspace: str, say) -> dict[str, str]:
     route, names = kit_names.route(), layout.names()
     keys, records, arguments, requests = names["decision"], names["records"], layout.tools()["arguments"], layout.tools()["requests"]["deploy"]
     payloads, parts = route["payloads"], notebook_parts()
@@ -61,11 +61,12 @@ def items(root: Path, work, workspace: str) -> dict[str, str]:
         )
         asks.append((kind, name, digest, ask))
     answers = work.round([ask for *_, ask in asks]) if asks else []
-    for (kind, name, digest, _), answer in zip(asks, answers, strict=True):
+    for (kind, name, digest, ask), answer in zip(asks, answers, strict=True):
         item_id = str(answer.value("item_id"))
         recorded = {records["name"]: name, records["workspace_id"]: workspace, records["item_id"]: item_id, records["deployed_at"]: config.now()}
         if digest is not None:
             recorded[records["definition_sha256"]] = digest
         work.apply(answer, lambda kind=kind, recorded=recorded: kit_state.record(root, kind, **recorded))
+        say(messages.texts()["kit_deployed"].format(change=ask.change))
         found[kind] = item_id
     return found

@@ -52,3 +52,12 @@ def run_settings(discovery: dict) -> dict:
 def flat_settings(discovery: dict) -> dict:
     chosen, held = names.route()["settings"], run_settings(discovery)
     return {**held[chosen["budget"]], **held[chosen["options"]]}
+
+
+def unlike(given: dict, shipped: dict) -> list[str]:
+    chosen = names.route()["settings"]
+    found = []
+    for section in (chosen["budget"], chosen["options"]):
+        held, known = set(given.get(section) or {}), set(shipped.get(section) or {})
+        found += [names.route()["settings"]["path"].format(section=section, key=key) for key in sorted(held ^ known)]
+    return found

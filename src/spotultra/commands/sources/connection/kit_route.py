@@ -3,9 +3,12 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
+
 from .... import config
 from ....core import settings
 from ....core.catalog import layout as catalog_layout
+from ....core.catalog import packaged
 from ....core.kit import names as kit_names
 from ....core.kit import reach, request
 from ....core.profiling import entries, files, validate
@@ -37,6 +40,16 @@ def _reached(root: Path, connection_id: str, connection_type: str, path: str) ->
     return reach.reach(forms, route, connection_type, path, connection_id, readme)
 
 
+def _run_settings(root: Path) -> dict:
+    given = request.run_settings(settings.discovery())
+    shipped = request.run_settings(yaml.safe_load((packaged.settings_source() / catalog_layout.DISCOVERY_FILE).read_text()))
+    differing = request.unlike(given, shipped)
+    if differing:
+        path = root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
+        raise ProjectError(messages.texts()["kit_settings"].format(path=path, keys=config.listed(differing)))
+    return given
+
+
 def _shown(work, connection_id: str) -> bool:
     fresh = []
     plan = request.run_id(connection_id, kit_names.route()["size_only_pass"])
@@ -60,11 +73,11 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, wo
     details = record.get(names["members"]["connection_details"]) or {}
     connection_type, path = str(details.get(names["members"]["details_type"]) or ""), str(details.get(names["members"]["details_path"]) or "")
     read, shortcut = _reached(root, connection_id, connection_type, path)
+    run_settings = _run_settings(root)
     work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root)
-    items = kit_items.items(root, work, chosen)
+    items = kit_items.items(root, work, chosen, say)
     if shortcut is not None:
         kit_passes.shortcut(work, chosen, items[route["kinds"]["lakehouse"]], connection_id, shortcut)
-    run_settings = request.run_settings(settings.discovery())
     plan = kit_passes.run_pass(work, route["size_only_pass"], connection_id, chosen, items, read, run_settings)
     if not _shown(work, connection_id) or not work.run.given.approved:
         raise kit_passes.pause(work, plan, chosen, context.source_name(root, stored) or connection_id)
