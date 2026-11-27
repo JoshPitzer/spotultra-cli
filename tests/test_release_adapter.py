@@ -15,10 +15,12 @@ from spotultra.core.kit import pipeline
 from spotultra_source_adapters import runtime as adapters
 
 
-def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, capsys, tmp_path, monkeypatch):
+@pytest.mark.parametrize("page_header", [False, True])
+def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, capsys, tmp_path, monkeypatch, page_header):
     notebook = kit_items.notebook_parts()
     release = tmp_path / "installed-release"
     release.mkdir()
+    shutil.copytree(Path(adapters.__file__).parent / "bindings", release / "bindings")
     shutil.copy(adapters.__file__, release / "runtime.py")
     monkeypatch.setattr(adapters, "__file__", str(release / "runtime.py"))
     adapters.installed.cache_clear()
@@ -28,7 +30,7 @@ def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, caps
         "style": "release_adapter",
         "adapter": "station_archive",
         "sink": "binary",
-        "options": {"network": "NW"},
+        "options": {"network": "NW", "page_header": page_header},
         "projection": "Sensor time order is unavailable.",
         "access": "Station archive read operations only.",
     }
@@ -58,8 +60,11 @@ def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, caps
         assert body["network"] == "NW"
         calls.append((item["path"], body))
         if item["path"] == "archive/read/stations":
-            if "resume" in body:
-                assert body["resume"] == token
+            if item["headers"] or "resume" in body:
+                if page_header:
+                    assert item["headers"] == f"X-Page-Token: {token}" and "resume" not in body
+                else:
+                    assert body["resume"] == token
                 return b'""\nlow.2\tF32\tread|totals\nother\tF64\tread'
             return f"{token}\nupper/1\tF64\ttotals|read".encode()
         assert item["path"] == "archive/read/sample-totals"
@@ -98,6 +103,7 @@ def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, caps
     activity = next(a for a in assembled[0]["properties"]["activities"] if a["type"] == "ForEach")
     branch = activity["typeProperties"]["activities"][0]["typeProperties"]
     assert branch["ifFalseActivities"][0]["typeProperties"]["source"]["storeSettings"]["requestMethod"] == "GET"
+    assert branch["ifFalseActivities"][0]["typeProperties"]["source"]["storeSettings"]["additionalHeaders"]["value"] == "@item().headers"
     source = branch["ifTrueActivities"][0]["typeProperties"]["source"]
     assert source["storeSettings"]["requestMethod"] == "POST" and source["storeSettings"]["requestBody"]["value"] == "@item().body"
     assert source["datasetSettings"]["externalReferences"]["connection"] == given["id"]
@@ -179,18 +185,22 @@ def test_sql_server_adapter_uses_connection_and_records_loaded_wheel_member(cata
     assert drive(cmd, tenant, capsys)[0] == 0 and not queries
 
 
-def test_adapter_release_mismatch_prevents_source_io(catalog_root):
+@pytest.mark.parametrize("mismatch", ["driver", "binding"])
+def test_adapter_release_mismatch_prevents_source_io(catalog_root, mismatch):
     api = Workshop()
     adapter, digest = adapters.installed("sql_server_schema_catalog")
+    observed = adapters.identity(adapter, digest)
+    if mismatch == "binding":
+        observed["binding_sha256"] = "0" * 64
     req = _body(catalog_root, "release_mismatch", True, refresh=True)
     req["source"]["resolved"] = {
         "adapter": "sql_server_schema_catalog",
-        "adapter_digest": "0" * len(digest),
+        "adapter_digest": "0" * len(digest) if mismatch == "driver" else digest,
         "style": "release_adapter",
         "options": {},
         "methods": adapter.METHODS,
         "count": {"kind": adapter.COUNT_KIND},
-        "release_identity": adapters.identity(adapter, digest),
+        "release_identity": observed,
     }
     with pytest.raises(ValueError, match="digest differs"):
         api.pipeline(req)
@@ -210,10 +220,11 @@ def test_post_body_byte_limit_includes_utf8_and_request_target():
         adapters.read_request(reader, {}, "row_count", identity, None, expected - 1)
 
 
-@pytest.mark.parametrize("shortage", [0, 1])
+@pytest.mark.parametrize("shortage", [0, 1, 64])
 def test_approval_admits_the_serialized_post_at_the_exact_batch_boundary(catalog_root, tenant, capsys, tmp_path, monkeypatch, shortage):
     release = tmp_path / "release"
     (release / "drivers").mkdir(parents=True)
+    shutil.copytree(Path(adapters.__file__).parent / "bindings", release / "bindings")
     shutil.copy(adapters.__file__, release / "runtime.py")
     shutil.copy(Path(__file__).parent / "fixtures/release_adapters/station_archive.py", release / "drivers")
     monkeypatch.setattr(adapters, "__file__", str(release / "runtime.py"))
@@ -241,7 +252,10 @@ def test_approval_admits_the_serialized_post_at_the_exact_batch_boundary(catalog
     api = Workshop()
     api.lake.protocol_bytes = lambda path, limit: api.lake.answers[path]
     calls = []
-    identity = "café/" * 90
+    adapter, _ = adapters.installed("station_archive")
+    sample = dict(adapters.read_request(adapter, {"network": "NW"}, "row_count", "x", None, 8192), name="row_count_1", file="row_count_1.txt")
+    overhead = len(json.dumps([sample], separators=(",", ":")).encode()) - 1
+    identity = "a" * (249 - overhead)
 
     def read(item):
         calls.append(item)
@@ -252,7 +266,8 @@ def test_approval_admits_the_serialized_post_at_the_exact_batch_boundary(catalog
     cmd = ["connection", "discover", given["id"], "--workspace", WS, "--refresh"]
     assert drive(cmd, tenant, capsys)[0] == 0
     (post,) = [r for r in calls if r["method"] == "POST"]
-    bound = len(json.dumps([post], ensure_ascii=False, separators=(",", ":")).encode()) - shortage
+    assert len(json.dumps([post], ensure_ascii=False, separators=(",", ":")).encode()) == 249
+    bound = 249 - shortage
     settings = catalog_root / "_settings/discovery.yaml"
     settings.write_text(settings.read_text().replace("batch_max_bytes: 2000000", f"batch_max_bytes: {bound}"))
     calls.clear()
@@ -267,3 +282,99 @@ def test_approval_admits_the_serialized_post_at_the_exact_batch_boundary(catalog
         assert drive(result["needs_user"]["then"][1:], tenant, capsys)[0] == 0
         assert calls[-1] == post
     adapters.installed.cache_clear()
+
+
+def test_installing_a_new_managed_copy_binding_and_driver_preserves_common_notebook(catalog_root, tenant, capsys, tmp_path, monkeypatch):
+    notebook = kit_items.notebook_parts()
+    release = tmp_path / "installed"
+    release.mkdir()
+    shutil.copy(adapters.__file__, release / "runtime.py")
+    for folder in ("bindings", "drivers"):
+        (release / folder).mkdir()
+    monkeypatch.setattr(adapters, "__file__", str(release / "runtime.py"))
+    adapters.installed.cache_clear()
+    fixtures = Path(__file__).parent / "fixtures"
+    shutil.copy(fixtures / "release_adapters/archive_files.py", release / "drivers")
+    spec = {
+        "name": "archive_files",
+        "description": "Archive listings",
+        "style": "release_adapter",
+        "adapter": "archive_files",
+        "sink": "binary",
+        "options": {},
+        "projection": "Published inventory and totals only.",
+        "access": "Read metadata files through the SFTP connection.",
+    }
+    reg = {"source": "archive_files", "structure": "tabular", "proven": False, "slot": {"transport": "managed_sftp_file"}}
+    given = {**SQL, "connectionDetails": {"type": "Sftp", "path": "fixture/archive"}}
+    _fabric(tenant, given)
+    _source(tenant, capsys, given, "Archive")
+    _add_user(catalog_root, "archive_files", spec, "Sftp", reg)
+    check = ["profile-source", "check", "archive_files"]
+    assert drive(check, tenant, capsys)[0] != 0
+    binding_file = release / "bindings/sftp_files.py"
+    shutil.copy(fixtures / "release_bindings/sftp_files.py", binding_file)
+    assert drive(check, tenant, capsys)[0] == 0
+    assert kit_items.notebook_parts() == notebook
+    native = {
+        "inventory/root.bin": b"more\0east",
+        "inventory/more.bin": b"\0west|_info",
+        "counts/east.bin": bytes.fromhex("00000021"),
+        "counts/west.bin": bytes(4),
+    }
+    calls, compiled = [], []
+    api = Workshop()
+    api.lake.protocol_bytes = lambda path, limit: api.lake.answers[path]
+
+    def read(item):
+        path = item["folder"] + "/" + item["leaf"]
+        calls.append(path)
+        return native[path]
+
+    build = pipeline.definition
+
+    def capture(*args):
+        result = build(*args)
+        compiled.append(json.loads(result))
+        return result
+
+    monkeypatch.setattr(pipeline, "definition", capture)
+    api.get = read
+    tenant.kit = api.pipeline
+    cmd = ["connection", "discover", given["id"], "--workspace", WS]
+    fresh = [*cmd, "--refresh"]
+    code, pause, err = drive(fresh, tenant, capsys, authorize=False)
+    if code == 0 and "--authorized-by-user" in pause["needs_user"]["then"]:
+        code, pause, err = drive(pause["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and "--approved-by-user" in pause["needs_user"]["then"] and calls == ["inventory/root.bin", "inventory/more.bin"], err
+    assert drive(pause["needs_user"]["then"][1:], tenant, capsys)[0] == 0
+    assert calls[2:] == ["counts/east.bin", "counts/west.bin"]
+    activity = next(a for a in compiled[0]["properties"]["activities"] if a["type"] == "ForEach")
+    source = activity["typeProperties"]["activities"][0]["typeProperties"]["source"]
+    assert source["storeSettings"]["type"] == "SftpReadSettings"
+    dataset = source["datasetSettings"]
+    assert dataset["externalReferences"] == {"connection": given["id"]}
+    assert dataset["typeProperties"]["location"]["fileName"]["value"] == "@item().leaf"
+
+    def record():
+        return next(json.loads(v) for p, v in api.lake.files.items() if p.endswith("/source.json"))
+
+    complete = record()
+    assert complete["adapter_runtime"]["binding_sha256"] == hashlib.sha256(binding_file.read_bytes()).hexdigest()
+    rows = next(versions[complete["contents"]["tables"]] for path, versions in api.lake.delta.items() if path.endswith("/tables"))
+    assert {r["item"]: r["rows_total"] for r in rows} == {"east": 33, "west": 0, "_info": None}
+    native["counts/west.bin"] = b""
+    code, result, err = drive(fresh, tenant, capsys)
+    assert code == 0 and result["status"] == "partial" and record()["contents"] == complete["contents"], err
+    calls.clear()
+    assert drive(cmd, tenant, capsys)[0] == 0 and not calls
+    native["counts/west.bin"] = bytes(4)
+    assert drive(fresh, tenant, capsys)[0] == 0 and record()["status"] == "ok" and "attempt" not in record()
+    adapters.installed.cache_clear()
+
+
+@pytest.mark.parametrize(("name", "value", "cursor"), [("Authorization", "abc", "abc"), ("X-Page-Token", "a\r\nb", "a\r\nb"), ("X-Page-Token", "other", "abc")])
+def test_http_continuation_field_is_bound_to_the_returned_token(name, value, cursor):
+    transport, _ = adapters.binding("http")
+    with pytest.raises(ValueError, match="continuation header"):
+        transport.encode("GET", {"path": "inventory", "headers": {name: value}}, cursor)

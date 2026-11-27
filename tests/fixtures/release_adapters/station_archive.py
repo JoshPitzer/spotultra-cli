@@ -9,13 +9,21 @@ COUNT_KIND = "measured"
 
 
 def validate(options):
-    if set(options) != {"network"} or not isinstance(options["network"], str) or not re.fullmatch(r"[A-Z]{2,8}", options["network"]):
+    if (
+        set(options) - {"network", "page_header"}
+        or type(options.get("page_header", False)) is not bool
+        or "network" not in options
+        or not isinstance(options["network"], str)
+        or not re.fullmatch(r"[A-Z]{2,8}", options["network"])
+    ):
         raise ValueError("Invalid station network")
 
 
 def request(options, kind, identity, cursor):
     body = {"network": options["network"]}
     if kind == "inventory":
+        if cursor is not None and options.get("page_header"):
+            return {"path": "archive/read/stations", "query": body, "headers": {"X-Page-Token": cursor}}
         if cursor is not None:
             body["resume"] = cursor
         return {"path": "archive/read/stations", "query": body}

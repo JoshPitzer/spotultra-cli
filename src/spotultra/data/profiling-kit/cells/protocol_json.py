@@ -71,7 +71,7 @@ def protocol_adapter(src):
         from spotultra_source_adapters.runtime import identity, installed
     except ImportError as error:
         raise ValueError(message("adapter_environment")) from error
-    adapter, digest = installed(src["adapter"], src["adapter_digest"])
+    adapter, digest = installed(src["adapter"], src["adapter_digest"], src["release_identity"]["binding_sha256"])
     observed = identity(adapter, digest)
     if observed != src["release_identity"] or src["methods"] != adapter.METHODS or src["count"]["kind"] != adapter.COUNT_KIND:
         raise ValueError(message("adapter_environment"))

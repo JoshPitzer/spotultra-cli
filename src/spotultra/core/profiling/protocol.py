@@ -1,19 +1,7 @@
-import json
 import re
-from importlib.resources import files
 from urllib.parse import quote, urlencode
 
 from spotultra_source_adapters.runtime import installed
-
-from ... import datafiles
-from ..catalog import layout as catalog_layout
-
-
-def sql_binding(kind: str) -> dict:
-    if kind not in ("SQL", "AzureSqlDatabase"):
-        raise ValueError("The managed SQL Server read requires a SQL or AzureSqlDatabase connection")
-    path = files("spotultra").joinpath("data", *datafiles.PROFILING_FOLDER, catalog_layout.PROFILING_SHIPPED_DIR, catalog_layout.PROFILING_MANIFEST)
-    return json.loads(path.read_text())["connectors"][kind]
 
 
 def release(source: dict) -> tuple:

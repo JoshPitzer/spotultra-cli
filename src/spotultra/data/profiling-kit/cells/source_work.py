@@ -41,6 +41,8 @@ def metadata_questions(asker):
 
 
 def pipeline_item(q):
+    if "wire_fields" in q:
+        return dict(q["wire_fields"], name=q["name"], file=answer_file(q))
     item = {"name": q["name"], "query": q["query"], "file": answer_file(q)}
     if q.get("path"):
         item["path"] = q["path"]

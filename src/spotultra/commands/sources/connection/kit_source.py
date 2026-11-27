@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from spotultra_source_adapters.runtime import identity
+from spotultra_source_adapters.runtime import identity, registration
 
 from ....core import library
 from ....core.kit import names as kit_names
@@ -19,16 +19,16 @@ def setup(root: Path, entry: dict, connection_type: str, name: str) -> dict:
     resolved, owns = resolve.chain(root, entry[manifest["source"]])
     if resolved["style"] == kit_names.kit_settings()["adapter_style"]:
         adapter, digest = protocol.release(resolved)
-        binding = kit_names.kit_settings()["adapter_transports"][adapter.TRANSPORT]
-        if entry.get(manifest["slot"]) != binding["slot"] or (
-            adapter.TRANSPORT == "sql_server" and entry.get("path") != protocol.sql_binding(connection_type)["path"]
-        ):
-            raise ProjectError(kit_names.messages()["pipeline"]["protocol_slot"])
+        try:
+            registration(adapter, connection_type, entry, resolved["sink"])
+        except ValueError as error:
+            raise ProjectError(str(error)) from error
         resolved = dict(
             resolved,
             release_identity=identity(adapter, digest),
             adapter_digest=digest,
             transport=adapter.TRANSPORT,
+            connector=connection_type,
             methods=adapter.METHODS,
             count={"kind": adapter.COUNT_KIND},
         )
@@ -69,8 +69,6 @@ class Source:
         }
         resolved = self.source[keys["resolved"]]
         slot = entry[layout.names()["profiling_manifest"]["slot"]]
-        if resolved["style"] == kit_names.kit_settings()["adapter_style"] and resolved["transport"] == "sql_server":
-            slot = protocol.sql_binding(self.source[keys["connection_type"]])["slot"]
         text = kit_pipeline.definition(slot, resolved, ids, values)
         name = catalog_context.item(self.kind, self.root, route["pipeline_name"].format(name=route["name"], connection=self.connection_id))
         found = kit_items.deploy(self.work, self.workspace, [("pipeline", self.state, name, [kit_items.part(kit_names.pipeline()["part"], text)])], self.say)

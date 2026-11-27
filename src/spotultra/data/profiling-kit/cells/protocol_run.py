@@ -83,7 +83,8 @@ def protocol_partial(engine, req, state, reason="protocol_incomplete"):
 
 def protocol_question(req, kind, pos, identity, target):
     answer = "parquet" if req["source"]["resolved"]["sink"] == "parquet" else "text"
-    return new_question(dict(target, answer=answer), f"{kind}_{pos}", kind, object=identity)
+    payload = {"wire_fields": target} if "binding_phase" in target else target
+    return new_question(dict(payload, answer=answer), f"{kind}_{pos}", kind, object=identity)
 
 
 def protocol_queue(engine, req, state, kind, specs):

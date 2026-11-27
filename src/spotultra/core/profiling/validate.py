@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from spotultra_source_adapters.runtime import read_request
+from spotultra_source_adapters.runtime import binding, read_request, registration
 
 from ... import config, datafiles
 from ...errors import ProjectError, SpecError
@@ -101,7 +101,7 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
                 settings = config.data(*datafiles.PROFILING_KIT_SETTINGS)
                 if style == settings["adapter_style"]:
                     adapter, digest = protocol.release(merged)
-                    if merged["sink"] != settings["adapter_transports"][adapter.TRANSPORT]["sink"]:
+                    if merged["sink"] != binding(adapter.TRANSPORT)[0].SINK:
                         raise ValueError("sink for the installed adapter transport")
                     first = read_request(adapter, merged["options"], "inventory", None, None, settings["protocol_limits"]["request_bytes"])
                     rendered = {"adapter": merged["adapter"], "sha256": digest, "methods": adapter.METHODS, "inventory": first, "access": merged["access"]}
@@ -170,9 +170,8 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
             if source["style"] == protocol_settings["adapter_style"]:
                 try:
                     adapter, _ = protocol.release(source)
-                    slot = protocol_settings["adapter_transports"][adapter.TRANSPORT]["slot"]
-                    if adapter.TRANSPORT == "sql_server" and entry.get("path") != protocol.sql_binding(connection_type)["path"]:
-                        raise ValueError("The SQL connection requires its shipped database path mapping")
+                    registration(adapter, connection_type, entry, source["sink"])
+                    slot = entry["slot"]
                 except ValueError as error:
                     return [*problems, names.problem(path, paths.join(prefix), str(error))]
             if entry.get(manifest["slot"]) != slot:

@@ -6,8 +6,8 @@ query_timeout: '02:00:00'
 activity_timeout: '0.12:00:00'
 root_folder: Files
 markers:
-  get_copy: GET_COPY
-  post_copy: POST_COPY
+  inventory_copy: INVENTORY_COPY
+  measure_copy: MEASURE_COPY
   activities: ACTIVITIES
   activity_timeout: ACTIVITY_TIMEOUT
   answers_folder: ANSWERS_FOLDER
@@ -213,13 +213,13 @@ http_post_read:
   requestBody: {value: '@item().body', type: Expression}
   additionalHeaders: 'Content-Type: application/json'
 
-http_method_name: ReadMethod{round}
-post_suffix: Post
-http_method_branch:
+read_phase_name: ReadMethod{round}
+measure_suffix: Measure
+read_phase_branch:
   name: '{{NAME}}'
   type: IfCondition
   dependsOn: []
   typeProperties:
-    expression: {value: "@equals(item().method, 'POST')", type: Expression}
-    ifTrueActivities: ['{{POST_COPY}}']
-    ifFalseActivities: ['{{GET_COPY}}']
+    expression: {value: "@equals(item().binding_phase, 'row_count')", type: Expression}
+    ifTrueActivities: ['{{MEASURE_COPY}}']
+    ifFalseActivities: ['{{INVENTORY_COPY}}']

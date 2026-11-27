@@ -92,7 +92,7 @@ A release adapter supplies source-specific request construction, continuation an
 
 | Member | Contract |
 |---|---|
-| `INTERFACE`, `TRANSPORT`, `METHODS`, `COUNT_KIND` | Interface version 1. Transport is `http` or `sql_server`. Methods map `inventory` and `row_count` individually to GET/POST or SELECT. Count meaning is `measured`, `estimated` or `declared`. |
+| `INTERFACE`, `TRANSPORT`, `METHODS`, `COUNT_KIND` | Interface version 1. Transport names an installed reviewed binding. Methods map `inventory` and `row_count` individually to reads the binding supports. The built-in HTTP and SQL Server bindings support GET/POST and SELECT respectively. Count meaning is `measured`, `estimated` or `declared`. |
 | `validate(options)` | Validate the entire options mapping on both hosts. Raise ValueError for unsupported configuration. |
 | `request(options, kind, identity, cursor)` | Return a read request. Initial inventory receives None for cursor. Later inventory receives exactly the previous page’s opaque token. A count receives its native string identity. HTTP accepts safe relative path segments, optional string-valued query parameters and a JSON body for POST. SQL accepts a read-only query constructed by the reviewed driver. Preserve native identity when binding data. |
 | `inventory(options, raw)` | Decode bounded native bytes and return an iterable of objects and the next nonempty string cursor, or None at the end. Each object has exactly `id` (nonempty native string), `fields` (native field-name to native type mapping) and `countable` (boolean). Implement source-specific capability rules here. Detect duplicate source field names before building the mapping. |
@@ -109,3 +109,20 @@ The distributed `sql_server_schema_catalog` adapter uses SELECT on `sys.schemas`
 ```
 
 Use an isolated catalog with `{"source":"schema_catalog","structure":"tabular","path":"{SERVER};{DATABASE}","proven":false,"slot":{"transport":"managed_sql"}}` under the actual SQL connector key. The fixture under `tests/fixtures/release_adapters/station_archive.py` illustrates a separate HTTP service with opaque continuation, a native tab-separated inventory, capability membership and a POST aggregate returning decimal text. Its test installs that additional file and registration after computing the common notebook digest.
+
+### Adding a managed transport binding
+
+Install a reviewed single-file module in `src/spotultra_source_adapters/bindings/<binding_id>.py` in the same distribution on both hosts. The driver selects its ID through `TRANSPORT`. The catalog selects the driver and the binding's declared registration slot. The shared runtime discovers drivers and bindings by installed ID. A new binding for a supported Fabric Copy source needs no new common dispatch, pipeline template, catalog rule or notebook cell. The runtime receipt includes `binding_member` and `binding_sha256` alongside the driver identity. A change to either member invalidates reuse.
+
+| Binding member | Version 1 contract |
+|---|---|
+| `INTERFACE`, `SLOT`, `SINK`, `READS` | Declare interface 1, the catalog transport slot name, the existing binary or Parquet landing format and a nonempty set of read operations. A driver can use only these operations. |
+| `connection_path(connector_kind)` | Validate the Fabric connection type when the host requires a specific connector. Return the exact permitted path pattern or None. The registered mapping must match this result. |
+| `encode(method, target, cursor)` | Validate the driver’s read target against the provider’s read grammar. Return a dict of string-valued Copy item fields and the encoded request bytes whose length the engine must check. Count every variable part of the provider request. Reject unsafe paths, unsupported request forms and embedded credentials. The engine reserves name, file and binding_phase, and independently checks the actual serialized pipeline batch. |
+| `copy_source(connector_kind, method, templates)` | Return a fresh Fabric Copy **source** object including datasetSettings and the expressions that consume the encoded fields. The common compiler binds the selected connection, supplies the lakehouse sink, and controls activity order, authorization and the inventory/measurement branch. Leave linked services, connection references, credentials and sinks out of the returned object. Reviewed modules must not perform independent network or filesystem operations to service a request. |
+
+The included HTTP binding can forward a returned cursor through one of the paging headers `X-Page-Token`, `X-Next-Cursor` or `X-Continuation-Token`. Return `headers` alongside the relative path and query, with the original cursor as the value. The binding rejects control characters and other header names. Copy supplies the connection’s credentials. The regression control in tests/fixtures/release_bindings/sftp_files.py shows another binding using an SFTP single-file read, two provider-specific item fields and native binary replies.
+
+This interface targets connectors that Fabric can execute as managed Copy source reads through the selected connection, with bounded replies landed in the supported formats. Provider reachability, connection configuration and read permissions remain deployment prerequisites. A service requiring a persistent socket or a host with no managed connector needs a separately supported host facility or bridge. A new profile fact meaning also requires a common model decision.
+
+For independent verification, pin the core commit and notebook digest, add only a binding module, driver module and catalog registration, rebuild the wheel, and compare common wheel members. Drive discovery through the printed plan and approval and compare native requests, readback, terminal failures and reuse against independent expectations. Confirm both installed member hashes in the notebook receipt.
