@@ -42,6 +42,7 @@ class Project:
     home: Path | None = None
     connections: list = field(default_factory=list)
     sources: dict = field(default_factory=dict)
+    catalog: Path | None = None
 
     def path(self, name: str) -> Path:
         return self.dir / name
@@ -208,17 +209,17 @@ def _single(params: dict, config_file: Path) -> dict:
     return params
 
 
-def resolve_source(project: Project) -> dict:
-    return resolve(project.source)
+def resolve_source(project: Project, templates: dict) -> dict:
+    return resolve(project.source, templates)
 
 
-def resolve_sources(project: Project) -> dict[str | None, dict]:
+def resolve_sources(project: Project, templates: dict) -> dict[str | None, dict]:
     if not project.sources:
-        return {None: resolve(project.source)}
+        return {None: resolve(project.source, templates)}
     resolved, owners = {}, {}
     for name, given in project.sources.items():
         try:
-            resolved[name] = resolve(given, project.prefix(name))
+            resolved[name] = resolve(given, templates, project.prefix(name))
         except ProjectError as e:
             raise ProjectError(_texts()["in_source"].format(name=name, message=e)) from None
         for expression in resolved[name]["expressions"]:
@@ -228,11 +229,10 @@ def resolve_sources(project: Project) -> dict[str | None, dict]:
     return resolved
 
 
-def resolve(given: dict, prefix: str | None = None) -> dict:
+def resolve(given: dict, templates: dict, prefix: str | None = None) -> dict:
     keys, named = _spec(), _keys()
     source = dict(given)
     if named["template"] in source:
-        templates = library.sources()
         template = templates.get(source[named["template"]])
         if template is None:
             raise ProjectError(library.refusal("unknown_template", template=source[named["template"]], available=config.listed(templates)))

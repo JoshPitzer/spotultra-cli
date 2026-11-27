@@ -17,7 +17,7 @@ from spotultra.errors import ProjectError, SpecError
 def _build(project_dir, report_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = writer.load(report_dir / "report.yaml")
-    shipped = settings.report_template(project_dir)
+    shipped = settings.report_template(catalog_roots.catalog_root())
     return writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
 
 
@@ -37,7 +37,7 @@ def test_builds_pages_and_visuals(project_dir, report_dir, tmp_path):
 def test_visuals_take_the_visual_slots_in_order_and_share_the_room_unused_slots_leave(project_dir, report_dir, tmp_path):
     visuals = _visuals(_build(project_dir, report_dir, tmp_path))
     chart, table = (next(v["position"] for v in visuals if v["visual"]["visualType"] == kind) for kind in ("clusteredBarChart", "tableEx"))
-    places = [slot for slot in settings.report_template(project_dir)["layout"]["slots"] if slot["role"] == "visual"]
+    places = [slot for slot in settings.report_template(catalog_roots.catalog_root())["layout"]["slots"] if slot["role"] == "visual"]
     assert [(v["x"], v["y"], v["width"]) for v in (chart, table)] == [(slot["x"], slot["y"], slot["width"]) for slot in places[:2]]
     assert chart["y"] + chart["height"] == table["y"] + table["height"] == max(slot["y"] + slot["height"] for slot in places)
 
@@ -68,14 +68,14 @@ def test_rejects_bad_fields(project_dir, report_dir, tmp_path, old, new, message
 def _build_with_rules(project_dir, report_dir, tmp_path, rules):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=rules)
     spec = writer.load(report_dir / "report.yaml")
-    shipped = {**settings.report_template(project_dir), "rules": rules}
+    shipped = {**settings.report_template(catalog_roots.catalog_root()), "rules": rules}
     return writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
 
 
 def test_cards_bind_the_zero_companion_and_keep_the_measure_name(project_dir, report_dir, tmp_path):
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("figures: [Revenue, {Orders: Order count}]", "figures: [Revenue, Orders, {Orders: Order count}]"))
-    result = _build_with_rules(project_dir, report_dir, tmp_path, settings.report_template(project_dir)["rules"])
+    result = _build_with_rules(project_dir, report_dir, tmp_path, settings.report_template(catalog_roots.catalog_root())["rules"])
     visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
     projections = [v["visual"]["query"]["queryState"]["Data"]["projections"][0] for v in visuals if v["visual"]["visualType"] == "cardVisual"]
     assert sorted((p["field"]["Measure"]["Property"], p.get("displayName")) for p in projections) == [
@@ -101,7 +101,7 @@ def test_cards_bind_the_companion_by_the_template_suffix_when_the_model_has_no_e
     for table in model.tables:
         for measure in table.measures:
             measure.zero_for = None
-    spec, shipped = writer.load(report_dir / "report.yaml"), settings.report_template(project_dir)
+    spec, shipped = writer.load(report_dir / "report.yaml"), settings.report_template(catalog_roots.catalog_root())
     result = writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
     visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
     bound = {
@@ -116,11 +116,13 @@ def test_check_warns_on_a_wide_measureless_grid(project_dir, report_dir, tmp_pat
     path = report_dir / "report.yaml"
     wide = "values: Order[Id], Order[Amount], Order[Shipped], Customer[Segment]"
     path.write_text(path.read_text().replace("values: Order[Id], Revenue", wide))
-    result = _build_with_rules(project_dir, report_dir, tmp_path, settings.report_template(project_dir)["rules"])
+    result = _build_with_rules(project_dir, report_dir, tmp_path, settings.report_template(catalog_roots.catalog_root())["rules"])
     assert len(result["warnings"]) == 1
     assert result["warnings"][0].startswith("table 'Orders': 4 columns from 2 tables and no measure") and "add a measure" in result["warnings"][0]
     path.write_text(path.read_text().replace(wide, wide + ", Revenue"))
-    assert _build_with_rules(project_dir, report_dir, tmp_path / "with_measure", settings.report_template(project_dir)["rules"])["warnings"] == []
+    assert (
+        _build_with_rules(project_dir, report_dir, tmp_path / "with_measure", settings.report_template(catalog_roots.catalog_root())["rules"])["warnings"] == []
+    )
 
 
 def _visuals(result, page="p01_overview"):
@@ -134,7 +136,7 @@ def _prop(visual, obj, key):
 def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_dir, report_dir, tmp_path):
     from spotultra.core.report import theme as theme_mod
 
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     values = theme_mod.values_of(template["theme"], template["layout"])
     result = _build(project_dir, report_dir, tmp_path)
     published = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
@@ -219,7 +221,7 @@ def test_template_problems_name_every_key_the_writer_reads(project_dir):
     from spotultra.core.report import theme as theme_mod
     from spotultra.core.report.template import validation as template_validation
 
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     assert template_validation.template_problems(template) == []
     assert template_validation.template_problems(template, {"layout": {"fit": {"inner": 40}}}) == []
     merged = theme_mod.values_of(template["theme"], template["layout"], {"layout": {"fit": {"inner": 40}, "tooltip": {"row_heights": {"cards": 100}}}})
@@ -267,7 +269,7 @@ def test_template_problems_refuse_what_an_agent_might_write(project_dir):
     from spotultra.core.report import theme as theme_mod
     from spotultra.core.report.template import validation as template_validation
 
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     broken = yaml.safe_load(yaml.safe_dump(template))
     broken["theme"]["name"] = "Spot/Ultra"
     broken["theme"]["colors"]["ink"] = "blue"
@@ -319,11 +321,11 @@ def test_visual_titles_gradient_and_date_names_follow_the_template(project_dir, 
     assert "text" not in bar["visual"]["visualContainerObjects"]["title"][0]["properties"] and "dataPoint" not in bar["visual"]["objects"]
     text = (project_dir / "model.yaml").read_text().replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue]}\n")
     text = text.replace("measures:\n", "  Calendar:\n    m: '#table(type table [Day = date], {})'\n    columns: {Day: date}\nmeasures:\n", 1)
-    model, _ = model_spec.load(project_dir / "model.yaml", text=text, rules=settings.rules(project_dir))
+    model, _ = model_spec.load(project_dir / "model.yaml", text=text, rules=settings.rules(catalog_roots.catalog_root()))
     prior = next(m for m in model.table("_Measures").measures if m.name == "Revenue Prior Year")
     assert prior.expr == "CALCULATE([Revenue], SAMEPERIODLASTYEAR('Calendar'[Day]))"
     with pytest.raises(SpecError, match="compare: needs a Calendar table with a Day column"):
-        model_spec.load(project_dir / "model.yaml", text=text.replace("  Calendar:\n", "  Cal:\n"), rules=settings.rules(project_dir))
+        model_spec.load(project_dir / "model.yaml", text=text.replace("  Calendar:\n", "  Cal:\n"), rules=settings.rules(catalog_roots.catalog_root()))
 
 
 def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_template(project_dir, report_dir, tmp_path):
@@ -343,12 +345,12 @@ def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_templa
         "tables": [{"name": "SalesOrder", "rows": 10, "columns": [{"name": "OrderDate", "type": "Date", "min": "2024-01-05", "max": "2024-03-01"}]}],
         "joins": [],
     }
-    text = draft.model_yaml("Shop", profile, {}, settings.rules(project_dir))
+    text = draft.model_yaml("Shop", profile, {}, settings.rules(catalog_roots.catalog_root()))
     assert 'each "Q" & Text.From(Date.QuarterOfYear([Date])) & "/" & Text.From(Date.Year([Date]))' in text
     assert "  SalesOrder:\n" in text and "Sales Order" not in text
     model_text = (project_dir / "model.yaml").read_text().replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue]}\n")
     model_text = model_text.replace("measures:\n", "  Date:\n    m: '#table(type table [Date = date], {})'\n    columns: {Date: date}\nmeasures:\n", 1)
-    model, _ = model_spec.load(project_dir / "model.yaml", text=model_text, rules=settings.rules(project_dir))
+    model, _ = model_spec.load(project_dir / "model.yaml", text=model_text, rules=settings.rules(catalog_roots.catalog_root()))
     assert next(m for m in model.table("_Measures").measures if m.name == "Revenue Prior Year").folder == "Comparisons"
     visuals = _visuals(_build(project_dir, report_dir, tmp_path))
     bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
@@ -404,7 +406,7 @@ def test_transform_subtitle_databars_and_tile_slicers_follow_the_template(projec
 def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path):
     from spotultra.core.report.template import validation as template_validation
 
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     broken = yaml.safe_load(yaml.safe_dump(template))
     broken["styles"]["heatmap"]["bogus"] = 1
     broken["styles"]["wording"]["extra"] = "x"
@@ -555,7 +557,7 @@ def test_subtitle_longer_than_the_header_is_rejected(project_dir, report_dir, tm
 def test_the_title_and_slicers_take_their_slots_and_slicers_share_the_room_an_unused_slot_leaves(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     visuals = _visuals(result)
-    places = settings.report_template(project_dir)["layout"]["slots"]
+    places = settings.report_template(catalog_roots.catalog_root())["layout"]["slots"]
     held = next(slot for slot in places if slot["role"] == "title")
     rooms = [slot for slot in places if slot["role"] == "slicer"]
     title = next(v for v in visuals if v["visual"]["visualType"] == "textbox")
@@ -607,16 +609,16 @@ def test_project_theme_overrides_the_library_theme(project_dir, report_dir, tmp_
     (project_dir / "brand.yaml").write_text("colors: {ink: '#101010', accent: '#FF6600'}\ndata_colors: ['#FF6600', '#0066FF']\n")
     (project_dir / "spotultra.yaml").write_text(f"project: {MODEL_PROJECT}\nname: Shop\nworkspace: {WORKSPACE}\ntheme: brand.yaml\n")
     project = proj.load(project_dir)
-    data = theme_mod.merged(settings.report_template(project_dir)["theme"], project.theme)
-    assert data["colors"]["ink"] == "#101010" and data["colors"]["muted"] == settings.report_template(project_dir)["theme"]["colors"]["muted"]
-    assert data["data_colors"] == ["#FF6600", "#0066FF"] and data["fonts"] == settings.report_template(project_dir)["theme"]["fonts"]
+    data = theme_mod.merged(settings.report_template(catalog_roots.catalog_root())["theme"], project.theme)
+    assert data["colors"]["ink"] == "#101010" and data["colors"]["muted"] == settings.report_template(catalog_roots.catalog_root())["theme"]["colors"]["muted"]
+    assert data["data_colors"] == ["#FF6600", "#0066FF"] and data["fonts"] == settings.report_template(catalog_roots.catalog_root())["theme"]["fonts"]
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = writer.load(report_dir / "report.yaml")
     result = writer.write(
         spec,
         model,
         tmp_path / "out",
-        settings.report_template(project_dir),
+        settings.report_template(catalog_roots.catalog_root()),
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
         None,
@@ -726,7 +728,7 @@ def test_figures_take_their_slots_and_a_tooltip_page_fits_its_content(project_di
     cards = [v["position"] for v in _visuals(result, "p03_cards_tip") if v["visual"]["visualType"] == "cardVisual"]
     assert sorted((c["x"], c["y"]) for c in cards) == [(8, 8), (8, 80), (200, 8), (200, 80)] and all(c["width"] >= 184 for c in cards)
     assert tip["height"] == 80 + 64 + 8 and tip["width"] == 400
-    places = [slot for slot in settings.report_template(project_dir)["layout"]["slots"] if slot["role"] == "figure"]
+    places = [slot for slot in settings.report_template(catalog_roots.catalog_root())["layout"]["slots"] if slot["role"] == "figure"]
     page = sorted((v["position"] for v in _visuals(result, "p03_cards") if v["visual"]["visualType"] == "cardVisual"), key=lambda p: p["x"])
     assert [(c["x"], c["y"], c["width"], c["height"]) for c in page] == [(slot["x"], slot["y"], slot["width"], slot["height"]) for slot in places]
 
@@ -784,7 +786,7 @@ def test_cards_take_a_trend_axis(project_dir, report_dir, tmp_path):
 def test_card_values_in_millions_always_abbreviate(project_dir):
     from spotultra.core.report import pbir
 
-    fit = settings.report_template(project_dir)["layout"]["fit"]
+    fit = settings.report_template(catalog_roots.catalog_root())["layout"]["fit"]
     assert pbir.display_units("$16,235,881", 600, 20.0, fit) == ("1000000", 1)
     assert pbir.display_units("$36,241", 296, 20.0, fit) == ("0", None)
     assert pbir.display_units("32.0%", 100, 20.0, fit) == ("0", None)
@@ -831,7 +833,7 @@ def test_the_old_row_vocabulary_is_refused_with_its_line_and_the_new_word(projec
 def test_report_build_rejects_escaping_name_and_preserves_previous_on_error(project_dir, report_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = writer.load(report_dir / "report.yaml")
-    library = settings.report_template(project_dir)
+    library = settings.report_template(catalog_roots.catalog_root())
     out = tmp_path / "build"
     folder = writer.write(spec, model, out, library, "test")["folder"]
     before = {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}

@@ -4,6 +4,7 @@ import pytest
 from visual_test_support import template_rules
 
 from spotultra.core import settings
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import slots, writer
 from spotultra.core.report.layout import Box
@@ -100,7 +101,7 @@ def test_shared_text_in_a_grid_stays_disjoint_and_contains_each_original():
 
 def test_nested_slicer_paints_above_its_panel_without_changing_tab_order(project_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     template["layout"]["slots"] = [
         {"role": "slicer", "x": 150, "y": 100, "width": 150, "height": 70},
         {"role": "slicer", "x": 720, "y": 100, "width": 160, "height": 70},

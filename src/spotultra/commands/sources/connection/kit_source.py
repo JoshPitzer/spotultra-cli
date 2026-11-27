@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ....core import library, naming
+from ....core import library
 from ....core.kit import names as kit_names
 from ....core.kit import pipeline as kit_pipeline
 from ....core.kit import request
@@ -8,6 +8,7 @@ from ....core.kit import result as kit_result
 from ....core.profiling import resolve
 from ....errors import ProjectError
 from ....exchange import layout
+from ...shared import catalog_context
 from . import kit_items, kit_passes, kit_relationships, kit_state, messages
 
 
@@ -46,7 +47,7 @@ class Source:
             keys["notebook"]: self.items[kinds["notebook"]],
         }
         text = kit_pipeline.definition(entry[layout.names()["profiling_manifest"]["slot"]], self.source[keys["resolved"]], ids, values)
-        name = naming.item(self.kind, self.root, route["pipeline_name"].format(name=route["name"], connection=self.connection_id))
+        name = catalog_context.item(self.kind, self.root, route["pipeline_name"].format(name=route["name"], connection=self.connection_id))
         found = kit_items.deploy(self.work, self.workspace, [("pipeline", self.state, name, [kit_items.part(kit_names.pipeline()["part"], text)])], self.say)
         self.job = ("pipeline", found[self.kind], self.kind)
         names = layout.names()

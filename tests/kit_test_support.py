@@ -361,7 +361,7 @@ def _tools(tenant):
 
 
 def _run_settings() -> dict:
-    return kit_request.flat_settings(catalog_settings.discovery())
+    return kit_request.flat_settings(catalog_settings.discovery(catalog_roots.catalog_root()))
 
 
 def _home(root: Path) -> Path:

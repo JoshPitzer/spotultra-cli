@@ -49,8 +49,8 @@ def _reached(root: Path, entry: dict | None, connection_id: str, connection_type
     return reach.reach(entries.forms(entry) if entry else None, connection_type, path, connection_id, readme)
 
 
-def _run_settings(root: Path) -> dict:
-    given = request.run_settings(settings.discovery())
+def _run_settings(root: Path, discovery: dict) -> dict:
+    given = request.run_settings(discovery)
     shipped = request.run_settings(yaml.safe_load((packaged.settings_source() / catalog_layout.DISCOVERY_FILE).read_text()))
     lacking = request.missing(given, shipped)
     if lacking:
@@ -93,9 +93,10 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
     through_source = entry is not None and entries.route_of(entry) == route["source_route"]
     read, shortcut = (None, None) if through_source else _reached(root, entry, connection_id, connection_type, path)
     held = request.store(connection_id, str(record.get(names["members"]["connection_name"]) or ""), details, entries.contents(root, entry))
-    run_settings, source_name = _run_settings(root), context.source_name(root, stored) or connection_id
+    discovery = settings.discovery(root)
+    run_settings, source_name = _run_settings(root, discovery), context.source_name(root, stored) or connection_id
     if through_source:
-        return _source(root, work, chosen, connection_id, stored, connection_type, path, entry, source_name, held, run_settings, refresh, say)
+        return _source(root, work, chosen, connection_id, stored, connection_type, path, entry, source_name, held, run_settings, discovery, refresh, say)
     work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root, connection_id)
     items = kit_items.items(root, work, chosen, say)
     if shortcut is not None:
@@ -124,17 +125,18 @@ def _source(
     name: str,
     held: dict,
     run_settings: dict,
+    discovery: dict,
     refresh: bool,
     say,
 ) -> dict:
     file = entry[layout.names()["profiling_manifest"]["source"]]
-    _, problems = validate.source(root, file, request.flat_settings(settings.discovery()))
+    _, problems = validate.source(root, file, request.flat_settings(discovery))
     if problems:
         raise SpecError(config.listed(problems))
     setup = kit_source.setup(root, entry, connection_type, name)
     work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root, connection_id)
     items = kit_items.items(root, work, workspace, say)
-    asked = (run_settings, settings.discovery()[kit_names.route()["settings"]["sample_rows"]], held, refresh)
+    asked = (run_settings, discovery[kit_names.route()["settings"]["sample_rows"]], held, refresh)
     source = kit_source.Source(root, work, workspace, items, connection_id, setup, asked, say)
     source.pipeline(entry, kit_source.slot_values(entry, path))
     plan = source.plan()

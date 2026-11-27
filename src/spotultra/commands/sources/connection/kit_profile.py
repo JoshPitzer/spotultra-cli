@@ -3,12 +3,12 @@ from pathlib import Path
 
 from .... import config
 from ....core import connection, library, raw
-from ....core.discovery import probe, render
+from ....core.discovery import probe
 from ....core.kit import names as kit_names
 from ....core.kit import result as kit_result
 from ....core.project import DISCOVERY_DIR, PROFILE_FILE, Project, resolve_source
 from ....exchange import layout
-from .. import discover as discover_cmd
+from .. import publication
 from . import context, messages
 
 
@@ -16,21 +16,19 @@ def write(root: Path, connection_id: str, stored: dict, connection_type: str, pa
     names = layout.names()
     record_keys, shown = names["connection_record"], names["result"]
     folder = connection.home(root, connection_id)
-    template, reason = probe.choose_template(connection_type, kit_result.formats(profiled))
+    templates = library.sources()
+    template, reason = probe.choose_template(connection_type, kit_result.formats(profiled), templates=templates)
     say(reason)
     params = library.connection_params(template, path) if template else {}
     source_name = context.source_name(root, stored)
     config_given = context.template_config(template, params) if template else {}
-    project = Project(folder, context.project_name(source_name, connection_id), "", config_given, connection_id)
+    project = Project(folder, context.project_name(source_name, connection_id), "", config_given, connection_id, catalog=root)
     work = project.work / DISCOVERY_DIR
-    work.mkdir(parents=True, exist_ok=True)
     draft_path = work / names["work_files"]["model_draft"]
     if template:
-        discover_cmd.write(project, resolve_source(project), work, summary, say, draft_path)
+        publication.write(project, resolve_source(project, templates=templates), work, summary, say, draft_path, **publication.draft_inputs(project))
     else:
-        (folder / PROFILE_FILE).write_text(render.markdown(project.name, summary))
-        (work / names["work_files"]["profile_json"]).write_text(render.to_json(summary))
-        draft_path.unlink(missing_ok=True)
+        publication.without_draft(project, work, summary, draft_path)
     tables = len(summary[names["profile_record"]["tables"]])
     status, tried = kit_result.status(profiled), kit_result.attempt(profiled)
     if tried and tried[kit_names.route()["result"]["status"]] == status:

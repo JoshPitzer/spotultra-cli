@@ -36,7 +36,7 @@ def _slicers(project_dir, report_dir, tmp_path) -> dict:
         writer.load(report_dir / "report.yaml"),
         model,
         tmp_path / "out",
-        settings.report_template(project_dir),
+        settings.report_template(catalog_roots.catalog_root()),
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )
@@ -155,7 +155,7 @@ def test_several_navigation_slots_are_separate_buttons_one_for_each_page(project
     settings.set_values(catalog_records.report_template_dir(catalog_roots.catalog_root()), {"layout": {"slots": held}})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     (report_dir / "report.yaml").write_text("name: Shop Report\npages:\n  - name: Overview\n    figures: [Revenue]\n  - name: More\n    figures: [Orders]\n")
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     built = writer.write(
         writer.load(report_dir / "report.yaml"), model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111"
     )
@@ -233,7 +233,7 @@ def test_a_template_takes_the_navigation_look_and_page_buttons_are_drawn_with_it
     from_example.arrange(folder, found)
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     (report_dir / "report.yaml").write_text("name: Shop Report\npages:\n  - name: Overview\n    figures: [Revenue]\n  - name: More\n    figures: [Orders]\n")
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     built = writer.write(
         writer.load(report_dir / "report.yaml"), model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111"
     )
@@ -280,7 +280,7 @@ def test_an_unfilled_navigation_slot_is_outlined_in_the_navigation_look(project_
     settings.set_values(catalog_records.report_template_dir(catalog_roots.catalog_root()), {"layout": {"slots": held}})
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     (report_dir / "report.yaml").write_text("name: Shop Report\npages:\n  - name: Overview\n    figures: [Revenue]\n  - name: More\n    figures: [Orders]\n")
-    template = settings.report_template(project_dir)
+    template = settings.report_template(catalog_roots.catalog_root())
     built = writer.write(
         writer.load(report_dir / "report.yaml"),
         model,

@@ -39,7 +39,9 @@ def _image(tmp_path: Path, name: str = "contoso.png") -> Path:
 def _build(project_dir, report_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = writer.load(report_dir / "report.yaml")
-    return writer.write(spec, model, tmp_path / "out", settings.report_template(project_dir), "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
+    return writer.write(
+        spec, model, tmp_path / "out", settings.report_template(catalog_roots.catalog_root()), "powerbi://example/Test", "11111111-1111-1111-1111-111111111111"
+    )
 
 
 def _visuals(result: dict, page: str = "p01_overview") -> list[dict]:

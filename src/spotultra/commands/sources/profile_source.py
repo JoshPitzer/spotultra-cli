@@ -19,7 +19,7 @@ def run(action: str | None, name: str | None, approved: bool = False):
     if action is None:
         return entries.listing(root)
     if action == actions["check"]:
-        return validate.check(root, request.flat_settings(settings.discovery()), name)
+        return validate.check(root, request.flat_settings(settings.discovery(root)), name)
     return proven(root, name, approved)
 
 
@@ -28,7 +28,7 @@ def proven(root: Path, connection_type: str | None, approved: bool) -> dict:
         raise ProjectError(_texts()["needs_type"])
     if not approved:
         raise ProjectError(_texts()["needs_approval"].format(connection_type=connection_type, flag=instructions.option("approved")))
-    return record.proven(root, connection_type, request.flat_settings(settings.discovery()))
+    return record.proven(root, connection_type, request.flat_settings(settings.discovery(root)))
 
 
 def register(command) -> None:

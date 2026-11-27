@@ -8,10 +8,12 @@ from visual_test_support import template_rules
 
 from spotultra.commands.develop import check
 from spotultra.commands.develop import edit as edit_flow
+from spotultra.commands.shared import catalog_context
 from spotultra.commands.shared.publish import building, deployment, loading
 from spotultra.commands.shared.session import opening
-from spotultra.core import naming, pbip
+from spotultra.core import pbip
 from spotultra.core.catalog import naming as catalog_naming
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.catalog.layout import MODEL_KIND
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model.parsing import terms
@@ -31,7 +33,7 @@ def _unnamed(project_dir: Path) -> Path:
 
 
 def _expected(project) -> str:
-    return naming.item(MODEL_KIND, project.dir, project.name, project.requirement)
+    return catalog_context.item(MODEL_KIND, catalog_roots.catalog_root(), project.name, project.requirement)
 
 
 def test_a_model_without_a_name_builds_deploys_and_checks_under_the_conventional_name(project_dir, catalog_root, tenant):

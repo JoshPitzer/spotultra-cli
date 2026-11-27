@@ -25,8 +25,8 @@ def test_init_writes_a_resolvable_project_for_every_template(workbench, template
     text = init_cmd.run(str(workbench / "p"), False, template, params, WORKSPACE, None, "Sales")
     loaded = project.load(workbench / "p")
     assert (loaded.name, loaded.workspace, loaded.source["template"]) == ("Sales", WORKSPACE, template)
-    assert project.resolve_source(loaded)["expressions"]["Source"]
-    table_m = project.resolve_source(loaded)["table_m"].strip()
+    assert project.resolve_source(loaded, templates=library.sources())["expressions"]["Source"]
+    table_m = project.resolve_source(loaded, templates=library.sources())["table_m"].strip()
     path = str(workbench / "p" / "spotultra.yaml")
     assert text.startswith(f"wrote {path}\n") and table_m in text
     assert len(text) <= len("wrote " + path) + len(table_m) + 200, len(text)
@@ -232,7 +232,7 @@ def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_temp
     loaded = project.load(workbench / "p")
     declared = yaml.safe_load(given["text"]).get("parameters") or {}
     assert loaded.source == {"parameters": declared, **yaml.safe_load(given["text"]), "params": {**given["params"], key: value}, "template": "custom"}
-    resolved = project.resolve_source(loaded)
+    resolved = project.resolve_source(loaded, templates=library.sources())
     assert resolved["expressions"]["Source"] == given["source_m"] and resolved["table_m"].strip() in text
     assert set(resolved["expressions"]) == {*declared, "Source"}
     model = guide_cmd.run(str(workbench / "p"), "model")
@@ -246,7 +246,7 @@ def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_temp
         assert not (workbench / "q").exists()
     else:
         init_cmd.run(str(workbench / "q"), False, None, [], WORKSPACE, source_file=str(file))
-        assert set(project.resolve_source(project.load(workbench / "q"))["expressions"]) == {"Source"}
+        assert set(project.resolve_source(project.load(workbench / "q"), templates=library.sources())["expressions"]) == {"Source"}
 
 
 def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp_path):

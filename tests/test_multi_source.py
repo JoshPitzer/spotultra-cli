@@ -12,7 +12,7 @@ from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.shared.publish import building, loading
 from spotultra.commands.shared.session import opening
 from spotultra.commands.sources import discover
-from spotultra.core import connection, project, requirement
+from spotultra.core import connection, library, project, requirement
 from spotultra.core.discovery import render
 from spotultra.core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR
 from spotultra.errors import ProjectError, SpecError
@@ -98,7 +98,7 @@ def test_two_source_init_takes_each_source_and_connection_from_its_profile(catal
     assert written["sources"]["ERP"] == {"template": "adls-delta", "params": {"SourceUrl": f"{LAKE}/erp"}}
     assert [(c["path"], c["connection"]) for c in written["connections"]] == [(f"{LAKE}/crm", CRM_ID), (f"{LAKE}/erp", ERP_ID)]
     assert "sources: CRM" in text and "none means CRM" in text
-    resolved = project.resolve_sources(project.load(folder))
+    resolved = project.resolve_sources(project.load(folder), templates=library.sources())
     assert set(resolved["CRM"]["expressions"]) == {"Source", "SourceUrl"} and set(resolved["ERP"]["expressions"]) == {"ERP_Source", "ERP_SourceUrl"}
     assert resolved["ERP"]["expressions"]["ERP_Source"] == "AzureStorage.DataLake(ERP_SourceUrl, [HierarchicalNavigation = true])"
     assert resolved["ERP"]["table_m"].strip() == 'DeltaLake.Table(ERP_Source{[Name = "{{Name}}"]}[Content])'

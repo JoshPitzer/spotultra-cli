@@ -4,6 +4,7 @@ from pathlib import Path
 from ... import config, datafiles
 from ...core import checks as checks_spec
 from ...core import dax, naming, settings, specyaml
+from ...core.catalog import naming as catalog_naming
 from ...core.catalog.layout import MODEL_KIND, REPORT_KIND
 from ...core.model import references
 from ...core.model.semantic import Model
@@ -11,8 +12,8 @@ from ...core.project import CHECKS_FILE, MODEL_FILE, REPORT_FILE, WORKFLOWS, Pro
 from ...core.report import writer as report_writer
 from ...errors import ServiceError, SpecError
 from ...exchange import layout
-from ..shared import target
-from ..shared.publish.loading import model_name, parse_model
+from ..shared import catalog_context, target
+from ..shared.publish.loading import parse_model
 from ..shared.publish.member_palette import report_palette_members
 from ..shared.session import command_run, opening
 
@@ -25,6 +26,8 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
     texts, keys = _texts(), layout.names()["result"]
     errors: list[str] = []
     warnings: list[str] = []
+    governing = catalog_context.root(project)
+    patterns = catalog_naming.naming(governing)
     model = None
     if project.report_only:
         if not project.path(REPORT_FILE).exists():
@@ -32,19 +35,18 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
         model = shape or work.shape(target.resolve(project))[0]
     else:
         try:
-            model, warnings, messages, locations = parse_model(project)
+            expected = naming.render(patterns, MODEL_KIND, project.name, project.requirement)
+            model, warnings, messages, locations = parse_model(project, expected)
             errors += messages
         except SpecError as e:
             errors += str(e).splitlines()
     result = {keys["model"]: model.name if model else None}
-    governing = naming.governed(project.dir, project.requirement)
     if model is not None and not project.report_only:
         result.update({keys["tables"]: len(model.tables), **model.counts()})
         references.resolve(model, locations, errors, warnings)
-        expected = model_name(project)
         if model.name != expected:
-            errors.append(naming.mismatch(governing, MODEL_KIND, project.path(MODEL_FILE), model.name, expected))
-    errors, warnings = _check_report(project, work, model, governing, result, keys, errors, warnings)
+            errors.append(naming.mismatch(patterns, catalog_naming.naming_path(governing), MODEL_KIND, project.path(MODEL_FILE), model.name, expected))
+    errors, warnings = _check_report(project, work, model, governing, patterns, result, keys, errors, warnings)
     errors = _check_checks(project, model, texts, result, keys, errors, warnings)
     if errors:
         raise SpecError("\n".join(dict.fromkeys(errors)))
@@ -52,16 +54,21 @@ def run(project: Project, work: target.Work, shape: Model | None = None) -> dict
     return result
 
 
-def _check_report(project, work, model, governing, result, keys, errors, warnings) -> tuple[list[str], list[str]]:
+def _check_report(project, work, model, governing, patterns, result, keys, errors, warnings) -> tuple[list[str], list[str]]:
     if model is not None and project.path(REPORT_FILE).exists():
         try:
             spec = report_writer.load(project.path(REPORT_FILE))
             report_name = config.data(*datafiles.PROJECT_SPEC_KEYS)[REPORT_FILE]["name"]
-            expected = naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
+            expected = naming.render(patterns, REPORT_KIND, project.name, project.requirement)
             if project.report_only and (spec.get(report_name) or expected) != expected:
-                errors.append(naming.mismatch(governing, REPORT_KIND, project.path(REPORT_FILE), str(spec.get(report_name)), expected))
-            template = settings.report_template(project.dir, project.requirement, chosen=project.report_template)
-            problems = settings.template_problems(project.dir, project.requirement, project.theme, template, project.report_template)
+                errors.append(
+                    naming.mismatch(
+                        patterns, catalog_naming.naming_path(governing), REPORT_KIND, project.path(REPORT_FILE), str(spec.get(report_name)), expected
+                    )
+                )
+            folder = settings.template_dir(governing, project.report_template)
+            template = settings.report_template_in(folder)
+            problems = settings.problems_in(folder, template, project.theme)
             errors += problems
             if not problems:
                 members = report_palette_members(project, spec, model, template, work, target.resolve(project))

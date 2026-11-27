@@ -59,7 +59,7 @@ DEPENDS_ON = {
     "core.raw": {"config", "datafiles", "errors", "core.storage"},
     "core.datasource": {"config", "datafiles", "errors", "core.catalog", "core.raw"},
     "core.connection": {"config", "datafiles", "errors", "core.catalog", "core.raw"},
-    "core.naming": {"config", "datafiles", "errors", "core.catalog"},
+    "core.naming": {"config", "datafiles", "errors"},
     "core.settings": {"config", "datafiles", "errors", "core.catalog", "core.report"},
     "core.requirement": {"config", "datafiles", "errors", "core.catalog", "core.raw", "core.datasource"},
     "core.project": {"config", "datafiles", "errors", "core.library", "core.mcode"},
@@ -238,6 +238,19 @@ def test_core_and_cli_read_only_the_shipped_data_from_config():
             if extra:
                 violations.append(f"{path.relative_to(PACKAGE)} uses config.{sorted(extra)}")
     assert not violations, violations
+
+
+def test_protected_modules_do_not_read_the_process_environment():
+    for path, parts in _modules():
+        if _unit(parts) not in SHIPPED_DATA_ONLY:
+            continue
+        tree = ast.parse(path.read_text())
+        os_names = {alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names if alias.name == "os"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module == "os":
+                assert not {alias.name for alias in node.names} & {"getenv", "environ", "environb", "getenvb"}, path
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in os_names:
+                assert node.attr not in {"getenv", "environ", "environb", "getenvb"}, path
 
 
 def test_command_units_form_a_hierarchy_without_cycles():

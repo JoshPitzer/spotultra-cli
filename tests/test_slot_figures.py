@@ -147,7 +147,7 @@ def test_figure_theme_slots_are_resolved_without_changing_other_cards(project_di
     style = _style()
     style["objects"]["label"][0]["properties"]["fontColor"] = {"solid": "{{colors.accent}}"}
     _, pages = _build(project_dir, report_dir, tmp_path, [style, {}])
-    colour = settings.report_template(project_dir)["theme"]["colors"]["accent"]
+    colour = settings.report_template(catalog_roots.catalog_root())["theme"]["colors"]["accent"]
     styled, ordinary = pages[0]
 
     assert _properties(styled, "objects", "label")["fontColor"]["solid"]["color"]["expr"]["Literal"]["Value"] == f"'{colour}'"

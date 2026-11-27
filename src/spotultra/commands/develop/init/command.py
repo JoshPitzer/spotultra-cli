@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 from .... import config, datafiles
-from ....core import datasource, naming, requirement, settings
+from ....core import datasource, library, requirement, settings
 from ....core import project as project_spec
 from ....core.catalog import inventory as catalog_inventory
 from ....core.catalog import layout as catalog_layout
@@ -14,7 +14,7 @@ from ....core.catalog import templates as catalog_templates
 from ....core.project import MODEL_FILE, PROJECT_FILE, WORKFLOWS, is_guid
 from ....errors import ProjectError
 from ....exchange import instructions, layout
-from ...shared import workspaces
+from ...shared import catalog_context, workspaces
 from ...shared.session import authorization, opening, project_records
 from . import sources as init_sources
 
@@ -55,9 +55,9 @@ def run(
     guid = _kept(directory, kind, force, root_catalog) or str(uuid.uuid4())
     home = project_records.project_home(root_catalog, kind, guid)
     directory = str(home) if in_catalog else directory
-    chosen = _chosen_template(report_template)
+    chosen = _chosen_template(root_catalog, report_template)
     if model:
-        text = _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind)
+        text = _init_report(directory, workspace, name, force, model, model_workspace, link, chosen, guid, home, kind, root_catalog)
         _authorize(authorized, Path(directory), workspace)
         return text
     root, path, config_data = _project_values(params, source_file, template, directory, force, link, guid, name, workspace, connection, chosen, workflow)
@@ -127,7 +127,7 @@ def _project_values(params, source_file, template, directory, force, link, guid,
 
 def _write_project(root, path, config_data, home, guid, kind, link, authorized, workspace) -> str:
     loaded = _save_project(root, path, config_data, home, guid, kind, workspace)
-    resolved = project_spec.resolve_sources(loaded)[loaded.first_source]
+    resolved = project_spec.resolve_sources(loaded, templates=library.sources())[loaded.first_source]
     table_m = resolved[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
     lines = [told["wrote"].format(path=path), _registered(link, guid), told["table_m"].format(table_m=table_m)]
@@ -140,7 +140,7 @@ def _write_project(root, path, config_data, home, guid, kind, link, authorized, 
 
 
 def _save_project(root, path, config_data, home, guid, kind, workspace):
-    keys = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
+    keys = library.spec_keys()[PROJECT_FILE]
     override = config.workspace_override()
     project_spec.check_kind_files(root, config_data.get(keys["model"]), config_data.get(keys["requirement"]), override or workspace)
     root.mkdir(parents=True, exist_ok=True)
@@ -219,10 +219,9 @@ def _model_project(link: dict, model: str) -> str | None:
     return None
 
 
-def _chosen_template(reference: str | None) -> str | None:
+def _chosen_template(root: Path, reference: str | None) -> str | None:
     if not reference:
         return None
-    root = catalog_roots.catalog_root()
     return catalog_templates.locate_report_template(root, reference).name
 
 
@@ -238,6 +237,7 @@ def _init_report(
     guid: str,
     home: Path,
     kind: str,
+    root_catalog: Path,
 ) -> str:
     root = Path(directory).resolve()
     path = root / PROJECT_FILE
@@ -260,12 +260,10 @@ def _init_report(
         layout.texts()["init"]["wrote"].format(path=path),
         _registered(link, guid),
         texts["report_project"].format(
-            report=naming.item("report", loaded.dir, loaded.name, loaded.requirement), model=model, workspace=model_workspace or workspace
+            report=catalog_context.item("report", root_catalog, loaded.name, loaded.requirement), model=model, workspace=model_workspace or workspace
         ),
         texts["report_template"].format(
-            name=catalog_records.template_record(settings.template_dir(loaded.dir, loaded.requirement, loaded.report_template))[
-                layout.names()["template_record"]["name"]
-            ]
+            name=catalog_records.template_record(settings.template_dir(root_catalog, loaded.report_template))[layout.names()["template_record"]["name"]]
         ),
         texts["next_report"],
     ]

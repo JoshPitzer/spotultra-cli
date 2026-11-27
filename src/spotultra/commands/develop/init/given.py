@@ -59,7 +59,7 @@ def templated(template: str, values: dict) -> dict:
 def from_file(path: str, values: dict) -> dict:
     file, given = inputs.source_file(path, values)
     source = project_spec.given_source(given)
-    project_spec.resolve_source(project_spec.Project(file.parent, file.stem, "", source))
+    project_spec.resolve_source(project_spec.Project(file.parent, file.stem, "", source), templates=library.sources())
     return source
 
 
@@ -68,5 +68,5 @@ def over(source: dict, values: dict) -> dict:
     merged = {**source, keys["params"]: {**(source.get(keys["params"]) or {}), **values}}
     if merged.get(keys["template"]) in library.sources():
         return templated(merged[keys["template"]], merged[keys["params"]])
-    project_spec.resolve(merged)
+    project_spec.resolve(merged, templates=library.sources())
     return merged

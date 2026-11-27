@@ -41,10 +41,11 @@ def open_project(path: str | Path) -> project.Project:
     _guid(loaded.connection, config_file, keys["connection"], words["connection"])
     _entries(loaded.connections, config_file, words["connection"])
     kind = catalog_layout.INTERACTIVE_REPORTS_DIR if loaded.report_only else catalog_layout.SEMANTIC_MODELS_DIR
-    home = project_home(catalog_roots.catalog_root(), kind, loaded.guid)
+    catalog = catalog_roots.catalog_root()
+    home = project_home(catalog, kind, loaded.guid)
     recorded = recorded_directory(home)
     if recorded is None:
         raise ProjectError(instructions.text("no_project_folder", path=config_file, project=loaded.guid, folder=home))
     if recorded.resolve() != loaded.dir:
         raise ProjectError(instructions.text("wrong_directory", path=config_file, found=loaded.dir, project=loaded.guid, recorded=recorded))
-    return dataclasses.replace(loaded, kind=kind, home=home)
+    return dataclasses.replace(loaded, kind=kind, home=home, catalog=catalog)

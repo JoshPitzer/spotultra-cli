@@ -74,7 +74,7 @@ def _project(project_dir, template):
 @pytest.mark.parametrize("template", sorted(library.sources()))
 def test_every_template_round_trips_any_source_name(project_dir, template):
     project = _project(project_dir, template)
-    source = resolve_source(project)
+    source = resolve_source(project, library.sources())
     keys = {"Name", *(source.get("list_columns") or [])}
     rows = [{k: ("Sheet" if k == "Kind" else name) for k in keys} for name in NAMES]
     discovery = models.profiling("D", source, None, rows, [navigation.model_source(project)["navigate"](row) for row in rows])
@@ -112,7 +112,7 @@ def test_every_template_round_trips_any_source_name(project_dir, template):
 )
 def test_placeholders_are_filled_for_their_position(project_dir, table_m, values, filled):
     project = Project(project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": table_m, "freshness_m": table_m})
-    source = resolve_source(project)
+    source = resolve_source(project, library.sources())
     assert fill(source["table_m"], values) == filled
     assert fill(source["freshness_m"], values) == filled
 
@@ -136,7 +136,7 @@ def test_source_param_rules(project_dir, params, parameters, message):
         project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": 'Source{[Name = "{{Name}}"]}', "params": params, "parameters": parameters}
     )
     with pytest.raises(ProjectError, match=message):
-        resolve_source(project)
+        resolve_source(project, library.sources())
 
 
 def test_number_params_accept_decimal_and_hex(project_dir):
@@ -144,7 +144,7 @@ def test_number_params_accept_decimal_and_hex(project_dir):
         project = Project(
             project_dir, "P", "W", {"source_m": "S", "list_m": "L", "table_m": "T", "params": {"N": value}, "parameters": {"N": {"type": "Number"}}}
         )
-        assert resolve_source(project)["expressions"]["N"].startswith(value + " meta")
+        assert resolve_source(project, library.sources())["expressions"]["N"].startswith(value + " meta")
 
 
 def test_params_are_read_as_raw_text(project_dir):
@@ -153,7 +153,7 @@ def test_params_are_read_as_raw_text(project_dir):
     (project_dir / "spotultra.yaml").write_text("name: P\nworkspace: W\nsource:\n  template: sql\n  params: {Server: 0123, Database: no}\n  sample_rows: 10\n")
     loaded = load(project_dir)
     assert loaded.source["params"] == {"Server": "0123", "Database": "no"} and loaded.source["sample_rows"] == 10
-    assert '"0123" meta' in resolve_source(loaded)["expressions"]["Server"]
+    assert '"0123" meta' in resolve_source(loaded, library.sources())["expressions"]["Server"]
 
 
 def test_table_file_names_are_stable_and_unique():

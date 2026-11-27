@@ -19,7 +19,7 @@ def test_fill_requires_values():
 def test_every_template_resolves(project_dir):
     for name, template in library.sources().items():
         params = {k: "x" for k in template.get("parameters") or {}}
-        source = project.resolve_source(project.Project(project_dir, "P", "W", {"template": name, "params": params}))
+        source = project.resolve_source(project.Project(project_dir, "P", "W", {"template": name, "params": params}), templates=library.sources())
         assert source["expressions"]["Source"] == template["source_m"].strip(), name
         assert set(template.get("parameters") or {}) <= set(source["expressions"]), name
         row = {k: "x" for k in mcode.PLACEHOLDER.findall(source["table_m"])}
@@ -31,7 +31,7 @@ def test_parameters_are_m_parameters(project_dir):
     proj = project.Project(
         project_dir, "P", "W", {"parameters": {"Url": {}}, "params": {"Url": 'a"b'}, "source_m": "Web.Contents(Url)", "list_m": "L", "table_m": "T"}
     )
-    source = project.resolve_source(proj)
+    source = project.resolve_source(proj, templates=library.sources())
     assert source["expressions"]["Url"] == '"a""b" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = true]'
     assert source["expressions"]["Source"] == "Web.Contents(Url)"
 
@@ -39,12 +39,12 @@ def test_parameters_are_m_parameters(project_dir):
 def test_missing_parameter_is_reported(project_dir):
     proj = project.Project(project_dir, "P", "W", {"parameters": {"Url": {}}, "source_m": "S", "list_m": "L", "table_m": "T"})
     with pytest.raises(ProjectError, match="needs params:\nUrl"):
-        project.resolve_source(proj)
+        project.resolve_source(proj, templates=library.sources())
 
 
 def test_discovery_is_one_fixed_shape_model(project_dir):
     proj = project.Project(project_dir, "P", "W", {"source_m": "Src", "list_m": "L", "table_m": 'Source{[Name = "{{Name}}"]}[Data]', "freshness_m": "F"})
-    source = project.resolve_source(proj)
+    source = project.resolve_source(proj, templates=library.sources())
     model = models.profiling("P Discovery", source, 10, [{"Name": "a"}], [project.fill(source["table_m"], {"Name": "a"})])
     assert [t.name for t in model.tables] == ["_Tables", "_Freshness", "_Schema", "_Rows", "_Values", "_Times", "_Pairs"]
     assert set(model.expressions) == {"Source", "SourceItem0", *GENERATED}
@@ -119,7 +119,7 @@ def test_unknown_model_keys_are_located(tmp_path):
     ],
 )
 def test_source_file_without_parameters_needs_none(project_dir, given):
-    source = project.resolve_source(project.Project(project_dir, "P", "W", project.given_source(given)))
+    source = project.resolve_source(project.Project(project_dir, "P", "W", project.given_source(given)), templates=library.sources())
     assert source["expressions"] == {"Source": given["source_m"]}
     assert source["table_m"] == given["table_m"]
 
@@ -132,11 +132,11 @@ def test_source_file_parameters_replace_the_templates(project_dir):
         "list_m": "Source",
         "table_m": 'Source{[Name = "{{Name}}"]}[Data]',
     }
-    source = project.resolve_source(project.Project(project_dir, "P", "W", project.given_source(given)))
+    source = project.resolve_source(project.Project(project_dir, "P", "W", project.given_source(given)), templates=library.sources())
     assert set(source["expressions"]) == {"Account", "Warehouse", "Source"}
     templated = {"template": "custom", "params": {}}
     with pytest.raises(ProjectError, match="needs params:\nSourceUrl"):
-        project.resolve_source(project.Project(project_dir, "P", "W", templated))
+        project.resolve_source(project.Project(project_dir, "P", "W", templated), templates=library.sources())
 
 
 @pytest.mark.parametrize(
@@ -166,13 +166,13 @@ def test_parameter_is_written_as_a_literal_of_its_type(project_dir, m_type, valu
     proj = project.Project(
         project_dir, "P", "W", {"parameters": {"P": {"type": m_type}}, "params": {"P": value}, "source_m": "S(P)", "list_m": "L", "table_m": "T"}
     )
-    expression = project.resolve_source(proj)["expressions"]["P"]
+    expression = project.resolve_source(proj, templates=library.sources())["expressions"]["P"]
     assert expression == f'{written} meta [IsParameterQuery = true, Type = "{m_type}", IsParameterQueryRequired = true]'
 
 
 def test_parameter_default_is_written_as_its_type(project_dir):
     proj = project.Project(project_dir, "P", "W", {"parameters": {"Rows": {"type": "Number", "default": 100}}, "source_m": "S", "list_m": "L", "table_m": "T"})
-    assert project.resolve_source(proj)["expressions"]["Rows"].startswith("100 meta")
+    assert project.resolve_source(proj, templates=library.sources())["expressions"]["Rows"].startswith("100 meta")
 
 
 @pytest.mark.parametrize(
@@ -194,7 +194,7 @@ def test_parameter_value_invalid_for_its_type_is_refused(project_dir, m_type, va
         project_dir, "P", "W", {"parameters": {"P": {"type": m_type}}, "params": {"P": value}, "source_m": "S", "list_m": "L", "table_m": "T"}
     )
     with pytest.raises(ProjectError, match=rf"source param P: '{re.escape(value)}' is not a valid {m_type}; write "):
-        project.resolve_source(proj)
+        project.resolve_source(proj, templates=library.sources())
 
 
 def test_unknown_parameter_type_is_refused(project_dir):
@@ -202,7 +202,7 @@ def test_unknown_parameter_type_is_refused(project_dir):
         project_dir, "P", "W", {"parameters": {"P": {"type": "Decimal"}}, "params": {"P": "1"}, "source_m": "S", "list_m": "L", "table_m": "T"}
     )
     with pytest.raises(ProjectError, match=r"type Decimal is not a Power Query parameter type; use one of:\nText\nNumber"):
-        project.resolve_source(proj)
+        project.resolve_source(proj, templates=library.sources())
 
 
 GENERATED = [
@@ -230,7 +230,7 @@ def test_parameter_may_take_a_generated_name(project_dir, name):
         "W",
         {"parameters": {name: {}}, "params": {name: "v"}, "source_m": f"Web.Contents({name})", "list_m": "Source", "table_m": 'Source{[Name = "{{Name}}"]}'},
     )
-    source = project.resolve_source(proj)
+    source = project.resolve_source(proj, templates=library.sources())
     model = models.profiling("P Discovery", source, 10, [{"Name": "a"}], [project.fill(source["table_m"], {"Name": "a"})])
     names = [n for n in model.expressions if n not in {name, "Source"}]
     assert len(names) == len(GENERATED) + 1 and not {n.casefold() for n in names} & {name.casefold(), "source"}
@@ -252,7 +252,7 @@ def test_parameter_may_take_a_generated_name(project_dir, name):
 def test_generated_names_avoid_names_the_source_uses(project_dir):
     table_m = 'let SourceItem0 = Source{[Name = "{{Name}}"]}[Data], SourceTables = SourceItem0 in SourceTables'
     proj = project.Project(project_dir, "P", "W", {"source_m": 'OData.Feed("https://example.invalid")', "list_m": "Source", "table_m": table_m})
-    source = project.resolve_source(proj)
+    source = project.resolve_source(proj, templates=library.sources())
     model = models.profiling("P Discovery", source, None, [{"Name": "a"}, {"Name": "b"}], ["A", "B"])
     assert {"SourceItem10", "SourceItem11", "SourceTables1"} <= set(model.expressions)
     assert "SourceItem0" not in model.expressions and "SourceTables" not in model.expressions
@@ -264,4 +264,4 @@ def test_generated_names_avoid_names_the_source_uses(project_dir):
 def test_source_stays_reserved(project_dir, name):
     proj = project.Project(project_dir, "P", "W", {"parameters": {name: {}}, "params": {name: "x"}, "source_m": "S", "list_m": "L", "table_m": "T"})
     with pytest.raises(ProjectError, match="are reserved: each would duplicate the model's `Source` expression"):
-        project.resolve_source(proj)
+        project.resolve_source(proj, templates=library.sources())

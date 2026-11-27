@@ -3,11 +3,10 @@ import json
 import yaml
 
 from .... import config, datafiles
-from ....core import naming
 from ....core.catalog.layout import REPORT_KIND
 from ....core.project import REPORT_FILE, Project
 from ....exchange import layout, runs
-from ...shared import connect, state, target
+from ...shared import catalog_context, connect, state, target
 from . import messages
 
 _MODEL_KEYS = tuple(layout.names()["members"]["model_evidence"])
@@ -61,7 +60,7 @@ def gather(project: Project, work: target.Work) -> dict:
             inspected[evidence["report"]] = _pick(deployed, _REPORT_KEYS)
             inspected[evidence["report_bound_to_intended_model"]] = deployed.get(target.member("report_dataset")) == found.model_id
         elif project.path(REPORT_FILE).exists():
-            default_name = naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
+            default_name = catalog_context.item(REPORT_KIND, catalog_context.root(project), project.name, project.requirement)
             spec = yaml.safe_load(project.path(REPORT_FILE).read_text()) or {}
             inspected[evidence["report"]] = {
                 evidence["name"]: spec.get(config.data(*datafiles.PROJECT_SPEC_KEYS)[REPORT_FILE]["name"], default_name),

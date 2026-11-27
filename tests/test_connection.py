@@ -13,12 +13,11 @@ from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.commands.shared import workspaces
 from spotultra.commands.sources.connection import tenant_work
-from spotultra.core import connection, requirement
+from spotultra.core import connection, library, requirement
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import mapping as catalog_mapping
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.discovery import models
-from spotultra.core.discovery import probe as probe_model
 from spotultra.core.project import DISCOVERY_DIR, MODEL_FILE, PROBE_DIR, PROFILE_FILE, WORK_DIR
 from spotultra.errors import NeedsUser, ProjectError
 
@@ -277,7 +276,7 @@ def test_connection_params_fill_a_template_from_the_connection_path():
 
 def _answers(listing):
     answered = {
-        f"EVALUATE '{probe_model.settings()['table']}'": listing,
+        f"EVALUATE '{library.probe()['table']}'": listing,
         f"EVALUATE '{models.TABLES}'": [{"Name": "T", "Schema": "dbo", "Item": "T"}],
         f"EVALUATE '{models.SCHEMA}'": [{"Item": 0, "Name": "Id", "Position": 0, "TypeName": "Text.Type"}],
         f"EVALUATE '{models.ROWS}'": [{"Item": 0, "Rows": 2}],
@@ -396,21 +395,28 @@ ROWS = [
 def test_probe_summary_infers_formats_and_picks_the_template():
     from spotultra.core.discovery import probe
 
-    summary = probe.summarize(ROWS)
+    summary = probe.summarize(ROWS, conf=library.probe())
     assert summary["entries"] == 8 and summary["formats"] == {"parquet": 2, "delta": 1} and summary["format"] == "parquet" and summary["mixed"] is True
     assert [d["name"] for d in summary["datasets"]] == ["Account", "Lead", "Notes"]
-    chosen, reason = probe.choose_template("AzureDataLakeStorage", summary)
+    chosen, reason = probe.choose_template("AzureDataLakeStorage", summary, templates=library.sources())
     assert chosen == "adls-parquet" and "other formats present too, so pass --template to read one of those instead:\ndelta" in reason
     tables = probe.summarize(
         [
             {"kind": "Table", "name": "Account", "path": "/dbo/Account", "extension": "", "leaf": True, "depth": 1},
             {"kind": "View", "name": "v", "path": "/dbo/v", "extension": "", "leaf": True, "depth": 1},
-        ]
+        ],
+        conf=library.probe(),
     )
-    assert tables["format"] == "table" and probe.choose_template("SQL", tables) == ("sql", "table found: template sql")
-    assert probe.choose_template("Oracle", tables)[0] is None and "no source template binds" in probe.choose_template("Oracle", tables)[1]
-    assert probe.choose_template("SQL", probe.summarize([]))[0] is None and "pass --template" in probe.choose_template("SQL", probe.summarize([]))[1]
-    model = probe.model("x Probe", {"Source": "Sql.Database(Server, Database)", "Server": '"s" meta [IsParameterQuery=true]'})
+    assert tables["format"] == "table" and probe.choose_template("SQL", tables, templates=library.sources()) == ("sql", "table found: template sql")
+    assert (
+        probe.choose_template("Oracle", tables, templates=library.sources())[0] is None
+        and "no source template binds" in probe.choose_template("Oracle", tables, templates=library.sources())[1]
+    )
+    assert (
+        probe.choose_template("SQL", probe.summarize([], conf=library.probe()), templates=library.sources())[0] is None
+        and "pass --template" in probe.choose_template("SQL", probe.summarize([], conf=library.probe()), templates=library.sources())[1]
+    )
+    model = probe.model("x Probe", {"Source": "Sql.Database(Server, Database)", "Server": '"s" meta [IsParameterQuery=true]'}, conf=library.probe())
     assert (
         [t.name for t in model.tables] == ["_Contents"]
         and 'Walk(Source, 0, "")' in model.tables[0].m

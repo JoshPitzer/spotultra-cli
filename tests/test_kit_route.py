@@ -459,3 +459,27 @@ def test_an_older_catalogs_shipped_manifest_is_refused_and_plain_init_brings_the
     assert "structures" in json.loads(shipped.read_text()) and {path: path.read_text() for path in (user, state)} == held
     _add(tenant, capsys, CRM, "Halverson CRM")
     assert json.loads((connection.home(catalog_root, CRM["id"]) / connection.RECORD_FILE).read_text())["profile"]["status"] == "partial"
+
+
+def test_project_discovery_and_connection_profile_publish_identical_files(catalog_root, project_dir, tenant, capsys):
+    from exchange_test_support import replay
+
+    from spotultra.commands.sources import discover
+    from spotultra.commands.sources.connection import context
+    from spotultra.core.project import PROJECT_FILE
+
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    result = _profiled(tenant, capsys, catalog_root, CRM)
+    connection_dir = connection.home(catalog_root, CRM["id"])
+    record = json.loads((connection_dir / connection.RECORD_FILE).read_text())
+    name = context.project_name(context.source_name(catalog_root, record), CRM["id"])
+    path = project_dir / PROJECT_FILE
+    config = yaml.safe_load(path.read_text())
+    config.update(name=name, data_sources=[record["data_source"]], source={"template": result["template"], "params": result["params"]})
+    path.write_text(yaml.safe_dump(config))
+    tenant.calls.clear()
+    reused = replay(tenant, project_dir, lambda project, work: discover.run(project, work, lambda line: None), "discover")
+    assert reused["reused"] == CRM["id"] and not tenant.calls
+    for output in (PROFILE_FILE, f"{WORK_DIR}/{DISCOVERY_DIR}/profile.json", f"{WORK_DIR}/{DISCOVERY_DIR}/model.draft.yaml"):
+        assert (project_dir / output).read_bytes() == (connection_dir / output).read_bytes()
