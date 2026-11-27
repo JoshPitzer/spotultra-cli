@@ -1,4 +1,13 @@
 {
+  "structures": {
+    "tabular": {
+      "tables": "each table: its rows, its size, and whether it was read whole or sampled",
+      "columns": "each column: its type, nulls, distinct count and range",
+      "keys": "each key and whether it is unique",
+      "relationships": "each relationship measured and its referential integrity",
+      "values": "the values of each low-cardinality column, with their counts"
+    }
+  },
   "connectors": {
     "AzureDataLakeStorage": {
       "files": [
@@ -27,6 +36,7 @@
           }
         }
       ],
+      "structure": "tabular",
       "proven": false
     },
     "AzureDatabricksWorkspace": {
@@ -53,6 +63,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "AzurePostgreSQL": {
@@ -75,6 +86,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "AzureSqlDatabase": {
@@ -100,6 +112,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "DB2": {
@@ -120,6 +133,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "GoogleBigQuery": {
@@ -140,6 +154,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "MySql": {
@@ -160,6 +175,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "OData": {
@@ -191,6 +207,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "Oracle": {
@@ -213,6 +230,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "PostgreSQL": {
@@ -234,6 +252,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "SQL": {
@@ -259,6 +278,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "SapHana": {
@@ -280,6 +300,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "Snowflake": {
@@ -305,6 +326,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     },
     "Teradata": {
@@ -326,6 +348,7 @@
           }
         }
       },
+      "structure": "tabular",
       "proven": false
     }
   }

@@ -2,6 +2,7 @@ from pathlib import Path
 
 from ... import config
 from ...errors import ProjectError, SpecError
+from . import entries as held_entries
 from . import files, names, paths, render, resolve
 
 
@@ -40,7 +41,8 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
 
 def entries(root: Path, folder: Path) -> list[str]:
     path = files.manifest_path(folder)
-    return [problem for kind, entry in files.connectors(folder).items() for problem in entry_problems(root, path, kind, entry)]
+    problems = shape(path, files.read(path), names.rules()["manifest"]["optional"], required=False)
+    return problems + [problem for kind, entry in files.connectors(folder).items() for problem in entry_problems(root, path, kind, entry)]
 
 
 def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[str]:
@@ -58,11 +60,29 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
     forms = entry.get(manifest["files"])
     for index, form in enumerate(forms if isinstance(forms, list) else []):
         problems += form_problems(path, form, (*prefix, manifest["files"], str(index)))
+    structure = entry.get(manifest["structure"])
+    if isinstance(structure, str):
+        problems += structure_problems(root, path, (*prefix, manifest["structure"]), structure)
     name = entry.get(manifest["source"])
     if isinstance(name, str) and resolve.locate(root, name) is None:
         text = names.messages()["no_file"].format(name=name, folders=names.listed(str(p) for p in files.folders(root).values()))
         problems.append(names.problem(path, paths.join((*prefix, manifest["source"])), text))
     return problems
+
+
+def structure_problems(root: Path, path: Path, where: tuple, name: str) -> list[str]:
+    texts, manifest = names.messages(), names.manifest_keys()
+    held = held_entries.structure(root, name)
+    if held is None:
+        manifests = names.listed(str(files.manifest_path(folder)) for folder in files.folders(root).values())
+        return [names.problem(path, paths.join(where), texts["no_structure"].format(name=name, manifests=manifests))]
+    file, kinds = held
+    known = names.kit_kinds()
+    unknown = [kind for kind in kinds if kind not in known]
+    return [
+        names.problem(file, paths.join((manifest["structures"], name, kind)), texts["unknown_kind"].format(kind=kind, kinds=names.listed(known)))
+        for kind in unknown
+    ]
 
 
 def form_problems(path: Path, form, where: tuple) -> list[str]:

@@ -38,7 +38,7 @@ def _add_user(root: Path, name: str, source: dict, kind: str | None = None, entr
     _write(_user(root) / f"{name}.json", source)
     if kind:
         manifest = json.loads((_user(root) / "manifest.json").read_text())
-        manifest["connectors"][kind] = entry or {"source": name, "slot": {"type": "MySqlSource"}, "proven": False}
+        manifest["connectors"][kind] = entry or {"source": name, "slot": {"type": "MySqlSource"}, "structure": "tabular", "proven": False}
         _write(_user(root) / "manifest.json", manifest)
 
 
@@ -91,6 +91,7 @@ def test_render_rules_name_only_keys_of_the_structure():
 def test_shipped_entries_hold_only_the_required_keys(catalog_root):
     required, routes = set(names.rules()["entry"]["required"]), [set(keys) for keys in names.rules()["entry"]["routes"].values()]
     assert all(set(entry) - required in routes and required <= set(entry) for entry in files.connectors(_shipped(catalog_root)).values())
+    assert validate.entries(catalog_root, _shipped(catalog_root)) == []
 
 
 def test_force_rewrites_shipped_in_place_without_removing_the_folder(catalog_root, monkeypatch):
@@ -192,6 +193,30 @@ def test_check_reports_each_problem_by_file_and_path(catalog_root):
         assert expected in text, expected
     with pytest.raises(ProjectError, match="holds no source file 'nope'"):
         validate.check(catalog_root, _run_settings(), "nope")
+
+
+def test_check_refuses_a_structure_no_manifest_defines_and_a_kind_the_kit_does_not_keep(catalog_root):
+    manifest = {"structures": {"lean": {"tables": "rows", "documents": "pages", "columns": 3}}, "connectors": {}}
+    _write(_user(catalog_root) / "manifest.json", manifest)
+    _add_user(catalog_root, "mine", {"extends": "mysql", "name": "mine"}, "Mine", {"source": "mine", "slot": {}, "structure": "flat", "proven": False})
+    _add_user(catalog_root, "lean", {"extends": "mysql", "name": "lean"}, "Lean", {"source": "lean", "slot": {}, "structure": "lean", "proven": False})
+    with pytest.raises(SpecError) as error:
+        validate.check(catalog_root, _run_settings())
+    text, user = str(error.value), _user(catalog_root) / "manifest.json"
+    assert f"{user}: connectors.Mine.structure: names the structure 'flat', which no manifest defines under structures:" in text
+    assert f"{user}: structures.lean.documents: the profiling kit keeps no kind of fact 'documents'" in text
+    assert f"{user}: structures.lean.columns: should be a string" in text
+    assert "structures.lean.tables" not in text
+
+
+def test_a_users_own_structure_survives_init_force_and_wins_over_the_shipped_one(catalog_root):
+    manifest = {"structures": {"tabular": {"tables": "rows", "columns": "types"}}, "connectors": {}}
+    _write(_user(catalog_root) / "manifest.json", manifest)
+    catalog_install.create(force=True)
+    assert json.loads((_user(catalog_root) / "manifest.json").read_text()) == manifest
+    assert entries.contents(catalog_root, entries.entry(catalog_root, "AzureDataLakeStorage")[1]) == ["tables", "columns"]
+    _write(_user(catalog_root) / "manifest.json", {"connectors": {}})
+    assert entries.contents(catalog_root, entries.entry(catalog_root, "SQL")[1]) == ["tables", "columns", "keys", "relationships", "values"]
 
 
 def test_proven_needs_the_users_approval_and_records_the_user_entry(catalog_root):

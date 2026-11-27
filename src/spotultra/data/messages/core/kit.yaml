@@ -5,6 +5,7 @@ reach:
 profile:
   plan_line: "{item} ({format}): {status}, {size} bytes, would read {scan} bytes ({strategy}) {note}"
   contribution: Profiling
+  partial: "This profile is {status}, not complete: {failed} of {tables} tables could not be profiled and are listed as unreadable."
   not_profiled: "{item} was not profiled ({status}): {note}"
   key: "{item}: {columns} is unique over {rows} rows"
   link: "{table}[{columns}]"

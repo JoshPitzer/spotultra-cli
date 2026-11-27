@@ -28,11 +28,11 @@ _settings/               every default the user may change; written from SpotUlt
 profiling/               how each kind of source is profiled inside Fabric: one JSON source file per kind of source, holding the questions in that source's language
   README.md              how to add a kind of source: copy the nearest shipped file, check it, and record it as proven once the user accepts its results
   shipped/               SpotUltra's source files; `catalog init` rewrites them, with README.md
-    manifest.json        each Fabric connection type: its source file, the Copy step's source object (`slot`) and whether it is proven
+    manifest.json        each Fabric connection type: its source file, the Copy step's source object (`slot`), the `structure` its stored profile has and whether it is proven; `structures` names each structure's content folders
   user/                  the source files the user adds, never rewritten; an entry here wins over a shipped one for the same connection type
-    manifest.json        the same entries for the user's files; `spotultra profile-source proven` records one as proven
+    manifest.json        the same entries and any structures of the user's own, which win over shipped ones of the same name; `spotultra profile-source proven` records one as proven
   .spotultra/
-    state.json           the profiling workspace in Fabric: its lakehouse and notebook, and the human's authorization for it
+    state.json           the profiling workspace in Fabric: its lakehouse, which keeps one profile per connection under Files/profiles, its notebook, and the human's authorization for it
 data-sources/
   mapping.json           data-source id -> the connection ids that reach it (one or many)
   connections/

@@ -45,13 +45,13 @@
   },
   "workspace_context_key": "currentWorkspaceId",
   "write_format": "delta",
-  "write_mode": "append",
+  "write_mode": "overwrite",
   "write_options": {
-    "mergeSchema": "true"
+    "overwriteSchema": "true"
   },
-  "delete_statement": "DELETE FROM delta.`{path}` WHERE {where}",
-  "before_delete_statement": "ALTER TABLE delta.`{path}` SET TBLPROPERTIES ('delta.enableDeletionVectors' = 'false')",
-  "request_head_bytes": 10000000,
+  "version_option": "versionAsOf",
+  "version_column": "version",
+  "head_bytes": 100000000,
   "absolute_marker": "://",
   "dialect": "spark"
 }

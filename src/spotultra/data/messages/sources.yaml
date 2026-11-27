@@ -5,6 +5,14 @@ connection:
     In all about {total} bytes would be read where the data is, and the tables that may relate are then read once more to measure each possible relationship. Nothing is copied out of Fabric, and the profile that comes back holds tables, columns and types, keys, relationships and the values of low-variety columns, never rows.
     Show the human these tables and what would be read, and ask whether to profile them. With their yes, run: {then}
     Without it, stop: nothing more is read.
+  kit_stored: |-
+    A profile of {source} is already stored in the profiling lakehouse, refreshed {refreshed}: {tables} tables, {state}. Nothing was read from the source to find it.
+    Tell the human when it was refreshed and ask whether to use it or to profile the source again.
+    To use it, which reads nothing from the source, run: {then}
+    To profile the source again, run: {refresh}
+    That plans first and pauses again before reading any of the data.
+  kit_stored_complete: complete
+  kit_stored_partial: "{status}: {failed} of them could not be profiled, so it is not a complete profile"
   kit_workspace: "the catalog profiles in one Fabric workspace, {recorded}, recorded in {state}; --workspace {given} is another, so nothing was done. Run the command with --workspace {recorded}, or without --workspace"
   kit_settings: "{path} lacks profiling settings this SpotUltra reads, so the catalog was made by an earlier one:\n{keys}\nRun `spotultra catalog init`, which brings in what this SpotUltra ships (its profiling files, the catalog README, and the settings files and keys the catalog lacks) and changes nothing the catalog holds, then run this command again"
   kit_shipped: "the catalog's copy of SpotUltra's profiling files is not the one this SpotUltra ships, so the catalog was made by an earlier one:\n{files}\nRun `spotultra catalog init`, which brings in what this SpotUltra ships and changes nothing the catalog holds, then run this command again"

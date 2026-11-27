@@ -39,3 +39,17 @@ def route_of(entry) -> str | None:
 def forms(entry: dict) -> list | None:
     found = entry.get(names.manifest_keys()["files"])
     return found if isinstance(found, list) else None
+
+
+def structure(root: Path, name: str) -> tuple[Path, dict] | None:
+    for folder in files.folders(root).values():
+        path = files.manifest_path(folder)
+        found = files.read(path).get(names.manifest_keys()["structures"])
+        if isinstance(found, dict) and isinstance(found.get(name), dict):
+            return path, found[name]
+    return None
+
+
+def contents(root: Path, entry: dict) -> list[str]:
+    _, held = structure(root, entry[names.manifest_keys()["structure"]])
+    return list(held)

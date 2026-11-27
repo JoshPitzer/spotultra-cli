@@ -39,8 +39,14 @@ file:
     style: string
     metadata: mapping
   manifest_only: [proven]
+manifest:
+  optional:
+    structures: mapping
+    structures.*: mapping
+    structures.*.*: string
 entry:
   required:
+    structure: string
     proven: boolean
   routes:
     pipeline:

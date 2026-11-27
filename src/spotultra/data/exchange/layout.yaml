@@ -251,6 +251,7 @@ connection_record:
   workspace: workspace
   probed_utc: probed_utc
   profiled_utc: profiled_utc
+  status: status
   connection_type: connection_type
   template: template
   reason: reason
@@ -544,6 +545,7 @@ result:
   params: params
   source: source
   source_file: source_file
+  status: status
   dictionary: dictionary
   tables: tables
   measures: measures
@@ -968,6 +970,8 @@ profiling_manifest:
   read: read
   shortcut: shortcut
   connection: connection
+  structure: structure
+  structures: structures
 profiling_result:
   connection_type: connection_type
   file: file

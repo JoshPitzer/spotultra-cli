@@ -14,5 +14,7 @@ render: "cannot be rendered: {error}"
 unbound: "{{{field}}} has nothing to fill it for the made-up table"
 unfilled: "{{{field}}} is filled from {path}, which the file lacks"
 not_in_user: "{folder} holds no source file {name!r}; it holds:\n{names}"
+no_structure: "names the structure {name!r}, which no manifest defines under structures:\n{manifests}"
+unknown_kind: "the profiling kit keeps no kind of fact {kind!r}; it keeps:\n{kinds}"
 no_entry: "{manifest} has no entry for connection type {name!r}; it has:\n{names}"
 none: none

@@ -1,4 +1,3 @@
-import json
 from collections import Counter
 
 from ... import config, datafiles
@@ -53,6 +52,26 @@ def formats(result: dict) -> dict:
     }
 
 
+def stored(result: dict) -> dict | None:
+    return result.get(_keys()[0]["stored"])
+
+
+def status(result: dict) -> str:
+    return result[_keys()[0]["status"]]
+
+
+def partial(result: dict) -> bool:
+    return status(result) != _statuses()["ok"]
+
+
+def _values(result: dict) -> dict[tuple, list[list]]:
+    v = _keys()[0]["value"]
+    found: dict[tuple, list[list]] = {}
+    for row in result.get(_keys()[0]["values"]) or []:
+        found.setdefault((row[v["source"]], row[v["column"]]), []).append([row[v["value"]], row[v["count"]]])
+    return found
+
+
 def profile(result: dict, item_key: str) -> dict:
     keys, p, texts = _keys()
     t, statuses = keys["table"], _statuses()
@@ -60,7 +79,9 @@ def profile(result: dict, item_key: str) -> dict:
     columns: dict[str, list[dict]] = {}
     for c in result.get(keys["columns"]) or []:
         columns.setdefault(c[keys["column"]["source"]], []).append(c)
-    notes, unreadable, profiled = [], [], []
+    listed = _values(result)
+    notes = [texts["partial"].format(status=status(result), failed=len(tables(result, "failed")), tables=len(tables(result)))] if partial(result) else []
+    unreadable, profiled = [], []
     for row in tables(result):
         if row[t["status"]] == statuses["failed"]:
             failure = {p["contribution"]: texts["contribution"], p["message"]: row.get(t["error"])}
@@ -69,12 +90,12 @@ def profile(result: dict, item_key: str) -> dict:
         if row[t["status"]] != statuses["ok"]:
             notes.append(texts["not_profiled"].format(item=row[t["item"]], status=row[t["status"]], note=row.get(t["plan_note"]) or ""))
             continue
-        profiled.append(_table(row, columns.get(row[t["source"]], []), len(profiled) + 1, item_key))
+        profiled.append(_table(row, columns.get(row[t["source"]], []), listed, len(profiled) + 1, item_key))
     notes += _key_notes(result, items)
     return {p["notes"]: notes, p["tables"]: profiled, p["joins"]: [], p["unreadable"]: unreadable}
 
 
-def _table(row: dict, found: list[dict], position: int, item_key: str) -> dict:
+def _table(row: dict, found: list[dict], listed: dict[tuple, list[list]], position: int, item_key: str) -> dict:
     keys, p, _ = _keys()
     t = keys["table"]
     rows = row.get(t["rows_total"]) if row.get(t["rows_total"]) is not None else row.get(t["rows_profiled"])
@@ -83,7 +104,7 @@ def _table(row: dict, found: list[dict], position: int, item_key: str) -> dict:
         p["rows"]: rows or 0,
         p["last_modified_utc"]: None,
         p["source"]: {item_key: row[t["item"]]},
-        p["columns"]: [_column(c) for c in sorted(found, key=lambda c: c[keys["column"]["ordinal"]])],
+        p["columns"]: [_column(c, listed) for c in sorted(found, key=lambda c: c[keys["column"]["ordinal"]])],
         p["position"]: position,
     }
     if row.get(t["sampled"]):
@@ -91,12 +112,12 @@ def _table(row: dict, found: list[dict], position: int, item_key: str) -> dict:
     return entry
 
 
-def _column(c: dict) -> dict:
+def _column(c: dict, values: dict[tuple, list[list]]) -> dict:
     keys, p, _ = _keys()
     k = keys["column"]
     nulls, empty = c.get(k["nulls"]) or 0, c.get(k["blank"]) or 0
     numeric = c.get(k["type_class"]) == keys["numeric_class"]
-    listed = json.loads(c[k["top_values"]]) if c.get(k["top_values"]) else None
+    listed = values.get((c[k["source"]], c[k["name"]]))
     listed = listed if listed and len(listed) == (c.get(k["distinct"]) or 0) else None
     return {
         p["name"]: c[k["name"]],

@@ -19,6 +19,10 @@ def result_keys() -> dict:
     return config.data(*datafiles.EXCHANGE_LAYOUT)["profiling_result"]
 
 
+def kit_kinds() -> dict:
+    return config.data(*datafiles.PROFILING_KIT_STORE)["kinds"]
+
+
 def messages() -> dict:
     return config.data(*datafiles.MESSAGES_CORE_PROFILING)
 
