@@ -18,22 +18,44 @@ def read_answers(engine, run_id, questions, present):
     return out
 
 
+def result_rows(answer, kind):
+    required = set(kit_data("answers")["kinds"][kind])
+    if not isinstance(answer, list):
+        return None
+    rows = []
+    for record in answer:
+        if not isinstance(record, dict):
+            return None
+        row = {str(key).lower(): value for key, value in record.items()}
+        if len(row) != len(record) or not required <= row.keys():
+            return None
+        rows.append(row)
+    return rows
+
+
 def measure_triples(q, answer, src):
     if q["answer"] == "json":
         records = answer.get(src["aggregate"]["result_list"]) if isinstance(answer, dict) else answer
         if not isinstance(records, list) or len(records) != 1 or not isinstance(records[0], dict) or not q["aliases"].keys() <= records[0].keys():
             return []
         return [(col, measure, records[0][alias]) for alias, (col, measure) in q["aliases"].items()]
-    if not isinstance(answer, list) or not all(
-        isinstance(row, dict) and {str(k).lower() for k in row} >= set(kit_data("answers")["kinds"]["measures"]) for row in answer
-    ):
-        return []
-    return [(r["column_name"] or "", r["measure"], r["value"]) for r in answer_rows(answer, "measures")]
+    rows = result_rows(answer, "measures")
+    return [(r["column_name"] or "", r["measure"], r["value"]) for r in rows or []]
 
 
 def count_answer(value):
     text = str(value).strip().lstrip(settings()["strip_chars"]).strip()
     return int(text) if text.isascii() and text.isdecimal() else None
+
+
+def scalar_count(answer, kind, field):
+    rows = result_rows(answer, kind)
+    return count_answer(rows[0][field]) if rows is not None and len(rows) == 1 else None
+
+
+def observed_nonnull(measures):
+    counts = kit_data("answers")["measure_counts"]["table_rows"]
+    return next((count_answer(measures[key]) for key in counts if key in measures), None)
 
 
 def measured_columns(target, triples, question):
@@ -48,7 +70,10 @@ def measured_columns(target, triples, question):
             incoming.setdefault(col, {})[measure] = value
     for col, given in incoming.items():
         combined = {**target["columns"].get(col, {}), **given}
-        nonnull = next((count_answer(combined[m]) for m in counts["table_rows"] if m in combined), rows)
+        nonnull = observed_nonnull(combined)
+        if nonnull is not None and any(count_answer(combined[m]) != nonnull for m in counts["table_rows"] if m in combined):
+            target["incomplete"] = question
+            return
         for metric, value in combined.items():
             maximum = None
             if metric in counts["table_rows"]:
@@ -67,6 +92,27 @@ def measured_columns(target, triples, question):
     target["rows"] = rows
     for col, given in incoming.items():
         target["columns"].setdefault(col, {}).update(given)
+
+
+def top_frequencies(answer, columns, table):
+    rows = result_rows(answer, "top_values")
+    if rows is None:
+        return None
+    frequencies = {name: {} for name in columns}
+    for row in rows:
+        name, value, n = row["column_name"], row["value"], count_answer(row["frequency"])
+        if not isinstance(name, str) or name not in frequencies or not n or isinstance(value, (list, dict)) or value in frequencies[name]:
+            return None
+        frequencies[name][value] = n
+    population = table["rows"]
+    for name, groups in frequencies.items():
+        nonnull = observed_nonnull(table.get("columns", {}).get(name, {}))
+        total, nulls = sum(groups.values()), groups.get(None, 0)
+        if population is not None and total > population:
+            return None
+        if nonnull is not None and (total - nulls > nonnull or (population is not None and nulls > population - nonnull)):
+            return None
+    return {name: [[as_text(value, "top_value"), n] for value, n in groups.items()] for name, groups in frequencies.items()}
 
 
 def absorb(measured, questions, answers, empty, src):
@@ -96,29 +142,20 @@ def absorb(measured, questions, answers, empty, src):
                 continue
             measured_columns(target, triples, q["name"])
         elif q["kind"] == "row_count":
-            rows = answer_rows(a, "row_count") if isinstance(a, list) else []
-            value = rows[0]["row_count"] if len(rows) == 1 else a
-            target["row_count"] = count_answer(value)
+            target["row_count"] = count_answer(a) if q["answer"] == "text" else scalar_count(a, "row_count", "row_count")
             if target["row_count"] is None:
                 target["incomplete"] = q["name"]
         elif q["kind"] == "top_values":
-            frequencies = {name: [] for name in q["columns"]}
-            for row in answer_rows(a, "top_values"):
-                name, count = row["column_name"], count_answer(row["frequency"])
-                if name not in frequencies or not count:
-                    target["incomplete"] = q["name"]
-                    break
-                frequencies[name].append([as_text(row["value"], "top_value"), count])
+            groups = top_frequencies(a, q["columns"], target)
+            if groups is None:
+                target["incomplete"] = q["name"]
             else:
-                if target["rows"] is not None and any(sum(n for _, n in values) > target["rows"] for values in frequencies.values()):
-                    target["incomplete"] = q["name"]
-                else:
-                    target["top"].update(frequencies)
-        elif q["kind"] == "orphans":
-            target["orphan_rows"] = next((count_answer(r["orphan_rows"]) for r in answer_rows(a, "orphans")), None)
-        elif q["kind"] == "duplicates":
-            for r in answer_rows(a, "duplicates")[:1]:
-                target["duplicate_keys"] = count_answer(r["duplicate_keys"])
+                target["top"].update(groups)
+        elif q["kind"] in ("orphans", "duplicates"):
+            field = kit_data("answers")["kinds"][q["kind"]][0]
+            target[field] = scalar_count(a, q["kind"], field)
+            if target[field] is None:
+                target["failed"].append(q["name"])
 
 
 def run_view(engine, req, setup, meta, present, asked, empty):

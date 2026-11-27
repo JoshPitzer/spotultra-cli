@@ -4,7 +4,7 @@ class SqlQuestions:
         self.values = dict(budget, **(opts or {}))
 
     def can_sample(self):
-        return bool(self.src.get("sampling_clause"))
+        return bool((self.src.get("sampling_clause") or "").strip() and (self.src["reads"].get("sample") or "").strip())
 
     def can_cap(self):
         return bool((self.src.get("reads") or {}).get("capped"))

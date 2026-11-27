@@ -61,6 +61,16 @@ styles:
     measure_names: measures_by_class
     measure_definitions: measures
     measure_special: [cast]
+    read_templates:
+      sampling_clause: {rows: 1000, seed: 1}
+      reads.sample: &read_inputs {table: orders, rows: 1000, sampling_clause: TABLESAMPLE}
+      reads.whole: *read_inputs
+      reads.capped: *read_inputs
+    dependencies:
+      sampling_clause: [reads.sample]
+      top_values_table_query: [top_values_row, top_values_value]
+      orphan_query: [column_ref, child_alias, parent_alias, not_null, equals, and]
+      duplicate_query: [column_ref, parent_alias, not_null, and]
     references:
       measures.*.text: to_text
       to_text_by_class.*: to_text

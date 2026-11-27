@@ -37,6 +37,24 @@ def measure_problems(file: Path, source: dict, spec: dict) -> list[str]:
     return problems
 
 
+def template_problems(file: Path, source: dict, spec: dict) -> list[str]:
+    problems, texts = [], names.messages()
+    for feature, required in spec.get("dependencies", {}).items():
+        if paths.lookup(source, feature):
+            for path in required:
+                template = paths.lookup(source, path)
+                if not isinstance(template, str) or not template.strip():
+                    problems.append(names.problem(file, path, texts["dependency"].format(feature=feature)))
+    for path, inputs in spec.get("read_templates", {}).items():
+        template = paths.lookup(source, path)
+        if isinstance(template, str):
+            try:
+                template.format_map(inputs)
+            except render.RENDER_ERRORS as error:
+                problems.append(names.problem(file, path, texts["render"].format(error=error)))
+    return problems
+
+
 def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
     rules, keys, texts = names.rules(), names.keys(), names.messages()
     try:
@@ -53,6 +71,7 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
         spec = rules["styles"][style]
         problems += shape(file, merged, spec["required"]) + shape(file, merged, spec["optional"], required=False)
         problems += measure_problems(file, merged, spec)
+        problems += template_problems(file, merged, spec)
         for pattern in spec.get("nonblank", []):
             for path, _, value in paths.expand(merged, pattern):
                 if isinstance(value, str) and not value.strip():

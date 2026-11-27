@@ -308,3 +308,29 @@ def test_measures_by_class_resolve_against_the_selected_style(catalog_root, base
         validate.check(catalog_root, _run_settings(), "ours")
     _add_user(catalog_root, "ours", {"name": "ours", "extends": base, "measures_by_class": {"numeric": ["distinct"]}})
     assert validate.check(catalog_root, _run_settings(), "ours")[0]["ok"]
+
+
+def test_sampling_requires_a_read_template_only_when_enabled(catalog_root):
+    resolved, _ = resolve.chain(catalog_root, "tsql")
+    sample = resolved["reads"].pop("sample")
+
+    def check():
+        _add_user(catalog_root, "sample-test", dict(resolved, name="sample-test"))
+        return validate.check(catalog_root, _run_settings(), "sample-test")[0]["ok"]
+
+    with pytest.raises(SpecError, match=r"reads\.sample.*sampling_clause"):
+        check()
+    clause = resolved["sampling_clause"]
+    resolved["sampling_clause"] = ""
+    assert check()
+    resolved["sampling_clause"] = clause
+    resolved["reads"]["sample"] = sample
+    assert check()
+
+
+@pytest.mark.parametrize(("path", "template"), [("sampling_clause", "SAMPLE {typo}"), ("sample", "{table} {sample_clause}"), ("capped", "{table} {limit}")])
+def test_sql_read_templates_can_only_use_inputs_supplied_by_the_planner(catalog_root, path, template):
+    overrides = {path: template} if path == "sampling_clause" else {"reads": {path: template}}
+    _add_user(catalog_root, "custom-read", {"name": "custom-read", "extends": "tsql", **overrides})
+    with pytest.raises(SpecError, match=path):
+        validate.check(catalog_root, _run_settings(), "custom-read")

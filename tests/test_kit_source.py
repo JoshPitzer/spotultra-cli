@@ -929,3 +929,86 @@ def test_invalid_database_definition_stops_before_refresh_and_its_repair_allows_
     install()
     code, restored, err = drive([*argv, "--refresh"], tenant, capsys)
     assert code == 0 and restored["status"] == "ok" and restored["tables"] == 2, err
+
+
+@pytest.mark.parametrize(("suffix", "field"), [("_orphans", "orphan_rows"), ("_duplicates", "duplicate_keys")])
+def test_scalar_relationship_evidence_is_unambiguous_through_refresh_reuse_and_retry(catalog_root, monkeypatch, suffix, field):
+    import sys
+
+    module = sys.modules[__name__]
+    metadata, answer = _catalog_answer, _answer
+    if field == "duplicate_keys":
+
+        def without_parent_key(kind):
+            rows = metadata(kind)
+            return [r for r in rows if r["table_name"] != "Account"] if kind == "keys" else rows
+
+        monkeypatch.setattr(module, "_catalog_answer", without_parent_key)
+    monkeypatch.setitem(SOURCE["crm.Contact"], "OwnerAccountID", [1, 1, 2, 3])
+    cells, lake = _source_cells(), SourceLake()
+
+    def collect(run, refresh):
+        _pipeline(cells, lake, _body(catalog_root, run, True, refresh=refresh))
+        return _pipeline(cells, lake, _body(catalog_root, run, False, refresh=refresh))
+
+    original = collect("scalar-original", False)
+    link = {"from": "crm.Contact[OwnerAccountID]", "to": "crm.Account[AccountID]"}
+    assert original["status"] == "ok" and link in kit_profile.source_related(original, 0, 200)["joins"]
+    with monkeypatch.context() as mp:
+        mp.setattr(module, "_answer", lambda item: [{field: 0}, {field: 1}] if item["name"].endswith(suffix) else answer(item))
+        failed = collect("scalar-conflict", True)
+    assert failed["status"] == "partial" and failed["stored"]["attempt"]["status"] == "partial"
+    assert _by_column(failed["relationships"])["OwnerAccountID"]["outcome"] == "failed"
+    assert link not in kit_profile.source_related(failed, 0, 200)["joins"]
+    reused = _pipeline(cells, lake, _body(catalog_root, "scalar-reuse", True))
+    assert reused["relationships"] == original["relationships"] and reused["stored"]["contents"] == original["stored"]["contents"]
+    assert collect("scalar-retry", True)["status"] == "ok"
+
+
+def test_scalar_counts_require_one_row_and_one_unambiguous_count_field():
+    read = _source_cells()["scalar_count"]
+    for answer in ([], [{"row_count": 2}, {"row_count": 2}], [{}], [{"row_count": 2, "ROW_COUNT": 3}], [None], [{"row_count": -1}]):
+        assert read(answer, "row_count", "row_count") is None
+    assert read([{"ROW_COUNT": 0}], "row_count", "row_count") == 0
+
+
+def test_grouped_counts_respect_both_populations_and_preserve_valid_null_buckets():
+    read = _source_cells()["top_frequencies"]
+    table = {"rows": 5, "columns": {"C": {"nonnull_any": 2}}}
+
+    def groups(*counts):
+        return read([{"column_name": "C", "value": v, "frequency": n} for v, n in counts], ["C"], table)
+
+    assert groups(("a", 1), ("b", 1), (None, 3)) == {"C": [["a", 1], ["b", 1], [None, 3]]}
+    assert groups(("a", 2)) == {"C": [["a", 2]]}
+    assert groups(("a", 1), ("b", 2)) is None
+    assert groups((None, 4)) is None
+    assert groups(("a", 1), ("a", 1)) is None
+
+
+def test_impossible_column_frequency_does_not_replace_the_stored_values(catalog_root, monkeypatch):
+    import sys
+
+    cells, lake = _source_cells(), SourceLake()
+    monkeypatch.setitem(SOURCE["crm.Account"], "Status", ["A", None, None])
+    original_answer = _answer
+
+    def collect(run, refresh, invalid):
+        def reply(item):
+            rows = original_answer(item)
+            if "_top_" in item["name"]:
+                return [dict(row, frequency=3) if invalid and row["column_name"] == "Status" else row for row in rows if row["value"] is not None]
+            return rows
+
+        with monkeypatch.context() as mp:
+            mp.setattr(sys.modules[__name__], "_answer", reply)
+            _pipeline(cells, lake, _body(catalog_root, run, True, refresh=refresh))
+            return _pipeline(cells, lake, _body(catalog_root, run, False, refresh=refresh))
+
+    good = collect("frequency-good", False, False)
+    assert good["status"] == "ok" and any(v["column_name"] == "Status" and v["count"] == 1 for v in good["values"])
+    partial = collect("frequency-bad", True, True)
+    assert partial["status"] == partial["stored"]["attempt"]["status"] == "partial"
+    reused = _pipeline(cells, lake, _body(catalog_root, "frequency-reuse", True))
+    assert reused["values"] == good["values"] and reused["stored"]["contents"] == good["stored"]["contents"]
+    assert collect("frequency-retry", True, False)["status"] == "ok"
