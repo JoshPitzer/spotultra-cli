@@ -298,3 +298,45 @@ def test_static_accented_projection_rejected_before_inventory_get(catalog_root, 
     with pytest.raises(ValueError, match="request limit"):
         api.pipeline(req)
     assert not api.calls
+
+
+def test_partial_refresh_keeps_source_and_versions_with_their_own_attempt(catalog_root):
+    api = Workshop()
+
+    def request(run, path, refresh=True):
+        req = _body(catalog_root, run, True, refresh=refresh)
+        req["source"]["resolved"] = descriptor()
+        req["store"]["name"] = path
+        req["store"]["details"]["path"] = path
+        return req
+
+    a = request("complete_a", "catalog/a")
+    assert api.pipeline(a)["stage"] == "planned"
+    a["budget"]["size_only"] = False
+    complete = api.pipeline(a)
+    previous = complete["stored"]
+    b = request("partial_b", "catalog/b")
+    assert api.pipeline(b)["stage"] == "planned"
+    b["budget"]["size_only"] = False
+    api.bad = "count"
+    partial = api.pipeline(b)
+    record = partial["stored"]
+    assert partial["status"] == "partial"
+    attempt = record["attempt"]
+    assert record == dict(previous, attempt=attempt)
+    assert attempt["details"] == b["store"]["details"] and attempt["name"] == "catalog/b"
+    assert attempt["protocol_signature"] == partial["protocol_signature"] != previous["protocol_signature"]
+    proof = api.cells["settings"]()["inventory_provenance"]
+    assert attempt[proof["field"]] == previous[proof["field"]] == proof["opaque"]
+    assert set(attempt["contents"].values()) == {1} and set(previous["contents"].values()) == {0}
+    api.calls.clear()
+    reused = api.pipeline(request("reuse_a", "catalog/a", refresh=False))
+    assert not api.calls and reused["stored"] == record and reused["tables"] == complete["tables"]
+    api.bad = None
+    assert api.pipeline(request("retry_b", "catalog/b", refresh=False))["stage"] == "planned" and api.calls
+
+    folder = api.cells["source_folder"](a["store"])
+    path = api.cells["record_path"](folder)
+    api.lake.files[path] = json.dumps(dict(record, details=b["store"]["details"]))
+    api.calls.clear()
+    assert api.pipeline(request("repair_a", "catalog/a", refresh=False))["stage"] == "planned" and api.calls

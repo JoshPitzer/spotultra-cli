@@ -118,12 +118,18 @@ def commit_profile(engine, store, rows, status, provenance=None):
     if damaged and status == statuses["partial"]:
         return None, None, damaged
     written = {kind: engine.write_rows(in_folder(folder, kind), kinds[kind]["columns"], rows.get(kind) or []) for kind in store["contents"]}
-    run = {"refreshed_utc": now_utc(), "status": status, "contents": written}
+    run = {
+        "connection": store["connection"],
+        "name": store["name"],
+        "details": store["details"],
+        "refreshed_utc": now_utc(),
+        "status": status,
+        "contents": written,
+    }
     if provenance:
         run.update(provenance)
-    held = {"connection": store["connection"], "name": store["name"], "details": store["details"]}
     kept = previous is not None and status == statuses["partial"] and previous["status"] == statuses["ok"]
-    record = dict(previous, **held, attempt=run) if kept else dict(held, **run)
+    record = dict(previous, attempt=run) if kept else run
     put_json(engine, record_path(folder), record)
     return record, run, remove_other_types(engine, store)
 
@@ -133,7 +139,7 @@ def stored_profile(engine, store):
     record, damaged = read_record(engine, store["details"]["type"], store["connection"])
     if record is None or record.get("protocol_signature") != store.get("protocol_signature"):
         return None, damaged
-    if "protocol_signature" in store and record["status"] != settings()["statuses"]["ok"]:
+    if "protocol_signature" in store and (record["status"] != settings()["statuses"]["ok"] or record["details"] != store["details"]):
         return None, damaged
     try:
         rows = read_contents(engine, folder, record["contents"])
