@@ -32,8 +32,41 @@ def measure_triples(q, answer, src):
 
 
 def count_answer(value):
-    text = str(value).strip()
+    text = str(value).strip().lstrip(settings()["strip_chars"]).strip()
     return int(text) if text.isascii() and text.isdecimal() else None
+
+
+def measured_columns(target, triples, question):
+    rules = kit_data("answers")
+    counts = rules["measure_counts"]
+    rows = target["rows"]
+    incoming = {}
+    for col, measure, value in triples:
+        if measure == rules["rows_measure"]:
+            rows = count_answer(value)
+        else:
+            incoming.setdefault(col, {})[measure] = value
+    for col, given in incoming.items():
+        combined = {**target["columns"].get(col, {}), **given}
+        nonnull = next((count_answer(combined[m]) for m in counts["table_rows"] if m in combined), rows)
+        for metric, value in combined.items():
+            maximum = None
+            if metric in counts["table_rows"]:
+                maximum = rows
+            elif metric in counts["nonnull_rows"] or metric.startswith(rules["cast_prefix"]):
+                maximum = nonnull if nonnull is not None else rows
+            elif metric in counts["length"]:
+                if value is None:
+                    continue
+            elif metric not in counts["estimate"]:
+                continue
+            n = count_answer(value)
+            if n is None or (maximum is not None and n > maximum):
+                target["incomplete"] = question
+                return
+    target["rows"] = rows
+    for col, given in incoming.items():
+        target["columns"].setdefault(col, {}).update(given)
 
 
 def absorb(measured, questions, answers, empty, src):
@@ -61,11 +94,7 @@ def absorb(measured, questions, answers, empty, src):
             ):
                 target["incomplete"] = q["name"]
                 continue
-            for col, measure, value in triples:
-                if measure == rows_measure:
-                    target["rows"] = as_int(value)
-                else:
-                    target["columns"].setdefault(col, {})[measure] = value
+            measured_columns(target, triples, q["name"])
         elif q["kind"] == "row_count":
             rows = answer_rows(a, "row_count") if isinstance(a, list) else []
             value = rows[0]["row_count"] if len(rows) == 1 else a
@@ -73,14 +102,23 @@ def absorb(measured, questions, answers, empty, src):
             if target["row_count"] is None:
                 target["incomplete"] = q["name"]
         elif q["kind"] == "top_values":
-            rows = answer_rows(a, "top_values")
-            for name in q["columns"]:
-                target["top"][name] = [[as_text(r["value"], "top_value"), as_int(r["frequency"])] for r in rows if r["column_name"] == name]
+            frequencies = {name: [] for name in q["columns"]}
+            for row in answer_rows(a, "top_values"):
+                name, count = row["column_name"], count_answer(row["frequency"])
+                if name not in frequencies or not count:
+                    target["incomplete"] = q["name"]
+                    break
+                frequencies[name].append([as_text(row["value"], "top_value"), count])
+            else:
+                if target["rows"] is not None and any(sum(n for _, n in values) > target["rows"] for values in frequencies.values()):
+                    target["incomplete"] = q["name"]
+                else:
+                    target["top"].update(frequencies)
         elif q["kind"] == "orphans":
-            target["orphan_rows"] = next((as_int(r["orphan_rows"]) for r in answer_rows(a, "orphans")), None)
+            target["orphan_rows"] = next((count_answer(r["orphan_rows"]) for r in answer_rows(a, "orphans")), None)
         elif q["kind"] == "duplicates":
             for r in answer_rows(a, "duplicates")[:1]:
-                target["duplicate_keys"] = as_int(r["duplicate_keys"])
+                target["duplicate_keys"] = count_answer(r["duplicate_keys"])
 
 
 def run_view(engine, req, setup, meta, present, asked, empty):

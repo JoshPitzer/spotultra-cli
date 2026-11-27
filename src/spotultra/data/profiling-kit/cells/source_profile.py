@@ -153,6 +153,8 @@ def relationship_row(r, measured, tables, columns, stage):
     rows = (tables.get(r["from_object"]) or {}).get("rows_total")
     whole = child is not None and not (tables.get(r["from_object"]) or {}).get("sampled") and child["nulls"] is not None and rows is not None
     with_key = rows - child["nulls"] if whole and orphans is not None else None
+    if with_key is not None and orphans > with_key:
+        status, with_key = outcomes()["failed"], None
     note = r["note"] if with_key is not None or orphans is None else join_notes(r["note"], message("keyed_rows_unknown", orphans=orphans))
     return {
         "from_source": r["from_object"],

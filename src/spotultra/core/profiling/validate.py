@@ -18,6 +18,25 @@ def shape(file, data: dict, structure: dict, required: bool = True, prefix: tupl
     return problems
 
 
+def measure_problems(file: Path, source: dict, spec: dict) -> list[str]:
+    group, target = spec["measure_names"], spec["measure_definitions"]
+    definitions = source.get(target)
+    problems = []
+    if isinstance(definitions, dict):
+        supported = set(definitions) | set(spec.get("measure_special", []))
+        for path, _, measures in paths.expand(source, paths.join((group, names.rules()["wildcard"]))):
+            if isinstance(measures, list):
+                for measure in measures:
+                    if not isinstance(measure, str) or measure not in supported:
+                        problems.append(names.problem(file, path, names.messages()["undefined_reference"].format(value=measure, target=target)))
+    for pattern, target in spec.get("references", {}).items():
+        definitions = source.get(target)
+        for path, present, value in paths.expand(source, pattern):
+            if present and (not isinstance(value, str) or not isinstance(definitions, dict) or value not in definitions):
+                problems.append(names.problem(file, path, names.messages()["undefined_reference"].format(value=value, target=target)))
+    return problems
+
+
 def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
     rules, keys, texts = names.rules(), names.keys(), names.messages()
     try:
@@ -33,6 +52,7 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
     elif isinstance(style, str):
         spec = rules["styles"][style]
         problems += shape(file, merged, spec["required"]) + shape(file, merged, spec["optional"], required=False)
+        problems += measure_problems(file, merged, spec)
         for pattern in spec.get("nonblank", []):
             for path, _, value in paths.expand(merged, pattern):
                 if isinstance(value, str) and not value.strip():

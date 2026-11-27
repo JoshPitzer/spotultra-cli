@@ -58,7 +58,34 @@ entry:
       shortcut: mapping
 styles:
   sql:
+    measure_names: measures_by_class
+    measure_definitions: measures
+    measure_special: [cast]
+    references:
+      measures.*.text: to_text
+      to_text_by_class.*: to_text
+      to_text_by_type.*: to_text
+      cast.text: to_text
+    nonblank: [metadata.tables.query, metadata.columns.query, "measures.*.expr", "measures.*.text"]
+    values:
+      answer: [parquet]
+      sink: [parquet]
+      metadata.tables.answer: [parquet]
+      metadata.columns.answer: [parquet]
     required:
+      sizing: string
+      sink: string
+      type_classes.order: list
+      type_classes.classes: mapping
+      type_classes.default: string
+      top_values_classes: list
+      to_text_by_class: mapping
+      to_text_by_type: mapping
+      metadata.tables.query: string
+      metadata.columns.query: string
+      measures_by_class.*: list
+      measures.*.expr: string
+      measures.*.text: string
       metadata.*.query: string
       identifier.template: string
       identifier.escape: list
@@ -134,7 +161,9 @@ styles:
         parent_columns: *parent_key
         parent_not_null: {path: not_null, with: {ref: *parent_key}}
   odata:
-    nonblank: [metadata.odata_metadata.path, row_count.path, aggregate.path, aggregate.query, aggregate.item, aggregate.rows_item, aggregate.alias, aggregate.result_list, object_type, key_type, collection_prefix, aggregation_term, "elements.*", "attributes.*", "namespaces.*"]
+    measure_names: measures_by_class
+    measure_definitions: aggregate_methods
+    nonblank: [metadata.odata_metadata.path, row_count.path, aggregate.path, aggregate.query, aggregate.item, aggregate.rows_item, aggregate.alias, aggregate.result_list, object_type, key_type, collection_prefix, aggregation_term, "elements.*", "attributes.*", "namespaces.*", "aggregate_methods.*"]
     values:
       metadata.odata_metadata.answer: [xml]
       row_count.answer: [text]
@@ -142,6 +171,8 @@ styles:
       sizing: [count]
       sink: [binary]
     required:
+      measures_by_class.*: list
+      aggregate_methods.*: string
       metadata.odata_metadata.path: string
       metadata.odata_metadata.query: string
       metadata.odata_metadata.answer: string

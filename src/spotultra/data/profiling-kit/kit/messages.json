@@ -30,7 +30,7 @@
   "type_mismatch": "the two sides' types differ ({from_type}, {to_type})",
   "planned": "planned; not measured yet",
   "incomplete_aggregate": "The aggregate answer for {name} did not contain its requested measurements.",
-  "no_catalog_questions": "The source definition supplies no recognized catalog questions.",
+  "no_catalog_questions": "The source definition is missing a required catalog question.",
   "empty_answer": "no answer to {name}",
   "enforced": "enabled and trusted: the source enforces it, so no query is needed",
   "no_measure_query": "the source file has no measure query",

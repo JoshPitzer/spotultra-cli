@@ -124,6 +124,13 @@
     "UNIQUE"
   ],
   "unique_index_type": "UNIQUE INDEX",
+  "catalog_questions": {"sql": ["tables", "columns"], "odata": ["odata_metadata"]},
+  "measure_counts": {
+    "table_rows": ["nonnull", "nonnull_any"],
+    "nonnull_rows": ["blank", "distinct"],
+    "estimate": ["distinct_approx"],
+    "length": ["min_len", "max_len"]
+  },
   "rows_measure": "rows",
   "cast_measure": "cast",
   "cast_prefix": "cast_",

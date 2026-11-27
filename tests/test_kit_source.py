@@ -380,11 +380,16 @@ def _answer(item):
             metrics = {
                 "rows": len(next(iter(held.values()))),
                 "nonnull": len(present),
+                "nonnull_any": len(present),
+                "blank": sum(isinstance(v, str) and not v.strip() for v in present),
+                "min_len": min((len(str(v)) for v in present), default=None),
+                "max_len": max((len(str(v)) for v in present), default=None),
+                "distinct_approx": len(set(present)),
                 "distinct": len(set(present)),
                 "min": min(present, default=None),
                 "max": max(present, default=None),
             }
-            value = metrics.get(metric)
+            value = 0 if metric.startswith("cast_") else metrics.get(metric)
             rows.append({"column_name": col, "measure": metric, "value": str(value) if value is not None else None})
         return rows
     if "_top_" in name:
@@ -822,3 +827,105 @@ def test_draft_render_failure_keeps_previous_local_files_and_the_completed_run_c
     assert [p.read_bytes() for p in files] == before and _held(catalog_root)["kit_run"]
     code, output, err = drive(argv, tenant, capsys)
     assert code == 0 and output["status"] == "ok" and not _held(catalog_root)["kit_run"], err
+
+
+def test_empty_catalog_refresh_and_reuse_retire_only_the_generated_draft(catalog_root, tenant, capsys, monkeypatch):
+    import sys
+
+    cells, lake = _source_cells(), SourceLake()
+    setup = _ready(tenant, capsys, lambda body: _pipeline(cells, lake, body))
+    code, original, err = drive(setup["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0 and original["tables"] == 2, err
+    home = connection.home(catalog_root, SQL["id"])
+    work = home / WORK_DIR / DISCOVERY_DIR
+    authored, generated = home / "model.yaml", work / "model.draft.yaml"
+    previous = generated.read_bytes()
+    authored.write_text("owned by the user")
+    argv = ["connection", "discover", SQL["id"], "--workspace", WS]
+    with monkeypatch.context() as mp:
+        mp.setattr(sys.modules[__name__], "_catalog_answer", lambda kind: [])
+        code, empty, err = drive([*argv, "--refresh"], tenant, capsys)
+    assert code == 0 and empty["tables"] == 0 and empty["status"] == "ok", err
+    assert not generated.exists() and json.loads((work / "profile.json").read_text())["tables"] == []
+    code, reused, err = drive(argv, tenant, capsys)
+    assert code == 0 and reused["tables"] == 0 and not generated.exists(), err
+    assert authored.read_text() == "owned by the user" and not _held(catalog_root)["kit_run"]
+    code, recovered, err = drive([*argv, "--refresh"], tenant, capsys)
+    assert code == 0 and recovered["tables"] == 2 and generated.read_bytes() == previous, err
+
+
+@pytest.mark.parametrize(
+    ("metric", "bad"), [("nonnull", "-1"), ("nonnull", "4"), ("distinct", "4"), ("blank", "4"), ("cast_integer", "-1"), ("max_len", "1.5")]
+)
+def test_invalid_column_counts_preserve_complete_versions_and_can_be_refreshed(catalog_root, monkeypatch, metric, bad):
+    import sys
+
+    cells, lake = _source_cells(), SourceLake()
+
+    def collect(run):
+        _pipeline(cells, lake, _body(catalog_root, run, True, refresh=True))
+        return _pipeline(cells, lake, _body(catalog_root, run, False, refresh=True))
+
+    original = collect("counts-good")
+    answer = _answer
+
+    def damaged(item):
+        rows = answer(item)
+        return [dict(row, value=bad) if (row.get("column_name"), row.get("measure")) == ("Status", metric) else row for row in rows]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(sys.modules[__name__], "_answer", damaged)
+        incomplete = collect("counts-bad")
+    assert incomplete["status"] == "partial" and incomplete["stored"]["attempt"]["status"] == "partial"
+    reused = _pipeline(cells, lake, _body(catalog_root, "counts-reuse", True))
+    assert reused["columns"] == original["columns"] and reused["stored"]["contents"] == original["stored"]["contents"]
+    assert collect("counts-retry")["status"] == "ok"
+
+
+def test_counts_use_configured_text_normalization_and_distinguish_estimates_and_lengths():
+    cells = _source_cells()
+    assert cells["count_answer"]("\ufeff23") == 23 and cells["count_answer"]("  \ufeff0  ") == 0
+    assert cells["count_answer"]("\ufeff-1") is None
+    target = {"rows": 3, "columns": {}}
+    cells["measured_columns"](target, [("C", "nonnull", "2"), ("C", "distinct_approx", "4"), ("C", "max_len", "10"), ("C", "min", None)], "first")
+    assert "incomplete" not in target
+    cells["measured_columns"](target, [("C", "distinct", "3")], "second")
+    assert target["incomplete"] == "second" and "distinct" not in target["columns"]["C"]
+
+
+@pytest.mark.parametrize("frequency", [-1, 5])
+def test_invalid_top_value_counts_are_not_saved_as_measurements(frequency):
+    cells = _source_cells()
+    measured = {"tables": {"T": {"rows": 3, "top": {}, "failed": []}}}
+    q = {"name": "top", "kind": "top_values", "object": "T", "columns": ["C"]}
+    cells["absorb"](measured, [q], {"top": [{"column_name": "C", "value": "A", "frequency": frequency}]}, set(), {})
+    assert measured["tables"]["T"]["incomplete"] == "top" and not measured["tables"]["T"]["top"]
+
+
+def test_invalid_database_definition_stops_before_refresh_and_its_repair_allows_retry(catalog_root, tenant, capsys):
+    from test_profile_source import _add_user
+
+    cells, lake = _source_cells(), SourceLake()
+    setup = _ready(tenant, capsys, lambda req: _pipeline(cells, lake, req))
+    code, original, err = drive(setup["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0 and original["tables"] == 2, err
+    saved = dict(lake.lake.files)
+    definition = _body(catalog_root, "check", True)["source"]["resolved"]
+    definition["name"] = "custom-sql"
+    table_question = definition["metadata"].pop("tables")
+    _, entry = entries.entry(catalog_root, "SQL")
+
+    def install():
+        _add_user(catalog_root, "custom-sql", definition, "SQL", dict(entry, source="custom-sql"))
+
+    install()
+    argv = ["connection", "discover", SQL["id"], "--workspace", WS]
+    for flags in (["--refresh"], []):
+        tenant.calls.clear()
+        code, _, err = drive([*argv, *flags], tenant, capsys)
+        assert code != 0 and "metadata.tables.query" in err
+        assert "run_item_job" not in _tools(tenant) and lake.lake.files == saved and not _held(catalog_root)["kit_run"]
+    definition["metadata"]["tables"] = table_question
+    install()
+    code, restored, err = drive([*argv, "--refresh"], tenant, capsys)
+    assert code == 0 and restored["status"] == "ok" and restored["tables"] == 2, err

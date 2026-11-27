@@ -121,11 +121,13 @@ def write(root: Path, connection_id: str, stored: dict, connection_type: str, pa
     project = Project(folder, context.project_name(source_name, connection_id), "", config_given, connection_id)
     work = project.work / DISCOVERY_DIR
     work.mkdir(parents=True, exist_ok=True)
+    draft_path = work / names["work_files"]["model_draft"]
     if template:
-        discover_cmd.write(project, resolve_source(project), work, summary, say, work / names["work_files"]["model_draft"])
+        discover_cmd.write(project, resolve_source(project), work, summary, say, draft_path)
     else:
         (folder / PROFILE_FILE).write_text(render.markdown(project.name, summary))
         (work / names["work_files"]["profile_json"]).write_text(render.to_json(summary))
+        draft_path.unlink(missing_ok=True)
     tables = len(summary[names["profile_record"]["tables"]])
     status, tried = kit_result.status(profiled), kit_result.attempt(profiled)
     if tried and tried[kit_names.route()["result"]["status"]] == status:

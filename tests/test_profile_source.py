@@ -286,3 +286,25 @@ def test_odata_requires_a_usable_catalog_question_and_parser_configuration(catal
     _add_user(catalog_root, "custom-odata", dict(source, name="custom-odata"))
     with pytest.raises(SpecError, match=r"object_type|metadata\.odata_metadata"):
         validate.check(catalog_root, _run_settings(), "custom-odata")
+
+
+@pytest.mark.parametrize("question", ["tables", "columns"])
+def test_sql_requires_a_nonempty_query_for_each_core_catalog_answer(catalog_root, question):
+    resolved, _ = resolve.chain(catalog_root, "tsql")
+    resolved["metadata"]["misspelled"] = resolved["metadata"].pop(question)
+    _add_user(catalog_root, "custom-sql", dict(resolved, name="custom-sql"))
+    with pytest.raises(SpecError, match=rf"metadata\.{question}\.query"):
+        validate.check(catalog_root, _run_settings(), "custom-sql")
+    resolved["metadata"][question] = {"query": " "}
+    _add_user(catalog_root, "custom-sql", dict(resolved, name="custom-sql"))
+    with pytest.raises(SpecError, match=rf"metadata\.{question}\.query"):
+        validate.check(catalog_root, _run_settings(), "custom-sql")
+
+
+@pytest.mark.parametrize(("base", "definitions"), [("odata", "aggregate_methods"), ("tsql", "measures")])
+def test_measures_by_class_resolve_against_the_selected_style(catalog_root, base, definitions):
+    _add_user(catalog_root, "ours", {"name": "ours", "extends": base, "measures_by_class": {"numeric": ["typo"]}})
+    with pytest.raises(SpecError, match=rf"measures_by_class\.numeric.*typo.*{definitions}"):
+        validate.check(catalog_root, _run_settings(), "ours")
+    _add_user(catalog_root, "ours", {"name": "ours", "extends": base, "measures_by_class": {"numeric": ["distinct"]}})
+    assert validate.check(catalog_root, _run_settings(), "ours")[0]["ok"]

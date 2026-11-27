@@ -36,7 +36,7 @@ class SqlQuestions:
 
     def read(self, o, strategy):
         b = self.budget
-        clause = fill(self.src["sampling_clause"], {"rows": b["sample_rows"], "seed": b["sample_seed"]})
+        clause = fill(self.src.get("sampling_clause") or "", {"rows": b["sample_rows"], "seed": b["sample_seed"]})
         return fill(self.src["reads"][strategy], {"table": self.table(o), "sampling_clause": clause, "rows": b["sample_rows"]})
 
     def metadata(self):
