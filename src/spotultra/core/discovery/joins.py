@@ -88,22 +88,33 @@ def floor() -> float:
     return _rules()["min_coverage"]
 
 
+def _best(pairs: list[tuple], held: list[int], coverage: dict[int, float] | None) -> list[int]:
+    top = max(pairs[i][4] for i in held)
+    best = [i for i in held if pairs[i][4] == top]
+    if coverage is None:
+        return best
+    high = max(coverage[i] for i in best)
+    return [i for i in best if coverage[i] == high]
+
+
 def chosen(pairs: list[tuple], contained: list[int], coverage: dict[int, float] | None = None) -> tuple[list[dict], dict[int, str]]:
-    name, found, least = library.exchange_names()["profile_record"]["name"], links(pairs), floor()
-    refused = {i: "thin" for i in contained if coverage is not None and (coverage.get(i) or 0) < least}
+    rules, keys = _rules(), library.exchange_names()["profile_record"]
+    reasons, found, least = rules["reasons"], links(pairs), floor()
     groups: dict[tuple[str, str], list[int]] = {}
     for i in contained:
-        if i not in refused:
-            groups.setdefault((pairs[i][0][name], pairs[i][1][name]), []).append(i)
-    drafted = []
+        groups.setdefault((pairs[i][0][keys["name"]], pairs[i][1][keys["name"]]), []).append(i)
+    drafted, refused = {}, {}
     for held in groups.values():
-        top = max(pairs[i][4] for i in held)
-        best = [i for i in held if pairs[i][4] == top]
-        if coverage is not None:
-            high = max(coverage[i] for i in best)
-            best = [i for i in best if coverage[i] == high]
-        if len(best) > 1:
-            refused.update(dict.fromkeys(best, "tied"))
+        firm = [i for i in held if coverage is None or (coverage.get(i) or 0) >= least]
+        thin = [i for i in held if i not in firm]
+        if firm:
+            best = _best(pairs, firm, coverage)
+            refused.update(dict.fromkeys(thin, reasons["covered_better"]))
         else:
-            drafted += best
-    return [found[i] for i in sorted(drafted)], refused
+            best = _best(pairs, thin, None)
+            refused.update(dict.fromkeys([i for i in thin if i not in best], reasons["named_better"]))
+        if len(best) > 1:
+            refused.update(dict.fromkeys(best, reasons["tied"]))
+        else:
+            drafted[best[0]] = found[best[0]] if firm else {**found[best[0]], keys["sparse"]: coverage[best[0]]}
+    return [drafted[i] for i in sorted(drafted)], refused

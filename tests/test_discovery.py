@@ -367,7 +367,7 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, projec
             {"from": "Customer[RegionKey]", "to": "Region[RegionKey]"},
             {"from": "SalesOrder[CustomerKey]", "to": "Customer[CustomerKey]"},
             {"from": "SalesOrder[RegionKey]", "to": "Region[RegionKey]"},
-            {"from": "Customer[ParentKey]", "to": "Customer[CustomerKey]"},
+            {"from": "Customer[ParentKey]", "to": "Customer[CustomerKey]", "sparse": 0.04},
             {"from": "Customer[RegionKey]", "to": "Customer[CustomerKey]"},
         ],
     }
@@ -384,7 +384,10 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, projec
     assert "#date(2024, 1, 1)" in text
     assert "  - Sales Order[Customer Key] -> Customer[Customer Key]\n" in text and "  - Sales Order[Region Key] -> Region[Region Key]\n" in text
     assert "  - Customer[Region Key] -> Region[Region Key] inactive  # second active path" in text
-    assert "  # - Customer[Parent Key] -> Customer[Customer Key]  # same table (a hierarchy: resolve with a LOOKUPVALUE column)" in text
+    assert (
+        "  # - Customer[Parent Key] -> Customer[Customer Key]  # same table (a hierarchy: resolve with a LOOKUPVALUE column);"
+        " Power BI has no self-relationships; references 0.04 of the target's keys, under 0.1"
+    ) in text
     assert "  # - Customer[Region Key] -> Customer[Customer Key]  # same table (a value coincidence)" in text
     assert "  - Sales Order[Order Date] -> Date[Date] inactive\n" in text and "  - Sales Order[Created At Date] -> Date[Date] inactive\n" in text
     assert "Source Freshness:" in text and "name: Source Refreshed UTC" in text

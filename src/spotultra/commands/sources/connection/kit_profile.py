@@ -26,9 +26,10 @@ def _related(summary: dict, checked: dict, pairs: list[tuple]) -> dict:
     measured = [found.get((link[keys["from"]], link[keys["to"]])) for link in joins.links(pairs)]
     contained = [i for i, held in enumerate(measured) if held and held[0]]
     drafted, refused = joins.chosen(pairs, contained, {i: measured[i][3] for i in contained})
-    chosen = {(link[keys["from"]], link[keys["to"]]) for link in drafted}
-    lines = [line for pair, (whole, line, matched, _) in found.items() if pair in chosen or (not whole and matched)]
-    lines += [texts["join_" + reason].format(line=measured[i][1], floor=joins.floor()) for i, reason in refused.items()]
+    ends = {(link[keys["from"]], link[keys["to"]]): keys["sparse"] in link for link in drafted}
+    lines = [line for pair, (whole, line, matched, _) in found.items() if ends.get(pair) is False or (not whole and matched)]
+    lines += [texts["join_sparse"].format(line=found[pair][1], floor=joins.floor()) for pair, sparse in ends.items() if sparse]
+    lines += [texts["join_refused"][reason].format(line=measured[i][1], floor=joins.floor()) for i, reason in refused.items()]
     return {**summary, keys["joins"]: drafted, keys["notes"]: summary[keys["notes"]] + lines}
 
 

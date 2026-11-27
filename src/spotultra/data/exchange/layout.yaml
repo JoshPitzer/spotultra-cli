@@ -320,6 +320,7 @@ profile_record:
   count: count
   from: from
   to: to
+  sparse: sparse
   threshold_days: threshold_days
   decision_needed: decision_needed
   table: table

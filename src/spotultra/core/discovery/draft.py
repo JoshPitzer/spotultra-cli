@@ -168,14 +168,20 @@ def _relationship_lines(out, tables, joins, p, names, column_names, split, dates
             name = connected[name]
         return name
 
+    least = config.data(*datafiles.DISCOVERY_PROFILE)["joins"]["min_coverage"]
     for j in sorted(joins, key=lambda j: -rows.get(_split(j[p["from"]])[0], 0)):
         a, b = _split(j[p["from"]]), _split(j[p["to"]])
         line = lines["relationship"].format(
             from_table=names[a[0]], from_column=column_names.get(a, words(a[1], split)), to_table=names[b[0]], to_column=column_names.get(b, words(b[1], split))
         )
+        sparse = lines["sparse"].format(coverage=j[p["sparse"]], floor=least) if p["sparse"] in j else None
         if a[0] == b[0]:
             hint = lines["hierarchy"] if _hierarchy(j, tables) else lines["coincidence"]
-            out.append(lines["noted"].format(line=lines["commented"].format(line=line.strip()), note=lines["self_join"].format(hint=hint)))
+            note = lines["self_join"].format(hint=hint)
+            note = lines["notes"].format(first=note, second=sparse) if sparse else note
+            out.append(lines["noted"].format(line=lines["commented"].format(line=line.strip()), note=note))
+        elif sparse:
+            out.append(lines["noted"].format(line=lines["inactive"].format(line=line), note=sparse))
         elif root(a[0]) == root(b[0]):
             out.append(lines["noted"].format(line=lines["inactive"].format(line=line), note=lines["second_path"]))
         else:

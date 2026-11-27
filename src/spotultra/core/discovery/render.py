@@ -48,7 +48,10 @@ def markdown(title: str, profile: dict) -> str:
         lines += _recency(profile[k["recency"]])
     if profile.get(k["joins"]):
         lines += [texts["joins_heading"], ""]
-        lines += [texts["join"].format(source=cell(j[k["from"]]), target=cell(j[k["to"]])) for j in profile[k["joins"]]] + [""]
+        lines += [
+            texts["join_sparse" if k["sparse"] in j else "join"].format(source=cell(j[k["from"]]), target=cell(j[k["to"]]), coverage=j.get(k["sparse"]))
+            for j in profile[k["joins"]]
+        ] + [""]
     return "\n".join(lines)
 
 

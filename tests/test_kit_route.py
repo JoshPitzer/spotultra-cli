@@ -296,12 +296,18 @@ def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_on_m
     assert ("Account", "OwnerUserID", "CRMUser", "UserLogin") not in asked
     home = connection.home(catalog_root, CRM["id"])
     profile = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
-    assert profile["joins"] == [{"from": "Account[OwnerUserID]", "to": "CRMUser[CRMUserID]"}] and result["joins"] == 1
+    sparse = {"from": "Account[LineNumber]", "to": "OrderLine[OrderLineID]", "sparse": 0.05}
+    assert profile["joins"] == [{"from": "Account[OwnerUserID]", "to": "CRMUser[CRMUserID]"}, sparse] and result["joins"] == 2
     assert any("Account[IndustryCode] -> Industry[Code]" in note and "2 distinct keys find no row" in note for note in profile["notes"])
-    assert any(note.startswith("Account[LineNumber] -> OrderLine[OrderLineID]") and "references under 0.1" in note for note in profile["notes"])
+    sparse_note = "drafted inactive: it references under 0.1"
+    assert any(note.startswith("Account[LineNumber] -> OrderLine[OrderLineID]") and sparse_note in note for note in profile["notes"])
+    shown = (home / PROFILE_FILE).read_text()
+    assert "- Account[LineNumber] -> OrderLine[OrderLineID] (drafted inactive: references 0.05 of the target's keys)" in shown
+    draft = (home / WORK_DIR / DISCOVERY_DIR / "model.draft.yaml").read_text()
+    assert "  - Account[Line Number] -> Order Line[Order Line ID] inactive  # references 0.05 of the target's keys, under 0.1" in draft
 
 
-def test_a_tie_that_measurement_cannot_break_drafts_nothing_and_coverage_breaks_one():
+def test_a_tie_that_measurement_cannot_break_drafts_nothing_coverage_breaks_one_and_a_sparse_key_is_drafted_inactive():
     key = {"name": "ID"}
     pairs = [
         ({"name": "Order"}, {"name": "ProductID"}, {"name": "Product"}, key, 3),
@@ -311,7 +317,10 @@ def test_a_tie_that_measurement_cannot_break_drafts_nothing_and_coverage_breaks_
     assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 1.0, 1: 0.4, 2: 1.0}) == ([{"from": "Order[ProductID]", "to": "Product[ID]"}], {})
     assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 0.4, 1: 0.4, 2: 1.0}) == ([], {0: "tied", 1: "tied"})
     assert discovery_joins.chosen(pairs, [0, 1], None) == ([], {0: "tied", 1: "tied"})
-    assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 0.05, 1: 0.4, 2: 1.0}) == ([{"from": "Order[ProductID]", "to": "Item[ID]"}], {0: "thin"})
+    assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 0.05, 1: 0.4, 2: 1.0}) == ([{"from": "Order[ProductID]", "to": "Item[ID]"}], {0: "covered_better"})
+    sparse = {"from": "Order[ProductID]", "to": "Product[ID]", "sparse": 0.05}
+    assert discovery_joins.chosen(pairs, [0, 2], {0: 0.05, 2: 0.02}) == ([sparse], {2: "named_better"})
+    assert discovery_joins.chosen(pairs, [0, 1, 2], {0: 0.05, 1: 0.06, 2: 0.02}) == ([], {2: "named_better", 0: "tied", 1: "tied"})
 
 
 def test_a_workspace_given_by_its_id_is_recorded_on_the_requirement_only_once_it_answered(catalog_root, tenant, capsys):
