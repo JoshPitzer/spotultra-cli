@@ -44,6 +44,10 @@ def pipeline_item(q):
     item = {"name": q["name"], "query": q["query"], "file": answer_file(q)}
     if q.get("path"):
         item["path"] = q["path"]
+    if "method" in q:
+        item["method"] = q["method"]
+    if "body" in q:
+        item["body"] = q["body"]
     return item
 
 

@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from spotultra_source_adapters.runtime import read_request
+
 from ... import config, datafiles
 from ...errors import ProjectError, SpecError
 from . import entries as held_entries
@@ -96,7 +98,15 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
             problems += measure_problems(file, merged, spec)
         else:
             try:
-                protocol.validate(merged, config.data(*datafiles.PROFILING_KIT_SETTINGS)["protocol_limits"])
+                settings = config.data(*datafiles.PROFILING_KIT_SETTINGS)
+                if style == settings["adapter_style"]:
+                    adapter, digest = protocol.release(merged)
+                    if merged["sink"] != settings["adapter_transports"][adapter.TRANSPORT]["sink"]:
+                        raise ValueError("sink for the installed adapter transport")
+                    first = read_request(adapter, merged["options"], "inventory", None, None, settings["protocol_limits"]["request_bytes"])
+                    rendered = {"adapter": merged["adapter"], "sha256": digest, "methods": adapter.METHODS, "inventory": first, "access": merged["access"]}
+                else:
+                    protocol.validate(merged, settings["protocol_limits"])
             except ValueError as error:
                 problems.append(names.problem(file, str(error), texts["invalid_protocol"]))
         problems += template_problems(file, merged, spec)
@@ -108,7 +118,8 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
             value = paths.lookup(merged, path)
             if value is not None and value not in allowed:
                 problems.append(names.problem(file, path, texts["allowed"].format(values=names.listed(allowed))))
-        rendered, failed = render.questions(merged, spec, run_settings)
+        preview, failed = render.questions(merged, spec, run_settings)
+        rendered = rendered or preview
         if not problems and style == config.data(*datafiles.PROFILING_KIT_SETTINGS)["protocol_style"]:
             rendered = {"inventory": merged["metadata"]["request"], "access": merged["access"], "projection": merged["projection"]}
             if "count" in merged:
@@ -154,8 +165,17 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
         except ProjectError as error:
             return [*problems, str(error)]
         protocol_settings = config.data(*datafiles.PROFILING_KIT_SETTINGS)
-        if source.get("style") == protocol_settings["protocol_style"]:
-            if entry.get(manifest["slot"]) != protocol_settings["protocol_slot"]:
+        if source.get("style") in (protocol_settings["protocol_style"], protocol_settings["adapter_style"]):
+            slot = protocol_settings["protocol_slot"]
+            if source["style"] == protocol_settings["adapter_style"]:
+                try:
+                    adapter, _ = protocol.release(source)
+                    slot = protocol_settings["adapter_transports"][adapter.TRANSPORT]["slot"]
+                    if adapter.TRANSPORT == "sql_server" and entry.get("path") != protocol.sql_binding(connection_type)["path"]:
+                        raise ValueError("The SQL connection requires its shipped database path mapping")
+                except ValueError as error:
+                    return [*problems, names.problem(path, paths.join(prefix), str(error))]
+            if entry.get(manifest["slot"]) != slot:
                 problems.append(names.problem(path, paths.join(prefix), names.messages()["invalid_protocol_slot"]))
             if isinstance(structure, str):
                 definition = held_entries.structure(root, structure)

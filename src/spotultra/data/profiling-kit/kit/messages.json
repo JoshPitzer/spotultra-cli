@@ -67,6 +67,8 @@
   "protocol_field_array": "expected a field array",
   "protocol_duplicate_field": "duplicate field identity",
   "protocol_budget": "protocol reply budget exhausted",
+  "adapter_environment": "The managed profiling environment requires the same reviewed adapter release as the CLI.",
+  "adapter_output": "The installed adapter produced an invalid request or observation.",
   "protocol_reply_bound": "protocol reply missing or exceeds bound",
   "protocol_duplicate_object": "duplicate object identity",
   "protocol_field_limit": "protocol field limit exceeded",

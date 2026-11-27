@@ -28,7 +28,6 @@ file:
     name: string
     description: string
     style: string
-    metadata: mapping
   manifest_only: [proven]
 manifest:
   optional:
@@ -57,6 +56,12 @@ entry:
       read: string
       shortcut: mapping
 styles:
+  release_adapter:
+    required: {adapter: string, options: mapping, projection: string, access: string, sink: string}
+    optional: {}
+    values: {sink: [binary, parquet]}
+    questions: {}
+    placeholders: {}
   json_pages:
     required: {metadata: mapping, projection: string, access: string, sink: string}
     optional: {count: mapping}
@@ -93,6 +98,7 @@ styles:
       metadata.tables.answer: [parquet]
       metadata.columns.answer: [parquet]
     required:
+      metadata: mapping
       sizing: string
       sink: string
       type_classes.order: list
@@ -191,6 +197,7 @@ styles:
       sizing: [count]
       sink: [binary]
     required:
+      metadata: mapping
       measures_by_class.*: list
       aggregate_methods.*: string
       metadata.odata_metadata.path: string

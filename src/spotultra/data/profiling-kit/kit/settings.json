@@ -138,6 +138,8 @@
   "measure_source_separator": "+",
   "source_route": "source",
   "source_format": "table",
+  "adapter_style": "release_adapter",
+  "adapter_transports": {"http": {"slot": {"transport": "managed_http"}, "sink": "binary"}, "sql_server": {"slot": {"transport": "managed_sql"}, "sink": "parquet"}},
   "protocol_style": "json_pages",
   "protocol_slot": {
     "transport": "http_get"

@@ -59,6 +59,17 @@ def definition(slot: dict, source: dict, ids: dict, slot_values: dict) -> str:
         if slot != kit["protocol_slot"]:
             raise ProjectError(names.messages()["pipeline"]["protocol_slot"])
         slot = p["http_get_slot"]
+    methods = set()
+    if source.get("style") == kit["adapter_style"] and source["transport"] == "http":
+        binding = kit["adapter_transports"]["http"]
+        if slot != binding["slot"] or source["sink"] != binding["sink"]:
+            raise ProjectError(names.messages()["pipeline"]["protocol_slot"])
+        methods = set(source["methods"].values())
+        if not methods or methods - {"GET", "POST"}:
+            raise ProjectError(names.messages()["pipeline"]["protocol_slot"])
+        slot = copy.deepcopy(p["http_get_slot"])
+        if methods == {"POST"}:
+            slot["storeSettings"].update(p["http_post_read"])
     source_slot = filled(slot, given)
     sink = p["sinks"][source[keys["sink"]]]
     linked = _fill(p["linked_service"], workspace_id=ids[keys["workspace"]], lakehouse_id=ids[keys["lakehouse"]], root_folder=p["root_folder"])
@@ -67,6 +78,11 @@ def definition(slot: dict, source: dict, ids: dict, slot_values: dict) -> str:
     for round_no in range(1, p["rounds"] + 1):
         ask = _activity("ask", round_no, activities[-1]["name"], objects)
         copied = _activity("copy", round_no, None, {**objects, "source_slot": source_slot, "sink": sink["sink"], "translator": sink["translator"]})
+        if methods == {"GET", "POST"}:
+            post = copy.deepcopy(copied)
+            post["name"] += p["post_suffix"]
+            post["typeProperties"]["source"]["storeSettings"].update(p["http_post_read"])
+            copied = _fill(p["http_method_branch"], name=p["http_method_name"].format(round=round_no), get_copy=copied, post_copy=post)
         each = _activity("each", round_no, ask["name"], {**objects, "copy": copied})
         activities += [ask, each, _activity("step", round_no, each["name"], objects)]
     layout = kit["layout"]

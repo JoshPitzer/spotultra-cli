@@ -20,12 +20,25 @@ class SparkStore(SparkPaths):
         df = self.spark.read.format(rules["write_format"]).option(rules["version_option"], version).load(self.resolve(rel))
         return [r.asDict() for r in df.orderBy(*[spark_functions.col(c).asc() if up else spark_functions.col(c).desc() for c, up in order]).collect()]
 
-    def protocol_reply(self, rel, limit):
-        path = self.resolve(rel)
+    def reply_size(self, path, limit):
         parent, name = path.rsplit("/", 1)
         size = next((f.size for f in self.fs.ls(parent) if f.name == name and not f.isDir), None)
         if size is None or size > limit:
             raise ValueError(message("protocol_reply_bound"))
+        return size
+
+    def protocol_bytes(self, rel, limit):
+        path = self.resolve(rel)
+        size = self.reply_size(path, limit)
+        frame = self.spark.read.format("binaryFile").load(path)
+        rows = frame.where(frame.length <= limit).select("length", "content").take(2)
+        if len(rows) != 1 or rows[0]["length"] != size or len(rows[0]["content"]) != size:
+            raise ValueError(message("protocol_reply_bound"))
+        return bytes(rows[0]["content"])
+
+    def protocol_reply(self, rel, limit):
+        path = self.resolve(rel)
+        size = self.reply_size(path, limit)
         text = self.fs.head(path, limit + 1)
         if len(text.encode()) != size:
             raise ValueError(message("protocol_reply_bound"))
