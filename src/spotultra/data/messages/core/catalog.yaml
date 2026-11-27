@@ -71,5 +71,6 @@ rules:
       records: "*"
       install: "*"
       roots: "*"
+      inventory: "*"
       mapping: "*"
       packaged: "*"
