@@ -74,6 +74,7 @@ PACKAGES = {
         "editing.lookup": set(),
         "parsing.terms": set(),
         "semantic": set(),
+        "references": {"semantic"},
         "declare": {"semantic"},
         "editing.yaml_text": {"parsing.terms"},
         "policy": {"semantic"},

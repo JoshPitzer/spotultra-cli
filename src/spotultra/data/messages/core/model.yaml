@@ -256,3 +256,13 @@ rules:
       label_keys: {integer: table.codes_duplicate, int64_range: table.codes_duplicate, finite: table.codes_duplicate, number: table.codes_duplicate, decimal: table.codes_duplicate, boolean: table.codes_duplicate, blank: table.codes_duplicate, dated: table.codes_duplicate}
     other_command:
       edit: "*"
+references:
+  measure_owner: "measure '{name}'"
+  table_owner: "table '{name}'"
+  located: "{where}: {owner}"
+  unparsed: "{prefix}: {error}"
+  reserved_variable: "{prefix}: VAR {name} is named after a DAX function or reserved word and fails at deploy; rename it (for example _{name})"
+  unknown_table: "{prefix}: unknown table '{table}' in {table}[{name}]"
+  unknown_column: "{prefix}: unknown column {table}[{name}]"
+  unknown_reference: "{prefix}: [{name}] is not a measure or column in the model"
+  no_row_context: "{prefix}: {table}[{name}] is read outside every function call, where a measure has no row context and the query fails; aggregate it (SUM, MAX, SELECTEDVALUE, ...) or refer to a measure"

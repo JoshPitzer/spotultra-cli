@@ -2,10 +2,10 @@ import pytest
 from catalog_test_support import MODEL_PROJECT, WORKSPACE
 
 from spotultra import config, datafiles
-from spotultra.commands.develop import check
 from spotultra.commands.shared.publish import loading
 from spotultra.commands.shared.session import opening
 from spotultra.core import dax
+from spotultra.core.model import references
 
 MEMBER = config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
 
@@ -43,7 +43,7 @@ def test_check_refuses_a_bare_column_only_in_a_measure(project_dir, rows):
     model, reference, table = _model(project_dir)
     for expr, outside in _cases(reference, table):
         errors, warnings = [], []
-        check._resolve(model, "", "", expr, errors, warnings, rows)
+        references.expression(model, "", "", expr, errors, warnings, rows)
         assert bool(errors) is (outside and not rows), expr
 
 
@@ -51,5 +51,5 @@ def test_a_measure_named_by_its_table_is_not_a_column(project_dir):
     model, _, _ = _model(project_dir)
     owner, measure = next((t.name, m.name) for t in model.tables for m in t.measures)
     errors, warnings = [], []
-    check._resolve(model, "", "", MEMBER.format(table=f"'{owner}'", column=measure), errors, warnings, False)
+    references.expression(model, "", "", MEMBER.format(table=f"'{owner}'", column=measure), errors, warnings, False)
     assert errors == []
