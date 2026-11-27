@@ -467,9 +467,10 @@ def test_bounded_pipeline_invocations_finish_metadata_and_measure_within_the_app
         return result
 
     source._ask = ask
-    plan = source._completed_plan()["measure_pass"]
+    planned = source._completed_plan()
+    plan = planned["measure_pass"]
     assert len(counts[True]) >= 2 and "meta_facts" not in lake.asked
-    measured = source.measure("bounded-source")
+    measured = source.measure("bounded-source", planned)
     assert len(counts[False]) >= 3 and counts[False] == sorted(set(counts[False]))
     assert measured["stage"] == "done" and measured["stored"]["status"] == "ok"
     top = sum("_top_" in name for name in lake.asked)

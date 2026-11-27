@@ -1,4 +1,5 @@
 import re
+from urllib.parse import quote, urlencode
 
 
 def validate(source: dict, limits: dict) -> None:
@@ -20,10 +21,14 @@ def validate(source: dict, limits: dict) -> None:
             require((part == "{id}" and "id" in bindings) or re.fullmatch(r"[A-Za-z0-9_~-][A-Za-z0-9._~-]*", part), "relative path segment")
         query = spec.get("query", {})
         require(isinstance(query, dict), "request query")
-        require(len(path.encode()) + sum(len(str(k).encode()) + len(str(v).encode()) for k, v in query.items()) <= limits["request_bytes"], "query size")
         for key, value in query.items():
             require(isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_.~-]+", key), "query parameter name")
             require(isinstance(value, str) and (not any(c in value for c in "{}") or value in bindings.values()), "query parameter value")
+
+        # An object ID can occupy one byte. The notebook checks the actual binding and cursor.
+        base = path.replace("{id}", "x")
+        encoded = urlencode({k: "x" if v == "{id}" else v for k, v in query.items()}, quote_via=quote)
+        require(len(base) + bool(encoded) + len(encoded) <= limits["request_bytes"], "request size")
 
     fields(source, ["name", "description", "style", "sink", "metadata", "projection", "access"], ["count"])
     for key in ("projection", "access"):

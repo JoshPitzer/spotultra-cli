@@ -1,5 +1,5 @@
 import json
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote, urlencode
 
 import pytest
 from exchange_test_support import drive
@@ -138,7 +138,9 @@ def test_discover_native_pages_approval_counts_partial_and_reuse(catalog_root, t
 def test_definition_rejects_non_relative_inventory(catalog_root, tenant, capsys, path):
     spec = descriptor()
     spec["metadata"]["request"]["path"] = path
-    _add_user(catalog_root, "workshop", spec, "WorkshopHttp", {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular"})
+    _add_user(
+        catalog_root, "workshop", spec, "WorkshopHttp", {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular", "proven": False}
+    )
     code, _, err = drive(["profile-source", "check", "workshop"], tenant, capsys)
     assert code != 0 and "relative path segment" in err
 
@@ -200,3 +202,99 @@ def test_exact_count_setting_preserves_other_count_kinds(catalog_root, kind, cal
     result = api.pipeline(req)
     assert len([p for p, _ in api.calls if p == "metrics"]) == calls
     assert {r["strategy"] for r in result["tables"]} == {"unavailable", kind if calls else "disabled"}
+
+
+@pytest.mark.parametrize("objects", [180, 200, 256, 257])
+def test_discovery_finishes_admitted_count_requests(catalog_root, tenant, capsys, objects):
+    given = {**SQL, "connectionDetails": {"type": "WorkshopHttp", "path": "fixture/workshop"}}
+    _fabric(tenant, given)
+    _source(tenant, capsys, given, "Equipment")
+    api = Workshop()
+    counted = []
+
+    def reply(item):
+        if item["path"] == "assets/catalog":
+            rows = [{"ref": str(i), "stats": "available", "props": []} for i in range(objects)]
+            return json.dumps({"response": {"assets": rows}, "after": None})
+        identity = int(parse_qs(item["query"])["asset"][0])
+        counted.append(identity)
+        return json.dumps({"samples": {"total": identity}})
+
+    api.get = reply
+    tenant.kit = api.pipeline
+    reg = {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular", "proven": False}
+    _add_user(catalog_root, "workshop", descriptor(), given["connectionDetails"]["type"], reg)
+    cmd = ["connection", "discover", given["id"], "--workspace", WS, "--refresh"]
+    code, pause, err = drive(cmd, tenant, capsys, authorize=False)
+    if code == 0 and "--authorized-by-user" in pause["needs_user"]["then"]:
+        code, pause, err = drive(pause["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert not counted
+
+    def stored_tables():
+        record = next(json.loads(text) for path, text in api.lake.files.items() if path.endswith("/source.json"))
+        versions = next(data for path, data in api.lake.delta.items() if path.endswith("/tables"))
+        return record["status"], versions[record["contents"]["tables"]]
+
+    if objects > 256:
+        status, tables = stored_tables()
+        assert status == "partial" and {row["source"] for row in tables} == {str(i) for i in range(256)}
+        assert code == 2 and "incomplete" in err
+        return
+    assert code == 0 and f"{objects} row_count" in pause["needs_user"]["text"], err
+    assert "--approved-by-user" in pause["needs_user"]["then"]
+    code, result, err = drive(pause["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert (code, len(counted)) == (0, objects), err
+    assert result["status"] == "ok" and counted == list(range(objects))
+    status, tables = stored_tables()
+    assert status == "ok" and {row["source"]: row["rows_total"] for row in tables} == {str(i): i for i in range(objects)}
+
+
+def test_inventory_limit_preserves_only_admitted_objects(catalog_root):
+    api = Workshop()
+    req = _body(catalog_root, "limited_inventory", True, refresh=True)
+    req["source"]["resolved"] = descriptor()
+    req["budget"]["max_rows_profiled"] = 2
+    result = api.pipeline(req)
+    assert result["status"] == result["stored"]["status"] == "partial"
+    assert {row["source"] for row in result["tables"]} == {"rack.a", "rack/a"}
+
+
+@pytest.mark.parametrize("extra", [0, 1, 2])
+def test_encoded_request_size_matches_notebook(catalog_root, tenant, capsys, extra):
+    api = Workshop()
+    limit = api.cells["settings"]()["protocol_limits"]["request_bytes"]
+    spec = descriptor()
+    # One byte for the path and three for '?q='. Each slash encodes as three bytes.
+    size = limit - 4
+    req = {"path": "p", "query": {"q": "/" * (size // 3) + "a" * (size % 3 + extra)}}
+    spec["metadata"]["request"] = req
+    _add_user(
+        catalog_root, "workshop", spec, "WorkshopHttp", {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular", "proven": False}
+    )
+    code, _, err = drive(["profile-source", "check", "workshop"], tenant, capsys)
+    if extra:
+        assert code != 0 and "request size" in err
+        with pytest.raises(ValueError):
+            api.cells["protocol_request"](req)
+    else:
+        assert code == 0, err
+        path, query = api.cells["protocol_request"](req)
+        assert len(f"{path}?{query}") == limit
+
+
+def test_static_accented_projection_rejected_before_inventory_get(catalog_root, tenant, capsys):
+    spec = descriptor()
+    value = ",".join(f"café_{i}" for i in range(650))
+    query = {"projection": value}
+    assert len(value.encode()) == 6389 and len(urlencode(query, quote_via=quote).encode()) == 10298
+    spec["metadata"]["request"]["query"] = query
+    reg = {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular", "proven": False}
+    _add_user(catalog_root, "workshop", spec, "WorkshopHttp", reg)
+    code, _, err = drive(["profile-source", "check", "workshop"], tenant, capsys)
+    assert code != 0 and "request size" in err
+    api = Workshop()
+    req = _body(catalog_root, "accented_projection", True, refresh=True)
+    req["source"]["resolved"] = spec
+    with pytest.raises(ValueError, match="request limit"):
+        api.pipeline(req)
+    assert not api.calls

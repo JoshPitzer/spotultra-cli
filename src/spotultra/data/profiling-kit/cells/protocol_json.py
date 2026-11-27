@@ -32,7 +32,7 @@ def protocol_request(spec, identity=None, cursor=None, parameter=None):
     if cursor is not None:
         query[parameter] = cursor
     path, encoded = "/".join(parts), protocol_url.urlencode(query, quote_via=protocol_url.quote)
-    if len(path) + len(encoded) > settings()["protocol_limits"]["request_bytes"]:
+    if len(path) + bool(encoded) + len(encoded) > settings()["protocol_limits"]["request_bytes"]:
         raise ValueError(message("protocol_request_limit"))
     return path, encoded
 

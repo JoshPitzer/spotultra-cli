@@ -107,12 +107,12 @@ def protocol_absorb(engine, req, state, src):
             for obj in protocol_objects(reply, spec, src.get("count", {})):
                 if obj["id"] in state["objects"]:
                     raise ValueError(message("protocol_duplicate_object"))
-                state["field_count"] += len(obj["fields"])
-                if state["field_count"] > limits["fields"]:
-                    raise ValueError(message("protocol_field_limit"))
-                state["objects"][obj["id"]] = obj
-                if len(state["objects"]) > min(req["budget"]["max_rows_profiled"], limits["objects"]):
+                if len(state["objects"]) >= min(req["budget"]["max_rows_profiled"], limits["objects"]):
                     raise ValueError(message("protocol_object_limit"))
+                if state["field_count"] + len(obj["fields"]) > limits["fields"]:
+                    raise ValueError(message("protocol_field_limit"))
+                state["field_count"] += len(obj["fields"])
+                state["objects"][obj["id"]] = obj
             paging = spec.get("paging")
             cursor = None
             if paging:

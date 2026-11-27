@@ -106,9 +106,11 @@ class Source:
         self.pairs, self.left = kit_relationships.planned_pairs(planned, request.join_cap(self.run_settings))
         return self._completed_plan() if self.pairs else planned
 
-    def measure(self, name: str) -> dict:
+    def measure(self, name: str, plan: dict) -> dict:
         answered = -1
-        for _ in range(kit_names.route()["runs_at_most"]):
+        # A protocol job can consume as little as one approved reply per invocation.
+        runs = max(1, plan["measure_pass"]["by_kind"]["row_count"]) if "protocol_plan" in plan else kit_names.route()["runs_at_most"]
+        for _ in range(runs):
             measured = self._ask(False)
             finished, count = kit_result.progress(measured)
             if finished:
