@@ -25,6 +25,12 @@ _settings/               every default the user may change; written from SpotUlt
       styles.yaml        how each visual the report writer makes is formatted, with the same slots, the button wording and the tooltip page name
       assets/            the template's images for its logo and page background
   _processing/_images/   the example report images the user shared, raw material for any template: manifest.json (example GUID, extension, sha256, shared_utc), _raw/<guid>.<ext> as shared, _stage/<guid>/ with the layered images `spotultra example` made of it and stage.json, every target's status
+profiling/               how each kind of source is profiled inside Fabric: one JSON source file per kind of source, holding the questions in that source's language
+  README.md              how to add a kind of source: copy the nearest shipped file, check it, and record it as proven once the user accepts its results
+  shipped/               SpotUltra's source files; `catalog init --force` rewrites them, with README.md
+    manifest.json        each Fabric connection type: its source file, the Copy step's source object (`slot`) and whether it is proven
+  user/                  the source files the user adds, never rewritten; an entry here wins over a shipped one for the same connection type
+    manifest.json        the same entries for the user's files; `spotultra profile-source proven` records one as proven
 data-sources/
   mapping.json           data-source id -> the connection ids that reach it (one or many)
   connections/

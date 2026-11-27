@@ -1,0 +1,55 @@
+{
+  "name": "odata",
+  "description": "OData v4 services. The catalog is the $metadata document: entity sets, properties with types and nullability, keys, and navigation properties as relationships. A count per entity set from $count. Column measures through $apply=aggregate only when the metadata declares the Aggregation capability; otherwise they are reported as not measured, never read from records. The Copy step reaches the service through an HttpServer connection to its root URL and lands each answer unchanged with a Binary copy: an OData connection's Copy source reads only entity records and cannot land $metadata or $count (Fabric 'Configure OData in a copy activity'; 'Binary format'; 'Configure HTTP in a copy activity').",
+  "style": "odata",
+  "sizing": "count",
+  "sink": "binary",
+  "answer": "text",
+  "isolation_level": "",
+  "metadata": {
+    "odata_metadata": {"path": "$metadata", "query": "", "answer": "xml"}
+  },
+  "namespaces": {
+    "edmx": "http://docs.oasis-open.org/odata/ns/edmx",
+    "edm": "http://docs.oasis-open.org/odata/ns/edm"
+  },
+  "object_type": "ENTITY SET",
+  "key_type": "PRIMARY KEY",
+  "relationship_kind": "navigation",
+  "collection_prefix": "Collection(",
+  "nullable_default": "true",
+  "unbounded_length": "max",
+  "aggregation_term": "Org.OData.Aggregation.V1.ApplySupported",
+  "row_count": {"path": "{entity_set}/$count", "query": "", "answer": "text"},
+  "aggregate": {
+    "path": "{entity_set}",
+    "query": "$apply=aggregate({items})",
+    "item": "{column} with {method} as {alias}",
+    "rows_item": "$count as {alias}",
+    "alias": "m{index}",
+    "separator": ",",
+    "answer": "json",
+    "result_list": "value"
+  },
+  "aggregate_methods": {"min": "min", "max": "max", "distinct": "countdistinct", "mean": "average"},
+  "measures_by_class": {
+    "numeric": ["distinct", "min", "max", "mean"],
+    "string": ["distinct", "min", "max"],
+    "temporal": ["distinct", "min", "max"],
+    "boolean": ["distinct"]
+  },
+  "top_values_classes": [],
+  "type_classes": {
+    "order": ["numeric", "string", "temporal", "boolean", "binary"],
+    "classes": {
+      "numeric": {"names": ["edm.byte", "edm.sbyte", "edm.int16", "edm.int32", "edm.int64", "edm.decimal", "edm.double", "edm.single"]},
+      "string": {"names": ["edm.string", "edm.guid"]},
+      "temporal": {"names": ["edm.date", "edm.datetimeoffset", "edm.timeofday", "edm.duration"]},
+      "boolean": {"names": ["edm.boolean"]},
+      "binary": {"names": ["edm.binary", "edm.stream"]}
+    },
+    "default": "other"
+  },
+  "not_measured_reason": "the service does not declare the Aggregation capability (Org.OData.Aggregation.V1.ApplySupported): column values would need records, which are never read",
+  "not_checked_reason": "the source file has no orphan-count question: an API cannot be checked for orphans without reading records"
+}

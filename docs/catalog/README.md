@@ -8,6 +8,7 @@ The SpotUltra catalog is the one place on the user's machine that SpotUltra main
 scaffold.json            marks the directory as a catalog: scaffold_version, created_utc
 inventory.json           everything deployed from this catalog: workspace, model and report GUIDs, by project GUID and item kind, with the item's name as a label
 _settings/               every default the user may change; see settings.md
+profiling/               how each kind of source is profiled: README.md, shipped/ and user/, each with source files and a manifest.json
 data-sources/            what the requirements draw on, and the connections that reach it; see data-sources.md
 requirements/            what the business asked for, as received; see requirements.md
 projects/
@@ -28,6 +29,8 @@ projects/
 **One data source, many connections.** A data source is a system. Several connections may reach it with different accounts and scopes, so what is known about the source is kept once under the source, and `mapping.json` lists the connections that belong to it.
 
 **Every project has its folder in the catalog.** `init` creates `projects/<kind>/<project GUID>/` with `project.json` recording the project's GUID, kind and the directory its files are in: that folder, with `--in-catalog`, or another directory the user chose, with `--directory` (for a requirement's project, `<folder>/<kind>/<name>/`, and the requirement keeps the choice for its later projects). The project's work folder (`.spotultra/`) is always in the catalog folder. A project without its catalog folder, or found in a folder other than the one recorded, is refused. Settings and names come from the catalog, never from the package.
+
+**Profiling source files are data in the catalog.** `profiling/` holds one JSON source file per kind of source, with the questions asked of it in its own language, and a `manifest.json` per set naming, for each Fabric connection type, its source file, the Copy step's source object (`slot`) and `proven`, which is recorded only there and is false for every shipped entry. `catalog init` writes `README.md` and `shipped/` from `src/spotultra/data/profiling/` and an empty `user/manifest.json`; `--force` rewrites `README.md` and `shipped/` and never touches `user/`. A source file may `extend` another, looked up in `user/` and then `shipped/`, and for one connection type a user entry wins over a shipped one. A user's client LLM adds a kind of source by following `profiling/README.md`; `profile-source check` validates it against the rules in `src/spotultra/data/catalog/profiling.yaml` and prints its questions for a made-up table, and only `profile-source proven --approved-by-user`, after the user accepts its results, marks it proven. The CLI reads these files from the catalog only.
 
 **Workspace and workflow belong to a project.** They are written in the project's `spotultra.yaml`, not on the catalog.
 

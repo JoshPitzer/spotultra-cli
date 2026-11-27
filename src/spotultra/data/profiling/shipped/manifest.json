@@ -1,0 +1,303 @@
+{
+  "connectors": {
+    "SQL": {
+      "source": "tsql",
+      "slot": {
+        "type": "SqlServerSource",
+        "sqlReaderQuery": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "isolationLevel": "{{ISOLATION_LEVEL}}",
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "SqlServerTable",
+          "schema": [],
+          "typeProperties": {
+            "database": "{{DATABASE}}"
+          },
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "AzureSqlDatabase": {
+      "source": "tsql",
+      "slot": {
+        "type": "AzureSqlSource",
+        "sqlReaderQuery": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "isolationLevel": "{{ISOLATION_LEVEL}}",
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "AzureSqlTable",
+          "schema": [],
+          "typeProperties": {
+            "database": "{{DATABASE}}"
+          },
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "OData": {
+      "source": "odata",
+      "slot": {
+        "type": "BinarySource",
+        "storeSettings": {
+          "type": "HttpReadSettings",
+          "requestMethod": "GET",
+          "requestTimeout": "{{QUERY_TIMEOUT}}"
+        },
+        "formatSettings": {
+          "type": "BinaryReadSettings"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "Binary",
+          "typeProperties": {
+            "location": {
+              "type": "HttpServerLocation",
+              "relativeUrl": {
+                "value": "@concat(item().path, if(empty(item().query), '', concat('?', item().query)))",
+                "type": "Expression"
+              }
+            }
+          },
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "MySql": {
+      "source": "mysql",
+      "slot": {
+        "type": "MySqlSource",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "MySqlTable",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "PostgreSQL": {
+      "source": "postgres",
+      "slot": {
+        "type": "PostgreSqlV2Source",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "PostgreSqlV2Table",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "AzurePostgreSQL": {
+      "source": "postgres",
+      "slot": {
+        "type": "AzurePostgreSqlSource",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "AzurePostgreSqlTable",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "Oracle": {
+      "source": "oracle",
+      "slot": {
+        "type": "OracleSource",
+        "oracleReaderQuery": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "OracleTable",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "Snowflake": {
+      "source": "snowflake",
+      "slot": {
+        "type": "SnowflakeV2Source",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "exportSettings": {
+          "type": "SnowflakeExportCopyCommand"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "SnowflakeV2Table",
+          "schema": [],
+          "typeProperties": {
+            "database": "{{DATABASE}}"
+          },
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "AzureDatabricksWorkspace": {
+      "source": "databricks",
+      "slot": {
+        "type": "AzureDatabricksDeltaLakeSource",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "exportSettings": {
+          "type": "AzureDatabricksDeltaLakeExportCommand"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "AzureDatabricksDeltaLakeDataset",
+          "schema": [],
+          "typeProperties": {
+            "catalog": "{{CATALOG}}",
+            "database": "{{DATABASE}}"
+          },
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "DB2": {
+      "source": "db2",
+      "slot": {
+        "type": "Db2Source",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "Db2Table",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "GoogleBigQuery": {
+      "source": "bigquery",
+      "slot": {
+        "type": "GoogleBigQueryV2Source",
+        "query": {
+          "value": "@replace(item().query, 'region-REGION', 'region-{{REGION}}')",
+          "type": "Expression"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "GoogleBigQueryV2Object",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "SapHana": {
+      "source": "saphana",
+      "slot": {
+        "type": "SapHanaSource",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "SapHanaTable",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "Teradata": {
+      "source": "teradata",
+      "slot": {
+        "type": "TeradataSource",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "TeradataTable",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    }
+  }
+}

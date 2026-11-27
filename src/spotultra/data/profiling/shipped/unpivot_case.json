@@ -1,0 +1,13 @@
+{
+  "extends": "ansi",
+  "name": "unpivot_case",
+  "description": "Base for SQL engines that cannot unpivot one aggregate row with LATERAL (VALUES ...) or an engine-specific unpivot. The measures of a table are one aggregate query read once, cross-joined with a constant table of rows (k, column_name, measure); each row takes its value as COALESCE over CASE WHEN u.k = <position> THEN <value> END, so only the matching value is not null. The most frequent values of a table's low-variety columns use the same form, grouped by that expression. Standard SQL only: CROSS JOIN, CASE, COALESCE, UNION ALL, ROW_NUMBER. The trailing NULL keeps COALESCE at two arguments or more. An engine file extends it and sets how a constant row is written (for example FROM dual) and its own catalog.",
+  "measure_alias": "{index}",
+  "measure_aggregate": "{expr} AS m{alias}",
+  "value_ref": "CASE WHEN u.k = {alias} + 1 THEN a.m{alias} END",
+  "measure_row": "SELECT {position} AS k, {column} AS column_name, {measure} AS measure",
+  "row_separator": " UNION ALL ",
+  "measure_query": "SELECT u.column_name, u.measure, COALESCE({values}, NULL) AS value FROM (SELECT {aggregates} FROM {read}) a CROSS JOIN ({rows}) u",
+  "top_values_row": "SELECT {position} AS k, {column} AS column_name",
+  "top_values_table_query": "SELECT r.column_name, r.value, r.frequency FROM (SELECT g.column_name, g.value, g.frequency, ROW_NUMBER() OVER (PARTITION BY g.column_name ORDER BY g.frequency DESC, g.value) AS rn FROM (SELECT u.column_name, COALESCE({values}, NULL) AS value, COUNT(*) AS frequency FROM (SELECT {columns} FROM {read}) a CROSS JOIN ({rows}) u GROUP BY u.column_name, COALESCE({values}, NULL)) g WHERE g.value IS NOT NULL) r WHERE r.rn <= {n} ORDER BY r.column_name, r.rn"
+}

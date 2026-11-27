@@ -1,0 +1,121 @@
+{
+  "extends": "unpivot_case",
+  "name": "snowflake",
+  "description": "Snowflake. Every catalog question reads the INFORMATION_SCHEMA of the connection's current database (TABLE_CATALOG = CURRENT_DATABASE()), without the INFORMATION_SCHEMA schema itself (https://docs.snowflake.com/en/sql-reference/info-schema). Tables, views and materialized views from INFORMATION_SCHEMA.TABLES, with ROW_COUNT and BYTES kept by Snowflake (https://docs.snowflake.com/en/sql-reference/info-schema/tables); temporary and external tables are left out, and a table with no BYTES, such as an externally managed Iceberg table, is unsized. CLUSTERING_KEY is reported as the partition scheme. Columns from INFORMATION_SCHEMA.COLUMNS (https://docs.snowflake.com/en/sql-reference/info-schema/columns). No keys, foreign keys or indexes: Snowflake records primary, unique and foreign keys but enforces none of them, only NOT NULL (https://docs.snowflake.com/en/sql-reference/constraints-overview), and its INFORMATION_SCHEMA lists constraints without their columns (https://docs.snowflake.com/en/sql-reference/info-schema/table_constraints, https://docs.snowflake.com/en/sql-reference/info-schema/referential_constraints); the columns come only from SHOW PRIMARY KEYS and SHOW IMPORTED KEYS, which a pipeline Copy query cannot run. A source file cannot drop a question it inherits, so the keys and foreign keys questions here ask for no rows. A relationship is checked only when it is named as a join, with a duplicate count on the parent. Snowflake has no indexes. No statistics question: Snowflake keeps each micro-partition's lowest and highest values for pruning, but exposes no column statistics to a query. A query takes no locks on the tables it reads (https://docs.snowflake.com/en/sql-reference/transactions), so no isolation setting is needed. No resource hint: a query's resources are the connection's virtual warehouse. No sampling clause: SAMPLE SYSTEM picks micro-partitions only by a percentage, and SAMPLE (n ROWS) is a row-by-row sample that reads the whole table (https://docs.snowflake.com/en/sql-reference/constructs/sample); a table over the read-whole size is skipped. Measures unpivot with the base's CROSS JOIN form; distinct counts above the limits use APPROX_COUNT_DISTINCT (https://docs.snowflake.com/en/sql-reference/functions/approx_count_distinct), and text casts use TRY_CAST (https://docs.snowflake.com/en/sql-reference/functions/try_cast). A string literal escapes a backslash as well as a quote.",
+  "literal": {
+    "template": "'{text}'",
+    "escape": [
+      [
+        "\\",
+        "\\\\"
+      ],
+      [
+        "'",
+        "''"
+      ]
+    ]
+  },
+  "metadata": {
+    "tables": {
+      "query": "SELECT t.table_schema AS schema_name, t.table_name, CASE WHEN t.table_type = 'VIEW' THEN 'VIEW' WHEN t.table_type = 'MATERIALIZED VIEW' THEN 'MATERIALIZED VIEW' ELSE 'TABLE' END AS table_type, t.row_count, t.bytes, CAST(NULL AS INTEGER) AS cdc_enabled, CAST(NULL AS INTEGER) AS change_tracking, CAST(NULL AS INTEGER) AS security_policy, t.clustering_key AS partition_scheme FROM information_schema.tables t WHERE t.table_catalog = CURRENT_DATABASE() AND t.table_schema <> 'INFORMATION_SCHEMA' AND t.table_type IN ('BASE TABLE', 'VIEW', 'MATERIALIZED VIEW')"
+    },
+    "columns": {
+      "query": "SELECT c.table_schema AS schema_name, c.table_name, c.column_name, c.ordinal_position AS ordinal, c.data_type, c.character_maximum_length AS max_length, c.numeric_precision, c.numeric_scale, CASE WHEN c.is_nullable = 'YES' THEN 1 ELSE 0 END AS nullable, c.collation_name AS collation, CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END AS is_identity, 0 AS is_computed FROM information_schema.columns c WHERE c.table_catalog = CURRENT_DATABASE() AND c.table_schema <> 'INFORMATION_SCHEMA'"
+    },
+    "keys": {
+      "query": "SELECT tc.table_schema AS schema_name, tc.table_name, tc.constraint_name, tc.constraint_type, CAST(NULL AS VARCHAR) AS column_name, CAST(NULL AS INTEGER) AS ordinal FROM information_schema.table_constraints tc WHERE tc.table_catalog = CURRENT_DATABASE() AND FALSE"
+    },
+    "foreign_keys": {
+      "query": "SELECT rc.constraint_name, rc.constraint_schema AS schema_name, CAST(NULL AS VARCHAR) AS table_name, CAST(NULL AS VARCHAR) AS column_name, CAST(NULL AS INTEGER) AS ordinal, rc.unique_constraint_schema AS ref_schema_name, CAST(NULL AS VARCHAR) AS ref_table_name, CAST(NULL AS VARCHAR) AS ref_column_name, 1 AS is_enabled, 0 AS is_trusted FROM information_schema.referential_constraints rc WHERE rc.constraint_catalog = CURRENT_DATABASE() AND FALSE"
+    },
+    "facts": {
+      "query": "SELECT f.fact, f.value FROM (SELECT 'version' AS fact, CURRENT_VERSION() AS value UNION ALL SELECT 'database', CURRENT_DATABASE() UNION ALL SELECT 'warehouse', CURRENT_WAREHOUSE() UNION ALL SELECT 'region', CURRENT_REGION() UNION ALL SELECT 'clustered_tables', TO_VARCHAR(COUNT(*)) FROM information_schema.tables t WHERE t.table_catalog = CURRENT_DATABASE() AND t.clustering_key IS NOT NULL) f"
+    }
+  },
+  "type_classes": {
+    "classes": {
+      "numeric": {
+        "names": [
+          "number",
+          "decimal",
+          "numeric",
+          "int",
+          "integer",
+          "bigint",
+          "smallint",
+          "tinyint",
+          "byteint",
+          "float",
+          "float4",
+          "float8",
+          "double",
+          "double precision",
+          "real"
+        ],
+        "prefixes": []
+      },
+      "string": {
+        "names": [
+          "text",
+          "varchar",
+          "char",
+          "character",
+          "string"
+        ],
+        "prefixes": []
+      },
+      "temporal": {
+        "names": [
+          "date",
+          "time",
+          "datetime"
+        ],
+        "prefixes": [
+          "timestamp"
+        ]
+      },
+      "boolean": {
+        "names": [
+          "boolean"
+        ],
+        "prefixes": []
+      },
+      "binary": {
+        "names": [
+          "binary",
+          "varbinary"
+        ],
+        "prefixes": []
+      }
+    }
+  },
+  "measures": {
+    "distinct_approx": {
+      "expr": "APPROX_COUNT_DISTINCT({column})",
+      "text": "count"
+    },
+    "min_len": {
+      "expr": "MIN(LENGTH({column}))",
+      "text": "count"
+    },
+    "max_len": {
+      "expr": "MAX(LENGTH({column}))",
+      "text": "count"
+    }
+  },
+  "to_text": {
+    "count": "TO_VARCHAR({expr})",
+    "float": "TO_VARCHAR({expr})",
+    "value": "TO_VARCHAR({expr})",
+    "date": "TO_VARCHAR({expr}, 'YYYY-MM-DD')",
+    "time": "TO_VARCHAR({expr}, 'HH24:MI:SS')",
+    "temporal": "TO_VARCHAR({expr}, 'YYYY-MM-DD\"T\"HH24:MI:SS')"
+  },
+  "to_text_by_class": {
+    "temporal": "temporal"
+  },
+  "to_text_by_type": {
+    "date": "date",
+    "time": "time"
+  }
+}

@@ -39,6 +39,16 @@ PACKAGES = {
         "templates": {"content", "layout", "records"},
         "install": {"layout", "logos", "packaged", "records", "roots"},
     },
+    "core.profiling": {
+        "names": set(),
+        "files": {"names"},
+        "paths": {"names"},
+        "render": {"names", "paths"},
+        "resolve": {"files", "names"},
+        "entries": {"files", "names"},
+        "validate": {"files", "names", "paths", "render", "resolve"},
+        "record": {"files", "names", "validate"},
+    },
     "core.model": {
         "editing.lookup": set(),
         "parsing.terms": set(),
