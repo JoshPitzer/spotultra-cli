@@ -54,10 +54,15 @@ def flat_settings(discovery: dict) -> dict:
     return {**held[chosen["budget"]], **held[chosen["options"]]}
 
 
-def unlike(given: dict, shipped: dict) -> list[str]:
+def _sections() -> tuple[str, str]:
     chosen = names.route()["settings"]
-    found = []
-    for section in (chosen["budget"], chosen["options"]):
-        held, known = set(given.get(section) or {}), set(shipped.get(section) or {})
-        found += [names.route()["settings"]["path"].format(section=section, key=key) for key in sorted(held ^ known)]
-    return found
+    return chosen["budget"], chosen["options"]
+
+
+def missing(given: dict, shipped: dict) -> list[str]:
+    form = names.route()["settings"]["path"]
+    return [form.format(section=s, key=key) for s in _sections() for key in shipped.get(s) or {} if key not in (given.get(s) or {})]
+
+
+def kept(given: dict, shipped: dict) -> dict:
+    return {s: {key: (given.get(s) or {})[key] for key in shipped.get(s) or {}} for s in _sections()}

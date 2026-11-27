@@ -6,6 +6,7 @@ from conftest import drive
 
 from spotultra import config, datafiles
 from spotultra.commands.requirements import datasource as datasource_cmd
+from spotultra.commands.setup import catalog as catalog_cmd
 from spotultra.commands.sources.connection import kit_items, kit_state
 from spotultra.core import connection, requirement
 from spotultra.core.catalog import layout as catalog_layout
@@ -327,16 +328,22 @@ def test_a_workspace_given_by_its_id_is_recorded_on_the_requirement_only_once_it
     assert code == 0 and requirement.workspace(parent).get("id") == WS, err
 
 
-def test_settings_from_an_earlier_catalog_are_refused_with_the_way_to_bring_them_in(catalog_root, tenant, capsys):
+def test_settings_an_earlier_catalog_lacks_are_named_and_catalog_init_adds_only_those(catalog_root, tenant, capsys):
     _fabric(tenant, CRM)
     _source(tenant, capsys, CRM, "Halverson CRM")
     path = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
     held = yaml.safe_load(path.read_text())
+    del held["profiling"]["options"]["approx_rsd"]
     held["profiling"]["options"]["top_values"] = 5
+    held["profiling"]["budget"]["memory_share"] = 0.25
     path.write_text(yaml.safe_dump(held))
     code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys)
-    assert code == 2 and "profiling.options.top_values" in err and "spotultra catalog init --force" in err
+    assert code == 2 and "profiling.options.approx_rsd" in err and "top_values" not in err and "`spotultra catalog init`," in err
     assert "deploy_item" not in _tools(tenant)
+    assert catalog_cmd.init()["added"] == [f"{path}: profiling.options.approx_rsd"]
+    _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
+    sent = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "plan"))])
+    assert "top_values" not in sent["options"] and sent["budget"]["memory_share"] == 0.25 and "approx_rsd" in sent["options"]
 
 
 def _until_plan(tenant, capsys, argv):

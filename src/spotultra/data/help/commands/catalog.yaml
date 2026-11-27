@@ -1,5 +1,5 @@
 help: "start a model or report build; read-only and offline: the catalog in the Spotultra MCP's data folder, requirements, data sources, connections, projects and the next build step; `catalog init` writes the catalog's scaffolding in the `catalog` folder the MCP's setup created; `catalog status` reports the catalog alone"
 group: catalog
 arguments:
-  action: "init: write the catalog's scaffolding; status: report the catalog alone; neither: where things stand and the next step"
-  --force: "init: rewrite the scaffold of an existing catalog, or use a non-empty catalog folder"
+  action: "init: write the catalog's scaffolding, or, in an existing catalog, add only what SpotUltra ships that it lacks (files, and keys missing from its settings files), changing nothing it holds; status: report the catalog alone; neither: where things stand and the next step"
+  --force: "init: rewrite what SpotUltra ships into an existing catalog (scaffold.json, README.md, every _settings file, discarding the user's changes to them, and profiling/README.md and profiling/shipped/), or use a non-empty catalog folder; never what the catalog has recorded: data-sources/ with mapping.json, inventory.json, requirements/, projects/, profiling/user/ and profiling/.spotultra/"

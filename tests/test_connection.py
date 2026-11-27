@@ -113,6 +113,21 @@ def test_add_refuses_unknown_connections_missing_arguments_and_a_second_data_sou
     assert catalog_mapping.mapping(catalog_root)[erp]["connections"] == {}
 
 
+def test_add_restores_a_data_source_lost_from_the_mapping_from_the_connections_record(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    erp = datasource_cmd.run("new", None, "ERP", "relational", None, None, None, None)["data_source"]
+    tenant.connections = LISTED
+    _add(tenant, capsys, LISTED[0]["id"], crm)
+    held = catalog_mapping.mapping(catalog_root)
+    catalog_mapping.write_mapping(catalog_root, {})
+    code, _, err = drive(["connection", "add", LISTED[1]["id"], "--data-source", crm], tenant, capsys)
+    assert code == 2 and f"data source {crm} is not in mapping.json" in err
+    code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", erp], tenant, capsys)
+    assert code == 2 and f"data source {erp} is not in mapping.json" in err
+    _add(tenant, capsys, LISTED[0]["id"], crm)
+    assert catalog_mapping.mapping(catalog_root) == {crm: held[crm]}
+
+
 def test_probe_and_discover_refuse_a_connection_whose_data_source_no_requirement_names(catalog_root, tenant, capsys):
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
     tenant.connections = LISTED

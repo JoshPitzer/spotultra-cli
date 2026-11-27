@@ -43,11 +43,11 @@ def _reached(root: Path, connection_id: str, connection_type: str, path: str) ->
 def _run_settings(root: Path) -> dict:
     given = request.run_settings(settings.discovery())
     shipped = request.run_settings(yaml.safe_load((packaged.settings_source() / catalog_layout.DISCOVERY_FILE).read_text()))
-    differing = request.unlike(given, shipped)
-    if differing:
+    lacking = request.missing(given, shipped)
+    if lacking:
         path = root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
-        raise ProjectError(messages.texts()["kit_settings"].format(path=path, keys=config.listed(differing)))
-    return given
+        raise ProjectError(messages.texts()["kit_settings"].format(path=path, keys=config.listed(lacking)))
+    return request.kept(given, shipped)
 
 
 def _shown(work, connection_id: str) -> bool:

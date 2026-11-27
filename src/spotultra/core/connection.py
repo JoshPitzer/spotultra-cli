@@ -18,7 +18,7 @@ def store(root: Path, record: dict, data_source_id: str, tenant_id: str) -> dict
         raise ProjectError(texts["no_id"])
     mapping = catalog_mapping.mapping(root)
     if data_source_id not in mapping:
-        raise ProjectError(texts["not_mapped"].format(data_source=data_source_id, mapping=catalog_layout.MAPPING_FILE))
+        mapping[data_source_id] = _restored(root, connection_id, data_source_id)
     for other, entry in mapping.items():
         if other != data_source_id and any(connection_id in ids for ids in (entry.get(entries["connections"]) or {}).values()):
             raise ProjectError(texts["reached"].format(connection=connection_id, name=entry.get(entries["name"]), other=other))
@@ -37,6 +37,15 @@ def store(root: Path, record: dict, data_source_id: str, tenant_id: str) -> dict
         connections.append(connection_id)
     catalog_mapping.write_mapping(root, mapping)
     return stored
+
+
+def _restored(root: Path, connection_id: str, data_source_id: str) -> dict:
+    names, texts = config.data(*datafiles.EXCHANGE_LAYOUT), config.data(*datafiles.MESSAGES_CORE_CORE)["connection"]
+    held, source = home(root, connection_id) / RECORD_FILE, root / catalog_layout.DATA_SOURCES_DIR / data_source_id / catalog_layout.DATA_SOURCE_FILE
+    if not (held.is_file() and source.is_file() and raw.read_json(held).get(names["connection_record"]["data_source"]) == data_source_id):
+        raise ProjectError(texts["not_mapped"].format(data_source=data_source_id, mapping=catalog_layout.MAPPING_FILE))
+    entries = names["mapping_record"]
+    return {entries["name"]: raw.read_json(source)[names["data_source_record"]["name"]], entries["connections"]: {}}
 
 
 def home(root: Path, connection_id: str) -> Path:

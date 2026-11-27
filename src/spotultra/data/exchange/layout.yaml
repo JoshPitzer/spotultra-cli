@@ -723,6 +723,7 @@ time_format:
   record_timespec: seconds
 catalog_report:
   catalog: catalog
+  added: added
   requirements: requirements
   data_sources: data_sources
   connections: connections
@@ -900,6 +901,7 @@ catalog_files:
   semantic_models: semantic-models
   interactive_reports: interactive-reports
   settings: _settings
+  settings_suffix: .yaml
   report_templates: report-templates.json
   palette_baseline: palette-baseline.yaml
   template_record: report-template.json

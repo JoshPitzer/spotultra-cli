@@ -116,7 +116,7 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
     assert "spotultra catalog status" in result["next"] and "guide" not in result["next"]
 
 
-def test_init_refuses_a_missing_catalog_folder_an_existing_catalog_and_a_busy_catalog_folder(tmp_path, monkeypatch):
+def test_init_refuses_a_missing_catalog_folder_and_a_busy_catalog_folder(tmp_path, monkeypatch):
     with pytest.raises(ProjectError, match="not set up"):
         catalog_cmd.init()
     install_data_folder(tmp_path / "bare", monkeypatch, catalog=False)
@@ -129,8 +129,7 @@ def test_init_refuses_a_missing_catalog_folder_an_existing_catalog_and_a_busy_ca
         catalog_cmd.init()
     install_data_folder(tmp_path / "home", monkeypatch)
     root = Path(catalog_cmd.init()["catalog"])
-    with pytest.raises(ProjectError, match="already a SpotUltra catalog"):
-        catalog_cmd.init()
+    assert catalog_cmd.init()["added"] == []
     before = catalog_records.report_template_dir(root)
     rewritten = catalog_cmd.init(force=True)
     assert rewritten["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION and Path(rewritten["catalog"]) == root
@@ -139,6 +138,64 @@ def test_init_refuses_a_missing_catalog_folder_an_existing_catalog_and_a_busy_ca
     assert sorted(p.name for p in templates.iterdir()) == sorted(
         [catalog_layout.REPORT_TEMPLATES_FILE, catalog_layout.PALETTE_BASELINE_FILE, catalog_layout.LOGOS_DIR, before.name]
     )
+
+
+def _recorded(root: Path) -> dict:
+    shipped = (catalog_layout.SCAFFOLD_FILE, catalog_layout.README_FILE, catalog_layout.SETTINGS_DIR)
+    profiling = root / catalog_layout.PROFILING_DIR
+    kept = [profiling / catalog_layout.README_FILE, profiling / catalog_layout.PROFILING_SHIPPED_DIR]
+    return {
+        p.relative_to(root): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file() and p.relative_to(root).parts[0] not in shipped and not any(k == p or k in p.parents for k in kept)
+    }
+
+
+def test_init_with_force_never_rewrites_what_the_catalog_has_recorded(data):
+    from spotultra.commands.requirements import datasource as datasource_cmd
+    from spotultra.core import requirement
+
+    root = Path(catalog_cmd.init()["catalog"])
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    connection.store(root, {"id": CONNECTION, "connectionDetails": {"type": "SQL", "path": "s;d"}}, crm, "tenant")
+    requirement.create(root, "Sales", [crm])
+    catalog_inventory.record_deployment(root, "p", "semantic_model", "Sales", {"workspace_id": WORKSPACE, "item_id": MODEL_ITEM})
+    (root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "p").mkdir()
+    (root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "p" / "project.json").write_text('{"a": 1}\n')
+    profiling = root / catalog_layout.PROFILING_DIR
+    (profiling / catalog_layout.PROFILING_USER_DIR / "mine.json").write_text('{"b": 2}\n')
+    (profiling / ".spotultra").mkdir()
+    (profiling / ".spotultra" / "state.json").write_text('{"c": 3}\n')
+    before = _recorded(root)
+    assert json.loads((root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.MAPPING_FILE).read_text())[crm]["connections"]
+    assert json.loads((root / catalog_layout.INVENTORY_FILE).read_text())["deployed"]
+    catalog_cmd.init(force=True)
+    assert _recorded(root) == before
+    assert catalog_cmd.init()["added"] == [] and _recorded(root) == before
+
+
+def test_init_in_an_existing_catalog_adds_only_what_it_lacks(data):
+    root = Path(catalog_cmd.init()["catalog"])
+    settings = root / catalog_layout.SETTINGS_DIR
+    discovery, naming_file = settings / catalog_layout.DISCOVERY_FILE, settings / catalog_layout.NAMING_FILE
+    held = yaml.safe_load(discovery.read_text())
+    del held["profiling"]["options"]["approx_rsd"]
+    held["profiling"]["budget"]["memory_share"] = 0.25
+    held["profiling"]["options"]["retired"] = 1
+    discovery.write_text(yaml.safe_dump(held))
+    names = yaml.safe_load(naming_file.read_text())
+    del names["profiling_notebook"]
+    names["report"] = "R - {name}"
+    naming_file.write_text(yaml.safe_dump(names))
+    with pytest.raises(ProjectError, match=r"missing:\nprofiling_notebook\n`spotultra catalog init` adds"):
+        catalog_naming.naming(root)
+    (settings / catalog_layout.README_FILE).unlink()
+    added = catalog_cmd.init()["added"]
+    assert added == [str(settings / catalog_layout.README_FILE), f"{discovery}: profiling.options.approx_rsd", f"{naming_file}: profiling_notebook"]
+    now = yaml.safe_load(discovery.read_text())
+    assert now["profiling"]["budget"]["memory_share"] == 0.25 and now["profiling"]["options"]["retired"] == 1 and "approx_rsd" in now["profiling"]["options"]
+    assert catalog_naming.naming(root)["report"] == "R - {name}" and catalog_naming.naming(root)["profiling_notebook"]
+    assert catalog_cmd.init()["added"] == []
 
 
 def test_status_counts_folders_and_reports_missing_ones(data):

@@ -29,6 +29,7 @@ INVENTORY_PROJECT = config.data(*datafiles.EXCHANGE_LAYOUT)["inventory"]["projec
 INVENTORY_KIND = config.data(*datafiles.EXCHANGE_LAYOUT)["inventory"]["kind"]
 INVENTORY_NAME = config.data(*datafiles.EXCHANGE_LAYOUT)["records"]["name"]
 SETTINGS_DIR = _FILES["settings"]
+SETTINGS_SUFFIX = _FILES["settings_suffix"]
 SETTINGS_README = _FILES["settings_readme"]
 NAMING_FILE = _FILES["naming"]
 DISCOVERY_FILE = _FILES["discovery"]
