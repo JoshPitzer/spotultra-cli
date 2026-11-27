@@ -9,6 +9,7 @@ from test_kit_route import SQL, WS, _fabric, _source, _tools
 from spotultra import config, datafiles
 from spotultra.commands.sources.connection import kit_items, kit_profile, kit_source, kit_state
 from spotultra.core import connection, library
+from spotultra.core.discovery import joins
 from spotultra.core.kit import names as kit_names
 from spotultra.core.kit import pipeline as kit_pipeline
 from spotultra.core.kit import request as kit_request
@@ -389,12 +390,11 @@ def _answer(item):
 
 
 def _source_cells():
-    from test_kit_store import _cells
-
-    found = _cells()
-    home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER, "cells")
-    for name in ("source_model.py", "source_questions.py", "source_route.py"):
-        exec(compile((home / name).read_text(), name, "exec"), found)
+    notebook = json.loads(base64.b64decode(kit_items.notebook_parts()[0]["payload"]))
+    found = {}
+    for cell in notebook["cells"]:
+        if cell["cell_type"] == "code" and "kit-adapter" not in cell["metadata"].get("tags", []):
+            exec("".join(cell["source"]), found)
     return found
 
 
@@ -416,8 +416,8 @@ class SourceLake:
 
 
 def _pipeline(cells, lake, body, rounds=40):
-    cells["request_file"] = "abfss://ws@onelake/lh/Files/profiling/requests/r.json"
-    cells["source_step"](lake, body, 0)
+    cells["request_file"] = kit_request.source_request_file(body["run_id"], body)
+    cells["run_request"](lake, body, 0)
     for i in range(1, rounds):
         nxt = json.loads(lake.files[cells["run_file"](body["run_id"], "next")])
         if not nxt:
@@ -425,7 +425,7 @@ def _pipeline(cells, lake, body, rounds=40):
         for item in nxt:
             lake.asked.append(item["name"])
             lake.answers[cells["answers_folder"](body["run_id"]) + "/" + item["file"]] = _answer(item)
-        cells["source_step"](lake, body, i)
+        cells["run_request"](lake, body, i)
     return json.loads(lake.files[kit_request.result_file(body["run_id"])])
 
 
@@ -515,3 +515,126 @@ def test_a_declared_relationship_the_source_does_not_enforce_is_drafted_by_the_m
     assert "drafted inactive: it references under 0.1 of the target's keys" in "\n".join(summary["notes"])
     measured["relationships"][0]["to_distinct_keys"] = 2
     assert kit_profile.source_related(measured, 0, 200)["joins"] == [{"from": "crm.Contact[OwnerRef]", "to": "crm.Account[AccountID]"}]
+
+
+def test_assembled_notebook_dispatches_files_planning_and_store():
+    from test_kit_store import Lake, _measured, _request, _result
+
+    cells, lake = _source_cells(), Lake()
+    lake.datasets = lambda *args: []
+    lake.memory_bytes = lambda: 1000000
+    cells["run_request"](lake, _request("plan"), 0)
+    assert _result(lake, "plan")["tables"] == []
+    _measured(lake)
+    cells["run_request"](lake, _request("joins", joins=[]), 0)
+    assert _result(lake, "joins")["stored"]["status"] == "ok"
+
+
+def test_bounded_pipeline_invocations_finish_metadata_and_measure_within_the_approved_plan(catalog_root, monkeypatch):
+    cells, lake = _source_cells(), SourceLake()
+    for i in range(8):
+        column = f"Category{i}"
+        monkeypatch.setitem(SOURCE["crm.Account"], column, ["red", "blue", "red"])
+        monkeypatch.setitem(TYPES, column, "nvarchar")
+    source = object.__new__(kit_source.Source)
+    source.kit_run = "bounded-source"
+    requests = {size_only: _body(catalog_root, source.kit_run, size_only) for size_only in (True, False)}
+    counts = {True: [], False: []}
+    for req in requests.values():
+        req["budget"].update(batch_max_questions=1, max_top_columns=1)
+
+    def ask(size_only):
+        req = requests[size_only]
+        start = len(lake.asked)
+        rounds = kit_names.pipeline()["rounds"]
+        result = _pipeline(cells, lake, req, rounds + 1)
+        assert len(lake.asked) - start <= rounds
+        assert result["request_file"] == kit_request.source_request_file(source.kit_run, req)
+        counts[size_only].append(result["questions"]["answered"])
+        return result
+
+    source._ask = ask
+    plan = source._completed_plan()["measure_pass"]
+    assert len(counts[True]) >= 2 and "meta_facts" not in lake.asked
+    measured = source.measure("bounded-source")
+    assert len(counts[False]) >= 3 and counts[False] == sorted(set(counts[False]))
+    assert measured["stage"] == "done" and measured["stored"]["status"] == "ok"
+    top = sum("_top_" in name for name in lake.asked)
+    assert 2 < top <= plan["top_values_at_most"]
+    assert plan["est_scan_bytes"] >= 1000 * (top + sum("_measures_" in name for name in lake.asked))
+    assert plan["est_scan_bytes"] <= requests[True]["budget"]["max_scan_bytes_total"]
+
+
+def test_batch_byte_limit_counts_the_serialized_payload_and_refuses_an_oversize_first_question():
+    cells = _source_cells()
+    q = cells["new_question"]({"query": "é" * 70, "answer": "parquet"}, "test", "measures")
+    item = cells["pipeline_item"](q)
+    size = len(json.dumps([item], ensure_ascii=False, separators=(",", ":")).encode())
+    budget = {"batch_max_questions": 2, "batch_max_bytes": size}
+    assert cells["cut_batch"]([q, q], budget) == [q]
+    with pytest.raises(ValueError, match="test"):
+        cells["cut_batch"]([q], dict(budget, batch_max_bytes=size - 1))
+
+
+def test_failed_uniqueness_validation_and_composite_keys_remain_visible_without_draft_links(catalog_root, monkeypatch):
+    import sys
+
+    module = sys.modules[__name__]
+    catalog, answer = _catalog_answer, _answer
+
+    def metadata(kind):
+        rows = catalog(kind)
+        if kind == "keys":
+            return [r for r in rows if r["table_name"] != "Account"]
+        if kind == "foreign_keys":
+            rows.append(dict(rows[0], ordinal=2, column_name="ParentAccountID", ref_column_name="Status"))
+        return rows
+
+    monkeypatch.setattr(module, "_catalog_answer", metadata)
+    monkeypatch.setattr(module, "_answer", lambda q: [] if q["name"].endswith("_duplicates") else answer(q))
+    monkeypatch.setitem(SOURCE["crm.Contact"], "OwnerAccountID", [1, 1, 2, 3])
+    cells, lake = _source_cells(), SourceLake()
+    _pipeline(cells, lake, _body(catalog_root, "validation", True))
+    measured = _pipeline(cells, lake, _body(catalog_root, "validation", False))
+    assert measured["status"] == "partial"
+    failed = _by_column(measured["relationships"])["OwnerAccountID"]
+    assert failed["outcome"] == "failed" and failed["matched_rows"] == 4 and failed["to_duplicate_keys"] is None
+    summary = kit_profile.source_related(measured, 0, 200)
+    assert summary["joins"] == []
+    notes = " ".join(summary["notes"])
+    assert "OwnerAccountID" in notes and "failed" in notes and "AccountID,ParentAccountID" in notes
+
+
+def test_shared_table_word_still_matches_fully_measured_files_and_discovery_columns():
+    profiles = [
+        {"name": "SalesAccount", "rows": 5, "columns": [{"name": "Key", "distinct": 5, "type": "Int64"}]},
+        {"name": "SalesOrder", "rows": 12, "columns": [{"name": "SalesID", "distinct": 4, "type": "Int64"}]},
+    ]
+    assert joins.links(joins.candidates(profiles)) == [{"from": "SalesOrder[SalesID]", "to": "SalesAccount[Key]"}]
+    assert joins.candidates(profiles, database=True) == []
+
+
+def test_source_top_batches_fit_the_remaining_scan_budget(catalog_root):
+    cells, lake = _source_cells(), SourceLake()
+    plan, measure = (_body(catalog_root, "bounded-scans", size_only) for size_only in (True, False))
+    for body in (plan, measure):
+        body["budget"].update(max_top_columns=1, max_scan_bytes_total=4500)
+    approved = _pipeline(cells, lake, plan)["measure_pass"]
+    _pipeline(cells, lake, measure)
+    assert approved["est_scan_bytes"] <= 4500
+    assert sum("_top_" in q for q in lake.asked) <= approved["top_values_at_most"] <= 1
+
+
+def test_shipped_odata_metadata_names_parse_navigation_and_keys(catalog_root):
+    _, entry = entries.entry(catalog_root, "OData")
+    source = kit_source.setup(catalog_root, entry, "OData", "sample")["resolved"]
+    xml = f"""<Schema xmlns="{source["namespaces"]["edm"]}" Namespace="Shop">
+    <EntityType Name="Customer"><Key><PropertyRef Name="Id"/></Key><Property Name="Id" Type="Edm.Int32"/>
+    <NavigationProperty Name="Parent" Type="Shop.Customer"><ReferentialConstraint Property="Id" ReferencedProperty="Id"/></NavigationProperty>
+    </EntityType><EntityContainer Name="Main"><EntitySet Name="Customers" EntityType="Shop.Customer">
+    <NavigationPropertyBinding Path="Parent" Target="Customers"/></EntitySet></EntityContainer></Schema>"""
+    cells = _source_cells()
+    model = cells["build_model"](source, {"odata_metadata": xml})
+    assert model["objects"]["Customers"]["keys"][0]["columns"] == ["Id"]
+    relation = model["foreign_keys"][0]
+    assert relation["to"] == "Customers" and relation["from_columns"] == relation["to_columns"] == ["Id"]

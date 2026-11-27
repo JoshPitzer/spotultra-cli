@@ -422,3 +422,24 @@ def test_every_stored_column_is_written_by_a_route_and_read_by_the_cli_or_declar
         assert columns <= reads[kind] | facts[kind], (kind, columns - reads[kind] - facts[kind])
         assert facts[kind] <= columns - reads[kind], (kind, facts[kind] - (columns - reads[kind]))
         assert all(structure[kind]["holds"] and all(facts_text for facts_text in (structure[kind].get("facts") or {}).values()) for kind in stored)
+
+
+def test_partial_commit_decides_from_a_single_read_of_the_prior_complete_record():
+    cells, lake = _cells(), Lake()
+    store = _request("plan")["store"]
+    rows = {kind: [] for kind in store["contents"]}
+    previous, _, _ = cells["commit_profile"](lake, store, rows, "ok")
+    path = cells["record_path"](cells["source_folder"](store))
+    read, reads = lake.read_text, []
+
+    def read_once(rel):
+        if rel == path:
+            if reads:
+                raise OSError("intermittent failure")
+            reads.append(rel)
+        return read(rel)
+
+    lake.read_text = read_once
+    record, attempt, _ = cells["commit_profile"](lake, store, rows, "partial")
+    assert reads == [path] and record == dict(previous, attempt=attempt)
+    assert attempt["status"] == "partial" and record["status"] == "ok"

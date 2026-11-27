@@ -119,9 +119,9 @@ def remove_other_types(engine, store):
 def commit_profile(engine, store, rows, status):
     check_store(store)
     folder, kinds, statuses = source_folder(store), store_kinds(), settings()["statuses"]
-    if status == statuses["partial"] and not record_text(engine, record_path(folder))[1]:
-        return None, None, [record_path(folder)]
-    previous, _ = read_record(engine, store["details"]["type"], store["connection"])
+    previous, damaged = read_record(engine, store["details"]["type"], store["connection"])
+    if damaged and status == statuses["partial"]:
+        return None, None, damaged
     written = {kind: engine.write_rows(in_folder(folder, kind), kinds[kind]["columns"], rows.get(kind) or []) for kind in store["contents"]}
     run = {"refreshed_utc": now_utc(), "status": status, "contents": written}
     held = {"connection": store["connection"], "name": store["name"], "details": store["details"]}

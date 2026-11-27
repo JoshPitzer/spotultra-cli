@@ -40,7 +40,11 @@ class SqlQuestions:
         return fill(self.src["reads"][strategy], {"table": self.table(o), "sampling_clause": clause, "rows": b["sample_rows"]})
 
     def metadata(self):
-        return [dict(self.finish(fill(q["query"], self.values), q.get("answer")), kind=kind) for kind, q in self.src["metadata"].items()]
+        return [
+            dict(self.finish(fill(q["query"], self.values), q.get("answer")), kind=kind)
+            for kind, q in self.src["metadata"].items()
+            if kind in kit_data("answers")["model_order"]
+        ]
 
     def text(self, expr, kind, col=None):
         if kind == "value" and col is not None:
@@ -82,10 +86,13 @@ class SqlQuestions:
     def row_count(self, o):
         return self.finish(fill(self.src["row_count_query"], {"table": self.table(o)}))
 
+    def top_chunks(self, cols):
+        return chunks(list(cols), self.budget["max_top_columns"], self.src.get("max_select_items"))
+
     def top_values_parts(self, o, strategy, cols, n):
         s = self.src
         parts = []
-        for chunk in chunks(list(cols), self.budget["max_top_columns"], s.get("max_select_items")):
+        for chunk in self.top_chunks(cols):
             entries = [(self.ident(c["name"]), "value", c, {"column": self.lit(c["name"])}) for c in chunk]
             columns, rows, values = self.unpivot(entries, "top_values_row", "top_values_value")
             q = self.finish(fill(s["top_values_table_query"], {"columns": columns, "read": self.read(o, strategy), "rows": rows, "values": values, "n": n}))
@@ -141,7 +148,7 @@ class ODataQuestions:
         return {"path": fill(spec["path"], values), "query": fill(spec["query"], values), "answer": spec["answer"]}
 
     def metadata(self):
-        return [dict(self.ask(q, {}), kind=kind) for kind, q in self.src["metadata"].items()]
+        return [dict(self.ask(q, {}), kind=kind) for kind, q in self.src["metadata"].items() if kind in kit_data("answers")["model_order"]]
 
     def row_count(self, o):
         return self.ask(self.src["row_count"], {"entity_set": o["name"]})

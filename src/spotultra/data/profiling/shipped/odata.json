@@ -9,6 +9,38 @@
   "metadata": {
     "odata_metadata": {"path": "$metadata", "query": "", "answer": "xml"}
   },
+  "elements": {
+    "annotation": "Annotation",
+    "annotations": "Annotations",
+    "entity_container": "EntityContainer",
+    "entity_set": "EntitySet",
+    "entity_type": "EntityType",
+    "include": "Include",
+    "key": "Key",
+    "navigation_property": "NavigationProperty",
+    "navigation_property_binding": "NavigationPropertyBinding",
+    "property": "Property",
+    "property_ref": "PropertyRef",
+    "referential_constraint": "ReferentialConstraint",
+    "schema": "Schema"
+  },
+  "attributes": {
+    "alias": "Alias",
+    "base_type": "BaseType",
+    "entity_type": "EntityType",
+    "max_length": "MaxLength",
+    "name": "Name",
+    "namespace": "Namespace",
+    "nullable": "Nullable",
+    "path": "Path",
+    "precision": "Precision",
+    "property": "Property",
+    "referenced_property": "ReferencedProperty",
+    "scale": "Scale",
+    "target": "Target",
+    "term": "Term",
+    "type": "Type"
+  },
   "namespaces": {
     "edmx": "http://docs.oasis-open.org/odata/ns/edmx",
     "edm": "http://docs.oasis-open.org/odata/ns/edm"

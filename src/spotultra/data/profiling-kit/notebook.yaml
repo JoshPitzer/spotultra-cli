@@ -60,6 +60,14 @@ cells:
   tag: kit-core
 - file: source_questions.py
   tag: kit-core
+- file: source_relationships.py
+  tag: kit-core
+- file: source_plan.py
+  tag: kit-core
+- file: source_answers.py
+  tag: kit-core
+- file: source_profile.py
+  tag: kit-core
 - file: source_route.py
   tag: kit-core
 - file: run.py

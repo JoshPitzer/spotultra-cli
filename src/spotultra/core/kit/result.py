@@ -248,7 +248,7 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
     j, separator, items = keys["join"], keys["list_separator"], _items(result)
     found = []
     for row in result.get(keys["joins"]) or []:
-        if row.get(j["matched"]) is None:
+        if row.get(j["matched"]) is None or (row.get(j["outcome"]) and not _outcome(row, "checked")):
             continue
         link, shown = _ends(row, items)
         shown.update(
@@ -262,15 +262,20 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
     return found
 
 
-def enforced(result: dict) -> list[tuple[dict, str]]:
+def enforced(result: dict) -> list[tuple[dict | None, str]]:
     keys, _, texts = _keys()
     items = _items(result)
-    held = [_ends(row, items) for row in result.get(keys["joins"]) or [] if _outcome(row, "enforced")]
-    return [(link, texts["rel_enforced"].format(**shown)) for link, shown in held]
+    found = []
+    for row in result.get(keys["joins"]) or []:
+        if _outcome(row, "enforced"):
+            link, shown = _ends(row, items)
+            composite = any(keys["list_separator"] in row[keys["join"][end]] for end in ("from_columns", "to_columns"))
+            found.append((None if composite else link, texts["rel_enforced"].format(**shown)))
+    return found
 
 
 def unchecked(result: dict) -> list[str]:
     keys, _, texts = _keys()
     j, items = keys["join"], _items(result)
-    rows = [row for row in result.get(keys["joins"]) or [] if row.get(j["matched"]) is None and not _outcome(row, "enforced")]
+    rows = [row for row in result.get(keys["joins"]) or [] if not _outcome(row, "enforced") and (row.get(j["matched"]) is None or not _outcome(row, "checked"))]
     return [texts["join_unchecked"].format(**_ends(row, items)[1], outcome=row.get(j["outcome"]), note=row.get(j["note"]) or "").strip() for row in rows]

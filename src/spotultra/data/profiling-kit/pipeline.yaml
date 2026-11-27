@@ -5,6 +5,28 @@ rounds: 3
 query_timeout: '02:00:00'
 activity_timeout: '0.12:00:00'
 root_folder: Files
+markers:
+  activities: ACTIVITIES
+  activity_timeout: ACTIVITY_TIMEOUT
+  answers_folder: ANSWERS_FOLDER
+  answer_extension: ANSWER_EXTENSION
+  ask: ASK
+  copy: COPY
+  depends_on: DEPENDS_ON
+  lakehouse_id: LAKEHOUSE_ID
+  linked_service: LINKED_SERVICE
+  name: NAME
+  next_file: NEXT_FILE
+  notebook_id: NOTEBOOK_ID
+  policy: POLICY
+  previous: PREVIOUS
+  root_folder: ROOT_FOLDER
+  round: ROUND
+  runs_folder: RUNS_FOLDER
+  sink: SINK
+  source_slot: SOURCE_SLOT
+  translator: TRANSLATOR
+  workspace_id: WORKSPACE_ID
 slot_tokens:
   connection: CONNECTION_ID
   isolation: ISOLATION_LEVEL

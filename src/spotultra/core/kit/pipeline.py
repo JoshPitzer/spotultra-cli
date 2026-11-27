@@ -28,11 +28,16 @@ def filled(value, tokens: dict):
     return value
 
 
+def _fill(value, **fields):
+    tokens = names.pipeline()["markers"]
+    return filled(value, {tokens[name]: given for name, given in fields.items()})
+
+
 def _activity(kind: str, round_no: int, previous: str | None, objects: dict) -> dict:
     p = names.pipeline()
-    depends = [] if previous is None else [filled(p["depends_on"], {"PREVIOUS": previous})]
-    found = filled(p["activities"][kind], {**objects, "DEPENDS_ON": depends})
-    return filled(found, {"NAME": p["names"][kind].format(round=round_no), "ROUND": str(round_no), "ASK": p["names"]["ask"].format(round=round_no)})
+    depends = [] if previous is None else [_fill(p["depends_on"], previous=previous)]
+    found = _fill(p["activities"][kind], **objects, depends_on=depends)
+    return _fill(found, name=p["names"][kind].format(round=round_no), round=str(round_no), ask=p["names"]["ask"].format(round=round_no))
 
 
 def _runs_folder(root_folder: str) -> str:
@@ -52,25 +57,23 @@ def definition(slot: dict, source: dict, ids: dict, slot_values: dict) -> str:
     }
     source_slot = filled(slot, given)
     sink = p["sinks"][source[keys["sink"]]]
-    linked = filled(p["linked_service"], {"WORKSPACE_ID": ids[keys["workspace"]], "LAKEHOUSE_ID": ids[keys["lakehouse"]], "ROOT_FOLDER": p["root_folder"]})
-    objects = {"LINKED_SERVICE": linked, "POLICY": filled(p["policy"], {"ACTIVITY_TIMEOUT": p["activity_timeout"]})}
+    linked = _fill(p["linked_service"], workspace_id=ids[keys["workspace"]], lakehouse_id=ids[keys["lakehouse"]], root_folder=p["root_folder"])
+    objects = {"linked_service": linked, "policy": _fill(p["policy"], activity_timeout=p["activity_timeout"])}
     activities = [_activity("step", 0, None, objects)]
     for round_no in range(1, p["rounds"] + 1):
         ask = _activity("ask", round_no, activities[-1]["name"], objects)
-        copied = _activity("copy", round_no, None, {**objects, "SOURCE_SLOT": source_slot, "SINK": sink["sink"], "TRANSLATOR": sink["translator"]})
-        each = _activity("each", round_no, ask["name"], {**objects, "COPY": copied})
+        copied = _activity("copy", round_no, None, {**objects, "source_slot": source_slot, "sink": sink["sink"], "translator": sink["translator"]})
+        each = _activity("each", round_no, ask["name"], {**objects, "copy": copied})
         activities += [ask, each, _activity("step", round_no, each["name"], objects)]
     layout = kit["layout"]
-    content = filled(
-        filled(p["pipeline"], {"ACTIVITIES": activities}),
-        {
-            "NOTEBOOK_ID": ids[keys["notebook"]],
-            "WORKSPACE_ID": ids[keys["workspace"]],
-            "RUNS_FOLDER": _runs_folder(p["root_folder"]),
-            "ANSWERS_FOLDER": layout["answers"],
-            "NEXT_FILE": layout["files"]["next"],
-            "ANSWER_EXTENSION": kit["answer_extensions"][sink["answer"]],
-        },
+    content = _fill(
+        _fill(p["pipeline"], activities=activities),
+        notebook_id=ids[keys["notebook"]],
+        workspace_id=ids[keys["workspace"]],
+        runs_folder=_runs_folder(p["root_folder"]),
+        answers_folder=layout["answers"],
+        next_file=layout["files"]["next"],
+        answer_extension=kit["answer_extensions"][sink["answer"]],
     )
     text = json.dumps(content, ensure_ascii=False, indent=2)
     left = sorted(set(re.findall(p["token_pattern"], text)))

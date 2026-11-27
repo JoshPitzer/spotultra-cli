@@ -81,14 +81,14 @@ def _with_declared_keys(planned: dict, summary: dict) -> list[dict]:
 
 
 def planned_pairs(planned: dict, cap: int) -> tuple[list[tuple], int]:
-    pairs = _undeclared(planned, joins.candidates(_with_declared_keys(planned, _summary(planned, planned=True))))
+    pairs = _undeclared(planned, joins.candidates(_with_declared_keys(planned, _summary(planned, planned=True)), database=True))
     return pairs[:cap], max(len(pairs) - cap, 0)
 
 
 def source_related(profiled: dict, left: int, cap: int) -> dict:
     keys, texts = layout.names()["profile_record"], kit_names.messages()["profile"]
     summary = _summary(profiled)
-    pairs = _undeclared(profiled, candidates(profiled)) + _declared_pairs(summary, profiled)
+    pairs = _undeclared(profiled, joins.candidates(summary[keys["tables"]], database=True)) + _declared_pairs(summary, profiled)
     found = _related(summary, profiled, pairs)
     held = {(link[keys["from"]], link[keys["to"]]) for link in joins.links(pairs)}
     ruled = [
@@ -98,7 +98,7 @@ def source_related(profiled: dict, left: int, cap: int) -> dict:
     ]
     enforced, capped = kit_result.enforced(profiled), [texts["check_capped"].format(count=left, cap=cap)] if left else []
     lines = [line for _, line in enforced] + ruled + kit_result.unchecked(profiled) + capped
-    return {**found, keys["joins"]: [link for link, _ in enforced] + found[keys["joins"]], keys["notes"]: found[keys["notes"]] + lines}
+    return {**found, keys["joins"]: [link for link, _ in enforced if link is not None] + found[keys["joins"]], keys["notes"]: found[keys["notes"]] + lines}
 
 
 def write(root: Path, connection_id: str, stored: dict, connection_type: str, path: str, profiled: dict, summary: dict, say: Callable[[str], None]) -> dict:

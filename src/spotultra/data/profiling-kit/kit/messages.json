@@ -47,5 +47,6 @@
   "state_not_trusted": "not trusted",
   "table_skipped": "table not read: {note}",
   "top_over_run": "over the run budget of {cap}: top values not read",
+  "batch_limit": "Question {name} cannot fit within the configured batch limits.",
   "unsized": "unsized: the catalog gives no size (a view, or no size in the catalog); set budget.allow_unsized to read it with a row cap"
 }

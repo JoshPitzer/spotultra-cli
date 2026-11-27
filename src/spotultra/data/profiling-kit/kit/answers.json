@@ -84,10 +84,6 @@
       "frequency",
       "value_rank"
     ],
-    "facts": [
-      "fact",
-      "value"
-    ],
     "measures": [
       "column_name",
       "measure",
@@ -117,8 +113,7 @@
     "foreign_keys",
     "indexes",
     "statistics",
-    "frequent_values",
-    "facts"
+    "frequent_values"
   ],
   "view_types": [
     "VIEW"

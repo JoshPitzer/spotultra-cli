@@ -16,7 +16,7 @@ def object_key(schema, name):
 
 
 def new_model():
-    return {"objects": {}, "foreign_keys": [], "statistics": {}, "frequent": {}, "facts": [], "kinds": [], "aggregation": {"all": False, "sets": []}}
+    return {"objects": {}, "foreign_keys": [], "statistics": {}, "frequent": {}, "kinds": [], "aggregation": {"all": False, "sets": []}}
 
 
 def new_object(schema, name, object_type, is_view):
@@ -183,22 +183,18 @@ def model_frequent_values(m, rows, src):
         )
 
 
-def model_facts(m, rows, src):
-    m["facts"] += [(r["fact"], as_text(r["value"])) for r in answer_rows(rows, "facts")]
-
-
 def odata_tag(src, prefix, tag):
-    return "{" + src["namespaces"][prefix] + "}" + tag
+    return "{" + src["namespaces"][prefix] + "}" + src["elements"][tag]
 
 
 def odata_aliases(root, src):
     aliases = {}
-    for inc in root.iter(odata_tag(src, "edmx", "Include")):
-        if inc.get("Alias"):
-            aliases[inc.get("Alias")] = inc.get("Namespace")
-    for schema in root.iter(odata_tag(src, "edm", "Schema")):
-        if schema.get("Alias"):
-            aliases[schema.get("Alias")] = schema.get("Namespace")
+    for inc in root.iter(odata_tag(src, "edmx", "include")):
+        if inc.get(src["attributes"]["alias"]):
+            aliases[inc.get(src["attributes"]["alias"])] = inc.get(src["attributes"]["namespace"])
+    for schema in root.iter(odata_tag(src, "edm", "schema")):
+        if schema.get(src["attributes"]["alias"]):
+            aliases[schema.get(src["attributes"]["alias"])] = schema.get(src["attributes"]["namespace"])
     return aliases
 
 
@@ -208,33 +204,35 @@ def odata_qualified(name, aliases):
 
 
 def odata_has_term(el, src, aliases):
-    return any(odata_qualified(a.get("Term"), aliases) == src["aggregation_term"] for a in el.findall(odata_tag(src, "edm", "Annotation")))
+    return any(odata_qualified(a.get(src["attributes"]["term"]), aliases) == src["aggregation_term"] for a in el.findall(odata_tag(src, "edm", "annotation")))
 
 
 def odata_type_parts(types, name, src, aliases):
     et = types.get(odata_qualified(name, aliases))
     if et is None:
         return [], [], []
-    props, keys, navs = odata_type_parts(types, et.get("BaseType"), src, aliases) if et.get("BaseType") else ([], [], [])
-    own_keys = [pr.get("Name") for k in et.findall(odata_tag(src, "edm", "Key")) for pr in k.findall(odata_tag(src, "edm", "PropertyRef"))]
-    return (props + et.findall(odata_tag(src, "edm", "Property")), own_keys or keys, navs + et.findall(odata_tag(src, "edm", "NavigationProperty")))
+    props, keys, navs = (
+        odata_type_parts(types, et.get(src["attributes"]["base_type"]), src, aliases) if et.get(src["attributes"]["base_type"]) else ([], [], [])
+    )
+    own_keys = [pr.get(src["attributes"]["name"]) for k in et.findall(odata_tag(src, "edm", "key")) for pr in k.findall(odata_tag(src, "edm", "property_ref"))]
+    return (props + et.findall(odata_tag(src, "edm", "property")), own_keys or keys, navs + et.findall(odata_tag(src, "edm", "navigation_property")))
 
 
 def odata_column(p, ordinal, src):
-    c = new_column(p.get("Name"), ordinal, p.get("Type"), src["type_classes"])
-    length = p.get("MaxLength")
+    c = new_column(p.get(src["attributes"]["name"]), ordinal, p.get(src["attributes"]["type"]), src["type_classes"])
+    length = p.get(src["attributes"]["max_length"])
     c.update(
-        nullable=as_bool(p.get("Nullable") or src["nullable_default"]),
+        nullable=as_bool(p.get(src["attributes"]["nullable"]) or src["nullable_default"]),
         max_length=None if length == src["unbounded_length"] else as_int(length),
-        precision=as_int(p.get("Precision")),
-        scale=as_int(p.get("Scale")),
+        precision=as_int(p.get(src["attributes"]["precision"])),
+        scale=as_int(p.get(src["attributes"]["scale"])),
     )
     return c
 
 
 def odata_set(m, es, container_name, container_agg, targets, types, src, aliases):
-    props, keys, navs = odata_type_parts(types, es.get("EntityType"), src, aliases)
-    name = es.get("Name")
+    props, keys, navs = odata_type_parts(types, es.get(src["attributes"]["entity_type"]), src, aliases)
+    name = es.get(src["attributes"]["name"])
     o = new_object("", name, src["object_type"], False)
     o["columns"] = [odata_column(p, i, src) for i, p in enumerate(props, 1)]
     if keys:
@@ -242,19 +240,19 @@ def odata_set(m, es, container_name, container_agg, targets, types, src, aliases
     m["objects"][o["key"]] = o
     if container_agg or odata_has_term(es, src, aliases) or container_name + "/" + name in targets:
         m["aggregation"]["sets"].append(name)
-    bindings = {b.get("Path"): b.get("Target") for b in es.findall(odata_tag(src, "edm", "NavigationPropertyBinding"))}
+    bindings = {b.get(src["attributes"]["path"]): b.get(src["attributes"]["target"]) for b in es.findall(odata_tag(src, "edm", "navigation_property_binding"))}
     for nav in navs:
-        target = bindings.get(nav.get("Name"))
-        if not target or (nav.get("Type") or "").startswith(src["collection_prefix"]):
+        target = bindings.get(nav.get(src["attributes"]["name"]))
+        if not target or (nav.get(src["attributes"]["type"]) or "").startswith(src["collection_prefix"]):
             continue
-        rcs = nav.findall(odata_tag(src, "edm", "ReferentialConstraint"))
+        rcs = nav.findall(odata_tag(src, "edm", "referential_constraint"))
         m["foreign_keys"].append(
             {
-                "name": nav.get("Name"),
+                "name": nav.get(src["attributes"]["name"]),
                 "from": o["key"],
-                "from_columns": [rc.get("Property") for rc in rcs],
+                "from_columns": [rc.get(src["attributes"]["property"]) for rc in rcs],
                 "to": target.split("/")[-1],
-                "to_columns": [rc.get("ReferencedProperty") for rc in rcs],
+                "to_columns": [rc.get(src["attributes"]["referenced_property"]) for rc in rcs],
                 "enabled": None,
                 "trusted": None,
             }
@@ -265,20 +263,20 @@ def model_odata(m, text, src):
     root = ElementTree.fromstring(text.encode())
     aliases = odata_aliases(root, src)
     types, targets = {}, set()
-    for anns in root.iter(odata_tag(src, "edm", "Annotations")):
+    for anns in root.iter(odata_tag(src, "edm", "annotations")):
         if odata_has_term(anns, src, aliases):
-            head, _, tail = (anns.get("Target") or "").partition("/")
+            head, _, tail = (anns.get(src["attributes"]["target"]) or "").partition("/")
             targets.add(odata_qualified(head, aliases) + ("/" + tail if tail else ""))
-    schemas = list(root.iter(odata_tag(src, "edm", "Schema")))
+    schemas = list(root.iter(odata_tag(src, "edm", "schema")))
     for schema in schemas:
-        for et in schema.findall(odata_tag(src, "edm", "EntityType")):
-            types[schema.get("Namespace") + "." + et.get("Name")] = et
+        for et in schema.findall(odata_tag(src, "edm", "entity_type")):
+            types[schema.get(src["attributes"]["namespace"]) + "." + et.get(src["attributes"]["name"])] = et
     for schema in schemas:
-        for container in schema.findall(odata_tag(src, "edm", "EntityContainer")):
-            cname = schema.get("Namespace") + "." + container.get("Name")
+        for container in schema.findall(odata_tag(src, "edm", "entity_container")):
+            cname = schema.get(src["attributes"]["namespace"]) + "." + container.get(src["attributes"]["name"])
             container_agg = odata_has_term(container, src, aliases) or cname in targets
             m["aggregation"]["all"] = m["aggregation"]["all"] or container_agg
-            for es in container.findall(odata_tag(src, "edm", "EntitySet")):
+            for es in container.findall(odata_tag(src, "edm", "entity_set")):
                 odata_set(m, es, cname, container_agg, targets, types, src, aliases)
 
 
@@ -291,7 +289,6 @@ MODEL_READERS = {
     "indexes": model_indexes,
     "statistics": model_statistics,
     "frequent_values": model_frequent_values,
-    "facts": model_facts,
 }
 
 

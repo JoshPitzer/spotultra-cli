@@ -97,6 +97,7 @@ result:
   run_id: run_id
   request_file: request_file
   stage: stage
+  metadata: metadata
   done: done
   tables: tables
   measure_pass: measure_pass
