@@ -138,6 +138,17 @@ def test_check_renders_questions_for_a_made_up_table_with_the_files_quoting(cata
     assert all("{" not in text for text in questions.values())
 
 
+def test_a_placeholder_naming_a_run_setting_is_bound_and_any_other_fails(catalog_root):
+    settings = names.rules()["settings"]
+    query = " ".join(f"{{{name}}}" for name in settings)
+    _add_user(catalog_root, "tuned", {"extends": "ansi", "name": "tuned", "metadata": {"facts": {"query": query}}, "query_suffix": " -- {sample_rows}"})
+    [result] = validate.check(catalog_root, "tuned")
+    assert result["questions"]["metadata.facts.query"] == " ".join(str(value) for value in settings.values()) + f" -- {settings['sample_rows']}"
+    _add_user(catalog_root, "untuned", {"extends": "ansi", "name": "untuned", "query_suffix": " -- {not_a_setting}"})
+    with pytest.raises(SpecError, match=r"untuned\.json: row_count_query: \{not_a_setting\} has nothing to fill it"):
+        validate.check(catalog_root, "untuned")
+
+
 def test_check_renders_a_source_that_is_not_sql(catalog_root):
     _add_user(catalog_root, "service", {"extends": "odata", "name": "service"})
     [result] = validate.check(catalog_root)

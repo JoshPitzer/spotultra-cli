@@ -7,9 +7,10 @@ RENDER_ERRORS = (ValueError, KeyError, AttributeError, IndexError, TypeError)
 
 def questions(source: dict, style: dict) -> tuple[dict, dict]:
     keys = names.keys()
+    settings = {name: {keys["value"]: value} for name, value in names.rules()["settings"].items()}
     rendered, failed = {}, {}
     for question, own in style["questions"].items():
-        bindings = {**style["placeholders"], **own}
+        bindings = {**settings, **style["placeholders"], **own}
         suffix = {keys["path"]: style["suffix"]} if "suffix" in style else None
         for path, present, template in paths.expand(source, question):
             if not present or not isinstance(template, str):
