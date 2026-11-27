@@ -111,7 +111,7 @@ def remove_other_types(engine, store):
     return missed
 
 
-def commit_profile(engine, store, rows, status):
+def commit_profile(engine, store, rows, status, provenance=None):
     check_store(store)
     folder, kinds, statuses = source_folder(store), store_kinds(), settings()["statuses"]
     previous, damaged = read_record(engine, store["details"]["type"], store["connection"])
@@ -119,9 +119,11 @@ def commit_profile(engine, store, rows, status):
         return None, None, damaged
     written = {kind: engine.write_rows(in_folder(folder, kind), kinds[kind]["columns"], rows.get(kind) or []) for kind in store["contents"]}
     run = {"refreshed_utc": now_utc(), "status": status, "contents": written}
+    if provenance:
+        run.update(provenance)
     held = {"connection": store["connection"], "name": store["name"], "details": store["details"]}
     kept = previous is not None and status == statuses["partial"] and previous["status"] == statuses["ok"]
-    record = dict(held, **{key: previous[key] for key in run}, attempt=run) if kept else dict(held, **run)
+    record = dict(previous, **held, attempt=run) if kept else dict(held, **run)
     put_json(engine, record_path(folder), record)
     return record, run, remove_other_types(engine, store)
 
@@ -138,8 +140,8 @@ def stored_profile(engine, store):
     return dict(rows, stored=record), damaged
 
 
-def store_profile(engine, store, rows, status, report):
-    record, run, missed = commit_profile(engine, store, rows, status)
+def store_profile(engine, store, rows, status, report, provenance=None):
+    record, run, missed = commit_profile(engine, store, rows, status, provenance)
     if record is None:
         return report(dict({kind: rows.get(kind) or [] for kind in store["contents"]}, skipped=missed))
     entries, skipped = index_entries(engine)

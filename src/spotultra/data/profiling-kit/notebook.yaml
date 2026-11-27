@@ -96,6 +96,8 @@ cells:
   tag: kit-core
 - file: source_answers.py
   tag: kit-core
+- file: source_inventory.py
+  tag: kit-core
 - file: source_profile.py
   tag: kit-core
 - file: source_route.py

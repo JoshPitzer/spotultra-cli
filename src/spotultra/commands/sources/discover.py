@@ -10,8 +10,10 @@ from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog.layout import DISCOVERY_KIND
 from ...core.discovery import draft, joins, models, profile, render
+from ...core.kit import names as kit_names
 from ...core.kit import result as kit_result
 from ...core.model import tmdl
+from ...core.profiling import entries
 from ...core.project import DISCOVERY_DIR, PROFILE_FILE, WORK_DIR, Project, resolve_source, resolve_sources
 from ...errors import ProjectError, ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
@@ -278,6 +280,18 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
     return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
 
 
+def _usable_inventory(root: Path, connection_id: str, info: dict) -> bool:
+    keys = layout.names()["connection_record"]
+    if keys["status"] not in info or info.get(keys["model_id"]):
+        return True
+    identity = kit_names.kit_settings()["inventory_provenance"]
+    if identity["field"] in info:
+        return info[identity["field"]] == identity["current"]
+    kind, _ = connection.stored_details(root, connection_id)
+    entry = entries.entry(root, kind) if kind else None
+    return bool(entry and entries.route_of(entry[1]) == layout.names()["profiling_manifest"]["files"])
+
+
 def _candidates(project: Project, source: dict | None = None):
     source = project.source if source is None else source
     if not project.data_sources:
@@ -294,7 +308,7 @@ def _candidates(project: Project, source: dict | None = None):
             saved, profile_info = home / WORK_DIR / DISCOVERY_DIR / _profile_json(), connection.profile(root, connection_id)
             if not saved.is_file() or not profile_info:
                 continue
-            if not _same_source(source, profile_info):
+            if not _same_source(source, profile_info) or not _usable_inventory(root, connection_id, profile_info):
                 continue
             yield connection_id, home, profile_info, saved
 

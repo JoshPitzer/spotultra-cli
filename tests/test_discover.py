@@ -465,3 +465,42 @@ def test_failed_publication_keeps_the_completed_remote_refresh_for_retry(project
     assert _discover(tenant, project_dir)["tables"] == 1
     assert not _changes(tenant)
     assert state.item(project, "discovery")["profiled_refresh_id"] == held["refresh_id"]
+
+
+def test_project_discover_reuses_sql_inventory_after_ordinary_connection_repair(catalog_root, project_dir, tenant, capsys):
+    from kit_test_support import SQL, WS, SourceLake, _add, _fabric, _source_cells, drive_pipeline
+
+    from spotultra.commands.requirements import datasource
+    from spotultra.core import connection
+    from spotultra.core.kit import names
+    from spotultra.core.project import DISCOVERY_DIR, WORK_DIR
+
+    _fabric(tenant, SQL)
+    ds = datasource.run("new", None, "Meters", "relational", None, None, None, None)["data_source"]
+    _add(tenant, capsys, SQL, "Meters")
+    cells, lake = _source_cells(), SourceLake()
+    tenant.kit = lambda body: drive_pipeline(cells, lake, body)
+    cid = SQL["id"]
+    argv = ["connection", "discover", cid, "--workspace", WS]
+    code, fresh, err = drive(argv, tenant, capsys)
+    assert code == 0 and fresh["tables"] == 2, err
+    folder = connection.home(catalog_root, cid)
+    record_file = folder / connection.RECORD_FILE
+    record = json.loads(record_file.read_text())
+    info = record["profile"]
+    del info[names.kit_settings()["inventory_provenance"]["field"]]
+    record_file.write_text(json.dumps(record))
+    saved = folder / WORK_DIR / DISCOVERY_DIR / "profile.json"
+    summary = json.loads(saved.read_text())
+    summary["tables"].pop()
+    saved.write_text(json.dumps(summary))
+    source = {k: info[k] for k in ("template", "params")}
+    _settings(project_dir, "source: " + json.dumps(source), f"data_sources: [{ds}]\n")
+    _, stale, _ = drive(["discover", "-p", str(project_dir)], tenant, capsys, authorize=False)
+    assert stale.get("reused") != cid
+    lake.asked.clear()
+    code, repaired, err = drive(argv, tenant, capsys)
+    assert code == 0 and repaired["tables"] == 2 and not lake.asked, err
+    tenant.calls.clear()
+    code, reused, err = drive(["discover", "-p", str(project_dir)], tenant, capsys)
+    assert code == 0 and reused["reused"] == cid and reused["tables"] == 2 and not tenant.calls, err

@@ -63,11 +63,11 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     split = bool(draft["split_words"])
     date_table, date_column, calendar, freshness_table = (str(draft[k]) for k in ("date_table", "date_column", "calendar_expression", "freshness_table"))
     p, lines, keys, types = _profiled(), _lines(), library.spec_keys()["model.yaml"], _types()
-    member, members = config.data(*datafiles.LANGUAGES_DAX)["references"]["member"], library.exchange_names()["members"]
+    members = library.exchange_names()["members"]
     fresh_m = library.spec_keys()["spotultra.yaml"]["freshness_m"]
     tables = [t for t in profile.get(p["tables"]) or [] if t.get(p["columns"])]
     joins = profile.get(p["joins"]) or []
-    refs = {ref for j in joins for ref in (j[p["from"]], j[p["to"]])}
+    refs = {_endpoint(j, side, p) for j in joins for side in (p["from"], p["to"])}
     names = {t[p["name"]]: words(t[p["name"]], split) for t in tables}
     calendar_m = _calendar(tables, draft, culture, date_column)
     out = [
@@ -78,7 +78,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
         *(lines["expression_line"].format(line=line) for line in calendar_m.splitlines()),
         lines["section"].format(key=keys["tables"]),
     ]
-    dates, column_names = _table_lines(out, tables, p, names, refs, member, lines, keys, types, draft)
+    dates, column_names = _table_lines(out, tables, p, names, refs, lines, keys, types, draft)
     _extra_tables(out, source, fresh_m, members, types, lines, keys, freshness_table, draft, date_table, date_column, calendar)
     _measure_lines(out, source, fresh_m, members, lines, keys, freshness_table, draft)
     _relationship_lines(out, tables, joins, p, names, column_names, dates, lines, keys, date_table, date_column)
@@ -86,7 +86,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
 
 
 def merged(summaries: dict, first: str) -> dict:
-    p, member = _profiled(), config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
+    p = _profiled()
     taken = {t[p["name"]] for t in summaries.get(first, {}).get(p["tables"]) or []}
     tables, joins = [], []
     for name, summary in summaries.items():
@@ -99,12 +99,12 @@ def merged(summaries: dict, first: str) -> dict:
             meta = table.get(p["source"]) or {library.spec_keys()["discovery"]["columns"]["name"]: held}
             tables.append({**table, p["name"]: shown, p["source"]: meta, **({} if name == first else {p["from_source"]: name})})
         for join in summary.get(p["joins"]) or []:
-            ends = {k: _split(join[k]) for k in (p["from"], p["to"])}
-            joins.append({**join, **{k: member.format(table=renamed.get(t, t), column=c) for k, (t, c) in ends.items()}})
+            ends = [_endpoint(join, k, p) for k in (p["from"], p["to"])]
+            joins.append({**join, **library.profile_link(*[(renamed.get(t, t), c) for t, c in ends])})
     return {p["tables"]: tables, p["joins"]: joins}
 
 
-def _table_lines(out, tables, p, names, refs, member, lines, keys, types, draft) -> tuple[list, dict]:
+def _table_lines(out, tables, p, names, refs, lines, keys, types, draft) -> tuple[list, dict]:
     dates: list[tuple[str, str]] = []
     column_names: dict[tuple[str, str], str] = {}
     for table in tables:
@@ -114,7 +114,7 @@ def _table_lines(out, tables, p, names, refs, member, lines, keys, types, draft)
             out.append(lines["table_entry"].format(key=keys["from_source"], value=_scalar(table[p["from_source"]])))
         out.append(lines["table_section"].format(key=keys["columns"]))
         for column in table[p["columns"]]:
-            for display, spec, note in _column(table, column, member.format(table=table[p["name"]], column=column[p["name"]]) in refs, draft):
+            for display, spec, note in _column(table, column, (table[p["name"]], column[p["name"]]) in refs, draft):
                 held = (table[p["name"]], column[p["name"]])
                 column_names[held] = column_names.get(held, display)
                 line = lines["column"].format(name=_key(display), spec=spec)
@@ -168,28 +168,36 @@ def _relationship_lines(out, tables, joins, p, names, column_names, dates, lines
             name = connected[name]
         return name
 
+    def relationship(frm, col, to, key, inactive=False):
+        pattern = _patterns()["member_delimiters"]
+        frm = dax.table(frm) if re.search(pattern, frm) else frm
+        to = dax.table(to) if re.search(pattern, to) else to
+        value = lines["relationship"].format(from_table=frm, from_column=col, to_table=to, to_column=key)
+        if inactive:
+            value = lines["inactive"].format(line=value)
+        return lines["item"].format(value=_scalar(value))
+
     least = config.data(*datafiles.DISCOVERY_PROFILE)["joins"]["min_coverage"]
-    for j in sorted(joins, key=lambda j: -rows.get(_split(j[p["from"]])[0], 0)):
-        a, b = _split(j[p["from"]]), _split(j[p["to"]])
+    for j in sorted(joins, key=lambda j: -rows.get(_endpoint(j, p["from"], p)[0], 0)):
+        a, b = _endpoint(j, p["from"], p), _endpoint(j, p["to"], p)
         if a not in column_names or b not in column_names:
             continue
-        line = lines["relationship"].format(from_table=names[a[0]], from_column=column_names[a], to_table=names[b[0]], to_column=column_names[b])
+        ends = (names[a[0]], column_names[a], names[b[0]], column_names[b])
         sparse = lines["sparse"].format(coverage=j[p["sparse"]], floor=least) if p["sparse"] in j else None
         if a[0] == b[0]:
             hint = lines["hierarchy"] if _hierarchy(j, tables) else lines["coincidence"]
             note = lines["self_join"].format(hint=hint)
             note = lines["notes"].format(first=note, second=sparse) if sparse else note
-            out.append(lines["noted"].format(line=lines["commented"].format(line=line.strip()), note=note))
+            out.append(lines["noted"].format(line=lines["commented"].format(line=relationship(*ends).strip()), note=note))
         elif sparse:
-            out.append(lines["noted"].format(line=lines["inactive"].format(line=line), note=sparse))
+            out.append(lines["noted"].format(line=relationship(*ends, inactive=True), note=sparse))
         elif root(a[0]) == root(b[0]):
-            out.append(lines["noted"].format(line=lines["inactive"].format(line=line), note=lines["second_path"]))
+            out.append(lines["noted"].format(line=relationship(*ends, inactive=True), note=lines["second_path"]))
         else:
             connected[root(a[0])] = root(b[0])
-            out.append(line)
+            out.append(relationship(*ends))
     for table, column in dates:
-        line = lines["relationship"].format(from_table=table, from_column=column, to_table=date_table, to_column=date_column)
-        out.append(lines["inactive"].format(line=line))
+        out.append(relationship(table, column, date_table, date_column, inactive=True))
     if dates:
         out.append(lines["commented"].format(line=lines["activate_dates"]))
 
@@ -259,7 +267,7 @@ def _integral(column: dict) -> bool:
 
 def _hierarchy(join: dict, tables: list[dict]) -> bool:
     p = _profiled()
-    a = _split(join[p["from"]])
+    a = _endpoint(join, p["from"], p)
     table = next((t for t in tables if t[p["name"]] == a[0]), None)
     column = next((c for c in table[p["columns"]] if c[p["name"]] == a[1]), None) if table else None
     rows = table.get(p["rows"]) or 0 if table else 0
@@ -323,7 +331,11 @@ def _source(table: dict) -> str:
     return _flow(meta)
 
 
-def _split(ref: str) -> tuple[str, str]:
+def _endpoint(link: dict, side: str, keys: dict) -> tuple[str, str]:
+    parts = link.get(keys["endpoints"], {}).get(side)
+    if parts is not None:
+        return tuple(parts)
+    ref = link[side]
     match = re.match(_patterns()["table_column"], ref)
     return (match.group(1), match.group(2)) if match else (ref, ref)
 

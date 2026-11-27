@@ -116,6 +116,7 @@
     "orphans": "r{relationship:04d}_orphans",
     "duplicates": "r{relationship:04d}_duplicates"
   },
+  "inventory_provenance": {"field": "source_inventory_format", "current": "escaped_components_v1"},
   "object_name": {
     "separator": ".",
     "escape": "\\"

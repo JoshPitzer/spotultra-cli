@@ -49,6 +49,7 @@ patterns:
   spec_type: '\btype: (\w+)'
   date_suffix: '\s*Date(Time)?$'
   iso_date: '^\s*(\d{4})-\d{2}-\d{2}'
+  member_delimiters: '[\[\]]'
   table_column: '^(.*?)\[(.*)\]$'
 draft:
   key_suffix: ID

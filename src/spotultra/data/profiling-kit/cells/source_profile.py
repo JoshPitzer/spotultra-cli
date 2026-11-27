@@ -260,4 +260,10 @@ def write_result(engine, req, state, view, present):
     head = source_head(req, state, view, present, status)
     if state["stage"] != settings()["source_done_stage"] or head["status"] == settings()["statuses"]["failed"]:
         return put_json(engine, run_file(req["run_id"], "result"), dict(head, **rows))
-    return store_profile(engine, req["store"], rows, head["status"], lambda held: put_json(engine, run_file(req["run_id"], "result"), dict(head, **held)))
+    proof = settings()["inventory_provenance"]
+    catalog_kind = kit_data("answers")["catalog_questions"][req["source"]["resolved"]["style"]][0]
+    provenance = {proof["field"]: proof["current"]} if catalog_kind in view["model"]["kinds"] else {}
+    head.update(provenance)
+    return store_profile(
+        engine, req["store"], rows, head["status"], lambda held: put_json(engine, run_file(req["run_id"], "result"), dict(head, **held)), provenance
+    )

@@ -61,7 +61,7 @@ draft:
   noted: "{line}  # {note}"
   commented: "  # {line}"
   item: "  - {value}"
-  relationship: "  - {from_table}[{from_column}] -> {to_table}[{to_column}]"
+  relationship: "{from_table}[{from_column}] -> {to_table}[{to_column}]"
   inactive: "{line} inactive"
   add_measures: "add the requirement's measures here: {name, expr, format, folder, desc}"
   hierarchy: "a hierarchy: resolve with a LOOKUPVALUE column"

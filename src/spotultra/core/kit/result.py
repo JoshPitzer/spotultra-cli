@@ -1,6 +1,5 @@
 from collections import Counter
 
-from ... import config, datafiles
 from .. import library
 from . import names
 
@@ -223,15 +222,14 @@ def coverage(row: dict) -> float | None:
 
 
 def _ends(row: dict, items: dict) -> tuple[dict, dict]:
-    keys, p, texts = _keys()
+    keys, _, texts = _keys()
     j = keys["join"]
-    member = config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
     frm, to = items.get(row[j["from"]], row[j["from"]]), items.get(row[j["to"]], row[j["to"]])
     shown = {
         "source": texts["link"].format(table=frm, columns=row[j["from_columns"]]),
         "target": texts["link"].format(table=to, columns=row[j["to_columns"]]),
     }
-    return {p["from"]: member.format(table=frm, column=row[j["from_columns"]]), p["to"]: member.format(table=to, column=row[j["to_columns"]])}, shown
+    return library.profile_link((frm, row[j["from_columns"]]), (to, row[j["to_columns"]])), shown
 
 
 def _items(result: dict) -> dict:
