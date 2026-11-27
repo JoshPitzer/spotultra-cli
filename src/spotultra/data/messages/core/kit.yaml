@@ -1,8 +1,8 @@
 reach:
   no_entry: "no profiling source file covers the connection type {type}; {readme} says how the user's client adds one"
-  other_route: "the connection type {type} is profiled through the {route} route, which SpotUltra cannot run in Fabric yet; {readme} describes the profiling source files"
   no_form: "the profiling manifest entry for {type} has no path pattern matching the connection's path {path}; its patterns:\n{shapes}\n{readme} describes the entry"
 profile:
+  unknown_size: "unknown"
   plan_line: "{item} ({format}): {status}, {size} bytes, would read {scan} bytes ({strategy}) {note}"
   contribution: Profiling
   partial: "This profile is {status}, not complete: {failed} of {tables} tables could not be profiled and are listed as unreadable."
@@ -16,3 +16,13 @@ profile:
     covered_better: "{line}; not drafted: another key of this column references at least {floor} of its target's keys, and this one under {floor}"
     named_better: "{line}; not drafted: another key of this column fits its name better"
     tied: "{line}; not drafted: another key fits as well, and what was measured cannot tell which one it is"
+  rel_enforced: "{source} -> {target}: declared by the source, which enforces it, so it was not queried"
+  join_unchecked: "{source} -> {target}: {outcome}, so it is not drafted as a relationship. {note}"
+  join_orphan_rows: "{source} -> {target}: {orphans} of {with_key} keyed rows find no row; not drafted as a relationship"
+  join_many: "{line}; not drafted: {duplicates} of the target's keys repeat, so it is not a key"
+  join_ruled_out: "{line}; not drafted: by the measured counts it is not a candidate (its values are unique, or too few)"
+  declared_key: "{item}: {columns} is its {kind}, which the source enforces"
+  plan_kind: "{count} {kind}"
+  check_capped: "{count} more relationships the source does not declare were possible by name and type but not checked, over profiling.budget.max_join_checks ({cap})"
+pipeline:
+  unfilled: "the pipeline's Copy step still holds {tokens}: the profiling manifest entry's slot needs values its path pattern does not give; add a path pattern naming them to the entry"

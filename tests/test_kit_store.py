@@ -79,7 +79,7 @@ def _measured(lake, connection=CRM, status="ok", rows=3):
             {"source": "account", "item": "Account", "status": "ok", "rows_total": rows},
         ],
         "columns": [{"source": "account", "ordinal": 2, "column_name": "Status"}, {"source": "account", "ordinal": 1, "column_name": "AccountID"}],
-        "keys": [{"source": "account", "columns": "AccountID", "distinct_count": rows}],
+        "keys": [{"source": "account", "columns": "AccountID"}],
         "values": [
             {"source": "account", "column_name": "Status", "value": "I", "count": 1},
             {"source": "account", "column_name": "Status", "value": "A", "count": 2},
@@ -184,6 +184,24 @@ def test_a_partial_refresh_keeps_the_complete_profile_and_records_the_attempt_be
     assert _rows(lake, "plan")["Account"] == 40
 
 
+def test_a_partial_refresh_that_cannot_read_the_record_leaves_it_and_names_it_while_a_complete_one_rewrites_it():
+    cells, lake = _cells(), Lake()
+    _measured(lake)
+    cells["run_profile"](lake, _request("joins", joins=[]))
+    path, complete, versions = f"Files/profiles/AzureDataLakeStorage/{CRM}/source.json", _source(lake), {k: len(v) for k, v in lake.delta.items()}
+    lake.raising = {path: OSError("the read failed")}
+    _measured(lake, status="partial", rows=30)
+    head = json.loads(cells["run_profile"](lake, _request("joins", joins=[])))
+    lake.raising = {}
+    assert head["status"] == "partial" and _source(lake) == complete and {k: len(v) for k, v in lake.delta.items()} == versions
+    assert _result(lake, "joins")["skipped"] == [path] and "stored" not in _result(lake, "joins") and _rows(lake, "joins")["Account"] == 30
+    lake.raising = {path: OSError("the read failed")}
+    _measured(lake, rows=40)
+    cells["run_profile"](lake, _request("joins", joins=[]))
+    lake.raising = {}
+    assert _source(lake)["status"] == "ok" and _source(lake)["contents"] == {kind: 1 for kind in KINDS}
+
+
 def test_a_damaged_record_of_another_connection_never_blocks_a_store_and_is_named():
     cells, lake = _cells(), Lake()
     _measured(lake, ERP)
@@ -243,7 +261,7 @@ def test_the_files_route_fills_the_relationship_columns_both_routes_share_and_le
     columns = {c for c, _ in cells["store_kinds"]()["relationships"]["columns"]}
     assert set(row) <= columns and row["origin"] == "suggested" and row["outcome"] == "checked"
     assert row["matched_rows"] == 3 and kit_result.coverage(row) == 0.666667 and kit_result.unmatched_keys(row) == 1 and row["type_mismatch"] is False
-    assert columns == set(row)
+    assert columns - {"to_duplicate_keys", "est_scan_bytes"} == set(row)
     skipped = cells["failed_join"](planned, "a side failed", "skipped")
     assert set(skipped) <= columns and skipped["outcome"] == "skipped"
     [requested] = cells["planned_joins"]({"joins": [{"from": "A", "to": "B", "from_columns": ["X"]}]})
@@ -312,13 +330,12 @@ def test_a_record_naming_a_version_the_store_lacks_is_not_reused_and_an_index_th
 
 def test_the_store_holds_only_what_was_measured_or_declared_and_the_rest_is_computed_where_read():
     stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in _cells()["store_kinds"]().items()}
-    computed = {"tables": {"column_count", "keys"}, "columns": {"rows", "null_pct"}, "keys": {"rows", "duplicates", "unique"}}
+    computed = {"tables": {"column_count", "keys"}, "columns": {"rows", "null_pct"}, "keys": {"rows", "duplicates", "unique", "distinct_count"}}
     computed["relationships"] = {"match_rate", "unmatched_distinct_keys", "to_coverage", "orphan_rows"}
     assert all(not (stored[kind] & names) for kind, names in computed.items())
     row = {"from_rows_with_key": 10, "matched_rows": 7, "from_distinct_keys": 5, "to_keys_referenced": 4, "to_distinct_keys": 8}
     assert (kit_result.orphan_rows(row), kit_result.unmatched_keys(row), kit_result.coverage(row)) == (3, 1, 0.5)
-    assert kit_result.unique({"distinct_count": 4}, 4) is True and kit_result.unique({"distinct_count": 3}, 4) is False
-    assert kit_result.unique({"distinct_count": 4}, None) is None and kit_result.coverage({"to_keys_referenced": 0, "to_distinct_keys": 0}) is None
+    assert kit_result.coverage({"to_keys_referenced": 0, "to_distinct_keys": 0}) is None
 
 
 def test_the_neighbour_step_cannot_fail_a_run_whatever_reading_or_listing_raises():
@@ -375,15 +392,27 @@ def _written(cells):
     }
 
 
-def test_every_stored_column_is_written_by_the_route_and_read_by_the_cli_or_declared_a_catalog_fact():
+def _source_written(catalog_root):
+    from test_kit_source import PARENT, SourceLake, _body, _pipeline, _source_cells
+
+    cells, lake, run = _source_cells(), SourceLake(), "44444444-4444-4444-4444-444444444444-0123456789ab"
+    _pipeline(cells, lake, _body(catalog_root, run, True, [PARENT]))
+    measured = _pipeline(cells, lake, _body(catalog_root, run, False, [PARENT]))
+    return {kind: {c for row in measured[kind] for c in row} for kind in KINDS}
+
+
+def test_every_stored_column_is_written_by_a_route_and_read_by_the_cli_or_declared_a_catalog_fact(catalog_root):
     cells = _cells()
     stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in cells["store_kinds"]().items()}
-    written = _written(cells)
+    files, source = _written(cells), _source_written(catalog_root)
+    written = {kind: files[kind] | source[kind] for kind in KINDS}
+    assert all(files[kind] <= stored[kind] and source[kind] <= stored[kind] for kind in KINDS), {k: (files[k] | source[k]) - stored[k] for k in KINDS}
     route = kit_names.route()["result"]
     reads = {
         kind: set(route[name].values())
         for kind, name in (("tables", "table"), ("columns", "column"), ("keys", "key"), ("relationships", "join"), ("values", "value"))
     }
+    reads["tables"] |= set(route["item_source"].values())
     manifest = json.loads(config.data_root().joinpath("profiling", "shipped", "manifest.json").read_text())
     structure = manifest["structures"]["tabular"]
     facts = {kind: set(structure[kind].get("facts") or {}) for kind in stored}
@@ -393,3 +422,24 @@ def test_every_stored_column_is_written_by_the_route_and_read_by_the_cli_or_decl
         assert columns <= reads[kind] | facts[kind], (kind, columns - reads[kind] - facts[kind])
         assert facts[kind] <= columns - reads[kind], (kind, facts[kind] - (columns - reads[kind]))
         assert all(structure[kind]["holds"] and all(facts_text for facts_text in (structure[kind].get("facts") or {}).values()) for kind in stored)
+
+
+def test_partial_commit_decides_from_a_single_read_of_the_prior_complete_record():
+    cells, lake = _cells(), Lake()
+    store = _request("plan")["store"]
+    rows = {kind: [] for kind in store["contents"]}
+    previous, _, _ = cells["commit_profile"](lake, store, rows, "ok")
+    path = cells["record_path"](cells["source_folder"](store))
+    read, reads = lake.read_text, []
+
+    def read_once(rel):
+        if rel == path:
+            if reads:
+                raise OSError("intermittent failure")
+            reads.append(rel)
+        return read(rel)
+
+    lake.read_text = read_once
+    record, attempt, _ = cells["commit_profile"](lake, store, rows, "partial")
+    assert reads == [path] and record == dict(previous, attempt=attempt)
+    assert attempt["status"] == "partial" and record["status"] == "ok"

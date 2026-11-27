@@ -34,39 +34,47 @@ def _decision(known: dict, workspace: str, digest: str | None) -> dict:
     return {keys["action"]: actions["update"], keys["item"]: item}
 
 
-def items(root: Path, work, workspace: str, say) -> dict[str, str]:
+def deploy(work, workspace: str, wanted: list[tuple[str, Path, str, list[dict] | None]], say) -> dict[str, str]:
     route, names = kit_names.route(), layout.names()
     keys, records, arguments, requests = names["decision"], names["records"], layout.tools()["arguments"], layout.tools()["requests"]["deploy"]
-    payloads, parts = route["payloads"], notebook_parts()
-    defined = {route["kinds"]["notebook"]: (payloads["notebook"], parts)}
     found, asks = {}, []
-    for kind in route["kinds"].values():
-        folder, given = defined.get(kind, (None, None))
+    for kind, target, name, given in wanted:
+        held = route["kinds"][kind]
         digest = pbip.digest(given) if given is not None else None
         chosen = work.decide(
-            names["decisions"]["kit_item"].format(kind=kind), lambda kind=kind, digest=digest: _decision(kit_state.item(root, kind), workspace, digest)
+            names["decisions"]["kit_item"].format(kind=held),
+            lambda target=target, held=held, digest=digest: _decision(kit_state.item(target, held), workspace, digest),
         )
         item = chosen.get(keys["item"])
         if chosen[keys["action"]] == keys["actions"]["keep"]:
-            found[kind] = str(item)
+            found[held] = str(item)
             continue
-        item_type, name = layout.item_type(kind), naming.item(kind, root, route["name"])
+        folder = route["payloads"].get(kind) if given is not None else None
+        item_type = layout.item_type(held)
         ask = runs.Ask(
             "deploy",
             {arguments["workspace"]: workspace, arguments["type"]: item_type, arguments["item"]: item},
             request={requests["display_name"]: name, **({requests["payload"]: folder} if folder else {})},
             payload=(folder, given) if folder else None,
-            own=kind if item else None,
+            own=held if item else None,
             change=instructions.change("update" if item else "create", type=item_type, name=name, item=item),
         )
-        asks.append((kind, name, digest, ask))
+        asks.append((target, held, name, digest, ask))
     answers = work.round([ask for *_, ask in asks]) if asks else []
-    for (kind, name, digest, ask), answer in zip(asks, answers, strict=True):
+    for (target, held, name, digest, ask), answer in zip(asks, answers, strict=True):
         item_id = str(answer.value("item_id"))
         recorded = {records["name"]: name, records["workspace_id"]: workspace, records["item_id"]: item_id, records["deployed_at"]: config.now()}
         if digest is not None:
             recorded[records["definition_sha256"]] = digest
-        if work.apply(answer, lambda kind=kind, recorded=recorded: kit_state.record(root, kind, **recorded)):
+        if work.apply(answer, lambda target=target, held=held, recorded=recorded: kit_state.record(target, held, **recorded)):
             say(messages.texts()["kit_deployed"].format(change=ask.change))
-        found[kind] = item_id
+        found[held] = item_id
     return found
+
+
+def items(root: Path, work, workspace: str, say) -> dict[str, str]:
+    route = kit_names.route()
+    kinds = route["kinds"]
+    defined = {"notebook": notebook_parts()}
+    wanted = [(kind, kit_state.path(root), naming.item(kinds[kind], root, route["name"]), defined.get(kind)) for kind in route["shared"]]
+    return deploy(work, workspace, wanted, say)

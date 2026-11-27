@@ -88,9 +88,10 @@ def test_render_rules_name_only_keys_of_the_structure():
         assert named <= set(style["required"]) | set(style["optional"]), named - set(style["required"]) - set(style["optional"])
 
 
-def test_shipped_entries_hold_only_the_required_keys(catalog_root):
-    required, routes = set(names.rules()["entry"]["required"]), [set(keys) for keys in names.rules()["entry"]["routes"].values()]
-    assert all(set(entry) - required in routes and required <= set(entry) for entry in files.connectors(_shipped(catalog_root)).values())
+def test_shipped_entries_hold_only_the_required_and_optional_keys(catalog_root):
+    required, optional = set(names.rules()["entry"]["required"]), set(names.rules()["entry"]["optional"])
+    routes = [set(keys) for keys in names.rules()["entry"]["routes"].values()]
+    assert all(set(entry) - required - optional in routes and required <= set(entry) for entry in files.connectors(_shipped(catalog_root)).values())
     assert validate.entries(catalog_root, _shipped(catalog_root)) == []
 
 
@@ -260,3 +261,94 @@ def test_cli_parses_profile_source():
     assert parser.parse_args(["profile-source"]).action is None
     with pytest.raises(SystemExit):
         parser.parse_args(["profile-source", "remove"])
+
+
+@pytest.mark.parametrize(("group", "member"), [("elements", "entity_set"), ("attributes", "referenced_property"), ("namespaces", "edm")])
+def test_odata_check_reports_a_missing_parser_mapping(catalog_root, group, member):
+    source = json.loads((_shipped(catalog_root) / "odata.json").read_text())
+    del source[group][member]
+    _add_user(catalog_root, "custom-odata", dict(source, name="custom-odata"))
+    with pytest.raises(SpecError, match=rf"{group}\.{member}: required"):
+        validate.check(catalog_root, _run_settings(), "custom-odata")
+
+
+@pytest.mark.parametrize("fault", ["object_type", "misspelled_catalog", "wrong_answer", "blank_path"])
+def test_odata_requires_a_usable_catalog_question_and_parser_configuration(catalog_root, fault):
+    source = json.loads((_shipped(catalog_root) / "odata.json").read_text())
+    if fault == "object_type":
+        del source["object_type"]
+    elif fault == "misspelled_catalog":
+        source["metadata"]["unrecognized"] = source["metadata"].pop("odata_metadata")
+    elif fault == "wrong_answer":
+        source["metadata"]["odata_metadata"]["answer"] = "parquet"
+    else:
+        source["metadata"]["odata_metadata"]["path"] = " "
+    _add_user(catalog_root, "custom-odata", dict(source, name="custom-odata"))
+    with pytest.raises(SpecError, match=r"object_type|metadata\.odata_metadata"):
+        validate.check(catalog_root, _run_settings(), "custom-odata")
+
+
+@pytest.mark.parametrize("question", ["tables", "columns"])
+def test_sql_requires_a_nonempty_query_for_each_core_catalog_answer(catalog_root, question):
+    resolved, _ = resolve.chain(catalog_root, "tsql")
+    resolved["metadata"]["misspelled"] = resolved["metadata"].pop(question)
+    _add_user(catalog_root, "custom-sql", dict(resolved, name="custom-sql"))
+    with pytest.raises(SpecError, match=rf"metadata\.{question}\.query"):
+        validate.check(catalog_root, _run_settings(), "custom-sql")
+    resolved["metadata"][question] = {"query": " "}
+    _add_user(catalog_root, "custom-sql", dict(resolved, name="custom-sql"))
+    with pytest.raises(SpecError, match=rf"metadata\.{question}\.query"):
+        validate.check(catalog_root, _run_settings(), "custom-sql")
+
+
+@pytest.mark.parametrize(("base", "definitions"), [("odata", "aggregate_methods"), ("tsql", "measures")])
+def test_measures_by_class_resolve_against_the_selected_style(catalog_root, base, definitions):
+    _add_user(catalog_root, "ours", {"name": "ours", "extends": base, "measures_by_class": {"numeric": ["typo"]}})
+    with pytest.raises(SpecError, match=rf"measures_by_class\.numeric.*typo.*{definitions}"):
+        validate.check(catalog_root, _run_settings(), "ours")
+    _add_user(catalog_root, "ours", {"name": "ours", "extends": base, "measures_by_class": {"numeric": ["distinct"]}})
+    assert validate.check(catalog_root, _run_settings(), "ours")[0]["ok"]
+
+
+def test_sampling_requires_a_read_template_only_when_enabled(catalog_root):
+    resolved, _ = resolve.chain(catalog_root, "tsql")
+    sample = resolved["reads"].pop("sample")
+
+    def check():
+        _add_user(catalog_root, "sample-test", dict(resolved, name="sample-test"))
+        return validate.check(catalog_root, _run_settings(), "sample-test")[0]["ok"]
+
+    with pytest.raises(SpecError, match=r"reads\.sample.*sampling_clause"):
+        check()
+    clause = resolved["sampling_clause"]
+    resolved["sampling_clause"] = ""
+    assert check()
+    resolved["sampling_clause"] = clause
+    resolved["reads"]["sample"] = sample
+    assert check()
+
+
+@pytest.mark.parametrize(("path", "template"), [("sampling_clause", "SAMPLE {typo}"), ("sample", "{table} {sample_clause}"), ("capped", "{table} {limit}")])
+def test_sql_read_templates_can_only_use_inputs_supplied_by_the_planner(catalog_root, path, template):
+    overrides = {path: template} if path == "sampling_clause" else {"reads": {path: template}}
+    _add_user(catalog_root, "custom-read", {"name": "custom-read", "extends": "tsql", **overrides})
+    with pytest.raises(SpecError, match=path):
+        validate.check(catalog_root, _run_settings(), "custom-read")
+
+
+@pytest.mark.parametrize(
+    ("path", "fragment"),
+    [
+        ("reads.sample", "{table}"),
+        ("reads.sample", "{table} /* {rows} */"),
+        ("reads.capped", "{table}"),
+        ("measure_query", "SELECT 1"),
+        ("top_values_table_query", "SELECT 1"),
+    ],
+)
+def test_configured_bounded_queries_must_use_the_selected_read(catalog_root, path, fragment):
+    name = path.split(".")[-1]
+    override = {"reads": {name: fragment}} if path.startswith("reads.") else {name: fragment}
+    _add_user(catalog_root, "invalid", dict(override, extends="tsql", name="invalid"))
+    with pytest.raises(SpecError, match=path):
+        validate.check(catalog_root, _run_settings(), "invalid")

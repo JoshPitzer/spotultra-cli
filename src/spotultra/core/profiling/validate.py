@@ -1,6 +1,7 @@
+import re
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...errors import ProjectError, SpecError
 from . import entries as held_entries
 from . import files, names, paths, render, resolve
@@ -15,6 +16,64 @@ def shape(file, data: dict, structure: dict, required: bool = True, prefix: tupl
                 problems.append(names.problem(file, place, texts["missing"].format(type=kind)))
             elif present and not isinstance(value, names.python_type(kind)):
                 problems.append(names.problem(file, place, texts["wrong_type"].format(type=kind)))
+    return problems
+
+
+def measure_problems(file: Path, source: dict, spec: dict) -> list[str]:
+    group, target = spec["measure_names"], spec["measure_definitions"]
+    definitions = source.get(target)
+    problems = []
+    if isinstance(definitions, dict):
+        supported = set(definitions) | set(spec.get("measure_special", []))
+        for path, _, measures in paths.expand(source, paths.join((group, names.rules()["wildcard"]))):
+            if isinstance(measures, list):
+                for measure in measures:
+                    if not isinstance(measure, str) or measure not in supported:
+                        problems.append(names.problem(file, path, names.messages()["undefined_reference"].format(value=measure, target=target)))
+    for pattern, target in spec.get("references", {}).items():
+        definitions = source.get(target)
+        for path, present, value in paths.expand(source, pattern):
+            if present and (not isinstance(value, str) or not isinstance(definitions, dict) or value not in definitions):
+                problems.append(names.problem(file, path, names.messages()["undefined_reference"].format(value=value, target=target)))
+    return problems
+
+
+def bounded_read_problems(file: Path, source: dict, spec: dict) -> list[str]:
+    problems = []
+    patterns = config.data(*datafiles.PROFILING_KIT_SETTINGS)["row_unit_reads"]
+    for path, feature in spec.get("bounded_reads", {}).items():
+        if not paths.lookup(source, feature):
+            continue
+        for field in dict.fromkeys((feature, path)):
+            template = paths.lookup(source, field)
+            if isinstance(template, str) and not re.fullmatch(patterns[field], template.strip()):
+                problems.append(names.problem(file, field, names.messages()["unknown_read_unit"]))
+        whole, bounded = paths.lookup(source, "reads.whole"), paths.lookup(source, path)
+        if isinstance(whole, str) and isinstance(bounded, str) and whole.split() == bounded.split():
+            problems.append(names.problem(file, path, names.messages()["unbounded_read"]))
+    for path in spec.get("read_consumers", []):
+        template = paths.lookup(source, path)
+        if isinstance(template, str) and template.strip() and not render.uses_read(template):
+            problems.append(names.problem(file, path, names.messages()["unused_read"]))
+    return problems
+
+
+def template_problems(file: Path, source: dict, spec: dict) -> list[str]:
+    problems, texts = [], names.messages()
+    for feature, required in spec.get("dependencies", {}).items():
+        if paths.lookup(source, feature):
+            for path in required:
+                template = paths.lookup(source, path)
+                if not isinstance(template, str) or not template.strip():
+                    problems.append(names.problem(file, path, texts["dependency"].format(feature=feature)))
+    for path, inputs in spec.get("read_templates", {}).items():
+        template = paths.lookup(source, path)
+        if isinstance(template, str):
+            try:
+                template.format_map(inputs)
+            except render.RENDER_ERRORS as error:
+                problems.append(names.problem(file, path, texts["render"].format(error=error)))
+    problems.extend(bounded_read_problems(file, source, spec))
     return problems
 
 
@@ -33,6 +92,16 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
     elif isinstance(style, str):
         spec = rules["styles"][style]
         problems += shape(file, merged, spec["required"]) + shape(file, merged, spec["optional"], required=False)
+        problems += measure_problems(file, merged, spec)
+        problems += template_problems(file, merged, spec)
+        for pattern in spec.get("nonblank", []):
+            for path, _, value in paths.expand(merged, pattern):
+                if isinstance(value, str) and not value.strip():
+                    problems.append(names.problem(file, path, texts["blank"]))
+        for path, allowed in spec.get("values", {}).items():
+            value = paths.lookup(merged, path)
+            if value is not None and value not in allowed:
+                problems.append(names.problem(file, path, texts["allowed"].format(values=names.listed(allowed))))
         rendered, failed = render.questions(merged, spec, run_settings)
         problems += [names.problem(file, path, gap) for path, gaps in failed.items() for gap in gaps]
     result_keys = names.result_keys()
@@ -52,7 +121,7 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
     prefix = (manifest["connectors"], connection_type)
     if not isinstance(entry, dict):
         return [names.problem(path, paths.join(prefix), names.messages()["not_mapping"])]
-    problems = shape(path, entry, rules["entry"]["required"], prefix=prefix)
+    problems = shape(path, entry, rules["entry"]["required"], prefix=prefix) + shape(path, entry, rules["entry"]["optional"], required=False, prefix=prefix)
     routes = rules["entry"]["routes"]
     held = [route for route, keys in routes.items() if any(key in entry for key in keys)]
     if len(held) != 1:

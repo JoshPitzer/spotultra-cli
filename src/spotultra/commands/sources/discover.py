@@ -228,9 +228,11 @@ def _digest(model, folder_work: Path) -> str:
 
 def write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None], into: Path | None = None) -> dict:
     work.mkdir(parents=True, exist_ok=True)
-    project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
-    (work / _profile_json()).write_text(render.to_json(summary))
-    return _drafted(project, summary, source, work, log, into)
+    markdown, profiled = render.markdown(project.name, summary), render.to_json(summary)
+    written = _drafted(project, summary, source, work, log, into)
+    project.path(PROFILE_FILE).write_text(markdown)
+    (work / _profile_json()).write_text(profiled)
+    return written
 
 
 def _same_source(source: dict, profiled: dict) -> bool:

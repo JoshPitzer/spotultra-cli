@@ -4,10 +4,10 @@
       "tables": {
         "holds": "each table: its rows (total and profiled), its size, and whether it was read whole or sampled; its column count and keys are its columns and keys rows, so no column here holds them",
         "facts": {
-          "location": "where the table was read: the path of its folder or file",
+          "location": "where the table was read: the path of its folder or file, or the source behind the connection that answered for it",
           "sample_note": "how a sampled table was read: the files or share of rows read, and any cap",
           "size_files": "how many data files the table's size was summed over",
-          "size_method": "how its size was found: from the Delta log or by listing its files"
+          "size_method": "how its size was found: from the Delta log or by listing its files, or for a source behind a connection from its catalog or by counting rows"
         }
       },
       "columns": {
@@ -16,19 +16,22 @@
           "distinct_exact": "whether the distinct count is exact or an approximation",
           "mean": "the mean of a numeric column",
           "stddev": "the standard deviation of a numeric column",
-          "castable_json": "for a text column, the share of its values that read as each probed type"
+          "castable_json": "for a text column, the share of its values that read as each probed type",
+          "type_max_length": "the longest value the source's declared type allows, for a source behind a connection",
+          "precision": "the declared precision of a numeric column, for a source behind a connection",
+          "scale": "the declared scale of a numeric column, for a source behind a connection",
+          "nullable": "whether the source declares the column nullable",
+          "collation": "the source's collation of a text column, which decides whether its keys match regardless of case",
+          "measure_source": "where the column's measures came from: the source's catalog, its statistics, a whole read or a sample, joined by +",
+          "measure_note": "why a measure is missing: the table was not read, the source has no measure query, or its answer was empty",
+          "stats_updated": "when the source last updated the statistics a measure came from"
         }
       },
       "keys": {
-        "holds": "each unique key found: its columns and distinct count; whether it is unique (distinct count equal to the table's rows_profiled) is computed where read, so no column holds it"
+        "holds": "each unique key: its columns, and its kind when the source declares and enforces it (primary_key or unique); a key with no kind was found unique over the table's rows_profiled, so no column holds its distinct count"
       },
       "relationships": {
-        "holds": "each relationship checked and its referential integrity as measured: from_rows_with_key, matched_rows, from_distinct_keys, to_keys_referenced and to_distinct_keys are stored; the orphan rows (from_rows_with_key minus matched_rows), the unmatched distinct keys (from_distinct_keys minus to_keys_referenced) and the target's coverage (to_keys_referenced over to_distinct_keys) are computed where read, so no column holds them",
-        "facts": {
-          "origin": "where the relationship came from: suggested by SpotUltra's candidates or requested",
-          "outcome": "what became of it: checked, skipped (a side could not be read) or failed",
-          "note": "why it was skipped or failed, or what limits the check, such as a sampled target"
-        }
+        "holds": "each relationship declared by the source, suggested by SpotUltra's candidates or requested, what became of it (enforced by the source and not queried, checked, not checked, skipped or failed), and its referential integrity as measured: from_rows_with_key, matched_rows, from_distinct_keys, to_keys_referenced and to_distinct_keys are stored; the orphan rows (from_rows_with_key minus matched_rows), the unmatched distinct keys (from_distinct_keys minus to_keys_referenced) and the target's coverage (to_keys_referenced over to_distinct_keys) are computed where read, so no column holds them; a relationship the source enforces has no counts. For a source behind a connection, the counts of a single-column key come from its column's measures and its orphan count, to_keys_referenced is known only when no row is an orphan, and to_duplicate_keys counts the target's repeated keys when the source does not declare them unique"
       },
       "values": {
         "holds": "the values of each low-cardinality column, with their counts"
@@ -118,6 +121,7 @@
     },
     "AzureSqlDatabase": {
       "source": "tsql",
+      "path": "{SERVER};{DATABASE}",
       "slot": {
         "type": "AzureSqlSource",
         "sqlReaderQuery": {
@@ -284,6 +288,7 @@
     },
     "SQL": {
       "source": "tsql",
+      "path": "{SERVER};{DATABASE}",
       "slot": {
         "type": "SqlServerSource",
         "sqlReaderQuery": {

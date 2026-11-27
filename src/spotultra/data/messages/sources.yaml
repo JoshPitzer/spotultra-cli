@@ -17,6 +17,20 @@ connection:
   kit_index: "the profile is stored, but Files/profiles/index.json could not be rewritten ({error}); the next profile stored rewrites it"
   kit_skipped: "the profiling lakehouse holds {paths}, which cannot be read: it is left out of Files/profiles/index.json and that connection's stored profile is not used; run `spotultra connection discover <that connection> --refresh` to rewrite it"
   kit_stored_partial: "{status}: {failed} of them could not be profiled, so it is not a complete profile"
+  kit_source_known_scan: "about {total} bytes"
+  kit_source_unknown_scan: "an unknown number of bytes because the source supplies no size for some planned reads"
+  kit_source_plan: |-
+    SpotUltra has asked {source} only to describe itself (its catalog and its statistics), through its Fabric connection, and has read none of its data yet. Its tables, smallest first:
+    {lines}
+    Profiling it would send {source} these questions, one at a time:
+    {kinds}
+    and, once the measures are in, at most {tops} more for the most frequent values of low-variety columns, counted in batches of columns.
+    Besides the relationships {source} declares, {checks} more are possible by their names and types; checking each in {source} reads its whole child table, about {check_bytes} bytes for all of them, and only those found whole become relationships.{capped}
+    In all {source} would read {estimate} of its own data, where it is: that is work done on the source's server, not data moved. Only the answers (counts, ranges and the values of low-variety columns, never rows) come into the profiling lakehouse.
+    Show the human these tables and what the source would read, and ask whether to profile it. With their yes, run: {then}
+    Without it, stop: nothing more is asked of the source.
+  kit_unfinished: "the profiling pipeline stopped answering {source}'s questions before the measure pass was done (kit run {run}); the cause is in {file} in the profiling lakehouse. Fix it and run this command again: the source is asked only what it has not answered"
+  kit_adopted: "a profiling pipeline run already under way for this connection was picked up and waited for (job {job}), so no second run was started"
   kit_workspace: "the catalog profiles in one Fabric workspace, {recorded}, recorded in {state}; --workspace {given} is another, so nothing was done. Run the command with --workspace {recorded}, or without --workspace"
   kit_settings: "{path} lacks profiling settings this SpotUltra reads, so the catalog was made by an earlier one:\n{keys}\nRun `spotultra catalog init`, which brings in what this SpotUltra ships (its profiling files, the catalog README, and the settings files and keys the catalog lacks) and changes nothing the catalog holds, then run this command again"
   kit_shipped: "the catalog's copy of SpotUltra's profiling files is not the one this SpotUltra ships, so the catalog was made by an earlier one:\n{files}\nRun `spotultra catalog init`, which brings in what this SpotUltra ships and changes nothing the catalog holds, then run this command again"

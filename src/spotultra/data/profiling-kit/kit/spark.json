@@ -53,5 +53,6 @@
   "version_column": "version",
   "head_bytes": 100000000,
   "absolute_marker": "://",
-  "dialect": "spark"
+  "dialect": "spark",
+  "answer_file_column": "kit_answer_file"
 }

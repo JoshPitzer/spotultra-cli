@@ -102,6 +102,7 @@ decisions:
   preview_report: preview_report
   kit_route: kit_route
   kit_plan: kit_plan_shown
+  kit_source_run: kit_source_run
   kit_item: "{kind}_kit"
 project_record:
   project: project
@@ -171,6 +172,7 @@ members:
     cross_filtering: CrossFilteringBehavior
 records:
   item_id: item_id
+  kit_run: kit_run
   workspace_id: workspace_id
   model_id: &model_id model_id
   name: name

@@ -17,7 +17,7 @@ from ....core.profiling import entries, files, validate
 from ....errors import ProjectError, SpecError
 from ....exchange import layout, runs
 from ...shared import target
-from . import context, kit_items, kit_passes, kit_profile, kit_state, messages
+from . import context, kit_items, kit_passes, kit_profile, kit_source, kit_state, messages
 
 
 def _fabric(answer) -> bool:
@@ -30,20 +30,23 @@ def _fabric(answer) -> bool:
     return bool(sku and re.fullmatch(rules["fabric_sku"], str(sku)))
 
 
-def _reached(root: Path, connection_id: str, connection_type: str, path: str) -> tuple[str, dict | None, list[str] | None]:
+def _entry(root: Path, connection_type: str) -> dict | None:
     old = catalog_install.stale(root)
     if old:
         raise ProjectError(messages.texts()["kit_shipped"].format(files=config.listed(str(p) for p in old)))
     held = entries.entry(root, connection_type)
-    if held is not None:
-        origin, entry = held
-        problems = validate.entry_problems(root, files.manifest_path(files.folders(root)[origin]), connection_type, entry)
-        if problems:
-            raise SpecError(config.listed(problems))
+    if held is None:
+        return None
+    origin, entry = held
+    problems = validate.entry_problems(root, files.manifest_path(files.folders(root)[origin]), connection_type, entry)
+    if problems:
+        raise SpecError(config.listed(problems))
+    return entry
+
+
+def _reached(root: Path, entry: dict | None, connection_id: str, connection_type: str, path: str) -> tuple[str, dict | None]:
     readme = root / catalog_layout.PROFILING_DIR / catalog_layout.README_FILE
-    forms, route = (entries.forms(held[1]), entries.route_of(held[1])) if held else (None, None)
-    read, shortcut = reach.reach(forms, route, connection_type, path, connection_id, readme)
-    return read, shortcut, entries.contents(root, held[1])
+    return reach.reach(entries.forms(entry) if entry else None, connection_type, path, connection_id, readme)
 
 
 def _run_settings(root: Path) -> dict:
@@ -86,10 +89,14 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
     record = stored.get(names["connection_record"]["connection"]) or {}
     details = record.get(names["members"]["connection_details"]) or {}
     connection_type, path = str(details.get(names["members"]["details_type"]) or ""), str(details.get(names["members"]["details_path"]) or "")
-    read, shortcut, contents = _reached(root, connection_id, connection_type, path)
-    held = request.store(connection_id, str(record.get(names["members"]["connection_name"]) or ""), details, contents)
-    run_settings = _run_settings(root)
-    work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root)
+    entry = _entry(root, connection_type)
+    through_source = entry is not None and entries.route_of(entry) == route["source_route"]
+    read, shortcut = (None, None) if through_source else _reached(root, entry, connection_id, connection_type, path)
+    held = request.store(connection_id, str(record.get(names["members"]["connection_name"]) or ""), details, entries.contents(root, entry))
+    run_settings, source_name = _run_settings(root), context.source_name(root, stored) or connection_id
+    if through_source:
+        return _source(root, work, chosen, connection_id, stored, connection_type, path, entry, source_name, held, run_settings, refresh, say)
+    work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root, connection_id)
     items = kit_items.items(root, work, chosen, say)
     if shortcut is not None:
         kit_passes.shortcut(work, chosen, items[route["kinds"]["lakehouse"]], connection_id, shortcut)
@@ -97,9 +104,46 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
     plan = kit_passes.run_pass(work, route["size_only_pass"], *given, refresh=refresh)
     _told(plan, say)
     if not _shown(work, connection_id) or not work.run.given.approved:
-        raise kit_passes.pause(work, plan, chosen, context.source_name(root, stored) or connection_id)
+        raise kit_passes.pause(work, plan, chosen, source_name)
     if kit_result.stored(plan) is None:
         measured = kit_passes.run_pass(work, route["measure_pass"], *given)
         plan = kit_passes.run_pass(work, route["joins_pass"], *given, joins=request.join_checks(kit_profile.candidates(measured)))
         _told(plan, say)
-    return kit_profile.write(root, connection_id, stored, connection_type, path, plan, say)
+    return kit_profile.write(root, connection_id, stored, connection_type, path, plan, kit_profile.related(plan), say)
+
+
+def _source(
+    root: Path,
+    work,
+    workspace: str,
+    connection_id: str,
+    stored: dict,
+    connection_type: str,
+    path: str,
+    entry: dict,
+    name: str,
+    held: dict,
+    run_settings: dict,
+    refresh: bool,
+    say,
+) -> dict:
+    file = entry[layout.names()["profiling_manifest"]["source"]]
+    _, problems = validate.source(root, file, request.flat_settings(settings.discovery()))
+    if problems:
+        raise SpecError(config.listed(problems))
+    setup = kit_source.setup(root, entry, connection_type, name)
+    work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root, connection_id)
+    items = kit_items.items(root, work, workspace, say)
+    asked = (run_settings, settings.discovery()[kit_names.route()["settings"]["sample_rows"]], held, refresh)
+    source = kit_source.Source(root, work, workspace, items, connection_id, setup, asked, say)
+    source.pipeline(entry, kit_source.slot_values(entry, path))
+    plan = source.plan()
+    _told(plan, say)
+    if not _shown(work, connection_id) or not work.run.given.approved:
+        raise kit_passes.source_pause(work, plan, workspace, name, source.left, request.join_cap(run_settings))
+    if kit_result.stored(plan) is None:
+        plan = source.measure(name)
+        _told(plan, say)
+    written = kit_profile.write(root, connection_id, stored, connection_type, path, plan, source.related(plan), say)
+    source.done()
+    return written

@@ -14,9 +14,9 @@ def _words(text: str) -> set[str]:
     return {w.lower() for w in re.findall(rules["word"], text)} - set(rules["noise"])
 
 
-def _affinity(column: str, key_table: str, key_column: str) -> int:
+def _affinity(column: str, key_table: str, key_column: str, shared: set[str]) -> int:
     rules = _rules()
-    words = _words(column)
+    words = _words(column) - shared
     return (rules["same_name"] if column == key_column else 0) + rules["table_word"] * len(words & _words(key_table)) + len(words & _words(key_column))
 
 
@@ -27,22 +27,26 @@ def _joinable(left: str | None, right: str | None) -> bool:
     return any(left in group and right in group for group in rules["type_groups"])
 
 
-def candidates(profiles: list[dict]) -> list[tuple]:
+def candidates(profiles: list[dict], *, database: bool = False) -> list[tuple]:
     record, rules = library.exchange_names()["profile_record"], _rules()
     columns, rows, distinct, blank, name, kind = (record[k] for k in ("columns", "rows", "distinct", "blank", "name", "type"))
     whole = [t for t in profiles if t[rows] and not t.get(record["sampled"])]
     keys = [(t, c) for t in whole for c in t[columns] if c.get(distinct) == t[rows] and not c.get(blank) and re.search(rules["id_like"], c[name], re.I)]
+    named = [_words(t[name]) for t in profiles]
+    shared = set.intersection(*named) if database and len(named) > 1 else set()
     pairs = []
     for t in profiles:
         for c in t[columns]:
-            if not re.search(rules["id_like"], c[name], re.I) or (c.get(distinct) or 0) < rules["min_distinct"]:
+            if not re.search(rules["id_like"], c[name], re.I) or (
+                (not database or c.get(distinct) is not None) and (c.get(distinct) or 0) < rules["min_distinct"]
+            ):
                 continue
             is_key = c.get(distinct) == t[rows] and not c.get(blank)
             scored = [
-                (_affinity(c[name], kt[name], kc[name]), kt, kc)
+                (_affinity(c[name], kt[name], kc[name], shared), kt, kc)
                 for kt, kc in keys
                 if not (kt is t and kc is c)
-                and c.get(distinct, 0) <= kt[rows]
+                and (c.get(distinct) or 0) <= kt[rows]
                 and not (is_key and c[name] != kc[name])
                 and _joinable(c.get(kind), kc.get(kind))
             ]

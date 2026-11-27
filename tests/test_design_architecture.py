@@ -45,6 +45,7 @@ PACKAGES = {
         "request": {"names"},
         "reach": {"names"},
         "result": {"names"},
+        "pipeline": {"names"},
     },
     "core.profiling": {
         "names": set(),
@@ -284,7 +285,8 @@ PACKAGES = {
         "kit_items": {"kit_state", "messages"},
         "kit_passes": {"kit_items", "messages"},
         "kit_profile": {"context", "messages"},
-        "kit_route": {"context", "kit_items", "kit_passes", "kit_profile", "kit_state", "messages"},
+        "kit_source": {"kit_items", "kit_passes", "kit_profile", "kit_state", "messages"},
+        "kit_route": {"context", "kit_items", "kit_passes", "kit_profile", "kit_source", "kit_state", "messages"},
         "discovering": {"context", "kit_route", "messages", "probing"},
         "command": {"discovering", "messages", "probing", "summaries", "tenant_work"},
     },

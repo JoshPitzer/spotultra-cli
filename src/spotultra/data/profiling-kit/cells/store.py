@@ -55,13 +55,20 @@ def well_formed(record, kind, connection):
     return "attempt" not in record or stored_run(record["attempt"])
 
 
+def record_text(engine, rel):
+    try:
+        return engine.read_text(rel), True
+    except Exception:
+        return None, False
+
+
 def read_record(engine, kind, connection):
     rel = record_path(folder_of(kind, connection))
+    text, readable = record_text(engine, rel)
+    if readable and text is None:
+        return None, []
     try:
-        text = engine.read_text(rel)
-        if text is None:
-            return None, []
-        record = json.loads(text)
+        record = json.loads(text) if readable else None
         return (record, []) if well_formed(record, kind, connection) else (None, [rel])
     except Exception:
         return None, [rel]
@@ -112,7 +119,9 @@ def remove_other_types(engine, store):
 def commit_profile(engine, store, rows, status):
     check_store(store)
     folder, kinds, statuses = source_folder(store), store_kinds(), settings()["statuses"]
-    previous, _ = read_record(engine, store["details"]["type"], store["connection"])
+    previous, damaged = read_record(engine, store["details"]["type"], store["connection"])
+    if damaged and status == statuses["partial"]:
+        return None, None, damaged
     written = {kind: engine.write_rows(in_folder(folder, kind), kinds[kind]["columns"], rows.get(kind) or []) for kind in store["contents"]}
     run = {"refreshed_utc": now_utc(), "status": status, "contents": written}
     held = {"connection": store["connection"], "name": store["name"], "details": store["details"]}
@@ -136,6 +145,8 @@ def stored_profile(engine, store):
 
 def store_profile(engine, store, rows, status, report):
     record, run, missed = commit_profile(engine, store, rows, status)
+    if record is None:
+        return report(dict({kind: rows.get(kind) or [] for kind in store["contents"]}, skipped=missed))
     entries, skipped = index_entries(engine)
     held = dict(read_contents(engine, source_folder(store), run["contents"]), stored=record, skipped=list(dict.fromkeys(missed + skipped)))
     head = report(held)

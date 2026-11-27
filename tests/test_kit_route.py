@@ -7,7 +7,7 @@ from conftest import drive
 from spotultra import config, datafiles
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup import catalog as catalog_cmd
-from spotultra.commands.sources.connection import kit_items, kit_state
+from spotultra.commands.sources.connection import kit_items, kit_profile, kit_state
 from spotultra.core import connection, requirement
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
@@ -142,7 +142,7 @@ def _crm_kit(status="ok"):
             _column("contact", 1, "ContactID", "bigint", "numeric", 4, "1", "4"),
             _column("contact", 2, "AccountID", "bigint", "numeric", 3, "1", "3"),
         ],
-        [{"source": "account", "columns": "AccountID", "distinct_count": 3}, {"source": "contact", "columns": "ContactID", "distinct_count": 4}],
+        [{"source": "account", "columns": "AccountID"}, {"source": "contact", "columns": "ContactID"}],
         {("Contact", "AccountID", "Account", "AccountID"): 1.0},
         status,
     )
@@ -183,14 +183,14 @@ def test_the_notebook_holds_the_kit_cells_and_data_and_no_source_file():
     assert [cell["metadata"]["tags"][0] for cell in code] == [entry["tag"] for entry in rules["cells"]]
     ast.parse("".join("".join(cell["source"]) for cell in code))
     data = json.loads(json.loads("".join(code[1]["source"]).split(" = json.loads(", 1)[1].rsplit(")", 1)[0]))
-    assert set(data) == {"settings", "messages", "file_route", "spark", "store"}
+    assert set(data) == {"settings", "messages", "file_route", "spark", "store", "answers"}
     assert "version" not in data["settings"] and all("pipeline" not in str(value) for value in data["settings"].values())
 
 
 def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it_is(catalog_root):
     settings = yaml.safe_load((catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE).read_text())["profiling"]
     packaged = yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text())["profiling"]
-    assert settings == packaged and "maxdop" not in settings["budget"] and "size_only" not in settings["budget"]
+    assert settings == packaged and "size_only" not in settings["budget"]
     held = kit_request.store("crm", "CRM silver", CRM["connectionDetails"], ["tables", "columns"])
     body = kit_request.body("r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, held, True)
     listed = yaml.safe_load(config.data_root().joinpath(*datafiles.DISCOVERY_PROFILE).read_text())["limits"]["listed_values"]
@@ -225,7 +225,7 @@ def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_paus
         planned["sources"][0]["path"]
         == "abfss://00000000-0000-4000-8000-0000000000d1@onelake.dfs.fabric.microsoft.com/00000000-0000-4000-8000-0000000000d2/Files/silver/crm"
     )
-    assert tenant.shortcuts == []
+    assert tenant.shortcuts == [] and all("exclusive" not in job for job in tenant.jobs)
     code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys)
     assert code == 0, err
     assert _tools(tenant)[-6:] == ["write_onelake_file", "run_item_job", "read_onelake_file"] * 2 and _tools(tenant).count("deploy_item") == 2
@@ -269,19 +269,16 @@ def test_storage_outside_onelake_is_reached_through_a_shortcut_with_the_connecti
     assert made["path"] == "Files/sources" and made["name"] == LAKE["id"]
     assert made["target"] == {"adlsGen2": {"location": "https://store.dfs.core.windows.net", "subpath": "/silver/crm", "connectionId": LAKE["id"]}}
     forms = entries.forms(entries.entry(catalog_root, "AzureDataLakeStorage")[1])
-    _, container = kit_reach.reach(forms, "files", "AzureDataLakeStorage", "https://store.dfs.core.windows.net/silver", LAKE["id"], "README")
+    _, container = kit_reach.reach(forms, "AzureDataLakeStorage", "https://store.dfs.core.windows.net/silver", LAKE["id"], "README")
     assert container["adlsGen2"]["subpath"] == "/silver" and container["adlsGen2"]["location"] == "https://store.dfs.core.windows.net"
     sent = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(LAKE["id"], "plan"))])
     assert sent["sources"][0]["path"] == f"Files/sources/{LAKE['id']}"
 
 
-def test_a_connection_type_without_a_files_entry_is_refused_on_fabric_capacity(catalog_root, tenant, capsys):
-    _fabric(tenant, SQL, WEB)
-    _source(tenant, capsys, SQL, "CRM database")
+def test_a_connection_type_without_a_profiling_entry_is_refused_on_fabric_capacity(catalog_root, tenant, capsys):
+    _fabric(tenant, WEB)
     _source(tenant, capsys, WEB, "Web feed")
     readme = catalog_root / catalog_layout.PROFILING_DIR / catalog_layout.README_FILE
-    code, _, err = drive(["connection", "discover", SQL["id"], "--workspace", WS], tenant, capsys)
-    assert code == 2 and "profiled through the pipeline route, which SpotUltra cannot run in Fabric yet" in err and str(readme) in err
     code, _, err = drive(["connection", "discover", WEB["id"], "--workspace", WS], tenant, capsys)
     assert code == 2 and "no profiling source file covers the connection type Web" in err and str(readme) in err
     assert "deploy_item" not in _tools(tenant)
@@ -317,7 +314,7 @@ def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_on_m
             _column("industry", 1, "Code", "string", "string", 2, "A", "B", [["A", 1], ["B", 1]]),
             _column("orderline", 1, "OrderLineID", "int", "numeric", 40, "1", "40"),
         ],
-        [{"source": "crmuser", "columns": "CRMUserID", "distinct_count": 4}],
+        [{"source": "crmuser", "columns": "CRMUserID"}],
         {("Account", "OwnerUserID", "CRMUser", "CRMUserID"): 0.5, ("Account", "LineNumber", "OrderLine", "OrderLineID"): 0.05},
     )
     _source(tenant, capsys, CRM, "Halverson CRM")
@@ -339,6 +336,40 @@ def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_on_m
     assert "- Account[LineNumber] -> OrderLine[OrderLineID] (drafted inactive: references 0.05 of the target's keys)" in shown
     draft = (home / WORK_DIR / DISCOVERY_DIR / "model.draft.yaml").read_text()
     assert "  - Account[Line Number] -> Order Line[Order Line ID] inactive  # references 0.05 of the target's keys, under 0.1" in draft
+
+
+def test_the_files_routes_candidates_and_types_are_unchanged_by_the_rules_the_source_route_shares():
+    columns = [
+        _column("account", 1, "AccountID", "int", "numeric", 3),
+        _column("account", 2, "OwnerUserID", "int", "numeric", 2),
+        _column("account", 3, "IndustryCode", "string", "string", 2),
+        _column("account", 4, "LineNumber", "int", "numeric", 2),
+        _column("crmuser", 1, "CRMUserID", "int", "numeric", 4),
+        _column("crmuser", 2, "UserLogin", "string", "string", 4),
+        _column("industry", 1, "Code", "string", "string", 2),
+        _column("orderline", 1, "OrderLineID", "int", "numeric", 40),
+    ]
+    kits = (
+        _crm_kit(),
+        _kit_of([("account", "Account", 3), ("crmuser", "CRMUser", 4), ("industry", "Industry", 2), ("orderline", "OrderLine", 40)], columns, [], {}),
+    )
+    given = {"run_id": "r", "budget": {"size_only": False, "joins_only": False}, "joins": [], "store": {"connection": "c"}, "refresh": False}
+    found = [[(t["name"], c["name"], kt["name"], kc["name"], score) for t, c, kt, kc, score in kit_profile.candidates(kit(given))] for kit in kits]
+    assert found == [
+        [("Contact", "AccountID", "Account", "AccountID", 7)],
+        [
+            ("Account", "OwnerUserID", "CRMUser", "CRMUserID", 3),
+            ("Account", "IndustryCode", "Industry", "Code", 2),
+            ("Account", "LineNumber", "OrderLine", "OrderLineID", 3),
+        ],
+    ]
+    home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER)
+    cells = {"KIT_DATA": {p.stem: json.loads(p.read_text()) for p in (home / "kit").glob("*.json")}}
+    exec(compile((home / "cells" / "common.py").read_text(), "common.py", "exec"), cells)
+    exec(compile((home / "cells" / "file_route.py").read_text(), "file_route.py", "exec"), cells)
+    spark = ["string", "int", "bigint", "smallint", "tinyint", "float", "double", "decimal(18,2)", "boolean", "timestamp", "timestamp_ntz", "date", "binary"]
+    spark += ["array<int>", "map<string,int>", "struct<a:int>", "void", "variant"]
+    assert all(kit_result.native(t, cells["file_type_class"](t)) == kit_result.native(t) for t in spark)
 
 
 def test_a_tie_that_measurement_cannot_break_drafts_nothing_coverage_breaks_one_and_a_sparse_key_is_drafted_inactive():

@@ -19,15 +19,6 @@ types:
 settings:
   size_only: false
   sample_rows: 1000
-  sample_seed: 42
-  exact_row_count: true
-  stats_min_sampled_share: 1.0
-  stats_max_modified_share: 0.0
-  batch_max_questions: 1000
-  batch_max_bytes: 2000000
-  max_top_columns: 50
-  maxdop: 1
-  max_grant_percent: 5
   top_values: 5
   top_values_max_distinct: 50
   summary_max_bytes: 28000
@@ -51,6 +42,8 @@ entry:
   required:
     structure: string
     proven: boolean
+  optional:
+    path: string
   routes:
     pipeline:
       source: string
@@ -65,7 +58,48 @@ entry:
       shortcut: mapping
 styles:
   sql:
+    measure_names: measures_by_class
+    measure_definitions: measures
+    measure_special: [cast]
+    read_templates:
+      sampling_clause: {rows: 1000, seed: 1}
+      reads.sample: &read_inputs {table: orders, rows: 1000, sampling_clause: TABLESAMPLE}
+      reads.whole: *read_inputs
+      reads.capped: *read_inputs
+    bounded_reads:
+      reads.sample: sampling_clause
+      reads.capped: reads.capped
+    read_consumers: [measure_query, top_values_table_query]
+    dependencies:
+      sampling_clause: [reads.sample]
+      top_values_table_query: [top_values_row, top_values_value]
+      orphan_query: [column_ref, child_alias, parent_alias, not_null, equals, and]
+      duplicate_query: [column_ref, parent_alias, not_null, and]
+    references:
+      measures.*.text: to_text
+      to_text_by_class.*: to_text
+      to_text_by_type.*: to_text
+      cast.text: to_text
+    nonblank: [metadata.tables.query, metadata.columns.query, "measures.*.expr", "measures.*.text"]
+    values:
+      answer: [parquet]
+      sink: [parquet]
+      metadata.tables.answer: [parquet]
+      metadata.columns.answer: [parquet]
     required:
+      sizing: string
+      sink: string
+      type_classes.order: list
+      type_classes.classes: mapping
+      type_classes.default: string
+      top_values_classes: list
+      to_text_by_class: mapping
+      to_text_by_type: mapping
+      metadata.tables.query: string
+      metadata.columns.query: string
+      measures_by_class.*: list
+      measures.*.expr: string
+      measures.*.text: string
       metadata.*.query: string
       identifier.template: string
       identifier.escape: list
@@ -141,7 +175,66 @@ styles:
         parent_columns: *parent_key
         parent_not_null: {path: not_null, with: {ref: *parent_key}}
   odata:
+    measure_names: measures_by_class
+    measure_definitions: aggregate_methods
+    nonblank: [metadata.odata_metadata.path, row_count.path, aggregate.path, aggregate.query, aggregate.item, aggregate.rows_item, aggregate.alias, aggregate.result_list, object_type, key_type, collection_prefix, aggregation_term, "elements.*", "attributes.*", "namespaces.*", "aggregate_methods.*"]
+    values:
+      metadata.odata_metadata.answer: [xml]
+      row_count.answer: [text]
+      aggregate.answer: [json]
+      sizing: [count]
+      sink: [binary]
     required:
+      measures_by_class.*: list
+      aggregate_methods.*: string
+      metadata.odata_metadata.path: string
+      metadata.odata_metadata.query: string
+      metadata.odata_metadata.answer: string
+      row_count.answer: string
+      aggregate.answer: string
+      aggregate.result_list: string
+      object_type: string
+      key_type: string
+      collection_prefix: string
+      nullable_default: string
+      unbounded_length: string
+      aggregation_term: string
+      sizing: string
+      sink: string
+      type_classes.default: string
+      type_classes.order: list
+      type_classes.classes: mapping
+      top_values_classes: list
+      namespaces.edmx: string
+      namespaces.edm: string
+      elements.annotation: string
+      elements.annotations: string
+      elements.entity_container: string
+      elements.entity_set: string
+      elements.entity_type: string
+      elements.include: string
+      elements.key: string
+      elements.navigation_property: string
+      elements.navigation_property_binding: string
+      elements.property: string
+      elements.property_ref: string
+      elements.referential_constraint: string
+      elements.schema: string
+      attributes.alias: string
+      attributes.base_type: string
+      attributes.entity_type: string
+      attributes.max_length: string
+      attributes.name: string
+      attributes.namespace: string
+      attributes.nullable: string
+      attributes.path: string
+      attributes.precision: string
+      attributes.property: string
+      attributes.referenced_property: string
+      attributes.scale: string
+      attributes.target: string
+      attributes.term: string
+      attributes.type: string
       metadata.*.path: string
       metadata.*.query: string
       answer: string

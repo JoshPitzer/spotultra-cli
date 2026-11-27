@@ -4,7 +4,9 @@
     "runs": "Files/profiling/runs/{run_id}",
     "files": {
       "result": "result.json",
-      "error": "error.txt"
+      "error": "error.txt",
+      "next": "next.json",
+      "state": "state.json"
     },
     "profiles": {
       "folder": "Files/profiles",
@@ -16,12 +18,19 @@
         "connection": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
       }
     },
-    "separator": "/"
+    "separator": "/",
+    "answers": "answers"
   },
   "run_id": {
     "pattern": "[A-Za-z0-9][A-Za-z0-9_.-]*",
     "random_hex_chars": 12
   },
+  "row_unit_reads": {
+    "sampling_clause": "(?i:TABLESAMPLE\\s+SYSTEM)\\s*\\(\\s*\\{rows\\}\\s+(?i:ROWS)\\s*\\)\\s*(?i:REPEATABLE)\\s*\\(\\s*\\{seed\\}\\s*\\)",
+    "reads.sample": "\\{table\\}\\s+\\{sampling_clause\\}",
+    "reads.capped": "\\(\\s*(?i:SELECT)\\s+(?:(?i:TOP)\\s*(?:\\(\\s*\\{rows\\}\\s*\\)|\\s+\\{rows\\})\\s+\\*\\s+(?i:FROM)\\s+\\{table\\}|\\*\\s+(?i:FROM)\\s+\\{table\\}\\s+(?:(?i:LIMIT)\\s+\\{rows\\}|(?i:FETCH\\s+FIRST)\\s+\\{rows\\}\\s+(?i:ROWS\\s+ONLY)))\\s*\\)\\s+(?i:r)"
+  },
+  "metadata_stage": "metadata",
   "time_format": "%Y-%m-%dT%H:%M:%SZ",
   "text_limits": {
     "value": 200,
@@ -76,13 +85,56 @@
   "route": "files",
   "relationships": {
     "origins": {
+      "declared": "declared",
       "requested": "requested",
       "suggested": "suggested"
     },
     "outcomes": {
+      "enforced": "enforced",
+      "planned": "planned",
       "checked": "checked",
+      "not_checked": "not_checked",
       "skipped": "skipped",
       "failed": "failed"
     }
-  }
+  },
+  "key_kinds": {
+    "primary_key": "primary_key",
+    "unique": "unique"
+  },
+  "answer_extensions": {
+    "parquet": ".parquet",
+    "json": ".json",
+    "xml": ".xml",
+    "text": ".txt"
+  },
+  "question_names": {
+    "metadata": "meta_{kind}",
+    "measures": "t{table:04d}_measures_{part}",
+    "row_count": "t{table:04d}_rows",
+    "top_values": "t{table:04d}_top_{part}",
+    "orphans": "r{relationship:04d}_orphans",
+    "duplicates": "r{relationship:04d}_duplicates"
+  },
+  "object_name": {
+    "with_schema": "{schema}.{name}",
+    "without_schema": "{name}"
+  },
+  "true_texts": [
+    "1",
+    "true",
+    "yes",
+    "y",
+    "t"
+  ],
+  "false_texts": [
+    "0",
+    "false",
+    "no",
+    "n",
+    "f"
+  ],
+  "measure_source_separator": "+",
+  "source_route": "source",
+  "source_format": "table"
 }

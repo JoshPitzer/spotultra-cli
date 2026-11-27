@@ -20,7 +20,7 @@ code_cell_metadata:
 markdown: '# SpotUltra profiling
 
 
-  Profiles files and Delta tables where they are, in OneLake or through a shortcut, keeps a profile of each connection under Files/profiles, and writes one result file per run. Do not edit: SpotUltra deploys it from its package data.'
+  Profiles files and Delta tables where they are, in OneLake or through a shortcut, plans the questions a source behind a connection answers about itself, which a pipeline sends, then reads only the answers; keeps a profile of each connection under Files/profiles, and writes one result file per run. Do not edit: SpotUltra deploys it from its package data.'
 data_cell: 'import json
 
   {variable} = json.loads({literal})
@@ -55,6 +55,22 @@ cells:
 - file: file_route.py
   tag: kit-core
 - file: store.py
+  tag: kit-core
+- file: source_model.py
+  tag: kit-core
+- file: source_questions.py
+  tag: kit-core
+- file: source_work.py
+  tag: kit-core
+- file: source_relationships.py
+  tag: kit-core
+- file: source_plan.py
+  tag: kit-core
+- file: source_answers.py
+  tag: kit-core
+- file: source_profile.py
+  tag: kit-core
+- file: source_route.py
   tag: kit-core
 - file: run.py
   tag: kit-core
