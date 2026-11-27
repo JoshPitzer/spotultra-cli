@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 
 from .... import config
@@ -12,7 +13,17 @@ from .. import publication
 from . import context, messages
 
 
-def write(root: Path, connection_id: str, stored: dict, connection_type: str, path: str, profiled: dict, summary: dict, say: Callable[[str], None]) -> dict:
+def write(
+    root: Path,
+    connection_id: str,
+    stored: dict,
+    connection_type: str,
+    path: str,
+    profiled: dict,
+    summary: dict,
+    say: Callable[[str], None],
+    after_record: Callable[[], None] | None = None,
+) -> dict:
     names = layout.names()
     record_keys, shown = names["connection_record"], names["result"]
     folder = connection.home(root, connection_id)
@@ -25,10 +36,6 @@ def write(root: Path, connection_id: str, stored: dict, connection_type: str, pa
     project = Project(folder, context.project_name(source_name, connection_id), "", config_given, connection_id, catalog=root)
     work = project.work / DISCOVERY_DIR
     draft_path = work / names["work_files"]["model_draft"]
-    if template:
-        publication.write(project, resolve_source(project, templates=templates), work, summary, say, draft_path, **publication.draft_inputs(project))
-    else:
-        publication.without_draft(project, work, summary, draft_path)
     tables = len(summary[names["profile_record"]["tables"]])
     status, tried = kit_result.status(profiled), kit_result.attempt(profiled)
     if tried and tried[kit_names.route()["result"]["status"]] == status:
@@ -41,7 +48,25 @@ def write(root: Path, connection_id: str, stored: dict, connection_type: str, pa
         record_keys["params"]: params,
         record_keys["tables"]: tables,
     }
-    raw.write_json(folder / connection.RECORD_FILE, {**raw.read_json(folder / connection.RECORD_FILE), record_keys["profile"]: profile})
+    with ExitStack() as transaction:
+        if template:
+            publication.write(
+                project,
+                resolve_source(project, templates=templates),
+                work,
+                summary,
+                say,
+                draft_path,
+                transaction=transaction,
+                **publication.draft_inputs(project),
+            )
+        else:
+            publication.without_draft(project, work, summary, draft_path, transaction)
+        record = folder / connection.RECORD_FILE
+        transaction.enter_context(publication.restore_on_error(record))
+        raw.write_json(record, {**raw.read_json(record), record_keys["profile"]: profile})
+        if after_record is not None:
+            after_record()
     return {
         shown["connection"]: connection_id,
         shown["data_source"]: source_name,

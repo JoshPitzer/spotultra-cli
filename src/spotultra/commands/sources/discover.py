@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 
@@ -32,7 +33,15 @@ def _profile_json() -> str:
     return layout.names()["work_files"]["profile_json"]
 
 
-def run(project: Project, work: target.Work, log: Callable[[str], None] = print, replace: dict | None = None, into: Path | None = None) -> dict:
+def run(
+    project: Project,
+    work: target.Work,
+    log: Callable[[str], None] = print,
+    replace: dict | None = None,
+    into: Path | None = None,
+    *,
+    transaction: ExitStack | None = None,
+) -> dict:
     target.refuse_model_commands(project, "discover")
     if len(project.sources) > 1:
         return _merged(project, log)
@@ -52,7 +61,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     records, choices = names["records"], names["decision"]["profile_choices"]
     decided = work.decide(names["decisions"]["profile"], lambda: _profile(project, workspace, listing, profiling, folder_work))
     if decided == choices["reuse"]:
-        reused = _reuse(project, source, folder_work, log, into)
+        reused = _reuse(project, source, folder_work, log, into, transaction)
         if reused:
             return reused
     result = {}
@@ -79,12 +88,15 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     recency = profile.recency(profiles, int(settings.rules(root, project.report_template)["recency"]["gap_days"]))
     if recency:
         summary[names["profile_record"]["recency"]] = recency
-    state.record(project, DISCOVERY_KIND, **{records["profiled_refresh_id"]: refresh_key})
     keys = names["profile_record"]
     unreadable = [instructions.text("discover_unreadable", name=u[keys["name"]], error=_failures(u, keys)) for u in summary[keys["unreadable"]]]
     for line in unreadable:
         log(line)
-    result.update({records["model_id"]: model_id}, **publication.write(project, source, folder_work, summary, log, into, **publication.draft_inputs(project)))
+    with ExitStack() as local:
+        published = publication.write(project, source, folder_work, summary, log, into, transaction=transaction or local, **publication.draft_inputs(project))
+        result.update({records["model_id"]: model_id}, **published)
+        (transaction or local).enter_context(publication.restore_on_error(state.record_path(project)))
+        state.mark_profiled(project, DISCOVERY_KIND, refresh_key)
     notes = summary[keys["notes"]]
     return {**result, **({names["result"]["notes"]: notes} if notes else {}), **({names["result"]["unreadable"]: unreadable} if unreadable else {})}
 
@@ -298,7 +310,7 @@ def _reusable(project: Project) -> bool:
     return next(_candidates(project), None) is not None
 
 
-def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None], into: Path | None = None) -> dict | None:
+def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None], into: Path | None, transaction: ExitStack | None) -> dict | None:
     for connection_id, home, profile_info, saved in _candidates(project):
         summary = json.loads(saved.read_text())
         names = layout.names()
@@ -307,7 +319,7 @@ def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None
         return {
             names["result"]["reused"]: connection_id,
             model_id: profile_info.get(model_id),
-            **publication.write(project, source, work, summary, log, into, **publication.draft_inputs(project)),
+            **publication.write(project, source, work, summary, log, into, transaction=transaction, **publication.draft_inputs(project)),
         }
     return None
 

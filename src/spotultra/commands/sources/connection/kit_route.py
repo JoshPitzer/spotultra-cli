@@ -110,7 +110,8 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
         measured = kit_passes.run_pass(work, route["measure_pass"], *given)
         plan = kit_passes.run_pass(work, route["joins_pass"], *given, joins=request.join_checks(kit_relationships.candidates(measured)))
         _told(plan, say)
-    return kit_profile.write(root, connection_id, stored, connection_type, path, plan, kit_relationships.related(plan), say)
+    with work.run.retry_local_failure():
+        return kit_profile.write(root, connection_id, stored, connection_type, path, plan, kit_relationships.related(plan), say)
 
 
 def _source(
@@ -146,6 +147,5 @@ def _source(
     if kit_result.stored(plan) is None:
         plan = source.measure(name)
         _told(plan, say)
-    written = kit_profile.write(root, connection_id, stored, connection_type, path, plan, source.related(plan), say)
-    source.done()
-    return written
+    with work.run.retry_local_failure():
+        return kit_profile.write(root, connection_id, stored, connection_type, path, plan, source.related(plan), say, source.done)

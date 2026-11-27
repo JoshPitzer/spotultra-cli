@@ -1124,3 +1124,47 @@ def test_source_completion_uses_the_route_label_in_notebook_and_cli(catalog_root
     asked = list(lake.asked)
     repeated = _pipeline(cells, lake, measure)
     assert repeated == result and lake.asked == asked
+
+
+@pytest.mark.parametrize("previous,empty", [(False, False), (True, False), (True, True), (False, True)])
+def test_database_kit_record_failure_restores_files_and_reuses_completed_measurement(catalog_root, tenant, capsys, monkeypatch, previous, empty):
+    import sys
+
+    from spotultra.core import raw
+
+    cells, lake = _source_cells(), SourceLake()
+    plan = _ready(tenant, capsys, lambda body: _pipeline(cells, lake, body))
+    argv = plan["needs_user"]["then"][1:]
+    if previous:
+        code, first, err = drive(argv, tenant, capsys)
+        assert code == 0 and first["tables"] == 2, err
+        argv = ["connection", "discover", SQL["id"], "--workspace", WS, "--refresh"]
+    if empty:
+        monkeypatch.setattr(sys.modules[__name__], "_catalog_answer", lambda kind: [])
+    home = connection.home(catalog_root, SQL["id"])
+    folder = home / WORK_DIR / DISCOVERY_DIR
+    paths = [home / PROFILE_FILE, folder / "profile.json", folder / "model.draft.yaml"]
+    before = [p.read_bytes() if p.exists() else None for p in paths]
+    record = home / connection.RECORD_FILE
+    old_record = record.read_bytes()
+    write_json = raw.write_json
+
+    def interrupt(path, content):
+        if path == record and "profile" in content:
+            raise ProjectError("connection publication interrupted")
+        write_json(path, content)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(raw, "write_json", interrupt)
+        code, _, err = drive(argv, tenant, capsys)
+    assert code == 2 and "connection publication interrupted" in err
+    assert record.read_bytes() == old_record and _held(catalog_root)["kit_run"]
+    assert [p.read_bytes() if p.exists() else None for p in paths] == before
+    measured = list(lake.asked)
+    versions = {path: len(history) for path, history in lake.lake.delta.items()}
+    tenant.calls.clear()
+    code, result, err = drive(argv, tenant, capsys)
+    assert code == 0 and result["status"] == "ok", err
+    assert lake.asked == measured and {path: len(history) for path, history in lake.lake.delta.items()} == versions
+    assert not any(tool == "deploy_item" for tool, _ in tenant.calls)
+    assert paths[-1].exists() is not empty and not _held(catalog_root)["kit_run"]

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from ... import config, datafiles
@@ -18,23 +19,26 @@ def draft_inputs(project: Project) -> dict:
     }
 
 
-def _commit(files: dict[Path, str | None]) -> None:
-    previous = {path: path.read_bytes() if path.exists() else None for path in files}
-    changed = []
+@contextmanager
+def restore_on_error(path: Path):
+    previous = path.read_bytes() if path.exists() else None
     try:
-        for path, content in files.items():
-            if content is None:
-                path.unlink(missing_ok=True)
-            else:
-                storage.atomic_text(path, content)
-            changed.append(path)
+        yield
     except BaseException:
-        for path in reversed(changed):
-            if previous[path] is None:
-                path.unlink(missing_ok=True)
-            else:
-                storage.atomic_write(path, previous[path])
+        if previous is None:
+            path.unlink(missing_ok=True)
+        elif not path.exists() or path.read_bytes() != previous:
+            storage.atomic_write(path, previous)
         raise
+
+
+def _commit(transaction: ExitStack, files: dict[Path, str | None]) -> None:
+    for path, content in files.items():
+        transaction.enter_context(restore_on_error(path))
+        if content is None:
+            path.unlink(missing_ok=True)
+        else:
+            storage.atomic_text(path, content)
 
 
 def write(
@@ -48,6 +52,7 @@ def write(
     model_name: str,
     rules: dict,
     rendered: tuple[str, str] | None = None,
+    transaction: ExitStack | None = None,
 ) -> dict:
     names, texts = layout.names(), config.data(*datafiles.MESSAGES_SOURCES)["discover"]
     markdown, profiled = rendered if rendered is not None else (render.markdown(project.name, summary), render.to_json(summary))
@@ -55,12 +60,14 @@ def write(
     guidance = guide.leaf("model", project, rules=True)
     profile = project.path(PROFILE_FILE)
     lock = profile.with_suffix(config.data(*datafiles.MESSAGES_COMMON)["files"]["lock_suffix"])
-    with storage.lock(lock):
+    with ExitStack() as local:
+        transaction = transaction or local
+        transaction.enter_context(storage.lock(lock))
         model = project.path(MODEL_FILE)
         destination = into or (work / names["work_files"]["model_draft"] if model.exists() else model)
-        _commit({destination: content, profile: markdown, work / names["work_files"]["profile_json"]: profiled})
-    log(texts["drafted"].format(path=destination, holds=config.listed(texts["draft_holds"]), steps=config.listed(texts["draft_steps"])))
-    log(guidance)
+        _commit(transaction, {destination: content, profile: markdown, work / names["work_files"]["profile_json"]: profiled})
+        log(texts["drafted"].format(path=destination, holds=config.listed(texts["draft_holds"]), steps=config.listed(texts["draft_steps"])))
+        log(guidance)
     shown, record = names["result"], names["profile_record"]
     return {
         shown["tables"]: len(summary.get(record["tables"]) or []),
@@ -70,8 +77,8 @@ def write(
     }
 
 
-def without_draft(project: Project, work: Path, summary: dict, generated: Path) -> None:
+def without_draft(project: Project, work: Path, summary: dict, generated: Path, transaction: ExitStack) -> None:
     profile = project.path(PROFILE_FILE)
     files = {profile: render.markdown(project.name, summary), work / layout.names()["work_files"]["profile_json"]: render.to_json(summary), generated: None}
-    with storage.lock(profile.with_suffix(config.data(*datafiles.MESSAGES_COMMON)["files"]["lock_suffix"])):
-        _commit(files)
+    transaction.enter_context(storage.lock(profile.with_suffix(config.data(*datafiles.MESSAGES_COMMON)["files"]["lock_suffix"])))
+    _commit(transaction, files)

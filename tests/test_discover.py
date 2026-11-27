@@ -429,3 +429,39 @@ def test_a_null_list_value_is_written_as_null_in_a_bare_placeholder():
     table_m = 'Source{[Index = {{Index}}, Name = "{{Name}}"]}[Data]'
     assert project.fill(table_m, {"Name": "A", "Index": None}, {"Name": "text", "Index": "null"}) == 'Source{[Index = null, Name = "A"]}[Data]'
     assert 'if v = null then "null"' in models.listing("P", {"expressions": {}, "list_m": "L"}).expressions["ValueKind"]
+
+
+@pytest.mark.parametrize("failure", ["profile", "marker"])
+def test_failed_publication_keeps_the_completed_remote_refresh_for_retry(project_dir, tenant, monkeypatch, failure):
+    from spotultra.commands.sources import publication
+    from spotultra.core.project import DISCOVERY_DIR, PROFILE_FILE
+
+    tenant.query = Source()
+    _settings(project_dir)
+    project = opening.open_project(project_dir)
+    folder = project.work / DISCOVERY_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = [project.path(PROFILE_FILE), folder / "profile.json", folder / "model.draft.yaml"]
+    for path in paths:
+        path.write_text("previous " + path.name)
+    before = [p.read_bytes() for p in paths]
+    atomic_text = publication.storage.atomic_text
+
+    def interrupt(path, content):
+        if failure == "profile" and path == paths[0]:
+            raise OSError("publication interrupted")
+        atomic_text(path, content)
+        if failure == "marker" and path == state.record_path(project) and "profiled_refresh_id" in content:
+            raise OSError("publication interrupted")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(publication.storage, "atomic_text", interrupt)
+        with pytest.raises(OSError, match="publication interrupted"):
+            _discover(tenant, project_dir)
+    held = state.item(project, "discovery")
+    assert held.get("refresh_id") and held.get("profiled_refresh_id") is None
+    assert [p.read_bytes() for p in paths] == before
+    tenant.calls.clear()
+    assert _discover(tenant, project_dir)["tables"] == 1
+    assert not _changes(tenant)
+    assert state.item(project, "discovery")["profiled_refresh_id"] == held["refresh_id"]

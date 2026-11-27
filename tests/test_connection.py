@@ -558,3 +558,40 @@ def test_discover_when_the_probe_chose_no_template_says_to_write_the_source_as_m
     assert code == 2 and "the probe chose no template. Pass --template <name>" in err and "--source-file <file>" in err
     assert "\nthe probe found nothing it recognises" in err
     assert tenant.calls == []
+
+
+def test_template_connection_record_failure_recovers_without_repeating_remote_writes(catalog_root, tenant, capsys, monkeypatch):
+    from spotultra.core import raw
+    from spotultra.errors import ProjectError
+
+    datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)
+    tenant.connections = LISTED
+    cid = LISTED[0]["id"]
+    _add(tenant, capsys, cid, "crm")
+    sql = {"type": "Sql", "path": "server.database.windows.net;CRM"}
+    tenant.connections = [{**LISTED[0], "connectionDetails": sql}]
+    tenant.data_sources = [{"datasourceType": "Sql", "connectionDetails": {"server": "server.database.windows.net", "database": "CRM"}}]
+    tenant.item_connections = [{"id": "ds", "connectionDetails": {"type": "SQL", "path": sql["path"]}}]
+    tenant.query = _answers([])
+    home = _home(catalog_root, cid)
+    folder = home / WORK_DIR / DISCOVERY_DIR
+    paths = [home / PROFILE_FILE, folder / "model.draft.yaml", folder / "profile.json"]
+    record = home / connection.RECORD_FILE
+    previous = record.read_bytes()
+    write = raw.write_json
+
+    def interrupt(path, content):
+        if path == record and "profile" in content:
+            raise ProjectError("connection publication interrupted")
+        write(path, content)
+
+    argv = ["connection", "discover", cid, "--template", "sql", "--workspace", WS, "--replace", f"discovery={REPLACED}", "--approved-by-user"]
+    with monkeypatch.context() as mp:
+        mp.setattr(raw, "write_json", interrupt)
+        code, _, err = drive(argv, tenant, capsys)
+    assert code == 2 and "connection publication interrupted" in err
+    assert record.read_bytes() == previous and not any(path.exists() for path in paths)
+    tenant.calls.clear()
+    code, result, err = drive(argv, tenant, capsys)
+    assert code == 0 and result["deleted"] and all(path.is_file() for path in paths), err
+    assert not any(tool in {"deploy_item", "refresh_model", "delete_model"} for tool, _ in tenant.calls)
