@@ -211,6 +211,7 @@ rules:
         zero_ended: "No measure ends with `+ 0` or reads a column outside a function call; DAX variables start with `_`."
   unstated:
     fragment:
+      references: [measure_owner, table_owner, located, unparsed]
       joins: "*"
       forms: "*"
       table: [prefixed, cycle_step, codes_case, codes_same]
@@ -228,6 +229,7 @@ rules:
       compare: [mapping]
       refresh_policy: [mapping, window, granularity, periods, offset, polling, hybrid]
     obvious:
+      references: [unknown_reference, unknown_table, unknown_column]
       table: [needs_columns, expression_unknown, field_unknown, source_columns, labels_from]
       model: [sort_missing, relationship_column, measures_is_table]
       compare: [unknown_measure, calendar]
@@ -243,6 +245,7 @@ rules:
       model: [lake_calculated_warned, own_source]
       refresh_policy: [without_policy]
     same:
+      references: {reserved_variable: measure.zero_ended, no_row_context: measure.zero_ended}
       table: {from_unprofiled: table.source_unprofiled, key_taken: table.sort_taken, from_unknown: table.codes_duplicate, cycle: table.codes_duplicate}
       column: {m_combined: column.expr_combined, source_type_combined: column.expr_combined, labels_text: table.codes_duplicate}
       model:
