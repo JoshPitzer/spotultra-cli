@@ -105,6 +105,8 @@ refusals:
     the Spotultra MCP no longer knows run {run_id}, and its step {step} (`{tool}`) was sent and its result is not recorded here, so it may or
     may not have made its change. Nothing more is asked and nothing was sent again. Tell the human; check the item in the tenant with the Spotultra
     MCP before running anything that changes it. Run again, the command starts a new run.
+  service_detail: "{message}\nwhat the service answered:\n{lines}"
+  service_detail_line: "{name}: {value}"
   item_gone: >-
     the {kind} this subject recorded ({item}) is no longer in the tenant, so it is no longer recorded here. Run the command again: it creates the
     item again.

@@ -85,6 +85,7 @@ run:
   digest: digest
   settled: settled
   applied: applied
+  details: details
   start_token_bytes: 16
 decisions:
   deploy: "{kind}_deploy"

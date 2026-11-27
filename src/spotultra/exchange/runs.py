@@ -74,8 +74,7 @@ def _read(subject: layout.Subject) -> dict | None:
 def read(role: str, arguments: dict | None = None) -> outcomes.Answers:
     reply = client.connect().call(layout.tool_name(role), dict(arguments or {}))
     if outcomes.status(reply) != "completed":
-        code, message = outcomes.error(reply)
-        raise ServiceError(message or str(code))
+        raise ServiceError(outcomes.failure(reply))
     return outcomes.Answers(None, 0, reply)
 
 
@@ -180,15 +179,21 @@ class Run:
             if status == "completed":
                 found.append(outcomes.Answers(self.subject, ask.step, reply))
                 continue
+            self._detail(ask.step, reply)
             if status == "uncertain":
-                raise Uncertain(instructions.text("uncertain", step=ask.step, tool=layout.tool_name(ask.tool), error=outcomes.error(reply)[1]))
-            code, message = outcomes.error(reply)
+                raise Uncertain(instructions.text("uncertain", step=ask.step, tool=layout.tool_name(ask.tool), error=outcomes.failure(reply)))
             if ask.own and outcomes.is_error(reply, "item_not_found") and self.forget is not None:
                 self.forget(ask.own)
                 raise ProjectError(instructions.text("item_gone", kind=ask.own, item=ask.arguments.get("item")))
-            failure = ServiceError(message or str(code))
+            failure = ServiceError(outcomes.failure(reply))
             found.append(outcomes.Answers(self.subject, ask.step, reply, failure))
         return found
+
+    def _detail(self, step: int, reply: dict) -> None:
+        held = outcomes.details(reply)
+        if held is not None and self.record is not None:
+            self._steps()[step][self.keys["details"]] = held
+            self._save()
 
     def _reply(self, ask: Ask, known: dict | None) -> dict:
         k = self.keys

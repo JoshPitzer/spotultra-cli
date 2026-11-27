@@ -52,6 +52,7 @@ reply:
   error: error
   code: code
   message: message
+  details: details
   wait_seconds: wait_seconds
   status_tool: status_tool
 statuses:
