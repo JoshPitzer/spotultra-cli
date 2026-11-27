@@ -4,7 +4,7 @@
       "tables": "each table: its rows, its size, and whether it was read whole or sampled",
       "columns": "each column: its type, nulls, distinct count and range",
       "keys": "each key and whether it is unique",
-      "relationships": "each relationship measured and its referential integrity",
+      "relationships": "each relationship: where it came from and what became of it, and its referential integrity: of from_rows_with_key keyed rows, matched_rows find their row, so the orphan rows are their difference and no column holds them; a relationship the source enforces and that was therefore not queried has outcome enforced and no counts",
       "values": "the values of each low-cardinality column, with their counts"
     }
   },

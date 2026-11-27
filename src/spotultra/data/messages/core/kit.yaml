@@ -10,7 +10,7 @@ profile:
   key: "{item}: {columns} is unique over {rows} rows"
   link: "{table}[{columns}]"
   join_whole: "{source} -> {target}: every one of {with_key} keyed rows finds its row ({matched} matched), covering {coverage} of the target's keys"
-  join_orphans: "{source} -> {target}: {unmatched} distinct keys find no row ({matched} of {with_key} keyed rows matched); not drafted as a relationship"
+  join_orphans: "{source} -> {target}: {unmatched} distinct keys find no row, so {orphans} of {with_key} keyed rows are orphans; not drafted as a relationship"
   join_sparse: "{line}; drafted inactive: it references under {floor} of the target's keys, so it may be a relationship used sparsely or a coincidence of values; activate it only where a document confirms it"
   join_refused:
     covered_better: "{line}; not drafted: another key of this column references at least {floor} of its target's keys, and this one under {floor}"

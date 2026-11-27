@@ -174,6 +174,12 @@ def _key_notes(result: dict, items: dict) -> list[str]:
     ]
 
 
+def orphan_rows(row: dict) -> int | None:
+    j = _keys()[0]["join"]
+    keyed, matched = row.get(j["with_key"]), row.get(j["matched"])
+    return None if keyed is None or matched is None else keyed - matched
+
+
 def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
     keys, p, texts = _keys()
     j, separator, t = keys["join"], keys["list_separator"], keys["table"]
@@ -190,6 +196,7 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
             "matched": row[j["matched"]],
             "with_key": row.get(j["with_key"]),
             "unmatched": row.get(j["unmatched"]),
+            "orphans": orphan_rows(row),
             "coverage": row.get(j["to_coverage"]),
         }
         whole = not row.get(j["unmatched"]) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])

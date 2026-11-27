@@ -5,6 +5,7 @@ import pytest
 from spotultra import config, datafiles
 from spotultra.core.kit import names as kit_names
 from spotultra.core.kit import request as kit_request
+from spotultra.core.kit import result as kit_result
 
 CRM = "11111111-1111-1111-1111-111111111111"
 ERP = "22222222-2222-2222-2222-222222222222"
@@ -241,3 +242,26 @@ def test_the_files_route_fills_the_relationship_columns_both_routes_share_and_le
     assert set(skipped) <= columns and skipped["outcome"] == "skipped"
     [requested] = cells["planned_joins"]({"joins": [{"from": "A", "to": "B", "from_columns": ["X"]}]})
     assert requested["origin"] == "requested"
+
+
+def test_an_enforced_relationship_that_was_not_queried_is_stored_with_its_counts_absent_never_zero():
+    cells, lake = _cells(), Lake()
+    _measured(lake)
+    measured = json.loads(lake.files[kit_request.result_file(kit_request.run_id(CRM, "measure"))])
+    enforced = {
+        "from_source": "contact",
+        "from_columns": "AccountID",
+        "to_source": "account",
+        "to_columns": "AccountID",
+        "origin": "declared",
+        "outcome": "enforced",
+    }
+    enforced.update(enabled=True, trusted=True)
+    request = _request("joins", joins=[])
+    cells["store_profile"](lake, request["store"], {**measured, "relationships": [enforced]}, "ok", lambda held: held)
+    cells["run_profile"](lake, _request("plan"))
+    [row] = _result(lake, "plan")["relationships"]
+    assert row["origin"] == "declared" and row["outcome"] == "enforced" and row["enabled"] is True and row["trusted"] is True
+    counted = ("from_rows", "from_rows_with_key", "matched_rows", "to_coverage", "to_duplicate_keys", "to_duplicate_rows", "est_scan_bytes")
+    assert all(row[c] is None for c in counted) and kit_result.orphan_rows(row) is None
+    assert kit_result.orphan_rows({"from_rows_with_key": 4, "matched_rows": 3}) == 1
