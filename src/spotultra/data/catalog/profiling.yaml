@@ -19,15 +19,6 @@ types:
 settings:
   size_only: false
   sample_rows: 1000
-  sample_seed: 42
-  exact_row_count: true
-  stats_min_sampled_share: 1.0
-  stats_max_modified_share: 0.0
-  batch_max_questions: 1000
-  batch_max_bytes: 2000000
-  max_top_columns: 50
-  maxdop: 1
-  max_grant_percent: 5
   top_values: 5
   top_values_max_distinct: 50
   summary_max_bytes: 28000
@@ -51,6 +42,8 @@ entry:
   required:
     structure: string
     proven: boolean
+  optional:
+    path: string
   routes:
     pipeline:
       source: string

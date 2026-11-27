@@ -15,7 +15,6 @@
   },
   "object_type": "ENTITY SET",
   "key_type": "PRIMARY KEY",
-  "relationship_kind": "navigation",
   "collection_prefix": "Collection(",
   "nullable_default": "true",
   "unbounded_length": "max",

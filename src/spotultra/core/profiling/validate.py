@@ -52,7 +52,7 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
     prefix = (manifest["connectors"], connection_type)
     if not isinstance(entry, dict):
         return [names.problem(path, paths.join(prefix), names.messages()["not_mapping"])]
-    problems = shape(path, entry, rules["entry"]["required"], prefix=prefix)
+    problems = shape(path, entry, rules["entry"]["required"], prefix=prefix) + shape(path, entry, rules["entry"]["optional"], required=False, prefix=prefix)
     routes = rules["entry"]["routes"]
     held = [route for route, keys in routes.items() if any(key in entry for key in keys)]
     if len(held) != 1:

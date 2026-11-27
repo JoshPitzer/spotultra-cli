@@ -199,6 +199,31 @@ class SparkEngine:
     def remove(self, rel):
         kit_nbu.fs.rm(self.resolve(rel), True)
 
+    def list_files(self, rel):
+        path = self.resolve(rel)
+        if not kit_nbu.fs.exists(path):
+            return []
+        return [f.name for f in kit_nbu.fs.ls(path) if not f.isDir]
+
+    def read_rows_many(self, rels):
+        from pyspark.sql import functions as spark_functions
+
+        column, separator = spark_rules()["answer_file_column"], settings()["layout"]["separator"]
+        by_name = {rel.rsplit(separator, 1)[-1]: rel for rel in rels}
+        out = {rel: [] for rel in rels}
+        if not rels:
+            return out
+        try:
+            df = self.spark.read.parquet(*[self.resolve(r) for r in rels]).withColumn(column, spark_functions.input_file_name())
+            for row in df.collect():
+                d = row.asDict(recursive=True)
+                name = str(d.pop(column)).rsplit(separator, 1)[-1]
+                if name in by_name:
+                    out[by_name[name]].append(d)
+            return out
+        except Exception:
+            return {rel: [r.asDict(recursive=True) for r in self.spark.read.parquet(self.resolve(rel)).collect()] for rel in rels}
+
     def put_file(self, rel, text):
         kit_nbu.fs.put(self.resolve(rel), text, True)
 
@@ -222,7 +247,7 @@ def spark_main():
     workspace = lakehouse.get("workspace_id") or kit_nbu.runtime.context[spark_rules()["workspace_context_key"]]
     engine = SparkEngine(spark, workspace, lakehouse["lakehouse_id"])
     try:
-        return run_request(engine, req)
+        return run_request(engine, req, pipeline_round)
     except Exception:
         import traceback
 

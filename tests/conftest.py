@@ -67,7 +67,7 @@ pages:
 
 PLAIN_NAMES = (
     'semantic_model: "{name}"\nreport: "{name}"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
-    'profiling_lakehouse: "lh_{name}"\nprofiling_notebook: "nb_{name}"\n'
+    'profiling_lakehouse: "lh_{name}"\nprofiling_notebook: "nb_{name}"\nprofiling_pipeline: "pl_{name}"\n'
 )
 
 
@@ -197,6 +197,8 @@ class Tenant:
         self.written: list[Path] = []
         self.onelake: dict[str, str] = {}
         self.kit = None
+        self.jobs = []
+        self.running = []
         self.shortcuts: list[dict] = []
 
     def mark(self):
@@ -337,9 +339,20 @@ class Tenant:
         elif tool == "run_item_job":
             from spotultra.core.kit import request as kit_request
 
+            self.jobs.append(arguments)
             given = next(iter(arguments["parameters"].values()))
+            if arguments.get("exclusive") and self.running:
+                path, held = self.running.pop(0)(arguments)
+                if held is not None:
+                    self.onelake[path] = json.dumps(held)
+                values = {"status": "Completed", "job": str(uuid.uuid4()), "adopted": True}
+                self._file(folder, ("jobs", "instance.json"), run_id, values)
+                return {"tool": tool, "status": "completed", "values": values}
             request = json.loads(next(text for path, text in self.onelake.items() if given.endswith(path)))
-            self.onelake[kit_request.result_file(request["run_id"])] = json.dumps(self.kit(request))
+            result = self.kit(request)
+            if "source" in request:
+                result = {**result, "request_file": given}
+            self.onelake[kit_request.result_file(request["run_id"])] = json.dumps(result)
             values = {"status": "Completed", "job": str(uuid.uuid4())}
             self._file(folder, ("jobs", "instance.json"), run_id, values)
         elif tool == "read_onelake_file":

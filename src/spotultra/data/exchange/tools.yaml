@@ -74,6 +74,8 @@ values:
   bound: bound
   matches: matches
   capacities: capacities
+  job: job
+  adopted: adopted
 workspace:
   id: id
   name: name
@@ -95,6 +97,7 @@ requests:
     full_tables: full_tables
   job:
     parameters: parameters
+    exclusive: exclusive
   write_file:
     payload: payload
   shortcut:

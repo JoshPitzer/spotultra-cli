@@ -1,0 +1,165 @@
+part: pipeline-content.json
+token: '{{{{{name}}}}}'
+token_pattern: \{\{[A-Za-z_]+\}\}
+rounds: 3
+query_timeout: '02:00:00'
+activity_timeout: '0.12:00:00'
+root_folder: Files
+slot_tokens:
+  connection: CONNECTION_ID
+  isolation: ISOLATION_LEVEL
+  timeout: QUERY_TIMEOUT
+parameters:
+  request_file: request_file
+  run_id: run_id
+pipeline:
+  properties:
+    description: 'SpotUltra profiling: sends the questions the profiling notebook plans to one source, one at a time through its connection, lands only the answers in the profiling lakehouse, and runs the
+      notebook after each round. Do not edit: SpotUltra deploys it from its package data.'
+    parameters:
+      request_file:
+        type: string
+        defaultValue: ''
+      run_id:
+        type: string
+        defaultValue: ''
+    activities: '{{ACTIVITIES}}'
+names:
+  step: Step{round}
+  ask: Ask{round}
+  each: Each{round}
+  copy: Copy{round}
+linked_service:
+  name: ProfilingLakehouse
+  properties:
+    annotations: []
+    type: Lakehouse
+    typeProperties:
+      workspaceId: '{{WORKSPACE_ID}}'
+      artifactId: '{{LAKEHOUSE_ID}}'
+      rootFolder: '{{ROOT_FOLDER}}'
+policy:
+  timeout: '{{ACTIVITY_TIMEOUT}}'
+  retry: 0
+  retryIntervalInSeconds: 30
+  secureOutput: false
+  secureInput: false
+depends_on:
+  activity: '{{PREVIOUS}}'
+  dependencyConditions:
+  - Succeeded
+activities:
+  step:
+    name: '{{NAME}}'
+    type: TridentNotebook
+    dependsOn: '{{DEPENDS_ON}}'
+    policy: '{{POLICY}}'
+    typeProperties:
+      notebookId: '{{NOTEBOOK_ID}}'
+      workspaceId: '{{WORKSPACE_ID}}'
+      parameters:
+        request_file:
+          value:
+            value: '@pipeline().parameters.request_file'
+            type: Expression
+          type: string
+        pipeline_round:
+          value: '{{ROUND}}'
+          type: string
+  ask:
+    name: '{{NAME}}'
+    type: Lookup
+    dependsOn: '{{DEPENDS_ON}}'
+    policy: '{{POLICY}}'
+    typeProperties:
+      source:
+        type: JsonSource
+        storeSettings:
+          type: LakehouseReadSettings
+          recursive: false
+        formatSettings:
+          type: JsonReadSettings
+      datasetSettings:
+        annotations: []
+        linkedService: '{{LINKED_SERVICE}}'
+        type: Json
+        typeProperties:
+          location:
+            type: LakehouseLocation
+            folderPath:
+              value: '@concat(''{{RUNS_FOLDER}}/'', pipeline().parameters.run_id)'
+              type: Expression
+            fileName: '{{NEXT_FILE}}'
+        schema: {}
+      firstRowOnly: false
+  each:
+    name: '{{NAME}}'
+    type: ForEach
+    dependsOn: '{{DEPENDS_ON}}'
+    typeProperties:
+      items:
+        value: '@activity(''{{ASK}}'').output.value'
+        type: Expression
+      isSequential: true
+      activities:
+      - '{{COPY}}'
+  copy:
+    name: '{{NAME}}'
+    type: Copy
+    dependsOn: []
+    policy: '{{POLICY}}'
+    typeProperties:
+      source: '{{SOURCE_SLOT}}'
+      sink: '{{SINK}}'
+      enableStaging: false
+      translator: '{{TRANSLATOR}}'
+sinks:
+  parquet:
+    answer: parquet
+    sink:
+      type: ParquetSink
+      storeSettings:
+        type: LakehouseWriteSettings
+      formatSettings:
+        type: ParquetWriteSettings
+      datasetSettings:
+        annotations: []
+        linkedService: '{{LINKED_SERVICE}}'
+        type: Parquet
+        schema: []
+        typeProperties:
+          location:
+            type: LakehouseLocation
+            folderPath:
+              value: '@concat(''{{RUNS_FOLDER}}/'', pipeline().parameters.run_id, ''/{{ANSWERS_FOLDER}}'')'
+              type: Expression
+            fileName:
+              value: '@concat(item().name, ''{{ANSWER_EXTENSION}}'')'
+              type: Expression
+          compressionCodec: snappy
+    translator:
+      type: TabularTranslator
+      typeConversion: true
+      typeConversionSettings:
+        allowDataTruncation: true
+        treatBooleanAsNumber: false
+  binary:
+    answer: text
+    sink:
+      type: BinarySink
+      storeSettings:
+        type: LakehouseWriteSettings
+      datasetSettings:
+        annotations: []
+        linkedService: '{{LINKED_SERVICE}}'
+        type: Binary
+        typeProperties:
+          location:
+            type: LakehouseLocation
+            folderPath:
+              value: '@concat(''{{RUNS_FOLDER}}/'', pipeline().parameters.run_id, ''/{{ANSWERS_FOLDER}}'')'
+              type: Expression
+            fileName:
+              value: '@item().file'
+              type: Expression
+    translator: null

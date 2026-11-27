@@ -4,3 +4,4 @@ discovery: SemanticModel
 probe: SemanticModel
 profiling_lakehouse: Lakehouse
 profiling_notebook: Notebook
+profiling_pipeline: DataPipeline

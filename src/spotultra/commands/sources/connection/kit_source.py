@@ -1,0 +1,101 @@
+from pathlib import Path
+
+from ....core import library, naming
+from ....core.kit import names as kit_names
+from ....core.kit import pipeline as kit_pipeline
+from ....core.kit import request
+from ....core.kit import result as kit_result
+from ....core.profiling import resolve
+from ....errors import ProjectError
+from ....exchange import layout
+from . import kit_items, kit_passes, kit_profile, kit_state, messages
+
+
+def setup(root: Path, entry: dict, connection_type: str, name: str) -> dict:
+    keys, manifest = kit_names.route()["source"], layout.names()["profiling_manifest"]
+    resolved, owns = resolve.chain(root, entry[manifest["source"]])
+    return {
+        keys["name"]: name,
+        keys["file"]: entry[manifest["source"]],
+        keys["connection_type"]: connection_type,
+        keys["chain"]: [path.stem for path, _ in owns],
+        keys["resolved"]: resolved,
+    }
+
+
+def slot_values(entry: dict, path: str) -> dict:
+    shape = entry.get(layout.names()["profiling_manifest"]["path"])
+    return (library.path_values(shape, path) or {}) if shape else {}
+
+
+class Source:
+    def __init__(self, root: Path, work, workspace: str, items: dict, connection_id: str, source: dict, asked: tuple[dict, int, dict, bool], say):
+        self.root, self.work, self.workspace, self.items, self.connection_id, self.source = root, work, workspace, items, connection_id, source
+        self.run_settings, self.sample_rows, self.held, self.refresh = asked
+        self.state = kit_state.connection_path(root, connection_id)
+        self.kind = kit_names.route()["kinds"]["pipeline"]
+        self.job, self.kit_run, self.pairs, self.left, self.say = None, None, [], 0, say
+
+    def pipeline(self, entry: dict, values: dict) -> None:
+        route = kit_names.route()
+        kinds, keys = route["kinds"], route["source"]
+        ids = {
+            keys["connection"]: self.connection_id,
+            keys["workspace"]: self.workspace,
+            keys["lakehouse"]: self.items[kinds["lakehouse"]],
+            keys["notebook"]: self.items[kinds["notebook"]],
+        }
+        text = kit_pipeline.definition(entry[layout.names()["profiling_manifest"]["slot"]], self.source[keys["resolved"]], ids, values)
+        name = naming.item(self.kind, self.root, route["pipeline_name"].format(name=route["name"], connection=self.connection_id))
+        found = kit_items.deploy(self.work, self.workspace, [("pipeline", self.state, name, [kit_items.part(kit_names.pipeline()["part"], text)])], self.say)
+        self.job = ("pipeline", found[self.kind], self.kind)
+        names = layout.names()
+        known = kit_state.item(self.state, self.kind).get(names["records"]["kit_run"])
+        self.kit_run = self.work.decide(names["decisions"]["kit_source_run"], lambda: known or request.source_run_id(self.connection_id))
+        kit_state.record(self.state, self.kind, **{names["records"]["kit_run"]: self.kit_run})
+
+    def _ask(self, size_only: bool) -> dict:
+        route = kit_names.route()
+        lakehouse = self.items[route["kinds"]["lakehouse"]]
+        joins = request.join_checks(self.pairs)
+        body = request.source_body(
+            self.kit_run, self.workspace, lakehouse, self.source, self.run_settings, self.sample_rows, size_only, joins, self.held, self.refresh
+        )
+        file = request.source_request_file(self.kit_run, body)
+        for _ in range(route["runs_at_most"]):
+            result, adopted = kit_passes.ask_kit(
+                self.work, self.workspace, lakehouse, self.kit_run, body, self.job, {route["run_parameter"]: self.kit_run}, file, True
+            )
+            if adopted is None:
+                return result
+            self.say(messages.texts()["kit_adopted"].format(job=adopted))
+            if kit_result.belongs(result, self.kit_run, request.lakehouse_path(self.workspace, lakehouse, file)):
+                return result
+        raise ProjectError(
+            messages.texts()["kit_unfinished"].format(source=self.source[route["source"]["name"]], run=self.kit_run, file=request.error_file(self.kit_run))
+        )
+
+    def plan(self) -> dict:
+        planned = self._ask(True)
+        if kit_result.stored(planned) is not None:
+            return planned
+        self.pairs, self.left = kit_profile.planned_pairs(planned, request.join_cap(self.run_settings))
+        return self._ask(True) if self.pairs else planned
+
+    def measure(self, name: str) -> dict:
+        answered = -1
+        for _ in range(kit_names.route()["runs_at_most"]):
+            measured = self._ask(False)
+            finished, count = kit_result.progress(measured)
+            if finished:
+                return measured
+            if count <= answered:
+                break
+            answered = count
+        raise ProjectError(messages.texts()["kit_unfinished"].format(source=name, run=self.kit_run, file=request.error_file(self.kit_run)))
+
+    def related(self, measured: dict) -> dict:
+        return kit_profile.source_related(measured, self.left, request.join_cap(self.run_settings))
+
+    def done(self) -> None:
+        kit_state.record(self.state, self.kind, **{layout.names()["records"]["kit_run"]: None})

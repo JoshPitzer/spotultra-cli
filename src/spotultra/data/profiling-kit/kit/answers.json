@@ -1,0 +1,161 @@
+{
+  "kinds": {
+    "tables": [
+      "schema_name",
+      "table_name",
+      "table_type",
+      "row_count",
+      "bytes",
+      "cdc_enabled",
+      "change_tracking",
+      "security_policy",
+      "partition_scheme"
+    ],
+    "columns": [
+      "schema_name",
+      "table_name",
+      "column_name",
+      "ordinal",
+      "data_type",
+      "max_length",
+      "numeric_precision",
+      "numeric_scale",
+      "nullable",
+      "collation",
+      "is_identity",
+      "is_computed"
+    ],
+    "keys": [
+      "schema_name",
+      "table_name",
+      "constraint_name",
+      "constraint_type",
+      "column_name",
+      "ordinal"
+    ],
+    "foreign_keys": [
+      "constraint_name",
+      "schema_name",
+      "table_name",
+      "column_name",
+      "ordinal",
+      "ref_schema_name",
+      "ref_table_name",
+      "ref_column_name",
+      "is_enabled",
+      "is_trusted"
+    ],
+    "indexes": [
+      "schema_name",
+      "table_name",
+      "index_name",
+      "index_type",
+      "is_unique",
+      "is_primary_key",
+      "column_name",
+      "ordinal",
+      "is_included"
+    ],
+    "statistics": [
+      "schema_name",
+      "table_name",
+      "stats_name",
+      "column_name",
+      "last_updated",
+      "stats_rows",
+      "rows_sampled",
+      "modification_counter",
+      "min_value",
+      "max_value",
+      "null_rows",
+      "distinct_estimate"
+    ],
+    "frequent_values": [
+      "schema_name",
+      "table_name",
+      "stats_name",
+      "column_name",
+      "last_updated",
+      "stats_rows",
+      "rows_sampled",
+      "modification_counter",
+      "distinct_values",
+      "value",
+      "frequency",
+      "value_rank"
+    ],
+    "facts": [
+      "fact",
+      "value"
+    ],
+    "measures": [
+      "column_name",
+      "measure",
+      "value"
+    ],
+    "row_count": [
+      "row_count"
+    ],
+    "top_values": [
+      "column_name",
+      "value",
+      "frequency"
+    ],
+    "orphans": [
+      "orphan_rows"
+    ],
+    "duplicates": [
+      "duplicate_keys",
+      "duplicate_rows"
+    ]
+  },
+  "model_order": [
+    "tables",
+    "odata_metadata",
+    "columns",
+    "keys",
+    "foreign_keys",
+    "indexes",
+    "statistics",
+    "frequent_values",
+    "facts"
+  ],
+  "view_types": [
+    "VIEW"
+  ],
+  "primary_key_types": [
+    "PRIMARY KEY"
+  ],
+  "unique_types": [
+    "UNIQUE"
+  ],
+  "unique_index_type": "UNIQUE INDEX",
+  "rows_measure": "rows",
+  "cast_measure": "cast",
+  "cast_prefix": "cast_",
+  "catalog_cover": {
+    "not_null": [
+      "nonnull",
+      "nonnull_any"
+    ],
+    "unique_not_null": [
+      "distinct"
+    ]
+  },
+  "statistics_cover": [
+    "nonnull",
+    "nonnull_any",
+    "distinct",
+    "min",
+    "max"
+  ],
+  "read_labels": {
+    "whole": "table",
+    "sample": "sample",
+    "capped": "capped",
+    "service": "service",
+    "catalog": "catalog",
+    "statistics": "statistics",
+    "none": "not_measured"
+  }
+}

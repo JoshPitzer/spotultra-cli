@@ -88,9 +88,10 @@ def test_render_rules_name_only_keys_of_the_structure():
         assert named <= set(style["required"]) | set(style["optional"]), named - set(style["required"]) - set(style["optional"])
 
 
-def test_shipped_entries_hold_only_the_required_keys(catalog_root):
-    required, routes = set(names.rules()["entry"]["required"]), [set(keys) for keys in names.rules()["entry"]["routes"].values()]
-    assert all(set(entry) - required in routes and required <= set(entry) for entry in files.connectors(_shipped(catalog_root)).values())
+def test_shipped_entries_hold_only_the_required_and_optional_keys(catalog_root):
+    required, optional = set(names.rules()["entry"]["required"]), set(names.rules()["entry"]["optional"])
+    routes = [set(keys) for keys in names.rules()["entry"]["routes"].values()]
+    assert all(set(entry) - required - optional in routes and required <= set(entry) for entry in files.connectors(_shipped(catalog_root)).values())
     assert validate.entries(catalog_root, _shipped(catalog_root)) == []
 
 

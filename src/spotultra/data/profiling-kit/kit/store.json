@@ -4,6 +4,8 @@
       "columns": [
         ["source", "string"],
         ["item", "string"],
+        ["schema_name", "string"],
+        ["object_name", "string"],
         ["location", "string"],
         ["format", "string"],
         ["status", "string"],
@@ -38,7 +40,15 @@
         ["min_length", "long"],
         ["max_length", "long"],
         ["blank_count", "long"],
-        ["castable_json", "string"]
+        ["castable_json", "string"],
+        ["type_max_length", "long"],
+        ["precision", "long"],
+        ["scale", "long"],
+        ["nullable", "boolean"],
+        ["collation", "string"],
+        ["measure_source", "string"],
+        ["measure_note", "string"],
+        ["stats_updated", "string"]
       ],
       "order": [["source", true], ["ordinal", true]]
     },
@@ -46,7 +56,7 @@
       "columns": [
         ["source", "string"],
         ["columns", "string"],
-        ["distinct_count", "long"]
+        ["kind", "string"]
       ],
       "order": [["source", true], ["columns", true]]
     },
@@ -64,6 +74,8 @@
         ["to_distinct_keys", "long"],
         ["to_keys_referenced", "long"],
         ["type_mismatch", "boolean"],
+        ["to_duplicate_keys", "long"],
+        ["est_scan_bytes", "long"],
         ["note", "string"]
       ],
       "order": [["from_source", true], ["from_columns", true], ["to_source", true], ["to_columns", true]]

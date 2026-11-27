@@ -1,0 +1,517 @@
+import base64
+import json
+
+import pytest
+import yaml
+from conftest import drive
+from test_kit_route import SQL, WS, _fabric, _source, _tools
+
+from spotultra import config, datafiles
+from spotultra.commands.sources.connection import kit_items, kit_profile, kit_source, kit_state
+from spotultra.core import connection, library
+from spotultra.core.kit import names as kit_names
+from spotultra.core.kit import pipeline as kit_pipeline
+from spotultra.core.kit import request as kit_request
+from spotultra.core.kit import result as kit_result
+from spotultra.core.profiling import entries
+from spotultra.core.project import DISCOVERY_DIR, PROFILE_FILE, WORK_DIR
+from spotultra.errors import ProjectError
+
+IDS = {"connection": SQL["id"], "workspace": WS, "lakehouse": "lh-id", "notebook": "nb-id"}
+
+
+def _row(name, rows, planned, size):
+    return {
+        "source": f"crm.{name}",
+        "item": f"crm.{name}",
+        "schema_name": "crm",
+        "object_name": name,
+        "format": "table",
+        "status": "planned" if planned else "ok",
+        "error": None,
+        "rows_total": rows,
+        "rows_profiled": None if planned else rows,
+        "sampled": False,
+        "size_bytes": size,
+        "est_scan_bytes": size,
+        "strategy": "whole",
+        "plan_note": "read whole",
+    }
+
+
+def _column(table, ordinal, name, data_type, type_class, distinct):
+    return {
+        "source": f"crm.{table}",
+        "ordinal": ordinal,
+        "column_name": name,
+        "data_type": data_type,
+        "type_class": type_class,
+        "nulls": 0,
+        "distinct_count": distinct,
+        "min_value": None,
+        "max_value": None,
+        "min_length": None,
+        "max_length": None,
+        "blank_count": None,
+    }
+
+
+def _relationship(frm, to, column, origin, outcome, target="AccountID", counts=(None, None, None, None, None), note=None, scan=None):
+    with_key, matched, from_keys, to_keys, referenced = counts
+    return {
+        "from_source": f"crm.{frm}",
+        "from_columns": column,
+        "to_source": f"crm.{to}",
+        "to_columns": target,
+        "origin": origin,
+        "outcome": outcome,
+        "from_rows_with_key": with_key,
+        "matched_rows": matched,
+        "from_distinct_keys": from_keys,
+        "to_distinct_keys": to_keys,
+        "to_keys_referenced": referenced,
+        "type_mismatch": False,
+        "est_scan_bytes": scan,
+        "note": note,
+    }
+
+
+def _source_kit(answered=None, orphans=0):
+    asked = []
+
+    def run(request):
+        asked.append(request)
+        planned = request["budget"]["size_only"]
+        stage = "planned" if planned else "done"
+        if not planned and answered:
+            stage, count = answered.pop(0)
+        else:
+            count = 7 if planned else 20
+        checked = (4, 4 - orphans, 2, 3, None if orphans else 2)
+        requested = [
+            _relationship(
+                j["from"][4:], j["to"][4:], j["from_columns"][0], j["origin"], "planned" if planned else "checked", j["to_columns"][0], checked, scan=3000
+            )
+            for j in request["joins"]
+        ]
+        declared = _relationship("Contact", "Account", "AccountID", "declared", "enforced")
+        distinct = (lambda n: None) if planned else (lambda n: n)
+        return {
+            "run_id": request["run_id"],
+            "status": "planned" if planned else "ok",
+            "route": "source",
+            "stage": stage,
+            "questions": {"planned": 20, "asked": count, "answered": count, "remaining": 20 - count},
+            "measure_pass": {"by_kind": {"measures": 2, "orphans": 0}, "top_values_at_most": 2, "est_scan_bytes": 7000 if requested else 4000},
+            "tables": [_row("Account", 3, planned, 1000), _row("Contact", 4, planned, 3000)],
+            "columns": [
+                _column("Account", 1, "AccountID", "int", "numeric", 3),
+                _column("Account", 2, "Status", "nvarchar", "string", distinct(2)),
+                _column("Contact", 1, "ContactID", "int", "numeric", 4),
+                _column("Contact", 2, "AccountID", "int", "numeric", distinct(3)),
+                _column("Contact", 3, "ParentAccountID", "int", "numeric", distinct(2)),
+            ],
+            "keys": [
+                {"source": "crm.Account", "columns": "AccountID", "kind": "primary_key"},
+                {"source": "crm.Contact", "columns": "ContactID", "kind": "primary_key"},
+            ],
+            "values": [] if planned else [{"source": "crm.Account", "column_name": "Status", "value": v, "count": n} for v, n in (("A", 2), ("I", 1))],
+            "relationships": [declared, *requested],
+        }
+
+    run.asked = asked
+    return run
+
+
+def _ready(tenant, capsys, kit):
+    _fabric(tenant, SQL)
+    tenant.kit = kit
+    _source(tenant, capsys, SQL, "CRM database")
+    code, asked, err = drive(["connection", "discover", SQL["id"], "--workspace", WS], tenant, capsys, authorize=False)
+    assert code == 0, err
+    tenant.calls.clear()
+    return asked
+
+
+def test_the_pipeline_holds_the_connection_and_the_slot_values_and_takes_the_request_at_run_time(catalog_root):
+    _, entry = entries.entry(catalog_root, "SQL")
+    source = {"isolation_level": "ReadUncommitted", "sink": "parquet"}
+    values = library.path_values(entry["path"], SQL["connectionDetails"]["path"])
+    content = json.loads(kit_pipeline.definition(entry["slot"], source, IDS, values))
+    activities = content["properties"]["activities"]
+    rounds = kit_names.pipeline()["rounds"]
+    assert [a["name"] for a in activities] == ["Step0"] + [f"{kind}{i}" for i in range(1, rounds + 1) for kind in ("Ask", "Each", "Step")]
+    copied = activities[2]["typeProperties"]["activities"][0]["typeProperties"]
+    assert copied["source"]["datasetSettings"]["externalReferences"]["connection"] == SQL["id"]
+    assert copied["source"]["datasetSettings"]["typeProperties"]["database"] == "CRM" and copied["source"]["isolationLevel"] == "ReadUncommitted"
+    assert copied["sink"]["datasetSettings"]["linkedService"]["properties"]["typeProperties"]["artifactId"] == "lh-id" and copied["translator"]
+    step = activities[3]["typeProperties"]
+    assert step["notebookId"] == "nb-id" and step["parameters"]["pipeline_round"]["value"] == "1"
+    assert step["parameters"]["request_file"]["value"]["value"] == "@pipeline().parameters.request_file"
+    assert set(content["properties"]["parameters"]) == {"request_file", "run_id"} and "{{" not in json.dumps(content)
+    _, odata = entries.entry(catalog_root, "OData")
+    binary = json.loads(kit_pipeline.definition(odata["slot"], {"isolation_level": "", "sink": "binary"}, IDS, {}))
+    copied = binary["properties"]["activities"][2]["typeProperties"]["activities"][0]["typeProperties"]
+    assert "translator" not in copied and copied["sink"]["type"] == "BinarySink"
+    _, snowflake = entries.entry(catalog_root, "Snowflake")
+    with pytest.raises(ProjectError, match="DATABASE"):
+        kit_pipeline.definition(snowflake["slot"], {"sink": "parquet"}, IDS, {})
+
+
+def test_the_notebook_holds_the_source_route_cells_and_no_source_file():
+    [part] = kit_items.notebook_parts()
+    text = base64.b64decode(part["payload"]).decode()
+    assert "def source_step" in text and "def write_result" in text
+    assert "tsql" not in text and "connectors" not in text
+
+
+def _held(catalog_root):
+    return kit_state.item(kit_state.connection_path(catalog_root, SQL["id"]), "profiling_pipeline")
+
+
+def test_discover_plans_a_source_and_its_candidate_checks_asks_the_human_and_measures_them_on_the_same_run(catalog_root, tenant, capsys):
+    kit = _source_kit()
+    asked = _ready(tenant, capsys, kit)
+    code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0, err
+    assert _tools(tenant) == ["deploy_item"] * 3 + ["write_onelake_file", "run_item_job", "read_onelake_file"] * 2
+    assert [sent[0] for sent in tenant.sent] == ["Lakehouse", "Notebook", "DataPipeline"]
+    assert tenant.sent[2][1] == f"pl_spotultra_profiling_{SQL['id']}"
+    [pipeline_part] = tenant.sent[2][2]
+    assert SQL["id"] in base64.b64decode(pipeline_part["payload"]).decode()
+    text = plan["needs_user"]["text"]
+    assert "crm.Account (table): planned, 1000 bytes" in text and "2 measures" in text and "at most 2 more" in text
+    assert "1 more are possible by their names and types" in text and "about 3000 bytes for all of them" in text
+    assert "about 7000 bytes of its own data" in text and "not data moved" in text and plan["needs_user"]["then"][-1] == "--approved-by-user"
+    first, second = kit.asked
+    kit_run = first["run_id"]
+    assert first["joins"] == [] and second["budget"]["size_only"] is True and second["run_id"] == kit_run
+    assert second["joins"] == [
+        {"from": "crm.Contact", "to": "crm.Account", "from_columns": ["ParentAccountID"], "to_columns": ["AccountID"], "origin": "suggested"}
+    ]
+    assert kit_run.startswith(SQL["id"]) and first["source"]["file"] == "tsql" and first["source"]["chain"] == ["tsql", "ansi"]
+    assert first["source"]["resolved"]["isolation_level"] == "ReadUncommitted"
+    assert first["options"]["top_values"] == first["options"]["listed_values"] == first["options"]["top_values_max_distinct"]
+    assert first["budget"]["sample_rows"] == 1000 and first["budget"]["maxdop"] == 1
+    job = tenant.jobs[0]
+    assert (
+        job["type"] == "DataPipeline"
+        and job["parameters"]["run_id"] == kit_run
+        and f"/requests/{kit_run}-" in job["parameters"]["request_file"]
+        and job["exclusive"] is True
+    )
+    assert _held(catalog_root)["kit_run"] == kit_run and _held(catalog_root)["definition_sha256"]
+    assert not any(key.startswith("profiling_pipeline") for key in kit_state.read(catalog_root))
+
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0, err
+    assert [r["budget"]["size_only"] for r in kit.asked] == [True, True, False] and {r["run_id"] for r in kit.asked} == {kit_run}
+    assert kit.asked[-1]["joins"] == second["joins"]
+    assert result["template"] == "sql" and result["params"] == {"Server": "server.database.windows.net", "Database": "CRM"} and result["joins"] == 2
+    home = connection.home(catalog_root, SQL["id"])
+    profile = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
+    assert profile["tables"][0]["source"] == {"Name": "crm.Account", "Schema": "crm", "Item": "Account"}
+    assert profile["joins"] == [
+        {"from": "crm.Contact[AccountID]", "to": "crm.Account[AccountID]"},
+        {"from": "crm.Contact[ParentAccountID]", "to": "crm.Account[AccountID]"},
+    ]
+    notes = "\n".join(profile["notes"])
+    assert "crm.Contact[AccountID] -> crm.Account[AccountID]: declared by the source, which enforces it" in notes
+    assert "crm.Contact[ParentAccountID] -> crm.Account[AccountID]: every one of 4 keyed rows finds its row (4 matched), covering 0.666667" in notes
+    status = next(c for c in profile["tables"][0]["columns"] if c["name"] == "Status")
+    assert status["values"] == [{"value": "A", "count": 2}, {"value": "I", "count": 1}]
+    draft = (home / WORK_DIR / DISCOVERY_DIR / "model.draft.yaml").read_text()
+    assert (home / PROFILE_FILE).is_file() and "source: {Name: crm.Account, Schema: crm, Item: Account}" in draft
+    assert "crm.Contact[Account ID] -> crm.Account[Account ID]" in draft
+    assert _held(catalog_root)["kit_run"] is None
+
+    tenant.calls.clear()
+    code, _, err = drive(["connection", "discover", SQL["id"]], tenant, capsys, authorize=False)
+    assert code == 0 and "deploy_item" not in _tools(tenant), err
+    assert kit.asked[-1]["run_id"] != kit_run and kit.asked[-1]["budget"]["size_only"] is True
+
+
+def test_a_candidate_with_orphans_is_not_drafted_and_the_budget_can_leave_the_checks_out(catalog_root, tenant, capsys):
+    kit = _source_kit(orphans=2)
+    asked = _ready(tenant, capsys, kit)
+    code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0 and result["joins"] == 1, err
+    profile = json.loads((connection.home(catalog_root, SQL["id"]) / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
+    assert "crm.Contact[ParentAccountID] -> crm.Account[AccountID]: 2 of 4 keyed rows find no row; not drafted" in "\n".join(profile["notes"])
+
+    settings = catalog_root / "_settings" / "discovery.yaml"
+    settings.write_text(settings.read_text().replace("max_join_checks: 200", "max_join_checks: 0"))
+    kit.asked.clear()
+    tenant.calls.clear()
+    code, plan, err = drive(["connection", "discover", SQL["id"]], tenant, capsys, authorize=False)
+    assert code == 0, err
+    assert [r["joins"] for r in kit.asked] == [[]] and "1 more relationships the source does not declare" in plan["needs_user"]["text"]
+    assert "0 more are possible" in plan["needs_user"]["text"]
+
+
+def test_a_measure_pass_left_unfinished_runs_the_pipeline_again_and_a_stalled_one_resumes_the_same_kit_run(catalog_root, tenant, capsys):
+    kit = _source_kit([("measure", 9), ("measure", 15), ("measure", 15)])
+    asked = _ready(tenant, capsys, kit)
+    code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    code, _, err = drive(plan["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 2 and "stopped answering" in err and kit_request.error_file(kit.asked[0]["run_id"]) in err
+    assert [r["budget"]["size_only"] for r in kit.asked] == [True, True, False, False, False]
+    kit_run = kit.asked[0]["run_id"]
+    code, again, err = drive(["connection", "discover", SQL["id"], "--approved-by-user"], tenant, capsys, authorize=False)
+    assert code == 0, err
+    code, done, err = drive(again["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0, err
+    assert {r["run_id"] for r in kit.asked} == {kit_run} and done["tables"] == 2
+
+
+def test_candidates_at_planning_take_keys_only_from_the_catalog_ignore_a_word_every_table_shares_and_skip_declared_columns():
+    planned = {
+        "status": "planned",
+        "tables": [_row("Account", 3, True, 1000), _row("Contact", 4, True, 3000)],
+        "columns": [
+            _column("Account", 1, "AccountID", "int", "numeric", 3),
+            _column("Account", 2, "AccountName", "nvarchar", "string", 3),
+            _column("Contact", 1, "ContactID", "int", "numeric", 4),
+            _column("Contact", 2, "AccountID", "int", "numeric", None),
+            _column("Contact", 3, "CrmAccountID", "int", "numeric", None),
+            _column("Contact", 4, "CrmContactNo", "nvarchar", "string", None),
+        ],
+        "keys": [
+            {"source": "crm.Account", "columns": "AccountID", "kind": "primary_key"},
+            {"source": "crm.Contact", "columns": "ContactID", "kind": "primary_key"},
+        ],
+        "relationships": [_relationship("Contact", "Account", "AccountID", "declared", "enforced")],
+    }
+    pairs, left = kit_profile.planned_pairs(planned, 5)
+    assert [(t["name"], c["name"], kt["name"], kc["name"], score) for t, c, kt, kc, score in pairs] == [
+        ("crm.Contact", "CrmAccountID", "crm.Account", "AccountID", 3)
+    ]
+    assert left == 0 and kit_profile.planned_pairs(planned, 0) == ([], 1)
+
+
+def test_a_pipeline_run_already_under_way_is_adopted_and_its_result_used_only_when_it_is_for_this_kit_run_and_request(catalog_root, tenant, capsys):
+    kit = _source_kit()
+    asked = _ready(tenant, capsys, kit)
+
+    def ours(arguments):
+        given, run = arguments["parameters"]["request_file"], arguments["parameters"]["run_id"]
+        held = {**_source_kit()({"run_id": run, "budget": {"size_only": True}, "joins": []}), "request_file": given}
+        return kit_request.result_file(run), held
+
+    tenant.running = [ours, lambda arguments: (kit_request.result_file(arguments["parameters"]["run_id"]), None)]
+    code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0, err
+    assert err.count("was picked up and waited for") == 2 and "no second run was started" in err
+    assert all(job["exclusive"] is True for job in tenant.jobs) and len(tenant.jobs) == 3
+    assert [r["joins"] != [] for r in kit.asked] == [True]
+    assert "1 more are possible" in plan["needs_user"]["text"]
+
+
+def test_an_adopted_run_for_another_request_is_waited_for_and_then_the_cli_runs_its_own(catalog_root, tenant, capsys):
+    kit = _source_kit()
+    asked = _ready(tenant, capsys, kit)
+
+    def other(arguments):
+        run = arguments["parameters"]["run_id"]
+        return kit_request.result_file(run), {
+            **_source_kit()({"run_id": run, "budget": {"size_only": True}, "joins": []}),
+            "request_file": "abfss://elsewhere/other.json",
+        }
+
+    tenant.running = [other]
+    code, _, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and "was picked up" in err, err
+    assert [r["budget"]["size_only"] for r in kit.asked] == [True, True] and len(tenant.jobs) == 3
+
+
+SOURCE = {
+    "crm.Account": {"AccountID": [1, 2, 3], "Status": ["A", "A", "I"]},
+    "crm.Contact": {"ContactID": [1, 2, 3, 4], "AccountID": [1, 1, 2, 3], "OwnerAccountID": [1, 2, 9, None], "ParentAccountID": [1, 2, 2, 3]},
+}
+TYPES = {"AccountID": "int", "ContactID": "int", "OwnerAccountID": "int", "ParentAccountID": "int", "Status": "nvarchar"}
+FOREIGN = [("FK_Contact_Account", "AccountID", 1), ("FK_Contact_Owner", "OwnerAccountID", 0)]
+
+
+def _catalog_answer(kind):
+    tables = [
+        {"schema_name": "crm", "table_name": t[4:], "table_type": "TABLE", "row_count": len(next(iter(c.values()))), "bytes": 1000} for t, c in SOURCE.items()
+    ]
+    columns = [
+        {"schema_name": "crm", "table_name": t[4:], "column_name": n, "ordinal": i, "data_type": TYPES[n], "nullable": 0 if n.endswith("ID") and i == 1 else 1}
+        for t, c in SOURCE.items()
+        for i, n in enumerate(c, 1)
+    ]
+    keys = [
+        {"schema_name": "crm", "table_name": t[4:], "constraint_name": "PK", "constraint_type": "PRIMARY KEY", "column_name": next(iter(c)), "ordinal": 1}
+        for t, c in SOURCE.items()
+    ]
+    foreign = [
+        {
+            "constraint_name": name,
+            "schema_name": "crm",
+            "table_name": "Contact",
+            "column_name": column,
+            "ordinal": 1,
+            "ref_schema_name": "crm",
+            "ref_table_name": "Account",
+            "ref_column_name": "AccountID",
+            "is_enabled": 1,
+            "is_trusted": trusted,
+        }
+        for name, column, trusted in FOREIGN
+    ]
+    return {"tables": tables, "columns": columns, "keys": keys, "foreign_keys": foreign}.get(kind, [])
+
+
+def _answer(item):
+    name, query = item["name"], item["query"]
+    table = next((t for t in SOURCE if f"[{t[4:]}]" in query), None)
+    if name.startswith("meta_"):
+        return _catalog_answer(name[5:])
+    held = SOURCE[table] if table else {}
+    if "_measures_" in name:
+        rows = [{"column_name": None, "measure": "rows", "value": str(len(next(iter(held.values()))))}]
+        for column, values in held.items():
+            present = [v for v in values if v is not None]
+            measured = {"nonnull": len(present), "distinct": len(set(present)), "min": min(present), "max": max(present)}
+            rows += [{"column_name": column, "measure": m, "value": str(v)} for m, v in measured.items()]
+        return rows
+    if "_top_" in name:
+        return [{"column_name": c, "value": v, "frequency": vs.count(v)} for c, vs in held.items() if f"[{c}]" in query for v in sorted(set(vs), key=str)]
+    if name.endswith("_rows"):
+        return [{"row_count": len(next(iter(held.values())))}]
+    if name.endswith("_orphans"):
+        column = next(c for c in ("OwnerAccountID", "ParentAccountID", "AccountID") if f"[{c}]" in query)
+        keys = set(SOURCE["crm.Account"]["AccountID"])
+        return [{"orphan_rows": sum(1 for v in SOURCE["crm.Contact"][column] if v is not None and v not in keys)}]
+    return [{"duplicate_keys": 0, "duplicate_rows": 0}]
+
+
+def _source_cells():
+    from test_kit_store import _cells
+
+    found = _cells()
+    home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER, "cells")
+    for name in ("source_model.py", "source_questions.py", "source_route.py"):
+        exec(compile((home / name).read_text(), name, "exec"), found)
+    return found
+
+
+class SourceLake:
+    def __init__(self):
+        from test_kit_store import Lake
+
+        self.lake, self.answers, self.asked = Lake(), {}, []
+
+    def __getattr__(self, name):
+        return getattr(self.lake, name)
+
+    def list_files(self, rel):
+        prefix = rel + "/"
+        return [k[len(prefix) :] for k in [*self.answers, *self.lake.files] if k.startswith(prefix) and "/" not in k[len(prefix) :]]
+
+    def read_rows_many(self, rels):
+        return {rel: self.answers.get(rel, []) for rel in rels}
+
+
+def _pipeline(cells, lake, body, rounds=40):
+    cells["request_file"] = "abfss://ws@onelake/lh/Files/profiling/requests/r.json"
+    cells["source_step"](lake, body, 0)
+    for i in range(1, rounds):
+        nxt = json.loads(lake.files[cells["run_file"](body["run_id"], "next")])
+        if not nxt:
+            break
+        for item in nxt:
+            lake.asked.append(item["name"])
+            lake.answers[cells["answers_folder"](body["run_id"]) + "/" + item["file"]] = _answer(item)
+        cells["source_step"](lake, body, i)
+    return json.loads(lake.files[kit_request.result_file(body["run_id"])])
+
+
+def _body(catalog_root, run, size_only, joins=None, refresh=False):
+    _, entry = entries.entry(catalog_root, "SQL")
+    setup = kit_source.setup(catalog_root, entry, "SQL", "CRM database")
+    held = kit_request.store(SQL["id"], "CRM", SQL["connectionDetails"], entries.contents(catalog_root, entry))
+    shipped = kit_request.run_settings(yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text()))
+    settings = kit_request.kept(shipped, shipped)
+    return kit_request.source_body(run, WS, "lh", setup, settings, 1000, size_only, joins or [], held, refresh)
+
+
+PARENT = {"from": "crm.Contact", "to": "crm.Account", "from_columns": ["ParentAccountID"], "to_columns": ["AccountID"], "origin": "suggested"}
+
+
+def _by_column(rows):
+    return {row["from_columns"]: row for row in rows}
+
+
+def test_the_source_cells_plan_without_storing_then_store_the_measured_profile_through_the_store(catalog_root):
+    cells, lake = _source_cells(), SourceLake()
+    run = f"{SQL['id']}-0123456789ab"
+    planned = _pipeline(cells, lake, _body(catalog_root, run, True, [PARENT]))
+    assert planned["stage"] == "planned" and "stored" not in planned and not lake.lake.delta and planned["request_file"] == cells["request_file"]
+    rels = _by_column(planned["relationships"])
+    assert rels["AccountID"]["outcome"] == "enforced" and rels["OwnerAccountID"]["outcome"] == "planned" and rels["OwnerAccountID"]["origin"] == "declared"
+    assert rels["ParentAccountID"]["origin"] == "suggested" and rels["ParentAccountID"]["est_scan_bytes"]
+    assert planned["keys"] == [
+        {"source": "crm.Account", "columns": "AccountID", "kind": "primary_key"},
+        {"source": "crm.Contact", "columns": "ContactID", "kind": "primary_key"},
+    ]
+    assert "checks" not in planned["measure_pass"] and all(q.startswith("meta_") for q in lake.asked)
+
+    measured = _pipeline(cells, lake, _body(catalog_root, run, False, [PARENT]))
+    record = measured["stored"]
+    assert measured["stage"] == "done" and record["status"] == "ok" and set(record["contents"]) == {"tables", "columns", "keys", "relationships", "values"}
+    stored = {kind: {c for c, _ in spec["columns"]} for kind, spec in cells["store_kinds"]().items()}
+    assert all(set(row) <= stored[kind] for kind in stored for row in measured[kind])
+    rels = _by_column(measured["relationships"])
+    assert [rels["AccountID"][k] for k in ("from_rows_with_key", "matched_rows", "to_keys_referenced")] == [None, None, None]
+    owner = rels["OwnerAccountID"]
+    assert owner["outcome"] == "checked" and kit_result.orphan_rows(owner) == 1 and owner["from_rows_with_key"] == 3 and owner["to_keys_referenced"] is None
+    parent = rels["ParentAccountID"]
+    assert kit_result.orphan_rows(parent) == 0 and kit_result.coverage(parent) == 1.0 and parent["to_duplicate_keys"] is None
+    assert {(v["column_name"], v["value"], v["count"]) for v in measured["values"]} >= {("Status", "A", 2), ("Status", "I", 1)}
+    assert json.loads(lake.files[f"Files/profiles/SQL/{SQL['id']}/source.json"])["contents"] == record["contents"]
+
+    summary = kit_profile.source_related(measured, 0, 200)
+    assert summary["joins"] == [
+        {"from": "crm.Contact[AccountID]", "to": "crm.Account[AccountID]"},
+        {"from": "crm.Contact[ParentAccountID]", "to": "crm.Account[AccountID]"},
+    ]
+    notes = "\n".join(summary["notes"])
+    assert "crm.Contact[AccountID] -> crm.Account[AccountID]: declared by the source, which enforces it, so it was not queried" in notes
+    assert "crm.Contact[OwnerAccountID] -> crm.Account[AccountID]: 1 of 3 keyed rows find no row; not drafted" in notes
+    assert "crm.Account: AccountID is its primary_key, which the source enforces" in notes
+
+
+def test_a_stored_profile_of_the_source_is_offered_before_the_source_is_asked_anything_and_refresh_asks_again(catalog_root):
+    cells, lake = _source_cells(), SourceLake()
+    run = f"{SQL['id']}-0123456789ab"
+    _pipeline(cells, lake, _body(catalog_root, run, True))
+    _pipeline(cells, lake, _body(catalog_root, run, False))
+    lake.asked.clear()
+    again = _pipeline(cells, lake, _body(catalog_root, f"{SQL['id']}-ba9876543210", True))
+    assert lake.asked == [] and again["stored"]["status"] == "ok" and kit_result.progress(again)[0] is True
+    assert {t["item"] for t in again["tables"]} == {"crm.Account", "crm.Contact"} and again["request_file"] == cells["request_file"]
+    fresh = _pipeline(cells, lake, _body(catalog_root, f"{SQL['id']}-aaaaaaaaaaaa", True, refresh=True))
+    assert lake.asked and all(q.startswith("meta_") for q in lake.asked) and "stored" not in fresh
+
+
+def test_a_declared_relationship_the_source_does_not_enforce_is_drafted_by_the_measured_rules_and_a_thin_one_inactive():
+    counts = (4, 4, 2, 50, 2)
+    measured = {
+        "status": "ok",
+        "tables": [_row("Account", 50, False, 1000), _row("Contact", 4, False, 3000)],
+        "columns": [
+            _column("Account", 1, "AccountID", "int", "numeric", 50),
+            _column("Contact", 1, "ContactID", "int", "numeric", 4),
+            _column("Contact", 2, "OwnerRef", "int", "numeric", 2),
+        ],
+        "keys": [],
+        "relationships": [_relationship("Contact", "Account", "OwnerRef", "declared", "checked", counts=counts)],
+    }
+    summary = kit_profile.source_related(measured, 0, 200)
+    assert summary["joins"] == [{"from": "crm.Contact[OwnerRef]", "to": "crm.Account[AccountID]", "sparse": 0.04}]
+    assert "drafted inactive: it references under 0.1 of the target's keys" in "\n".join(summary["notes"])
+    measured["relationships"][0]["to_distinct_keys"] = 2
+    assert kit_profile.source_related(measured, 0, 200)["joins"] == [{"from": "crm.Contact[OwnerRef]", "to": "crm.Account[AccountID]"}]

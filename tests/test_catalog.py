@@ -676,6 +676,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
             "probe": "{name} Probe",
             "profiling_lakehouse": "lh_{name}",
             "profiling_notebook": "nb_{name}",
+            "profiling_pipeline": "pl_{name}",
         }
     )
     folder = make_project(root, catalog_layout.SEMANTIC_MODELS_DIR, "33333333-3333-4333-8333-333333333333", f"name: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
@@ -705,7 +706,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
 
     edited = (
         'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
-        'profiling_lakehouse: "lh_{name}"\nprofiling_notebook: "nb_{name}"\n'
+        'profiling_lakehouse: "lh_{name}"\nprofiling_notebook: "nb_{name}"\nprofiling_pipeline: "pl_{name}"\n'
     )
     catalog_naming.naming_path(root).write_text(edited)
     assert catalog_naming.naming(root)["semantic_model"] == "SM - {name}"
@@ -721,12 +722,16 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
         "probe": "{name} Probe",
         "profiling_lakehouse": "lh_{name}",
         "profiling_notebook": "nb_{name}",
+        "profiling_pipeline": "pl_{name}",
     }
     for bad, message in (
         ("- a list\n", "expected a mapping"),
         ("colour: x\n", "unknown kind 'colour'"),
         ("report: Fixed\n", "must be a text pattern containing {name}"),
-        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing:\nreport\ndiscovery\nprobe\nprofiling_lakehouse\nprofiling_notebook"),
+        (
+            'semantic_model: "{name} Model"\n',
+            "every kind needs a pattern; missing:\nreport\ndiscovery\nprobe\nprofiling_lakehouse\nprofiling_notebook\nprofiling_pipeline",
+        ),
     ):
         catalog_naming.naming_path(root).write_text(bad)
         with pytest.raises(ProjectError, match=message):

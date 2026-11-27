@@ -1,3 +1,7 @@
+import hashlib
+import json
+import uuid
+
 from ... import config, datafiles
 from .. import library
 from . import names
@@ -17,9 +21,23 @@ def request_file(kit_run: str) -> str:
     return names.route()["lakehouse"]["request"].format(run_id=kit_run)
 
 
+def source_request_file(kit_run: str, body: dict) -> str:
+    place = names.route()["lakehouse"]
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[: place["digest_hex_chars"]]
+    return place["source_request"].format(run_id=kit_run, digest=digest)
+
+
 def result_file(kit_run: str) -> str:
+    return _run_file(kit_run, names.route()["lakehouse"]["result"])
+
+
+def error_file(kit_run: str) -> str:
+    return _run_file(kit_run, names.route()["lakehouse"]["error"])
+
+
+def _run_file(kit_run: str, key: str) -> str:
     layout = names.kit_settings()["layout"]
-    return layout["runs"].format(run_id=kit_run) + layout["separator"] + layout["files"][names.route()["lakehouse"]["result"]]
+    return layout["runs"].format(run_id=kit_run) + layout["separator"] + layout["files"][key]
 
 
 def store(connection: str, name: str, details: dict, contents: list[str]) -> dict:
@@ -54,6 +72,42 @@ def body(
         keys["refresh"]: refresh,
         **measured,
     }
+
+
+def source_body(
+    kit_run: str,
+    workspace: str,
+    lakehouse: str,
+    source: dict,
+    run_settings: dict,
+    sample_rows: int,
+    size_only: bool,
+    joins: list[dict],
+    held: dict,
+    refresh: bool,
+) -> dict:
+    rules = names.route()
+    keys, chosen, shown = rules["request"], rules["settings"], listed()
+    return {
+        keys["run_id"]: kit_run,
+        keys["lakehouse"]: {keys["workspace_id"]: workspace, keys["lakehouse_id"]: lakehouse},
+        keys["source"]: source,
+        keys["budget"]: {**run_settings[chosen["budget"]], keys["sample_rows"]: sample_rows, keys["size_only"]: size_only},
+        keys["options"]: {**run_settings[chosen["options"]], keys["listed_values"]: shown, keys["top_values"]: shown, keys["top_values_max_distinct"]: shown},
+        keys["joins"]: joins,
+        keys["store"]: held,
+        keys["refresh"]: refresh,
+    }
+
+
+def join_cap(run_settings: dict) -> int:
+    chosen = names.route()["settings"]
+    return run_settings[chosen["budget"]][chosen["join_checks"]]
+
+
+def source_run_id(connection_id: str) -> str:
+    passes = names.route()["passes"]
+    return passes["source"].format(connection=connection_id, token=uuid.uuid4().hex[: passes["token_hex_chars"]])
 
 
 def listed() -> int:

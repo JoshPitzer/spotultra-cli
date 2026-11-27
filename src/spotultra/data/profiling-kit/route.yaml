@@ -7,28 +7,54 @@ name: spotultra_profiling
 kinds:
   lakehouse: profiling_lakehouse
   notebook: profiling_notebook
+  pipeline: profiling_pipeline
+shared: [lakehouse, notebook]
+pipeline_name: "{name}_{connection}"
 lakehouse:
   result: result
+  error: error
   request: "Files/profiling/requests/{run_id}.json"
+  source_request: "Files/profiling/requests/{run_id}-{digest}.json"
+  digest_hex_chars: 12
   shortcut:
     path: Files/sources
     name: "{connection}"
     read: "Files/sources/{connection}"
 passes:
+  source: "{connection}-{token}"
+  token_hex_chars: 12
   plan: "{connection}-plan"
   measure: "{connection}-measure"
   joins: "{connection}-joins"
 size_only_pass: plan
+source_route: pipeline
 measure_pass: measure
 joins_pass: joins
 payloads:
   notebook: profiling-notebook
   lakehouse: profiling-lakehouse
   request: "profiling-request-{run_id}"
+  pipeline: profiling-pipeline
   request_file: request.json
 parameter: request_file
+run_parameter: run_id
+runs_at_most: 20
+source:
+  connection: connection
+  workspace: workspace
+  lakehouse: lakehouse
+  notebook: notebook
+  isolation_level: isolation_level
+  sink: sink
+  name: name
+  file: file
+  chain: chain
+  resolved: resolved
+  connection_type: connection_type
 settings:
   section: profiling
+  sample_rows: sample_rows
+  join_checks: max_join_checks
   budget: budget
   options: options
   path: "profiling.{section}.{key}"
@@ -38,6 +64,10 @@ request:
   workspace_id: workspace_id
   lakehouse_id: lakehouse_id
   sources: sources
+  source: source
+  sample_rows: sample_rows
+  top_values: top_values
+  top_values_max_distinct: top_values_max_distinct
   name: name
   path: path
   expand: expand
@@ -64,7 +94,17 @@ request:
   measured: measured
 result:
   status: status
+  run_id: run_id
+  request_file: request_file
+  stage: stage
+  done: done
   tables: tables
+  measure_pass: measure_pass
+  by_kind: by_kind
+  top_values_at_most: top_values_at_most
+  est_scan_bytes: est_scan_bytes
+  questions: questions
+  answered: answered
   columns: columns
   keys: keys
   joins: relationships
@@ -87,6 +127,9 @@ result:
     est_scan_bytes: est_scan_bytes
     strategy: strategy
     plan_note: plan_note
+  item_source:
+    Schema: schema_name
+    Item: object_name
   column:
     source: source
     ordinal: ordinal
@@ -103,7 +146,7 @@ result:
   key:
     source: source
     columns: columns
-    distinct: distinct_count
+    kind: kind
   value:
     source: source
     column: column_name
@@ -120,10 +163,20 @@ result:
     referenced: to_keys_referenced
     to_keys: to_distinct_keys
     type_mismatch: type_mismatch
+    to_duplicates: to_duplicate_keys
+    origin: origin
+    outcome: outcome
+    est_scan_bytes: est_scan_bytes
+    note: note
   list_separator: ","
   numeric_class: numeric
 types:
   default: Any
+  by_class:
+    numeric: Double
+    string: Text
+    temporal: DateTime
+    boolean: Boolean
   by_prefix:
     - [bigint, Int64]
     - [int, Int64]
@@ -135,6 +188,7 @@ types:
     - [decimal, Decimal]
     - [boolean, Boolean]
     - [timestamp, DateTime]
+    - [datetime, DateTime]
     - [date, Date]
     - [string, Text]
     - [char, Text]

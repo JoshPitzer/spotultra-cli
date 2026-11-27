@@ -193,13 +193,7 @@ def find_keys(engine, view, rows, columns, declared, opts):
         for i, ks in enumerate(checks)
     ]
     res = engine.query(fill(rules["key_count_query"], {"items": rules["item_separator"].join(sub)}))[0]
-    declared_lists = [list(x) for x in declared]
-    for i, ks in enumerate(checks):
-        d = int(res[aliases[i]])
-        if ks not in declared_lists and d != rows:
-            continue
-        keys.append({"columns": settings()["list_separator"].join(ks), "distinct_count": d})
-    return keys
+    return [{"columns": settings()["list_separator"].join(ks)} for i, ks in enumerate(checks) if int(res[aliases[i]]) == rows]
 
 
 def check_join(engine, j, views, coltypes):

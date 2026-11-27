@@ -135,7 +135,7 @@ def run_id_for(req):
 
 def parse_request(request):
     req = json.loads(request) if isinstance(request, str) else json.loads(json.dumps(request))
-    if not req.get("sources"):
+    if not req.get("sources") and not req.get("source"):
         raise ValueError(message("no_sources"))
     req["run_id"] = run_id_for(req)
     req.setdefault("joins", [])
@@ -153,3 +153,35 @@ def run_file(run_id, key):
 
 def put_json(engine, rel, obj):
     engine.put_file(rel, json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str))
+
+
+def as_bool(value):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    text = str(value).strip().lower()
+    if text in settings()["true_texts"]:
+        return True
+    if text in settings()["false_texts"]:
+        return False
+    return None
+
+
+def chunks(items, *limits):
+    size = min([x for x in limits if x] or [max(len(items), 1)])
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+def count_by(items, key):
+    out = {}
+    for x in items:
+        out[x[key]] = out.get(x[key], 0) + 1
+    return out
+
+
+def answers_folder(run_id):
+    layout = settings()["layout"]
+    return run_folder(run_id) + layout["separator"] + layout["answers"]

@@ -3,11 +3,10 @@ from .. import library
 from . import names
 
 
-def reach(forms: list | None, route: str | None, connection_type: str, path: str, connection_id: str, readme) -> tuple[str, dict | None]:
+def reach(forms: list | None, connection_type: str, path: str, connection_id: str, readme) -> tuple[str, dict | None]:
     keys, texts = library.exchange_names()["profiling_manifest"], names.messages()["reach"]
     if forms is None:
-        text = texts["no_entry"] if route is None else texts["other_route"]
-        raise ProjectError(text.format(type=connection_type, route=route, readme=readme))
+        raise ProjectError(texts["no_entry"].format(type=connection_type, readme=readme))
     for form in forms:
         values = library.path_values(form[keys["path"]], path)
         if values is None:
