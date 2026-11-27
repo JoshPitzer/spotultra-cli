@@ -1,4 +1,3 @@
-import base64
 import json
 from pathlib import Path
 
@@ -11,8 +10,7 @@ from . import kit_state, messages
 
 
 def part(path: str, text: str) -> dict:
-    keys = layout.names()["definition_part"]
-    return {keys["path"]: path, keys["payload"]: base64.b64encode(text.encode()).decode(), keys["payload_type"]: keys["inline"]}
+    return pbip.definition_part(path, text.encode())
 
 
 def notebook_parts() -> list[dict]:

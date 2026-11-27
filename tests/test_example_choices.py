@@ -1,7 +1,7 @@
 from copy import deepcopy
 
 import pytest
-from conftest import staged_slicer
+from visual_test_support import staged_slicer
 
 from spotultra.commands.design.example import choices
 from spotultra.commands.design.example.slicers import design as slicer_design

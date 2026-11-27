@@ -1,5 +1,5 @@
 import pytest
-from conftest import template_rules
+from visual_test_support import template_rules
 
 from spotultra.core import dax, settings
 from spotultra.core.discovery import joins, profile, render, typehints

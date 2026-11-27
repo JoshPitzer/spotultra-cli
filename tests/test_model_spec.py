@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from conftest import template_rules
+from visual_test_support import template_rules
 
 from spotultra.core import dax, settings
 from spotultra.core.model import spec as model_spec
@@ -174,7 +174,7 @@ def test_compare_prior_year_generates_measures(tmp_path):
     import textwrap
 
     import yaml
-    from conftest import MODEL
+    from catalog_test_support import MODEL
 
     from spotultra.core.catalog import layout as catalog_layout
     from spotultra.core.catalog import packaged as catalog_packaged

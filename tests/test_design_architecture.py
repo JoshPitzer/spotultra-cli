@@ -5,6 +5,19 @@ import pytest
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 PACKAGES = {
+    "commands.develop.evidence": {
+        "messages": set(),
+        "collection": {"messages"},
+        "rendering": {"messages"},
+        "publication": {"messages", "rendering"},
+        "command": {"collection", "publication"},
+    },
+    "commands.design.visuals.visual_catalog": {
+        "common": set(),
+        "inspection": {"common"},
+        "installation": {"common"},
+        "command": {"common", "inspection", "installation"},
+    },
     "core.design": {
         "constants": set(),
         "framing.loading": {"constants", "shades"},
@@ -102,11 +115,11 @@ PACKAGES = {
         "theme": set(),
         "authoring": {"pbir"},
         "fields": {"pbir"},
-        "figure_components": {"controls"},
+        "figure_components": {"controls", "layout"},
         "headers": {"pbir"},
         "text_metrics": {"pbir"},
         "palette": {"fields", "pbir"},
-        "regions": {"layout", "slots"},
+        "regions": {"layout", "slots", "template.scalars"},
         "template.text_runs": {"template.scalars", "theme"},
         "visuals.chrome": {"pbir", "visuals.base"},
         "visuals.base": {"fields", "pbir", "theme"},

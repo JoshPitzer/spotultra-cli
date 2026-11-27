@@ -1,4 +1,5 @@
 from .....core.report import slots
+from .....core.report.layout import bounds
 from .....core.report.template import objects as template_objects
 from .....errors import ProjectError
 from ..measurements import fingerprint
@@ -23,7 +24,7 @@ def problems(entry: dict, modes: dict) -> list[str]:
     expected = {tuple(item[choice["box"]]): item for item in chosen}
     seen = set()
     for item in records:
-        if not isinstance(item, dict) or set(item) != {styled["box"], styled["style"]} or design.as_box(item[styled["box"]]) not in expected:
+        if not isinstance(item, dict) or set(item) != {styled["box"], styled["style"]} or bounds(item[styled["box"]]) not in expected:
             out.append(texts["styles_box"])
             continue
         box = tuple(item[styled["box"]])

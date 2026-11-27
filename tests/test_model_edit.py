@@ -2,7 +2,7 @@ import copy
 import json
 
 import pytest
-from conftest import template_rules
+from visual_test_support import template_rules
 
 from spotultra import config, datafiles
 from spotultra.cli import app

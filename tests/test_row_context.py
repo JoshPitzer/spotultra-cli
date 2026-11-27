@@ -1,5 +1,5 @@
 import pytest
-from conftest import MODEL_PROJECT, WORKSPACE
+from catalog_test_support import MODEL_PROJECT, WORKSPACE
 
 from spotultra import config, datafiles
 from spotultra.commands.develop import check

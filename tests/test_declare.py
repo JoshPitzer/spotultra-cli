@@ -1,26 +1,13 @@
-import json
 import textwrap
 
 import pytest
+from model_test_support import SQL_PROJECT, _project
 
 from spotultra import config
 from spotultra.commands.shared.publish import building, loading
 from spotultra.core.model import declare, tmdl
 from spotultra.core.project import load
 from spotultra.errors import SpecError
-
-SQL_PROJECT = "name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: srv, Database: db}}\n"
-
-
-def _project(project_dir, model: str, project: str = SQL_PROJECT, profile: list[dict] | None = None):
-    (project_dir / "spotultra.yaml").write_text(project)
-    (project_dir / "model.yaml").write_text(textwrap.dedent(model))
-    if profile is not None:
-        folder = project_dir / ".spotultra" / "discovery"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "profile.json").write_text(json.dumps({"tables": profile}))
-    return load(project_dir)
-
 
 ORDERS = """
 name: Shop

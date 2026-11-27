@@ -1,11 +1,18 @@
 import base64
 import json
 import re
+from pathlib import Path
 
 import yaml
+from exchange_test_support import drive
 
 from spotultra import config, datafiles
+from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.sources.connection import kit_items, kit_source
+from spotultra.core import requirement
+from spotultra.core import settings as catalog_settings
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.kit import request as kit_request
 from spotultra.core.profiling import entries
 
@@ -217,3 +224,159 @@ def _body(catalog_root, run, size_only, joins=None, refresh=False):
 
 
 PARENT = {"from": "crm.Contact", "to": "crm.Account", "from_columns": ["ParentAccountID"], "to_columns": ["AccountID"], "origin": "suggested"}
+
+
+CAPACITY = "00000000-0000-4000-8000-0000000000c1"
+
+
+def _table(source, item, planned, rows):
+    status = "planned" if planned else "ok"
+    measured = {"rows_total": None, "rows_profiled": None} if planned else {"rows_total": rows, "rows_profiled": rows}
+    return {
+        "source": source,
+        "item": item,
+        "format": "delta",
+        "status": status,
+        "error": None,
+        "sampled": False,
+        "size_bytes": 2000,
+        "est_scan_bytes": 2000,
+        "strategy": "full",
+        "plan_note": "read whole",
+        **measured,
+    }
+
+
+def _column(source, ordinal, name, data_type, type_class, distinct, low=None, high=None, values=None):
+    text = type_class == "string"
+    return {
+        "source": source,
+        "ordinal": ordinal,
+        "column_name": name,
+        "data_type": data_type,
+        "type_class": type_class,
+        "nulls": 0,
+        "distinct_count": distinct,
+        "min_value": low,
+        "max_value": high,
+        "min_length": 1 if text else None,
+        "max_length": 1 if text else None,
+        "blank_count": 0 if text else None,
+        "listed": values or [],
+    }
+
+
+def _route_measurement(join, unmatched, coverage=1.0):
+    return {
+        "from_source": join["from"].lower(),
+        "from_columns": ",".join(join["from_columns"]),
+        "to_source": join["to"].lower(),
+        "to_columns": ",".join(join["to_columns"]),
+        "from_rows_with_key": 4,
+        "matched_rows": 4 - unmatched,
+        "to_distinct_keys": 1000,
+        "to_keys_referenced": round(coverage * 1000),
+        "from_distinct_keys": round(coverage * 1000) + unmatched,
+        "type_mismatch": False,
+    }
+
+
+REFRESHED = "2026-11-27T10:00:00Z"
+
+
+LATER = "2026-11-28T10:00:00Z"
+
+
+def _kit_of(items, columns, keys, whole, status="ok"):
+    values = [{"source": c["source"], "column_name": c["column_name"], "value": v, "count": n} for c in columns for v, n in c["listed"]]
+    columns = [{k: v for k, v in c.items() if k != "listed"} for c in columns]
+    store, measured = {}, {}
+
+    def run(request):
+        planned, joined, held = request["budget"]["size_only"], request["budget"]["joins_only"], request["store"]["connection"]
+        if planned and not request["refresh"] and held in store:
+            return {**store[held], "run_id": request["run_id"]}
+        tables = [_table(source, item, planned, rows) for source, item, rows in items]
+        if planned:
+            return {"run_id": request["run_id"], "status": "ok", "tables": tables}
+        if joined:
+            pairs = [((j["from"], *j["from_columns"], j["to"], *j["to_columns"]), j) for j in request["joins"]]
+            checked = [_route_measurement(j, 0, whole[key]) if key in whole else _route_measurement(j, 2) for key, j in pairs]
+            profiled, earlier = {**measured[held], "relationships": checked}, store.get(held)
+            if profiled["status"] == "partial" and earlier and earlier["stored"]["status"] == "ok":
+                record = {**earlier["stored"], "attempt": {"refreshed_utc": LATER, "status": "partial"}}
+                store[held] = {**earlier, "stored": record}
+                return {**profiled, "stored": record, "run_id": request["run_id"]}
+            store[held] = {**profiled, "stored": {"refreshed_utc": REFRESHED, "status": profiled["status"]}}
+            return {**store[held], "run_id": request["run_id"]}
+        status = run.status
+        if status == "partial":
+            tables[-1] = {**tables[-1], "status": "failed", "error": "boom"}
+        measured[held] = {"run_id": request["run_id"], "status": status, "tables": tables, "columns": columns, "keys": keys, "values": values}
+        return measured[held]
+
+    run.status = status
+    return run
+
+
+def _crm_kit(status="ok"):
+    return _kit_of(
+        [("account", "Account", 3), ("contact", "Contact", 4)],
+        [
+            _column("account", 1, "AccountID", "int", "numeric", 3, "1", "3"),
+            _column("account", 2, "Status", "string", "string", 2, "A", "I", [["A", 2], ["I", 1]]),
+            _column("contact", 1, "ContactID", "bigint", "numeric", 4, "1", "4"),
+            _column("contact", 2, "AccountID", "bigint", "numeric", 3, "1", "3"),
+        ],
+        [{"source": "account", "columns": "AccountID"}, {"source": "contact", "columns": "ContactID"}],
+        {("Contact", "AccountID", "Account", "AccountID"): 1.0},
+        status,
+    )
+
+
+def _fabric(tenant, *listed):
+    tenant.workspace = {"id": WS, "displayName": "Profiling", "type": "Workspace", "capacityId": CAPACITY}
+    tenant.capacities = [{"id": CAPACITY, "name": "Trial", "sku": "FTL64", "state": "Active"}]
+    tenant.connections = list(listed)
+    tenant.kit = _crm_kit()
+
+
+def _add(tenant, capsys, given, data_source):
+    code, printed, err = drive(["connection", "add", given["id"], "--data-source", data_source], tenant, capsys)
+    assert code == 0, err
+    root = catalog_roots.catalog_root()
+    if not requirement.naming(root, printed["data_source"]):
+        requirement.create(root, "Sales", [printed["data_source"]])
+
+
+def _source(tenant, capsys, given, name):
+    datasource_cmd.run("new", None, name, "files", None, None, None, None)
+    _add(tenant, capsys, given, name)
+
+
+def _tools(tenant):
+    return [tool for tool, _ in tenant.calls]
+
+
+def _run_settings() -> dict:
+    return kit_request.flat_settings(catalog_settings.discovery())
+
+
+def _home(root: Path) -> Path:
+    return root / catalog_layout.PROFILING_DIR
+
+
+def _user(root: Path) -> Path:
+    return _home(root) / catalog_layout.PROFILING_USER_DIR
+
+
+def _write(path: Path, data: dict) -> None:
+    path.write_text(json.dumps(data))
+
+
+def _add_user(root: Path, name: str, source: dict, kind: str | None = None, entry: dict | None = None) -> None:
+    _write(_user(root) / f"{name}.json", source)
+    if kind:
+        manifest = json.loads((_user(root) / "manifest.json").read_text())
+        manifest["connectors"][kind] = entry or {"source": name, "slot": {"type": "MySqlSource"}, "structure": "tabular", "proven": False}
+        _write(_user(root) / "manifest.json", manifest)

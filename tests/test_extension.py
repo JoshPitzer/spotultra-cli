@@ -1,7 +1,7 @@
 import json
 
 import yaml
-from conftest import template_rules
+from visual_test_support import template_rules
 
 from spotultra import config
 from spotultra.core import library, project, settings

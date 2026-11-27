@@ -1,7 +1,7 @@
 import textwrap
 
 import pytest
-from conftest import replay
+from exchange_test_support import replay
 
 from spotultra.commands.develop import ship
 from spotultra.commands.shared import state

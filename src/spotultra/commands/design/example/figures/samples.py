@@ -1,5 +1,6 @@
 from ..... import config, datafiles
 from .....core.report import figure_components, pbir
+from .....core.report.layout import bounds
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
@@ -19,7 +20,7 @@ def text_role(given: object, card: tuple, name: str) -> dict:
     role_keys, style_keys, named = keys["figure_role"], vocab["text_style"], vocab["text_style_values"]
     if not isinstance(given, dict) or set(given) != ROLE_KEYS:
         raise ProjectError(texts["role_keys"].format(name=name))
-    box = figure_components.box(given[role_keys["box"]])
+    box = bounds(given[role_keys["box"]])
     if box is None or not figure_components.contains(card, box):
         raise ProjectError(texts["role_box"].format(name=name, box=given[role_keys["box"]], card=list(card)))
     if given[role_keys["alignment"]] not in vocab["alignment_values"].values():

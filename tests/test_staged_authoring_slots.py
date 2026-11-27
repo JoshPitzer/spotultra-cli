@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import staged_visual
 from PIL import Image, ImageDraw
+from visual_test_support import staged_visual
 
 from spotultra.cli import app
 from spotultra.commands.design.example import staging as example_staging

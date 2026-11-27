@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from conftest import staged_slicer, staged_text, template_rules
 from PIL import Image
+from visual_test_support import staged_slicer, staged_text, template_rules
 
 from spotultra.commands.design.example import choices as example_choices
 from spotultra.commands.design.example import palette as example_palette

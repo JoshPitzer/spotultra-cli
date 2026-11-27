@@ -2,7 +2,8 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import MODEL_PROJECT, WORKSPACE, Tenant, drive, install_data_folder, make_project, serving
+from catalog_test_support import MODEL_PROJECT, WORKSPACE, install_data_folder, make_project
+from exchange_test_support import Tenant, drive, serving
 
 from spotultra.cli import app
 from spotultra.commands.shared import state

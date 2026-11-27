@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import template_rules
 from PIL import Image
+from visual_test_support import template_rules
 
 from spotultra.cli import app
 from spotultra.core import settings

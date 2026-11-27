@@ -1,13 +1,9 @@
 import pytest
+from visual_factory_test_support import _factory
 
 from spotultra.commands.design.example import choices as example_choices
 from spotultra.commands.design.templates import from_example
-from spotultra.core.catalog import packaged as catalog_packaged
-from spotultra.core.model import spec as model_spec
-from spotultra.core.report.fields import Fields
 from spotultra.core.report.layout import Box
-from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals.factory import VisualFactory
 
 
 @pytest.mark.parametrize(
@@ -33,15 +29,6 @@ def test_a_navigator_without_sampled_buttons_still_records_its_direction():
 def test_a_fill_the_ruler_would_see_against_its_surround_is_kept(fill, plain):
     look = example_choices._look({"box": [0, 0, 10, 10], "fill": fill, "around": "#ECEBFB", "ink": "#222130"})
     assert look["plain"] is plain and "box" not in look
-
-
-def _factory(project_dir, layout=None):
-    template = catalog_packaged.shipped_report_template()
-    if layout:
-        template["styles"]["navigation"]["objects"]["layout"] = [{"properties": layout}]
-    model, _ = model_spec.load(project_dir / "model.yaml", rules=template["rules"])
-    theme = Theme.from_data(template["theme"], template["layout"], power_bi=template["power-bi-theme"], styles=template["styles"])
-    return VisualFactory(theme, Fields(model), template["visuals"], template["rules"])
 
 
 def _layout(visual):

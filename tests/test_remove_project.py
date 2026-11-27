@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import MODEL_PROJECT, REPORT_PROJECT, WORKSPACE, make_project
+from catalog_test_support import MODEL_PROJECT, REPORT_PROJECT, WORKSPACE, make_project
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.operate import remove_project

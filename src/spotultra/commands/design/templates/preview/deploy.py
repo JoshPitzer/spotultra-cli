@@ -12,7 +12,7 @@ from .....core.report import slots, writer
 from .....errors import ProjectError, ServiceError
 from .....exchange import instructions, layout, requests, runs
 from ....shared import report_members, target
-from ....shared.publish import refreshing, replacing
+from ....shared.publish import deploying, refreshing, replacing
 from ....shared.session import authorization, command_run
 from ...example import texts as example_texts
 from ..library import appearance, loading, references
@@ -238,16 +238,7 @@ def _deploy_ask(folder: Path, parts: list[dict], workspace_id: str, choice: dict
     item_type, name = pbip.identify(Path(folder))
     decision = layout.names()["decision"]
     item = choice.get(decision["item"])
-    request, arguments = layout.tools()["requests"]["deploy"], layout.tools()["arguments"]
-    return runs.Ask(
-        "deploy",
-        {arguments["workspace"]: workspace_id, arguments["type"]: item_type, arguments["item"]: item},
-        request={request["display_name"]: name, request["payload"]: Path(folder).name},
-        payload=(Path(folder).name, parts),
-        own=key if item and not choice.get(decision["replaced"]) else None,
-        foreign=instructions.text("foreign_item", kind=key, item=item) if choice.get(decision["replaced"]) else None,
-        change=instructions.change("update" if item else "create", type=item_type, name=name, item=item),
-    )
+    return deploying.prepared_deploy(key, workspace_id, item_type, name, Path(folder).name, parts, item, bool(choice.get(decision["replaced"])))
 
 
 def _work(home: Path, args) -> target.Work:

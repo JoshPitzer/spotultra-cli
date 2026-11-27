@@ -1,9 +1,9 @@
-import math
 from dataclasses import dataclass
 
 from ... import config, datafiles
 from . import slots
 from .layout import Box, Frame
+from .template import scalars
 
 
 def _values() -> dict:
@@ -179,7 +179,7 @@ def image_problems(where: str, background: object) -> list[str]:
         out.append(texts["image"].format(where=where))
     if background.get("scaling") not in SCALINGS:
         out.append(texts["scaling"].format(where=where, scalings=config.listed(SCALINGS)))
-    if not (_whole(background.get("transparency")) and 0 <= background["transparency"] <= 100):
+    if not (scalars.whole(background.get("transparency")) and 0 <= background["transparency"] <= 100):
         out.append(texts["transparency"].format(where=where))
     return out
 
@@ -217,11 +217,11 @@ def _region_problems(regions: dict) -> list[str]:
             if not isinstance(region.get(REGION_FIELDS["fill"]), bool):
                 out.append(texts["slicer_fill"])
         if name == REGION["body"]:
-            if _number(region.get("row_fill_min")) and not 0 <= region["row_fill_min"] <= 1:
+            if scalars.number(region.get("row_fill_min")) and not 0 <= region["row_fill_min"] <= 1:
                 out.append(texts["row_fill_min"])
             if region.get("overflow") not in BODY_OVERFLOW:
                 out.append(texts["body_overflow"].format(overflows=config.listed(BODY_OVERFLOW)))
-            if _whole(region.get("row_height")) and _whole(region.get("min_row_height")) and region["min_row_height"] > region["row_height"]:
+            if scalars.whole(region.get("row_height")) and scalars.whole(region.get("min_row_height")) and region["min_row_height"] > region["row_height"]:
                 out.append(texts["min_row_height"])
     return out
 
@@ -248,7 +248,7 @@ def _item_problems(name: str, region: dict, placed: dict[str, str]) -> list[str]
     words = [*(region.get("left") or []), *(region.get("right") or [])] if not out else []
     if sum(w in FLEXIBLE for w in words) > 1:
         out.append(texts["flexible"].format(name=name, items=config.listed(FLEXIBLE)))
-    if _values()["chrome_items"]["slicers"] in words and not (_whole(region.get("capacity")) and region["capacity"] > 0):
+    if _values()["chrome_items"]["slicers"] in words and not (scalars.whole(region.get("capacity")) and region["capacity"] > 0):
         out.append(texts["capacity"].format(name=name))
     return out
 
@@ -256,7 +256,7 @@ def _item_problems(name: str, region: dict, placed: dict[str, str]) -> list[str]
 def _tooltip_problems(tooltip: dict) -> list[str]:
     out = _numbers("tooltip", tooltip, TOOLTIP_KEYS, TOOLTIP_POSITIVE, numeric=tuple(k for k in TOOLTIP_KEYS if k != "row_heights"))
     rows = tooltip.get("row_heights")
-    if not isinstance(rows, dict) or any(not (_whole(rows.get(kind)) and rows[kind] > 0) for kind in ROW_KINDS):
+    if not isinstance(rows, dict) or any(not (scalars.whole(rows.get(kind)) and rows[kind] > 0) for kind in ROW_KINDS):
         out.append(_messages()["row_heights"].format(kinds=config.listed(ROW_KINDS)))
     return out
 
@@ -264,7 +264,7 @@ def _tooltip_problems(tooltip: dict) -> list[str]:
 def _fit_problems(fit: dict) -> list[str]:
     texts = _messages()
     out = [texts["fit_key"].format(key=key) for key in fit if key not in (*FIT_NUMBERS, "samples", "units")]
-    out += [texts["fit_number"].format(key=key) for key in FIT_NUMBERS if not _positive(fit.get(key))]
+    out += [texts["fit_number"].format(key=key) for key in FIT_NUMBERS if not scalars.positive(fit.get(key))]
     samples, units = fit.get("samples"), fit.get("units")
     if not isinstance(samples, dict) or any(not samples.get(kind) for kind in SAMPLE_KINDS):
         out.append(texts["samples"].format(kinds=config.listed(SAMPLE_KINDS)))
@@ -272,11 +272,11 @@ def _fit_problems(fit: dict) -> list[str]:
         return [*out, texts["units_mapping"]]
     out += [texts["unit_key"].format(key=key) for key in units if key not in ALL_UNIT_KEYS]
     out += [texts["unit_missing"].format(key=key) for key in UNIT_KEYS if not units.get(key)]
-    if _number(units.get("precision")) and not (_whole(units["precision"]) and units["precision"] >= 0):
+    if scalars.number(units.get("precision")) and not (scalars.whole(units["precision"]) and units["precision"] >= 0):
         out.append(texts["precision"])
     out += [texts["unit_text"].format(key=key) for key in ("currency_scale", "other_scale") if units.get(key) and not str(units[key]).isdigit()]
-    out += [texts["unit_number"].format(key=key) for key in ("currency_min_digits", "precision") if not _number(units.get(key))]
-    out += [texts["unit_list"].format(key=key) for key in ("never_scale", "currency_signs") if not _texts(units.get(key))]
+    out += [texts["unit_number"].format(key=key) for key in ("currency_min_digits", "precision") if not scalars.number(units.get(key))]
+    out += [texts["unit_list"].format(key=key) for key in ("never_scale", "currency_signs") if not scalars.texts(units.get(key))]
     return out
 
 
@@ -286,9 +286,11 @@ def _numbers(where: str, section: dict, keys: tuple[str, ...], positive: tuple[s
         return [texts["mapping"].format(where=where)]
     numeric = keys if numeric is None else numeric
     out = [texts["key_missing"].format(where=where, key=key) for key in keys if key not in section]
-    out += [texts["whole"].format(where=where, key=key) for key in numeric if key in section and not _whole(section[key])]
-    out += [texts["not_negative"].format(where=where, key=key) for key in numeric if _whole(section.get(key)) and section[key] < 0 and key not in positive]
-    out += [texts["positive"].format(where=where, key=key) for key in positive if _whole(section.get(key)) and section[key] <= 0]
+    out += [texts["whole"].format(where=where, key=key) for key in numeric if key in section and not scalars.whole(section[key])]
+    out += [
+        texts["not_negative"].format(where=where, key=key) for key in numeric if scalars.whole(section.get(key)) and section[key] < 0 and key not in positive
+    ]
+    out += [texts["positive"].format(where=where, key=key) for key in positive if scalars.whole(section.get(key)) and section[key] <= 0]
     return out
 
 
@@ -298,19 +300,3 @@ def _background(value: object) -> bool:
     return value == NONE or (
         isinstance(value, str) and bool(value) and (value.startswith(prefix) or (value.startswith(slot["open"]) and value.endswith(slot["close"])))
     )
-
-
-def _positive(value: object) -> bool:
-    return _number(value) and value > 0
-
-
-def _whole(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _texts(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(v, str) and v for v in value)
-
-
-def _number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)

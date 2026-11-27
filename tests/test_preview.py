@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import BOUND_MODEL, TENANT, WORKSPACE, drive, prebound_catalog, preview_model
+from catalog_test_support import BOUND_MODEL, TENANT, WORKSPACE
+from exchange_test_support import drive
+from visual_test_support import prebound_catalog, preview_model
 
 from spotultra.cli import parser as cli_parser
 from spotultra.commands.design.templates import report_template

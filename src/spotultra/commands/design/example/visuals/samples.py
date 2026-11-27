@@ -3,6 +3,7 @@ import math
 from ..... import config, datafiles
 from .....core.design import shades
 from .....core.report import pbir
+from .....core.report.layout import bounds
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
@@ -19,16 +20,10 @@ def messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["visuals"]
 
 
-def boxed(value: object) -> tuple | None:
-    if not isinstance(value, list) or len(value) != 4 or any(type(number) is not int for number in value):
-        return None
-    return tuple(value) if value[0] < value[2] and value[1] < value[3] else None
-
-
 def sampled(value: object, parent: tuple, name: str) -> list | None:
     if value is None:
         return None
-    box = boxed(value)
+    box = bounds(value)
     if box is None or not (parent[0] <= box[0] < box[2] <= parent[2] and parent[1] <= box[1] < box[3] <= parent[3]):
         raise ProjectError(messages()["sample_box"].format(name=name, value=value, parent=list(parent)))
     return list(box)
@@ -98,7 +93,7 @@ def shadowed(value: object, size=None):
     texts, keys = messages(), records()["visual_shadow"]
     if not isinstance(value, dict) or set(value) != SHADOW_KEYS:
         raise ProjectError(texts["shadow"])
-    evidence = boxed(value[keys["evidence"]])
+    evidence = bounds(value[keys["evidence"]])
     if evidence is None or min(evidence) < 0 or (size and (evidence[2] > size[0] or evidence[3] > size[1])):
         raise ProjectError(texts["shadow_evidence"])
     if value[keys["position"]] not in pbir.names()["visual_shadow_values"]["positions"]:

@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
 
 import pytest
-from conftest import install_data_folder
+from catalog_test_support import install_data_folder
 
 from spotultra.errors import ServiceError
 from spotultra.exchange import client, endpoint, layout

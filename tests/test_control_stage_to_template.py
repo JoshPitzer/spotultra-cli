@@ -2,8 +2,8 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import template_rules
 from PIL import Image, ImageDraw
+from visual_test_support import template_rules
 
 from spotultra.commands.design.example import command as example
 from spotultra.commands.design.example import staging as example_staging

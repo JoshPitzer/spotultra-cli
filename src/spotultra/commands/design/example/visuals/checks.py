@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from .....core.report import authoring as native_authoring
 from .....core.report import pbir, slots
+from .....core.report.layout import bounds
 from .....core.report.template import objects as template_objects
 from .....core.report.template import scalars as template_scalars
 from .....errors import ProjectError
@@ -85,7 +86,7 @@ def problems(entry: dict, registry: dict | None = None, authoring: dict | None =
         return [*out, texts["styles_list"]]
     expected, seen = {tuple(item[choice["box"]]): item for item in chosen}, set()
     for item in records:
-        if not isinstance(item, dict) or set(item) != {styled["box"], styled["style"]} or samples.boxed(item[styled["box"]]) not in expected:
+        if not isinstance(item, dict) or set(item) != {styled["box"], styled["style"]} or bounds(item[styled["box"]]) not in expected:
             out.append(texts["styles_box"])
             continue
         box = tuple(item[styled["box"]])

@@ -1,5 +1,6 @@
 from ..... import config, datafiles
 from .....core.report import figure_components, pbir
+from .....core.report.layout import bounds
 from .....errors import ProjectError
 from .. import measurements
 from . import components, samples
@@ -62,7 +63,7 @@ def validate(entry: dict, given: object) -> list[dict]:
     for item in given:
         if not isinstance(item, dict) or set(item) - {choice["components"]} != CHOICE_KEYS:
             raise ProjectError(texts["choice_keys"].format(keys=config.listed(sorted(CHOICE_KEYS))))
-        box = figure_components.box(item[choice["box"]])
+        box = bounds(item[choice["box"]])
         if box is None or box not in cards:
             raise ProjectError(texts["card_box"])
         if box in chosen:

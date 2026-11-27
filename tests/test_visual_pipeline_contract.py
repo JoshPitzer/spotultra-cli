@@ -3,8 +3,8 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from conftest import prebound_catalog, staged_text, staged_visual
 from PIL import Image, ImageDraw
+from visual_test_support import prebound_catalog, staged_text, staged_visual
 
 from spotultra.commands.design.example.visuals import checks as visual_checks
 from spotultra.commands.design.example.visuals import design as visual_design

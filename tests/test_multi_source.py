@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import MODEL_PROJECT, WORKSPACE, drive, replay
+from catalog_test_support import MODEL_PROJECT, WORKSPACE
+from exchange_test_support import drive, replay
 
 from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.requirements import datasource as datasource_cmd

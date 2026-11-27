@@ -1,5 +1,7 @@
 import pytest
-from conftest import WORKSPACE, replay, template_rules
+from catalog_test_support import WORKSPACE
+from exchange_test_support import replay
+from visual_test_support import template_rules
 
 from spotultra.commands.shared import state
 from spotultra.commands.shared.publish import building, deployment

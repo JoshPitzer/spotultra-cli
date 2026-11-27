@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import BOUND_MODEL, REPORT_PROJECT, WORKSPACE, install_data_folder
+from catalog_test_support import BOUND_MODEL, REPORT_PROJECT, WORKSPACE, install_data_folder
 
 from spotultra import config
 from spotultra.cli import app
