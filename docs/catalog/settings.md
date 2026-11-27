@@ -4,7 +4,7 @@
 
 ## How settings get into a catalog
 
-`catalog init` copies the package’s `src/spotultra/data/settings/` tree into the catalog's `_settings/`; run again in an existing catalog, it adds the files and the YAML keys a newer SpotUltra ships that the catalog lacks, and keeps every value the catalog holds. It gives the shipped template a catalog-specific GUID and records the default in `report-templates.json`. It saves the theme’s initial primary and named colours in `report-templates/palette-baseline.yaml`. Template promotion compares the selected template with that catalog baseline when applying a reviewed image palette, preserving hand-set colours.
+`catalog init` copies the package’s `src/spotultra/data/settings/` tree into the catalog's `_settings/`; run again in an existing catalog, it adds the files and the YAML keys a newer SpotUltra ships that the catalog lacks, and keeps every value the catalog holds; `--force` rewrites every file, keeping a chosen default template or logo while it exists. It gives the shipped template a catalog-specific GUID and records the default in `report-templates.json`. It saves the theme’s initial primary and named colours in `report-templates/palette-baseline.yaml`. Template promotion compares the selected template with that catalog baseline when applying a reviewed image palette, preserving hand-set colours.
 
 ## What is there
 

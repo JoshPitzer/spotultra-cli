@@ -1,19 +1,24 @@
 import json
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
+from ...errors import ProjectError
 from .. import storage
 from . import layout
 
 
 def inventory(root: Path) -> dict:
+    path, key = root / layout.INVENTORY_FILE, layout.exchange_names()["inventory"]["deployed"]
+    if not path.exists():
+        return {key: []}
     try:
-        data = json.loads((root / layout.INVENTORY_FILE).read_text())
-    except (OSError, ValueError):
-        data = {}
-    key = layout.exchange_names()["inventory"]["deployed"]
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["unreadable"].format(path=path, error=e)) from None
     deployed = data.get(key) if isinstance(data, dict) else None
-    return {key: [e for e in deployed if isinstance(e, dict)] if isinstance(deployed, list) else []}
+    if not isinstance(deployed, list):
+        raise ProjectError(layout.messages("inventory")["not_inventory"].format(path=path, key=key))
+    return {key: [e for e in deployed if isinstance(e, dict)]}
 
 
 def _key(entry: dict) -> tuple:

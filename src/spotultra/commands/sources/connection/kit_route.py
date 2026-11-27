@@ -7,6 +7,7 @@ import yaml
 
 from .... import config
 from ....core import settings
+from ....core.catalog import install as catalog_install
 from ....core.catalog import layout as catalog_layout
 from ....core.catalog import packaged
 from ....core.kit import names as kit_names
@@ -29,6 +30,9 @@ def _fabric(answer) -> bool:
 
 
 def _reached(root: Path, connection_id: str, connection_type: str, path: str) -> tuple[str, dict | None]:
+    old = catalog_install.stale(root)
+    if old:
+        raise ProjectError(messages.texts()["kit_shipped"].format(files=config.listed(str(p) for p in old)))
     held = entries.entry(root, connection_type)
     if held is not None:
         origin, entry = held

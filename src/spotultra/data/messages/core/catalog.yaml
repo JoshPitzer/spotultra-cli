@@ -52,6 +52,8 @@ install:
 roots:
   unreadable: "{marker}: unreadable scaffold: {error}"
   not_scaffold: "{marker}: expected a scaffold with scaffold_version"
+inventory:
+  not_inventory: "{path}: expected a mapping whose {key} is a list of deployments; it is left as it is, so correct it or restore it from a backup"
 mapping:
   not_mapping: "{path}: expected an object of data-source-id to connections"
 packaged:

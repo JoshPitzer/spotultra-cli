@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -109,23 +110,48 @@ def test_add_refuses_unknown_connections_missing_arguments_and_a_second_data_sou
     assert not _home(catalog_root, UNKNOWN).exists()
     _add(tenant, capsys, LISTED[0]["id"], "Halverson CRM")
     code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", erp], tenant, capsys)
-    assert code == 2 and "already reaches data source Halverson CRM" in err
+    assert code == 2 and "for data source Halverson CRM" in err and "nothing was changed" in err
     assert catalog_mapping.mapping(catalog_root)[erp]["connections"] == {}
 
 
-def test_add_restores_a_data_source_lost_from_the_mapping_from_the_connections_record(catalog_root, tenant, capsys):
+def test_add_restores_a_lost_mapping_entry_from_the_data_source_the_connections_record_names(catalog_root, tenant, capsys):
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
     erp = datasource_cmd.run("new", None, "ERP", "relational", None, None, None, None)["data_source"]
     tenant.connections = LISTED
     _add(tenant, capsys, LISTED[0]["id"], crm)
+    _add(tenant, capsys, LISTED[1]["id"], erp)
     held = catalog_mapping.mapping(catalog_root)
+    catalog_mapping.write_mapping(catalog_root, {})
+    _add(tenant, capsys, LISTED[1]["id"], erp)
+    code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", erp], tenant, capsys)
+    assert code == 2 and f"recorded in {_home(catalog_root, LISTED[0]['id']) / connection.RECORD_FILE} for data source Halverson CRM ({crm})" in err
+    assert catalog_mapping.mapping(catalog_root) == {erp: held[erp]}
+    assert json.loads((_home(catalog_root, LISTED[0]["id"]) / connection.RECORD_FILE).read_text())["data_source"] == crm
+    code, printed, err = drive(["connection", "add", LISTED[0]["id"]], tenant, capsys)
+    assert code == 0 and printed["data_source"] == crm and "Halverson CRM now has this connection" in printed["next"], err
+    assert catalog_mapping.mapping(catalog_root) == held
+
+
+def test_add_never_writes_a_mapping_the_connections_record_contradicts(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    datasource_cmd.run("new", None, "ERP", "relational", None, None, None, None)
+    tenant.connections = LISTED
+    _add(tenant, capsys, LISTED[0]["id"], crm)
     catalog_mapping.write_mapping(catalog_root, {})
     code, _, err = drive(["connection", "add", LISTED[1]["id"], "--data-source", crm], tenant, capsys)
     assert code == 2 and f"data source {crm} is not in mapping.json" in err
-    code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", erp], tenant, capsys)
-    assert code == 2 and f"data source {erp} is not in mapping.json" in err
-    _add(tenant, capsys, LISTED[0]["id"], crm)
-    assert catalog_mapping.mapping(catalog_root) == {crm: held[crm]}
+    code, _, err = drive(["connection", "add", LISTED[1]["id"]], tenant, capsys)
+    assert code == 2 and "needs --data-source" in err
+    path = _home(catalog_root, LISTED[0]["id"]) / connection.RECORD_FILE
+    record = json.loads(path.read_text())
+    path.write_text(json.dumps({**record, "tenant_id": "another-tenant"}))
+    code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", crm], tenant, capsys)
+    assert code == 2 and f"under tenant another-tenant, not the saved tenant {TENANT}" in err
+    path.write_text(json.dumps(record))
+    shutil.rmtree(catalog_root / catalog_layout.DATA_SOURCES_DIR / crm)
+    code, _, err = drive(["connection", "add", LISTED[0]["id"], "--data-source", "ERP"], tenant, capsys)
+    assert code == 2 and f"for data source {crm}, which the catalog no longer holds" in err
+    assert catalog_mapping.mapping(catalog_root) == {} and json.loads(path.read_text()) == record
 
 
 def test_probe_and_discover_refuse_a_connection_whose_data_source_no_requirement_names(catalog_root, tenant, capsys):

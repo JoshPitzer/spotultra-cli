@@ -725,6 +725,7 @@ time_format:
 catalog_report:
   catalog: catalog
   added: added
+  refreshed: refreshed
   requirements: requirements
   data_sources: data_sources
   connections: connections

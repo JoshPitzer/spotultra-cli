@@ -350,7 +350,12 @@ def test_settings_an_earlier_catalog_lacks_are_named_and_catalog_init_adds_only_
     code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys)
     assert code == 2 and "profiling.options.approx_rsd" in err and "top_values" not in err and "`spotultra catalog init`," in err
     assert "deploy_item" not in _tools(tenant)
-    assert catalog_cmd.init()["added"] == [f"{path}: profiling.options.approx_rsd"]
+    manifest = catalog_root / catalog_layout.PROFILING_DIR / catalog_layout.PROFILING_SHIPPED_DIR / catalog_layout.PROFILING_MANIFEST
+    manifest.write_text('{"connectors": {}}')
+    code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys)
+    assert code == 2 and str(manifest) in err and "is not the one this SpotUltra ships" in err and "`spotultra catalog init`," in err
+    done = catalog_cmd.init()
+    assert done["added"] == [f"{path}: profiling.options.approx_rsd"] and done["refreshed"] == [str(manifest)]
     _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
     sent = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "plan"))])
     assert "top_values" not in sent["options"] and sent["budget"]["memory_share"] == 0.25 and "approx_rsd" in sent["options"]

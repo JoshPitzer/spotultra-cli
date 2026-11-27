@@ -166,11 +166,16 @@ def test_init_with_force_never_rewrites_what_the_catalog_has_recorded(data):
     (profiling / catalog_layout.PROFILING_USER_DIR / "mine.json").write_text('{"b": 2}\n')
     (profiling / ".spotultra").mkdir()
     (profiling / ".spotultra" / "state.json").write_text('{"c": 3}\n')
+    logos = catalog_logos.logos_dir(root)
+    (logos / "mine.png").write_bytes(next(p for p in logos.iterdir() if p.suffix == ".png").read_bytes())
+    (logos / catalog_layout.DEFAULT_LOGO_FILE).write_text('{"default": "mine"}\n')
+    created = json.loads((root / catalog_layout.SCAFFOLD_FILE).read_text())["created_utc"]
     before = _recorded(root)
     assert json.loads((root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.MAPPING_FILE).read_text())[crm]["connections"]
     assert json.loads((root / catalog_layout.INVENTORY_FILE).read_text())["deployed"]
     catalog_cmd.init(force=True)
-    assert _recorded(root) == before
+    assert _recorded(root) == before and json.loads((root / catalog_layout.SCAFFOLD_FILE).read_text())["created_utc"] == created
+    assert json.loads((logos / catalog_layout.DEFAULT_LOGO_FILE).read_text()) == {"default": "mine"}
     assert catalog_cmd.init()["added"] == [] and _recorded(root) == before
 
 
@@ -190,12 +195,23 @@ def test_init_in_an_existing_catalog_adds_only_what_it_lacks(data):
     with pytest.raises(ProjectError, match=r"missing:\nprofiling_notebook\n`spotultra catalog init` adds"):
         catalog_naming.naming(root)
     (settings / catalog_layout.README_FILE).unlink()
-    added = catalog_cmd.init()["added"]
+    profiling = root / catalog_layout.PROFILING_DIR
+    shipped = profiling / catalog_layout.PROFILING_SHIPPED_DIR
+    manifest, guide = shipped / catalog_layout.PROFILING_MANIFEST, profiling / catalog_layout.README_FILE
+    expected = {p: p.read_bytes() for p in (manifest, guide, root / catalog_layout.README_FILE)}
+    manifest.write_text('{"connectors": {}}')
+    guide.write_text("older")
+    (root / catalog_layout.README_FILE).write_text("older")
+    (shipped / "retired.json").write_text("{}")
+    done = catalog_cmd.init()
+    added = done["added"]
     assert added == [str(settings / catalog_layout.README_FILE), f"{discovery}: profiling.options.approx_rsd", f"{naming_file}: profiling_notebook"]
+    assert sorted(done["refreshed"]) == sorted(str(p) for p in (manifest, guide, root / catalog_layout.README_FILE, shipped / "retired.json"))
+    assert {p: p.read_bytes() for p in expected} == expected and not (shipped / "retired.json").exists()
     now = yaml.safe_load(discovery.read_text())
     assert now["profiling"]["budget"]["memory_share"] == 0.25 and now["profiling"]["options"]["retired"] == 1 and "approx_rsd" in now["profiling"]["options"]
     assert catalog_naming.naming(root)["report"] == "R - {name}" and catalog_naming.naming(root)["profiling_notebook"]
-    assert catalog_cmd.init()["added"] == []
+    assert catalog_cmd.init()["added"] == [] and catalog_cmd.init()["refreshed"] == []
 
 
 def test_status_counts_folders_and_reports_missing_ones(data):
@@ -616,7 +632,13 @@ def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     assert "item_id" not in state.item(project, "semantic_model") and state.item(project, "discovery")["item_id"] == DISCOVERY_ITEM
     assert state.forget(project, WORKSPACE, "nope") == 0
     (root / catalog_layout.INVENTORY_FILE).write_text("not json")
-    assert catalog_inventory.inventory(root) == {"deployed": []}
+    with pytest.raises(ProjectError, match=r"inventory\.json: unreadable"):
+        state.record(project, "semantic_model", workspace_id=WORKSPACE, item_id=LATER_MODEL_ITEM, deployed_at="2026-01-01T00:06:00Z")
+    assert (root / catalog_layout.INVENTORY_FILE).read_text() == "not json"
+    (root / catalog_layout.INVENTORY_FILE).write_text('{"deployed": {}}')
+    with pytest.raises(ProjectError, match="is a list of deployments; it is left as it is"):
+        catalog_inventory.inventory(root)
+    (root / catalog_layout.INVENTORY_FILE).unlink()
     state.record(project, "semantic_model", workspace_id=WORKSPACE, item_id=LATER_MODEL_ITEM, deployed_at="2026-01-01T00:06:00Z")
     assert [e["item_id"] for e in catalog_inventory.inventory(root)["deployed"]] == [LATER_MODEL_ITEM]
 

@@ -58,18 +58,19 @@ def run(args):
     if action == actions["probe"]:
         return _confirmed(probe(root, connection_id, workspace, replace, work=work), workspace, parent)
     data_source = getattr(args, instructions.dest("data_source"))
-    if not data_source:
-        raise ProjectError(messages.texts()["needs_data_source"])
-    home = datasource.locate(root, data_source)
     tenant = catalog_roots.tenant()
+    given = datasource.locate(root, data_source).name if data_source else None
+    chosen = connection.recorded_source(root, connection_id, given, tenant)
+    if not chosen:
+        raise ProjectError(messages.texts()["needs_data_source"])
     [listed] = work.round([runs.Ask("connections")])
     available = listed.answer(names["downloads"]["connection_list"]) or []
     found = [c for c in available if str(c.get(names["members"]["connection_id"])) == connection_id]
     if not found:
         _discard(root, connection_id)
         raise ProjectError(instructions.text("connection_not_listed", connection=connection_id))
-    stored = connection.store(root, found[0], home.name, tenant)
-    stored[names["result"]["next"]] = messages.texts()["next_added"].format(name=datasource.record(home)["name"], mapping=catalog_layout.MAPPING_FILE)
+    stored = connection.store(root, found[0], chosen, tenant)
+    stored[names["result"]["next"]] = messages.texts()["next_added"].format(name=datasource.label(root, chosen), mapping=catalog_layout.MAPPING_FILE)
     return stored
 
 

@@ -2,7 +2,7 @@
 
 Each kind of source a Fabric connection reaches has a source file here: JSON holding the questions SpotUltra asks the source, written in that source's own language (SQL for a database, paths and queries for an API). The source answers them inside Fabric, so only the answers leave it and no rows are copied. A `manifest.json` entry names, for each Fabric connection type, its source file, `slot` (the source object of the pipeline Copy step that sends each question) and whether it is `proven`.
 
-- `shipped/` is SpotUltra's set, and none of its entries is proven. `catalog init --force` rewrites it, so never change it.
+- `shipped/` is SpotUltra's set, and none of its entries is proven. `catalog init` rewrites it, so never change it.
 - An entry for files and tables Fabric reads where they are, in OneLake or through a shortcut, holds `files` instead of `source` and `slot`: patterns of the connection's path, each with the address it is read at (`read`) or the `shortcut` target that reaches it; `shipped/manifest.json` has the `AzureDataLakeStorage` entry.
 - `user/` holds the files you add, with its own `manifest.json`. SpotUltra never rewrites it. For one connection type, an entry here wins over the shipped one.
 

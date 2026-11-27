@@ -22,12 +22,12 @@ def create(force: bool = False) -> dict:
         return complete(root)
     for name in layout.DIRS:
         (root / name).mkdir(parents=True, exist_ok=True)
-    scaffold = {keys["scaffold_version"]: layout.SCAFFOLD_VERSION, keys["created_utc"]: config.now()}
+    scaffold = {keys["scaffold_version"]: layout.SCAFFOLD_VERSION, keys["created_utc"]: _created(marker) or config.now()}
     storage.atomic_json(marker, scaffold)
     _recorded(root)
-    (root / layout.README_FILE).write_text(roots.readme())
+    refresh(root)
     write_settings(root, force)
-    write_profiling(root, force)
+    write_profiling(root)
     return {names["catalog_report"]["catalog"]: str(root), **scaffold}
 
 
@@ -36,13 +36,46 @@ def complete(root: Path) -> dict:
     for name in layout.DIRS:
         (root / name).mkdir(parents=True, exist_ok=True)
     _recorded(root)
-    if not (root / layout.README_FILE).exists():
-        (root / layout.README_FILE).write_text(roots.readme())
+    refreshed = [str(p) for p in refresh(root) if p in before]
     keys = write_settings(root)
     write_profiling(root)
     report = layout.exchange_names()["catalog_report"]
     added = [str(p) for p in sorted(_files(root) - before)] + keys
-    return {report["catalog"]: str(root), **roots.read(root), report["added"]: added}
+    return {report["catalog"]: str(root), **roots.read(root), report["added"]: added, report["refreshed"]: refreshed}
+
+
+def _created(marker: Path) -> str | None:
+    try:
+        return roots.read(marker.parent).get(layout.exchange_names()["scaffold"]["created_utc"])
+    except ProjectError:
+        return None
+
+
+def _ours(root: Path) -> dict[Path, bytes]:
+    source, home = packaged.profiling_source(), root / layout.PROFILING_DIR
+    files = [source / layout.README_FILE, *sorted(p for p in (source / layout.PROFILING_SHIPPED_DIR).iterdir() if p.is_file())]
+    return {home / p.relative_to(source): p.read_bytes() for p in files}
+
+
+def stale(root: Path) -> list[Path]:
+    ours, shipped = _ours(root), root / layout.PROFILING_DIR / layout.PROFILING_SHIPPED_DIR
+    extra = sorted(p for p in shipped.iterdir() if p not in ours) if shipped.is_dir() else []
+    return [p for p, content in ours.items() if not p.is_file() or p.read_bytes() != content] + extra
+
+
+def refresh(root: Path) -> list[Path]:
+    ours, readme = _ours(root), root / layout.README_FILE
+    found = stale(root) + ([readme] if not readme.is_file() or readme.read_text() != roots.readme() else [])
+    for path in found:
+        if path == readme:
+            storage.atomic_text(path, roots.readme())
+        elif path in ours:
+            storage.atomic_write(path, ours[path])
+        elif path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+    return found
 
 
 def _files(root: Path) -> set[Path]:
@@ -97,22 +130,10 @@ def _missing(shipped: dict, held: dict, within: tuple = ()) -> list[tuple]:
     return found
 
 
-def write_profiling(root: Path, force: bool = False) -> Path:
-    source, home = packaged.profiling_source(), root / layout.PROFILING_DIR
-    shipped = home / layout.PROFILING_SHIPPED_DIR
-    packaged_files = [source / layout.README_FILE, *sorted(p for p in (source / layout.PROFILING_SHIPPED_DIR).iterdir() if p.is_file())]
-    for packaged_file in packaged_files:
-        target = home / packaged_file.relative_to(source)
-        if force or not target.exists():
-            storage.atomic_write(target, packaged_file.read_bytes())
-    kept = {p.name for p in packaged_files}
-    for stale in sorted(p for p in shipped.iterdir() if force and p.name not in kept):
-        if stale.is_dir():
-            shutil.rmtree(stale)
-        else:
-            stale.unlink()
+def write_profiling(root: Path) -> Path:
+    home = root / layout.PROFILING_DIR
     user = home / layout.PROFILING_USER_DIR
-    user.mkdir(exist_ok=True)
+    user.mkdir(parents=True, exist_ok=True)
     if not (user / layout.PROFILING_MANIFEST).exists():
         storage.atomic_json(user / layout.PROFILING_MANIFEST, {layout.exchange_names()["profiling_manifest"]["connectors"]: {}})
     return home
