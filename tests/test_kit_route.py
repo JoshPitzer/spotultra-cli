@@ -483,3 +483,34 @@ def test_project_discovery_and_connection_profile_publish_identical_files(catalo
     assert reused["reused"] == CRM["id"] and not tenant.calls
     for output in (PROFILE_FILE, f"{WORK_DIR}/{DISCOVERY_DIR}/profile.json", f"{WORK_DIR}/{DISCOVERY_DIR}/model.draft.yaml"):
         assert (project_dir / output).read_bytes() == (connection_dir / output).read_bytes()
+
+
+def test_files_refresh_retries_record_publication_without_rerunning_notebooks(catalog_root, tenant, capsys, monkeypatch):
+    from spotultra.core import raw
+    from spotultra.errors import ProjectError
+
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS, "--refresh"])
+    argv = plan["needs_user"]["then"][1:]
+    home = connection.home(catalog_root, CRM["id"])
+    work = home / WORK_DIR / DISCOVERY_DIR
+    record = home / connection.RECORD_FILE
+    paths = [home / PROFILE_FILE, work / "profile.json", work / "model.draft.yaml"]
+    before = record.read_bytes()
+    write_json = raw.write_json
+
+    def interrupt(path, value):
+        if path == record and "profile" in value:
+            raise ProjectError("fixture publication interrupted")
+        write_json(path, value)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(raw, "write_json", interrupt)
+        code, _, err = drive(argv, tenant, capsys)
+    assert code == 2 and "fixture publication interrupted" in err
+    assert record.read_bytes() == before and not any(path.exists() for path in paths)
+    tenant.calls.clear()
+    code, result, err = drive(argv, tenant, capsys)
+    assert code == 0 and result["status"] == "ok" and all(path.is_file() for path in paths), err
+    assert not any(tool in {"run_item_job", "deploy_item"} for tool, _ in tenant.calls)

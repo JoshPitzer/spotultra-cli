@@ -49,9 +49,10 @@ class Authorization(Protocol):
 _open: ContextVar[tuple["Run", ...]] = ContextVar("spotultra_runs", default=())
 
 
-def finish() -> None:
-    for run in _open.get():
-        run.finish()
+def finish(complete: bool = True) -> None:
+    if complete:
+        for run in _open.get():
+            run.finish()
     _open.set(())
 
 

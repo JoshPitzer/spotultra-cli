@@ -26,5 +26,5 @@ def project_run(found: project.Project, args) -> runs.Run:
     return runs.Run(subject, args.command, given, options(args, found.dir), project_authorization(found), lambda kind: state.forget_kind(found, kind))
 
 
-def finish_runs() -> None:
-    runs.finish()
+def finish_runs(complete: bool = True) -> None:
+    runs.finish(complete)

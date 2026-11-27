@@ -1166,5 +1166,5 @@ def test_database_kit_record_failure_restores_files_and_reuses_completed_measure
     code, result, err = drive(argv, tenant, capsys)
     assert code == 0 and result["status"] == "ok", err
     assert lake.asked == measured and {path: len(history) for path, history in lake.lake.delta.items()} == versions
-    assert not any(tool == "deploy_item" for tool, _ in tenant.calls)
+    assert not any(tool in {"deploy_item", "run_item_job"} for tool, _ in tenant.calls), [tool for tool, _ in tenant.calls]
     assert paths[-1].exists() is not empty and not _held(catalog_root)["kit_run"]

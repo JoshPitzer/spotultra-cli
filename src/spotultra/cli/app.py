@@ -60,8 +60,7 @@ def main(argv: list[str] | None = None) -> None:
         print(vocabulary.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
         sys.exit(names["exit_codes"]["error"])
     finally:
-        if closed:
-            command_run.finish_runs()
+        command_run.finish_runs(complete=closed)
         if logged:
             ended = datetime.now(timezone.utc)
             failure = sys.exc_info()[1]
