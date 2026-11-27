@@ -9,6 +9,7 @@ from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup import catalog as catalog_cmd
 from spotultra.commands.sources.connection import kit_items, kit_state
 from spotultra.core import connection, requirement
+from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.discovery import joins as discovery_joins
@@ -536,3 +537,23 @@ def test_the_connection_listing_and_the_catalog_report_say_a_profile_is_partial(
     code, report, err = drive(["catalog"], tenant, capsys)
     found = [c for r in report["state"]["requirements"] for s in r["data_sources"] for c in s["connections"]]
     assert code == 0 and [c["profile_status"] for c in found] == ["partial"], err
+
+
+def test_an_older_catalogs_shipped_manifest_is_refused_and_plain_init_brings_the_structures_leaving_recorded_state(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    tenant.kit = _crm_kit("partial")
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    _profiled(tenant, capsys, catalog_root, CRM)
+    home = catalog_root / catalog_layout.PROFILING_DIR
+    shipped, user, state = (home / "shipped" / "manifest.json"), (home / "user" / "manifest.json"), kit_state.path(catalog_root)
+    older = json.loads(shipped.read_text())
+    older.pop("structures")
+    shipped.write_text(json.dumps(older))
+    user.write_text(json.dumps({"structures": {"lean": {"tables": "rows"}}, "connectors": {}}))
+    held = {path: path.read_text() for path in (user, state)}
+    code, _, err = drive(["connection", "discover", CRM["id"]], tenant, capsys)
+    assert code == 2 and str(shipped) in err and "Run `spotultra catalog init`" in err, err
+    catalog_install.create()
+    assert "structures" in json.loads(shipped.read_text()) and {path: path.read_text() for path in (user, state)} == held
+    _add(tenant, capsys, CRM, "Halverson CRM")
+    assert json.loads((connection.home(catalog_root, CRM["id"]) / connection.RECORD_FILE).read_text())["profile"]["status"] == "partial"
