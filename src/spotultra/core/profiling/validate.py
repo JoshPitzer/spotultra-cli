@@ -1,6 +1,7 @@
+import re
 from pathlib import Path
 
-from ... import config
+from ... import config, datafiles
 from ...errors import ProjectError, SpecError
 from . import entries as held_entries
 from . import files, names, paths, render, resolve
@@ -37,31 +38,19 @@ def measure_problems(file: Path, source: dict, spec: dict) -> list[str]:
     return problems
 
 
-def _read_inputs(spec: dict, inputs: dict, clause: str, rows: int) -> dict:
-    rendered_clause = clause.format_map({**spec["read_templates"]["sampling_clause"], "rows": rows})
-    return {**inputs, "rows": rows, "sampling_clause": rendered_clause}
-
-
 def bounded_read_problems(file: Path, source: dict, spec: dict) -> list[str]:
     problems = []
+    patterns = config.data(*datafiles.PROFILING_KIT_SETTINGS)["row_unit_reads"]
     for path, feature in spec.get("bounded_reads", {}).items():
-        template = paths.lookup(source, path)
-        if not paths.lookup(source, feature) or not isinstance(template, str):
+        if not paths.lookup(source, feature):
             continue
-        inputs = spec["read_templates"][path]
-        clause = source.get("sampling_clause") or ""
-        whole = paths.lookup(source, "reads.whole")
-        if not isinstance(clause, str) or not isinstance(whole, str):
-            continue
-        try:
-            original = _read_inputs(spec, inputs, clause, inputs["rows"])
-            changed = _read_inputs(spec, inputs, clause, inputs["rows"] + 1)
-            bounded = template.format_map(original).split()
-            ignores_clause = feature == "sampling_clause" and bounded == template.format_map({**original, "sampling_clause": ""}).split()
-            if ignores_clause or bounded == whole.format_map(original).split() or bounded == template.format_map(changed).split():
-                problems.append(names.problem(file, path, names.messages()["unbounded_read"]))
-        except render.RENDER_ERRORS:
-            continue
+        for field in dict.fromkeys((feature, path)):
+            template = paths.lookup(source, field)
+            if isinstance(template, str) and not re.fullmatch(patterns[field], template.strip()):
+                problems.append(names.problem(file, field, names.messages()["unknown_read_unit"]))
+        whole, bounded = paths.lookup(source, "reads.whole"), paths.lookup(source, path)
+        if isinstance(whole, str) and isinstance(bounded, str) and whole.split() == bounded.split():
+            problems.append(names.problem(file, path, names.messages()["unbounded_read"]))
     for path in spec.get("read_consumers", []):
         template = paths.lookup(source, path)
         if isinstance(template, str) and template.strip() and not render.uses_read(template):

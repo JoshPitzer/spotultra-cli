@@ -3,20 +3,20 @@ class SqlQuestions:
         self.src, self.budget = src, budget
         self.values = dict(budget, **(opts or {}))
 
-    def bounded_read(self, o, strategy):
-        if not (self.src["reads"].get(strategy) or "").strip():
-            return False
-        size = self.budget["sample_rows"]
-        chosen = self.read(o, strategy, size).split()
-        if strategy == "sample" and chosen == self.read(o, strategy, size, clause_template="").split():
-            return False
-        return chosen != self.read(o, "whole", size).split() and chosen != self.read(o, strategy, size + 1).split()
+    def check_row_unit(self, strategy):
+        patterns = settings()["row_unit_reads"]
+        template = self.src["reads"].get(strategy) or ""
+        if not re.fullmatch(patterns["reads." + strategy], template.strip()):
+            raise ValueError(message("unknown_read_unit", field=strategy))
+        clause = self.src.get("sampling_clause") or ""
+        if strategy == "sample" and not re.fullmatch(patterns["sampling_clause"], clause.strip()):
+            raise ValueError(message("unknown_read_unit", field="sampling_clause"))
 
     def can_sample(self, o):
-        return bool((self.src.get("sampling_clause") or "").strip()) and self.bounded_read(o, "sample")
+        return bool(self.src.get("sampling_clause") and self.src["reads"].get("sample")) and self.read(o, "sample").split() != self.read(o, "whole").split()
 
     def can_cap(self, o):
-        return self.bounded_read(o, "capped")
+        return bool(self.src["reads"].get("capped")) and self.read(o, "capped").split() != self.read(o, "whole").split()
 
     def can_measure(self, model, o):
         return bool(self.src.get("measure_query"))
@@ -43,11 +43,11 @@ class SqlQuestions:
     def finish(self, sql, answer=None):
         return {"query": sql + fill(self.src["query_suffix"], self.budget), "answer": answer or self.src["answer"]}
 
-    def read(self, o, strategy, size=None, clause_template=None):
-        size = self.budget["sample_rows"] if size is None else size
-        if clause_template is None:
-            clause_template = self.src.get("sampling_clause") or ""
-        clause = fill(clause_template, {"rows": size, "seed": self.budget["sample_seed"]})
+    def read(self, o, strategy):
+        size = row_limit(self.budget, o, strategy)
+        if strategy in ("sample", "capped"):
+            self.check_row_unit(strategy)
+        clause = fill(self.src.get("sampling_clause") or "", {"rows": size, "seed": self.budget["sample_seed"]})
         return fill(self.src["reads"][strategy], {"table": self.table(o), "sampling_clause": clause, "rows": size})
 
     def read_query(self, template, o, strategy, fields):

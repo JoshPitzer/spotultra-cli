@@ -13,9 +13,10 @@ def plan_read(o, asker, src, budget, spent):
     if src["sizing"] == "count":
         e.update(strategy="service", note=message("service"))
         return e
-    b, rows, n = (None if o["is_view"] else o["bytes"]), o["row_count"], budget["sample_rows"]
+    b, rows = (None if o["is_view"] else o["bytes"]), o["row_count"]
     if b is None:
         if budget["allow_unsized"] and asker.can_cap(o):
+            n = row_limit(budget, o, "capped")
             e.update(strategy="capped", est_rows=n, note=message("capped", rows=n))
         else:
             e.update(strategy="skip", note=message("unsized"))
@@ -23,9 +24,12 @@ def plan_read(o, asker, src, budget, spent):
     if b <= budget["full_scan_max_bytes"]:
         e.update(strategy="whole", est_rows=rows, est_bytes=b, note=message("whole", size=fmt_bytes(b)))
     elif asker.can_sample(o):
-        take = min(n, rows) if rows else n
+        take = row_limit(budget, o, "sample")
         e.update(
-            strategy="sample", est_rows=take, est_bytes=int(b * take / rows) if rows else b, note=message("sample", size=fmt_bytes(b), rows=rows, sample=take)
+            strategy="sample",
+            est_rows=take,
+            est_bytes=(b * take + rows - 1) // rows if rows else b,
+            note=message("sample", size=fmt_bytes(b), rows=rows, sample=take),
         )
     else:
         e.update(strategy="skip", note=message("no_sampling", size=fmt_bytes(b)))

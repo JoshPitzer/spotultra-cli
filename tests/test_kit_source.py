@@ -1116,8 +1116,11 @@ def test_cli_approved_sample_estimate_matches_the_measures_and_top_value_queries
     _, entry = entries.entry(catalog_root, "SQL")
     sample = definition["reads"]["sample"]
 
-    def install(read):
+    clause = definition["sampling_clause"]
+
+    def install(read, sampling=clause):
         definition["reads"]["sample"] = read
+        definition["sampling_clause"] = sampling
         _add_user(catalog_root, "sample-control", dict(definition, name="sample-control"), "SQL", dict(entry, source="sample-control"))
 
     argv = ["connection", "discover", SQL["id"], "--workspace", WS, "--refresh"]
@@ -1126,6 +1129,79 @@ def test_cli_approved_sample_estimate_matches_the_measures_and_top_value_queries
         install(read)
         code, _, err = drive(argv, tenant, capsys)
         assert code != 0 and "reads.sample" in err and not queries
+    install(sample, clause.replace(" ROWS", " PERCENT"))
+    tenant.calls.clear()
+    code, result, err = drive(argv, tenant, capsys, authorize=False)
+    assert code != 0 and "sampling_clause" in err and "run_item_job" not in _tools(tenant)
+    assert not queries and not (isinstance(result, dict) and "needs_user" in result)
     install(sample)
     code, retried, err = drive(argv, tenant, capsys)
     assert code == 0 and retried["status"] == "ok" and queries and all("TABLESAMPLE SYSTEM (10 ROWS)" in q for q in queries), err
+
+
+@pytest.mark.parametrize(
+    ("path", "form"),
+    [
+        ("sampling_clause", "TABLESAMPLE SYSTEM ({rows} PERCENT) REPEATABLE ({seed})"),
+        ("sampling_clause", "TABLESAMPLE SYSTEM ({rows}) REPEATABLE ({seed})"),
+        ("sampling_clause", "SAMPLE {rows} BLOCKS"),
+        ("sampling_clause", "TABLESAMPLE SYSTEM ({rows}00 ROWS) REPEATABLE ({seed})"),
+        ("sampling_clause", "TABLESAMPLE SYSTEM ({seed} ROWS) REPEATABLE ({rows})"),
+        ("sample", "{table} TABLESAMPLE SYSTEM ({rows} PERCENT) /* {sampling_clause} */"),
+        ("capped", "(SELECT TOP ({rows}) PERCENT * FROM {table}) r"),
+        ("capped", "(SELECT * FROM {table} LIMIT {rows} * 1000) r"),
+    ],
+)
+def test_unverified_units_are_rejected_by_checker_and_packaged_query_generator(catalog_root, path, form):
+    from test_profile_source import _add_user, _run_settings
+
+    from spotultra.core.profiling import validate
+    from spotultra.errors import SpecError
+
+    body = _body(catalog_root, "unit-test", True)
+    source = body["source"]["resolved"]
+    if path == "sampling_clause":
+        source[path] = form
+    else:
+        source["reads"][path] = form
+    _add_user(catalog_root, "unit-test", dict(source, name="unit-test"))
+    with pytest.raises(SpecError, match="row-count"):
+        validate.check(catalog_root, _run_settings(), "unit-test")
+    cells = _source_cells()
+    engine = cells["questions_for"](source, body["budget"], body["options"])
+    table = {"schema": "crm", "name": "Contact"}
+    with pytest.raises(ValueError, match="row-count"):
+        engine.read(table, "capped" if path == "capped" else "sample")
+
+
+def test_row_unit_estimate_rounds_up_at_the_budget_boundary(catalog_root):
+    body = _body(catalog_root, "round-up", True)
+    budget = dict(body["budget"], full_scan_max_bytes=0, sample_rows=2, max_scan_bytes_total=1)
+    source = body["source"]["resolved"]
+    cells = _source_cells()
+    questions = cells["questions_for"](source, budget, body["options"])
+    table = {"schema": "crm", "name": "Account", "is_view": False, "bytes": 11, "row_count": 20}
+    assert cells["plan_read"](table, questions, source, budget, 0)["strategy"] == "skip"
+    budget["max_scan_bytes_total"] = 2
+    plan = cells["plan_read"](table, questions, source, budget, 0)
+    assert (plan["strategy"], plan["est_rows"], plan["est_bytes"]) == ("sample", 2, 2)
+    assert "TABLESAMPLE SYSTEM (2 ROWS)" in questions.read(table, plan["strategy"])
+
+
+def test_sample_limit_uses_the_same_integer_for_the_plan_and_the_rendered_read(catalog_root):
+    body = _body(catalog_root, "size", True)
+    source = body["source"]["resolved"]
+    cells = _source_cells()
+    table = {"schema": "crm", "name": "Account", "is_view": False, "bytes": 100, "row_count": 3}
+    budget = dict(body["budget"], full_scan_max_bytes=1, sample_rows=8)
+    questions = cells["questions_for"](source, budget, body["options"])
+    plan = cells["plan_read"](table, questions, source, budget, 0)
+    assert (plan["est_rows"], plan["est_bytes"]) == (3, 100)
+    assert "TABLESAMPLE SYSTEM (3 ROWS)" in questions.read(table, plan["strategy"])
+    for invalid in (-1, 0, True, 1.5, "8 PERCENT"):
+        budget["sample_rows"] = invalid
+        with pytest.raises(ValueError, match="integer"):
+            cells["plan_read"](table, questions, source, budget, 0)
+    budget.update(sample_rows=8, sample_seed="invalid")
+    with pytest.raises(ValueError, match="seed"):
+        questions.read(table, "sample")

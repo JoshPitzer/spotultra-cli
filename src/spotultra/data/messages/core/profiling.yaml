@@ -26,3 +26,4 @@ none: none
 blank: "supply a nonempty string"
 unbounded_read: "the bounded read must differ from the whole read and use the requested row limit; a sampled read must use its sampling clause"
 unused_read: "the question must incorporate the selected read expression through {read}"
+unknown_read_unit: "use a supported row-count template or disable this read; the requested sample size and cap are numbers of rows"

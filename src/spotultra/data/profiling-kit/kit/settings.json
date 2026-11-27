@@ -25,6 +25,11 @@
     "pattern": "[A-Za-z0-9][A-Za-z0-9_.-]*",
     "random_hex_chars": 12
   },
+  "row_unit_reads": {
+    "sampling_clause": "(?i:TABLESAMPLE\\s+SYSTEM)\\s*\\(\\s*\\{rows\\}\\s+(?i:ROWS)\\s*\\)\\s*(?i:REPEATABLE)\\s*\\(\\s*\\{seed\\}\\s*\\)",
+    "reads.sample": "\\{table\\}\\s+\\{sampling_clause\\}",
+    "reads.capped": "\\(\\s*(?i:SELECT)\\s+(?:(?i:TOP)\\s*(?:\\(\\s*\\{rows\\}\\s*\\)|\\s+\\{rows\\})\\s+\\*\\s+(?i:FROM)\\s+\\{table\\}|\\*\\s+(?i:FROM)\\s+\\{table\\}\\s+(?:(?i:LIMIT)\\s+\\{rows\\}|(?i:FETCH\\s+FIRST)\\s+\\{rows\\}\\s+(?i:ROWS\\s+ONLY)))\\s*\\)\\s+(?i:r)"
+  },
   "metadata_stage": "metadata",
   "time_format": "%Y-%m-%dT%H:%M:%SZ",
   "text_limits": {
