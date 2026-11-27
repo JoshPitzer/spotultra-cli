@@ -62,7 +62,7 @@ def test_shipped_files_hold_no_proven_and_every_entry_names_a_file_and_a_slot(ca
         assert problems == [] and result["questions"], name
     connectors = files.connectors(folder)
     assert connectors and validate.entries(catalog_root, folder) == []
-    assert all(isinstance(e["slot"], dict) and e["proven"] is False for e in connectors.values())
+    assert all(e["proven"] is False and (isinstance(e.get("slot"), dict) or isinstance(e.get("files"), list)) for e in connectors.values())
 
 
 def _bound_paths(binding, keys):
@@ -83,8 +83,8 @@ def test_render_rules_name_only_keys_of_the_structure():
 
 
 def test_shipped_entries_hold_only_the_required_keys(catalog_root):
-    required = set(names.rules()["entry"]["required"])
-    assert all(set(entry) == required for entry in files.connectors(_shipped(catalog_root)).values())
+    required, routes = set(names.rules()["entry"]["required"]), [set(keys) for keys in names.rules()["entry"]["routes"].values()]
+    assert all(set(entry) - required in routes and required <= set(entry) for entry in files.connectors(_shipped(catalog_root)).values())
 
 
 def test_force_rewrites_shipped_in_place_without_removing_the_folder(catalog_root, monkeypatch):

@@ -2,3 +2,5 @@ semantic_model: SemanticModel
 report: Report
 discovery: SemanticModel
 probe: SemanticModel
+profiling_lakehouse: Lakehouse
+profiling_notebook: Notebook

@@ -1,0 +1,237 @@
+import ast
+import json
+
+import yaml
+from conftest import drive
+
+from spotultra import config, datafiles
+from spotultra.commands.requirements import datasource as datasource_cmd
+from spotultra.commands.sources.connection import kit_items, kit_state
+from spotultra.core import connection, requirement
+from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import roots as catalog_roots
+from spotultra.core.kit import names as kit_names
+from spotultra.core.kit import request as kit_request
+from spotultra.core.kit import result as kit_result
+from spotultra.core.project import DISCOVERY_DIR, PROFILE_FILE, WORK_DIR
+
+WS = "00000000-0000-4000-8000-0000000000a3"
+CAPACITY = "00000000-0000-4000-8000-0000000000c1"
+ONELAKE = "https://onelake.dfs.fabric.microsoft.com/00000000-0000-4000-8000-0000000000d1/00000000-0000-4000-8000-0000000000d2/Files/silver/crm"
+CRM = {
+    "id": "11111111-1111-1111-1111-111111111111",
+    "displayName": "CRM silver",
+    "connectivityType": "ShareableCloud",
+    "connectionDetails": {"type": "AzureDataLakeStorage", "path": ONELAKE},
+}
+ERP = {
+    **CRM,
+    "id": "22222222-2222-2222-2222-222222222222",
+    "displayName": "ERP silver",
+    "connectionDetails": {"type": "AzureDataLakeStorage", "path": ONELAKE[:-3] + "erp"},
+}
+LAKE = {
+    **CRM,
+    "id": "33333333-3333-3333-3333-333333333333",
+    "connectionDetails": {"type": "AzureDataLakeStorage", "path": "https://store.dfs.core.windows.net/silver/crm"},
+}
+SQL = {**CRM, "id": "44444444-4444-4444-4444-444444444444", "connectionDetails": {"type": "SQL", "path": "server.database.windows.net;CRM"}}
+WEB = {**CRM, "id": "55555555-5555-5555-5555-555555555555", "connectionDetails": {"type": "Web", "path": "https://example.com/data"}}
+
+
+def _table(source, item, planned, rows):
+    status = "planned" if planned else "ok"
+    measured = {"rows_total": None, "rows_profiled": None} if planned else {"rows_total": rows, "rows_profiled": rows}
+    return {
+        "source": source,
+        "item": item,
+        "format": "delta",
+        "status": status,
+        "error": None,
+        "sampled": False,
+        "size_bytes": 2000,
+        "est_scan_bytes": 2000,
+        "strategy": "full",
+        "plan_note": "read whole",
+        **measured,
+    }
+
+
+def _column(source, ordinal, name, data_type, type_class, distinct, low=None, high=None, values=None):
+    text = type_class == "string"
+    return {
+        "source": source,
+        "ordinal": ordinal,
+        "column_name": name,
+        "data_type": data_type,
+        "type_class": type_class,
+        "nulls": 0,
+        "distinct_count": distinct,
+        "min_value": low,
+        "max_value": high,
+        "min_length": 1 if text else None,
+        "max_length": 1 if text else None,
+        "blank_count": 0 if text else None,
+        "top_values_json": json.dumps(values) if values else None,
+    }
+
+
+def _kit(request):
+    planned = request["budget"]["size_only"]
+    tables = [_table("account", "Account", planned, 3), _table("contact", "Contact", planned, 4)]
+    if planned:
+        return {"run_id": request["run_id"], "status": "ok", "tables": tables, "columns": [], "keys": [], "joins": []}
+    columns = [
+        _column("account", 1, "AccountID", "int", "numeric", 3, "1", "3"),
+        _column("account", 2, "Status", "string", "string", 2, "A", "I", [["A", 2], ["I", 1]]),
+        _column("contact", 1, "ContactID", "bigint", "numeric", 4, "1", "4"),
+        _column("contact", 2, "AccountID", "bigint", "numeric", 3, "1", "3"),
+    ]
+    keys = [{"source": "account", "columns": "AccountID", "unique": True, "rows": 3}, {"source": "contact", "columns": "ContactID", "unique": True, "rows": 4}]
+    joins = [
+        {
+            "from_source": "contact",
+            "from_columns": "AccountID",
+            "to_source": "account",
+            "to_columns": "AccountID",
+            "from_rows_with_key": 4,
+            "matched_rows": 4,
+            "unmatched_distinct_keys": 0,
+            "to_coverage": 1.0,
+            "type_mismatch": False,
+        },
+    ]
+    return {"run_id": request["run_id"], "status": "ok", "tables": tables, "columns": columns, "keys": keys, "joins": joins}
+
+
+def _fabric(tenant, *listed):
+    tenant.workspace = {"id": WS, "displayName": "Profiling", "type": "Workspace", "capacityId": CAPACITY}
+    tenant.capacities = [{"id": CAPACITY, "name": "Trial", "sku": "FTL64", "state": "Active"}]
+    tenant.connections = list(listed)
+    tenant.kit = _kit
+
+
+def _add(tenant, capsys, given, data_source):
+    code, printed, err = drive(["connection", "add", given["id"], "--data-source", data_source], tenant, capsys)
+    assert code == 0, err
+    root = catalog_roots.catalog_root()
+    if not requirement.naming(root, printed["data_source"]):
+        requirement.create(root, "Sales", [printed["data_source"]])
+
+
+def _source(tenant, capsys, given, name):
+    datasource_cmd.run("new", None, name, "files", None, None, None, None)
+    _add(tenant, capsys, given, name)
+
+
+def _tools(tenant):
+    return [tool for tool, _ in tenant.calls]
+
+
+def test_the_notebook_holds_the_kit_cells_and_data_and_no_source_file():
+    [part] = kit_items.notebook_parts()
+    import base64
+
+    document = json.loads(base64.b64decode(part["payload"]))
+    rules = kit_names.notebook()
+    assert part["path"] == rules["part"]
+    code = [cell for cell in document["cells"] if cell["cell_type"] == "code"]
+    assert [cell["metadata"]["tags"][0] for cell in code] == [entry["tag"] for entry in rules["cells"]]
+    ast.parse("".join("".join(cell["source"]) for cell in code))
+    data = json.loads(json.loads("".join(code[1]["source"]).split(" = json.loads(", 1)[1].rsplit(")", 1)[0]))
+    assert set(data["kit"]) == {"settings", "messages", "file_route", "spark", "tables"}
+
+
+def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it_is(catalog_root):
+    settings = yaml.safe_load((catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE).read_text())["profiling"]
+    packaged = yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text())["profiling"]
+    assert settings == packaged and settings["budget"]["max_grant_percent"] == 5
+    body = kit_request.body("r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, True)
+    assert body["budget"]["size_only"] is True and body["options"] == settings["options"]
+    assert body["sources"] == [{"name": "crm", "path": "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", "expand": True}]
+    assert body["datasets"]["delta_marker"] == "_delta_log" and body["datasets"]["formats"]["parquet"] == "parquet"
+
+
+def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_pauses_after_the_plan(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM, ERP)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    tenant.calls.clear()
+    code, asked, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys, authorize=False)
+    assert code == 0, err
+    assert "--authorized-by-user" in asked["needs_user"]["then"] and "create the Lakehouse" in asked["needs_user"]["text"]
+    assert _tools(tenant) == ["read_workspace", "list_capacities"]
+    code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0, err
+    text = plan["needs_user"]["text"]
+    assert "Account (delta): planned, 2000 bytes" in text and "In all about 4000 bytes" in text
+    assert plan["needs_user"]["then"][-1] == "--approved-by-user"
+    assert _tools(tenant) == ["read_workspace", "list_capacities", "deploy_item", "deploy_item", "write_onelake_file", "run_item_job", "read_onelake_file"]
+    assert [sent[0] for sent in tenant.sent] == ["Lakehouse", "Notebook"] and tenant.sent[0][2] == []
+    assert tenant.sent[0][1] == "lh_spotultra_profiling" and tenant.sent[1][1] == "nb_spotultra_profiling"
+    planned = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "plan"))])
+    assert (
+        planned["sources"][0]["path"]
+        == "abfss://00000000-0000-4000-8000-0000000000d1@onelake.dfs.fabric.microsoft.com/00000000-0000-4000-8000-0000000000d2/Files/silver/crm"
+    )
+    assert tenant.shortcuts == []
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0, err
+    assert _tools(tenant)[-3:] == ["write_onelake_file", "run_item_job", "read_onelake_file"] and _tools(tenant).count("deploy_item") == 2
+    assert result["template"] == "adls-delta" and result["params"] == {"SourceUrl": ONELAKE} and result["tables"] == 2 and result["joins"] == 1
+    home = connection.home(catalog_root, CRM["id"])
+    profile = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
+    assert [t["name"] for t in profile["tables"]] == ["Account", "Contact"] and profile["tables"][0]["source"] == {"Name": "Account"}
+    assert profile["joins"] == [{"from": "Contact[AccountID]", "to": "Account[AccountID]"}]
+    status = next(c for c in profile["tables"][0]["columns"] if c["name"] == "Status")
+    assert status["type"] == "Text" and status["values"] == [{"value": "A", "count": 2}, {"value": "I", "count": 1}]
+    assert "Account: AccountID is unique over 3 rows" in profile["notes"]
+    assert (home / PROFILE_FILE).is_file() and "Contact[AccountID]" in (home / PROFILE_FILE).read_text()
+    draft = (home / WORK_DIR / DISCOVERY_DIR / "model.draft.yaml").read_text()
+    assert "Contact" in draft and "Account" in draft
+    recorded = json.loads((home / connection.RECORD_FILE).read_text())["profile"]
+    assert recorded["template"] == "adls-delta" and recorded["tables"] == 2 and "workspace" not in recorded
+    held = kit_state.read(catalog_root)
+    assert held["profiling_lakehouse"]["workspace_id"] == WS and held["profiling_notebook"]["definition_sha256"] and held["authorized_workspace"] == WS
+
+    _add(tenant, capsys, ERP, "Halverson CRM")
+    tenant.calls.clear()
+    code, again, err = drive(["connection", "discover", ERP["id"]], tenant, capsys, authorize=False)
+    assert code == 0, err
+    assert "--approved-by-user" in again["needs_user"]["then"]
+    assert _tools(tenant) == ["read_workspace", "list_capacities", "write_onelake_file", "run_item_job", "read_onelake_file"]
+
+
+def test_storage_outside_onelake_is_reached_through_a_shortcut_with_the_connection(catalog_root, tenant, capsys):
+    _fabric(tenant, LAKE)
+    _source(tenant, capsys, LAKE, "Lake")
+    code, asked, err = drive(["connection", "discover", LAKE["id"], "--workspace", WS], tenant, capsys, authorize=False)
+    code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and "--approved-by-user" in plan["needs_user"]["then"], err
+    [made] = tenant.shortcuts
+    assert made["path"] == "Files/sources" and made["name"] == LAKE["id"]
+    assert made["target"] == {"adlsGen2": {"location": "https://store.dfs.core.windows.net", "subpath": "/silver/crm", "connectionId": LAKE["id"]}}
+    sent = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(LAKE["id"], "plan"))])
+    assert sent["sources"][0]["path"] == f"Files/sources/{LAKE['id']}"
+
+
+def test_a_connection_type_without_a_files_entry_is_refused_on_fabric_capacity(catalog_root, tenant, capsys):
+    _fabric(tenant, SQL, WEB)
+    _source(tenant, capsys, SQL, "CRM database")
+    _source(tenant, capsys, WEB, "Web feed")
+    readme = catalog_root / catalog_layout.PROFILING_DIR / catalog_layout.README_FILE
+    code, _, err = drive(["connection", "discover", SQL["id"], "--workspace", WS], tenant, capsys)
+    assert code == 2 and "profiled through a pipeline, which SpotUltra cannot run in Fabric yet" in err and str(readme) in err
+    code, _, err = drive(["connection", "discover", WEB["id"], "--workspace", WS], tenant, capsys)
+    assert code == 2 and "no profiling source file covers the connection type Web" in err and str(readme) in err
+    assert "deploy_item" not in _tools(tenant)
+
+
+def test_the_result_maps_onto_the_profile_and_a_join_with_orphans_is_not_drafted():
+    measured = _kit({"run_id": "r", "budget": {"size_only": False}})
+    measured["joins"][0]["unmatched_distinct_keys"] = 1
+    profile = kit_result.profile(measured, "Name")
+    assert profile["joins"] == [] and any("1 distinct keys find no row" in note for note in profile["notes"])
+    assert kit_result.native("decimal(18,2)") == "Decimal" and kit_result.native("timestamp_ntz") == "DateTime" and kit_result.native("array<int>") == "Any"
+    measured["tables"][1]["status"] = "failed"
+    measured["tables"][1]["error"] = "boom"
+    assert kit_result.profile(measured, "Name")["unreadable"] == [{"name": "Contact", "failed": [{"contribution": "Profiling", "message": "boom"}]}]

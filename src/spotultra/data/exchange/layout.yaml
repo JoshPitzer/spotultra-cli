@@ -28,6 +28,8 @@ item:
   schedule: [refresh, schedule.json]
   refresh_runs: [refresh, runs]
   shape: [queries, shape]
+  file: [files, read.json]
+  job: [jobs, instance.json]
 queries:
   columns: [verify, columns]
   measures: [verify, measures]
@@ -97,6 +99,8 @@ decisions:
   probe_first: probe_first
   preview_model: preview_model
   preview_report: preview_report
+  kit_route: kit_route
+  kit_item: "{kind}_kit"
 project_record:
   project: project
   kind: kind
@@ -197,6 +201,7 @@ decision:
   actions:
     update: update
     create: create
+    keep: keep
   profile_choices:
     reuse: reuse
     resume_list: resume_list
@@ -952,9 +957,11 @@ profiling_manifest:
   slot: slot
   proven: proven
   proven_utc: proven_utc
+  files: files
 profiling_result:
   connection_type: connection_type
   file: file
+  route: route
   origin: origin
   proven: proven
   in_use: in_use

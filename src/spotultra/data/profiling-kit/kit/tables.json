@@ -1,0 +1,59 @@
+{
+  "profile_runs": [
+    ["run_id", "string"], ["started_utc", "string"], ["finished_utc", "string"], ["status", "string"],
+    ["kit_version", "string"], ["route", "string"], ["stage", "string"], ["request_json", "string"],
+    ["summary_json", "string"]
+  ],
+  "profile_tables": [
+    ["run_id", "string"], ["source", "string"], ["location", "string"], ["format", "string"],
+    ["status", "string"], ["error", "string"], ["rows_total", "long"], ["rows_profiled", "long"],
+    ["sampled", "boolean"], ["sample_note", "string"], ["column_count", "long"], ["keys", "string"],
+    ["size_bytes", "long"], ["size_files", "long"], ["size_method", "string"], ["strategy", "string"],
+    ["est_scan_bytes", "long"], ["plan_note", "string"]
+  ],
+  "profile_columns": [
+    ["run_id", "string"], ["source", "string"], ["ordinal", "long"], ["column_name", "string"],
+    ["data_type", "string"], ["type_class", "string"], ["rows", "long"], ["nulls", "long"],
+    ["null_pct", "double"], ["distinct_count", "long"], ["distinct_exact", "boolean"],
+    ["min_value", "string"], ["max_value", "string"], ["mean", "double"], ["stddev", "double"],
+    ["min_length", "long"], ["max_length", "long"], ["blank_count", "long"], ["castable_json", "string"],
+    ["top_values_json", "string"], ["top_values_source", "string"], ["top_values_updated", "string"], ["source_type", "string"], ["type_max_length", "long"],
+    ["precision", "long"], ["scale", "long"], ["nullable", "boolean"], ["collation", "string"],
+    ["measure_source", "string"], ["measure_note", "string"], ["stats_updated", "string"]
+  ],
+  "profile_keys": [
+    ["run_id", "string"], ["source", "string"], ["columns", "string"], ["kind", "string"],
+    ["rows", "long"], ["distinct_count", "long"], ["duplicates", "long"], ["unique", "boolean"]
+  ],
+  "profile_joins": [
+    ["run_id", "string"], ["from_source", "string"], ["from_columns", "string"], ["to_source", "string"],
+    ["to_columns", "string"], ["declared", "boolean"], ["from_rows", "long"], ["from_rows_with_key", "long"],
+    ["matched_rows", "long"], ["match_rate", "double"], ["from_distinct_keys", "long"],
+    ["unmatched_distinct_keys", "long"], ["to_distinct_keys", "long"], ["to_keys_referenced", "long"],
+    ["to_coverage", "double"], ["type_mismatch", "boolean"], ["note", "string"]
+  ],
+  "profile_objects": [
+    ["run_id", "string"], ["source", "string"], ["schema_name", "string"], ["object_name", "string"],
+    ["object_type", "string"], ["row_count", "long"], ["row_count_source", "string"], ["bytes", "long"],
+    ["has_pk", "boolean"], ["index_summary", "string"], ["cdc_enabled", "boolean"],
+    ["change_tracking", "boolean"], ["security_policy", "boolean"], ["partition_scheme", "string"],
+    ["strategy", "string"], ["plan_note", "string"]
+  ],
+  "profile_relationships": [
+    ["run_id", "string"], ["source", "string"], ["name", "string"], ["kind", "string"],
+    ["from_object", "string"], ["from_columns", "string"], ["to_object", "string"], ["to_columns", "string"],
+    ["enabled", "boolean"], ["trusted", "boolean"], ["status", "string"], ["orphan_rows", "long"],
+    ["parent_unique", "string"], ["parent_duplicate_keys", "long"], ["parent_duplicate_rows", "long"],
+    ["index_support", "boolean"], ["est_bytes", "long"], ["note", "string"]
+  ],
+  "profile_source": [
+    ["run_id", "string"], ["source", "string"], ["source_file", "string"], ["connection_type", "string"],
+    ["fact", "string"], ["value", "string"]
+  ],
+  "profile_questions": [
+    ["run_id", "string"], ["source", "string"], ["name", "string"], ["kind", "string"],
+    ["object_name", "string"], ["column_name", "string"], ["strategy", "string"], ["est_rows", "long"],
+    ["est_bytes", "long"], ["index_support", "boolean"], ["batch", "long"], ["path", "string"], ["query", "string"],
+    ["status", "string"]
+  ]
+}

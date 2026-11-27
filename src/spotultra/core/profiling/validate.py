@@ -49,6 +49,20 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
     if not isinstance(entry, dict):
         return [names.problem(path, paths.join(prefix), names.messages()["not_mapping"])]
     problems = shape(path, entry, rules["entry"]["required"], prefix=prefix)
+    routes = rules["entry"]["routes"]
+    held = [route for route, keys in routes.items() if any(key in entry for key in keys)]
+    if len(held) != 1:
+        problems.append(names.problem(path, paths.join(prefix), names.messages()["one_route"].format(routes=names.listed(routes))))
+        return problems
+    problems += shape(path, entry, routes[held[0]], prefix=prefix)
+    forms = entry.get(manifest["files"])
+    for index, form in enumerate(forms if isinstance(forms, list) else []):
+        where = (*prefix, manifest["files"], str(index))
+        problems += (
+            shape(path, form, rules["entry"]["files_form"], prefix=where)
+            if isinstance(form, dict)
+            else [names.problem(path, paths.join(where), names.messages()["not_mapping"])]
+        )
     name = entry.get(manifest["source"])
     if isinstance(name, str) and resolve.locate(root, name) is None:
         text = names.messages()["no_file"].format(name=name, folders=names.listed(str(p) for p in files.folders(root).values()))

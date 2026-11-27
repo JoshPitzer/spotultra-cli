@@ -1,0 +1,13 @@
+reach:
+  no_entry: "no profiling source file covers the connection type {type}; {readme} says how the user's client adds one"
+  pipeline: "the connection type {type} is profiled through a pipeline, which SpotUltra cannot run in Fabric yet; {readme} describes the profiling source files"
+  unknown: "the profiling manifest entry for {type} names neither files to read nor a pipeline source; {readme} describes its form"
+  no_form: "the profiling manifest entry for {type} has no path pattern matching the connection's path {path}; its patterns:\n{shapes}\n{readme} describes the entry"
+profile:
+  plan_line: "{item} ({format}): {status}, {size} bytes, would read {scan} bytes ({strategy}) {note}"
+  contribution: Profiling
+  not_profiled: "{item} was not profiled ({status}): {note}"
+  key: "{item}: {columns} is unique over {rows} rows"
+  link: "{table}[{columns}]"
+  join_whole: "{source} -> {target}: every one of {with_key} keyed rows finds its row ({matched} matched), covering {coverage} of the target's keys"
+  join_orphans: "{source} -> {target}: {unmatched} distinct keys find no row ({matched} of {with_key} keyed rows matched); not drafted as a relationship"

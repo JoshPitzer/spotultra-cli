@@ -5,6 +5,7 @@ from io import StringIO
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
+PACKAGE_DATA = PACKAGE / "data"
 COMMANDS_MAY = {
     "config",
     "datafiles",
@@ -33,6 +34,7 @@ COMMANDS_MAY = {
     "core.report",
     "core.discovery",
     "core.profiling",
+    "core.kit",
 }
 DEPENDS_ON = {
     "errors": set(),
@@ -51,6 +53,7 @@ DEPENDS_ON = {
     "core.catalog": {"config", "datafiles", "errors", "core.storage"},
     "core.storage": {"config", "datafiles", "errors"},
     "core.profiling": {"config", "datafiles", "errors", "core.catalog", "core.storage"},
+    "core.kit": {"config", "datafiles", "errors", "core.library"},
     "core.design": {"config", "datafiles", "errors"},
     "core.raw": {"config", "datafiles", "errors", "core.storage"},
     "core.datasource": {"config", "datafiles", "errors", "core.catalog", "core.raw"},
@@ -106,6 +109,8 @@ def _unit(parts: list[str]) -> str:
 
 def _modules():
     for path in sorted(PACKAGE.rglob("*.py")):
+        if PACKAGE_DATA in path.parents:
+            continue
         parts = list(path.relative_to(PACKAGE).with_suffix("").parts)
         if parts[-1] in ("__init__", "__main__"):
             continue

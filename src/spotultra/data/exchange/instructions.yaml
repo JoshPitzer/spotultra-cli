@@ -80,6 +80,9 @@ needs_user:
     bind: "bind the data sources of the semantic model {item} to the connections listed for them"
     refresh: "refresh the semantic model {item}"
     delete: "delete the semantic model {item}"
+    write: "write the file {path} in the lakehouse {item}"
+    job: "run the notebook {item}, which reads the source where it is and writes its profile to the lakehouse"
+    shortcut: "create the shortcut {name} in {path} of the lakehouse {item}, reaching the connection's storage"
 bind_reasons:
   no_match: bind_no_match
   several_match: bind_several_match

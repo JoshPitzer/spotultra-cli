@@ -1,4 +1,11 @@
 connection:
+  kit_plan: |-
+    SpotUltra has asked {source} only to describe itself, inside Fabric, and has read none of its data yet. Profiling it would read:
+    {lines}
+    In all about {total} bytes would be read where the data is. Nothing is copied out of Fabric, and the profile that comes back holds tables, columns and types, keys, relationships and the values of low-variety columns, never rows.
+    Show the human these tables and what would be read, and ask whether to profile them. With their yes, run: {then}
+    Without it, stop: nothing more is read.
+  kit_no_template: "the profile is written, but no source template reads this connection's format, so no model draft was made: {reason}"
   probe: "probe: {entries} entries; formats:\n{formats}\n{reason}"
   probe_format: "{format}: {count}"
   no_formats: none recognised

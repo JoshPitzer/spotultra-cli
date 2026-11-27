@@ -1,0 +1,61 @@
+format: ipynb
+part: artifact.content.ipynb
+nbformat: 4
+nbformat_minor: 5
+metadata:
+  kernel_info:
+    name: synapse_pyspark
+  kernelspec:
+    name: synapse_pyspark
+    display_name: Synapse PySpark
+  language_info:
+    name: python
+  microsoft:
+    language: python
+    language_group: synapse_pyspark
+code_cell_metadata:
+  microsoft:
+    language: python
+    language_group: synapse_pyspark
+markdown: '# SpotUltra profiling
+
+
+  Profiles files and Delta tables where they are, in OneLake or through a shortcut, and writes one result file per run. Do not edit: SpotUltra deploys it from its package data.'
+data_cell: 'import json
+
+  {variable} = json.loads({literal})
+
+  '
+data_variable: KIT_DATA
+data_root: kit
+folders:
+  cells: cells
+  kit: kit
+data_extension: .json
+cell:
+  type: cell_type
+  metadata: metadata
+  source: source
+  execution_count: execution_count
+  outputs: outputs
+  tags: tags
+  code: code
+  markdown: markdown
+document:
+  nbformat: nbformat
+  nbformat_minor: nbformat_minor
+  metadata: metadata
+  cells: cells
+cells:
+- file: parameters.py
+  tag: parameters
+- data: true
+  tag: kit-data
+- file: common.py
+  tag: kit-core
+- file: file_route.py
+  tag: kit-core
+- file: run.py
+  tag: kit-core
+- file: spark_entry.py
+  tag: kit-adapter

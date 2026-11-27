@@ -82,7 +82,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     unreadable = [instructions.text("discover_unreadable", name=u[keys["name"]], error=_failures(u, keys)) for u in summary[keys["unreadable"]]]
     for line in unreadable:
         log(line)
-    result.update({records["model_id"]: model_id}, **_write(project, source, folder_work, summary, log))
+    result.update({records["model_id"]: model_id}, **write(project, source, folder_work, summary, log))
     notes = summary[keys["notes"]]
     return {**result, **({names["result"]["notes"]: notes} if notes else {}), **({names["result"]["unreadable"]: unreadable} if unreadable else {})}
 
@@ -225,7 +225,7 @@ def _digest(model, folder_work: Path) -> str:
     return pbip.digest(pbip.parts(tmdl.write(model, folder_work)))
 
 
-def _write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None]) -> dict:
+def write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None]) -> dict:
     work.mkdir(parents=True, exist_ok=True)
     project.path(PROFILE_FILE).write_text(render.markdown(project.name, summary))
     (work / _profile_json()).write_text(render.to_json(summary))
@@ -327,7 +327,7 @@ def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None
         model_id = names["records"]["model_id"]
         profiled_utc = profile_info.get(names["connection_record"]["profiled_utc"])
         log(layout.texts()["progress"]["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled_utc))
-        return {names["result"]["reused"]: connection_id, model_id: profile_info.get(model_id), **_write(project, source, work, summary, log)}
+        return {names["result"]["reused"]: connection_id, model_id: profile_info.get(model_id), **write(project, source, work, summary, log)}
     return None
 
 

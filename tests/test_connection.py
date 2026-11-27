@@ -384,7 +384,7 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     assert code == 0, err
     probe_name = f"Other {LISTED[0]['id'][:8]} Probe"
     assert probe_name in tenant.items and outcome["template"] == "sql"
-    assert _tools(tenant)[:7] == rounds and _tools(tenant)[-1] == "delete_model"
+    assert _tools(tenant)[:8] == ["read_workspace", *rounds] and _tools(tenant)[-1] == "delete_model"
     args = cli_parser.build().parse_args(["connection", "probe", LISTED[0]["id"], "--workspace", WS])
     assert (args.action, args.id, args.workspace, args.template) == ("probe", LISTED[0]["id"], WS, None)
 
@@ -456,7 +456,7 @@ def test_probe_of_a_connection_no_template_binds_says_to_write_the_source_as_m(c
         code, _, err = drive(argv, tenant, capsys)
         assert code == 2 and f"no shipped source template binds to connection type {kind}" in err
         assert "write the source as M" in err and f"spotultra connection discover {OTHER_CONNECTION} --workspace {WS} --source-file <file>" in err
-    assert tenant.calls == []
+    assert tenant.calls == [("read_workspace", {"workspace": WS})]
 
 
 def test_discover_when_the_probe_chose_no_template_says_to_write_the_source_as_m(catalog_root, tenant, capsys):

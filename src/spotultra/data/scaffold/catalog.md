@@ -31,6 +31,8 @@ profiling/               how each kind of source is profiled inside Fabric: one 
     manifest.json        each Fabric connection type: its source file, the Copy step's source object (`slot`) and whether it is proven
   user/                  the source files the user adds, never rewritten; an entry here wins over a shipped one for the same connection type
     manifest.json        the same entries for the user's files; `spotultra profile-source proven` records one as proven
+  .spotultra/
+    state.json           the profiling workspace in Fabric: its lakehouse and notebook, and the human's authorization for it
 data-sources/
   mapping.json           data-source id -> the connection ids that reach it (one or many)
   connections/

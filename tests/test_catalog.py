@@ -590,7 +590,14 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     assert (
         catalog_naming.naming(root)
         == catalog_naming.naming_default()
-        == {"semantic_model": "{name} Semantic Model", "report": "{name} Report", "discovery": "{name} Discovery", "probe": "{name} Probe"}
+        == {
+            "semantic_model": "{name} Semantic Model",
+            "report": "{name} Report",
+            "discovery": "{name} Discovery",
+            "probe": "{name} Probe",
+            "profiling_lakehouse": "lh_{name}",
+            "profiling_notebook": "nb_{name}",
+        }
     )
     folder = make_project(root, catalog_layout.SEMANTIC_MODELS_DIR, "33333333-3333-4333-8333-333333333333", f"name: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
     assert naming.governed(folder) == root and naming.item("semantic_model", folder, "Sales") == "Sales Semantic Model"
@@ -617,7 +624,10 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
     assert check.run(opening.open_project(folder), None)["model"] == "Sales Semantic Model"
 
-    edited = 'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+    edited = (
+        'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+        'profiling_lakehouse: "lh_{name}"\nprofiling_notebook: "nb_{name}"\n'
+    )
     catalog_naming.naming_path(root).write_text(edited)
     assert catalog_naming.naming(root)["semantic_model"] == "SM - {name}"
     assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
@@ -630,12 +640,14 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
         "report": "RPT - {name} ({requirement})",
         "discovery": "{name} Discovery",
         "probe": "{name} Probe",
+        "profiling_lakehouse": "lh_{name}",
+        "profiling_notebook": "nb_{name}",
     }
     for bad, message in (
         ("- a list\n", "expected a mapping"),
         ("colour: x\n", "unknown kind 'colour'"),
         ("report: Fixed\n", "must be a text pattern containing {name}"),
-        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing:\nreport\ndiscovery\nprobe"),
+        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing:\nreport\ndiscovery\nprobe\nprofiling_lakehouse\nprofiling_notebook"),
     ):
         catalog_naming.naming_path(root).write_text(bad)
         with pytest.raises(ProjectError, match=message):

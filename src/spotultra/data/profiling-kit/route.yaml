@@ -1,0 +1,129 @@
+capacity:
+  fabric_sku: '^(F|FT|FTL|P)\d+$'
+  workspace_capacity: capacityId
+  id: id
+  sku: sku
+name: spotultra_profiling
+kinds:
+  lakehouse: profiling_lakehouse
+  notebook: profiling_notebook
+manifest:
+  files: files
+  path: path
+  read: read
+  shortcut: shortcut
+  connection: connection
+  pipeline: [source, slot]
+lakehouse:
+  root: "abfss://{workspace}@onelake.dfs.fabric.microsoft.com/{lakehouse}"
+  request: "Files/profiling/requests/{run_id}.json"
+  result: "Files/profiling/runs/{run_id}/result.json"
+  separator: /
+  shortcut:
+    path: Files/sources
+    name: "{connection}"
+    read: "Files/sources/{connection}"
+passes:
+  plan: "{connection}-plan"
+  measure: "{connection}-measure"
+size_only_pass: plan
+measure_pass: measure
+payloads:
+  notebook: profiling-notebook
+  lakehouse: profiling-lakehouse
+  request: "profiling-request-{run_id}"
+  request_file: request.json
+parameter: request_file
+settings:
+  section: profiling
+  budget: budget
+  options: options
+request:
+  run_id: run_id
+  lakehouse: lakehouse
+  workspace_id: workspace_id
+  lakehouse_id: lakehouse_id
+  sources: sources
+  name: name
+  path: path
+  expand: expand
+  datasets: datasets
+  delta_marker: delta_marker
+  delta_format: delta_format
+  formats: formats
+  budget: budget
+  options: options
+  size_only: size_only
+  joins: joins
+result:
+  status: status
+  tables: tables
+  columns: columns
+  keys: keys
+  joins: joins
+  table:
+    source: source
+    item: item
+    format: format
+    status: status
+    error: error
+    rows_total: rows_total
+    rows_profiled: rows_profiled
+    sampled: sampled
+    size_bytes: size_bytes
+    est_scan_bytes: est_scan_bytes
+    strategy: strategy
+    plan_note: plan_note
+  column:
+    source: source
+    ordinal: ordinal
+    name: column_name
+    type: data_type
+    type_class: type_class
+    nulls: nulls
+    distinct: distinct_count
+    min: min_value
+    max: max_value
+    min_length: min_length
+    max_length: max_length
+    blank: blank_count
+    top_values: top_values_json
+  key:
+    source: source
+    columns: columns
+    unique: unique
+    rows: rows
+  join:
+    from: from_source
+    from_columns: from_columns
+    to: to_source
+    to_columns: to_columns
+    with_key: from_rows_with_key
+    matched: matched_rows
+    unmatched: unmatched_distinct_keys
+    to_coverage: to_coverage
+    type_mismatch: type_mismatch
+  statuses:
+    ok: ok
+    planned: planned
+    skipped: skipped
+    failed: failed
+  list_separator: ","
+  numeric_class: numeric
+types:
+  default: Any
+  by_prefix:
+    - [bigint, Int64]
+    - [int, Int64]
+    - [smallint, Int64]
+    - [tinyint, Int64]
+    - [long, Int64]
+    - [double, Double]
+    - [float, Double]
+    - [decimal, Decimal]
+    - [boolean, Boolean]
+    - [timestamp, DateTime]
+    - [date, Date]
+    - [string, Text]
+    - [char, Text]
+    - [varchar, Text]

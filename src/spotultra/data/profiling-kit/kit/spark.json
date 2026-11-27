@@ -1,0 +1,57 @@
+{
+  "types": {
+    "string": "StringType",
+    "long": "LongType",
+    "double": "DoubleType",
+    "boolean": "BooleanType"
+  },
+  "max_listed_files": 200000,
+  "hidden_prefixes": [
+    "_",
+    "."
+  ],
+  "describe_detail": "DESCRIBE DETAIL delta.`{path}`",
+  "detail_bytes": "sizeInBytes",
+  "detail_files": "numFiles",
+  "delta_formats": [
+    "delta",
+    "table"
+  ],
+  "readers": {
+    "csv": "csv",
+    "parquet": "parquet",
+    "json": "json",
+    "delta": "delta",
+    "table": "delta"
+  },
+  "reader_defaults": {
+    "csv": {
+      "header": "true",
+      "inferSchema": "false"
+    }
+  },
+  "view_prefix": "v_",
+  "keys_view_prefix": "k_",
+  "size_methods": {
+    "delta": "delta_log",
+    "listing": "listing"
+  },
+  "memory": {
+    "executor_memory_key": "spark.executor.memory",
+    "executor_count_keys": [
+      "spark.executor.instances",
+      "spark.dynamicAllocation.maxExecutors"
+    ]
+  },
+  "answer_file_column": "kit_answer_file",
+  "workspace_context_key": "currentWorkspaceId",
+  "write_format": "delta",
+  "write_mode": "append",
+  "write_options": {
+    "mergeSchema": "true"
+  },
+  "delete_statement": "DELETE FROM delta.`{path}` WHERE {where}",
+  "before_delete_statement": "ALTER TABLE delta.`{path}` SET TBLPROPERTIES ('delta.enableDeletionVectors' = 'false')",
+  "request_head_bytes": 10000000,
+  "absolute_marker": "://"
+}

@@ -55,9 +55,15 @@ file:
   manifest_only: [proven]
 entry:
   required:
-    source: string
-    slot: mapping
     proven: boolean
+  routes:
+    pipeline:
+      source: string
+      slot: mapping
+    files:
+      files: list
+  files_form:
+    path: string
 styles:
   sql:
     required:

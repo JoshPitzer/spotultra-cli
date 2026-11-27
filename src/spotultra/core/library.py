@@ -59,6 +59,13 @@ def connection_params(template_name: str, path: str) -> dict[str, str]:
     shape, params = declared.get("path"), declared.get("params")
     if not shape or not params:
         raise ConfigError(_texts()["no_path_shape"].format(name=template_name, parameters=listed(template.get("parameters") or {})))
+    found = path_values(shape, path)
+    if found is None:
+        raise ConfigError(_texts()["path_shape"].format(path=path, shape=shape, name=template_name))
+    return {name: str(value).format_map(found) for name, value in params.items()}
+
+
+def path_values(shape: str, path: str) -> dict[str, str] | None:
     forms = exchange_names()["connection_path"]
     names = re.findall(forms["placeholder"], shape)
     pattern = "".join(
@@ -66,9 +73,7 @@ def connection_params(template_name: str, path: str) -> dict[str, str]:
         for i, part in enumerate(re.split(forms["placeholder"], shape))
     )
     match = re.fullmatch(pattern, path or "")
-    if not match:
-        raise ConfigError(_texts()["path_shape"].format(path=path, shape=shape, name=template_name))
-    return {name: str(value).format_map(match.groupdict()) for name, value in params.items()}
+    return match.groupdict() if match else None
 
 
 @cache

@@ -1,120 +1,43 @@
 {
   "connectors": {
-    "SQL": {
-      "source": "tsql",
-      "slot": {
-        "type": "SqlServerSource",
-        "sqlReaderQuery": {
-          "value": "@item().query",
-          "type": "Expression"
+    "AzureDataLakeStorage": {
+      "files": [
+        {
+          "path": "https://onelake.dfs.fabric.microsoft.com/{workspace}/{item}/{folder}",
+          "read": "abfss://{workspace}@onelake.dfs.fabric.microsoft.com/{item}/{folder}"
         },
-        "queryTimeout": "{{QUERY_TIMEOUT}}",
-        "isolationLevel": "{{ISOLATION_LEVEL}}",
-        "partitionOption": "None",
-        "datasetSettings": {
-          "annotations": [],
-          "type": "SqlServerTable",
-          "schema": [],
-          "typeProperties": {
-            "database": "{{DATABASE}}"
-          },
-          "externalReferences": {
-            "connection": "{{CONNECTION_ID}}"
-          }
-        }
-      },
-      "proven": false
-    },
-    "AzureSqlDatabase": {
-      "source": "tsql",
-      "slot": {
-        "type": "AzureSqlSource",
-        "sqlReaderQuery": {
-          "value": "@item().query",
-          "type": "Expression"
-        },
-        "queryTimeout": "{{QUERY_TIMEOUT}}",
-        "isolationLevel": "{{ISOLATION_LEVEL}}",
-        "partitionOption": "None",
-        "datasetSettings": {
-          "annotations": [],
-          "type": "AzureSqlTable",
-          "schema": [],
-          "typeProperties": {
-            "database": "{{DATABASE}}"
-          },
-          "externalReferences": {
-            "connection": "{{CONNECTION_ID}}"
-          }
-        }
-      },
-      "proven": false
-    },
-    "OData": {
-      "source": "odata",
-      "slot": {
-        "type": "BinarySource",
-        "storeSettings": {
-          "type": "HttpReadSettings",
-          "requestMethod": "GET",
-          "requestTimeout": "{{QUERY_TIMEOUT}}"
-        },
-        "formatSettings": {
-          "type": "BinaryReadSettings"
-        },
-        "datasetSettings": {
-          "annotations": [],
-          "type": "Binary",
-          "typeProperties": {
-            "location": {
-              "type": "HttpServerLocation",
-              "relativeUrl": {
-                "value": "@concat(item().path, if(empty(item().query), '', concat('?', item().query)))",
-                "type": "Expression"
-              }
+        {
+          "path": "https://{account}.dfs.core.windows.net/{container}/{folder}",
+          "shortcut": {
+            "adlsGen2": {
+              "location": "https://{account}.dfs.core.windows.net",
+              "subpath": "/{container}/{folder}",
+              "connectionId": "{connection}"
             }
+          }
+        }
+      ],
+      "proven": false
+    },
+    "AzureDatabricksWorkspace": {
+      "source": "databricks",
+      "slot": {
+        "type": "AzureDatabricksDeltaLakeSource",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "exportSettings": {
+          "type": "AzureDatabricksDeltaLakeExportCommand"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "AzureDatabricksDeltaLakeDataset",
+          "schema": [],
+          "typeProperties": {
+            "catalog": "{{CATALOG}}",
+            "database": "{{DATABASE}}"
           },
-          "externalReferences": {
-            "connection": "{{CONNECTION_ID}}"
-          }
-        }
-      },
-      "proven": false
-    },
-    "MySql": {
-      "source": "mysql",
-      "slot": {
-        "type": "MySqlSource",
-        "query": {
-          "value": "@item().query",
-          "type": "Expression"
-        },
-        "datasetSettings": {
-          "annotations": [],
-          "type": "MySqlTable",
-          "schema": [],
-          "typeProperties": {},
-          "externalReferences": {
-            "connection": "{{CONNECTION_ID}}"
-          }
-        }
-      },
-      "proven": false
-    },
-    "PostgreSQL": {
-      "source": "postgres",
-      "slot": {
-        "type": "PostgreSqlV2Source",
-        "query": {
-          "value": "@item().query",
-          "type": "Expression"
-        },
-        "queryTimeout": "{{QUERY_TIMEOUT}}",
-        "datasetSettings": {
-          "annotations": [],
-          "type": "PostgreSqlV2Table",
-          "schema": [],
-          "typeProperties": {},
           "externalReferences": {
             "connection": "{{CONNECTION_ID}}"
           }
@@ -144,70 +67,22 @@
       },
       "proven": false
     },
-    "Oracle": {
-      "source": "oracle",
+    "AzureSqlDatabase": {
+      "source": "tsql",
       "slot": {
-        "type": "OracleSource",
-        "oracleReaderQuery": {
+        "type": "AzureSqlSource",
+        "sqlReaderQuery": {
           "value": "@item().query",
           "type": "Expression"
         },
         "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "isolationLevel": "{{ISOLATION_LEVEL}}",
         "partitionOption": "None",
         "datasetSettings": {
           "annotations": [],
-          "type": "OracleTable",
-          "schema": [],
-          "typeProperties": {},
-          "externalReferences": {
-            "connection": "{{CONNECTION_ID}}"
-          }
-        }
-      },
-      "proven": false
-    },
-    "Snowflake": {
-      "source": "snowflake",
-      "slot": {
-        "type": "SnowflakeV2Source",
-        "query": {
-          "value": "@item().query",
-          "type": "Expression"
-        },
-        "exportSettings": {
-          "type": "SnowflakeExportCopyCommand"
-        },
-        "datasetSettings": {
-          "annotations": [],
-          "type": "SnowflakeV2Table",
+          "type": "AzureSqlTable",
           "schema": [],
           "typeProperties": {
-            "database": "{{DATABASE}}"
-          },
-          "externalReferences": {
-            "connection": "{{CONNECTION_ID}}"
-          }
-        }
-      },
-      "proven": false
-    },
-    "AzureDatabricksWorkspace": {
-      "source": "databricks",
-      "slot": {
-        "type": "AzureDatabricksDeltaLakeSource",
-        "query": {
-          "value": "@item().query",
-          "type": "Expression"
-        },
-        "exportSettings": {
-          "type": "AzureDatabricksDeltaLakeExportCommand"
-        },
-        "datasetSettings": {
-          "annotations": [],
-          "type": "AzureDatabricksDeltaLakeDataset",
-          "schema": [],
-          "typeProperties": {
-            "catalog": "{{CATALOG}}",
             "database": "{{DATABASE}}"
           },
           "externalReferences": {
@@ -257,6 +132,125 @@
       },
       "proven": false
     },
+    "MySql": {
+      "source": "mysql",
+      "slot": {
+        "type": "MySqlSource",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "MySqlTable",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "OData": {
+      "source": "odata",
+      "slot": {
+        "type": "BinarySource",
+        "storeSettings": {
+          "type": "HttpReadSettings",
+          "requestMethod": "GET",
+          "requestTimeout": "{{QUERY_TIMEOUT}}"
+        },
+        "formatSettings": {
+          "type": "BinaryReadSettings"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "Binary",
+          "typeProperties": {
+            "location": {
+              "type": "HttpServerLocation",
+              "relativeUrl": {
+                "value": "@concat(item().path, if(empty(item().query), '', concat('?', item().query)))",
+                "type": "Expression"
+              }
+            }
+          },
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "Oracle": {
+      "source": "oracle",
+      "slot": {
+        "type": "OracleSource",
+        "oracleReaderQuery": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "OracleTable",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "PostgreSQL": {
+      "source": "postgres",
+      "slot": {
+        "type": "PostgreSqlV2Source",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "PostgreSqlV2Table",
+          "schema": [],
+          "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "SQL": {
+      "source": "tsql",
+      "slot": {
+        "type": "SqlServerSource",
+        "sqlReaderQuery": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "queryTimeout": "{{QUERY_TIMEOUT}}",
+        "isolationLevel": "{{ISOLATION_LEVEL}}",
+        "partitionOption": "None",
+        "datasetSettings": {
+          "annotations": [],
+          "type": "SqlServerTable",
+          "schema": [],
+          "typeProperties": {
+            "database": "{{DATABASE}}"
+          },
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
     "SapHana": {
       "source": "saphana",
       "slot": {
@@ -271,6 +265,31 @@
           "type": "SapHanaTable",
           "schema": [],
           "typeProperties": {},
+          "externalReferences": {
+            "connection": "{{CONNECTION_ID}}"
+          }
+        }
+      },
+      "proven": false
+    },
+    "Snowflake": {
+      "source": "snowflake",
+      "slot": {
+        "type": "SnowflakeV2Source",
+        "query": {
+          "value": "@item().query",
+          "type": "Expression"
+        },
+        "exportSettings": {
+          "type": "SnowflakeExportCopyCommand"
+        },
+        "datasetSettings": {
+          "annotations": [],
+          "type": "SnowflakeV2Table",
+          "schema": [],
+          "typeProperties": {
+            "database": "{{DATABASE}}"
+          },
           "externalReferences": {
             "connection": "{{CONNECTION_ID}}"
           }

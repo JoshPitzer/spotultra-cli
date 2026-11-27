@@ -13,7 +13,7 @@ from ...shared import state, target
 from ...shared.publish import removal
 from ...shared.session import inputs
 from .. import discover as discover_cmd
-from . import context, messages
+from . import context, kit_route, messages
 from .probing import probe
 
 
@@ -36,6 +36,10 @@ def discover(
     if not (folder / connection.RECORD_FILE).is_file():
         raise ProjectError(messages.texts()["not_stored"].format(connection=connection_id))
     stored = raw.read_json(folder / connection.RECORD_FILE)
+    if not template and not source_file and not params:
+        profiled = kit_route.discover(root, connection_id, stored, workspace, work, log)
+        if profiled is not None:
+            return profiled
     workspace = context.workspace(workspace, stored)
     record = stored.get(record_keys["connection"]) or {}
     details = record.get(names["members"]["connection_details"]) or {}

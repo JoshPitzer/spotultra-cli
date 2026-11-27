@@ -2,6 +2,7 @@ ask: [which recorded connection to profile, which workspace may hold temporary m
 run: ['spotultra connection discover <connection-id> --workspace "<chosen workspace>"']
 more: >-
   Discovery profiles through the recorded connection in a temporary Discovery model; its data source must be in a requirement. Write the source as M in a file and pass `--source-file` (`sample_rows` there sets the rows read per table), or pass `--template`; with neither, it probes first to pick a template.
+  On a workspace on Fabric capacity, with neither, it profiles in Fabric instead, reading the source where it is: it pauses after a planning pass that lists the tables, their sizes and what would be read; show that to the human and run the command it gives with their yes. A connection type the catalog's profiling/ manifest does not read this way is refused, naming profiling/README.md.
   Check the returned profile path and deletion status. If cleanup fails, match the temporary model’s `workspace_id` and `item_id`
   in the connection folder’s `.spotultra/state.json` with the item in Power BI; ask the user to remove the confirmed leftover.
   Rerun discovery to refresh the profile.

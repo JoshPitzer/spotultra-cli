@@ -16,12 +16,18 @@ tools:
   find_workspaces: {name: find_workspaces}
   create_workspace: {name: create_workspace, changes: true}
   capacities: {name: list_capacities}
+  job: {name: run_item_job, status: job_status, request: true, changes: true}
+  write_file: {name: write_onelake_file, status: file_status, request: true, changes: true}
+  read_file: {name: read_onelake_file, status: read_status}
+  shortcut: {name: create_shortcut, status: shortcut_status, request: true, changes: true}
 arguments:
   workspace: workspace
   item: item
   type: type
   display_name: display_name
   capacity: capacity
+  path: path
+  name: name
 controls:
   subject: subject
   run_id: run_id
@@ -86,6 +92,12 @@ requests:
     payload: payload
   refresh:
     full_tables: full_tables
+  job:
+    parameters: parameters
+  write_file:
+    payload: payload
+  shortcut:
+    target: target
   bind:
     bindings: bindings
     connection_id: connection_id
