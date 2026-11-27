@@ -19,7 +19,7 @@ from ..constants import (
     framing_data,
     records,
 )
-from ..shades import canvas_colour, is_far, median_colour
+from ..shades import canvas_colour, is_far, median_colour, parse_colour
 from . import boxes as box_parsing
 from . import frames as frame_finding
 from . import rounding
@@ -75,6 +75,7 @@ def _surface_radius(candidate, inner_keys) -> int:
 
 
 def _clear_corners(proposed, metadata, cleanup_keys, uncertain_keys, reasons, evidence_keys, proofs, px, radius, inner_keys, region_keys) -> None:
+    matte = parse_colour(metadata[cleanup_keys["matte"]])
     for candidate in proposed:
         name, actual, extent = candidate["corner"], candidate["actual"], candidate["extent"]
         peers = [
@@ -94,7 +95,7 @@ def _clear_corners(proposed, metadata, cleanup_keys, uncertain_keys, reasons, ev
             }
         )
         for point in actual:
-            px[point] = (255, 255, 255)
+            px[point] = matte
         metadata[cleanup_keys["removed_pixels"]] += len(actual)
         surface_radius = _surface_radius(candidate, inner_keys)
         metadata[cleanup_keys["corners"]][name] = max(radius[name], extent + 1, surface_radius)

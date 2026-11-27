@@ -13,7 +13,7 @@ from ..constants import (
     messages,
     records,
 )
-from ..shades import is_far, median_colour
+from ..shades import is_far, median_colour, parse_colour
 from . import boxes as box_parsing
 
 
@@ -47,14 +47,15 @@ def rounded_canvas(image: Image.Image, box: Box, radius: int) -> tuple[Image.Ima
         keys["sample_excludes"]: [],
         keys["uncertain"]: [],
     }
+    matte = parse_colour(metadata[keys["matte"]])
     for name, (x0, y0, sx, sy) in starts.items():
         masked, changed = [], 0
         for v in range(radius):
             inset = max(0, math.ceil(radius - (radius**2 - (radius - v - 0.5) ** 2) ** 0.5 - 0.5))
             for u in range(inset):
                 point = (x0 + u * sx, y0 + v * sy)
-                changed += px[point] != (255, 255, 255)
-                px[point] = (255, 255, 255)
+                changed += px[point] != matte
+                px[point] = matte
                 masked.append(point)
         if masked:
             bounds = [min(x for x, _ in masked), min(y for _, y in masked), max(x for x, _ in masked) + 1, max(y for _, y in masked) + 1]

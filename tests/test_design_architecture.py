@@ -7,7 +7,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 PACKAGES = {
     "core.design": {
         "constants": set(),
-        "framing.loading": set(),
+        "framing.loading": {"constants", "shades"},
         "framing.boxes": {"constants"},
         "geometry": {"constants"},
         "rendering": {"constants"},
