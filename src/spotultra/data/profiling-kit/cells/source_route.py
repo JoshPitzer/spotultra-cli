@@ -11,38 +11,9 @@ def cut_batch(questions, budget):
     return batch
 
 
-def state_sets(state):
-    return set(state["asked"]), set(state["empty"])
-
-
-def question_status(q, sets, present):
-    asked, empty = sets
-    if q["skip"]:
-        return "skipped"
-    if q["name"] not in asked:
-        return "planned"
-    if q["name"] in empty:
-        return "empty"
-    if answer_file(q) in present:
-        return "answered"
-    return "asked"
-
-
-def status_doc(state, known, present):
-    live, sets = [q for q in known if not q["skip"]], state_sets(state)
-    statuses = [question_status(q, sets, present) for q in live]
-    answered = sum(1 for s in statuses if s in ("answered", "empty"))
-    return {
-        "run_id": state["run_id"],
-        "stage": state["stage"],
-        "questions": {"planned": len(live), "asked": sum(1 for s in statuses if s != "planned"), "answered": answered, "remaining": len(live) - answered},
-        "done": state["stage"] == "done",
-    }
-
-
-def save_state(engine, state, known, present):
+def save_state(engine, state, progress):
     put_json(engine, run_file(state["run_id"], "state"), state)
-    return json.dumps(status_doc(state, known, present), separators=(",", ":"))
+    return json.dumps(progress, separators=(",", ":"))
 
 
 def reuse_stored(engine, req):
@@ -61,7 +32,7 @@ def queue_batch(engine, state, batch, known, present):
     put_json(engine, run_file(run_id, "next"), [pipeline_item(q) for q in batch])
     progress = status_doc(state, known, present)
     put_json(engine, run_file(run_id, "result"), dict(progress, request_file=request_file))
-    return save_state(engine, state, known, present)
+    return save_state(engine, state, progress)
 
 
 def send_batch(engine, req, state, remaining, known, present):
@@ -74,7 +45,7 @@ def finish_source(engine, req, state, view, present, stage):
     state["stage"], state["pending"] = stage, []
     write_result(engine, req, state, view, present)
     put_json(engine, run_file(req["run_id"], "next"), [])
-    return save_state(engine, state, view["known"], present)
+    return save_state(engine, state, status_doc(state, view["known"], present))
 
 
 def source_step(engine, req, pipeline_round):
@@ -87,7 +58,7 @@ def source_step(engine, req, pipeline_round):
         skipped, reused = reuse_stored(engine, req) if budget["size_only"] and not req["refresh"] else ([], None)
         if reused is not None:
             return reused
-        state = {"run_id": run_id, "stage": "metadata", "asked": [], "pending": [], "empty": []}
+        state = {"run_id": run_id, "stage": settings()["metadata_stage"], "asked": [], "pending": [], "empty": []}
         state["skipped"] = skipped
         return send_batch(engine, req, state, meta, meta, set())
     if state["stage"] == "done":
@@ -96,7 +67,7 @@ def source_step(engine, req, pipeline_round):
     present = set(engine.list_files(answers_folder(run_id)))
     asked, empty = set(state["asked"]), set(state["empty"])
     view = None
-    if state["stage"] == "metadata":
+    if state["stage"] == settings()["metadata_stage"]:
         known = meta
     else:
         view = run_view(engine, req, setup, meta, present, asked, empty)
@@ -117,7 +88,7 @@ def source_step(engine, req, pipeline_round):
         return send_batch(engine, req, state, more_meta, meta, present)
     if view is None or missing:
         view = run_view(engine, req, setup, meta, present, asked, empty)
-    if state["stage"] in ("metadata", "planned") and budget["size_only"]:
+    if state["stage"] in (settings()["metadata_stage"], "planned") and budget["size_only"]:
         return finish_source(engine, req, state, view, present, "planned")
     remaining = [q for q in sorted(view["plan"]["questions"] + view["tops"], key=lambda q: q["order"]) if q["name"] not in asked and not q["skip"]]
     if remaining:

@@ -135,6 +135,36 @@ styles:
         parent_not_null: {path: not_null, with: {ref: *parent_key}}
   odata:
     required:
+      namespaces.edmx: string
+      namespaces.edm: string
+      elements.annotation: string
+      elements.annotations: string
+      elements.entity_container: string
+      elements.entity_set: string
+      elements.entity_type: string
+      elements.include: string
+      elements.key: string
+      elements.navigation_property: string
+      elements.navigation_property_binding: string
+      elements.property: string
+      elements.property_ref: string
+      elements.referential_constraint: string
+      elements.schema: string
+      attributes.alias: string
+      attributes.base_type: string
+      attributes.entity_type: string
+      attributes.max_length: string
+      attributes.name: string
+      attributes.namespace: string
+      attributes.nullable: string
+      attributes.path: string
+      attributes.precision: string
+      attributes.property: string
+      attributes.referenced_property: string
+      attributes.scale: string
+      attributes.target: string
+      attributes.term: string
+      attributes.type: string
       metadata.*.path: string
       metadata.*.query: string
       answer: string

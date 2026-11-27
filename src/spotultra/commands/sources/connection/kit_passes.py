@@ -109,7 +109,9 @@ def source_pause(work, plan: dict, workspace: str, source: str, left: int, cap: 
         return pause(work, plan, workspace, source)
     lines, total, kinds, tops, checks, check_bytes = kit_result.source_plan(plan)
     capped = " " + kit_names.messages()["profile"]["check_capped"].format(count=left, cap=cap) if left else ""
-    values = {"lines": config.listed(lines), "total": total, "kinds": config.listed(kinds), "tops": tops, "checks": checks, "check_bytes": check_bytes}
+    texts = messages.texts()
+    estimate = texts["kit_source_unknown_scan"] if total is None else texts["kit_source_known_scan"].format(total=total)
+    values = {"lines": config.listed(lines), "estimate": estimate, "kinds": config.listed(kinds), "tops": tops, "checks": checks, "check_bytes": check_bytes}
     return _paused(
         work,
         workspace,

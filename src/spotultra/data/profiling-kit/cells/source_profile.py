@@ -149,6 +149,7 @@ def relationship_row(r, measured, tables, columns, stage):
         "from_columns": sep.join(r["from_columns"]),
         "to_source": r["to_object"],
         "to_columns": sep.join(r["to_columns"]),
+        "single_column": len(r["from_columns"]) == len(r["to_columns"]) == 1,
         "origin": r["origin"],
         "outcome": status,
         "from_rows_with_key": with_key,
@@ -220,7 +221,7 @@ def write_result(engine, req, state, view, present):
     rows = source_rows(state, view)
     status = source_status(state["stage"], rows["tables"])
     statuses = settings()["statuses"]
-    if status == statuses["ok"] and any(row["outcome"] == outcomes()["failed"] for row in rows["relationships"]):
+    if status == statuses["ok"] and (state["empty"] or any(row["outcome"] == outcomes()["failed"] for row in rows["relationships"])):
         status = statuses["partial"]
     head = source_head(req, state, view, present, status)
     if state["stage"] != "done" or head["status"] == settings()["statuses"]["failed"]:

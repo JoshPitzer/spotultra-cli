@@ -66,6 +66,7 @@
         ["from_columns", "string"],
         ["to_source", "string"],
         ["to_columns", "string"],
+        ["single_column", "boolean"],
         ["origin", "string"],
         ["outcome", "string"],
         ["from_rows_with_key", "long"],

@@ -261,3 +261,12 @@ def test_cli_parses_profile_source():
     assert parser.parse_args(["profile-source"]).action is None
     with pytest.raises(SystemExit):
         parser.parse_args(["profile-source", "remove"])
+
+
+@pytest.mark.parametrize(("group", "member"), [("elements", "entity_set"), ("attributes", "referenced_property"), ("namespaces", "edm")])
+def test_odata_check_reports_a_missing_parser_mapping(catalog_root, group, member):
+    source = json.loads((_shipped(catalog_root) / "odata.json").read_text())
+    del source[group][member]
+    _add_user(catalog_root, "custom-odata", dict(source, name="custom-odata"))
+    with pytest.raises(SpecError, match=rf"{group}\.{member}: required"):
+        validate.check(catalog_root, _run_settings(), "custom-odata")

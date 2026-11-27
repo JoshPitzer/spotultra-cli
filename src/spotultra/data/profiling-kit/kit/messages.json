@@ -26,7 +26,7 @@
   "join_failed": "failed: {error}",
   "listing_over": "listing over {n} files",
   "whole": "{size}: read whole",
-  "capped": "unsized; read with a cap of {rows} rows (the first rows, not a random sample)",
+  "capped": "unsized; read with a cap of {rows} rows per query (the first rows, not a random sample); its byte cost cannot be checked against the scan limits",
   "type_mismatch": "the two sides' types differ ({from_type}, {to_type})",
   "planned": "planned; not measured yet",
   "empty_answer": "no answer to {name}",

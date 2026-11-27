@@ -61,7 +61,7 @@ def absorb(measured, questions, answers, empty, src):
 def run_view(engine, req, setup, meta, present, asked, empty):
     run_id, src = req["run_id"], setup["src"]
     got = read_answers(engine, run_id, [q for q in meta if q["name"] in asked], present)
-    answers = {q["kind"]: ([] if q["name"] in empty else got[q["name"]]) for q in meta if q["name"] in got or q["name"] in empty}
+    answers = {q["kind"]: got[q["name"]] for q in meta if q["name"] in got}
     model = build_model(src, answers)
     plan = make_plan(model, setup, req)
     measured = {"tables": {}, "relationships": {}}

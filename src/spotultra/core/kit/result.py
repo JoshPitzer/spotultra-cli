@@ -27,8 +27,8 @@ def plan(result: dict) -> tuple[list[str], int]:
             item=row[t["item"]],
             format=row[t["format"]],
             status=row[t["status"]],
-            size=row.get(t["size_bytes"]),
-            scan=row.get(t["est_scan_bytes"]),
+            size=row[t["size_bytes"]] if row.get(t["size_bytes"]) is not None else texts["unknown_size"],
+            scan=row[t["est_scan_bytes"]] if row.get(t["est_scan_bytes"]) is not None else texts["unknown_size"],
             strategy=row.get(t["strategy"]),
             note=row.get(t["plan_note"]) or row.get(t["error"]) or "",
         )
@@ -38,7 +38,7 @@ def plan(result: dict) -> tuple[list[str], int]:
     return lines, sum(row.get(t["est_scan_bytes"]) or 0 for row in tables(result) if row.get(t["status"]) in planned)
 
 
-def source_plan(result: dict) -> tuple[list[str], int, list[str], int, int, int]:
+def source_plan(result: dict) -> tuple[list[str], int | None, list[str], int, int, int]:
     keys, _, texts = _keys()
     j, lines = keys["join"], plan(result)[0]
     measure = result.get(keys["measure_pass"]) or {}
@@ -46,7 +46,7 @@ def source_plan(result: dict) -> tuple[list[str], int, list[str], int, int, int]
     origin, outcome = names.kit_settings()["relationships"]["origins"]["suggested"], names.kit_settings()["relationships"]["outcomes"]["planned"]
     checks = [row for row in result.get(keys["joins"]) or [] if row.get(j["origin"]) == origin and row.get(j["outcome"]) == outcome]
     scan = sum(row.get(j["est_scan_bytes"]) or 0 for row in checks)
-    return lines, measure.get(keys["est_scan_bytes"]) or 0, kinds, measure.get(keys["top_values_at_most"]) or 0, len(checks), scan
+    return lines, measure.get(keys["est_scan_bytes"]), kinds, measure.get(keys["top_values_at_most"]) or 0, len(checks), scan
 
 
 def belongs(result: dict | None, kit_run: str, request_file: str) -> bool:
@@ -243,9 +243,18 @@ def _outcome(row: dict, outcome: str) -> bool:
     return row.get(_keys()[0]["join"]["outcome"]) == names.kit_settings()["relationships"]["outcomes"][outcome]
 
 
+def single_column(row: dict) -> bool:
+    keys = _keys()[0]
+    j = keys["join"]
+    known = row.get(j["single_column"])
+    if known is not None:
+        return known
+    return all(keys["list_separator"] not in str(row[j[end]]) for end in ("from_columns", "to_columns"))
+
+
 def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
     keys, _, texts = _keys()
-    j, separator, items = keys["join"], keys["list_separator"], _items(result)
+    j, items = keys["join"], _items(result)
     found = []
     for row in result.get(keys["joins"]) or []:
         if row.get(j["matched"]) is None or (row.get(j["outcome"]) and not _outcome(row, "checked")):
@@ -255,7 +264,7 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
             matched=row[j["matched"]], with_key=row.get(j["with_key"]), unmatched=unmatched_keys(row), orphans=orphan_rows(row), coverage=coverage(row)
         )
         repeated = row.get(j["to_duplicates"])
-        whole = not unmatched_keys(row) and not orphan_rows(row) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])
+        whole = not unmatched_keys(row) and not orphan_rows(row) and single_column(row) and not row.get(j["type_mismatch"])
         text = texts["join_whole" if whole else "join_orphans" if unmatched_keys(row) is not None else "join_orphan_rows"].format(**shown)
         line = texts["join_many"].format(line=text, duplicates=repeated) if repeated else text
         found.append((link, whole and not repeated, line, row[j["matched"]], coverage(row) or 0))
@@ -269,8 +278,7 @@ def enforced(result: dict) -> list[tuple[dict | None, str]]:
     for row in result.get(keys["joins"]) or []:
         if _outcome(row, "enforced"):
             link, shown = _ends(row, items)
-            composite = any(keys["list_separator"] in row[keys["join"][end]] for end in ("from_columns", "to_columns"))
-            found.append((None if composite else link, texts["rel_enforced"].format(**shown)))
+            found.append((link if single_column(row) else None, texts["rel_enforced"].format(**shown)))
     return found
 
 

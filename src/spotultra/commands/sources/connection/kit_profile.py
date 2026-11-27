@@ -62,7 +62,11 @@ def _declared_pairs(summary: dict, result: dict) -> list[tuple]:
         c = next((c for c in t[keys["columns"]] if c[keys["name"]] == name), None) if t else None
         return (t, c) if c else None
 
-    ends = [(column(row[j["from"]], str(row[j["from_columns"]])), column(row[j["to"]], str(row[j["to_columns"]]))) for row in _declared(result)]
+    ends = [
+        (column(row[j["from"]], str(row[j["from_columns"]])), column(row[j["to"]], str(row[j["to_columns"]])))
+        for row in _declared(result)
+        if kit_result.single_column(row)
+    ]
     return [(*child, *parent, 0) for child, parent in ends if child and parent]
 
 

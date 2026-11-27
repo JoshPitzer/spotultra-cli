@@ -415,7 +415,7 @@ class SourceLake:
         return {rel: self.answers.get(rel, []) for rel in rels}
 
 
-def _pipeline(cells, lake, body, rounds=40):
+def _pipeline(cells, lake, body, rounds=40, missing=()):
     cells["request_file"] = kit_request.source_request_file(body["run_id"], body)
     cells["run_request"](lake, body, 0)
     for i in range(1, rounds):
@@ -424,7 +424,8 @@ def _pipeline(cells, lake, body, rounds=40):
             break
         for item in nxt:
             lake.asked.append(item["name"])
-            lake.answers[cells["answers_folder"](body["run_id"]) + "/" + item["file"]] = _answer(item)
+            if item["name"] not in missing:
+                lake.answers[cells["answers_folder"](body["run_id"]) + "/" + item["file"]] = _answer(item)
         cells["run_request"](lake, body, i)
     return json.loads(lake.files[kit_request.result_file(body["run_id"])])
 
@@ -638,3 +639,80 @@ def test_shipped_odata_metadata_names_parse_navigation_and_keys(catalog_root):
     assert model["objects"]["Customers"]["keys"][0]["columns"] == ["Id"]
     relation = model["foreign_keys"][0]
     assert relation["to"] == "Customers" and relation["from_columns"] == relation["to_columns"] == ["Id"]
+
+
+@pytest.mark.parametrize("question", ["meta_tables", "meta_foreign_keys"])
+def test_missing_metadata_keeps_complete_versions_for_reuse(catalog_root, question):
+    cells, lake = _source_cells(), SourceLake()
+    _pipeline(cells, lake, _body(catalog_root, "original", True))
+    original = _pipeline(cells, lake, _body(catalog_root, "original", False))
+    for size_only in (True, False):
+        attempted = _pipeline(cells, lake, _body(catalog_root, "refresh", size_only, refresh=True), missing=[question])
+    assert attempted["status"] == attempted["stored"]["attempt"]["status"] == "partial"
+    assert attempted["stored"]["contents"] == original["stored"]["contents"]
+    reused = _pipeline(cells, lake, _body(catalog_root, "reuse", True))
+    assert all(reused[kind] == original[kind] for kind in original["stored"]["contents"])
+
+
+def test_empty_metadata_answer_is_a_successful_query(catalog_root, monkeypatch):
+    import sys
+
+    original = _catalog_answer
+    monkeypatch.setattr(sys.modules[__name__], "_catalog_answer", lambda kind: [] if kind == "foreign_keys" else original(kind))
+    cells, lake = _source_cells(), SourceLake()
+    _pipeline(cells, lake, _body(catalog_root, "empty-catalog-answer", True))
+    measured = _pipeline(cells, lake, _body(catalog_root, "empty-catalog-answer", False))
+    assert measured["stored"]["status"] == "ok" and measured["relationships"] == []
+
+
+def test_unsized_views_disclose_unknown_cost_and_only_issue_row_capped_measurements(catalog_root, monkeypatch):
+    import sys
+
+    metadata, answer = _catalog_answer, _answer
+    queries = []
+
+    def views(kind):
+        rows = metadata(kind)
+        return [dict(row, table_type="VIEW", bytes=None, row_count=None) for row in rows] if kind == "tables" else rows
+
+    def observe(item):
+        if not item["name"].startswith("meta_"):
+            queries.append(item["query"])
+        return answer(item)
+
+    monkeypatch.setattr(sys.modules[__name__], "_catalog_answer", views)
+    monkeypatch.setattr(sys.modules[__name__], "_answer", observe)
+    cells, lake = _source_cells(), SourceLake()
+    for size_only in (True, False):
+        req = _body(catalog_root, "capped-reads", size_only)
+        req["budget"].update(allow_unsized=True, max_scan_bytes_total=1, max_scan_bytes_per_source=1, exact_row_count=True)
+        result = _pipeline(cells, lake, req)
+        if size_only:
+            lines, total, *_ = kit_result.source_plan(result)
+            assert total is None and all("would read unknown bytes" in line for line in lines)
+            assert all(table["strategy"] == "capped" and table["est_scan_bytes"] is None for table in result["tables"])
+    assert queries and all(f"SELECT TOP ({req['budget']['sample_rows']}) * FROM" in q for q in queries)
+    assert all(t["rows_total"] is None for t in result["tables"])
+
+
+def test_comma_in_single_column_key_is_drafted_after_store_readback(catalog_root, monkeypatch):
+    import sys
+
+    metadata = _catalog_answer
+
+    def renamed(kind):
+        rows = metadata(kind)
+        if kind == "foreign_keys":
+            return [dict(row, column_name="Account,ID") if row["column_name"] == "AccountID" else row for row in rows]
+        return rows
+
+    monkeypatch.setattr(sys.modules[__name__], "_catalog_answer", renamed)
+    values = SOURCE["crm.Contact"]["AccountID"]
+    monkeypatch.delitem(SOURCE["crm.Contact"], "AccountID")
+    monkeypatch.setitem(SOURCE["crm.Contact"], "Account,ID", values)
+    monkeypatch.setitem(TYPES, "Account,ID", "int")
+    cells, lake = _source_cells(), SourceLake()
+    _pipeline(cells, lake, _body(catalog_root, "comma-key", True))
+    _pipeline(cells, lake, _body(catalog_root, "comma-key", False))
+    reused = _pipeline(cells, lake, _body(catalog_root, "reused-comma", True))
+    assert {"from": "crm.Contact[Account,ID]", "to": "crm.Account[AccountID]"} in kit_profile.source_related(reused, 0, 200)["joins"]

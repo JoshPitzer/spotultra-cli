@@ -101,8 +101,7 @@
       "orphan_rows"
     ],
     "duplicates": [
-      "duplicate_keys",
-      "duplicate_rows"
+      "duplicate_keys"
     ]
   },
   "model_order": [

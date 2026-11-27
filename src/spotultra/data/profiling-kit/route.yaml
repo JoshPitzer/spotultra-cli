@@ -97,7 +97,6 @@ result:
   run_id: run_id
   request_file: request_file
   stage: stage
-  metadata: metadata
   done: done
   tables: tables
   measure_pass: measure_pass
@@ -158,6 +157,7 @@ result:
     from_columns: from_columns
     to: to_source
     to_columns: to_columns
+    single_column: single_column
     with_key: from_rows_with_key
     matched: matched_rows
     from_keys: from_distinct_keys

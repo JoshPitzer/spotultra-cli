@@ -3,55 +3,6 @@ def source_setup(req):
     return {"name": s["name"], "file": s["file"], "connection_type": s["connection_type"], "chain": s["chain"], "src": s["resolved"]}
 
 
-def origins():
-    return settings()["relationships"]["origins"]
-
-
-def outcomes():
-    return settings()["relationships"]["outcomes"]
-
-
-def question_name(template_key, **values):
-    return fill(settings()["question_names"][template_key], values)
-
-
-def answer_file(q):
-    return q["name"] + settings()["answer_extensions"][q["answer"]]
-
-
-def new_question(q, name, kind, **fields):
-    out = {
-        "name": name,
-        "kind": kind,
-        "object": None,
-        "column": None,
-        "relationship": None,
-        "strategy": None,
-        "est_rows": None,
-        "est_bytes": None,
-        "index_support": None,
-        "order": [0, 0, 0, 0],
-        "metadata": False,
-        "skip": None,
-        "path": None,
-        "query": None,
-    }
-    out.update(q)
-    out.update(fields, name=name, kind=kind)
-    return out
-
-
-def metadata_questions(asker):
-    return [new_question(q, question_name("metadata", kind=q["kind"]), q["kind"], metadata=True) for q in asker.metadata()]
-
-
-def pipeline_item(q):
-    item = {"name": q["name"], "query": q["query"], "file": answer_file(q)}
-    if q.get("path"):
-        item["path"] = q["path"]
-    return item
-
-
 def size_order(o):
     b = None if o["is_view"] else o["bytes"]
     return (b is None, b or 0, o["row_count"] or 0, o["key"])
@@ -179,7 +130,7 @@ def make_plan(model, setup, req):
         if e["measurable"] and (asks or (e["strategy"] == "whole" and budget["exact_row_count"])):
             for part, q in enumerate(asker.measure_parts(o, e["strategy"], asks), 1):
                 questions.append(new_question(q, question_name("measures", table=idx, part=part), "measures", order=[1, idx, 0, part], **base))
-        if src["sizing"] == "count" or (budget["exact_row_count"] and e["strategy"] in ("sample", "capped")):
+        if src["sizing"] == "count" or (budget["exact_row_count"] and e["strategy"] == "sample"):
             questions.append(
                 new_question(
                     asker.row_count(o),
@@ -198,10 +149,18 @@ def make_plan(model, setup, req):
             del questions[first_question:]
         else:
             spent += size
-        e["base_scan_bytes"] = size
+        e["base_scan_bytes"] = None if e["est_bytes"] is None and table_reads else size
     rels, rel_questions, spent = plan_relationships(model, req, asker, src, objs, spent)
     top_count, spent = reserve_top_reads(tables, model, asker, src, opts, budget, spent)
-    return {"tables": tables, "relationships": rels, "questions": questions + rel_questions, "spent": spent, "top_count": top_count, "asker": asker}
+    unknown_cost = any(e["strategy"] != "skip" and e.get("base_scan_bytes") is None for e in tables)
+    return {
+        "tables": tables,
+        "relationships": rels,
+        "questions": questions + rel_questions,
+        "spent": None if unknown_cost else spent,
+        "top_count": top_count,
+        "asker": asker,
+    }
 
 
 def reserve_top_reads(tables, model, asker, src, opts, budget, spent):

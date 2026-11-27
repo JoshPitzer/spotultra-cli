@@ -79,7 +79,7 @@ class Source:
         answered = -1
         for _ in range(kit_names.route()["runs_at_most"]):
             planned = self._ask(True)
-            if planned.get(kit_names.route()["result"]["stage"]) != kit_names.route()["result"]["metadata"]:
+            if planned.get(kit_names.route()["result"]["stage"]) != kit_names.kit_settings()["metadata_stage"]:
                 return planned
             _, count = kit_result.progress(planned)
             if count <= answered:
