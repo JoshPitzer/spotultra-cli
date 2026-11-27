@@ -175,11 +175,6 @@ refusals:
   no_scaffold: "the catalog {catalog} has no scaffold yet: run `spotultra catalog init`, which writes it"
   workspace_missing: >-
     {path}: set `workspace` to the GUID of the workspace to deploy into; obtain it with the Spotultra MCP when only the workspace's name is known.
-  report_in_model: >-
-    {path} does not belong in a semantic model project: an interactive report is a project of its own under projects/interactive-reports, bound
-    to the deployed model. Run `spotultra init --requirement {requirement} --model <dataset GUID of the deployed model> --workspace {workspace}`,
-    move report.yaml into the folder it prints, and ship from there
-    (`spotultra guide report-project`).
   init_kind: >-
     init needs one of:
 

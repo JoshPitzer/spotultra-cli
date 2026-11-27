@@ -129,7 +129,7 @@ def _write_project(root, path, config_data, home, guid, kind, link, authorized, 
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
-    loaded = project_spec.load(root)
+    loaded = project_spec.load(root, workspace_override=config.workspace_override())
     resolved = project_spec.resolve_sources(loaded)[loaded.first_source]
     table_m = resolved[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
@@ -251,7 +251,7 @@ def _init_report(
     root.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
-    loaded = project_spec.load(root)
+    loaded = project_spec.load(root, workspace_override=config.workspace_override())
     lines = [
         layout.texts()["init"]["wrote"].format(path=path),
         _registered(link, guid),

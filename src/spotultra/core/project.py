@@ -1,5 +1,4 @@
 import datetime
-import os
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -78,7 +77,7 @@ def evidence_folder(files: str | Path) -> Path:
     return Path(files) / EVIDENCE_DIR
 
 
-def load(project_dir: str | Path) -> Project:
+def load(project_dir: str | Path, *, workspace_override: str | None = None) -> Project:
     root = Path(project_dir).resolve()
     config_file = root / PROJECT_FILE
     texts, keys = _texts(), _keys()
@@ -93,7 +92,7 @@ def load(project_dir: str | Path) -> Project:
         raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=where, error=e.problem or e.context)) from None
     if not isinstance(given, dict):
         raise ProjectError(texts["not_mapping"].format(path=config_file))
-    workspace = os.environ.get("SPOTULTRA_WORKSPACE") or given.get(keys["workspace"])
+    workspace = workspace_override or given.get(keys["workspace"])
     source = given.get(keys["source"]) or {}
     if isinstance(source, dict) and isinstance(source.get(keys["params"]), dict):
         source = {**source, keys["params"]: _raw_params(config_file)}
@@ -106,6 +105,9 @@ def load(project_dir: str | Path) -> Project:
         raise ProjectError(texts["model_and_file"].format(path=config_file, model=model, model_file=MODEL_FILE))
     if model and (root / CHECKS_FILE).exists():
         raise ProjectError(texts["report_checks"].format(path=config_file, checks_file=CHECKS_FILE))
+    if not model and (root / REPORT_FILE).exists():
+        requirement = given.get(keys["requirement"]) or config.data(*datafiles.EXCHANGE_INSTRUCTIONS)["placeholders"]["requirement"]
+        raise ProjectError(texts["report_in_model"].format(path=root / REPORT_FILE, requirement=requirement, workspace=workspace or ""))
     workspace_of_model = given.get(keys["model_workspace"])
     if workspace_of_model is not None and not model:
         raise ProjectError(texts["model_workspace"].format(path=config_file))
@@ -161,11 +163,10 @@ def is_guid(text: str) -> bool:
         return False
 
 
-def set_workflow(project_dir: str | Path, workflow: str) -> Path:
+def set_workflow(project: Project, workflow: str) -> Path:
     if workflow not in WORKFLOWS:
         raise ProjectError(_texts()["workflow_set"].format(workflows=config.listed(WORKFLOWS)))
-    config_file = Path(project_dir).resolve() / PROJECT_FILE
-    load(project_dir)
+    config_file = project.path(PROJECT_FILE)
     keys = _keys()
     lines = config_file.read_text().splitlines()
     kept = [line for line in lines if not re.match(keys["key_line"].format(key=keys["workflow"]), line)]

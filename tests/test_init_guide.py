@@ -115,7 +115,7 @@ def test_guide_follows_the_project_step_to_its_workflow_close(project_dir):
     assert back.startswith("workflow: prototype") and "## Interactive report project" in back and project.load(project_dir).workflow == "prototype"
     assert workflow_cmd.run(str(project_dir)).startswith("workflow: prototype")
     with pytest.raises(ProjectError, match="one of:\nprototype\nproduction"):
-        project.set_workflow(project_dir, "staging")
+        project.set_workflow(loaded, "staging")
 
 
 def test_init_records_the_workflow_only_when_not_the_default(workbench):
@@ -256,3 +256,40 @@ def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp
         with pytest.raises(ProjectError, match="init needs one of:\n--template <source template> for a model project"):
             init_cmd.run(str(workbench / "p"), False, template, [], WORKSPACE, model=model, source_file=source_file)
     assert not (workbench / "p").exists()
+
+
+@pytest.mark.parametrize("registered", [False, True])
+def test_workflow_refuses_before_writing_outside_recorded_project(project_dir, tmp_path, registered):
+    folder = tmp_path / "other"
+    folder.mkdir()
+    guid = MODEL_PROJECT if registered else "00000000-0000-4000-8000-000000000091"
+    config_file = folder / "spotultra.yaml"
+    config_file.write_text(f"project: {guid}\nworkspace: {WORKSPACE}\n")
+    original = config_file.read_bytes()
+    with pytest.raises(ProjectError):
+        workflow_cmd.run(str(folder), "production")
+    assert config_file.read_bytes() == original
+
+
+def test_model_with_report_file_is_rejected_consistently_before_workflow_write(project_dir):
+    from spotultra.commands.shared.session import opening
+
+    (project_dir / "report.yaml").write_text("name: Example\n")
+    original = (project_dir / "spotultra.yaml").read_bytes()
+    for operation in (project.load, opening.open_project, lambda path: workflow_cmd.run(str(path), "production")):
+        with pytest.raises(ProjectError, match="does not belong in a semantic model project"):
+            operation(project_dir)
+    assert (project_dir / "spotultra.yaml").read_bytes() == original
+
+
+@pytest.mark.parametrize("override", [None, "", "00000000-0000-4000-8000-000000000092"])
+def test_workspace_override_is_applied_at_opening(project_dir, monkeypatch, override):
+    from spotultra.commands.shared.session import opening
+
+    if override is None:
+        monkeypatch.delenv("SPOTULTRA_WORKSPACE", raising=False)
+    else:
+        monkeypatch.setenv("SPOTULTRA_WORKSPACE", override)
+    assert opening.open_project(project_dir).workspace == (override or WORKSPACE)
+    assert project.load(project_dir).workspace == WORKSPACE
+    assert project.load(project_dir, workspace_override="explicit").workspace == "explicit"

@@ -46,6 +46,10 @@ def run(project_dir: str | None = None, section: str | None = None, reference: s
         return template_section(project, report_template)
     if section:
         return leaf(section, project)
+    return project_guide(project, reference)
+
+
+def project_guide(project: Project | None, reference: str = "") -> str:
     if project is None:
         return join(_body(), reference)
     if project.report_only:

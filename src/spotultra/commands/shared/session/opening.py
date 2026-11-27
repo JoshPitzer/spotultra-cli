@@ -1,10 +1,11 @@
 import dataclasses
 from pathlib import Path
 
+from .... import config
 from ....core import library, project
 from ....core.catalog import layout as catalog_layout
 from ....core.catalog import roots as catalog_roots
-from ....core.project import PROJECT_FILE, REPORT_FILE, is_guid
+from ....core.project import PROJECT_FILE, is_guid
 from ....errors import ProjectError
 from ....exchange import instructions, layout
 from .project_records import project_home, recorded_directory
@@ -25,7 +26,7 @@ def _entries(found, where: Path, what: str) -> None:
 
 
 def open_project(path: str | Path) -> project.Project:
-    loaded = project.load(path)
+    loaded = project.load(path, workspace_override=config.workspace_override())
     config_file = loaded.dir / PROJECT_FILE
     if not loaded.guid:
         raise ProjectError(instructions.text("no_project_key", path=config_file))
@@ -39,15 +40,6 @@ def open_project(path: str | Path) -> project.Project:
     _guid(loaded.model, config_file, keys["model"], words["model"])
     _guid(loaded.connection, config_file, keys["connection"], words["connection"])
     _entries(loaded.connections, config_file, words["connection"])
-    if not loaded.report_only and loaded.path(REPORT_FILE).exists():
-        raise ProjectError(
-            instructions.text(
-                "report_in_model",
-                path=loaded.path(REPORT_FILE),
-                requirement=loaded.requirement or layout.texts()["placeholders"]["requirement"],
-                workspace=loaded.workspace,
-            )
-        )
     kind = catalog_layout.INTERACTIVE_REPORTS_DIR if loaded.report_only else catalog_layout.SEMANTIC_MODELS_DIR
     home = project_home(catalog_roots.catalog_root(), kind, loaded.guid)
     recorded = recorded_directory(home)
