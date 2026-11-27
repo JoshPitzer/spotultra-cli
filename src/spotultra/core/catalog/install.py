@@ -1,4 +1,5 @@
 import json
+import shutil
 import uuid
 from pathlib import Path
 
@@ -28,6 +29,7 @@ def create(force: bool = False) -> dict:
             storage.atomic_json(path, empty)
     (root / layout.README_FILE).write_text(roots.readme())
     write_settings(root, force)
+    write_profiling(root, force)
     return {names["catalog_report"]["catalog"]: str(root), **scaffold}
 
 
@@ -41,6 +43,22 @@ def write_settings(root: Path, force: bool = False) -> Path:
             target.write_bytes(shipped.read_bytes())
     write_report_templates(root, force)
     return settings
+
+
+def write_profiling(root: Path, force: bool = False) -> Path:
+    source, home = packaged.profiling_source(), root / layout.PROFILING_DIR
+    home.mkdir(parents=True, exist_ok=True)
+    readme, shipped = home / layout.README_FILE, home / layout.PROFILING_SHIPPED_DIR
+    if force or not readme.exists():
+        readme.write_bytes((source / layout.README_FILE).read_bytes())
+    if force or not shipped.exists():
+        shutil.rmtree(shipped, ignore_errors=True)
+        shutil.copytree(source / layout.PROFILING_SHIPPED_DIR, shipped)
+    user = home / layout.PROFILING_USER_DIR
+    user.mkdir(exist_ok=True)
+    if not (user / layout.PROFILING_MANIFEST).exists():
+        storage.atomic_json(user / layout.PROFILING_MANIFEST, {layout.exchange_names()["profiling_manifest"]["connectors"]: {}})
+    return home
 
 
 def write_report_templates(root: Path, force: bool = False) -> Path:

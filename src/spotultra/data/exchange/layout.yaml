@@ -790,6 +790,7 @@ actions:
   compare: compare
   list: list
   install: install
+  proven: proven
 work_files:
   discovery: discovery
   probe: probe
@@ -940,6 +941,26 @@ catalog_files:
   stand_ins: stand-ins.yaml
   native_inventory: native-inventory.yaml
   native_extensions: native-extensions.yaml
+  profiling: profiling
+  profiling_shipped: shipped
+  profiling_user: user
+  profiling_manifest: manifest.json
+  profiling_extension: .json
+profiling_manifest:
+  connectors: connectors
+  source: source
+  slot: slot
+  proven: proven
+  proven_utc: proven_utc
+profiling_result:
+  connection_type: connection_type
+  file: file
+  origin: origin
+  proven: proven
+  in_use: in_use
+  chain: chain
+  questions: questions
+  ok: ok
 core_limits:
   check_budget: 60
   check_shown: 10

@@ -14,6 +14,13 @@ def settings_source() -> Path:
     return path
 
 
+def profiling_source() -> Path:
+    path = config.data_root().joinpath(*datafiles.PROFILING_FOLDER)
+    if not path.is_dir():
+        raise ProjectError(layout.not_found(path))
+    return path
+
+
 def catalog_vocabulary() -> dict:
     path = settings_source() / layout.PREVIEW_DIR / layout.VISUAL_CATALOG_FILE
     try:

@@ -64,6 +64,7 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
             catalog_layout.INVENTORY_FILE,
             catalog_layout.README_FILE,
             catalog_layout.SETTINGS_DIR,
+            catalog_layout.PROFILING_DIR,
         ]
     )
     assert catalog_naming.naming_path(root).read_text() == (catalog_packaged.settings_source() / catalog_layout.NAMING_FILE).read_text()
@@ -237,6 +238,9 @@ def test_catalog_readme_describes_the_scaffold_it_creates(data):
         f"{catalog_layout.PROJECTS_DIR}/",
         f"{catalog_layout.SEMANTIC_MODELS_DIR}/",
         f"{catalog_layout.INTERACTIVE_REPORTS_DIR}/",
+        f"{catalog_layout.PROFILING_DIR}/",
+        f"{catalog_layout.PROFILING_SHIPPED_DIR}/",
+        f"{catalog_layout.PROFILING_USER_DIR}/",
     ):
         assert name in text
     assert "the catalog: scaffold_version, created_utc\n" in text

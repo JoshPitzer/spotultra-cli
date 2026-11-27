@@ -8,5 +8,7 @@ subcategories:
     does: find, or create through the Spotultra MCP, and record the tenant connection that reaches a data source
   profile:
     does: probe what a connection can see and profile its data
+  source-files:
+    does: list the per-source profiling files, check a new one and record it as proven once the user accepts its results
   templates:
     does: see the source templates, starting points for a source's M, and which were tested live

@@ -1,0 +1,122 @@
+keys:
+  extends: extends
+  name: name
+  style: style
+  metadata: metadata
+  identifier: identifier
+  literal: literal
+  template: template
+  escape: escape
+  text: text
+path_separator: "."
+wildcard: "*"
+types:
+  string: str
+  mapping: dict
+  list: list
+  boolean: bool
+file:
+  extends: string
+  required:
+    name: string
+    description: string
+    style: string
+    metadata: mapping
+  manifest_only: [proven]
+styles:
+  sql:
+    required:
+      identifier: mapping
+      literal: mapping
+      table_ref: mapping
+      reads: mapping
+      query_suffix: string
+      answer: string
+      type_classes: mapping
+      measures_by_class: mapping
+      measures: mapping
+      to_text: mapping
+      measure_query: string
+      measure_aggregate: string
+      measure_row: string
+      measure_value: string
+      measure_alias: string
+      value_ref: string
+      row_separator: string
+      list: string
+      row_count_query: string
+    metadata_entry: {query: string}
+  odata:
+    required:
+      answer: string
+      type_classes: mapping
+      measures_by_class: mapping
+      row_count: mapping
+      aggregate: mapping
+      aggregate_methods: mapping
+    metadata_entry: {path: string}
+entry:
+  required:
+    source: string
+    slot: mapping
+    proven: boolean
+made_up:
+  defaults:
+    schema: {identifier: sales}
+    table: &orders {path: table_ref.with_schema, with: {table: {identifier: orders}}}
+    entity_set: {value: Orders}
+    column: {identifier: amount}
+    rows: {value: 1000}
+    seed: {value: 42}
+    n: {value: 5}
+    maxdop: {value: 1}
+    max_grant_percent: {value: 5}
+    top_values: {value: 5}
+    top_values_max_distinct: {value: 50}
+    sampling_clause: {path: sampling_clause}
+    index: {value: 0}
+    position: {value: 1}
+    alias: {path: measure_alias}
+    measure: {literal: nonnull}
+    expr: {path: measures.nonnull.expr}
+    value: {path: to_text.count, with: {expr: {path: value_ref}}}
+    read: {path: reads.whole}
+    method: {value: max}
+    target: {path: cast.targets.integer}
+  questions:
+    - path: metadata.*.query
+      then: &suffix {path: query_suffix}
+    - path: metadata.*.path
+    - path: row_count_query
+      then: *suffix
+    - path: row_count.path
+    - path: measure_query
+      then: *suffix
+      with:
+        aggregates: {path: measure_aggregate}
+        rows: {path: measure_row, with: {column: &amount_text {literal: amount}}}
+        values: {path: measure_value}
+    - path: top_values_table_query
+      then: *suffix
+      with:
+        columns: {path: measure_aggregate, with: {expr: {identifier: amount}}}
+        rows: {path: top_values_row, with: {column: *amount_text}}
+        values: {path: top_values_value}
+        value: {path: to_text.value, with: {expr: {path: value_ref}}}
+    - path: orphan_query
+      then: *suffix
+      with:
+        child: *orders
+        parent: &customers {path: table_ref.with_schema, with: {table: {identifier: customers}}}
+        child_not_null: {path: not_null, with: {ref: &child_key {path: column_ref, with: {alias: {path: child_alias}, column: {identifier: customer_id}}}}}
+        match: {path: equals, with: {left: &parent_key {path: column_ref, with: {alias: {path: parent_alias}, column: {identifier: customer_id}}}, right: *child_key}}
+    - path: duplicate_query
+      then: *suffix
+      with:
+        parent: *customers
+        parent_columns: *parent_key
+        parent_not_null: {path: not_null, with: {ref: *parent_key}}
+    - path: aggregate.path
+    - path: aggregate.query
+      with:
+        items: {path: aggregate.item, with: {alias: {path: aggregate.alias}}}

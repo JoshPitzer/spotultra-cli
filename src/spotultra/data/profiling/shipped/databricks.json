@@ -1,0 +1,142 @@
+{
+  "extends": "ansi",
+  "name": "databricks",
+  "description": "Azure Databricks with Unity Catalog. Every catalog question reads the information_schema of the connection's current catalog (table_catalog = current_catalog()), without the information_schema schema itself (https://learn.microsoft.com/azure/databricks/sql/language-manual/sql-ref-information-schema). Tables and views from information_schema.tables (https://learn.microsoft.com/azure/databricks/sql/language-manual/information-schema/tables), columns from information_schema.columns (https://learn.microsoft.com/azure/databricks/sql/language-manual/information-schema/columns). The catalog gives no row counts or sizes: they come from DESCRIBE DETAIL, one command per table, which a catalog query cannot run. So every table is unsized, and is skipped unless the request sets budget.allow_unsized, which reads it with a row cap. For whole tables, the files route reads Delta tables where they are, through a OneLake shortcut or a mirrored Azure Databricks catalog, and sizes them from the Delta log. Keys and foreign keys from information_schema.table_constraints, key_column_usage and referential_constraints (https://learn.microsoft.com/azure/databricks/sql/language-manual/information-schema/table_constraints, https://learn.microsoft.com/azure/databricks/sql/language-manual/information-schema/key_column_usage, https://learn.microsoft.com/azure/databricks/sql/language-manual/information-schema/referential_constraints). Unity Catalog primary and foreign keys are informational and not enforced, so every foreign key gets an orphan check and a primary key gets a duplicate count when it is a parent. Delta tables have no indexes. No statistics question: column statistics from ANALYZE TABLE are read only with DESCRIBE TABLE EXTENDED, per table. Reads of Delta tables take no locks: every query reads one snapshot (https://learn.microsoft.com/azure/databricks/optimizations/isolation-level), so no isolation setting is needed. No resource hint: a query's resources are its cluster or SQL warehouse. No sampling clause: TABLESAMPLE (n ROWS) is not a random sample but a LIMIT, and TABLESAMPLE (p PERCENT) takes a percentage (https://learn.microsoft.com/azure/databricks/sql/language-manual/sql-ref-syntax-qry-select-sampling). Measures unpivot with LATERAL VIEW inline(array(struct(...))) (https://learn.microsoft.com/azure/databricks/sql/language-manual/sql-ref-syntax-qry-select-lateral-view, https://learn.microsoft.com/azure/databricks/sql/language-manual/functions/inline). Identifiers are quoted with backticks; a string literal escapes a quote and a backslash with a backslash, because adjacent literals are joined (https://learn.microsoft.com/azure/databricks/sql/language-manual/data-types/string-type). Text casts use try_cast.",
+  "identifier": {
+    "template": "`{text}`",
+    "escape": [
+      [
+        "`",
+        "``"
+      ]
+    ]
+  },
+  "literal": {
+    "template": "'{text}'",
+    "escape": [
+      [
+        "\\",
+        "\\\\"
+      ],
+      [
+        "'",
+        "\\'"
+      ]
+    ]
+  },
+  "reads": {
+    "capped": "(SELECT * FROM {table} LIMIT {rows}) r"
+  },
+  "metadata": {
+    "tables": {
+      "query": "SELECT t.table_schema AS schema_name, t.table_name, CASE WHEN t.table_type = 'VIEW' THEN 'VIEW' WHEN t.table_type = 'MATERIALIZED_VIEW' THEN 'MATERIALIZED VIEW' ELSE 'TABLE' END AS table_type, CAST(NULL AS BIGINT) AS row_count, CAST(NULL AS BIGINT) AS bytes, CAST(NULL AS INT) AS cdc_enabled, CAST(NULL AS INT) AS change_tracking, CAST(NULL AS INT) AS security_policy, CAST(NULL AS STRING) AS partition_scheme FROM information_schema.tables t WHERE t.table_catalog = current_catalog() AND t.table_schema <> 'information_schema'"
+    },
+    "columns": {
+      "query": "SELECT c.table_schema AS schema_name, c.table_name, c.column_name, c.ordinal_position + 1 AS ordinal, c.data_type, c.character_maximum_length AS max_length, c.numeric_precision, c.numeric_scale, CASE WHEN c.is_nullable = 'YES' THEN 1 ELSE 0 END AS nullable, CAST(NULL AS STRING) AS collation, CASE WHEN c.is_identity = 'YES' THEN 1 ELSE 0 END AS is_identity, CASE WHEN c.is_generated = 'ALWAYS' THEN 1 ELSE 0 END AS is_computed FROM information_schema.columns c WHERE c.table_catalog = current_catalog() AND c.table_schema <> 'information_schema'"
+    },
+    "keys": {
+      "query": "SELECT tc.table_schema AS schema_name, tc.table_name, tc.constraint_name, tc.constraint_type, k.column_name, k.ordinal_position AS ordinal FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage k ON k.constraint_catalog = tc.constraint_catalog AND k.constraint_schema = tc.constraint_schema AND k.constraint_name = tc.constraint_name WHERE tc.table_catalog = current_catalog() AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE') AND tc.enforced = 'YES'"
+    },
+    "foreign_keys": {
+      "query": "SELECT rc.constraint_name, k.table_schema AS schema_name, k.table_name, k.column_name, k.ordinal_position AS ordinal, p.table_schema AS ref_schema_name, p.table_name AS ref_table_name, p.column_name AS ref_column_name, 1 AS is_enabled, 0 AS is_trusted FROM information_schema.referential_constraints rc JOIN information_schema.key_column_usage k ON k.constraint_catalog = rc.constraint_catalog AND k.constraint_schema = rc.constraint_schema AND k.constraint_name = rc.constraint_name JOIN information_schema.key_column_usage p ON p.constraint_catalog = rc.unique_constraint_catalog AND p.constraint_schema = rc.unique_constraint_schema AND p.constraint_name = rc.unique_constraint_name AND p.ordinal_position = k.position_in_unique_constraint WHERE rc.constraint_catalog = current_catalog()"
+    },
+    "facts": {
+      "query": "SELECT f.fact, f.value FROM (SELECT 'spark_version' AS fact, version() AS value UNION ALL SELECT 'catalog', current_catalog() UNION ALL SELECT 'schema', current_schema() UNION ALL SELECT 'informational_keys', CAST(COUNT(*) AS STRING) FROM information_schema.table_constraints tc WHERE tc.table_catalog = current_catalog()) f"
+    }
+  },
+  "type_classes": {
+    "classes": {
+      "numeric": {
+        "names": [
+          "tinyint",
+          "smallint",
+          "int",
+          "integer",
+          "bigint",
+          "byte",
+          "short",
+          "long",
+          "float",
+          "real",
+          "double",
+          "decimal",
+          "numeric",
+          "dec"
+        ],
+        "prefixes": [
+          "decimal"
+        ]
+      },
+      "string": {
+        "names": [
+          "string",
+          "varchar",
+          "char"
+        ],
+        "prefixes": [
+          "varchar",
+          "char"
+        ]
+      },
+      "temporal": {
+        "names": [
+          "date",
+          "timestamp",
+          "timestamp_ntz"
+        ],
+        "prefixes": []
+      },
+      "boolean": {
+        "names": [
+          "boolean"
+        ],
+        "prefixes": []
+      },
+      "binary": {
+        "names": [
+          "binary"
+        ],
+        "prefixes": []
+      }
+    }
+  },
+  "measures": {
+    "distinct_approx": {
+      "expr": "approx_count_distinct({column})",
+      "text": "count"
+    },
+    "mean": {
+      "expr": "AVG(CAST({column} AS DOUBLE))",
+      "text": "float"
+    },
+    "stdev": {
+      "expr": "STDDEV_SAMP(CAST({column} AS DOUBLE))",
+      "text": "float"
+    }
+  },
+  "cast": {
+    "targets": {
+      "integer": "BIGINT",
+      "decimal": "DOUBLE",
+      "date": "DATE",
+      "timestamp": "TIMESTAMP",
+      "boolean": "BOOLEAN"
+    }
+  },
+  "to_text": {
+    "count": "CAST({expr} AS STRING)",
+    "float": "CAST({expr} AS STRING)",
+    "value": "CAST({expr} AS STRING)",
+    "temporal": "date_format({expr}, 'yyyy-MM-dd\\'T\\'HH:mm:ss')"
+  },
+  "to_text_by_class": {
+    "temporal": "temporal"
+  },
+  "to_text_by_type": {
+    "date": "value"
+  },
+  "measure_query": "SELECT u.column_name, u.measure, u.value FROM (SELECT {aggregates} FROM {read}) a LATERAL VIEW inline(array({rows})) u AS column_name, measure, value",
+  "measure_row": "struct({column}, {measure}, {value})",
+  "top_values_row": "struct({column}, {value})",
+  "top_values_table_query": "SELECT r.column_name, r.value, r.frequency FROM (SELECT u.column_name, u.value, COUNT(*) AS frequency, ROW_NUMBER() OVER (PARTITION BY u.column_name ORDER BY COUNT(*) DESC, u.value) AS rn FROM (SELECT {columns} FROM {read}) a LATERAL VIEW inline(array({rows})) u AS column_name, value WHERE u.value IS NOT NULL GROUP BY u.column_name, u.value) r WHERE r.rn <= {n} ORDER BY r.column_name, r.rn"
+}

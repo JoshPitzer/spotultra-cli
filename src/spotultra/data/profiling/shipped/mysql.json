@@ -1,0 +1,55 @@
+{
+  "extends": "ansi",
+  "name": "mysql",
+  "description": "MySQL and MariaDB. Catalog from information_schema, limited to the connection's database (DATABASE()). Row counts in the catalog are the engine's estimates; tier C counts exactly. Foreign keys are never reported as trusted, because MySQL keeps no record of whether rows loaded with foreign_key_checks off were checked. No statistics question: the engine keeps no column statistics the kit can trust. A plain SELECT on InnoDB is a nonlocking consistent read, so no isolation setting is needed; the facts report each storage engine in use, because a MyISAM table is read under a table lock. A query runs on one thread and there is no memory-grant hint, so no query suffix. No sampling clause: a table over the read-whole size is skipped.",
+  "query_suffix": "",
+  "sampling_clause": "",
+  "identifier": { "template": "`{text}`", "escape": [["`", "``"]] },
+  "literal": { "template": "'{text}'", "escape": [["\\", "\\\\"], ["'", "''"]] },
+  "reads": { "capped": "(SELECT * FROM {table} LIMIT {rows}) r" },
+  "metadata": {
+    "tables": { "query": "SELECT t.TABLE_SCHEMA AS schema_name, t.TABLE_NAME AS table_name, CASE WHEN t.TABLE_TYPE = 'VIEW' THEN 'VIEW' ELSE 'TABLE' END AS table_type, CAST(t.TABLE_ROWS AS SIGNED) AS row_count, CAST(t.DATA_LENGTH AS SIGNED) AS bytes, 0 AS cdc_enabled, 0 AS change_tracking, 0 AS security_policy, CASE WHEN t.CREATE_OPTIONS LIKE '%partitioned%' THEN 'partitioned' END AS partition_scheme FROM information_schema.TABLES t WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE IN ('BASE TABLE', 'VIEW')" },
+    "columns": { "query": "SELECT c.TABLE_SCHEMA AS schema_name, c.TABLE_NAME AS table_name, c.COLUMN_NAME AS column_name, CAST(c.ORDINAL_POSITION AS SIGNED) AS ordinal, c.DATA_TYPE AS data_type, CAST(c.CHARACTER_MAXIMUM_LENGTH AS SIGNED) AS max_length, CAST(c.NUMERIC_PRECISION AS SIGNED) AS numeric_precision, CAST(c.NUMERIC_SCALE AS SIGNED) AS numeric_scale, CASE WHEN c.IS_NULLABLE = 'YES' THEN 1 ELSE 0 END AS nullable, c.COLLATION_NAME AS collation, CASE WHEN c.EXTRA LIKE '%auto_increment%' THEN 1 ELSE 0 END AS is_identity, CASE WHEN c.EXTRA LIKE '%GENERATED%' OR c.EXTRA LIKE '%PERSISTENT%' THEN 1 ELSE 0 END AS is_computed FROM information_schema.COLUMNS c WHERE c.TABLE_SCHEMA = DATABASE()" },
+    "keys": { "query": "SELECT tc.TABLE_SCHEMA AS schema_name, tc.TABLE_NAME AS table_name, tc.CONSTRAINT_NAME AS constraint_name, tc.CONSTRAINT_TYPE AS constraint_type, k.COLUMN_NAME AS column_name, CAST(k.ORDINAL_POSITION AS SIGNED) AS ordinal FROM information_schema.TABLE_CONSTRAINTS tc JOIN information_schema.KEY_COLUMN_USAGE k ON k.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME AND k.TABLE_SCHEMA = tc.TABLE_SCHEMA AND k.TABLE_NAME = tc.TABLE_NAME WHERE tc.TABLE_SCHEMA = DATABASE() AND tc.CONSTRAINT_TYPE IN ('PRIMARY KEY', 'UNIQUE')" },
+    "foreign_keys": { "query": "SELECT k.CONSTRAINT_NAME AS constraint_name, k.TABLE_SCHEMA AS schema_name, k.TABLE_NAME AS table_name, k.COLUMN_NAME AS column_name, CAST(k.ORDINAL_POSITION AS SIGNED) AS ordinal, k.REFERENCED_TABLE_SCHEMA AS ref_schema_name, k.REFERENCED_TABLE_NAME AS ref_table_name, k.REFERENCED_COLUMN_NAME AS ref_column_name, 1 AS is_enabled, 0 AS is_trusted FROM information_schema.KEY_COLUMN_USAGE k WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME IS NOT NULL" },
+    "indexes": { "query": "SELECT s.TABLE_SCHEMA AS schema_name, s.TABLE_NAME AS table_name, s.INDEX_NAME AS index_name, s.INDEX_TYPE AS index_type, CASE WHEN s.NON_UNIQUE = 0 THEN 1 ELSE 0 END AS is_unique, CASE WHEN s.INDEX_NAME = 'PRIMARY' THEN 1 ELSE 0 END AS is_primary_key, s.COLUMN_NAME AS column_name, CAST(s.SEQ_IN_INDEX AS SIGNED) AS ordinal, 0 AS is_included FROM information_schema.STATISTICS s WHERE s.TABLE_SCHEMA = DATABASE()" },
+    "facts": { "query": "SELECT f.fact, f.value FROM (SELECT 'version' AS fact, CAST(VERSION() AS CHAR) AS value UNION ALL SELECT 'version_comment', CAST(@@version_comment AS CHAR) UNION ALL SELECT 'character_set', CAST(@@character_set_database AS CHAR) UNION ALL SELECT 'collation', CAST(@@collation_database AS CHAR) UNION ALL SELECT 'lower_case_table_names', CAST(@@lower_case_table_names AS CHAR) UNION ALL SELECT CONCAT('engine_', COALESCE(t.ENGINE, 'none')), CAST(COUNT(*) AS CHAR) FROM information_schema.TABLES t WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE' GROUP BY t.ENGINE) f" }
+  },
+  "type_classes": {
+    "order": ["numeric", "string", "temporal", "boolean", "binary"],
+    "classes": {
+      "numeric": { "names": ["tinyint", "smallint", "mediumint", "int", "integer", "bigint", "decimal", "numeric", "float", "double", "real"], "prefixes": [] },
+      "string": { "names": ["char", "varchar", "tinytext", "text", "mediumtext", "longtext", "enum", "set"], "prefixes": [] },
+      "temporal": { "names": ["date", "datetime", "timestamp", "time", "year"], "prefixes": [] },
+      "boolean": { "names": ["bit", "bool", "boolean"], "prefixes": [] },
+      "binary": { "names": ["binary", "varbinary", "tinyblob", "blob", "mediumblob", "longblob"], "prefixes": [] }
+    },
+    "default": "other"
+  },
+  "measures": {
+    "mean": { "expr": "AVG({column})", "text": "float" },
+    "stdev": { "expr": "STDDEV_SAMP({column})", "text": "float" }
+  },
+  "cast": {
+    "expr": "COUNT(CASE WHEN TRIM({column}) REGEXP '{target}' THEN 1 END)",
+    "text": "count",
+    "targets": {
+      "integer": "^[+-]?[0-9]+$",
+      "decimal": "^[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$",
+      "date": "^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$",
+      "timestamp": "^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-9][0-9]:[0-9][0-9](:[0-9][0-9]([.][0-9]+)?)?$",
+      "boolean": "^(0|1|true|false|yes|no)$"
+    }
+  },
+  "to_text": {
+    "count": "CAST({expr} AS CHAR)",
+    "float": "CAST({expr} AS CHAR)",
+    "value": "CAST({expr} AS CHAR)"
+  },
+  "measure_query": "SELECT u.column_name, u.measure, ELT(u.k, {values}) AS value FROM (SELECT {aggregates} FROM {read}) a CROSS JOIN ({rows}) u",
+  "measure_row": "SELECT {position} AS k, {column} AS column_name, {measure} AS measure",
+  "row_separator": " UNION ALL ",
+  "max_select_items": 1000,
+  "top_values_table_query": "SELECT r.column_name, r.value, r.frequency FROM (SELECT g.column_name, g.value, g.frequency, ROW_NUMBER() OVER (PARTITION BY g.column_name ORDER BY g.frequency DESC, g.value) AS rn FROM (SELECT u.column_name, ELT(u.k, {values}) AS value, COUNT(*) AS frequency FROM (SELECT {columns} FROM {read}) a CROSS JOIN ({rows}) u GROUP BY u.column_name, value HAVING value IS NOT NULL) g) r WHERE r.rn <= {n} ORDER BY r.column_name, r.rn",
+  "top_values_row": "SELECT {position} AS k, {column} AS column_name"
+}

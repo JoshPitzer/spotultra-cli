@@ -1,0 +1,128 @@
+{
+  "extends": "unpivot_case",
+  "name": "teradata",
+  "description": "Teradata Vantage 16.20 and later. A Teradata database is a namespace, and the connection's database is the session's default database (the DATABASE function), so every catalog question is limited to it. Tables and views from DBC.TablesV, with the size as the sum of CurrentPerm over all AMPs in DBC.TableSizeV; the catalog keeps no row count outside statistics, so tier C counts rows. Columns from DBC.ColumnsV, the two-letter ColumnType codes mapped to type names as the data dictionary lists them. Keys from DBC.IndicesV (IndexType K for a primary key, U for a unique constraint), and indexes from the same view, where a unique primary index also counts as unique. Foreign keys from DBC.All_RI_ChildrenV. All in the Teradata Vantage Data Dictionary (https://docs.teradata.com). Every foreign key gets an orphan check: Teradata's soft referential integrity (WITH NO CHECK OPTION) is never checked, and DBC.All_RI_ChildrenV does not say which kind a constraint is. No statistics question: DBC.StatsV records row and distinct-value counts, but the lowest and highest values only in the histogram that SHOW STATISTICS VALUES returns, a command per table. A Teradata SELECT takes a READ lock by default, which blocks writers. Every query therefore starts with the request modifier LOCKING ROW FOR ACCESS, an access lock that neither blocks nor waits for writers; a row being changed may be read in either state. No resource hint: a query's resources are set by workload management (TASM), not by the query. No sampling clause: the SAMPLE clause belongs to a whole SELECT and is not allowed in a derived table, where the kit's sampling clause goes; a table over the read-whole size is skipped. A set operation takes its column types from its first SELECT, so the constant rows cast their literals. CLOB columns get counts and lengths only. Measures unpivot with the base's CROSS JOIN form. Text casts are counted with REGEXP_SIMILAR.",
+  "reads": {
+    "capped": "(SELECT TOP {rows} * FROM {table}) r"
+  },
+  "metadata": {
+    "tables": {
+      "query": "LOCKING ROW FOR ACCESS SELECT t.DataBaseName AS schema_name, t.TableName AS table_name, CASE WHEN t.TableKind = 'V' THEN 'VIEW' ELSE 'TABLE' END AS table_type, CAST(NULL AS BIGINT) AS row_count, CAST(s.bytes AS BIGINT) AS bytes, 0 AS cdc_enabled, 0 AS change_tracking, CAST(NULL AS INTEGER) AS security_policy, CAST(NULL AS VARCHAR(128)) AS partition_scheme FROM DBC.TablesV t LEFT JOIN (SELECT z.DataBaseName, z.TableName, SUM(z.CurrentPerm) AS bytes FROM DBC.TableSizeV z WHERE z.DataBaseName = DATABASE GROUP BY z.DataBaseName, z.TableName) s ON s.DataBaseName = t.DataBaseName AND s.TableName = t.TableName WHERE t.DataBaseName = DATABASE AND t.TableKind IN ('T', 'O', 'V')"
+    },
+    "columns": {
+      "query": "LOCKING ROW FOR ACCESS SELECT c.DataBaseName AS schema_name, c.TableName AS table_name, c.ColumnName AS column_name, c.ColumnId AS ordinal, CASE TRIM(c.ColumnType) WHEN 'I1' THEN 'BYTEINT' WHEN 'I2' THEN 'SMALLINT' WHEN 'I' THEN 'INTEGER' WHEN 'I8' THEN 'BIGINT' WHEN 'D' THEN 'DECIMAL' WHEN 'N' THEN 'NUMBER' WHEN 'F' THEN 'FLOAT' WHEN 'CF' THEN 'CHAR' WHEN 'CV' THEN 'VARCHAR' WHEN 'CO' THEN 'CLOB' WHEN 'DA' THEN 'DATE' WHEN 'AT' THEN 'TIME' WHEN 'TS' THEN 'TIMESTAMP' WHEN 'TZ' THEN 'TIME WITH TIME ZONE' WHEN 'SZ' THEN 'TIMESTAMP WITH TIME ZONE' WHEN 'BF' THEN 'BYTE' WHEN 'BV' THEN 'VARBYTE' WHEN 'BO' THEN 'BLOB' WHEN 'JN' THEN 'JSON' WHEN 'XM' THEN 'XML' ELSE TRIM(c.ColumnType) END AS data_type, CASE WHEN TRIM(c.ColumnType) IN ('CF', 'CV', 'CO', 'BF', 'BV', 'BO') THEN c.ColumnLength END AS max_length, c.DecimalTotalDigits AS numeric_precision, c.DecimalFractionalDigits AS numeric_scale, CASE WHEN c.Nullable = 'Y' THEN 1 ELSE 0 END AS nullable, CAST(NULL AS VARCHAR(128)) AS collation, CASE WHEN c.IdColType IS NOT NULL THEN 1 ELSE 0 END AS is_identity, 0 AS is_computed FROM DBC.ColumnsV c WHERE c.DataBaseName = DATABASE"
+    },
+    "keys": {
+      "query": "LOCKING ROW FOR ACCESS SELECT i.DataBaseName AS schema_name, i.TableName AS table_name, COALESCE(i.IndexName, 'index_' || CAST(i.IndexNumber AS VARCHAR(10))) AS constraint_name, CASE WHEN i.IndexType = 'K' THEN 'PRIMARY KEY' ELSE 'UNIQUE' END AS constraint_type, i.ColumnName AS column_name, i.ColumnPosition AS ordinal FROM DBC.IndicesV i WHERE i.DataBaseName = DATABASE AND i.IndexType IN ('K', 'U')"
+    },
+    "foreign_keys": {
+      "query": "LOCKING ROW FOR ACCESS SELECT COALESCE(r.IndexName, 'ri_' || CAST(r.IndexID AS VARCHAR(10))) AS constraint_name, r.ChildDB AS schema_name, r.ChildTable AS table_name, r.ChildKeyColumn AS column_name, ROW_NUMBER() OVER (PARTITION BY r.ChildDB, r.ChildTable, r.IndexID ORDER BY r.ChildKeyColumn) AS ordinal, r.ParentDB AS ref_schema_name, r.ParentTable AS ref_table_name, r.ParentKeyColumn AS ref_column_name, 1 AS is_enabled, 0 AS is_trusted FROM DBC.All_RI_ChildrenV r WHERE r.ChildDB = DATABASE"
+    },
+    "indexes": {
+      "query": "LOCKING ROW FOR ACCESS SELECT i.DataBaseName AS schema_name, i.TableName AS table_name, COALESCE(i.IndexName, 'index_' || CAST(i.IndexNumber AS VARCHAR(10))) AS index_name, i.IndexType AS index_type, CASE WHEN i.UniqueFlag = 'Y' THEN 1 ELSE 0 END AS is_unique, CASE WHEN i.IndexType = 'K' THEN 1 ELSE 0 END AS is_primary_key, i.ColumnName AS column_name, i.ColumnPosition AS ordinal, 0 AS is_included FROM DBC.IndicesV i WHERE i.DataBaseName = DATABASE"
+    },
+    "facts": {
+      "query": "LOCKING ROW FOR ACCESS SELECT CAST('database' AS VARCHAR(128)) AS fact, CAST(DATABASE AS VARCHAR(1024)) AS value UNION ALL SELECT CAST(LOWER(d.InfoKey) AS VARCHAR(128)), CAST(d.InfoData AS VARCHAR(1024)) FROM DBC.DBCInfoV d UNION ALL SELECT CAST('ri_constraints' AS VARCHAR(128)), CAST(COUNT(DISTINCT r.IndexID) AS VARCHAR(1024)) FROM DBC.All_RI_ChildrenV r WHERE r.ChildDB = DATABASE"
+    }
+  },
+  "type_classes": {
+    "order": [
+      "numeric",
+      "string",
+      "text_lob",
+      "temporal",
+      "boolean",
+      "binary"
+    ],
+    "classes": {
+      "numeric": {
+        "names": [
+          "byteint",
+          "smallint",
+          "integer",
+          "bigint",
+          "decimal",
+          "number",
+          "float"
+        ],
+        "prefixes": []
+      },
+      "string": {
+        "names": [
+          "char",
+          "varchar"
+        ],
+        "prefixes": []
+      },
+      "text_lob": {
+        "names": [
+          "clob"
+        ],
+        "prefixes": []
+      },
+      "temporal": {
+        "names": [
+          "date",
+          "time",
+          "timestamp",
+          "time with time zone",
+          "timestamp with time zone"
+        ],
+        "prefixes": []
+      },
+      "boolean": {
+        "names": [],
+        "prefixes": []
+      },
+      "binary": {
+        "names": [
+          "byte",
+          "varbyte",
+          "blob"
+        ],
+        "prefixes": []
+      }
+    }
+  },
+  "measures_by_class": {
+    "text_lob": [
+      "nonnull_any",
+      "min_len",
+      "max_len"
+    ]
+  },
+  "cast": {
+    "expr": "COUNT(CASE WHEN REGEXP_SIMILAR(TRIM({column}), '{target}', 'i') = 1 THEN 1 END)",
+    "text": "count",
+    "targets": {
+      "integer": "^[+-]?[0-9]+$",
+      "decimal": "^[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$",
+      "date": "^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$",
+      "timestamp": "^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][ T][0-9][0-9]:[0-9][0-9](:[0-9][0-9]([.][0-9]+)?)?$",
+      "boolean": "^(0|1|true|false|yes|no)$"
+    }
+  },
+  "to_text": {
+    "count": "TO_CHAR({expr})",
+    "float": "TO_CHAR({expr})",
+    "value": "CAST({expr} AS VARCHAR(4000))",
+    "number": "TO_CHAR({expr})",
+    "date": "TO_CHAR({expr}, 'YYYY-MM-DD')",
+    "temporal": "TO_CHAR({expr}, 'YYYY-MM-DD\"T\"HH24:MI:SS')"
+  },
+  "to_text_by_class": {
+    "numeric": "number",
+    "temporal": "temporal"
+  },
+  "to_text_by_type": {
+    "date": "date"
+  },
+  "max_select_items": 2048,
+  "measure_row": "SELECT CAST({position} AS INTEGER) AS k, CAST({column} AS VARCHAR(1024)) AS column_name, CAST({measure} AS VARCHAR(128)) AS measure",
+  "top_values_row": "SELECT CAST({position} AS INTEGER) AS k, CAST({column} AS VARCHAR(1024)) AS column_name",
+  "measure_query": "LOCKING ROW FOR ACCESS SELECT u.column_name, u.measure, COALESCE({values}, NULL) AS value FROM (SELECT {aggregates} FROM {read}) a CROSS JOIN ({rows}) u",
+  "top_values_table_query": "LOCKING ROW FOR ACCESS SELECT r.column_name, r.value, r.frequency FROM (SELECT g.column_name, g.value, g.frequency, ROW_NUMBER() OVER (PARTITION BY g.column_name ORDER BY g.frequency DESC, g.value) AS rn FROM (SELECT u.column_name, COALESCE({values}, NULL) AS value, COUNT(*) AS frequency FROM (SELECT {columns} FROM {read}) a CROSS JOIN ({rows}) u GROUP BY u.column_name, COALESCE({values}, NULL)) g WHERE g.value IS NOT NULL) r WHERE r.rn <= {n} ORDER BY r.column_name, r.rn",
+  "row_count_query": "LOCKING ROW FOR ACCESS SELECT COUNT(*) AS row_count FROM {table}",
+  "orphan_query": "LOCKING ROW FOR ACCESS SELECT COUNT(*) AS orphan_rows FROM {child} c WHERE {child_not_null} AND NOT EXISTS (SELECT 1 FROM {parent} p WHERE {match})",
+  "duplicate_query": "LOCKING ROW FOR ACCESS SELECT COUNT(*) AS duplicate_keys, COALESCE(SUM(d.n - 1), 0) AS duplicate_rows FROM (SELECT {parent_columns}, COUNT(*) AS n FROM {parent} p WHERE {parent_not_null} GROUP BY {parent_columns} HAVING COUNT(*) > 1) d"
+}

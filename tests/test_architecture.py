@@ -32,6 +32,7 @@ COMMANDS_MAY = {
     "core.model",
     "core.report",
     "core.discovery",
+    "core.profiling",
 }
 DEPENDS_ON = {
     "errors": set(),
@@ -49,6 +50,7 @@ DEPENDS_ON = {
     "core.visual_vocabulary": {"config", "datafiles", "errors", "core.catalog"},
     "core.catalog": {"config", "datafiles", "errors", "core.storage"},
     "core.storage": {"config", "datafiles", "errors"},
+    "core.profiling": {"config", "datafiles", "errors", "core.catalog", "core.storage"},
     "core.design": {"config", "datafiles", "errors"},
     "core.raw": {"config", "datafiles", "errors", "core.storage"},
     "core.datasource": {"config", "datafiles", "errors", "core.catalog", "core.raw"},
