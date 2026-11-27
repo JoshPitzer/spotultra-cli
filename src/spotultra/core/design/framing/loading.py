@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import ExifTags, Image, ImageOps
 
 from .... import config, datafiles
 from ....errors import ProjectError
@@ -17,9 +17,9 @@ def load(path: Path) -> Image.Image:
         with Image.open(path) as source:
             encoded_size, encoded_mode = list(source.size), source.mode
             exif = source.getexif()
-            orientation = exif.get(274)
+            orientation = exif.get(ExifTags.Base.Orientation)
             if orientation is not None and type(orientation) is not int:
-                del exif[274]
+                del exif[ExifTags.Base.Orientation]
                 source.info["exif"] = exif.tobytes()
                 orientation = None
             upright = ImageOps.exif_transpose(source)

@@ -34,9 +34,11 @@ def digest(parts: list[dict]) -> str:
 
 def bind_for_service(parts: list[dict], model_id: str) -> list[dict]:
     texts = _texts()
-    if not isinstance(model_id, str) or not model_id.strip() or any(char in model_id for char in ";=\r\n"):
+    pbir = config.data(*datafiles.FORMATS_PBIR)
+    binding = pbir["definition_values"]
+    if not isinstance(model_id, str) or not model_id.strip() or any(char in model_id for char in binding["model_id_forbidden"]):
         raise ValueError(texts["no_model"])
-    keys, pbir = _keys(), config.data(*datafiles.FORMATS_PBIR)
+    keys = _keys()
     names = pbir["definition"]
     out = []
     found = False
@@ -45,7 +47,9 @@ def bind_for_service(parts: list[dict], model_id: str) -> list[dict]:
         if part[keys["path"]] == pbir["files"]["definition"]:
             found = True
             definition = json.loads(base64.b64decode(part[keys["payload"]]))
-            definition[names["dataset_reference"]] = {names["by_connection"]: {names["connection_string"]: f"semanticmodelid={model_id.strip()}"}}
+            definition[names["dataset_reference"]] = {
+                names["by_connection"]: {names["connection_string"]: binding["service_connection_string"].format(model_id=model_id.strip())}
+            }
             part = {**part, keys["payload"]: base64.b64encode(json.dumps(definition, indent=2).encode()).decode()}
         out.append(part)
     if not found:

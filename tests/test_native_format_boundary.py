@@ -5,6 +5,7 @@ import yaml
 from conftest import staged_text, staged_visual
 from PIL import Image
 
+from spotultra import config, datafiles
 from spotultra.commands.design.example.visuals import styles as visual_styles
 from spotultra.commands.design.templates.library import loading as library_loading
 from spotultra.commands.design.templates.preview import assembly as preview_assembly
@@ -215,3 +216,14 @@ def test_staged_family_formatting_is_projected_to_the_selected_visual_before_pro
         assert labels["fontFamily"] == "Consolas" and labels["fontSize"] == 17 and labels["color"] == {"solid": "#5A1030"}
         assert labels["position"] == "outside"
     assert entry == before
+
+
+def test_native_enumerations_use_the_configured_member_fields(monkeypatch):
+    keys = config.data(*datafiles.REPORT_AUTHORING)["descriptor_keys"]
+    monkeypatch.setitem(keys, "all_members", "choices")
+    monkeypatch.setitem(keys, "value", "id")
+    members = {"choices": [{"id": 1}, {"id": 2}]}
+    for descriptor, value in (({"enumeration": members}, 1), ({"flagsEnumeration": members}, 3), ({"enumerationList": {"members": members}}, [2, 1])):
+        assert authoring._typed(value, descriptor, "property") == value
+        with pytest.raises(SpecError):
+            authoring._typed([4] if isinstance(value, list) else 4, descriptor, "property")
