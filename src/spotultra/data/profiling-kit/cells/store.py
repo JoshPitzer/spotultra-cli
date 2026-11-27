@@ -33,11 +33,6 @@ def record_path(folder):
     return in_folder(folder, settings()["layout"]["profiles"]["record"])
 
 
-def read_json(engine, rel):
-    text = engine.read_text(rel)
-    return None if text is None else json.loads(text)
-
-
 def stored_run(run):
     statuses, kinds = settings()["statuses"], store_kinds()
     if not isinstance(run, dict) or not isinstance(run.get("refreshed_utc"), str) or run.get("status") not in (statuses["ok"], statuses["partial"]):
