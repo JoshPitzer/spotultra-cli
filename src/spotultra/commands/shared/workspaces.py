@@ -6,6 +6,7 @@ from ...core import requirement
 from ...core.project import is_guid
 from ...errors import ProjectError, ServiceError
 from ...exchange import instructions, layout, runs
+from .session import command_run
 
 
 def _texts() -> dict:
@@ -58,7 +59,7 @@ def confirmed(workspace: str, home: Path) -> None:
 
 
 def _create(name: str, home: Path, args) -> dict:
-    tools, given = layout.tools(), runs.options(args, None)
+    tools, given = layout.tools(), command_run.options(args, None)
     capacity = _capacity(name, getattr(args, instructions.dest("capacity")), given.argv)
     if not given.authorized:
         on = layout.texts()["needs_workspace"]["on_capacity"].format(capacity=capacity)

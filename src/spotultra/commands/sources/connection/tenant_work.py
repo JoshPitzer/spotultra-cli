@@ -5,7 +5,7 @@ from ....core.project import WORK_DIR, Project
 from ....exchange import layout, runs
 from ...shared import state, target
 from ...shared.session.authorization import RequirementAuthorized
-from ...shared.session.command_run import arguments
+from ...shared.session.command_run import arguments, options
 
 
 def connection_work(root: Path, connection_id: str, args, parent: Path | None = None) -> target.Work:
@@ -16,7 +16,7 @@ def connection_work(root: Path, connection_id: str, args, parent: Path | None = 
 
     held = RequirementAuthorized(parent) if parent else None
     subject = layout.connection_subject(connection_id, folder / WORK_DIR)
-    return target.Work(runs.Run(subject, args.command, arguments(args), runs.options(args, None), held, forget))
+    return target.Work(runs.Run(subject, args.command, arguments(args), options(args, None), held, forget))
 
 
 def _holder(folder: Path) -> Project:

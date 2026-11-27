@@ -45,15 +45,6 @@ class Authorization(Protocol):
     def record(self, workspace: str) -> None: ...
 
 
-def options(args, project: Path | None) -> Options:
-    return Options(
-        bool(getattr(args, instructions.dest("authorized"), False)),
-        bool(getattr(args, instructions.dest("approved"), False)),
-        list(getattr(args, instructions.ARGV, None) or []),
-        project,
-    )
-
-
 _open: ContextVar[tuple["Run", ...]] = ContextVar("spotultra_runs", default=())
 
 
