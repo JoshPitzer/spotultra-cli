@@ -15,7 +15,10 @@ from spotultra.commands.develop import guide as guide_cmd
 from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.setup import about as about_cmd
 from spotultra.commands.setup import capabilities
-from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.setup.catalog import command as catalog_cmd
+from spotultra.commands.setup.catalog import inventory as catalog_state
+from spotultra.commands.setup.catalog import planning as catalog_planning
+from spotultra.commands.setup.catalog import presentation as catalog_presentation
 from spotultra.commands.shared import state
 from spotultra.commands.shared.session import opening
 from spotultra.core import connection, naming
@@ -264,12 +267,12 @@ def test_cli_parses_catalog_commands():
 
 
 def test_front_door_texts_are_separate_from_the_guide():
-    about, steps, guide = about_cmd.run(), catalog_cmd.steps(), guide_cmd.run(reference=cli_reference.text())
+    about, steps, guide = about_cmd.run(), catalog_presentation.steps(), guide_cmd.run(reference=cli_reference.text())
     assert about.startswith("# SpotUltra") and "SpotUltra catalog" in about and about == catalog_roots.readme() and "home" not in about.lower()
     description = cli_parser.build().description
     assert "spotultra catalog init" in description and "--chosen-by-user" not in description
     assert steps.startswith("# Catalog") and "spotultra catalog status" in steps and "spotultra catalog init" not in steps
-    first = catalog_cmd.next_texts()["no_catalog"]
+    first = catalog_presentation.next_texts()["no_catalog"]
     assert "`spotultra catalog init`" in first and "--chosen-by-user" not in first and f"`{_catalog_name()}` folder" in first
     assert "spotultra auth" not in steps and "spotultra connections" not in steps and "spotultra init" not in steps
     for text in (steps, description):
@@ -319,8 +322,8 @@ def test_catalog_readme_describes_the_scaffold_it_creates(data):
     assert "the catalog: scaffold_version, created_utc\n" in text
     assert "extracted" not in text and "requirement.json" in text
     assert (
-        "extracted" not in catalog_cmd.next_texts()["no_source_documentation"]
-        and 'data-source add "<name>"' in catalog_cmd.next_texts()["no_source_documentation"]
+        "extracted" not in catalog_presentation.next_texts()["no_source_documentation"]
+        and 'data-source add "<name>"' in catalog_presentation.next_texts()["no_source_documentation"]
     )
 
 
@@ -329,23 +332,32 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     from spotultra.commands.requirements import requirement as requirement_cmd
 
     with pytest.raises(ProjectError, match="not set up"):
-        catalog_cmd.report()
+        catalog_presentation.report()
     data = install_data_folder(tmp_path, monkeypatch)
-    text = catalog_cmd.report()
-    assert text.startswith("# Catalog") and "## State" in text and "catalog: null" in text and text.rstrip().endswith(catalog_cmd.next_texts()["no_catalog"])
+    text = catalog_presentation.report()
+    assert (
+        text.startswith("# Catalog")
+        and "## State" in text
+        and "catalog: null" in text
+        and text.rstrip().endswith(catalog_presentation.next_texts()["no_catalog"])
+    )
     root = Path(catalog_cmd.init()["catalog"])
     tenant = Tenant(data)
-    report = catalog_cmd.report(as_json=True)
-    assert report["state"]["catalog"] == str(root) and report["state"]["requirements"] == [] and report["next"] == catalog_cmd.next_texts()["no_requirement"]
+    report = catalog_presentation.report(as_json=True)
+    assert (
+        report["state"]["catalog"] == str(root)
+        and report["state"]["requirements"] == []
+        and report["next"] == catalog_presentation.next_texts()["no_requirement"]
+    )
     assert "signed_in" not in report["state"] and "sign_in_problem" not in report["state"]
 
     assert "requirement new --name" in report["next"]
     rid = requirement_cmd.run("new", None, None, None, "Pipeline View")["requirement"]
     home = root / catalog_layout.REQUIREMENTS_DIR / rid
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert report["next"].startswith(f"requirement {rid} holds nothing yet") and f"requirement add {rid}" in report["next"]
     requirement_cmd.run("add", rid, None, "We need pipeline by stage from the CRM.")
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert report["state"]["requirements"][0]["requirement"] == rid and report["state"]["requirements"][0]["data_sources"] == []
     assert report["state"]["requirements"][0]["name"] == "Pipeline View"
     assert (
@@ -354,10 +366,10 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         and "next_project" not in report["state"]
     )
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
-    assert "names no data source yet" in catalog_cmd.report(as_json=True)["next"]
-    assert f"requirement set {rid} --data-source" in catalog_cmd.report(as_json=True)["next"]
+    assert "names no data source yet" in catalog_presentation.report(as_json=True)["next"]
+    assert f"requirement set {rid} --data-source" in catalog_presentation.report(as_json=True)["next"]
     requirement_cmd.run("set", rid, None, None, None, [crm])
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert report["state"]["requirements"][0]["data_sources"] == [
         {"data_source": crm, "name": "Halverson CRM", "connections": [], "no_connection": False, "documents": 0}
     ]
@@ -373,11 +385,11 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     ]
     code, _, _ = drive(["connection", "add", CONNECTION, "--data-source", "Halverson CRM"], tenant, capsys)
     assert code == 0
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert report["state"]["requirements"][0]["data_sources"][0]["connections"] == [{"connection": CONNECTION, "profile": False}]
     assert "none is profiled yet" in report["next"] and f"reached by connection(s) {CONNECTION}" in report["next"] and "connection discover" in report["next"]
     (connection.home(root, CONNECTION) / "profile.md").write_text("# Source profile\n")
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert report["state"]["connections"][0]["profile"] == {"profiled_utc": None}
     assert (
         "What the profile cannot give is meaning" in report["next"]
@@ -385,13 +397,13 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         and "next_project" not in report["state"]
     )
     datasource_cmd.run("add", "Halverson CRM", None, None, None, None, None, "The CRM holds accounts, opportunities and activities.")
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert "is documented and has no project" in report["next"] and f"--requirement {rid}" in report["next"]
     assert "source from its profiled connection's saved profile" in report["next"] and "--source-file NAME=<file>" in report["next"]
     assert report["state"]["next_project"] == {"requirement": rid, "name": "Pipeline View", "kind": catalog_layout.SEMANTIC_MODELS_DIR}
 
     init_cmd.run(None, True, "adls-csv", ["SourceUrl=https://lake/silver/crm"], WORKSPACE, requirement_ref=rid)
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     registered = report["state"]["requirements"][0]["projects"][catalog_layout.SEMANTIC_MODELS_DIR]
     assert (
         len(registered) == 1
@@ -411,13 +423,13 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         and "{" not in brief
     )
     assert "spotultra guide -p" in brief and "Do not set a refresh schedule" in brief and f"`{connection.home(root, CONNECTION) / 'profile.md'}`" in brief
-    text = catalog_cmd.report()
+    text = catalog_presentation.report()
     assert text.rstrip().endswith(brief.rstrip()) and "## Brief" in text
-    catalog_cmd.evidence(folder).mkdir(parents=True)
+    catalog_state.evidence(folder).mkdir(parents=True)
     model_project = opening.open_project(folder)
     state.record(model_project, "semantic_model", name="Pipeline Model", workspace_id=WORKSPACE, item_id=MODEL_ITEM)
     state.record(model_project, "discovery", name="X Discovery", workspace_id=WORKSPACE, item_id=DISCOVERY_ITEM)
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert report["next"].startswith(
         f'the semantic model of requirement {rid} (Pipeline View) is built and deployed as "Pipeline Model" (dataset {MODEL_ITEM}) in workspace {WORKSPACE}'
     )
@@ -435,7 +447,7 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
     }
     assert "brief" not in report and "build" not in report["state"]
     text = init_cmd.run(None, True, None, [], WORKSPACE, model=MODEL_ITEM, requirement_ref=rid)
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     reports = report["state"]["requirements"][0]["projects"][catalog_layout.INTERACTIVE_REPORTS_DIR]
     assert (
         len(reports) == 1
@@ -453,16 +465,16 @@ def test_catalog_report_states_where_things_stand_and_picks_the_next_step(tmp_pa
         and "{" not in brief
     )
     assert "spotultra dictionary" in brief and "Nothing here builds, deploys or refreshes the model" in brief
-    catalog_cmd.evidence(report_folder).mkdir(parents=True)
-    report = catalog_cmd.report(as_json=True)
-    assert report["next"] == catalog_cmd.next_texts()["built"] and "brief" not in report and "build" not in report["state"]
+    catalog_state.evidence(report_folder).mkdir(parents=True)
+    report = catalog_presentation.report(as_json=True)
+    assert report["next"] == catalog_presentation.next_texts()["built"] and "brief" not in report and "build" not in report["state"]
     (root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "22222222-2222-2222-2222-222222222222").mkdir()
-    report = catalog_cmd.report(as_json=True)
+    report = catalog_presentation.report(as_json=True)
     assert report["state"]["unregistered_projects"] == [
         str(root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / "22222222-2222-2222-2222-222222222222")
     ]
-    assert report["next"] == catalog_cmd.next_texts()["built"]
-    assert set(catalog_cmd.next_texts()) == {
+    assert report["next"] == catalog_presentation.next_texts()["built"]
+    assert set(catalog_presentation.next_texts()) == {
         "no_catalog",
         "no_requirement",
         "no_raw",
@@ -491,10 +503,10 @@ def test_a_source_without_a_connection_is_asked_neither_a_connection_nor_a_profi
     assert catalog_mapping.mapping(root)[targets] == {"name": "Sales targets", "connections": {}, "no_connection": True}
     assert catalog_mapping.mapping(root)[crm] == {"name": "Halverson CRM", "connections": {}}
     requirement_cmd.run("set", rid, None, None, None, [targets, crm])
-    found = catalog_cmd.state()
+    found = catalog_state.state()
     assert {d["name"]: d["no_connection"] for d in found["requirements"][0]["data_sources"]} == {"Sales targets": True, "Halverson CRM": False}
-    assert catalog_cmd.plan(found) == ("no_connection", {"requirement": rid, "title": "Pipeline Targets", "data_source": "Halverson CRM"})
-    assert "Sales targets" not in catalog_cmd.report(as_json=True)["next"]
+    assert catalog_planning.plan(found) == ("no_connection", {"requirement": rid, "title": "Pipeline Targets", "data_source": "Halverson CRM"})
+    assert "Sales targets" not in catalog_presentation.report(as_json=True)["next"]
 
     tenant.connections = [
         {
@@ -506,13 +518,13 @@ def test_a_source_without_a_connection_is_asked_neither_a_connection_nor_a_profi
     ]
     code, _, _ = drive(["connection", "add", CONNECTION, "--data-source", "Halverson CRM"], tenant, capsys)
     assert code == 0
-    assert catalog_cmd.plan(catalog_cmd.state()) == (
+    assert catalog_planning.plan(catalog_state.state()) == (
         "no_profile",
         {"requirement": rid, "title": "Pipeline Targets", "data_source": "Halverson CRM", "connections": CONNECTION},
     )
     assert catalog_mapping.mapping(root)[targets]["no_connection"] is True
     (connection.home(root, CONNECTION) / "profile.md").write_text("# Source profile\n")
-    key, context = catalog_cmd.plan(catalog_cmd.state())
+    key, context = catalog_planning.plan(catalog_state.state())
     assert key == "no_source_documentation" and context["undocumented"] == "Sales targets, Halverson CRM"
 
 
@@ -560,7 +572,7 @@ def test_init_with_a_requirement_lives_in_the_catalog_and_is_registered(data, tm
         "requirement": rid,
     }
     assert requirement_core.projects_of(home)[catalog_layout.INTERACTIVE_REPORTS_DIR] == [written["project"]]
-    assert "unregistered_projects" not in catalog_cmd.state()
+    assert "unregistered_projects" not in catalog_state.state()
     assert opening.open_project(elsewhere).home == root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / written["project"]
     with pytest.raises(ProjectError, match="no requirement is 'nope'"):
         init_cmd.run(None, True, "adls-csv", ["SourceUrl=u"], WORKSPACE, requirement_ref="nope")
@@ -611,7 +623,7 @@ def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     deployed = catalog_inventory.inventory(root)["deployed"]
     assert [(e["kind"], e["item_id"]) for e in deployed] == [("semantic_model", MODEL_ITEM), ("discovery", DISCOVERY_ITEM)]
     assert catalog_cmd.status()["deployed"] == 2
-    assert catalog_cmd.report(as_json=True)["state"]["deployed"] == deployed
+    assert catalog_presentation.report(as_json=True)["state"]["deployed"] == deployed
 
     init_cmd.run(str(tmp_path / "chosen"), False, None, [], WORKSPACE, name="Pipeline Review", model=MODEL_ITEM, requirement_ref=rid)
     report_project = opening.open_project(tmp_path / "chosen" / "interactive-reports" / "Pipeline Review")
@@ -713,7 +725,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
     with pytest.raises(Exception, match="expected 'SM - Sales'"):
         check.run(opening.open_project(folder), None)
-    reported = catalog_cmd.report(as_json=True)["state"]["naming"]
+    reported = catalog_presentation.report(as_json=True)["state"]["naming"]
     assert reported == {
         "file": str(catalog_naming.naming_path(root)),
         "semantic_model": "SM - {name}",
@@ -934,4 +946,4 @@ def test_evidence_of_a_project_in_a_chosen_directory_is_written_beside_its_files
     home = catalog_root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / guid
     project = opening.open_project(folder)
     assert project.evidence == files.resolve() / "evidence" and project.work == home / ".spotultra"
-    assert catalog_cmd.evidence(home) == files.resolve() / "evidence"
+    assert catalog_state.evidence(home) == files.resolve() / "evidence"

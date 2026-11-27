@@ -7,7 +7,7 @@ from kit_test_support import CRM, ONELAKE, WS
 
 from spotultra import config, datafiles
 from spotultra.commands.requirements import datasource as datasource_cmd
-from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.commands.sources.connection import kit_items, kit_profile, kit_state
 from spotultra.core import connection, requirement
 from spotultra.core.catalog import install as catalog_install
@@ -358,7 +358,7 @@ def test_the_files_routes_candidates_and_types_are_unchanged_by_the_rules_the_so
     home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER)
     cells = {"KIT_DATA": {p.stem: json.loads(p.read_text()) for p in (home / "kit").glob("*.json")}}
     exec(compile((home / "cells" / "common.py").read_text(), "common.py", "exec"), cells)
-    exec(compile((home / "cells" / "file_route.py").read_text(), "file_route.py", "exec"), cells)
+    exec(compile((home / "cells" / "file_dialect.py").read_text(), "file_dialect.py", "exec"), cells)
     spark = ["string", "int", "bigint", "smallint", "tinyint", "float", "double", "decimal(18,2)", "boolean", "timestamp", "timestamp_ntz", "date", "binary"]
     spark += ["array<int>", "map<string,int>", "struct<a:int>", "void", "variant"]
     assert all(kit_result.native(t, cells["file_type_class"](t)) == kit_result.native(t) for t in spark)

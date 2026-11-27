@@ -52,6 +52,18 @@ cells:
   tag: kit-data
 - file: common.py
   tag: kit-core
+- file: file_dialect.py
+  tag: kit-core
+- file: file_scan.py
+  tag: kit-core
+- file: file_columns.py
+  tag: kit-core
+- file: file_keys.py
+  tag: kit-core
+- file: file_relationships.py
+  tag: kit-core
+- file: file_sources.py
+  tag: kit-core
 - file: file_route.py
   tag: kit-core
 - file: store.py

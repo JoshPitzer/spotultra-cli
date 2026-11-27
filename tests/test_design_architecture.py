@@ -269,6 +269,13 @@ PACKAGES = {
         "building": {"loading", "member_palette"},
         "deployment": {"bind_refresh", "building", "deploying", "loading", "refreshing"},
     },
+    "commands.setup.catalog": {
+        "command": {"presentation"},
+        "presentation": {"inventory", "planning", "briefing"},
+        "inventory": set(),
+        "planning": set(),
+        "briefing": set(),
+    },
     "commands.develop.init": {
         "given": set(),
         "profiles": set(),

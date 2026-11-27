@@ -8,7 +8,7 @@ from PIL import Image
 
 from spotultra import config
 from spotultra.cli import app
-from spotultra.commands.setup import catalog as catalog_cmd
+from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.core import visual_vocabulary
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import layout as catalog_layout

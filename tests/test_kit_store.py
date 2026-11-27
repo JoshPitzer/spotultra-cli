@@ -16,7 +16,10 @@ def _cells():
     rules = kit_names.notebook()
     data = {p.stem: json.loads(p.read_text()) for p in (home / rules["folders"]["kit"]).glob("*.json")}
     found = {"KIT_DATA": data}
-    for name in ("common.py", "file_route.py", "store.py"):
+    for entry in rules["cells"]:
+        if entry["tag"] != "kit-core":
+            continue
+        name = entry["file"]
         exec(compile((home / rules["folders"]["cells"] / name).read_text(), name, "exec"), found)
     return found
 
