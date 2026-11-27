@@ -5,6 +5,7 @@ from .....core.report import authoring as native_authoring
 from .....core.report import pbir, slots
 from .....core.report.template import options as template_options
 from .....errors import ProjectError, SpecError
+from .. import measurements
 from . import content, samples
 
 CHOICE_KEYS = {
@@ -54,7 +55,7 @@ def validate(entry: dict, given: object, registry: dict | None = None, authoring
         raise ProjectError(texts["not_captured"])
     if not isinstance(given, list):
         raise ProjectError(texts["not_list"])
-    boxes = [tuple(item[keys["element"]["box"]]) for item in samples.panels(entry)]
+    boxes = [tuple(item[keys["element"]["box"]]) for item in measurements.layer_elements(entry)]
     found = {}
     optional = {choice["appearance"], choice["preview_component"], choice["unrepresented"]}
     for item in given:
@@ -158,7 +159,7 @@ def _check_effects(registry, found, box, choice, visual, chart_keys, marks_keys,
 def suggest(entry: dict, registry: dict | None = None) -> dict:
     keys = samples.records()
     choice, suggested, kinds = keys["visual_panel"], keys["design_choice"], keys["visual_kind"]
-    measured = samples.panels(entry)
+    measured = measurements.layer_elements(entry)
     return {
         suggested["value"]: [
             {

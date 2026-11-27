@@ -1,9 +1,10 @@
 import math
 
 from ..... import config, datafiles
-from .....core.report import controls, pbir, slots
+from .....core.report import controls, pbir
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
+from ..measurements import layer_elements
 
 ITEM_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["control_item"].values())
 LABEL_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["control_label"].values())
@@ -21,15 +22,6 @@ def messages() -> dict:
 
 def _design_messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
-
-
-def layer_elements(entry: dict) -> list[dict]:
-    keys = records()
-    measured = {}
-    for region in entry.get(keys["target"]["elements"], []):
-        for item in region[keys["element_group"]["items"]]:
-            measured.setdefault(tuple(item[keys["element"]["box"]]), item)
-    return [measured[box] for box in slots.reading_order(list(measured))]
 
 
 def as_box(value: object) -> tuple | None:

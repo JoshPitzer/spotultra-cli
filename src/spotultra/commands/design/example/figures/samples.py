@@ -1,5 +1,5 @@
 from ..... import config, datafiles
-from .....core.report import figure_components, pbir, slots
+from .....core.report import figure_components, pbir
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
 
@@ -12,15 +12,6 @@ def records() -> dict:
 
 def messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["figures"]
-
-
-def layer_elements(entry: dict) -> list[dict]:
-    keys = records()
-    found = {}
-    for region in entry.get(keys["target"]["elements"], []):
-        for element in region[keys["element_group"]["items"]]:
-            found.setdefault(tuple(element[keys["element"]["box"]]), element)
-    return [found[box] for box in slots.reading_order(list(found))]
 
 
 def text_role(given: object, card: tuple, name: str) -> dict:

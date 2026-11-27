@@ -1,7 +1,8 @@
 from ..... import config, datafiles
-from .....core.report import headers, pbir, slots
+from .....core.report import headers, pbir
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
+from ..measurements import layer_elements
 
 GROUP_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["header_design"].values())
 SURFACE_KEYS = set(config.data(*datafiles.EXAMPLE_RECORDS)["header_surface"].values())
@@ -20,15 +21,6 @@ def messages() -> dict:
 
 def _design_messages() -> dict:
     return config.data(*datafiles.MESSAGES_DESIGN)["example"]["design"]
-
-
-def layer_elements(entry: dict) -> list[dict]:
-    keys = records()
-    found = {}
-    for region in entry.get(keys["target"]["elements"], []):
-        for item in region[keys["element_group"]["items"]]:
-            found.setdefault(tuple(item[keys["element"]["box"]]), item)
-    return [found[box] for box in slots.reading_order(list(found))]
 
 
 def as_box(value: object) -> tuple | None:

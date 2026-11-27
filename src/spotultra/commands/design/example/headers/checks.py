@@ -1,28 +1,15 @@
-import hashlib
-import json
-
 from ..... import config, datafiles
 from .....core.report import pbir
 from .....core.report.template import objects as template_objects
 from .....core.report.template import scalars as template_scalars
 from .....core.report.template import text_runs as template_text_runs
 from .....errors import ProjectError
+from .. import measurements
 from . import design, styles
 
 
 def fingerprint(entry: dict) -> str:
-    keys = design.records()
-    element, target = keys["element"], keys["target"]
-    looked = (element["box"], element["fill"], element["around"], element["outline"], element["ink"])
-    measured = [
-        {
-            **{key: item[key] for key in looked if key in item},
-            "parts": [{key: part[key] for key in looked if key in part} for part in item.get(element["parts"], [])],
-        }
-        for item in design.layer_elements(entry)
-    ]
-    data = {"design": entry.get(target["design"]), "names": entry.get(target["names"]), "elements": measured}
-    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return measurements.fingerprint(entry, include_names=True)
 
 
 def _properties(objects: dict, name: str, state: bool = False) -> dict:
