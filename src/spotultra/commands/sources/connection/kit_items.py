@@ -66,7 +66,7 @@ def items(root: Path, work, workspace: str, say) -> dict[str, str]:
         recorded = {records["name"]: name, records["workspace_id"]: workspace, records["item_id"]: item_id, records["deployed_at"]: config.now()}
         if digest is not None:
             recorded[records["definition_sha256"]] = digest
-        work.apply(answer, lambda kind=kind, recorded=recorded: kit_state.record(root, kind, **recorded))
-        say(messages.texts()["kit_deployed"].format(change=ask.change))
+        if work.apply(answer, lambda kind=kind, recorded=recorded: kit_state.record(root, kind, **recorded)):
+            say(messages.texts()["kit_deployed"].format(change=ask.change))
         found[kind] = item_id
     return found

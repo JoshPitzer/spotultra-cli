@@ -214,6 +214,7 @@ def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_paus
     assert "Contact" in draft and "Account" in draft
     assert f"model draft: {home / WORK_DIR / DISCOVERY_DIR / 'model.draft.yaml'}," in err and not (home / "model.yaml").exists()
     assert "in the profiling workspace, under the human's authorization: create the Notebook" in plan_err
+    assert "in the profiling workspace" not in err
     recorded = json.loads((home / connection.RECORD_FILE).read_text())["profile"]
     assert recorded["template"] == "adls-delta" and recorded["tables"] == 2 and "workspace" not in recorded
     held = kit_state.read(catalog_root)
