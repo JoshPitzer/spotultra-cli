@@ -3,7 +3,7 @@ import json
 
 import yaml
 from conftest import drive
-from kit_test_support import CRM, ONELAKE, WS
+from kit_test_support import CRM, ONELAKE, WS, _source_cells
 
 from spotultra import config, datafiles
 from spotultra.commands.requirements import datasource as datasource_cmd
@@ -173,7 +173,15 @@ def test_the_notebook_holds_the_kit_cells_and_data_and_no_source_file():
     assert part["path"] == rules["part"]
     code = [cell for cell in document["cells"] if cell["cell_type"] == "code"]
     assert [cell["metadata"]["tags"][0] for cell in code] == [entry["tag"] for entry in rules["cells"]]
-    ast.parse("".join("".join(cell["source"]) for cell in code))
+    responsibilities = {"parse_memory", "profile_columns", "find_keys", "check_join", "profile_sources", "run_profile"}
+    owners = {}
+    for index, cell in enumerate(code):
+        for node in ast.parse("".join(cell["source"])).body:
+            if isinstance(node, ast.FunctionDef) and node.name in responsibilities:
+                assert node.name not in owners
+                owners[node.name] = index
+    assert owners.keys() == responsibilities
+    assert len(set(owners.values())) == len(responsibilities)
     data = json.loads(json.loads("".join(code[1]["source"]).split(" = json.loads(", 1)[1].rsplit(")", 1)[0]))
     assert set(data) == {"settings", "messages", "file_route", "spark", "store", "answers"}
     assert "version" not in data["settings"] and all("pipeline" not in str(value) for value in data["settings"].values())
@@ -355,10 +363,7 @@ def test_the_files_routes_candidates_and_types_are_unchanged_by_the_rules_the_so
             ("Account", "LineNumber", "OrderLine", "OrderLineID", 3),
         ],
     ]
-    home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER)
-    cells = {"KIT_DATA": {p.stem: json.loads(p.read_text()) for p in (home / "kit").glob("*.json")}}
-    exec(compile((home / "cells" / "common.py").read_text(), "common.py", "exec"), cells)
-    exec(compile((home / "cells" / "file_dialect.py").read_text(), "file_dialect.py", "exec"), cells)
+    cells = _source_cells()
     spark = ["string", "int", "bigint", "smallint", "tinyint", "float", "double", "decimal(18,2)", "boolean", "timestamp", "timestamp_ntz", "date", "binary"]
     spark += ["array<int>", "map<string,int>", "struct<a:int>", "void", "variant"]
     assert all(kit_result.native(t, cells["file_type_class"](t)) == kit_result.native(t) for t in spark)
