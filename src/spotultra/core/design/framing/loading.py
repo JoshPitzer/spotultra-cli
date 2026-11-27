@@ -30,7 +30,7 @@ def load(path: Path) -> Image.Image:
                 rgba = upright.convert("RGBA")
                 composited = rgba.getchannel("A").getextrema()[0] < 255
                 alpha_corners = _alpha_corners(rgba.getchannel("A")) if composited else None
-                image = Image.alpha_composite(Image.new("RGBA", upright.size, (255, 255, 255, 255)), rgba).convert("RGB") if composited else rgba.convert("RGB")
+                image = Image.alpha_composite(Image.new("RGBA", upright.size, matte), rgba).convert("RGB") if composited else rgba.convert("RGB")
                 image.info.update(upright.info)
                 image.info.pop("transparency", None)
             else:

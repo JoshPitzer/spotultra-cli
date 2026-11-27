@@ -53,7 +53,11 @@ patterns:
 draft:
   key_suffix: ID
   code_chars: 8
+  hierarchy_null_share: 0.5
   calendar_rows: 10
+  calendar_margins:
+    fallback_years_before: 2
+    years_after: 1
   years:
     after: 1900
     before: 2100
