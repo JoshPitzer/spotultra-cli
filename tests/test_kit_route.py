@@ -229,7 +229,7 @@ def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_paus
     assert _tools(tenant)[-6:] == ["write_onelake_file", "run_item_job", "read_onelake_file"] * 2 and _tools(tenant).count("deploy_item") == 2
     checks = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "joins"))])
     assert checks["budget"]["joins_only"] is True
-    assert checks["joins"] == [{"from": "Contact", "to": "Account", "from_columns": ["AccountID"], "to_columns": ["AccountID"]}]
+    assert checks["joins"] == [{"from": "Contact", "to": "Account", "from_columns": ["AccountID"], "to_columns": ["AccountID"], "origin": "suggested"}]
     assert result["template"] == "adls-delta" and result["params"] == {"SourceUrl": ONELAKE} and result["tables"] == 2 and result["joins"] == 1
     home = connection.home(catalog_root, CRM["id"])
     profile = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())

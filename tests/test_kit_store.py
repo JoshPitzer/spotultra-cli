@@ -217,3 +217,27 @@ def test_a_connection_whose_type_changed_keeps_one_folder_under_its_current_type
     assert not any(path.startswith("Files/profiles/AzureDataLakeStorage/") for path in [*lake.files, *lake.delta])
     assert _source(lake, kind="SQL")["contents"] == {kind: 0 for kind in KINDS}
     assert json.loads(lake.files["Files/profiles/index.json"])["connections"][CRM]["folder"] == f"Files/profiles/SQL/{CRM}"
+
+
+class Checked:
+    dialect = "spark"
+
+    def query(self, sql):
+        return [{"with_key": 4, "matched": 3, "f_keys": 3, "t_keys": 3, "f_keys_matched": 2}]
+
+
+def test_the_files_route_fills_the_relationship_columns_both_routes_share_and_leaves_the_source_ones_empty():
+    cells = _cells()
+    request = cells["parse_request"](_request("joins", joins=[{"from": "Contact", "to": "Account", "from_columns": ["AccountID"], "origin": "suggested"}]))
+    [planned] = cells["planned_joins"](request)
+    planned["to_keys"] = planned["to"]
+    types = {"contact": {"AccountID": "bigint"}, "account": {"AccountID": "int"}}
+    row = cells["check_join"](Checked(), planned, {"contact": "v_contact", "account": "v_account"}, {"contact": 4}, types)
+    columns = {c for c, _ in cells["store_kinds"]()["relationships"]["columns"]}
+    assert set(row) <= columns and row["origin"] == "suggested" and row["outcome"] == "checked"
+    assert row["matched_rows"] == 3 and row["to_coverage"] == 0.666667 and row["type_mismatch"] is False
+    assert columns - set(row) == {"enabled", "trusted", "to_key_unique", "to_duplicate_keys", "to_duplicate_rows", "index_supported", "est_scan_bytes"}
+    skipped = cells["failed_join"](planned, "a side failed", "skipped")
+    assert set(skipped) <= columns and skipped["outcome"] == "skipped"
+    [requested] = cells["planned_joins"]({"joins": [{"from": "A", "to": "B", "from_columns": ["X"]}]})
+    assert requested["origin"] == "requested"

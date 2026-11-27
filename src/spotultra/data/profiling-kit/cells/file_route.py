@@ -234,7 +234,8 @@ def check_join(engine, j, views, rows_of, coltypes):
         "from_columns": sep.join(fc),
         "to_source": j["to"],
         "to_columns": sep.join(tc),
-        "declared": j.get("declared", True),
+        "origin": j["origin"],
+        "outcome": settings()["relationships"]["outcomes"]["checked"],
         "from_rows": rows_of[j["from"]],
         "from_rows_with_key": with_key,
         "matched_rows": matched,
@@ -352,21 +353,22 @@ def planned_joins(req):
             "to": safe_name(j["to"]),
             "from_columns": list(j["from_columns"]),
             "to_columns": list(j.get("to_columns") or j["from_columns"]),
-            "declared": True,
+            "origin": j.get("origin") or settings()["relationships"]["origins"]["requested"],
             "note": j.get("note"),
         }
         for j in req["joins"]
     ]
 
 
-def failed_join(jj, note):
+def failed_join(jj, note, outcome):
     sep = settings()["list_separator"]
     return {
         "from_source": jj["from"],
         "to_source": jj["to"],
         "from_columns": sep.join(jj["from_columns"]),
         "to_columns": sep.join(jj["to_columns"]),
-        "declared": jj["declared"],
+        "origin": jj["origin"],
+        "outcome": settings()["relationships"]["outcomes"][outcome],
         "note": note,
     }
 
@@ -376,7 +378,7 @@ def run_joins(engine, req, tables, found):
     joins = []
     for jj in planned_joins(req):
         if jj["from"] not in ok or jj["to"] not in ok:
-            joins.append(failed_join(jj, message("join_side_failed")))
+            joins.append(failed_join(jj, message("join_side_failed"), "skipped"))
             continue
         jj["to_keys"] = jj["to"] + file_rules()["keys_view_suffix"]
         if not found["keys_full"].get(jj["to"], True):
@@ -384,7 +386,7 @@ def run_joins(engine, req, tables, found):
         try:
             joins.append(check_join(engine, jj, found["views"], found["rows_of"], found["coltypes"]))
         except Exception as e:
-            joins.append(failed_join(jj, message("join_failed", error=error_text(e))))
+            joins.append(failed_join(jj, message("join_failed", error=error_text(e)), "failed"))
     return joins
 
 

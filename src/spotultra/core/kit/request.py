@@ -62,7 +62,11 @@ def listed() -> int:
 
 def join_checks(pairs: list[tuple]) -> list[dict]:
     keys, name = names.route()["request"], library.exchange_names()["profile_record"]["name"]
-    return [{keys["from"]: t[name], keys["to"]: kt[name], keys["from_columns"]: [c[name]], keys["to_columns"]: [kc[name]]} for t, c, kt, kc, _ in pairs]
+    origin = names.kit_settings()["relationships"]["origins"]["suggested"]
+    return [
+        {keys["from"]: t[name], keys["to"]: kt[name], keys["from_columns"]: [c[name]], keys["to_columns"]: [kc[name]], keys["origin"]: origin}
+        for t, c, kt, kc, _ in pairs
+    ]
 
 
 def run_settings(discovery: dict) -> dict:
