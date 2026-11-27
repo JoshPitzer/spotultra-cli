@@ -2,7 +2,7 @@
 
 Each kind of source a Fabric connection reaches has a source file here: JSON holding the questions SpotUltra asks the source, written in that source's own language (SQL for a database, paths and queries for an API). The source answers them inside Fabric, so only the answers leave it and no rows are copied. A `manifest.json` entry names, for each Fabric connection type, its source file, `slot` (the source object of the pipeline Copy step that sends each question) and whether it is `proven`.
 
-- `shipped/` is SpotUltra's set. `catalog init --force` rewrites it, so never change it.
+- `shipped/` is SpotUltra's set, and none of its entries is proven. `catalog init --force` rewrites it, so never change it.
 - `user/` holds the files you add, with its own `manifest.json`. SpotUltra never rewrites it. For one connection type, an entry here wins over the shipped one.
 
 ## Adding a kind of source
@@ -11,7 +11,7 @@ When the user's source has a connection type no entry covers, or a covered one b
 
 1. Read the connection's type (`spotultra connection` lists the stored connections).
 2. Copy the nearest shipped file into `user/` under a new name and change only what differs. Set `"extends"` to the shipped file it builds on and keep only the keys you change: `shipped/mysql.json` extends `ansi` this way, and `shipped/oracle.json` extends `unpivot_case`. For a source that is not SQL, start from `shipped/odata.json`. A user file may extend a shipped file or another user file.
-3. Add the entry to `user/manifest.json`, copying the nearest shipped entry's `slot` and changing only its source and dataset types and settings, with `"proven": false`. To prove a shipped entry that is not proven yet, copy that entry into `user/manifest.json` as it is.
+3. Add the entry to `user/manifest.json`, copying the nearest shipped entry's `slot` and changing only its source and dataset types and settings, with `"proven": false`. To prove a shipped entry, copy that entry into `user/manifest.json` as it is.
 4. Run `spotultra profile-source check <name>` and read every rendered question. It lists each problem by file and path.
 
 ## Why the shipped files are safe to imitate

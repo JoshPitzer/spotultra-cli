@@ -62,7 +62,7 @@ def test_shipped_files_hold_no_proven_and_every_entry_names_a_file_and_a_slot(ca
         assert problems == [] and result["questions"], name
     connectors = files.connectors(folder)
     assert connectors and validate.entries(catalog_root, folder) == []
-    assert all(isinstance(e["slot"], dict) and isinstance(e["proven"], bool) for e in connectors.values())
+    assert all(isinstance(e["slot"], dict) and e["proven"] is False for e in connectors.values())
 
 
 def _bound_paths(binding, keys):
