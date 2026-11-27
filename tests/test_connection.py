@@ -132,6 +132,44 @@ def test_add_restores_a_lost_mapping_entry_from_the_data_source_the_connections_
     assert catalog_mapping.mapping(catalog_root) == held
 
 
+def test_re_adding_a_recorded_connection_keeps_every_key_the_add_does_not_own(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    tenant.connections = LISTED
+    _add(tenant, capsys, LISTED[0]["id"], crm)
+    path = _home(catalog_root, LISTED[0]["id"]) / connection.RECORD_FILE
+    kept = {
+        "probe": {"probed_utc": "2026-01-01T00:00:00Z", "entries": 3, "formats": {"delta": 3}},
+        "profile": {"profiled_utc": "2026-01-02T00:00:00Z", "template": "adls-delta", "params": {"SourceUrl": "u"}, "tables": 8},
+        "added_later": [1, {"nested": True}],
+    }
+    record = {**json.loads(path.read_text()), **kept}
+    path.write_text(json.dumps(record))
+    catalog_mapping.write_mapping(catalog_root, {})
+    tenant.connections = [{**LISTED[0], "displayName": "renamed"}, LISTED[1]]
+    code, _, err = drive(["connection", "add", LISTED[0]["id"]], tenant, capsys)
+    assert code == 0, err
+    now = json.loads(path.read_text())
+    assert {k: json.dumps(now[k]) for k in kept} == {k: json.dumps(v) for k, v in kept.items()}
+    assert now["connection"]["displayName"] == "renamed" and now["observed_utc"] >= record["observed_utc"]
+    assert {k: now[k] for k in ("connection_id", "data_source", "tenant_id")} == {k: record[k] for k in ("connection_id", "data_source", "tenant_id")}
+    assert set(now) == set(record) and catalog_mapping.mapping(catalog_root)[crm]["connections"] == {TENANT: [LISTED[0]["id"]]}
+
+
+def test_a_recorded_data_source_that_is_not_a_plain_folder_name_is_refused(catalog_root, tenant, capsys):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    erp = datasource_cmd.run("new", None, "ERP", "relational", None, None, None, None)["data_source"]
+    tenant.connections = LISTED
+    _add(tenant, capsys, LISTED[0]["id"], crm)
+    path = _home(catalog_root, LISTED[0]["id"]) / connection.RECORD_FILE
+    record = json.loads(path.read_text())
+    catalog_mapping.write_mapping(catalog_root, {})
+    for given in (f"{crm}/../{erp}", f"../data-sources/{erp}", "..", "."):
+        path.write_text(json.dumps({**record, "data_source": given}))
+        code, _, err = drive(["connection", "add", LISTED[0]["id"]], tenant, capsys)
+        assert code == 2 and f"recorded in {path} for data source {given!r}, which is not a data source folder of this catalog" in err
+    assert catalog_mapping.mapping(catalog_root) == {}
+
+
 def test_add_never_writes_a_mapping_the_connections_record_contradicts(catalog_root, tenant, capsys):
     crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
     datasource_cmd.run("new", None, "ERP", "relational", None, None, None, None)

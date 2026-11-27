@@ -60,6 +60,7 @@ connection:
   reached: "connection {connection} already reaches data source {name} ({other}); a connection reaches one data source"
   recorded_elsewhere: "connection {connection} is recorded in {record} for data source {name} ({data_source}); a connection reaches one data source, so nothing was changed. Run it with --data-source {data_source}, or without --data-source"
   recorded_gone: "connection {connection} is recorded in {record} for data source {data_source}, which the catalog no longer holds, so nothing was changed"
+  recorded_invalid: "connection {connection} is recorded in {record} for data source {data_source!r}, which is not a data source folder of this catalog, so nothing was changed"
   recorded_tenant: "connection {connection} is recorded in {record} under tenant {recorded}, not the saved tenant {tenant}, so nothing was changed"
 dax:
   unterminated: "unterminated {delimiter} in DAX starting at character {position}: {snippet:.40}"

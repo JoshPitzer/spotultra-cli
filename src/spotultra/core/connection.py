@@ -17,9 +17,12 @@ def recorded_source(root: Path, connection_id: str, given: str | None, tenant_id
         return given
     held = raw.read_json(path)
     recorded, tenant = str(held.get(keys["data_source"]) or ""), str(held.get(keys["tenant_id"]) or "")
-    source = root / catalog_layout.DATA_SOURCES_DIR / recorded / catalog_layout.DATA_SOURCE_FILE
-    if not source.is_file():
-        raise ProjectError(texts["recorded_gone"].format(connection=connection_id, record=path, data_source=recorded))
+    folder = root / catalog_layout.DATA_SOURCES_DIR
+    sources = {p.name for p in folder.iterdir() if (p / catalog_layout.DATA_SOURCE_FILE).is_file()} if folder.is_dir() else set()
+    if recorded not in sources:
+        plain = recorded == Path(recorded).name and recorded not in (".", "..")
+        raise ProjectError(texts["recorded_gone" if plain else "recorded_invalid"].format(connection=connection_id, record=path, data_source=recorded))
+    source = folder / recorded / catalog_layout.DATA_SOURCE_FILE
     if given and given != recorded:
         name = raw.read_json(source).get(names["data_source_record"]["name"])
         raise ProjectError(texts["recorded_elsewhere"].format(connection=connection_id, record=path, name=name, data_source=recorded))
@@ -47,7 +50,9 @@ def store(root: Path, record: dict, given: str | None, tenant_id: str) -> dict:
             raise ProjectError(texts["reached"].format(connection=connection_id, name=entry.get(entries["name"]), other=other))
     folder = home(root, connection_id)
     folder.mkdir(parents=True, exist_ok=True)
+    held = raw.read_json(folder / RECORD_FILE) if restoring else {}
     stored = {
+        **held,
         keys["connection_id"]: connection_id,
         keys["data_source"]: data_source_id,
         keys["tenant_id"]: tenant_id,
