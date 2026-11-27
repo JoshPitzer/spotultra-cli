@@ -117,8 +117,8 @@
     "duplicates": "r{relationship:04d}_duplicates"
   },
   "object_name": {
-    "with_schema": "{schema}.{name}",
-    "without_schema": "{name}"
+    "separator": ".",
+    "escape": "\\"
   },
   "true_texts": [
     "1",

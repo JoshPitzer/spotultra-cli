@@ -20,6 +20,9 @@ def reuse_stored(engine, req):
     held, skipped = stored_profile(engine, req["store"])
     if held is None:
         return skipped, None
+    for row in held.get("tables", []):
+        if row.get("object_name") is not None and row["source"] != object_key(row.get("schema_name"), row["object_name"]):
+            return skipped, None
     head = {"run_id": req["run_id"], "request_file": request_file, "status": held["stored"]["status"], "route": settings()["source_route"]}
     put_json(engine, run_file(req["run_id"], "result"), dict(head, **held, skipped=skipped))
     put_json(engine, run_file(req["run_id"], "next"), [])
