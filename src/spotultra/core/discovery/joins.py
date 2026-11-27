@@ -31,7 +31,7 @@ def candidates(profiles: list[dict]) -> list[tuple]:
     record, rules = library.exchange_names()["profile_record"], _rules()
     columns, rows, distinct, blank, name, kind = (record[k] for k in ("columns", "rows", "distinct", "blank", "name", "type"))
     whole = [t for t in profiles if t[rows] and not t.get(record["sampled"])]
-    keys = [(t, c) for t in whole for c in t[columns] if c.get(distinct) == t[rows] and not c.get(blank)]
+    keys = [(t, c) for t in whole for c in t[columns] if c.get(distinct) == t[rows] and not c.get(blank) and re.search(rules["id_like"], c[name], re.I)]
     pairs = []
     for t in profiles:
         for c in t[columns]:
