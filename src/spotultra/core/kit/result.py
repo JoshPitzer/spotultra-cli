@@ -287,3 +287,19 @@ def unchecked(result: dict) -> list[str]:
     j, items = keys["join"], _items(result)
     rows = [row for row in result.get(keys["joins"]) or [] if not _outcome(row, "enforced") and (row.get(j["matched"]) is None or not _outcome(row, "checked"))]
     return [texts["join_unchecked"].format(**_ends(row, items)[1], outcome=row.get(j["outcome"]), note=row.get(j["note"]) or "").strip() for row in rows]
+
+
+def declared_keys(result: dict) -> set:
+    keys = names.route()["result"]
+    k = keys["key"]
+    return {(row[k["source"]], str(row[k["columns"]])) for row in result.get(keys["keys"]) or []}
+
+
+def declared_joins(result: dict) -> list:
+    keys = names.route()["result"]
+    j, origins = keys["join"], names.kit_settings()["relationships"]["origins"]
+    return [
+        (row[j["from"]], str(row[j["from_columns"]]), row[j["to"]], str(row[j["to_columns"]]), single_column(row))
+        for row in result.get(keys["joins"]) or []
+        if row.get(j["origin"]) == origins["declared"]
+    ]

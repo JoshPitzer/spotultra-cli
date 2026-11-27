@@ -7,7 +7,7 @@ from kit_test_support import CRM, LATER, ONELAKE, REFRESHED, WS, _add, _column, 
 
 from spotultra import config, datafiles
 from spotultra.commands.setup.catalog import command as catalog_cmd
-from spotultra.commands.sources.connection import kit_items, kit_profile, kit_state
+from spotultra.commands.sources.connection import kit_items, kit_relationships, kit_state
 from spotultra.core import connection, requirement
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
@@ -224,7 +224,7 @@ def test_the_files_routes_candidates_and_types_are_unchanged_by_the_rules_the_so
         _kit_of([("account", "Account", 3), ("crmuser", "CRMUser", 4), ("industry", "Industry", 2), ("orderline", "OrderLine", 40)], columns, [], {}),
     )
     given = {"run_id": "r", "budget": {"size_only": False, "joins_only": False}, "joins": [], "store": {"connection": "c"}, "refresh": False}
-    found = [[(t["name"], c["name"], kt["name"], kc["name"], score) for t, c, kt, kc, score in kit_profile.candidates(kit(given))] for kit in kits]
+    found = [[(t["name"], c["name"], kt["name"], kc["name"], score) for t, c, kt, kc, score in kit_relationships.candidates(kit(given))] for kit in kits]
     assert found == [
         [("Contact", "AccountID", "Account", "AccountID", 7)],
         [

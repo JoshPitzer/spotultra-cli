@@ -17,7 +17,7 @@ from ....core.profiling import entries, files, validate
 from ....errors import ProjectError, SpecError
 from ....exchange import layout, runs
 from ...shared import target
-from . import context, kit_items, kit_passes, kit_profile, kit_source, kit_state, messages
+from . import context, kit_items, kit_passes, kit_profile, kit_relationships, kit_source, kit_state, messages
 
 
 def _fabric(answer) -> bool:
@@ -107,9 +107,9 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
         raise kit_passes.pause(work, plan, chosen, source_name)
     if kit_result.stored(plan) is None:
         measured = kit_passes.run_pass(work, route["measure_pass"], *given)
-        plan = kit_passes.run_pass(work, route["joins_pass"], *given, joins=request.join_checks(kit_profile.candidates(measured)))
+        plan = kit_passes.run_pass(work, route["joins_pass"], *given, joins=request.join_checks(kit_relationships.candidates(measured)))
         _told(plan, say)
-    return kit_profile.write(root, connection_id, stored, connection_type, path, plan, kit_profile.related(plan), say)
+    return kit_profile.write(root, connection_id, stored, connection_type, path, plan, kit_relationships.related(plan), say)
 
 
 def _source(

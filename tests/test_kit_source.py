@@ -28,7 +28,7 @@ from kit_test_support import (
     sql_answer,
 )
 
-from spotultra.commands.sources.connection import kit_items, kit_profile, kit_source, kit_state
+from spotultra.commands.sources.connection import kit_items, kit_relationships, kit_source, kit_state
 from spotultra.core import connection, library
 from spotultra.core.discovery import joins
 from spotultra.core.kit import names as kit_names
@@ -305,11 +305,11 @@ def test_candidates_at_planning_take_keys_only_from_the_catalog_ignore_a_word_ev
         ],
         "relationships": [_relationship("Contact", "Account", "AccountID", "declared", "enforced")],
     }
-    pairs, left = kit_profile.planned_pairs(planned, 5)
+    pairs, left = kit_relationships.planned_pairs(planned, 5)
     assert [(t["name"], c["name"], kt["name"], kc["name"], score) for t, c, kt, kc, score in pairs] == [
         ("crm.Contact", "CrmAccountID", "crm.Account", "AccountID", 3)
     ]
-    assert left == 0 and kit_profile.planned_pairs(planned, 0) == ([], 1)
+    assert left == 0 and kit_relationships.planned_pairs(planned, 0) == ([], 1)
 
 
 def test_a_pipeline_run_already_under_way_is_adopted_and_its_result_used_only_when_it_is_for_this_kit_run_and_request(catalog_root, tenant, capsys):
@@ -387,7 +387,7 @@ def test_the_source_cells_plan_without_storing_then_store_the_measured_profile_t
     assert {(v["column_name"], v["value"], v["count"]) for v in measured["values"]} >= {("Status", "A", 2), ("Status", "I", 1)}
     assert json.loads(lake.files[f"Files/profiles/SQL/{SQL['id']}/source.json"])["contents"] == record["contents"]
 
-    summary = kit_profile.source_related(measured, 0, 200)
+    summary = kit_relationships.source_related(measured, 0, 200)
     assert summary["joins"] == [
         {"from": "crm.Contact[AccountID]", "to": "crm.Account[AccountID]"},
         {"from": "crm.Contact[ParentAccountID]", "to": "crm.Account[AccountID]"},
@@ -424,11 +424,11 @@ def test_a_declared_relationship_the_source_does_not_enforce_is_drafted_by_the_m
         "keys": [],
         "relationships": [_relationship("Contact", "Account", "OwnerRef", "declared", "checked", counts=counts)],
     }
-    summary = kit_profile.source_related(measured, 0, 200)
+    summary = kit_relationships.source_related(measured, 0, 200)
     assert summary["joins"] == [{"from": "crm.Contact[OwnerRef]", "to": "crm.Account[AccountID]", "sparse": 0.04}]
     assert "drafted inactive: it references under 0.1 of the target's keys" in "\n".join(summary["notes"])
     measured["relationships"][0]["to_distinct_keys"] = 2
-    assert kit_profile.source_related(measured, 0, 200)["joins"] == [{"from": "crm.Contact[OwnerRef]", "to": "crm.Account[AccountID]"}]
+    assert kit_relationships.source_related(measured, 0, 200)["joins"] == [{"from": "crm.Contact[OwnerRef]", "to": "crm.Account[AccountID]"}]
 
 
 def test_assembled_notebook_dispatches_files_planning_and_store():
@@ -511,7 +511,7 @@ def test_failed_uniqueness_validation_and_composite_keys_remain_visible_without_
     assert measured["status"] == "partial"
     failed = _by_column(measured["relationships"])["OwnerAccountID"]
     assert failed["outcome"] == "failed" and failed["matched_rows"] == 4 and failed["to_duplicate_keys"] is None
-    summary = kit_profile.source_related(measured, 0, 200)
+    summary = kit_relationships.source_related(measured, 0, 200)
     assert summary["joins"] == []
     notes = " ".join(summary["notes"])
     assert "OwnerAccountID" in notes and "failed" in notes and "AccountID,ParentAccountID" in notes
@@ -626,7 +626,7 @@ def test_comma_in_single_column_key_is_drafted_after_store_readback(catalog_root
     _pipeline(cells, lake, _body(catalog_root, "comma-key", True))
     _pipeline(cells, lake, _body(catalog_root, "comma-key", False))
     reused = _pipeline(cells, lake, _body(catalog_root, "reused-comma", True))
-    assert {"from": "crm.Contact[Account,ID]", "to": "crm.Account[AccountID]"} in kit_profile.source_related(reused, 0, 200)["joins"]
+    assert {"from": "crm.Contact[Account,ID]", "to": "crm.Account[AccountID]"} in kit_relationships.source_related(reused, 0, 200)["joins"]
 
 
 def test_cli_finalizes_partial_profile_and_can_refresh_again_after_columns_return(catalog_root, tenant, capsys):
@@ -849,13 +849,13 @@ def test_scalar_relationship_evidence_is_unambiguous_through_refresh_reuse_and_r
 
     original = collect("scalar-original", False)
     link = {"from": "crm.Contact[OwnerAccountID]", "to": "crm.Account[AccountID]"}
-    assert original["status"] == "ok" and link in kit_profile.source_related(original, 0, 200)["joins"]
+    assert original["status"] == "ok" and link in kit_relationships.source_related(original, 0, 200)["joins"]
     with monkeypatch.context() as mp:
         mp.setattr(module, "_answer", lambda item: [{field: 0}, {field: 1}] if item["name"].endswith(suffix) else answer(item))
         failed = collect("scalar-conflict", True)
     assert failed["status"] == "partial" and failed["stored"]["attempt"]["status"] == "partial"
     assert _by_column(failed["relationships"])["OwnerAccountID"]["outcome"] == "failed"
-    assert link not in kit_profile.source_related(failed, 0, 200)["joins"]
+    assert link not in kit_relationships.source_related(failed, 0, 200)["joins"]
     reused = _pipeline(cells, lake, _body(catalog_root, "scalar-reuse", True))
     assert reused["relationships"] == original["relationships"] and reused["stored"]["contents"] == original["stored"]["contents"]
     assert collect("scalar-retry", True)["status"] == "ok"

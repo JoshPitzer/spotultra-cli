@@ -8,7 +8,7 @@ from ....core.kit import result as kit_result
 from ....core.profiling import resolve
 from ....errors import ProjectError
 from ....exchange import layout
-from . import kit_items, kit_passes, kit_profile, kit_state, messages
+from . import kit_items, kit_passes, kit_relationships, kit_state, messages
 
 
 def setup(root: Path, entry: dict, connection_type: str, name: str) -> dict:
@@ -94,7 +94,7 @@ class Source:
         planned = self._completed_plan()
         if kit_result.stored(planned) is not None:
             return planned
-        self.pairs, self.left = kit_profile.planned_pairs(planned, request.join_cap(self.run_settings))
+        self.pairs, self.left = kit_relationships.planned_pairs(planned, request.join_cap(self.run_settings))
         return self._completed_plan() if self.pairs else planned
 
     def measure(self, name: str) -> dict:
@@ -110,7 +110,7 @@ class Source:
         raise self._unfinished(name)
 
     def related(self, measured: dict) -> dict:
-        return kit_profile.source_related(measured, self.left, request.join_cap(self.run_settings))
+        return kit_relationships.source_related(measured, self.left, request.join_cap(self.run_settings))
 
     def done(self) -> None:
         kit_state.record(self.state, self.kind, **{layout.names()["records"]["kit_run"]: None})
