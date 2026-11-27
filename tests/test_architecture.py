@@ -1,6 +1,7 @@
 import ast
 import re
 import tokenize
+from fnmatch import fnmatchcase
 from io import StringIO
 from pathlib import Path
 
@@ -141,20 +142,55 @@ def test_import_table_documents_every_governed_unit():
     assert set(re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)) == set(DEPENDS_ON)
 
 
-def test_test_support_does_not_depend_on_test_suites_or_fixture_discovery():
-    folder = Path(__file__).parent
-    suites = {path.stem for path in folder.glob("test_*.py")} | {"conftest"}
+def _test_import_violations(folder, patterns, ignored):
+    files = [
+        path for path in folder.rglob("*.py") if not any(fnmatchcase(part, pattern) for part in path.relative_to(folder).parts[:-1] for pattern in ignored)
+    ]
+    forbidden = set()
+    for path in files:
+        if path.name != "conftest.py" and not any(path.match(pattern) for pattern in patterns):
+            continue
+        root = path.parent
+        while (root / "__init__.py").is_file():
+            root = root.parent
+        for base in (folder, folder.parent, root):
+            forbidden.add(".".join(path.relative_to(base).with_suffix("").parts))
+
     violations = []
-    for path in folder.glob("*.py"):
+    for path in files:
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
                 modules = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
-                modules = [node.module or "", *(f"{node.module}.{alias.name}" for alias in node.names)]
+                prefix = node.module or ""
+                if node.level:
+                    parent = path.parents[node.level - 1]
+                    if not parent.is_relative_to(folder):
+                        continue
+                    prefix = ".".join((*parent.relative_to(folder.parent).parts, *([prefix] if prefix else [])))
+                modules = [prefix, *(f"{prefix}.{alias.name}" for alias in node.names)]
             else:
                 continue
-            violations.extend((path.name, node.lineno, module) for module in modules if module.split(".")[-1] in suites)
-    assert not violations, violations
+            violations.extend((str(path.relative_to(folder)), node.lineno, module) for module in modules if module in forbidden)
+    return violations
+
+
+def test_test_support_does_not_depend_on_test_suites_or_fixture_discovery(pytestconfig):
+    assert not _test_import_violations(Path(__file__).parent, pytestconfig.getini("python_files"), pytestconfig.getini("norecursedirs"))
+
+
+def test_nested_peer_imports_and_neutral_helpers(tmp_path, pytestconfig):
+    package = tmp_path / "features"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    (package / "model_test.py").write_text("def fixture_value(): return 1\n")
+    (package / "helpers.py").write_text("def model_test(): return 1\n")
+    consumer = package / "test_consumer.py"
+    consumer.write_text("def test_example():\n    from .helpers import model_test\n    assert model_test() == 1\n")
+    args = (tmp_path, pytestconfig.getini("python_files"), pytestconfig.getini("norecursedirs"))
+    assert _test_import_violations(*args) == []
+    consumer.write_text("def test_example():\n    from . import model_test\n    assert model_test.fixture_value() == 1\n")
+    assert _test_import_violations(*args) == [("features/test_consumer.py", 2, f"{tmp_path.name}.features.model_test")]
 
 
 def test_every_module_is_assigned_to_a_unit():
