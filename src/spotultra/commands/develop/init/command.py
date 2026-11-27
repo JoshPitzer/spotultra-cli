@@ -126,10 +126,7 @@ def _project_values(params, source_file, template, directory, force, link, guid,
 
 
 def _write_project(root, path, config_data, home, guid, kind, link, authorized, workspace) -> str:
-    root.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
-    project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
-    loaded = project_spec.load(root, workspace_override=config.workspace_override())
+    loaded = _save_project(root, path, config_data, home, guid, kind, workspace)
     resolved = project_spec.resolve_sources(loaded)[loaded.first_source]
     table_m = resolved[config.data(*datafiles.PROJECT_SPEC_KEYS)["source"]["table_m"]].strip()
     told = layout.texts()["init"]
@@ -140,6 +137,16 @@ def _write_project(root, path, config_data, home, guid, kind, link, authorized, 
     lines.append(_next(told, link, root / MODEL_FILE))
     _authorize(authorized, root, workspace)
     return "\n".join(line for line in lines if line) + "\n"
+
+
+def _save_project(root, path, config_data, home, guid, kind, workspace):
+    keys = config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]
+    override = config.workspace_override()
+    project_spec.check_kind_files(root, config_data.get(keys["model"]), config_data.get(keys["requirement"]), override or workspace)
+    root.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
+    project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
+    return project_spec.load(root, workspace_override=override)
 
 
 def _place(link: dict | None, directory: str | None, in_catalog: bool, kind: str, name: str | None) -> tuple[str | None, bool]:
@@ -248,10 +255,7 @@ def _init_report(
             config_data[spec["model_project"]] = model_project
     if model_workspace and model_workspace != workspace:
         config_data[keys["model_workspace"]] = model_workspace
-    root.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
-    project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
-    loaded = project_spec.load(root, workspace_override=config.workspace_override())
+    loaded = _save_project(root, path, config_data, home, guid, kind, workspace)
     lines = [
         layout.texts()["init"]["wrote"].format(path=path),
         _registered(link, guid),

@@ -101,13 +101,7 @@ def load(project_dir: str | Path, *, workspace_override: str | None = None) -> P
         raise ProjectError(texts["source_and_sources"].format(path=config_file))
     source = sources[next(iter(sources))] if sources else source
     model = given.get(keys["model"])
-    if model and (root / MODEL_FILE).exists():
-        raise ProjectError(texts["model_and_file"].format(path=config_file, model=model, model_file=MODEL_FILE))
-    if model and (root / CHECKS_FILE).exists():
-        raise ProjectError(texts["report_checks"].format(path=config_file, checks_file=CHECKS_FILE))
-    if not model and (root / REPORT_FILE).exists():
-        requirement = given.get(keys["requirement"]) or config.data(*datafiles.EXCHANGE_INSTRUCTIONS)["placeholders"]["requirement"]
-        raise ProjectError(texts["report_in_model"].format(path=root / REPORT_FILE, requirement=requirement, workspace=workspace or ""))
+    check_kind_files(root, model, given.get(keys["requirement"]), workspace)
     workspace_of_model = given.get(keys["model_workspace"])
     if workspace_of_model is not None and not model:
         raise ProjectError(texts["model_workspace"].format(path=config_file))
@@ -134,6 +128,18 @@ def load(project_dir: str | Path, *, workspace_override: str | None = None) -> P
         connections=given.get(keys["connections"]) or [],
         sources=sources,
     )
+
+
+def check_kind_files(root: Path, model: str | None, requirement: str | None, workspace: str | None) -> None:
+    if model and (root / MODEL_FILE).exists():
+        raise ProjectError(_texts()["model_and_file"].format(path=root / PROJECT_FILE, model=model, model_file=MODEL_FILE))
+    if model and (root / CHECKS_FILE).exists():
+        raise ProjectError(_texts()["report_checks"].format(path=root / PROJECT_FILE, checks_file=CHECKS_FILE))
+    if not model and (root / REPORT_FILE).exists():
+        instructions = config.data(*datafiles.EXCHANGE_INSTRUCTIONS)
+        requirement = requirement or instructions["placeholders"]["requirement"]
+        workspace = workspace if is_guid(str(workspace)) else instructions["catalog_placeholders"]["workspace"]
+        raise ProjectError(_texts()["report_in_model"].format(path=root / REPORT_FILE, requirement=requirement, workspace=workspace))
 
 
 def _sources(given: dict, config_file: Path) -> dict:

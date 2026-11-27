@@ -13,10 +13,7 @@ def run(project_dir: str, name: str | None = None) -> str:
     if name:
         project = replace(project, workflow=name)
     chosen = config.data(*datafiles.MESSAGES_DEVELOP)["workflow"]["chosen"].format(workflow=project.workflow, path=project.path(PROJECT_FILE))
-    if name == WORKFLOWS[1] and not project.report_only:
-        following = guide.leaf(guide.section_name("hardening"), project)
-    else:
-        following = guide.project_guide(project)
+    following = guide.leaf(guide.section_name("hardening"), project) if name == WORKFLOWS[1] and not project.report_only else guide.project_guide(project)
     if name:
         project_spec.set_workflow(project, name)
     return guide.join(chosen, following)

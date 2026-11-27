@@ -293,3 +293,34 @@ def test_workspace_override_is_applied_at_opening(project_dir, monkeypatch, over
     assert opening.open_project(project_dir).workspace == (override or WORKSPACE)
     assert project.load(project_dir).workspace == WORKSPACE
     assert project.load(project_dir, workspace_override="explicit").workspace == "explicit"
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_init_checks_project_file_kind_before_writing(workbench, project_dir, tmp_path, existing, capsys):
+    from spotultra.cli import app
+
+    folder = project_dir if existing else tmp_path / "separate"
+    folder.mkdir(exist_ok=True)
+    (folder / "report.yaml").write_text("name: Separate report\n")
+    records = {path: path.read_bytes() for path in workbench.rglob("project.json")}
+    before = {path: path.read_bytes() for path in folder.iterdir() if path.is_file()}
+    argv = ["init", "--directory", str(folder), "--template", "adls-delta", "--param", "SourceUrl=u", "--workspace", WORKSPACE]
+    with pytest.raises(SystemExit) as stopped:
+        app.main([*argv, "--force"] if existing else argv)
+    assert stopped.value.code == 2 and "does not belong in a semantic model project" in capsys.readouterr().err
+    assert {path: path.read_bytes() for path in folder.iterdir() if path.is_file()} == before
+    assert {path: path.read_bytes() for path in workbench.rglob("project.json")} == records
+
+
+def test_misplaced_report_without_workspace_gives_an_actionable_command(project_dir, monkeypatch, capsys):
+    from spotultra.cli import app
+
+    monkeypatch.delenv("SPOTULTRA_WORKSPACE", raising=False)
+    config_file = project_dir / "spotultra.yaml"
+    config_file.write_text(HEAD + "name: Shop\n")
+    before = config_file.read_bytes()
+    (project_dir / "report.yaml").write_text("name: Separate report\n")
+    with pytest.raises(SystemExit) as stopped:
+        app.main(["workflow", "production", "-p", str(project_dir)])
+    assert stopped.value.code == 2 and "--workspace <workspace GUID>" in capsys.readouterr().err
+    assert config_file.read_bytes() == before
