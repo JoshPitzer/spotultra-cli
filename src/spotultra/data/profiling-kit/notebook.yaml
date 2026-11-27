@@ -52,6 +52,12 @@ cells:
   tag: kit-data
 - file: common.py
   tag: kit-core
+- file: run_files.py
+  tag: kit-core
+- file: read_budget.py
+  tag: kit-core
+- file: measurement.py
+  tag: kit-core
 - file: file_dialect.py
   tag: kit-core
 - file: file_scan.py
@@ -64,11 +70,21 @@ cells:
   tag: kit-core
 - file: file_sources.py
   tag: kit-core
-- file: file_route.py
-  tag: kit-core
 - file: store.py
   tag: kit-core
+- file: file_route.py
+  tag: kit-core
+- file: model_primitives.py
+  tag: kit-core
+- file: relational_metadata.py
+  tag: kit-core
+- file: odata_metadata.py
+  tag: kit-core
 - file: source_model.py
+  tag: kit-core
+- file: sql_questions.py
+  tag: kit-core
+- file: odata_questions.py
   tag: kit-core
 - file: source_questions.py
   tag: kit-core
@@ -85,6 +101,14 @@ cells:
 - file: source_route.py
   tag: kit-core
 - file: run.py
+  tag: kit-core
+- file: spark_paths.py
+  tag: kit-core
+- file: spark_scan.py
+  tag: kit-core
+- file: spark_store.py
+  tag: kit-core
+- file: spark_engine.py
   tag: kit-core
 - file: spark_entry.py
   tag: kit-adapter

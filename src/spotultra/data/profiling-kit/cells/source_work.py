@@ -74,27 +74,3 @@ def status_doc(state, known, present):
         "questions": {"planned": len(live), "asked": sum(1 for s in statuses if s != "planned"), "answered": answered, "remaining": len(live) - answered},
         "done": state["stage"] == settings()["source_done_stage"],
     }
-
-
-def consistent_frequencies(values, population, nonnull, nulls):
-    total = null_total = 0
-    for value, count in values:
-        if count is None or count <= 0:
-            return False
-        total += count
-        if value is None:
-            null_total += count
-    return (population is None or 0 <= total <= population) and (nonnull is None or total - null_total <= nonnull) and (nulls is None or null_total <= nulls)
-
-
-def row_limit(budget, table, strategy):
-    size = budget["sample_rows"]
-    if strategy in ("sample", "capped") and (type(size) is not int or size <= 0):
-        raise ValueError(message("invalid_sample_rows"))
-    if strategy == "sample":
-        if type(budget["sample_seed"]) is not int:
-            raise ValueError(message("invalid_sample_seed"))
-        known = table.get("row_count")
-        if known is not None and known > 0:
-            return min(size, known)
-    return size
