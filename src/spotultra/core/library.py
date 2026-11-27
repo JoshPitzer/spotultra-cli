@@ -19,6 +19,17 @@ def exchange_names() -> dict:
     return data(*datafiles.EXCHANGE_LAYOUT)
 
 
+def profile_link(child: tuple[str, str], parent: tuple[str, str]) -> dict:
+    keys = exchange_names()["profile_record"]
+    member = data(*datafiles.LANGUAGES_DAX)["references"]["member"]
+    ends = {keys["from"]: child, keys["to"]: parent}
+    link = {side: member.format(table=table, column=column) for side, (table, column) in ends.items()}
+    delimiters = data(*datafiles.DISCOVERY_PROFILE)["patterns"]["member_delimiters"]
+    if any(re.search(delimiters, value) for pair in ends.values() for value in pair):
+        link[keys["endpoints"]] = {side: list(pair) for side, pair in ends.items()}
+    return link
+
+
 def spec_keys() -> dict:
     return data(*datafiles.PROJECT_SPEC_KEYS)
 

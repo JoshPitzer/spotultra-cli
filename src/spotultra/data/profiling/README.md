@@ -25,6 +25,8 @@ When the user's source has a connection type no entry covers, or a covered one b
 
 Every question they ask reads the source's catalog, its statistics or aggregates (counts, minimums, maximums), and never returns rows. A table is read whole only under a size limit, otherwise sampled or skipped, and every question carries the source's lock-free and low-priority settings where it has them. Each description says which catalog views and clauses it uses and what the source lacks. Keep a new file to the same kinds of question, and leave a measure out rather than read records to get it.
 
+Database profiles display schema-qualified names. A backslash quotes a literal dot or backslash inside a name component. For example, `north\.zone.meter` identifies table `meter` in schema `north.zone`, while `north.zone\.meter` identifies table `zone.meter` in schema `north`. The source query uses the original schema and table identifiers.
+
 ## When a file counts as working
 
 Before running it, ask the user for facts they already know about the source: a table's row count, a column that is never empty, a relationship that holds, and one thing that should come out wrong, such as a column with blanks or a key with orphans. Run the profile, compare the results with those facts, and show the user the comparison. The file works when the results match, the expected failure shows, and the user accepts them. Then record it:

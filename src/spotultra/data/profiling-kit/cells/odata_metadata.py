@@ -69,7 +69,7 @@ def odata_set(m, es, container_name, container_agg, targets, types, src, aliases
                 "name": nav.get(src["attributes"]["name"]),
                 "from": o["key"],
                 "from_columns": [rc.get(src["attributes"]["property"]) for rc in rcs],
-                "to": target.split("/")[-1],
+                "to": object_key("", target.split("/")[-1]),
                 "to_columns": [rc.get(src["attributes"]["referenced_property"]) for rc in rcs],
                 "enabled": None,
                 "trusted": None,

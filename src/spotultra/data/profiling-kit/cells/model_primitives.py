@@ -1,6 +1,8 @@
 def object_key(schema, name):
     rule = settings()["object_name"]
-    return fill(rule["with_schema"] if schema else rule["without_schema"], {"schema": schema, "name": name})
+    escape, separator = rule["escape"], rule["separator"]
+    parts = (schema, name) if schema else (name,)
+    return separator.join(part.replace(escape, escape + escape).replace(separator, escape + separator) for part in parts)
 
 
 def new_model():

@@ -81,11 +81,13 @@ def confirmed(pairs: list[tuple], results: list[dict]) -> list[dict]:
 
 
 def links(pairs: list[tuple]) -> list[dict]:
-    keys, member = library.exchange_names()["profile_record"], config.data(*datafiles.LANGUAGES_DAX)["references"]["member"]
-    name = keys["name"]
-    return [
-        {keys["from"]: member.format(table=t[name], column=c[name]), keys["to"]: member.format(table=kt[name], column=kc[name])} for t, c, kt, kc, _ in pairs
-    ]
+    name = library.exchange_names()["profile_record"]["name"]
+    return [library.profile_link((t[name], c[name]), (kt[name], kc[name])) for t, c, kt, kc, _ in pairs]
+
+
+def link_key(link: dict, keys: dict) -> tuple:
+    ends = link.get(keys["endpoints"]) or {}
+    return tuple(tuple(ends[side]) if side in ends else link[side] for side in (keys["from"], keys["to"]))
 
 
 def floor() -> float:
@@ -126,11 +128,11 @@ def chosen(pairs: list[tuple], contained: list[int], coverage: dict[int, float] 
 
 def measured(summary: dict, checked: list, pairs: list[tuple], texts: dict) -> dict:
     keys = library.exchange_names()["profile_record"]
-    found = {(link[keys["from"]], link[keys["to"]]): held for link, *held in checked}
-    measured = [found.get((link[keys["from"]], link[keys["to"]])) for link in links(pairs)]
+    found = {link_key(link, keys): held for link, *held in checked}
+    measured = [found.get(link_key(link, keys)) for link in links(pairs)]
     contained = [i for i, held in enumerate(measured) if held and held[0]]
     drafted, refused = chosen(pairs, contained, {i: measured[i][3] for i in contained})
-    ends = {(link[keys["from"]], link[keys["to"]]): keys["sparse"] in link for link in drafted}
+    ends = {link_key(link, keys): keys["sparse"] in link for link in drafted}
     lines = [line for pair, (whole, line, matched, _) in found.items() if ends.get(pair) is False or (not whole and matched)]
     lines += [texts["join_sparse"].format(line=found[pair][1], floor=floor()) for pair, sparse in ends.items() if sparse]
     lines += [texts["join_refused"][reason].format(line=measured[i][1], floor=floor()) for i, reason in refused.items()]
@@ -182,12 +184,12 @@ def source_related(summary: dict, declared: list, checked: list, enforced: list,
     keys = library.exchange_names()["profile_record"]
     pairs = _undeclared(declared, candidates(summary[keys["tables"]], database=True)) + _declared_pairs(summary, declared)
     found = measured(summary, checked, pairs, texts)
-    held = {(link[keys["from"]], link[keys["to"]]) for link in links(pairs)}
-    ruled = [texts["join_ruled_out"].format(line=line) for link, whole, line, *_ in checked if whole and (link[keys["from"]], link[keys["to"]]) not in held]
+    held = {link_key(link, keys) for link in links(pairs)}
+    ruled = [texts["join_ruled_out"].format(line=line) for link, whole, line, *_ in checked if whole and link_key(link, keys) not in held]
     capped = [texts["check_capped"].format(count=left, cap=cap)] if left else []
     lines = [line for _, line in enforced] + ruled + unchecked + capped
     return {
         **found,
-        keys["joins"]: [link for link, _ in enforced if link and (link[keys["from"]], link[keys["to"]]) in held] + found[keys["joins"]],
+        keys["joins"]: [link for link, _ in enforced if link and link_key(link, keys) in held] + found[keys["joins"]],
         keys["notes"]: found[keys["notes"]] + lines,
     }

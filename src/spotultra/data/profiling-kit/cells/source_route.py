@@ -20,7 +20,16 @@ def reuse_stored(engine, req):
     held, skipped = stored_profile(engine, req["store"])
     if held is None:
         return skipped, None
-    head = {"run_id": req["run_id"], "request_file": request_file, "status": held["stored"]["status"], "route": settings()["source_route"]}
+    if not reusable_inventory(engine, req, held):
+        return skipped, None
+    proof = settings()["inventory_provenance"]
+    head = {
+        proof["field"]: proof["current"],
+        "run_id": req["run_id"],
+        "request_file": request_file,
+        "status": held["stored"]["status"],
+        "route": settings()["source_route"],
+    }
     put_json(engine, run_file(req["run_id"], "result"), dict(head, **held, skipped=skipped))
     put_json(engine, run_file(req["run_id"], "next"), [])
     return skipped, json.dumps(head, separators=(",", ":"))

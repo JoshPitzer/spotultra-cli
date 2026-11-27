@@ -420,3 +420,26 @@ def test_draft_uses_configured_hierarchy_threshold_and_calendar_margins(monkeypa
         calendar = draft._calendar(tables, template_rules()["draft"], "en-US", "Date")
         days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
         assert f"List.Dates(#date({start}, 1, 1), {days}," in calendar
+
+
+@pytest.mark.parametrize("parent", ["gauge1", "gauge[1]"])
+def test_draft_relationship_parses_to_original_parent_and_column(tmp_path, project_dir, parent):
+    from spotultra.commands.shared.publish.navigation import model_source
+    from spotultra.core import library
+    from spotultra.core.discovery import draft
+    from spotultra.core.model import spec
+    from spotultra.core.project import Project
+
+    source = {"template": "adls-parquet", "params": {"SourceUrl": "https://x.dfs.core.windows.net/c/p"}}
+    tables = [
+        {"name": table, "rows": 3, "columns": [{"name": col, "type": "Int64"}], "source": {"Name": table}}
+        for table, col in (("samples", "parent"), (parent, "id"))
+    ]
+    summary = {"tables": tables, "joins": [library.profile_link(("samples", "parent"), (parent, "id"))]}
+    path = tmp_path / "model.yaml"
+    path.write_text(draft.model_yaml("Lab", summary, library.sources()[source["template"]], template_rules()))
+    project = Project(project_dir, "Lab", "ws", source)
+    model, _, errors, _ = spec.parse(path, model_source(project), rules=settings.rules(catalog_roots.catalog_root()))
+    assert not errors
+    (edge,) = model.relationships
+    assert (edge.from_table, edge.from_column, edge.to_table, edge.to_column) == ("samples", "parent", parent, "id")

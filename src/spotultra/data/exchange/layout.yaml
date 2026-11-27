@@ -321,6 +321,7 @@ profile_record:
   kinds: kinds
   value: value
   count: count
+  endpoints: endpoint_parts
   from: from
   to: to
   sparse: sparse

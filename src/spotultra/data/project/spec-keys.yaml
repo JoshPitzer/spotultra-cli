@@ -369,7 +369,8 @@ model.yaml:
   measure_keys: [name, expr, format, folder, hidden, desc]
   model_keys: [name, culture, expressions, tables, measures, relationships, measures_table, compare]
   shorthand: "{type} {hidden}"
-  relationship: '^\s*(.+?)\[(.+?)\]\s*(->|<->)\s*(.+?)\[(.+?)\]\s*(inactive)?\s*$'
+  relationship: >-
+    ^\s*('(?:[^']|'')*'|.+?)\[(.+?)\]\s*(->|<->)\s*('(?:[^']|'')*'|.+?)\[(.+?)\]\s*(inactive)?\s*$
   both_directions: "<->"
   scalar_order: [name, culture, measures_table]
   text_keys: [name, desc, folder, format, expr, m, source, from_source, from, else, else_sort, sort_by, culture, category, summarize, type]

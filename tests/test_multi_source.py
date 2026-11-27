@@ -223,3 +223,24 @@ def test_spotultra_yaml_refuses_source_with_sources_and_bad_names(project_dir):
     _settings(project_dir, "sources:\n  erp-1: {template: adls-csv, params: {SourceUrl: u}}\n")
     with pytest.raises(ProjectError, match="source name erp-1 must be letters and digits"):
         project.load(project_dir)
+
+
+def test_project_merge_skips_legacy_database_profile_until_repaired(catalog_root, tenant, capsys, project_dir):
+    from spotultra.core.kit import names
+
+    ids = _connected(catalog_root, tenant, capsys)
+    sources = SOURCES.replace(f"template: adls-delta, params: {{SourceUrl: {LAKE}/erp}}", "template: sql, params: {Server: db, Database: erp}")
+    _settings(project_dir, sources, more=f"data_sources: [{ids['CRM']}, {ids['ERP']}]\n")
+    path = connection.home(catalog_root, ERP_ID) / connection.RECORD_FILE
+    record = json.loads(path.read_text())
+    record["connection"]["connectionDetails"].update(type="SQL", path="db;erp")
+    record["profile"].update(template="sql", params={"Server": "db", "Database": "erp"}, status="ok")
+    path.write_text(json.dumps(record))
+    with pytest.raises(ProjectError, match=r"saved profile of source.*ERP"):
+        replay(tenant, project_dir, lambda p, work: discover.run(p, work, lambda s: None), command="discover")
+    proof = names.kit_settings()["inventory_provenance"]
+    record["profile"][proof["field"]] = proof["current"]
+    path.write_text(json.dumps(record))
+    tenant.calls.clear()
+    result = replay(tenant, project_dir, lambda p, work: discover.run(p, work, lambda s: None), command="discover")
+    assert result["reused"] == {"CRM": CRM_ID, "ERP": ERP_ID} and not tenant.calls

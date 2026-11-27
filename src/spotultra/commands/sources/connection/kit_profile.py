@@ -48,6 +48,9 @@ def write(
         record_keys["params"]: params,
         record_keys["tables"]: tables,
     }
+    identity = kit_names.kit_settings()["inventory_provenance"]
+    if identity["field"] in profiled:
+        profile[identity["field"]] = profiled[identity["field"]]
     with ExitStack() as transaction:
         if template:
             publication.write(
