@@ -2,6 +2,7 @@ import json
 import shlex
 
 from .... import config
+from ....core import library
 from ....core.kit import names as kit_names
 from ....core.kit import request
 from ....core.kit import result as kit_result
@@ -87,7 +88,9 @@ def run_pass(
     kinds = route["kinds"]
     lakehouse = items[kinds["lakehouse"]]
     kit_run = request.run_id(connection_id, step)
-    body = request.body(kit_run, workspace, lakehouse, connection_id, read, run_settings, held, step == route["size_only_pass"], refresh, joins)
+    body = request.body(
+        kit_run, workspace, lakehouse, connection_id, read, run_settings, held, step == route["size_only_pass"], refresh, joins, probe=library.probe()
+    )
     return ask_kit(work, workspace, lakehouse, kit_run, body, ("notebook", items[kinds["notebook"]], kinds["notebook"]), {})[0]
 
 

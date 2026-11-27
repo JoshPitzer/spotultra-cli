@@ -8,7 +8,7 @@ from kit_test_support import CRM, LATER, ONELAKE, REFRESHED, WS, _add, _column, 
 from spotultra import config, datafiles
 from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.commands.sources.connection import kit_items, kit_relationships, kit_state
-from spotultra.core import connection, requirement
+from spotultra.core import connection, library, requirement
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.discovery import joins as discovery_joins
@@ -62,7 +62,9 @@ def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it
     packaged = yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text())["profiling"]
     assert settings == packaged and "size_only" not in settings["budget"]
     held = kit_request.store("crm", "CRM silver", CRM["connectionDetails"], ["tables", "columns"])
-    body = kit_request.body("r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, held, True)
+    body = kit_request.body(
+        "r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, held, True, probe=library.probe()
+    )
     listed = yaml.safe_load(config.data_root().joinpath(*datafiles.DISCOVERY_PROFILE).read_text())["limits"]["listed_values"]
     assert body["budget"]["size_only"] is True and body["budget"]["joins_only"] is False and body["joins"] == []
     assert body["options"] == {**settings["options"], "listed_values": listed}
@@ -70,7 +72,7 @@ def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it
     assert body["datasets"]["delta_marker"] == "_delta_log" and body["datasets"]["formats"]["parquet"] == "parquet"
     assert body["store"] == {"connection": "crm", "name": "CRM silver", "details": CRM["connectionDetails"], "contents": ["tables", "columns"]}
     assert body["refresh"] is False and "measured" not in body
-    relate = kit_request.body("r-joins", WS, "lh", "crm", "Files/x", settings, held, False, joins=[])
+    relate = kit_request.body("r-joins", WS, "lh", "crm", "Files/x", settings, held, False, joins=[], probe=library.probe())
     assert relate["budget"]["joins_only"] is True and relate["measured"] == "Files/profiling/runs/crm-measure/result.json"
 
 
