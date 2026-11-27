@@ -24,3 +24,5 @@ unknown_kind: "the profiling kit keeps no kind of fact {kind!r}; it keeps:\n{kin
 no_entry: "{manifest} has no entry for connection type {name!r}; it has:\n{names}"
 none: none
 blank: "supply a nonempty string"
+unbounded_read: "the bounded read must differ from the whole read and use the requested row limit; a sampled read must use its sampling clause"
+unused_read: "the question must incorporate the selected read expression through {read}"

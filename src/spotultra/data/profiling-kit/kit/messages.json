@@ -29,6 +29,8 @@
   "capped": "unsized; read with a cap of {rows} rows per query (the first rows, not a random sample); its byte cost cannot be checked against the scan limits",
   "type_mismatch": "the two sides' types differ ({from_type}, {to_type})",
   "planned": "planned; not measured yet",
+  "inconsistent_frequencies": "The published counts and value frequencies for {column} do not fit the same population.",
+  "unused_bounded_read": "The query for {table} did not use its bounded read expression.",
   "incomplete_aggregate": "The aggregate answer for {name} did not contain its requested measurements.",
   "no_catalog_questions": "The source definition is missing a required catalog question.",
   "empty_answer": "no answer to {name}",

@@ -64,3 +64,10 @@ def quote(text: str, spec) -> str:
     for old, new in spec.get(keys["escape"]) or []:
         text = text.replace(old, new)
     return spec[keys["template"]].format_map({keys["text"]: text})
+
+
+def uses_read(template: str) -> bool:
+    try:
+        return any(field == "read" for _, field, _, _ in Formatter().parse(template))
+    except RENDER_ERRORS:
+        return False

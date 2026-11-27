@@ -3,11 +3,20 @@ class SqlQuestions:
         self.src, self.budget = src, budget
         self.values = dict(budget, **(opts or {}))
 
-    def can_sample(self):
-        return bool((self.src.get("sampling_clause") or "").strip() and (self.src["reads"].get("sample") or "").strip())
+    def bounded_read(self, o, strategy):
+        if not (self.src["reads"].get(strategy) or "").strip():
+            return False
+        size = self.budget["sample_rows"]
+        chosen = self.read(o, strategy, size).split()
+        if strategy == "sample" and chosen == self.read(o, strategy, size, clause_template="").split():
+            return False
+        return chosen != self.read(o, "whole", size).split() and chosen != self.read(o, strategy, size + 1).split()
 
-    def can_cap(self):
-        return bool((self.src.get("reads") or {}).get("capped"))
+    def can_sample(self, o):
+        return bool((self.src.get("sampling_clause") or "").strip()) and self.bounded_read(o, "sample")
+
+    def can_cap(self, o):
+        return self.bounded_read(o, "capped")
 
     def can_measure(self, model, o):
         return bool(self.src.get("measure_query"))
@@ -34,10 +43,21 @@ class SqlQuestions:
     def finish(self, sql, answer=None):
         return {"query": sql + fill(self.src["query_suffix"], self.budget), "answer": answer or self.src["answer"]}
 
-    def read(self, o, strategy):
-        b = self.budget
-        clause = fill(self.src.get("sampling_clause") or "", {"rows": b["sample_rows"], "seed": b["sample_seed"]})
-        return fill(self.src["reads"][strategy], {"table": self.table(o), "sampling_clause": clause, "rows": b["sample_rows"]})
+    def read(self, o, strategy, size=None, clause_template=None):
+        size = self.budget["sample_rows"] if size is None else size
+        if clause_template is None:
+            clause_template = self.src.get("sampling_clause") or ""
+        clause = fill(clause_template, {"rows": size, "seed": self.budget["sample_seed"]})
+        return fill(self.src["reads"][strategy], {"table": self.table(o), "sampling_clause": clause, "rows": size})
+
+    def read_query(self, template, o, strategy, fields):
+        expression = self.read(o, strategy)
+        query = fill(template, dict(fields, read=expression))
+        if strategy in ("sample", "capped"):
+            whole = fill(template, dict(fields, read=self.read(o, "whole")))
+            if query.split() == whole.split() or expression not in query:
+                raise ValueError(message("unused_bounded_read", table=o["key"]))
+        return self.finish(query)
 
     def metadata(self):
         return [
@@ -80,7 +100,7 @@ class SqlQuestions:
                 expr, kind = self.measure_expr(measure, col)
                 entries.append((expr, kind, col, {"column": self.lit(col["name"] if col else ""), "measure": self.lit(measure)}))
             aggregates, rows, values = self.unpivot(entries, "measure_row", "measure_value")
-            q = self.finish(fill(s["measure_query"], {"aggregates": aggregates, "read": self.read(o, strategy), "rows": rows, "values": values}))
+            q = self.read_query(s["measure_query"], o, strategy, {"aggregates": aggregates, "rows": rows, "values": values})
             q["expected"] = [(col["name"] if col else "", measure) for col, measure in chunk]
             parts.append(q)
         return parts
@@ -97,7 +117,7 @@ class SqlQuestions:
         for chunk in self.top_chunks(cols):
             entries = [(self.ident(c["name"]), "value", c, {"column": self.lit(c["name"])}) for c in chunk]
             columns, rows, values = self.unpivot(entries, "top_values_row", "top_values_value")
-            q = self.finish(fill(s["top_values_table_query"], {"columns": columns, "read": self.read(o, strategy), "rows": rows, "values": values, "n": n}))
+            q = self.read_query(s["top_values_table_query"], o, strategy, {"columns": columns, "rows": rows, "values": values, "n": n})
             parts.append(dict(q, columns=[c["name"] for c in chunk]))
         return parts
 
@@ -127,10 +147,10 @@ class ODataQuestions:
     def __init__(self, src, budget, opts=None):
         self.src, self.budget = src, budget
 
-    def can_sample(self):
+    def can_sample(self, o):
         return False
 
-    def can_cap(self):
+    def can_cap(self, o):
         return False
 
     def can_measure(self, model, o):

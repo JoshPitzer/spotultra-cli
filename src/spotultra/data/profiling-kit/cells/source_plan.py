@@ -15,14 +15,14 @@ def plan_read(o, asker, src, budget, spent):
         return e
     b, rows, n = (None if o["is_view"] else o["bytes"]), o["row_count"], budget["sample_rows"]
     if b is None:
-        if budget["allow_unsized"] and asker.can_cap():
+        if budget["allow_unsized"] and asker.can_cap(o):
             e.update(strategy="capped", est_rows=n, note=message("capped", rows=n))
         else:
             e.update(strategy="skip", note=message("unsized"))
         return e
     if b <= budget["full_scan_max_bytes"]:
         e.update(strategy="whole", est_rows=rows, est_bytes=b, note=message("whole", size=fmt_bytes(b)))
-    elif asker.can_sample():
+    elif asker.can_sample(o):
         take = min(n, rows) if rows else n
         e.update(
             strategy="sample", est_rows=take, est_bytes=int(b * take / rows) if rows else b, note=message("sample", size=fmt_bytes(b), rows=rows, sample=take)
@@ -79,7 +79,7 @@ def expand_measures(names, src):
     return out
 
 
-def column_plan(o, col, model, src, budget, opts, uniques):
+def column_plan(o, col, model, src, budget, opts, uniques, whole_population):
     a = kit_data("answers")
     labels = a["read_labels"]
     wanted = expand_measures((src.get("measures_by_class") or {}).get(col["type_class"], []), src)
@@ -88,7 +88,7 @@ def column_plan(o, col, model, src, budget, opts, uniques):
         covered.update({m: labels["catalog"] for m in a["catalog_cover"]["not_null"]})
         if col["name"] in uniques:
             covered.update({m: labels["catalog"] for m in a["catalog_cover"]["unique_not_null"]})
-    st = usable_statistics(model, o, col, budget)
+    st = usable_statistics(model, o, col, budget) if whole_population else None
     if st is not None:
         for m in a["statistics_cover"]:
             covered.setdefault(m, labels["statistics"])
@@ -97,13 +97,14 @@ def column_plan(o, col, model, src, budget, opts, uniques):
         "covered": covered,
         "ask": [m for m in wanted if m not in covered],
         "stats": st,
-        "frequent": usable_frequent_values(model, o, col, src, opts, budget),
+        "frequent": usable_frequent_values(model, o, col, src, opts, budget) if whole_population else None,
     }
 
 
 def table_plan(o, e, model, src, budget, opts):
     uniques = unique_columns(o)
-    cols = {c["name"]: column_plan(o, c, model, src, budget, opts, uniques) for c in o["columns"]}
+    whole_population = e["strategy"] not in ("sample", "capped")
+    cols = {c["name"]: column_plan(o, c, model, src, budget, opts, uniques, whole_population) for c in o["columns"]}
     n_distinct = sum(1 for p in cols.values() if "distinct" in p["ask"])
     approx = "distinct_approx" in (src.get("measures") or {}) and (
         (e["est_rows"] or 0) > opts["exact_distinct_max_rows"] or n_distinct > opts["exact_distinct_max_columns"]

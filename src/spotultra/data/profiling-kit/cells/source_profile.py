@@ -85,8 +85,9 @@ def source_column_row(o, c, e, t, rows_total, stage):
     distinct = exact = None
     if vals.get("distinct") is not None or vals.get("distinct_approx") is not None:
         distinct, exact = as_int(vals.get("distinct", vals.get("distinct_approx"))), vals.get("distinct") is not None
-    elif cover.get("distinct") == cat and rows_total is not None:
-        distinct, exact = rows_total, True
+    elif cover.get("distinct") == cat:
+        distinct = rows_read if e["strategy"] in ("sample", "capped") else rows_total
+        exact = distinct is not None
         used.add(cat)
     elif cover.get("distinct") == stat:
         distinct, exact = st["distinct_estimate"], False
@@ -201,18 +202,35 @@ def planned_questions(view):
 def source_rows(state, view):
     stage, model, plan, measured = state["stage"], view["model"], view["plan"], view["measured"]
     rows = {"tables": [], "columns": [], "keys": [], "relationships": [], "values": []}
+    inconsistent = False
     for e in plan["tables"]:
         o = model["objects"][e["object"]]
         t = measured["tables"].get(o["key"]) or {}
         trow = table_row(o, e, t, view["setup"], stage)
         rows["tables"].append(trow)
-        rows["columns"] += [source_column_row(o, c, e, t, trow["rows_total"], stage) for c in o["columns"]]
-        rows["values"] += [v for c in o["columns"] for v in value_rows(o, c, e, t)]
+        population = trow["rows_profiled"]
+        if population is None and not trow["sampled"]:
+            population = trow["rows_total"]
+        for c in o["columns"]:
+            column = source_column_row(o, c, e, t, trow["rows_total"], stage)
+            values = value_rows(o, c, e, t)
+            nulls = column["nulls"]
+            nonnull = population - nulls if population is not None and nulls is not None else None
+            if stage == "done" and not consistent_frequencies(((v["value"], v["count"]) for v in values), population, nonnull, nulls):
+                inconsistent = True
+                reason = message("inconsistent_frequencies", column=c["name"])
+                trow.update(status=settings()["statuses"]["failed"], error=reason)
+                column["measure_note"] = reason
+                if nulls is not None and (nulls < 0 or (population is not None and nulls > population)):
+                    column["nulls"] = None
+            else:
+                rows["values"].extend(values)
+            rows["columns"].append(column)
         rows["keys"] += key_rows(o)
     tables = {row["source"]: row for row in rows["tables"]}
     columns = {(row["source"], row["column_name"]): row for row in rows["columns"]}
     rows["relationships"] = [relationship_row(r, measured, tables, columns, stage) for r in plan["relationships"]]
-    return rows
+    return rows, inconsistent
 
 
 def source_head(req, state, view, present, status):
@@ -230,11 +248,13 @@ def source_head(req, state, view, present, status):
 
 
 def write_result(engine, req, state, view, present):
-    rows = source_rows(state, view)
+    rows, inconsistent = source_rows(state, view)
     status = source_status(state["stage"], rows["tables"])
     statuses = settings()["statuses"]
-    if any(t.get("incomplete") for t in view["measured"]["tables"].values()) or (
-        status == statuses["ok"] and (state["empty"] or any(row["outcome"] == outcomes()["failed"] for row in rows["relationships"]))
+    if (
+        inconsistent
+        or any(t.get("incomplete") for t in view["measured"]["tables"].values())
+        or (status == statuses["ok"] and (state["empty"] or any(row["outcome"] == outcomes()["failed"] for row in rows["relationships"])))
     ):
         status = statuses["partial"]
     head = source_head(req, state, view, present, status)

@@ -1012,3 +1012,120 @@ def test_impossible_column_frequency_does_not_replace_the_stored_values(catalog_
     reused = _pipeline(cells, lake, _body(catalog_root, "frequency-reuse", True))
     assert reused["values"] == good["values"] and reused["stored"]["contents"] == good["stored"]["contents"]
     assert collect("frequency-retry", True, False)["status"] == "ok"
+
+
+@pytest.mark.parametrize("stats_nulls", [False, True])
+@pytest.mark.parametrize("stats_values", [False, True])
+def test_publication_checks_the_selected_frequency_against_the_selected_null_count(catalog_root, monkeypatch, stats_nulls, stats_values):
+    import sys
+
+    cells, lake = _source_cells(), SourceLake()
+    metadata, answer = _catalog_answer, _answer
+    monkeypatch.setitem(SOURCE["crm.Account"], "Status", ["A", None, None])
+    stat = {
+        "schema_name": "crm",
+        "table_name": "Account",
+        "column_name": "Status",
+        "stats_name": "status_histogram",
+        "last_updated": "2026-11-27",
+        "stats_rows": 3,
+        "rows_sampled": 3,
+        "modification_counter": 0,
+    }
+
+    def collect(run, frequency):
+        def catalog(kind):
+            if kind == "statistics" and stats_nulls:
+                return [dict(stat, null_rows=2, distinct_estimate=1, min_value="A", max_value="A")]
+            if kind == "frequent_values" and stats_values:
+                return [dict(stat, distinct_values=1, value="A", value_rank=1, frequency=frequency)]
+            return metadata(kind)
+
+        def reply(item):
+            rows = answer(item)
+            if "_top_" not in item["name"]:
+                return rows
+            return [dict(row, frequency=frequency) if row["column_name"] == "Status" else row for row in rows if row["value"] is not None]
+
+        with monkeypatch.context() as mp:
+            mp.setattr(sys.modules[__name__], "_catalog_answer", catalog)
+            mp.setattr(sys.modules[__name__], "_answer", reply)
+            _pipeline(cells, lake, _body(catalog_root, run, True, refresh=True))
+            return _pipeline(cells, lake, _body(catalog_root, run, False, refresh=True))
+
+    good = collect("initial", 1)
+    assert good["status"] == "ok"
+    failed = collect("inconsistent", 3)
+    assert failed["status"] == failed["stored"]["attempt"]["status"] == "partial"
+    assert not any(v["count"] == 3 for v in failed["values"] if v["column_name"] == "Status")
+    reused = _pipeline(cells, lake, _body(catalog_root, "reuse", True))
+    assert reused["stored"]["contents"] == good["stored"]["contents"]
+    assert reused["values"] == good["values"] and reused["columns"] == good["columns"]
+    assert collect("corrected", 1)["status"] == "ok"
+
+
+def test_cli_approved_sample_estimate_matches_the_measures_and_top_value_queries(catalog_root, tenant, capsys, monkeypatch):
+    import sys
+
+    from test_profile_source import _add_user
+
+    cells, lake, queries = _source_cells(), SourceLake(), []
+    original_catalog, answer = _catalog_answer, _answer
+
+    def catalog(kind):
+        rows = original_catalog(kind)
+        if kind == "tables":
+            return [dict(row, bytes=1000000, row_count=10000) for row in rows]
+        if kind == "statistics":
+            return [
+                {
+                    "schema_name": "crm",
+                    "table_name": "Account",
+                    "column_name": "Status",
+                    "stats_name": "full",
+                    "stats_rows": 10000,
+                    "rows_sampled": 10000,
+                    "modification_counter": 0,
+                    "null_rows": 9500,
+                    "distinct_estimate": 2,
+                }
+            ]
+        return rows
+
+    def reply(item):
+        if not item["name"].startswith("meta_"):
+            queries.append(item["query"])
+        return answer(item)
+
+    monkeypatch.setattr(sys.modules[__name__], "_catalog_answer", catalog)
+    monkeypatch.setattr(sys.modules[__name__], "_answer", reply)
+    settings = catalog_root / "_settings" / "discovery.yaml"
+    given = yaml.safe_load(settings.read_text())
+    given["sample_rows"] = 10
+    given["profiling"]["budget"].update(full_scan_max_bytes=1000, max_scan_bytes_total=10000, max_scan_bytes_per_source=5000, exact_row_count=False)
+    settings.write_text(yaml.safe_dump(given))
+    setup = _ready(tenant, capsys, lambda body: _pipeline(cells, lake, body))
+    code, pause, err = drive(setup["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and not queries, err
+    text = pause["needs_user"]["text"]
+    assert "sample" in text and "about 4000 bytes" in text
+    code, done, err = drive(pause["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0 and done["status"] == "ok", err
+    assert len(queries) == 4 and all("TABLESAMPLE SYSTEM (10 ROWS)" in q for q in queries)
+    definition = _body(catalog_root, "definition", True)["source"]["resolved"]
+    _, entry = entries.entry(catalog_root, "SQL")
+    sample = definition["reads"]["sample"]
+
+    def install(read):
+        definition["reads"]["sample"] = read
+        _add_user(catalog_root, "sample-control", dict(definition, name="sample-control"), "SQL", dict(entry, source="sample-control"))
+
+    argv = ["connection", "discover", SQL["id"], "--workspace", WS, "--refresh"]
+    for read in (definition["reads"]["whole"], "  " + definition["reads"]["whole"] + "  "):
+        queries.clear()
+        install(read)
+        code, _, err = drive(argv, tenant, capsys)
+        assert code != 0 and "reads.sample" in err and not queries
+    install(sample)
+    code, retried, err = drive(argv, tenant, capsys)
+    assert code == 0 and retried["status"] == "ok" and queries and all("TABLESAMPLE SYSTEM (10 ROWS)" in q for q in queries), err

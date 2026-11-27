@@ -37,6 +37,38 @@ def measure_problems(file: Path, source: dict, spec: dict) -> list[str]:
     return problems
 
 
+def _read_inputs(spec: dict, inputs: dict, clause: str, rows: int) -> dict:
+    rendered_clause = clause.format_map({**spec["read_templates"]["sampling_clause"], "rows": rows})
+    return {**inputs, "rows": rows, "sampling_clause": rendered_clause}
+
+
+def bounded_read_problems(file: Path, source: dict, spec: dict) -> list[str]:
+    problems = []
+    for path, feature in spec.get("bounded_reads", {}).items():
+        template = paths.lookup(source, path)
+        if not paths.lookup(source, feature) or not isinstance(template, str):
+            continue
+        inputs = spec["read_templates"][path]
+        clause = source.get("sampling_clause") or ""
+        whole = paths.lookup(source, "reads.whole")
+        if not isinstance(clause, str) or not isinstance(whole, str):
+            continue
+        try:
+            original = _read_inputs(spec, inputs, clause, inputs["rows"])
+            changed = _read_inputs(spec, inputs, clause, inputs["rows"] + 1)
+            bounded = template.format_map(original).split()
+            ignores_clause = feature == "sampling_clause" and bounded == template.format_map({**original, "sampling_clause": ""}).split()
+            if ignores_clause or bounded == whole.format_map(original).split() or bounded == template.format_map(changed).split():
+                problems.append(names.problem(file, path, names.messages()["unbounded_read"]))
+        except render.RENDER_ERRORS:
+            continue
+    for path in spec.get("read_consumers", []):
+        template = paths.lookup(source, path)
+        if isinstance(template, str) and template.strip() and not render.uses_read(template):
+            problems.append(names.problem(file, path, names.messages()["unused_read"]))
+    return problems
+
+
 def template_problems(file: Path, source: dict, spec: dict) -> list[str]:
     problems, texts = [], names.messages()
     for feature, required in spec.get("dependencies", {}).items():
@@ -52,6 +84,7 @@ def template_problems(file: Path, source: dict, spec: dict) -> list[str]:
                 template.format_map(inputs)
             except render.RENDER_ERRORS as error:
                 problems.append(names.problem(file, path, texts["render"].format(error=error)))
+    problems.extend(bounded_read_problems(file, source, spec))
     return problems
 
 

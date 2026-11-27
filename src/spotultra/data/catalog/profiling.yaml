@@ -66,6 +66,10 @@ styles:
       reads.sample: &read_inputs {table: orders, rows: 1000, sampling_clause: TABLESAMPLE}
       reads.whole: *read_inputs
       reads.capped: *read_inputs
+    bounded_reads:
+      reads.sample: sampling_clause
+      reads.capped: reads.capped
+    read_consumers: [measure_query, top_values_table_query]
     dependencies:
       sampling_clause: [reads.sample]
       top_values_table_query: [top_values_row, top_values_value]

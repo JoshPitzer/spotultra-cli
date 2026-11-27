@@ -334,3 +334,21 @@ def test_sql_read_templates_can_only_use_inputs_supplied_by_the_planner(catalog_
     _add_user(catalog_root, "custom-read", {"name": "custom-read", "extends": "tsql", **overrides})
     with pytest.raises(SpecError, match=path):
         validate.check(catalog_root, _run_settings(), "custom-read")
+
+
+@pytest.mark.parametrize(
+    ("path", "fragment"),
+    [
+        ("reads.sample", "{table}"),
+        ("reads.sample", "{table} /* {rows} */"),
+        ("reads.capped", "{table}"),
+        ("measure_query", "SELECT 1"),
+        ("top_values_table_query", "SELECT 1"),
+    ],
+)
+def test_configured_bounded_queries_must_use_the_selected_read(catalog_root, path, fragment):
+    name = path.split(".")[-1]
+    override = {"reads": {name: fragment}} if path.startswith("reads.") else {name: fragment}
+    _add_user(catalog_root, "invalid", dict(override, extends="tsql", name="invalid"))
+    with pytest.raises(SpecError, match=path):
+        validate.check(catalog_root, _run_settings(), "invalid")

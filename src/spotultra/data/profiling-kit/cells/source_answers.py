@@ -107,10 +107,8 @@ def top_frequencies(answer, columns, table):
     population = table["rows"]
     for name, groups in frequencies.items():
         nonnull = observed_nonnull(table.get("columns", {}).get(name, {}))
-        total, nulls = sum(groups.values()), groups.get(None, 0)
-        if population is not None and total > population:
-            return None
-        if nonnull is not None and (total - nulls > nonnull or (population is not None and nulls > population - nonnull)):
+        nulls = population - nonnull if population is not None and nonnull is not None else None
+        if not consistent_frequencies(groups.items(), population, nonnull, nulls):
             return None
     return {name: [[as_text(value, "top_value"), n] for value, n in groups.items()] for name, groups in frequencies.items()}
 
