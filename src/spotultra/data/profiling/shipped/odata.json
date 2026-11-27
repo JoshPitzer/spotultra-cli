@@ -50,6 +50,6 @@
     },
     "default": "other"
   },
-  "not_measured_reason": "the service does not declare the Aggregation capability (Org.OData.Aggregation.V1.ApplySupported): column values would need records, which the kit does not read",
+  "not_measured_reason": "the service does not declare the Aggregation capability (Org.OData.Aggregation.V1.ApplySupported): column values would need records, which are never read",
   "not_checked_reason": "the source file has no orphan-count question: an API cannot be checked for orphans without reading records"
 }

@@ -9,6 +9,8 @@ cycle: "extends {name!r}, which extends it back"
 unreadable: "cannot read: {error}"
 not_mapping: "should hold a JSON object"
 render: "cannot be rendered: {error}"
+unbound: "{{{field}}} has nothing to fill it for the made-up table"
+unfilled: "{{{field}}} is filled from {path}, which the file lacks"
 not_in_user: "{folder} holds no source file {name!r}; it holds:\n{names}"
 no_entry: "{manifest} has no entry for connection type {name!r}; it has:\n{names}"
 none: none

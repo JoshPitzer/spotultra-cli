@@ -38,7 +38,11 @@ def read(path: Path) -> dict:
 
 def connectors(folder: Path) -> dict:
     path = manifest_path(folder)
-    found = read(path).get(names.manifest_keys()["connectors"])
+    return connectors_in(path, read(path))
+
+
+def connectors_in(path: Path, data: dict) -> dict:
+    found = data.get(names.manifest_keys()["connectors"])
     if not isinstance(found, dict):
         raise ProjectError(names.problem(path, names.manifest_keys()["connectors"], names.messages()["not_mapping"]))
     return found

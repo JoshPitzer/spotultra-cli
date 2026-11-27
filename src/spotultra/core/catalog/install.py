@@ -47,13 +47,18 @@ def write_settings(root: Path, force: bool = False) -> Path:
 
 def write_profiling(root: Path, force: bool = False) -> Path:
     source, home = packaged.profiling_source(), root / layout.PROFILING_DIR
-    home.mkdir(parents=True, exist_ok=True)
-    readme, shipped = home / layout.README_FILE, home / layout.PROFILING_SHIPPED_DIR
-    if force or not readme.exists():
-        readme.write_bytes((source / layout.README_FILE).read_bytes())
-    if force or not shipped.exists():
-        shutil.rmtree(shipped, ignore_errors=True)
-        shutil.copytree(source / layout.PROFILING_SHIPPED_DIR, shipped)
+    shipped = home / layout.PROFILING_SHIPPED_DIR
+    packaged_files = [source / layout.README_FILE, *sorted(p for p in (source / layout.PROFILING_SHIPPED_DIR).iterdir() if p.is_file())]
+    for packaged_file in packaged_files:
+        target = home / packaged_file.relative_to(source)
+        if force or not target.exists():
+            storage.atomic_write(target, packaged_file.read_bytes())
+    kept = {p.name for p in packaged_files}
+    for stale in sorted(p for p in shipped.iterdir() if force and p.name not in kept):
+        if stale.is_dir():
+            shutil.rmtree(stale)
+        else:
+            stale.unlink()
     user = home / layout.PROFILING_USER_DIR
     user.mkdir(exist_ok=True)
     if not (user / layout.PROFILING_MANIFEST).exists():

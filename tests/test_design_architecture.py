@@ -42,10 +42,11 @@ PACKAGES = {
     "core.profiling": {
         "names": set(),
         "files": {"names"},
-        "render": {"names"},
+        "paths": {"names"},
+        "render": {"names", "paths"},
         "resolve": {"files", "names"},
         "entries": {"files", "names"},
-        "validate": {"files", "names", "render", "resolve"},
+        "validate": {"files", "names", "paths", "render", "resolve"},
         "record": {"files", "names", "validate"},
     },
     "core.model": {

@@ -1,6 +1,6 @@
-import builtins
-
 from ... import config, datafiles
+
+TYPES = (str, dict, list, bool)
 
 
 def rules() -> dict:
@@ -24,7 +24,7 @@ def messages() -> dict:
 
 
 def python_type(kind: str) -> type:
-    return getattr(builtins, rules()["types"][kind])
+    return {t.__name__: t for t in TYPES}[rules()["types"][kind]]
 
 
 def problem(file, path: str, text: str) -> str:

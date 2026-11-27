@@ -32,7 +32,8 @@ discover:
     its connection with `spotultra connection discover <connection-guid> --workspace {workspace}` and the same `--template <template> --param
     <name>=<value>` or `--source-file <file>` (`spotultra connections` lists the catalog's connections), then run `spotultra discover` again.
 profile_source:
+  subject: "name | connection-type"
   needs_type: "proven needs the connection type of the entry in the catalog's profiling/user/manifest.json; `spotultra profile-source` lists them"
   needs_approval: >-
-    {name} is not recorded as proven: only the user's acceptance makes it proven. Show the user the profile's results beside the facts they
+    {connection_type} is not recorded as proven: only the user's acceptance makes it proven. Show the user the profile's results beside the facts they
     already know about the source, including the one that should come out wrong; once they accept them, run this again with {flag}

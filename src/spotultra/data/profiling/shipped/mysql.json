@@ -1,7 +1,7 @@
 {
   "extends": "ansi",
   "name": "mysql",
-  "description": "MySQL and MariaDB. Catalog from information_schema, limited to the connection's database (DATABASE()). Row counts in the catalog are the engine's estimates; tier C counts exactly. Foreign keys are never reported as trusted, because MySQL keeps no record of whether rows loaded with foreign_key_checks off were checked. No statistics question: the engine keeps no column statistics the kit can trust. A plain SELECT on InnoDB is a nonlocking consistent read, so no isolation setting is needed; the facts report each storage engine in use, because a MyISAM table is read under a table lock. A query runs on one thread and there is no memory-grant hint, so no query suffix. No sampling clause: a table over the read-whole size is skipped.",
+  "description": "MySQL and MariaDB. Catalog from information_schema, limited to the connection's database (DATABASE()). Row counts in the catalog are the engine's estimates; only a read of the table counts exactly. Foreign keys are never reported as trusted, because MySQL keeps no record of whether rows loaded with foreign_key_checks off were checked. No statistics question: the engine keeps no column statistics that can be trusted. A plain SELECT on InnoDB is a nonlocking consistent read, so no isolation setting is needed; the facts report each storage engine in use, because a MyISAM table is read under a table lock. A query runs on one thread and there is no memory-grant hint, so no query suffix. No sampling clause: a table over the read-whole size is skipped.",
   "query_suffix": "",
   "sampling_clause": "",
   "identifier": { "template": "`{text}`", "escape": [["`", "``"]] },

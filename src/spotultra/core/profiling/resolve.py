@@ -12,8 +12,8 @@ def locate(root: Path, name: str, taken: tuple = ()) -> Path | None:
     return None
 
 
-def chain(root: Path, name: str) -> tuple[dict, list[Path]]:
-    extends, paths, layers = names.keys()["extends"], [], []
+def chain(root: Path, name: str) -> tuple[dict, list[tuple[Path, dict]]]:
+    extends, paths, owns = names.keys()["extends"], [], []
     current = name
     while current is not None:
         path = locate(root, current, tuple(paths))
@@ -24,14 +24,14 @@ def chain(root: Path, name: str) -> tuple[dict, list[Path]]:
             raise ProjectError(names.problem(paths[-1], extends, text) if paths else names.file_problem(name, text))
         own = files.read(path)
         paths.append(path)
-        layers.append({k: v for k, v in own.items() if k != extends})
+        owns.append((path, own))
         current = own.get(extends)
         if current is not None and not isinstance(current, str):
             raise ProjectError(names.problem(path, extends, names.messages()["wrong_type"].format(type=names.rules()["file"]["extends"])))
     merged: dict = {}
-    for layer in reversed(layers):
-        merged = merge(merged, layer)
-    return merged, paths
+    for _, own in reversed(owns):
+        merged = merge(merged, {k: v for k, v in own.items() if k != extends})
+    return merged, owns
 
 
 def merge(base: dict, over: dict) -> dict:

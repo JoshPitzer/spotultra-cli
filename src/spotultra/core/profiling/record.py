@@ -6,16 +6,15 @@ from .. import storage
 from . import files, names, validate
 
 
-def proven(root: Path, kind: str) -> dict:
+def proven(root: Path, connection_type: str) -> dict:
     manifest, keys = names.manifest_keys(), names.result_keys()
-    folder = files.user_folder(root)
-    path = files.manifest_path(folder)
+    path = files.manifest_path(files.user_folder(root))
     data = files.read(path)
-    connectors = files.connectors(folder)
-    entry = connectors.get(kind)
+    connectors = files.connectors_in(path, data)
+    entry = connectors.get(connection_type)
     if not isinstance(entry, dict):
-        raise ProjectError(names.messages()["no_entry"].format(manifest=path, name=kind, names=names.listed(connectors)))
-    problems = validate.entry_problems(root, path, kind, entry)
+        raise ProjectError(names.messages()["no_entry"].format(manifest=path, name=connection_type, names=names.listed(connectors)))
+    problems = validate.entry_problems(root, path, connection_type, entry)
     name = entry.get(manifest["source"])
     if isinstance(name, str):
         problems += validate.source(root, name)[1]
@@ -23,6 +22,5 @@ def proven(root: Path, kind: str) -> dict:
         raise SpecError(config.listed(problems))
     entry[manifest["proven"]] = True
     entry[manifest["proven_utc"]] = config.now()
-    data[manifest["connectors"]] = connectors
     storage.atomic_json(path, data)
-    return {keys["connection_type"]: kind, keys["file"]: name, keys["proven"]: True, manifest["proven_utc"]: entry[manifest["proven_utc"]]}
+    return {keys["connection_type"]: connection_type, keys["file"]: name, keys["proven"]: True, manifest["proven_utc"]: entry[manifest["proven_utc"]]}

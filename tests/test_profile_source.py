@@ -8,7 +8,7 @@ from spotultra.commands.sources import profile_source
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import packaged as catalog_packaged
-from spotultra.core.profiling import entries, files, resolve, validate
+from spotultra.core.profiling import entries, files, names, resolve, validate
 from spotultra.errors import ProjectError, SpecError
 
 
@@ -65,6 +65,37 @@ def test_shipped_files_hold_no_proven_and_every_entry_names_a_file_and_a_slot(ca
     assert all(isinstance(e["slot"], dict) and isinstance(e["proven"], bool) for e in connectors.values())
 
 
+def _bound_paths(binding, keys):
+    if isinstance(binding, dict):
+        if keys["path"] in binding:
+            yield binding[keys["path"]]
+        for inner in (binding.get(keys["with"]) or {}).values():
+            yield from _bound_paths(inner, keys)
+
+
+def test_render_rules_name_only_keys_of_the_structure():
+    keys = names.keys()
+    for style in names.rules()["styles"].values():
+        named = set(style["questions"]) | ({style["suffix"]} if "suffix" in style else set())
+        for binding in [*style["placeholders"].values(), *(b for own in style["questions"].values() for b in own.values())]:
+            named |= set(_bound_paths(binding, keys))
+        assert named <= set(style["required"]) | set(style["optional"]), named - set(style["required"]) - set(style["optional"])
+
+
+def test_shipped_entries_hold_only_the_required_keys(catalog_root):
+    required = set(names.rules()["entry"]["required"])
+    assert all(set(entry) == required for entry in files.connectors(_shipped(catalog_root)).values())
+
+
+def test_force_rewrites_shipped_in_place_without_removing_the_folder(catalog_root, monkeypatch):
+    shipped = _shipped(catalog_root)
+    marker = shipped.stat().st_ino
+    removed = []
+    monkeypatch.setattr("shutil.rmtree", lambda path, *a, **k: removed.append(path))
+    catalog_install.create(force=True)
+    assert shipped.stat().st_ino == marker and removed == []
+
+
 def test_listing_shows_both_manifests_and_a_user_entry_wins(catalog_root):
     _add_user(catalog_root, "mine", {"extends": "tsql", "name": "mine"}, "SQL")
     rows = [r for r in entries.listing(catalog_root) if r["connection_type"] == "SQL"]
@@ -78,11 +109,11 @@ def test_extends_reaches_shipped_through_user_and_a_file_may_extend_its_own_ship
     _add_user(catalog_root, "base", {"extends": "mysql", "name": "base", "query_suffix": " -- base"})
     _add_user(catalog_root, "child", {"extends": "base", "name": "child"})
     _add_user(catalog_root, "tsql", {"extends": "tsql", "sampling_clause": ""})
-    merged, paths = resolve.chain(catalog_root, "child")
-    assert [p.stem for p in paths] == ["child", "base", "mysql", "ansi"] and paths[0].parent == _user(catalog_root)
+    merged, owns = resolve.chain(catalog_root, "child")
+    assert [p.stem for p, _ in owns] == ["child", "base", "mysql", "ansi"] and owns[0][0].parent == _user(catalog_root)
     assert merged["query_suffix"] == " -- base" and merged["identifier"]["template"] == "`{text}`" and "extends" not in merged
-    merged, paths = resolve.chain(catalog_root, "tsql")
-    assert [p.parent.name for p in paths[:2]] == ["user", "shipped"] and merged["sampling_clause"] == ""
+    merged, owns = resolve.chain(catalog_root, "tsql")
+    assert [p.parent.name for p, _ in owns[:2]] == ["user", "shipped"] and merged["sampling_clause"] == ""
 
 
 def test_extends_problems_name_the_file(catalog_root):
@@ -101,7 +132,8 @@ def test_check_renders_questions_for_a_made_up_table_with_the_files_quoting(cata
     assert result["ok"] and result["chain"] == ["mine", "tsql", "ansi"]
     questions = result["questions"]
     assert questions["row_count_query"] == "SELECT COUNT_BIG(*) AS row_count FROM [sales].[orders] OPTION (MAXDOP 1, MAX_GRANT_PERCENT = 5)"
-    assert "COUNT_BIG([amount]) AS m0" in questions["measure_query"] and "N'amount'" in questions["measure_query"]
+    assert "COUNT_BIG(*) AS m0" in questions["measure_query"] and "N'rows'" in questions["measure_query"]
+    assert "[amount] AS m0" in questions["top_values_table_query"] and "r.rn <= 5" in questions["top_values_table_query"]
     assert "p.[customer_id] = c.[customer_id]" in questions["orphan_query"]
     assert all("{" not in text for text in questions.values())
 
@@ -110,22 +142,30 @@ def test_check_renders_a_source_that_is_not_sql(catalog_root):
     _add_user(catalog_root, "service", {"extends": "odata", "name": "service"})
     [result] = validate.check(catalog_root)
     assert result["questions"]["row_count.path"] == "Orders/$count"
-    assert result["questions"]["aggregate.query"] == "$apply=aggregate(amount with max as m0)"
+    assert result["questions"]["aggregate.query"] == "$apply=aggregate($count as m0)"
 
 
 def test_check_reports_each_problem_by_file_and_path(catalog_root):
-    _add_user(catalog_root, "bare", {"name": "bare", "description": "d", "style": "sql", "metadata": {"tables": {}}, "proven": True})
+    _add_user(
+        catalog_root,
+        "bare",
+        {"name": "bare", "description": "d", "style": "sql", "metadata": {"tables": {}}, "proven": True, "orphan_query": "SELECT {child_not_null}"},
+    )
     _add_user(catalog_root, "odd", {"extends": "ansi", "style": "csv"})
-    _add_user(catalog_root, "broken", {"extends": "ansi", "row_count_query": "SELECT {0} FROM {table}"})
+    _add_user(catalog_root, "loose", {"extends": "ansi", "row_count_query": "SELECT {foo} FROM {table} WHERE {bar}"})
+    _add_user(catalog_root, "broken", {"extends": "ansi", "row_count_query": "SELECT { FROM {table}"})
     _add_user(catalog_root, "fine", {"extends": "mysql"}, "Bad", {"source": "missing", "slot": [], "proven": "no"})
     with pytest.raises(SpecError) as error:
         validate.check(catalog_root)
     text = str(error.value)
     for expected in (
         "bare.json: proven: belongs in manifest.json",
-        "bare.json: identifier: required, a mapping",
+        "bare.json: identifier.template: required, a string",
+        "bare.json: orphan_query: {child_not_null} is filled from not_null, which the file lacks",
         "bare.json: metadata.tables.query: required, a string",
         "odd.json: style: style 'csv' is not one SpotUltra knows",
+        "loose.json: row_count_query: {foo} has nothing to fill it",
+        "loose.json: row_count_query: {bar} has nothing to fill it",
         "broken.json: row_count_query: cannot be rendered",
         "manifest.json: connectors.Bad.slot: should be a mapping",
         "manifest.json: connectors.Bad.proven: should be a boolean",

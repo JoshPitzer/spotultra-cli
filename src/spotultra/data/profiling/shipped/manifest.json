@@ -79,9 +79,7 @@
           }
         }
       },
-      "proven": true,
-      "connection": "HttpServer",
-      "note": "The Copy step needs an HttpServer connection to the service root URL, ending in a slash. Through an OData connection the Copy source reads only entity records: it cannot land $metadata or $count, and its records cannot go to the Binary sink. The slot sends each question's path and query through the HTTP connection and lands the answer as the service returned it."
+      "proven": true
     },
     "MySql": {
       "source": "mysql",
@@ -237,9 +235,7 @@
           }
         }
       },
-      "proven": false,
-      "gateway": "required",
-      "note": "Fabric lists this connection type only through an on-premises data gateway."
+      "proven": false
     },
     "GoogleBigQuery": {
       "source": "bigquery",
@@ -280,9 +276,7 @@
           }
         }
       },
-      "proven": false,
-      "gateway": "required",
-      "note": "Fabric lists this connection type only through an on-premises data gateway."
+      "proven": false
     },
     "Teradata": {
       "source": "teradata",
@@ -303,9 +297,7 @@
           }
         }
       },
-      "proven": false,
-      "gateway": "required",
-      "note": "Fabric lists this connection type only through an on-premises data gateway."
+      "proven": false
     }
   }
 }
