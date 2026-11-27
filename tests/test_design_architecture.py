@@ -53,7 +53,7 @@ PACKAGES = {
         "render": {"names", "paths"},
         "resolve": {"files", "names"},
         "entries": {"files", "names"},
-        "validate": {"files", "names", "paths", "render", "resolve"},
+        "validate": {"entries", "files", "names", "paths", "render", "resolve"},
         "record": {"files", "names", "validate"},
     },
     "core.model": {

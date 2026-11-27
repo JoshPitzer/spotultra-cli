@@ -376,7 +376,8 @@ connection_next:
     otherwise {source}
 progress:
   probe_deleted: "probe model {item} deleted; {entries} entries listed"
-  profile_reused: "profile reused from connection {connection} ({path}, profiled {profiled}); no Discovery model deployed"
+  profile_reused: "profile reused from connection {connection} ({path}, profiled {profiled}){state}; no Discovery model deployed"
+  profile_partial: ", a {status} profile: some of the source's tables could not be profiled and are not in it"
 skipped:
   model: definition unchanged and last refresh completed after the deploy
   report: definition unchanged and bound to the model

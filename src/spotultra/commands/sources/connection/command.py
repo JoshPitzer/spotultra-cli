@@ -53,6 +53,7 @@ def run(args):
             replace,
             work=work,
             source_file=getattr(args, instructions.dest("source_file")),
+            refresh=getattr(args, instructions.dest("refresh")),
         )
         return _confirmed(found, workspace, parent)
     if action == actions["probe"]:
@@ -121,6 +122,7 @@ def register(command) -> None:
     c.arg(instructions.option("capacity"))
     c.arg(instructions.option("param"), action="append", default=[], metavar="NAME=VALUE")
     c.arg(instructions.option("source_file"), metavar=layout.texts()["metavars"]["source_file"])
+    c.arg(instructions.option("refresh"), action="store_true")
     c.replace()
 
 

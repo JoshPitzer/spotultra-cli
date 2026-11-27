@@ -1,4 +1,3 @@
-import json
 from collections import Counter
 
 from ... import config, datafiles
@@ -53,6 +52,43 @@ def formats(result: dict) -> dict:
     }
 
 
+def stored(result: dict) -> dict | None:
+    return result.get(_keys()[0]["stored"])
+
+
+def attempt(result: dict) -> dict | None:
+    return (stored(result) or {}).get(_keys()[0]["attempt"])
+
+
+def skipped(result: dict) -> list[str]:
+    return result.get(_keys()[0]["skipped"]) or []
+
+
+def index_error(result: dict) -> str | None:
+    return result.get(_keys()[0]["index_error"])
+
+
+def recorded(profile: dict) -> str | None:
+    found = profile.get(library.exchange_names()["connection_record"]["status"])
+    return found if found and found != _statuses()["ok"] else None
+
+
+def status(result: dict) -> str:
+    return result[_keys()[0]["status"]]
+
+
+def partial(result: dict) -> bool:
+    return status(result) != _statuses()["ok"]
+
+
+def _values(result: dict) -> dict[tuple, list[list]]:
+    v = _keys()[0]["value"]
+    found: dict[tuple, list[list]] = {}
+    for row in result.get(_keys()[0]["values"]) or []:
+        found.setdefault((row[v["source"]], row[v["column"]]), []).append([row[v["value"]], row[v["count"]]])
+    return found
+
+
 def profile(result: dict, item_key: str) -> dict:
     keys, p, texts = _keys()
     t, statuses = keys["table"], _statuses()
@@ -60,7 +96,9 @@ def profile(result: dict, item_key: str) -> dict:
     columns: dict[str, list[dict]] = {}
     for c in result.get(keys["columns"]) or []:
         columns.setdefault(c[keys["column"]["source"]], []).append(c)
-    notes, unreadable, profiled = [], [], []
+    listed = _values(result)
+    notes = [texts["partial"].format(status=status(result), failed=len(tables(result, "failed")), tables=len(tables(result)))] if partial(result) else []
+    unreadable, profiled = [], []
     for row in tables(result):
         if row[t["status"]] == statuses["failed"]:
             failure = {p["contribution"]: texts["contribution"], p["message"]: row.get(t["error"])}
@@ -69,12 +107,12 @@ def profile(result: dict, item_key: str) -> dict:
         if row[t["status"]] != statuses["ok"]:
             notes.append(texts["not_profiled"].format(item=row[t["item"]], status=row[t["status"]], note=row.get(t["plan_note"]) or ""))
             continue
-        profiled.append(_table(row, columns.get(row[t["source"]], []), len(profiled) + 1, item_key))
+        profiled.append(_table(row, columns.get(row[t["source"]], []), listed, len(profiled) + 1, item_key))
     notes += _key_notes(result, items)
     return {p["notes"]: notes, p["tables"]: profiled, p["joins"]: [], p["unreadable"]: unreadable}
 
 
-def _table(row: dict, found: list[dict], position: int, item_key: str) -> dict:
+def _table(row: dict, found: list[dict], listed: dict[tuple, list[list]], position: int, item_key: str) -> dict:
     keys, p, _ = _keys()
     t = keys["table"]
     rows = row.get(t["rows_total"]) if row.get(t["rows_total"]) is not None else row.get(t["rows_profiled"])
@@ -83,7 +121,7 @@ def _table(row: dict, found: list[dict], position: int, item_key: str) -> dict:
         p["rows"]: rows or 0,
         p["last_modified_utc"]: None,
         p["source"]: {item_key: row[t["item"]]},
-        p["columns"]: [_column(c) for c in sorted(found, key=lambda c: c[keys["column"]["ordinal"]])],
+        p["columns"]: [_column(c, listed) for c in sorted(found, key=lambda c: c[keys["column"]["ordinal"]])],
         p["position"]: position,
     }
     if row.get(t["sampled"]):
@@ -91,12 +129,12 @@ def _table(row: dict, found: list[dict], position: int, item_key: str) -> dict:
     return entry
 
 
-def _column(c: dict) -> dict:
+def _column(c: dict, values: dict[tuple, list[list]]) -> dict:
     keys, p, _ = _keys()
     k = keys["column"]
     nulls, empty = c.get(k["nulls"]) or 0, c.get(k["blank"]) or 0
     numeric = c.get(k["type_class"]) == keys["numeric_class"]
-    listed = json.loads(c[k["top_values"]]) if c.get(k["top_values"]) else None
+    listed = values.get((c[k["source"]], c[k["name"]]))
     listed = listed if listed and len(listed) == (c.get(k["distinct"]) or 0) else None
     return {
         p["name"]: c[k["name"]],
@@ -132,12 +170,38 @@ def _number(value):
 
 def _key_notes(result: dict, items: dict) -> list[str]:
     keys, _, texts = _keys()
-    k = keys["key"]
+    k, t = keys["key"], keys["table"]
+    rows = {row[t["source"]]: row.get(t["rows_profiled"]) for row in tables(result)}
     return [
-        texts["key"].format(item=items.get(row[k["source"]], row[k["source"]]), columns=row[k["columns"]], rows=row.get(k["rows"]))
+        texts["key"].format(item=items.get(row[k["source"]], row[k["source"]]), columns=row[k["columns"]], rows=rows.get(row[k["source"]]))
         for row in result.get(keys["keys"]) or []
-        if row.get(k["unique"])
+        if unique(row, rows.get(row[k["source"]]))
     ]
+
+
+def _difference(row: dict, whole: str, part: str) -> int | None:
+    j = _keys()[0]["join"]
+    held, taken = row.get(j[whole]), row.get(j[part])
+    return None if held is None or taken is None else held - taken
+
+
+def orphan_rows(row: dict) -> int | None:
+    return _difference(row, "with_key", "matched")
+
+
+def unmatched_keys(row: dict) -> int | None:
+    return _difference(row, "from_keys", "referenced")
+
+
+def coverage(row: dict) -> float | None:
+    j = _keys()[0]["join"]
+    referenced, keys = row.get(j["referenced"]), row.get(j["to_keys"])
+    return None if referenced is None or not keys else round(referenced / keys, names.kit_settings()["rounding"]["rate"])
+
+
+def unique(row: dict, rows: int | None) -> bool | None:
+    distinct = row.get(_keys()[0]["key"]["distinct"])
+    return None if distinct is None or rows is None else distinct == rows
 
 
 def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
@@ -155,10 +219,11 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
             "target": texts["link"].format(table=to, columns=row[j["to_columns"]]),
             "matched": row[j["matched"]],
             "with_key": row.get(j["with_key"]),
-            "unmatched": row.get(j["unmatched"]),
-            "coverage": row.get(j["to_coverage"]),
+            "unmatched": unmatched_keys(row),
+            "orphans": orphan_rows(row),
+            "coverage": coverage(row),
         }
-        whole = not row.get(j["unmatched"]) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])
+        whole = not unmatched_keys(row) and separator not in str(row[j["from_columns"]]) and not row.get(j["type_mismatch"])
         link = {p["from"]: member.format(table=frm, column=row[j["from_columns"]]), p["to"]: member.format(table=to, column=row[j["to_columns"]])}
-        found.append((link, whole, texts["join_whole" if whole else "join_orphans"].format(**shown), row[j["matched"]], row.get(j["to_coverage"]) or 0))
+        found.append((link, whole, texts["join_whole" if whole else "join_orphans"].format(**shown), row[j["matched"]], coverage(row) or 0))
     return found

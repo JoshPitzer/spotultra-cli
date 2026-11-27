@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from ....core import connection, library, raw
+from ....core.kit import result as kit_result
 from ....exchange import layout
 
 
@@ -34,12 +35,17 @@ def profile_choice(root: Path, connection_id: str) -> dict:
     return {k: v for k, v in found.items() if v}
 
 
+def profile_state(root: Path, connection_id: str) -> dict:
+    found = kit_result.recorded(connection.profile(root, connection_id))
+    return {layout.names()["catalog_report"]["profile_status"]: found} if found else {}
+
+
 def _profile_summary(root: Path, connection_id: str) -> dict | None:
     if not profiled(root, connection_id):
         return None
     keys = layout.names()["connection_record"]
     info = connection.profile(root, connection_id)
-    shown = [keys[name] for name in ("template", "params", "source_file")]
+    shown = [keys[name] for name in ("status", "template", "params", "source_file")]
     return {keys["profiled_utc"]: info.get(keys["profiled_utc"]), **{k: info[k] for k in shown if k in info}}
 
 

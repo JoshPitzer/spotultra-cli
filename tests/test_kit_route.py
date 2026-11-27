@@ -9,6 +9,7 @@ from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup import catalog as catalog_cmd
 from spotultra.commands.sources.connection import kit_items, kit_state
 from spotultra.core import connection, requirement
+from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.discovery import joins as discovery_joins
@@ -77,7 +78,7 @@ def _column(source, ordinal, name, data_type, type_class, distinct, low=None, hi
         "min_length": 1 if text else None,
         "max_length": 1 if text else None,
         "blank_count": 0 if text else None,
-        "top_values_json": json.dumps(values) if values else None,
+        "listed": values or [],
     }
 
 
@@ -89,44 +90,69 @@ def _measured(join, unmatched, coverage=1.0):
         "to_columns": ",".join(join["to_columns"]),
         "from_rows_with_key": 4,
         "matched_rows": 4 - unmatched,
-        "unmatched_distinct_keys": unmatched,
-        "to_coverage": coverage,
+        "to_distinct_keys": 1000,
+        "to_keys_referenced": round(coverage * 1000),
+        "from_distinct_keys": round(coverage * 1000) + unmatched,
         "type_mismatch": False,
     }
 
 
-def _kit_of(items, columns, keys, whole):
+REFRESHED = "2026-11-27T10:00:00Z"
+LATER = "2026-11-28T10:00:00Z"
+
+
+def _kit_of(items, columns, keys, whole, status="ok"):
+    values = [{"source": c["source"], "column_name": c["column_name"], "value": v, "count": n} for c in columns for v, n in c["listed"]]
+    columns = [{k: v for k, v in c.items() if k != "listed"} for c in columns]
+    store, measured = {}, {}
+
     def run(request):
-        planned, joined = request["budget"]["size_only"], request["budget"]["joins_only"]
-        named = {j[side].lower() for j in request["joins"] for side in ("from", "to")}
-        tables = [_table(source, item, planned, rows) for source, item, rows in items if not joined or source in named]
-        if planned or joined:
+        planned, joined, held = request["budget"]["size_only"], request["budget"]["joins_only"], request["store"]["connection"]
+        if planned and not request["refresh"] and held in store:
+            return {**store[held], "run_id": request["run_id"]}
+        tables = [_table(source, item, planned, rows) for source, item, rows in items]
+        if planned:
+            return {"run_id": request["run_id"], "status": "ok", "tables": tables}
+        if joined:
             pairs = [((j["from"], *j["from_columns"], j["to"], *j["to_columns"]), j) for j in request["joins"]]
             checked = [_measured(j, 0, whole[key]) if key in whole else _measured(j, 2) for key, j in pairs]
-            return {"run_id": request["run_id"], "status": "ok", "tables": tables, "columns": [], "keys": [], "joins": checked}
-        return {"run_id": request["run_id"], "status": "ok", "tables": tables, "columns": columns, "keys": keys, "joins": []}
+            profiled, earlier = {**measured[held], "relationships": checked}, store.get(held)
+            if profiled["status"] == "partial" and earlier and earlier["stored"]["status"] == "ok":
+                record = {**earlier["stored"], "attempt": {"refreshed_utc": LATER, "status": "partial"}}
+                store[held] = {**earlier, "stored": record}
+                return {**profiled, "stored": record, "run_id": request["run_id"]}
+            store[held] = {**profiled, "stored": {"refreshed_utc": REFRESHED, "status": profiled["status"]}}
+            return {**store[held], "run_id": request["run_id"]}
+        status = run.status
+        if status == "partial":
+            tables[-1] = {**tables[-1], "status": "failed", "error": "boom"}
+        measured[held] = {"run_id": request["run_id"], "status": status, "tables": tables, "columns": columns, "keys": keys, "values": values}
+        return measured[held]
 
+    run.status = status
     return run
 
 
-_kit = _kit_of(
-    [("account", "Account", 3), ("contact", "Contact", 4)],
-    [
-        _column("account", 1, "AccountID", "int", "numeric", 3, "1", "3"),
-        _column("account", 2, "Status", "string", "string", 2, "A", "I", [["A", 2], ["I", 1]]),
-        _column("contact", 1, "ContactID", "bigint", "numeric", 4, "1", "4"),
-        _column("contact", 2, "AccountID", "bigint", "numeric", 3, "1", "3"),
-    ],
-    [{"source": "account", "columns": "AccountID", "unique": True, "rows": 3}, {"source": "contact", "columns": "ContactID", "unique": True, "rows": 4}],
-    {("Contact", "AccountID", "Account", "AccountID"): 1.0},
-)
+def _crm_kit(status="ok"):
+    return _kit_of(
+        [("account", "Account", 3), ("contact", "Contact", 4)],
+        [
+            _column("account", 1, "AccountID", "int", "numeric", 3, "1", "3"),
+            _column("account", 2, "Status", "string", "string", 2, "A", "I", [["A", 2], ["I", 1]]),
+            _column("contact", 1, "ContactID", "bigint", "numeric", 4, "1", "4"),
+            _column("contact", 2, "AccountID", "bigint", "numeric", 3, "1", "3"),
+        ],
+        [{"source": "account", "columns": "AccountID", "distinct_count": 3}, {"source": "contact", "columns": "ContactID", "distinct_count": 4}],
+        {("Contact", "AccountID", "Account", "AccountID"): 1.0},
+        status,
+    )
 
 
 def _fabric(tenant, *listed):
     tenant.workspace = {"id": WS, "displayName": "Profiling", "type": "Workspace", "capacityId": CAPACITY}
     tenant.capacities = [{"id": CAPACITY, "name": "Trial", "sku": "FTL64", "state": "Active"}]
     tenant.connections = list(listed)
-    tenant.kit = _kit
+    tenant.kit = _crm_kit()
 
 
 def _add(tenant, capsys, given, data_source):
@@ -157,7 +183,7 @@ def test_the_notebook_holds_the_kit_cells_and_data_and_no_source_file():
     assert [cell["metadata"]["tags"][0] for cell in code] == [entry["tag"] for entry in rules["cells"]]
     ast.parse("".join("".join(cell["source"]) for cell in code))
     data = json.loads(json.loads("".join(code[1]["source"]).split(" = json.loads(", 1)[1].rsplit(")", 1)[0]))
-    assert set(data) == {"settings", "messages", "file_route", "spark", "tables"}
+    assert set(data) == {"settings", "messages", "file_route", "spark", "store"}
     assert "version" not in data["settings"] and all("pipeline" not in str(value) for value in data["settings"].values())
 
 
@@ -165,12 +191,17 @@ def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it
     settings = yaml.safe_load((catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE).read_text())["profiling"]
     packaged = yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text())["profiling"]
     assert settings == packaged and "maxdop" not in settings["budget"] and "size_only" not in settings["budget"]
-    body = kit_request.body("r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, True)
+    held = kit_request.store("crm", "CRM silver", CRM["connectionDetails"], ["tables", "columns"])
+    body = kit_request.body("r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, held, True)
     listed = yaml.safe_load(config.data_root().joinpath(*datafiles.DISCOVERY_PROFILE).read_text())["limits"]["listed_values"]
     assert body["budget"]["size_only"] is True and body["budget"]["joins_only"] is False and body["joins"] == []
     assert body["options"] == {**settings["options"], "listed_values": listed}
     assert body["sources"] == [{"name": "crm", "path": "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", "expand": True}]
     assert body["datasets"]["delta_marker"] == "_delta_log" and body["datasets"]["formats"]["parquet"] == "parquet"
+    assert body["store"] == {"connection": "crm", "name": "CRM silver", "details": CRM["connectionDetails"], "contents": ["tables", "columns"]}
+    assert body["refresh"] is False and "measured" not in body
+    relate = kit_request.body("r-joins", WS, "lh", "crm", "Files/x", settings, held, False, joins=[])
+    assert relate["budget"]["joins_only"] is True and relate["measured"] == "Files/profiling/runs/crm-measure/result.json"
 
 
 def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_pauses_after_the_plan(catalog_root, tenant, capsys):
@@ -200,7 +231,7 @@ def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_paus
     assert _tools(tenant)[-6:] == ["write_onelake_file", "run_item_job", "read_onelake_file"] * 2 and _tools(tenant).count("deploy_item") == 2
     checks = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "joins"))])
     assert checks["budget"]["joins_only"] is True
-    assert checks["joins"] == [{"from": "Contact", "to": "Account", "from_columns": ["AccountID"], "to_columns": ["AccountID"]}]
+    assert checks["joins"] == [{"from": "Contact", "to": "Account", "from_columns": ["AccountID"], "to_columns": ["AccountID"], "origin": "suggested"}]
     assert result["template"] == "adls-delta" and result["params"] == {"SourceUrl": ONELAKE} and result["tables"] == 2 and result["joins"] == 1
     home = connection.home(catalog_root, CRM["id"])
     profile = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
@@ -257,8 +288,10 @@ def test_a_connection_type_without_a_files_entry_is_refused_on_fabric_capacity(c
 
 
 def test_the_result_maps_onto_the_profile_and_lists_a_columns_values_only_when_all_are_listed():
-    measured = _kit({"run_id": "r", "budget": {"size_only": False, "joins_only": False}, "joins": []})
-    measured["columns"].append(_column("account", 3, "Stage", "string", "string", 7, "A", "G", [[v, 1] for v in "ABCDE"]))
+    measured = _crm_kit()({"run_id": "r", "budget": {"size_only": False, "joins_only": False}, "joins": [], "store": {"connection": "c"}, "refresh": False})
+    stage = _column("account", 3, "Stage", "string", "string", 7, "A", "G")
+    measured["columns"].append({k: v for k, v in stage.items() if k != "listed"})
+    measured["values"] += [{"source": "account", "column_name": "Stage", "value": v, "count": 1} for v in "ABCDE"]
     profile = kit_result.profile(measured, "Name")
     columns = {c["name"]: c for c in profile["tables"][0]["columns"]}
     assert columns["Status"]["values"] == [{"value": "A", "count": 2}, {"value": "I", "count": 1}] and columns["Stage"]["values"] is None
@@ -284,7 +317,7 @@ def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_on_m
             _column("industry", 1, "Code", "string", "string", 2, "A", "B", [["A", 1], ["B", 1]]),
             _column("orderline", 1, "OrderLineID", "int", "numeric", 40, "1", "40"),
         ],
-        [{"source": "crmuser", "columns": "CRMUserID", "unique": True, "rows": 4}],
+        [{"source": "crmuser", "columns": "CRMUserID", "distinct_count": 4}],
         {("Account", "OwnerUserID", "CRMUser", "CRMUserID"): 0.5, ("Account", "LineNumber", "OrderLine", "OrderLineID"): 0.05},
     )
     _source(tenant, capsys, CRM, "Halverson CRM")
@@ -403,3 +436,126 @@ def test_a_files_form_with_neither_read_nor_shortcut_is_a_reported_problem(catal
     code, _, err = drive(["connection", "discover", CRM["id"], "--workspace", WS], tenant, capsys)
     assert code == 2 and "connectors.AzureDataLakeStorage.files.0: should hold exactly one of:\nread\nshortcut" in err
     assert "deploy_item" not in _tools(tenant)
+
+
+def _profiled(tenant, capsys, catalog_root, given):
+    plan = _until_plan(tenant, capsys, ["connection", "discover", given["id"], "--workspace", WS])
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0, err
+    return result
+
+
+def _requested(tenant, step):
+    return json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], step))])
+
+
+def test_a_stored_profile_is_shown_with_its_refresh_time_and_reused_without_reading_the_source(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    first = _profiled(tenant, capsys, catalog_root, CRM)
+    assert first["status"] == "ok" and _requested(tenant, "plan")["store"]["contents"] == ["tables", "columns", "keys", "relationships", "values"]
+    home = connection.home(catalog_root, CRM["id"])
+    written = (home / PROFILE_FILE).read_text()
+    (home / PROFILE_FILE).unlink()
+    tenant.calls.clear()
+    code, asked, err = drive(["connection", "discover", CRM["id"]], tenant, capsys, authorize=False)
+    assert code == 0, err
+    text = asked["needs_user"]["text"]
+    assert f"already stored in the profiling lakehouse, refreshed {REFRESHED}: 2 tables, complete" in text
+    assert asked["needs_user"]["then"][-1] == "--approved-by-user" and text.rstrip().splitlines()[-2].endswith(f"discover {CRM['id']} --json --refresh")
+    assert _tools(tenant) == ["read_workspace", "list_capacities", "write_onelake_file", "run_item_job", "read_onelake_file"]
+    assert _requested(tenant, "plan")["refresh"] is False
+    code, result, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0, err
+    assert "run_item_job" not in _tools(tenant)[5:] and "create_shortcut" not in _tools(tenant)
+    assert result["tables"] == 2 and result["joins"] == 1 and result["status"] == "ok"
+    assert (home / PROFILE_FILE).read_text() == written
+    tenant.calls.clear()
+    code, plan, err = drive(["connection", "discover", CRM["id"], "--refresh"], tenant, capsys, authorize=False)
+    assert code == 0 and "only to describe itself" in plan["needs_user"]["text"], err
+    assert _requested(tenant, "plan")["refresh"] is True
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and result["tables"] == 2, err
+    assert _tools(tenant).count("run_item_job") == 3 and _requested(tenant, "joins")["measured"] == kit_request.result_file(
+        kit_request.run_id(CRM["id"], "measure")
+    )
+
+
+def test_a_partial_profile_is_shown_as_partial_in_the_pause_the_profile_and_the_record(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    tenant.kit = _crm_kit("partial")
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    result = _profiled(tenant, capsys, catalog_root, CRM)
+    home = connection.home(catalog_root, CRM["id"])
+    assert result["status"] == "partial" and json.loads((home / connection.RECORD_FILE).read_text())["profile"]["status"] == "partial"
+    assert "This profile is partial, not complete: 1 of 2 tables could not be profiled" in (home / PROFILE_FILE).read_text()
+    code, asked, err = drive(["connection", "discover", CRM["id"]], tenant, capsys, authorize=False)
+    assert code == 0 and "2 tables, partial: 1 of them could not be profiled, so it is not a complete profile" in asked["needs_user"]["text"], err
+
+
+def test_every_pass_relates_and_stores_even_with_no_relationship_to_measure(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    tenant.kit = _kit_of([("account", "Account", 3)], [_column("account", 1, "AccountID", "int", "numeric", 3, "1", "3")], [], {})
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    result = _profiled(tenant, capsys, catalog_root, CRM)
+    assert result["joins"] == 0 and _requested(tenant, "joins")["joins"] == [] and _tools(tenant).count("run_item_job") == 3
+
+
+def test_a_partial_refresh_over_a_complete_profile_says_the_complete_one_is_kept_and_the_pause_says_both(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    _profiled(tenant, capsys, catalog_root, CRM)
+    tenant.kit.status = "partial"
+    code, plan, err = drive(["connection", "discover", CRM["id"], "--refresh"], tenant, capsys, authorize=False)
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    home = connection.home(catalog_root, CRM["id"])
+    assert code == 0 and result["status"] == "partial" and "This profile is partial, not complete" in (home / PROFILE_FILE).read_text(), err
+    assert f"keeps the earlier complete profile of this connection, refreshed {REFRESHED}, as its stored profile: this refresh ended partial" in err
+    code, asked, err = drive(["connection", "discover", CRM["id"]], tenant, capsys, authorize=False)
+    text = asked["needs_user"]["text"]
+    assert f"refreshed {REFRESHED}: 2 tables, complete. The latest refresh, at {LATER}, ended partial" in text
+    code, result, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and result["status"] == "ok" and "keeps the earlier complete profile" not in err, err
+
+
+def test_a_record_the_lakehouse_cannot_read_is_named_with_the_way_to_rewrite_it(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    inner, damaged = tenant.kit, "Files/profiles/AzureDataLakeStorage/22222222-2222-2222-2222-222222222222/source.json"
+    tenant.kit = lambda request: {**inner(request), "skipped": [damaged], "index_error": "RuntimeError: no room"}
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
+    code, _, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and f"the profiling lakehouse holds {damaged}, which cannot be read" in err and "--refresh" in err, err
+    assert "the profile is stored, but Files/profiles/index.json could not be rewritten (RuntimeError: no room)" in err
+
+
+def test_the_connection_listing_and_the_catalog_report_say_a_profile_is_partial(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    tenant.kit = _crm_kit("partial")
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    _profiled(tenant, capsys, catalog_root, CRM)
+    [listed] = drive(["connection"], tenant, capsys)[1]
+    assert listed["profile"]["status"] == "partial"
+    code, report, err = drive(["catalog"], tenant, capsys)
+    found = [c for r in report["state"]["requirements"] for s in r["data_sources"] for c in s["connections"]]
+    assert code == 0 and [c["profile_status"] for c in found] == ["partial"], err
+
+
+def test_an_older_catalogs_shipped_manifest_is_refused_and_plain_init_brings_the_structures_leaving_recorded_state(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    tenant.kit = _crm_kit("partial")
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    _profiled(tenant, capsys, catalog_root, CRM)
+    home = catalog_root / catalog_layout.PROFILING_DIR
+    shipped, user, state = (home / "shipped" / "manifest.json"), (home / "user" / "manifest.json"), kit_state.path(catalog_root)
+    older = json.loads(shipped.read_text())
+    older.pop("structures")
+    shipped.write_text(json.dumps(older))
+    user.write_text(json.dumps({"structures": {"lean": {"tables": {"holds": "rows"}}}, "connectors": {}}))
+    held = {path: path.read_text() for path in (user, state)}
+    code, _, err = drive(["connection", "discover", CRM["id"]], tenant, capsys)
+    assert code == 2 and str(shipped) in err and "Run `spotultra catalog init`" in err, err
+    catalog_install.create()
+    assert "structures" in json.loads(shipped.read_text()) and {path: path.read_text() for path in (user, state)} == held
+    _add(tenant, capsys, CRM, "Halverson CRM")
+    assert json.loads((connection.home(catalog_root, CRM["id"]) / connection.RECORD_FILE).read_text())["profile"]["status"] == "partial"

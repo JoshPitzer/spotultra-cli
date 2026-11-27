@@ -85,12 +85,8 @@ def fmt_bytes(n):
         value /= base
 
 
-def percent(part, whole, digits="pct"):
+def percent(part, whole, digits):
     return round(settings()["percent"] * part / whole, settings()["rounding"][digits])
-
-
-def ratio(part, whole):
-    return round(part / whole, settings()["rounding"]["rate"])
 
 
 def ceil_count(count, fraction):
@@ -157,26 +153,3 @@ def run_file(run_id, key):
 
 def put_json(engine, rel, obj):
     engine.put_file(rel, json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str))
-
-
-def run_row(run_id, started, status, route, stage, req, summary):
-    return {
-        "run_id": run_id,
-        "started_utc": started,
-        "finished_utc": now_utc(),
-        "status": status,
-        "route": route,
-        "stage": stage,
-        "request_json": json.dumps(req),
-        "summary_json": summary,
-    }
-
-
-def write_results(engine, run_id, result, opts):
-    if not opts["write_results"]:
-        return
-    tables = kit_data("tables")
-    for role, rows in result.items():
-        if rows:
-            schema = tables[role]["columns"]
-            engine.write(tables[role]["name"], schema, [{c: r.get(c) for c, _ in schema} for r in rows], run_id)

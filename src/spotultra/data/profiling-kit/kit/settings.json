@@ -6,14 +6,22 @@
       "result": "result.json",
       "error": "error.txt"
     },
-    "table": "Tables/{name}",
+    "profiles": {
+      "folder": "Files/profiles",
+      "index": "index.json",
+      "source": "{type}/{connection}",
+      "record": "source.json",
+      "names": {
+        "type": "[A-Za-z][A-Za-z0-9_.-]*",
+        "connection": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+      }
+    },
     "separator": "/"
   },
   "run_id": {
     "pattern": "[A-Za-z0-9][A-Za-z0-9_.-]*",
     "random_hex_chars": 12
   },
-  "replace_where": "run_id = '{run_id}'",
   "time_format": "%Y-%m-%dT%H:%M:%SZ",
   "text_limits": {
     "value": 200,
@@ -32,7 +40,6 @@
   "byte_base": 1024,
   "percent": 100,
   "rounding": {
-    "pct": 3,
     "share": 2,
     "rate": 6,
     "fraction": 3
@@ -51,7 +58,6 @@
   "key_name_pattern": "(id|key|code|number|num|no)$",
   "note_separator": "; ",
   "list_separator": ",",
-  "keys_separator": ";",
   "extension_separator": ".",
   "statuses": {
     "ok": "ok",
@@ -68,9 +74,15 @@
     "row_sample": "row_sample"
   },
   "route": "files",
-  "stage": "done",
-  "key_kinds": {
-    "declared": "declared",
-    "candidate": "candidate"
+  "relationships": {
+    "origins": {
+      "requested": "requested",
+      "suggested": "suggested"
+    },
+    "outcomes": {
+      "checked": "checked",
+      "skipped": "skipped",
+      "failed": "failed"
+    }
   }
 }

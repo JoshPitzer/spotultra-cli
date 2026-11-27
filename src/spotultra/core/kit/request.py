@@ -22,9 +22,26 @@ def result_file(kit_run: str) -> str:
     return layout["runs"].format(run_id=kit_run) + layout["separator"] + layout["files"][names.route()["lakehouse"]["result"]]
 
 
-def body(kit_run: str, workspace: str, lakehouse: str, source: str, read: str, run_settings: dict, size_only: bool, joins: list[dict] | None = None) -> dict:
+def store(connection: str, name: str, details: dict, contents: list[str]) -> dict:
+    keys = names.route()["request"]
+    return {keys["connection"]: connection, keys["name"]: name, keys["details"]: details, keys["contents"]: contents}
+
+
+def body(
+    kit_run: str,
+    workspace: str,
+    lakehouse: str,
+    source: str,
+    read: str,
+    run_settings: dict,
+    held: dict,
+    size_only: bool,
+    refresh: bool = False,
+    joins: list[dict] | None = None,
+) -> dict:
     rules = names.route()
     keys, chosen, probe = rules["request"], rules["settings"], library.probe()
+    measured = {keys["measured"]: result_file(run_id(source, rules["measure_pass"]))} if joins is not None else {}
     return {
         keys["run_id"]: kit_run,
         keys["lakehouse"]: {keys["workspace_id"]: workspace, keys["lakehouse_id"]: lakehouse},
@@ -33,6 +50,9 @@ def body(kit_run: str, workspace: str, lakehouse: str, source: str, read: str, r
         keys["budget"]: {**run_settings[chosen["budget"]], keys["size_only"]: size_only, keys["joins_only"]: joins is not None},
         keys["options"]: {**run_settings[chosen["options"]], keys["listed_values"]: listed()},
         keys["joins"]: joins or [],
+        keys["store"]: held,
+        keys["refresh"]: refresh,
+        **measured,
     }
 
 
@@ -42,7 +62,11 @@ def listed() -> int:
 
 def join_checks(pairs: list[tuple]) -> list[dict]:
     keys, name = names.route()["request"], library.exchange_names()["profile_record"]["name"]
-    return [{keys["from"]: t[name], keys["to"]: kt[name], keys["from_columns"]: [c[name]], keys["to_columns"]: [kc[name]]} for t, c, kt, kc, _ in pairs]
+    origin = names.kit_settings()["relationships"]["origins"]["suggested"]
+    return [
+        {keys["from"]: t[name], keys["to"]: kt[name], keys["from_columns"]: [c[name]], keys["to_columns"]: [kc[name]], keys["origin"]: origin}
+        for t, c, kt, kc, _ in pairs
+    ]
 
 
 def run_settings(discovery: dict) -> dict:

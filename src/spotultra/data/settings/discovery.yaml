@@ -13,4 +13,3 @@ profiling:
     exact_distinct_max_columns: 30
     approx_rsd: 0.02
     key_pair_columns: 6
-    write_results: true

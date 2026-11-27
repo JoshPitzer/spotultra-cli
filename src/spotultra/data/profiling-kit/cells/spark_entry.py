@@ -167,21 +167,37 @@ class SparkEngine:
     def query(self, sql):
         return [r.asDict() for r in self.spark.sql(sql).collect()]
 
-    def write(self, name, schema, rows, run_id):
+    def write_rows(self, rel, schema, rows):
         from delta.tables import DeltaTable
         from pyspark.sql import types as spark_types
 
         rules = spark_rules()
-        path = self.root + settings()["layout"]["separator"] + fill(settings()["layout"]["table"], {"name": name})
-        if DeltaTable.isDeltaTable(self.spark, path):
-            self.spark.sql(fill(rules["before_delete_statement"], {"path": path}))
-            self.spark.sql(fill(rules["delete_statement"], {"path": path, "where": fill(settings()["replace_where"], {"run_id": run_id})}))
+        path = self.resolve(rel)
         struct = spark_types.StructType([spark_types.StructField(c, getattr(spark_types, rules["types"][t])(), True) for c, t in schema])
-        data = [tuple(r[c] for c, _ in schema) for r in rows]
-        writer = self.spark.createDataFrame(data, struct).write.format(rules["write_format"]).mode(rules["write_mode"])
+        data = [tuple(r.get(c) for c, _ in schema) for r in rows]
+        writer = self.spark.createDataFrame(data, struct).coalesce(1).write.format(rules["write_format"]).mode(rules["write_mode"])
         for k, v in rules["write_options"].items():
             writer = writer.option(k, v)
         writer.save(path)
+        return DeltaTable.forPath(self.spark, path).history(1).collect()[0][rules["version_column"]]
+
+    def read_rows(self, rel, version, order):
+        from pyspark.sql import functions as spark_functions
+
+        rules = spark_rules()
+        df = self.spark.read.format(rules["write_format"]).option(rules["version_option"], version).load(self.resolve(rel))
+        return [r.asDict() for r in df.orderBy(*[spark_functions.col(c).asc() if up else spark_functions.col(c).desc() for c, up in order]).collect()]
+
+    def read_text(self, rel):
+        path = self.resolve(rel)
+        return kit_nbu.fs.head(path, spark_rules()["head_bytes"]) if kit_nbu.fs.exists(path) else None
+
+    def folders(self, rel):
+        path, separator = self.resolve(rel), settings()["layout"]["separator"]
+        return [f.name.rstrip(separator) for f in kit_nbu.fs.ls(path) if f.isDir] if kit_nbu.fs.exists(path) else []
+
+    def remove(self, rel):
+        kit_nbu.fs.rm(self.resolve(rel), True)
 
     def put_file(self, rel, text):
         kit_nbu.fs.put(self.resolve(rel), text, True)
@@ -193,7 +209,7 @@ class SparkEngine:
 
 def load_request():
     try:
-        return json.loads(kit_nbu.fs.head(request_file, spark_rules()["request_head_bytes"]))
+        return json.loads(kit_nbu.fs.head(request_file, spark_rules()["head_bytes"]))
     except Exception:
         return {}
 

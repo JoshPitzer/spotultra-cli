@@ -26,6 +26,7 @@ def discover(
     log: Callable[[str], None] | None = None,
     work: target.Work | None = None,
     source_file: str | None = None,
+    refresh: bool = False,
 ) -> dict:
     names = layout.names()
     record_keys, shown = names["connection_record"], names["result"]
@@ -36,7 +37,7 @@ def discover(
         raise ProjectError(messages.texts()["not_stored"].format(connection=connection_id))
     stored = raw.read_json(folder / connection.RECORD_FILE)
     if not template and not source_file and not params:
-        profiled = kit_route.discover(root, connection_id, stored, workspace, work, log)
+        profiled = kit_route.discover(root, connection_id, stored, workspace, refresh, work, log)
         if profiled is not None:
             return profiled
     workspace = context.workspace(workspace, stored)

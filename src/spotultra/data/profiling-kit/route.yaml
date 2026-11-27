@@ -55,12 +55,25 @@ request:
   to: to
   from_columns: from_columns
   to_columns: to_columns
+  origin: origin
+  store: store
+  connection: connection
+  details: details
+  contents: contents
+  refresh: refresh
+  measured: measured
 result:
   status: status
   tables: tables
   columns: columns
   keys: keys
-  joins: joins
+  joins: relationships
+  values: values
+  stored: stored
+  refreshed: refreshed_utc
+  attempt: attempt
+  skipped: skipped
+  index_error: index_error
   table:
     source: source
     item: item
@@ -87,12 +100,15 @@ result:
     min_length: min_length
     max_length: max_length
     blank: blank_count
-    top_values: top_values_json
   key:
     source: source
     columns: columns
-    unique: unique
-    rows: rows
+    distinct: distinct_count
+  value:
+    source: source
+    column: column_name
+    value: value
+    count: count
   join:
     from: from_source
     from_columns: from_columns
@@ -100,8 +116,9 @@ result:
     to_columns: to_columns
     with_key: from_rows_with_key
     matched: matched_rows
-    unmatched: unmatched_distinct_keys
-    to_coverage: to_coverage
+    from_keys: from_distinct_keys
+    referenced: to_keys_referenced
+    to_keys: to_distinct_keys
     type_mismatch: type_mismatch
   list_separator: ","
   numeric_class: numeric

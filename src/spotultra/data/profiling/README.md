@@ -5,6 +5,11 @@ Each kind of source a Fabric connection reaches has a source file here: JSON hol
 - `shipped/` is SpotUltra's set, and none of its entries is proven. `catalog init` rewrites it, so never change it.
 - An entry for files and tables Fabric reads where they are, in OneLake or through a shortcut, holds `files` instead of `source` and `slot`: patterns of the connection's path, each with the address it is read at (`read`) or the `shortcut` target that reaches it; `shipped/manifest.json` has the `AzureDataLakeStorage` entry.
 - `user/` holds the files you add, with its own `manifest.json`. SpotUltra never rewrites it. For one connection type, an entry here wins over the shipped one.
+- Every entry names a `structure`: what the profile of that kind of source holds. A manifest's `structures` maps each structure's name to its content folders, each with what it `holds` and the `facts` its columns keep beyond what SpotUltra reads, each with what it means; `shipped/manifest.json` defines `tabular` (`tables`, `columns`, `keys`, `relationships`, `values`). A structure of your own in `user/manifest.json` takes a name no shipped structure has, holds at least one content folder, and each folder is a kind the profiling kit keeps; `profile-source check` names any structure that breaks one of these.
+
+## Where profiles are kept
+
+The profiling lakehouse keeps one profile per connection, as Delta folders under `Files/profiles/<connection type>/<connection id>/`, one per content folder of the entry's structure, beside `source.json`: the connection's details, when the profile was last refreshed, whether it is complete or partial, and the version of each folder that profile is. `Files/profiles/index.json` maps each connection id to its details and folder, so a source can be found by its details. A profile counts only once `source.json` names it, so a run that stops part-way leaves the last complete profile as it was, and a refresh that ends partial over a complete profile is kept beside it as `attempt` (when, its status, its versions) while the complete one stays the stored profile. A connection's folder follows its current connection type. `spotultra connection discover` finds a stored profile before reading anything, says when it was refreshed, and uses it unless the human asks for `--refresh`.
 
 ## Adding a kind of source
 
@@ -12,7 +17,7 @@ When the user's source has a connection type no entry covers, or a covered one b
 
 1. Read the connection's type (`spotultra connection` lists the stored connections).
 2. Copy the nearest shipped file into `user/` under a new name and change only what differs. Set `"extends"` to the shipped file it builds on and keep only the keys you change: `shipped/mysql.json` extends `ansi` this way, and `shipped/oracle.json` extends `unpivot_case`. For a source that is not SQL, start from `shipped/odata.json`. A user file may extend a shipped file or another user file.
-3. Add the entry to `user/manifest.json`, copying the nearest shipped entry's `slot` and changing only its source and dataset types and settings, with `"proven": false`. To prove a shipped entry, copy that entry into `user/manifest.json` as it is.
+3. Add the entry to `user/manifest.json`, copying the nearest shipped entry's `slot` and `structure` and changing only its source and dataset types and settings, with `"proven": false`. To prove a shipped entry, copy that entry into `user/manifest.json` as it is.
 4. Run `spotultra profile-source check <name>` and read every rendered question. It lists each problem by file and path.
 
 ## Why the shipped files are safe to imitate
