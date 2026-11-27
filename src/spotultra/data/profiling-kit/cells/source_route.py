@@ -53,6 +53,8 @@ def source_step(engine, req, pipeline_round):
     check_store(req["store"])
     run_id, budget = req["run_id"], req["budget"]
     meta = metadata_questions(questions_for(setup["src"], budget, req["options"]))
+    if not meta:
+        raise ValueError(message("no_catalog_questions"))
     state = read_json(engine, run_file(run_id, "state"))
     if state is None:
         skipped, reused = reuse_stored(engine, req) if budget["size_only"] and not req["refresh"] else ([], None)

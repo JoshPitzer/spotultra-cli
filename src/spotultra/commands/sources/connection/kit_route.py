@@ -127,6 +127,10 @@ def _source(
     refresh: bool,
     say,
 ) -> dict:
+    file = entry[layout.names()["profiling_manifest"]["source"]]
+    _, problems = validate.source(root, file, request.flat_settings(settings.discovery()))
+    if problems:
+        raise SpecError(config.listed(problems))
     setup = kit_source.setup(root, entry, connection_type, name)
     work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root, connection_id)
     items = kit_items.items(root, work, workspace, say)

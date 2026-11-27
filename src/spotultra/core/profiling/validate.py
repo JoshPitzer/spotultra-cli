@@ -33,6 +33,14 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
     elif isinstance(style, str):
         spec = rules["styles"][style]
         problems += shape(file, merged, spec["required"]) + shape(file, merged, spec["optional"], required=False)
+        for pattern in spec.get("nonblank", []):
+            for path, _, value in paths.expand(merged, pattern):
+                if isinstance(value, str) and not value.strip():
+                    problems.append(names.problem(file, path, texts["blank"]))
+        for path, allowed in spec.get("values", {}).items():
+            value = paths.lookup(merged, path)
+            if value is not None and value not in allowed:
+                problems.append(names.problem(file, path, texts["allowed"].format(values=names.listed(allowed))))
         rendered, failed = render.questions(merged, spec, run_settings)
         problems += [names.problem(file, path, gap) for path, gaps in failed.items() for gap in gaps]
     result_keys = names.result_keys()

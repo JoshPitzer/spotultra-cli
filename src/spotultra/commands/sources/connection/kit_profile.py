@@ -102,7 +102,11 @@ def source_related(profiled: dict, left: int, cap: int) -> dict:
     ]
     enforced, capped = kit_result.enforced(profiled), [texts["check_capped"].format(count=left, cap=cap)] if left else []
     lines = [line for _, line in enforced] + ruled + kit_result.unchecked(profiled) + capped
-    return {**found, keys["joins"]: [link for link, _ in enforced if link is not None] + found[keys["joins"]], keys["notes"]: found[keys["notes"]] + lines}
+    return {
+        **found,
+        keys["joins"]: [link for link, _ in enforced if link and (link[keys["from"]], link[keys["to"]]) in held] + found[keys["joins"]],
+        keys["notes"]: found[keys["notes"]] + lines,
+    }
 
 
 def write(root: Path, connection_id: str, stored: dict, connection_type: str, path: str, profiled: dict, summary: dict, say: Callable[[str], None]) -> dict:

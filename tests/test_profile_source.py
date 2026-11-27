@@ -270,3 +270,19 @@ def test_odata_check_reports_a_missing_parser_mapping(catalog_root, group, membe
     _add_user(catalog_root, "custom-odata", dict(source, name="custom-odata"))
     with pytest.raises(SpecError, match=rf"{group}\.{member}: required"):
         validate.check(catalog_root, _run_settings(), "custom-odata")
+
+
+@pytest.mark.parametrize("fault", ["object_type", "misspelled_catalog", "wrong_answer", "blank_path"])
+def test_odata_requires_a_usable_catalog_question_and_parser_configuration(catalog_root, fault):
+    source = json.loads((_shipped(catalog_root) / "odata.json").read_text())
+    if fault == "object_type":
+        del source["object_type"]
+    elif fault == "misspelled_catalog":
+        source["metadata"]["unrecognized"] = source["metadata"].pop("odata_metadata")
+    elif fault == "wrong_answer":
+        source["metadata"]["odata_metadata"]["answer"] = "parquet"
+    else:
+        source["metadata"]["odata_metadata"]["path"] = " "
+    _add_user(catalog_root, "custom-odata", dict(source, name="custom-odata"))
+    with pytest.raises(SpecError, match=r"object_type|metadata\.odata_metadata"):
+        validate.check(catalog_root, _run_settings(), "custom-odata")

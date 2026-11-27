@@ -81,7 +81,7 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     dates, column_names = _table_lines(out, tables, p, names, refs, member, lines, keys, types, draft)
     _extra_tables(out, source, fresh_m, members, types, lines, keys, freshness_table, draft, date_table, date_column, calendar)
     _measure_lines(out, source, fresh_m, members, lines, keys, freshness_table, draft)
-    _relationship_lines(out, tables, joins, p, names, column_names, split, dates, lines, keys, date_table, date_column)
+    _relationship_lines(out, tables, joins, p, names, column_names, dates, lines, keys, date_table, date_column)
     return "\n".join(out) + "\n"
 
 
@@ -158,7 +158,7 @@ def _measure_lines(out, source, fresh_m, members, lines, keys, freshness_table, 
     out.append(lines["commented"].format(line=lines["add_measures"]))
 
 
-def _relationship_lines(out, tables, joins, p, names, column_names, split, dates, lines, keys, date_table, date_column) -> None:
+def _relationship_lines(out, tables, joins, p, names, column_names, dates, lines, keys, date_table, date_column) -> None:
     out.append(lines["section"].format(key=keys["relationships"]))
     rows = {t[p["name"]]: t.get(p["rows"]) or 0 for t in tables}
     connected: dict[str, str] = {}
@@ -171,9 +171,9 @@ def _relationship_lines(out, tables, joins, p, names, column_names, split, dates
     least = config.data(*datafiles.DISCOVERY_PROFILE)["joins"]["min_coverage"]
     for j in sorted(joins, key=lambda j: -rows.get(_split(j[p["from"]])[0], 0)):
         a, b = _split(j[p["from"]]), _split(j[p["to"]])
-        line = lines["relationship"].format(
-            from_table=names[a[0]], from_column=column_names.get(a, words(a[1], split)), to_table=names[b[0]], to_column=column_names.get(b, words(b[1], split))
-        )
+        if a not in column_names or b not in column_names:
+            continue
+        line = lines["relationship"].format(from_table=names[a[0]], from_column=column_names[a], to_table=names[b[0]], to_column=column_names[b])
         sparse = lines["sparse"].format(coverage=j[p["sparse"]], floor=least) if p["sparse"] in j else None
         if a[0] == b[0]:
             hint = lines["hierarchy"] if _hierarchy(j, tables) else lines["coincidence"]

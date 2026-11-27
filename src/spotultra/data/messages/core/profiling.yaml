@@ -1,6 +1,7 @@
 problem: "{file}: {path}: {problem}"
 file_problem: "{file}: {problem}"
 missing: "required, a {type}"
+allowed: "choose one of {values}"
 wrong_type: "should be a {type}"
 unknown_style: "style {style!r} is not one SpotUltra knows; the styles are:\n{styles}"
 manifest_only: "belongs in manifest.json, not in the source file"
@@ -20,3 +21,4 @@ shadowed_structure: "is also the name of a structure in {shipped}; give this one
 unknown_kind: "the profiling kit keeps no kind of fact {kind!r}; it keeps:\n{kinds}"
 no_entry: "{manifest} has no entry for connection type {name!r}; it has:\n{names}"
 none: none
+blank: "supply a nonempty string"

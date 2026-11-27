@@ -21,9 +21,19 @@ def read_answers(engine, run_id, questions, present):
 def measure_triples(q, answer, src):
     if q["answer"] == "json":
         records = answer.get(src["aggregate"]["result_list"]) if isinstance(answer, dict) else answer
-        record = (records or [{}])[0]
-        return [(col, measure, record.get(alias)) for alias, (col, measure) in q["aliases"].items()]
-    return [(r["column_name"], r["measure"], r["value"]) for r in answer_rows(answer, "measures")]
+        if not isinstance(records, list) or len(records) != 1 or not isinstance(records[0], dict) or not q["aliases"].keys() <= records[0].keys():
+            return []
+        return [(col, measure, records[0][alias]) for alias, (col, measure) in q["aliases"].items()]
+    if not isinstance(answer, list) or not all(
+        isinstance(row, dict) and {str(k).lower() for k in row} >= set(kit_data("answers")["kinds"]["measures"]) for row in answer
+    ):
+        return []
+    return [(r["column_name"] or "", r["measure"], r["value"]) for r in answer_rows(answer, "measures")]
+
+
+def count_answer(value):
+    text = str(value).strip()
+    return int(text) if text.isascii() and text.isdecimal() else None
 
 
 def absorb(measured, questions, answers, empty, src):
@@ -38,15 +48,30 @@ def absorb(measured, questions, answers, empty, src):
             continue
         a = answers.get(q["name"])
         if a is None:
+            target["failed"].append(q["name"])
             continue
         if q["kind"] == "measures":
-            for col, measure, value in measure_triples(q, a, src):
+            triples = measure_triples(q, a, src)
+            expected = {tuple(pair) for pair in q["expected"]}
+            if (
+                len(triples) != len(expected)
+                or any(not isinstance(col, str) or not isinstance(measure, str) for col, measure, _ in triples)
+                or {(col, measure) for col, measure, _ in triples} != expected
+                or any(measure == rows_measure and count_answer(value) is None for _, measure, value in triples)
+            ):
+                target["incomplete"] = q["name"]
+                continue
+            for col, measure, value in triples:
                 if measure == rows_measure:
                     target["rows"] = as_int(value)
                 else:
                     target["columns"].setdefault(col, {})[measure] = value
         elif q["kind"] == "row_count":
-            target["row_count"] = as_int(a) if isinstance(a, str) else next((as_int(r["row_count"]) for r in answer_rows(a, "row_count")), None)
+            rows = answer_rows(a, "row_count") if isinstance(a, list) else []
+            value = rows[0]["row_count"] if len(rows) == 1 else a
+            target["row_count"] = count_answer(value)
+            if target["row_count"] is None:
+                target["incomplete"] = q["name"]
         elif q["kind"] == "top_values":
             rows = answer_rows(a, "top_values")
             for name in q["columns"]:

@@ -134,7 +134,32 @@ styles:
         parent_columns: *parent_key
         parent_not_null: {path: not_null, with: {ref: *parent_key}}
   odata:
+    nonblank: [metadata.odata_metadata.path, row_count.path, aggregate.path, aggregate.query, aggregate.item, aggregate.rows_item, aggregate.alias, aggregate.result_list, object_type, key_type, collection_prefix, aggregation_term, "elements.*", "attributes.*", "namespaces.*"]
+    values:
+      metadata.odata_metadata.answer: [xml]
+      row_count.answer: [text]
+      aggregate.answer: [json]
+      sizing: [count]
+      sink: [binary]
     required:
+      metadata.odata_metadata.path: string
+      metadata.odata_metadata.query: string
+      metadata.odata_metadata.answer: string
+      row_count.answer: string
+      aggregate.answer: string
+      aggregate.result_list: string
+      object_type: string
+      key_type: string
+      collection_prefix: string
+      nullable_default: string
+      unbounded_length: string
+      aggregation_term: string
+      sizing: string
+      sink: string
+      type_classes.default: string
+      type_classes.order: list
+      type_classes.classes: mapping
+      top_values_classes: list
       namespaces.edmx: string
       namespaces.edm: string
       elements.annotation: string

@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 
 import pytest
 import yaml
@@ -372,11 +373,19 @@ def _answer(item):
         return _catalog_answer(name[5:])
     held = SOURCE[table] if table else {}
     if "_measures_" in name:
-        rows = [{"column_name": None, "measure": "rows", "value": str(len(next(iter(held.values()))))}]
-        for column, values in held.items():
+        rows = []
+        for col, metric in re.findall(r"\(N'([^']*)', N'([^']*)',", query):
+            values = held.get(col, [])
             present = [v for v in values if v is not None]
-            measured = {"nonnull": len(present), "distinct": len(set(present)), "min": min(present), "max": max(present)}
-            rows += [{"column_name": column, "measure": m, "value": str(v)} for m, v in measured.items()]
+            metrics = {
+                "rows": len(next(iter(held.values()))),
+                "nonnull": len(present),
+                "distinct": len(set(present)),
+                "min": min(present, default=None),
+                "max": max(present, default=None),
+            }
+            value = metrics.get(metric)
+            rows.append({"column_name": col, "measure": metric, "value": str(value) if value is not None else None})
         return rows
     if "_top_" in name:
         return [{"column_name": c, "value": v, "frequency": vs.count(v)} for c, vs in held.items() if f"[{c}]" in query for v in sorted(set(vs), key=str)]
@@ -716,3 +725,100 @@ def test_comma_in_single_column_key_is_drafted_after_store_readback(catalog_root
     _pipeline(cells, lake, _body(catalog_root, "comma-key", False))
     reused = _pipeline(cells, lake, _body(catalog_root, "reused-comma", True))
     assert {"from": "crm.Contact[Account,ID]", "to": "crm.Account[AccountID]"} in kit_profile.source_related(reused, 0, 200)["joins"]
+
+
+def test_cli_finalizes_partial_profile_and_can_refresh_again_after_columns_return(catalog_root, tenant, capsys):
+    cells, lake, missing = _source_cells(), SourceLake(), set()
+
+    def service(body):
+        return _pipeline(cells, lake, body, missing=missing)
+
+    setup = _ready(tenant, capsys, service)
+    code, first, err = drive(setup["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0 and first["joins"] == 2, err
+    home = connection.home(catalog_root, SQL["id"])
+    work = home / WORK_DIR / DISCOVERY_DIR
+    draft = work / "model.draft.yaml"
+    initial = draft.read_text()
+    args = ["connection", "discover", SQL["id"], "--workspace", WS, "--refresh"]
+    missing.add("meta_columns")
+    code, result, err = drive(args, tenant, capsys)
+    assert code == 0 and result["status"] == "partial" and result["joins"] == 0, err
+    summary = json.loads((work / "profile.json").read_text())
+    assert not summary["joins"] and any("enforces it" in note for note in summary["notes"])
+    assert "partial" in (home / PROFILE_FILE).read_text()
+    assert draft.read_text() != initial and "crm.Contact[Account ID]" not in draft.read_text()
+    assert not _held(catalog_root)["kit_run"]
+    missing.clear()
+    code, recovered, err = drive(args, tenant, capsys)
+    assert code == 0 and recovered["status"] == "ok" and recovered["joins"] == first["joins"], err
+    assert draft.read_text() == initial and not _held(catalog_root)["kit_run"]
+
+
+@pytest.mark.parametrize("defect", ["empty", "missing_measure", "duplicate", "invalid_count"])
+def test_sql_aggregate_must_answer_each_requested_measure_before_replacing_the_profile(catalog_root, monkeypatch, defect):
+    import sys
+
+    cells, lake = _source_cells(), SourceLake()
+
+    def collect(run, refresh):
+        for plan in (True, False):
+            result = _pipeline(cells, lake, _body(catalog_root, run, plan, refresh=refresh))
+        return result
+
+    original = collect("complete", False)
+    answer = _answer
+
+    def incomplete(item):
+        rows = answer(item)
+        if "_measures_" not in item["name"]:
+            return rows
+        if defect == "empty":
+            return []
+        if defect == "missing_measure":
+            return rows[:-1]
+        if defect == "duplicate":
+            return rows[:-1] + rows[:1]
+        return [dict(r, value="-1") if r["measure"] == "rows" else r for r in rows]
+
+    with monkeypatch.context() as mp:
+        mp.setattr(sys.modules[__name__], "_answer", incomplete)
+        partial = collect("incomplete", True)
+    assert partial["status"] == partial["stored"]["attempt"]["status"] == "partial"
+    assert all(t["status"] == "failed" and t["error"] for t in partial["tables"])
+    reused = _pipeline(cells, lake, _body(catalog_root, "reuse", True))
+    assert reused["stored"]["contents"] == original["stored"]["contents"] and reused["tables"] == original["tables"]
+    assert collect("recovered", True)["status"] == "ok"
+
+
+def test_aggregate_aliases_distinguish_missing_values_from_null_and_a_zero_count():
+    cells = _source_cells()
+    q = {"answer": "json", "aliases": {"n": ["", "rows"], "lo": ["Key", "min"]}}
+    source = {"aggregate": {"result_list": "value"}}
+    assert cells["measure_triples"](q, {"value": [{"n": 0, "lo": None}]}, source) == [("", "rows", 0), ("Key", "min", None)]
+    assert not cells["measure_triples"](q, {"value": [{"n": 0}]}, source)
+
+
+def test_draft_render_failure_keeps_previous_local_files_and_the_completed_run_can_be_retried(catalog_root, tenant, capsys, monkeypatch):
+    from spotultra.core.discovery import draft
+
+    cells, lake = _source_cells(), SourceLake()
+    setup = _ready(tenant, capsys, lambda body: _pipeline(cells, lake, body))
+    code, _, err = drive(setup["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0, err
+    home = connection.home(catalog_root, SQL["id"])
+    folder = home / WORK_DIR / DISCOVERY_DIR
+    files = [home / PROFILE_FILE, folder / "profile.json", folder / "model.draft.yaml"]
+    before = [p.read_bytes() for p in files]
+    argv = ["connection", "discover", SQL["id"], "--workspace", WS, "--refresh"]
+
+    def fail(*args):
+        raise ProjectError("draft render failed")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(draft, "model_yaml", fail)
+        code, _, err = drive(argv, tenant, capsys)
+    assert code != 0 and "draft render failed" in err
+    assert [p.read_bytes() for p in files] == before and _held(catalog_root)["kit_run"]
+    code, output, err = drive(argv, tenant, capsys)
+    assert code == 0 and output["status"] == "ok" and not _held(catalog_root)["kit_run"], err

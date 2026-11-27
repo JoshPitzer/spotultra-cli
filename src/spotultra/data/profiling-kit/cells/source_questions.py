@@ -80,7 +80,9 @@ class SqlQuestions:
                 expr, kind = self.measure_expr(measure, col)
                 entries.append((expr, kind, col, {"column": self.lit(col["name"] if col else ""), "measure": self.lit(measure)}))
             aggregates, rows, values = self.unpivot(entries, "measure_row", "measure_value")
-            parts.append(self.finish(fill(s["measure_query"], {"aggregates": aggregates, "read": self.read(o, strategy), "rows": rows, "values": values})))
+            q = self.finish(fill(s["measure_query"], {"aggregates": aggregates, "read": self.read(o, strategy), "rows": rows, "values": values}))
+            q["expected"] = [(col["name"] if col else "", measure) for col, measure in chunk]
+            parts.append(q)
         return parts
 
     def row_count(self, o):
@@ -165,6 +167,7 @@ class ODataQuestions:
                 items.append(fill(spec["item"], {"column": col["name"], "method": self.src["aggregate_methods"][measure], "alias": alias}))
         q = self.ask(spec, {"entity_set": o["name"], "items": spec["separator"].join(items)})
         q["aliases"] = aliases
+        q["expected"] = list(aliases.values())
         return [q]
 
 

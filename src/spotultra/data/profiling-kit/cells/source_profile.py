@@ -7,7 +7,15 @@ def table_row(o, e, t, setup, stage):
         rows_total = o["row_count"]
     failed = t.get("failed") or []
     statuses = settings()["statuses"]
-    status = statuses["skipped"] if e["strategy"] == "skip" else statuses["planned"] if stage == "planned" else statuses["failed"] if failed else statuses["ok"]
+    status = (
+        statuses["skipped"]
+        if e["strategy"] == "skip"
+        else statuses["planned"]
+        if stage == "planned"
+        else statuses["failed"]
+        if failed or t.get("incomplete")
+        else statuses["ok"]
+    )
     return {
         "source": o["key"],
         "item": o["key"],
@@ -16,7 +24,7 @@ def table_row(o, e, t, setup, stage):
         "location": setup["name"],
         "format": settings()["source_format"],
         "status": status,
-        "error": message("empty_answer", name=failed[0]) if failed and status == statuses["failed"] else None,
+        "error": message("incomplete_aggregate", name=t["incomplete"]) if t.get("incomplete") else message("empty_answer", name=failed[0]) if failed else None,
         "rows_total": rows_total,
         "rows_profiled": t.get("rows"),
         "sampled": e["strategy"] in ("sample", "capped"),
@@ -33,6 +41,8 @@ def column_note(e, t, used, stage):
         return message("table_skipped", note=e["note"])
     if not e["measurable"]:
         return e["measure_note"]
+    if t.get("incomplete"):
+        return message("incomplete_aggregate", name=t["incomplete"])
     if used:
         return None
     if stage == "planned":
@@ -221,7 +231,9 @@ def write_result(engine, req, state, view, present):
     rows = source_rows(state, view)
     status = source_status(state["stage"], rows["tables"])
     statuses = settings()["statuses"]
-    if status == statuses["ok"] and (state["empty"] or any(row["outcome"] == outcomes()["failed"] for row in rows["relationships"])):
+    if any(t.get("incomplete") for t in view["measured"]["tables"].values()) or (
+        status == statuses["ok"] and (state["empty"] or any(row["outcome"] == outcomes()["failed"] for row in rows["relationships"]))
+    ):
         status = statuses["partial"]
     head = source_head(req, state, view, present, status)
     if state["stage"] != "done" or head["status"] == settings()["statuses"]["failed"]:
