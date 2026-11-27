@@ -18,6 +18,10 @@ TIME_FORMAT = "time_format"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
 
+def workspace_override() -> str | None:
+    return os.environ.get("SPOTULTRA_WORKSPACE")
+
+
 def data_root() -> Path:
     configured = os.environ.get("SPOTULTRA_DATA_ROOT")
     return Path(configured).expanduser() if configured else Path(__file__).resolve().parent / "data"

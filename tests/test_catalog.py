@@ -20,9 +20,9 @@ from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.commands.setup.catalog import inventory as catalog_state
 from spotultra.commands.setup.catalog import planning as catalog_planning
 from spotultra.commands.setup.catalog import presentation as catalog_presentation
-from spotultra.commands.shared import state
+from spotultra.commands.shared import catalog_context, state
 from spotultra.commands.shared.session import opening
-from spotultra.core import connection, naming
+from spotultra.core import connection
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import inventory as catalog_inventory
@@ -693,16 +693,14 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
         }
     )
     folder = make_project(root, catalog_layout.SEMANTIC_MODELS_DIR, "33333333-3333-4333-8333-333333333333", f"name: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
-    assert naming.governed(folder) == root and naming.item("semantic_model", folder, "Sales") == "Sales Semantic Model"
-    assert naming.item("report", folder, "Sales") == "Sales Report" and naming.item("discovery", folder, "Sales") == "Sales Discovery"
+    assert catalog_context.item("semantic_model", root, "Sales") == "Sales Semantic Model"
+    assert catalog_context.item("report", root, "Sales") == "Sales Report" and catalog_context.item("discovery", root, "Sales") == "Sales Discovery"
     solo = tmp_path / "solo"
     solo.mkdir()
     (solo / "spotultra.yaml").write_text(f"project: 33333333-3333-4333-8333-333333333334\nname: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
     with pytest.raises(ProjectError, match=r"names project 33333333-3333-4333-8333-333333333334, and the catalog has no folder for it"):
         opening.open_project(solo)
-    linked = tmp_path / "linked"
-    linked.mkdir()
-    assert naming.governed(linked, "r-1") == root and naming.item("semantic_model", linked, "Sales", "r-1") == "Sales Semantic Model"
+    assert catalog_context.item("semantic_model", root, "Sales", "r-1") == "Sales Semantic Model"
 
     (folder / "model.yaml").write_text("name: Sales\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
     with pytest.raises(
@@ -723,7 +721,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     )
     catalog_naming.naming_path(root).write_text(edited)
     assert catalog_naming.naming(root)["semantic_model"] == "SM - {name}"
-    assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
+    assert catalog_context.item("semantic_model", root, "Sales") == "SM - Sales" and catalog_context.item("report", root, "Sales", "r-1") == "RPT - Sales (r-1)"
     with pytest.raises(Exception, match="expected 'SM - Sales'"):
         check.run(opening.open_project(folder), None)
     reported = catalog_presentation.report(as_json=True)["state"]["naming"]
@@ -751,7 +749,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
             catalog_naming.naming(root)
     catalog_naming.naming_path(root).write_text(edited.replace("SM - {name}", "{name} {nope}"))
     with pytest.raises(ProjectError, match="unknown placeholder"):
-        naming.item("semantic_model", folder, "Sales")
+        catalog_context.item("semantic_model", root, "Sales")
     catalog_naming.naming_path(root).unlink()
     with pytest.raises(ProjectError, match=r"naming-conventions\.yaml is missing: the catalog has no naming convention"):
         catalog_naming.naming(root)
@@ -840,7 +838,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(data, monkeyp
     root = Path(catalog_cmd.init()["catalog"])
     folder = make_project(root, catalog_layout.SEMANTIC_MODELS_DIR, "55555555-5555-4555-8555-555555555555", f"name: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
     shipped = catalog_packaged.shipped_report_template()
-    assert settings.report_template(folder) == shipped
+    assert settings.report_template(root) == shipped
     template = catalog_records.report_template_dir(root)
     theme = yaml.safe_load((template / "theme.yaml").read_text())
     theme["colors"]["accent"] = "#ABCDEF"
@@ -855,34 +853,34 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(data, monkeyp
         {"gap_days": 1},
     )
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
-    read = settings.report_template(folder)
-    assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "sunburst" in read["visuals"] and settings.rules(folder)["recency"] == {"gap_days": 1}
+    read = settings.report_template(root)
+    assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "sunburst" in read["visuals"] and settings.rules(root)["recency"] == {"gap_days": 1}
     assert shipped["theme"]["colors"]["accent"] != "#ABCDEF" and "sunburst" not in shipped["visuals"]
     monkeypatch.chdir(folder)
     guide = guide_cmd.run(str(folder), "report")
     assert "`sunburst`" in guide and "`sunburst`" in guide_cmd.run(section="report")
     assert "Page slots: 4 figures, 4 visuals, 3 slicers." in guide
-    assert settings.visuals() == read["visuals"]
+    assert settings.report_template(root)["visuals"] == read["visuals"]
     del rules["limits"]
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
     with pytest.raises(Exception, match=r"rules\.yaml: `limits` section is missing"):
         guide_cmd.run(str(folder), "report")
     (template / "rules.yaml").unlink()
     with pytest.raises(ProjectError, match=r"rules\.yaml is missing: the report template is incomplete"):
-        settings.report_template(folder)
+        settings.report_template(root)
     index = template.parent / catalog_layout.REPORT_TEMPLATES_FILE
     index.write_text('{"default": "11111111-1111-1111-1111-111111111111"}\n')
     with pytest.raises(ProjectError, match=r"report-templates\.json: the default report template 11111111-1111-1111-1111-111111111111 has no folder"):
-        settings.report_template(folder)
+        settings.report_template(root)
     index.write_text("{}\n")
     with pytest.raises(ProjectError, match=r"report-templates\.json: `default` names no report template"):
-        settings.report_template(folder)
+        settings.report_template(root)
     index.write_text("{\n")
     with pytest.raises(ProjectError, match=r"report-templates\.json: invalid JSON"):
-        settings.report_template(folder)
+        settings.report_template(root)
     index.unlink()
     with pytest.raises(ProjectError, match=r"report-templates\.json is missing: the catalog names no default report template"):
-        settings.report_template(folder)
+        settings.report_template(root)
     assert opening.open_project(folder).name == "Sales"
 
 

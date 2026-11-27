@@ -1,17 +1,19 @@
 import sys
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 
 from .... import config
-from ....core import connection, library, naming, raw
+from ....core import connection, library, raw
 from ....core.catalog.layout import DISCOVERY_KIND
 from ....core.project import DISCOVERY_DIR, PROFILE_FILE, Project, given_source
 from ....errors import ProjectError
 from ....exchange import instructions, layout
-from ...shared import state, target
+from ...shared import catalog_context, state, target
 from ...shared.publish import removal
 from ...shared.session import inputs
 from .. import discover as discover_cmd
+from .. import publication
 from . import context, kit_route, messages
 from .probing import probe
 
@@ -50,10 +52,15 @@ def discover(
     values.update(inputs.params(params))
     file, given = inputs.source_file(source_file, values) if source_file else (None, None)
     source_config = given_source(given) if given is not None else context.template_config(template, values)
-    project = Project(folder, context.project_name(source_name, connection_id), workspace, source_config, connection_id)
-    result = discover_cmd.run(project, work, say, replace, project.work / DISCOVERY_DIR / names["work_files"]["model_draft"])
-    model_id, removed, deleted = _discovery_removed(result, names, shown, work, workspace, say)
-    profile = _saved_profile(project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted)
+    project = Project(folder, context.project_name(source_name, connection_id), workspace, source_config, connection_id, catalog=root)
+    with ExitStack() as transaction:
+        result = discover_cmd.run(project, work, say, replace, project.work / DISCOVERY_DIR / names["work_files"]["model_draft"], transaction=transaction)
+        model_id, removed, deleted = _discovery_removed(result, names, shown, work, workspace, say)
+        transaction.enter_context(publication.restore_on_error(folder / connection.RECORD_FILE))
+        with work.run.retry_local_failure():
+            profile = _saved_profile(
+                project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted
+            )
     return _discovered(connection_id, source_name, workspace, folder, record_keys, shown, given, file, template, values, result, deleted, profile)
 
 
@@ -85,7 +92,9 @@ def _saved_profile(project, names, record_keys, shown, folder, work, workspace, 
     definition = (
         project.work
         / DISCOVERY_DIR
-        / names["item_folder"].format(name=naming.item(DISCOVERY_KIND, project.dir, project.name), type=layout.item_type(DISCOVERY_KIND))
+        / names["item_folder"].format(
+            name=catalog_context.item(DISCOVERY_KIND, catalog_context.root(project), project.name), type=layout.item_type(DISCOVERY_KIND)
+        )
     )
     profile = {
         record_keys["profiled_utc"]: config.now(),
@@ -102,8 +111,8 @@ def _saved_profile(project, names, record_keys, shown, folder, work, workspace, 
     }
 
     def recorded() -> None:
-        state.forget_kind(project, DISCOVERY_KIND)
         raw.write_json(folder / connection.RECORD_FILE, {**raw.read_json(folder / connection.RECORD_FILE), record_keys["profile"]: profile})
+        state.forget_kind(project, DISCOVERY_KIND)
 
     if removed is None:
         recorded()

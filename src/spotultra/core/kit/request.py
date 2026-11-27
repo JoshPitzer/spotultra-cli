@@ -56,9 +56,11 @@ def body(
     size_only: bool,
     refresh: bool = False,
     joins: list[dict] | None = None,
+    *,
+    probe: dict,
 ) -> dict:
     rules = names.route()
-    keys, chosen, probe = rules["request"], rules["settings"], library.probe()
+    keys, chosen = rules["request"], rules["settings"]
     measured = {keys["measured"]: result_file(run_id(source, rules["measure_pass"]))} if joins is not None else {}
     return {
         keys["run_id"]: kit_run,

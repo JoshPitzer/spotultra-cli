@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from ... import config, datafiles
+from ...core import storage
 from ...core.catalog import inventory as catalog_inventory
 from ...core.catalog import roots as catalog_roots
 from ...core.project import Project
@@ -9,12 +10,12 @@ from ...errors import ProjectError
 from ...exchange import layout
 
 
-def _path(project: Project):
+def record_path(project: Project) -> Path:
     return project.work / layout.names()["records"]["file"]
 
 
 def read(project: Project) -> dict:
-    path = _path(project)
+    path = record_path(project)
     if not path.exists():
         return {}
     try:
@@ -37,6 +38,12 @@ def record(project: Project, kind: str, **values) -> dict:
     if data[kind].get(layout.names()["records"]["item_id"]):
         _inventory(project, kind, data[kind])
     return data[kind]
+
+
+def mark_profiled(project: Project, kind: str, refresh_key: str | None) -> None:
+    data = read(project)
+    data.setdefault(kind, {})[layout.names()["records"]["profiled_refresh_id"]] = refresh_key
+    _write(project, data)
 
 
 def forget_kind(project: Project, kind: str) -> None:
@@ -71,6 +78,6 @@ def _inventory(project: Project, kind: str, entry: dict) -> None:
 
 
 def _write(project: Project, data: dict) -> None:
-    path = _path(project)
+    path = record_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=layout.names()["output"]["json_indent"], sort_keys=True) + "\n")
+    storage.atomic_text(path, json.dumps(data, indent=layout.names()["output"]["json_indent"], sort_keys=True) + "\n")

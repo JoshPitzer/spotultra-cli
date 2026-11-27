@@ -6,15 +6,6 @@ check:
     checks.yaml holds {count} checks and every ship runs all of them; keep the documented control totals, one row-count check per table and
     the requirement's decisions (about 50)
   no_checks: "workflow production without checks.yaml: write the documented control totals (`spotultra guide hardening`)"
-  measure_owner: "measure '{name}'"
-  table_owner: "table '{name}'"
-  located: "{where}: {owner}"
-  unparsed: "{prefix}: {error}"
-  reserved_variable: "{prefix}: VAR {name} is named after a DAX function or reserved word and fails at deploy; rename it (for example _{name})"
-  unknown_table: "{prefix}: unknown table '{table}' in {table}[{name}]"
-  unknown_column: "{prefix}: unknown column {table}[{name}]"
-  unknown_reference: "{prefix}: [{name}] is not a measure or column in the model"
-  no_row_context: "{prefix}: {table}[{name}] is read outside every function call, where a measure has no row context and the query fails; aggregate it (SUM, MAX, SELECTEDVALUE, ...) or refer to a measure"
 dictionary:
   title: "# Model dictionary: {name}"
   intro: Visible tables, columns and measures with their descriptions, for report authoring. Hidden objects and expressions are omitted.
@@ -204,10 +195,8 @@ rules:
         budget: "At most {core_limits[check_budget]} checks."
   unstated:
     fragment:
-      check: [check_owner, field_owner, measure_owner, table_owner, located, unparsed]
+      check: [check_owner, field_owner]
     project:
       check: [report_missing]
     obvious:
-      check: [unknown_reference, unknown_table, unknown_column, no_checks]
-    same:
-      check: {reserved_variable: measure.zero_ended, no_row_context: measure.zero_ended}
+      check: [no_checks]

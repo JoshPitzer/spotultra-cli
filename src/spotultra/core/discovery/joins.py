@@ -122,3 +122,72 @@ def chosen(pairs: list[tuple], contained: list[int], coverage: dict[int, float] 
         else:
             drafted[best[0]] = found[best[0]] if firm else {**found[best[0]], keys["sparse"]: coverage[best[0]]}
     return [drafted[i] for i in sorted(drafted)], refused
+
+
+def measured(summary: dict, checked: list, pairs: list[tuple], texts: dict) -> dict:
+    keys = library.exchange_names()["profile_record"]
+    found = {(link[keys["from"]], link[keys["to"]]): held for link, *held in checked}
+    measured = [found.get((link[keys["from"]], link[keys["to"]])) for link in links(pairs)]
+    contained = [i for i, held in enumerate(measured) if held and held[0]]
+    drafted, refused = chosen(pairs, contained, {i: measured[i][3] for i in contained})
+    ends = {(link[keys["from"]], link[keys["to"]]): keys["sparse"] in link for link in drafted}
+    lines = [line for pair, (whole, line, matched, _) in found.items() if ends.get(pair) is False or (not whole and matched)]
+    lines += [texts["join_sparse"].format(line=found[pair][1], floor=floor()) for pair, sparse in ends.items() if sparse]
+    lines += [texts["join_refused"][reason].format(line=measured[i][1], floor=floor()) for i, reason in refused.items()]
+    return {**summary, keys["joins"]: drafted, keys["notes"]: summary[keys["notes"]] + lines}
+
+
+def _child(pair: tuple) -> tuple[str, str]:
+    name = library.exchange_names()["profile_record"]["name"]
+    return pair[0][name], pair[1][name]
+
+
+def _undeclared(declared: list, pairs: list[tuple]) -> list[tuple]:
+    children = {(child, fk) for child, fk, _, _, _ in declared}
+    return [pair for pair in pairs if _child(pair) not in children]
+
+
+def _declared_pairs(summary: dict, declared: list) -> list[tuple]:
+    keys = library.exchange_names()["profile_record"]
+    tables = {t[keys["name"]]: t for t in summary[keys["tables"]]}
+
+    def column(table: str, name: str) -> tuple[dict, dict] | None:
+        t = tables.get(table)
+        c = next((c for c in t[keys["columns"]] if c[keys["name"]] == name), None) if t else None
+        return (t, c) if c else None
+
+    ends = [(column(child, fk), column(parent, pk)) for child, fk, parent, pk, single in declared if single]
+    return [(*child, *parent, 0) for child, parent in ends if child and parent]
+
+
+def _with_declared_keys(summary: dict, declared: set) -> list[dict]:
+    record = library.exchange_names()["profile_record"]
+    return [
+        {
+            **t,
+            record["columns"]: [
+                {**c, record["distinct"]: t[record["rows"]] if (t[record["name"]], c[record["name"]]) in declared else None} for c in t[record["columns"]]
+            ],
+        }
+        for t in summary[record["tables"]]
+    ]
+
+
+def planned_pairs(summary: dict, declared: list, keys: set, cap: int) -> tuple[list[tuple], int]:
+    pairs = _undeclared(declared, candidates(_with_declared_keys(summary, keys), database=True))
+    return pairs[:cap], max(len(pairs) - cap, 0)
+
+
+def source_related(summary: dict, declared: list, checked: list, enforced: list, unchecked: list, left: int, cap: int, texts: dict) -> dict:
+    keys = library.exchange_names()["profile_record"]
+    pairs = _undeclared(declared, candidates(summary[keys["tables"]], database=True)) + _declared_pairs(summary, declared)
+    found = measured(summary, checked, pairs, texts)
+    held = {(link[keys["from"]], link[keys["to"]]) for link in links(pairs)}
+    ruled = [texts["join_ruled_out"].format(line=line) for link, whole, line, *_ in checked if whole and (link[keys["from"]], link[keys["to"]]) not in held]
+    capped = [texts["check_capped"].format(count=left, cap=cap)] if left else []
+    lines = [line for _, line in enforced] + ruled + unchecked + capped
+    return {
+        **found,
+        keys["joins"]: [link for link, _ in enforced if link and (link[keys["from"]], link[keys["to"]]) in held] + found[keys["joins"]],
+        keys["notes"]: found[keys["notes"]] + lines,
+    }

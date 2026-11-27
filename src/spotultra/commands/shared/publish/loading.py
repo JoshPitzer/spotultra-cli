@@ -1,16 +1,16 @@
-from ....core import naming, settings
+from ....core import settings
 from ....core.catalog.layout import MODEL_KIND
 from ....core.model import spec as model_spec
 from ....core.model.semantic import Model
 from ....core.project import MODEL_FILE, Project
 from ....exchange import runs
-from .. import target
+from .. import catalog_context, target
 from .navigation import model_source
 
 
 def load_model(project: Project) -> tuple[Model, list[str]]:
     target.refuse_model_commands(project, MODEL_FILE)
-    rules = settings.rules(project.dir, project.requirement, project.report_template)
+    rules = settings.rules(catalog_context.root(project), project.report_template)
     return model_spec.load(project.path(MODEL_FILE), model_source(project), rules=rules, name=model_name(project))
 
 
@@ -22,10 +22,10 @@ def model_for_report(project: Project, work: target.Work, also: list[runs.Ask] |
     return load_model(project)[0], None, work.round(also) if also else []
 
 
-def parse_model(project: Project) -> tuple[Model, list[str], list[str], dict]:
-    rules = settings.rules(project.dir, project.requirement, project.report_template)
-    return model_spec.parse(project.path(MODEL_FILE), model_source(project), rules=rules, name=model_name(project))
+def parse_model(project: Project, name: str | None = None) -> tuple[Model, list[str], list[str], dict]:
+    rules = settings.rules(catalog_context.root(project), project.report_template)
+    return model_spec.parse(project.path(MODEL_FILE), model_source(project), rules=rules, name=model_name(project) if name is None else name)
 
 
 def model_name(project: Project) -> str:
-    return naming.item(MODEL_KIND, project.dir, project.name, project.requirement)
+    return catalog_context.item(MODEL_KIND, catalog_context.root(project), project.name, project.requirement)

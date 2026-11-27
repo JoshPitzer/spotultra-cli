@@ -2,6 +2,7 @@ import pytest
 from visual_test_support import template_rules
 
 from spotultra.core import dax, settings
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.discovery import joins, profile, render, typehints
 
 
@@ -30,10 +31,10 @@ def test_discover_needs_its_row_limit_from_the_source_or_the_catalog(catalog_roo
     from spotultra.core.catalog import layout as catalog_layout
     from spotultra.errors import SpecError
 
-    assert settings.discovery()["sample_rows"] == 1000
+    assert settings.discovery(catalog_roots.catalog_root())["sample_rows"] == 1000
     (catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE).unlink()
     with pytest.raises(SpecError, match="sample_rows"):
-        settings.discovery()
+        settings.discovery(catalog_roots.catalog_root())
 
 
 def test_a_table_that_returns_the_limit_is_marked_a_sample():
@@ -394,7 +395,7 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, projec
     path = tmp_path / "model.yaml"
     path.write_text(text)
     project = Project(project_dir, "Shop", "ws", {"template": "adls-parquet", "params": {"SourceUrl": "https://x.dfs.core.windows.net/c/p"}})
-    model, _, messages, _ = model_spec.parse(path, model_source(project), rules=settings.rules(project_dir))
+    model, _, messages, _ = model_spec.parse(path, model_source(project), rules=settings.rules(catalog_roots.catalog_root()))
     assert messages == [] and [t.name for t in model.tables][:3] == ["Sales Order", "Customer", "Region"] and len(model.relationships) == 5
 
 

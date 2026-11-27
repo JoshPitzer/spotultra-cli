@@ -7,8 +7,8 @@ from kit_test_support import CRM, LATER, ONELAKE, REFRESHED, WS, _add, _column, 
 
 from spotultra import config, datafiles
 from spotultra.commands.setup.catalog import command as catalog_cmd
-from spotultra.commands.sources.connection import kit_items, kit_profile, kit_state
-from spotultra.core import connection, requirement
+from spotultra.commands.sources.connection import kit_items, kit_relationships, kit_state
+from spotultra.core import connection, library, requirement
 from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.discovery import joins as discovery_joins
@@ -62,7 +62,9 @@ def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it
     packaged = yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text())["profiling"]
     assert settings == packaged and "size_only" not in settings["budget"]
     held = kit_request.store("crm", "CRM silver", CRM["connectionDetails"], ["tables", "columns"])
-    body = kit_request.body("r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, held, True)
+    body = kit_request.body(
+        "r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, held, True, probe=library.probe()
+    )
     listed = yaml.safe_load(config.data_root().joinpath(*datafiles.DISCOVERY_PROFILE).read_text())["limits"]["listed_values"]
     assert body["budget"]["size_only"] is True and body["budget"]["joins_only"] is False and body["joins"] == []
     assert body["options"] == {**settings["options"], "listed_values": listed}
@@ -70,7 +72,7 @@ def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it
     assert body["datasets"]["delta_marker"] == "_delta_log" and body["datasets"]["formats"]["parquet"] == "parquet"
     assert body["store"] == {"connection": "crm", "name": "CRM silver", "details": CRM["connectionDetails"], "contents": ["tables", "columns"]}
     assert body["refresh"] is False and "measured" not in body
-    relate = kit_request.body("r-joins", WS, "lh", "crm", "Files/x", settings, held, False, joins=[])
+    relate = kit_request.body("r-joins", WS, "lh", "crm", "Files/x", settings, held, False, joins=[], probe=library.probe())
     assert relate["budget"]["joins_only"] is True and relate["measured"] == "Files/profiling/runs/crm-measure/result.json"
 
 
@@ -224,7 +226,7 @@ def test_the_files_routes_candidates_and_types_are_unchanged_by_the_rules_the_so
         _kit_of([("account", "Account", 3), ("crmuser", "CRMUser", 4), ("industry", "Industry", 2), ("orderline", "OrderLine", 40)], columns, [], {}),
     )
     given = {"run_id": "r", "budget": {"size_only": False, "joins_only": False}, "joins": [], "store": {"connection": "c"}, "refresh": False}
-    found = [[(t["name"], c["name"], kt["name"], kc["name"], score) for t, c, kt, kc, score in kit_profile.candidates(kit(given))] for kit in kits]
+    found = [[(t["name"], c["name"], kt["name"], kc["name"], score) for t, c, kt, kc, score in kit_relationships.candidates(kit(given))] for kit in kits]
     assert found == [
         [("Contact", "AccountID", "Account", "AccountID", 7)],
         [
@@ -457,3 +459,58 @@ def test_an_older_catalogs_shipped_manifest_is_refused_and_plain_init_brings_the
     assert "structures" in json.loads(shipped.read_text()) and {path: path.read_text() for path in (user, state)} == held
     _add(tenant, capsys, CRM, "Halverson CRM")
     assert json.loads((connection.home(catalog_root, CRM["id"]) / connection.RECORD_FILE).read_text())["profile"]["status"] == "partial"
+
+
+def test_project_discovery_and_connection_profile_publish_identical_files(catalog_root, project_dir, tenant, capsys):
+    from exchange_test_support import replay
+
+    from spotultra.commands.sources import discover
+    from spotultra.commands.sources.connection import context
+    from spotultra.core.project import PROJECT_FILE
+
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    result = _profiled(tenant, capsys, catalog_root, CRM)
+    connection_dir = connection.home(catalog_root, CRM["id"])
+    record = json.loads((connection_dir / connection.RECORD_FILE).read_text())
+    name = context.project_name(context.source_name(catalog_root, record), CRM["id"])
+    path = project_dir / PROJECT_FILE
+    config = yaml.safe_load(path.read_text())
+    config.update(name=name, data_sources=[record["data_source"]], source={"template": result["template"], "params": result["params"]})
+    path.write_text(yaml.safe_dump(config))
+    tenant.calls.clear()
+    reused = replay(tenant, project_dir, lambda project, work: discover.run(project, work, lambda line: None), "discover")
+    assert reused["reused"] == CRM["id"] and not tenant.calls
+    for output in (PROFILE_FILE, f"{WORK_DIR}/{DISCOVERY_DIR}/profile.json", f"{WORK_DIR}/{DISCOVERY_DIR}/model.draft.yaml"):
+        assert (project_dir / output).read_bytes() == (connection_dir / output).read_bytes()
+
+
+def test_files_refresh_retries_record_publication_without_rerunning_notebooks(catalog_root, tenant, capsys, monkeypatch):
+    from spotultra.core import raw
+    from spotultra.errors import ProjectError
+
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS, "--refresh"])
+    argv = plan["needs_user"]["then"][1:]
+    home = connection.home(catalog_root, CRM["id"])
+    work = home / WORK_DIR / DISCOVERY_DIR
+    record = home / connection.RECORD_FILE
+    paths = [home / PROFILE_FILE, work / "profile.json", work / "model.draft.yaml"]
+    before = record.read_bytes()
+    write_json = raw.write_json
+
+    def interrupt(path, value):
+        if path == record and "profile" in value:
+            raise ProjectError("fixture publication interrupted")
+        write_json(path, value)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(raw, "write_json", interrupt)
+        code, _, err = drive(argv, tenant, capsys)
+    assert code == 2 and "fixture publication interrupted" in err
+    assert record.read_bytes() == before and not any(path.exists() for path in paths)
+    tenant.calls.clear()
+    code, result, err = drive(argv, tenant, capsys)
+    assert code == 0 and result["status"] == "ok" and all(path.is_file() for path in paths), err
+    assert not any(tool in {"run_item_job", "deploy_item"} for tool, _ in tenant.calls)

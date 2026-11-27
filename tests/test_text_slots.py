@@ -23,7 +23,7 @@ def _texts(project_dir, report_dir, tmp_path, held: list[dict]) -> list[dict]:
         writer.load(report_dir / "report.yaml"),
         model,
         tmp_path / "out",
-        settings.report_template(project_dir),
+        settings.report_template(catalog_roots.catalog_root()),
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )

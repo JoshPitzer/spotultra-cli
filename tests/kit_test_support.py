@@ -9,7 +9,7 @@ from exchange_test_support import drive
 from spotultra import config, datafiles
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.sources.connection import kit_items, kit_source
-from spotultra.core import requirement
+from spotultra.core import library, requirement
 from spotultra.core import settings as catalog_settings
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import roots as catalog_roots
@@ -75,7 +75,9 @@ def _request(step, connection=CRM["id"], refresh=False, joins=None, name="CRM si
     details = {"type": kind, "path": f"https://onelake.dfs.fabric.microsoft.com/w/i/Files/{name}"}
     held = kit_request.store(connection, name, details, kinds)
     settings = {"budget": {}, "options": {}}
-    return kit_request.body(kit_request.run_id(connection, step), "ws", "lh", connection, "Files/x", settings, held, step == "plan", refresh, joins)
+    return kit_request.body(
+        kit_request.run_id(connection, step), "ws", "lh", connection, "Files/x", settings, held, step == "plan", refresh, joins, probe=library.probe()
+    )
 
 
 def _measured(lake, connection=CRM["id"], status="ok", rows=3):
@@ -359,7 +361,7 @@ def _tools(tenant):
 
 
 def _run_settings() -> dict:
-    return kit_request.flat_settings(catalog_settings.discovery())
+    return kit_request.flat_settings(catalog_settings.discovery(catalog_roots.catalog_root()))
 
 
 def _home(root: Path) -> Path:

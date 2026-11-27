@@ -1,5 +1,4 @@
 import datetime
-import os
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -43,6 +42,7 @@ class Project:
     home: Path | None = None
     connections: list = field(default_factory=list)
     sources: dict = field(default_factory=dict)
+    catalog: Path | None = None
 
     def path(self, name: str) -> Path:
         return self.dir / name
@@ -78,7 +78,7 @@ def evidence_folder(files: str | Path) -> Path:
     return Path(files) / EVIDENCE_DIR
 
 
-def load(project_dir: str | Path) -> Project:
+def load(project_dir: str | Path, *, workspace_override: str | None = None) -> Project:
     root = Path(project_dir).resolve()
     config_file = root / PROJECT_FILE
     texts, keys = _texts(), _keys()
@@ -93,7 +93,7 @@ def load(project_dir: str | Path) -> Project:
         raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=where, error=e.problem or e.context)) from None
     if not isinstance(given, dict):
         raise ProjectError(texts["not_mapping"].format(path=config_file))
-    workspace = os.environ.get("SPOTULTRA_WORKSPACE") or given.get(keys["workspace"])
+    workspace = workspace_override or given.get(keys["workspace"])
     source = given.get(keys["source"]) or {}
     if isinstance(source, dict) and isinstance(source.get(keys["params"]), dict):
         source = {**source, keys["params"]: _raw_params(config_file)}
@@ -102,10 +102,7 @@ def load(project_dir: str | Path) -> Project:
         raise ProjectError(texts["source_and_sources"].format(path=config_file))
     source = sources[next(iter(sources))] if sources else source
     model = given.get(keys["model"])
-    if model and (root / MODEL_FILE).exists():
-        raise ProjectError(texts["model_and_file"].format(path=config_file, model=model, model_file=MODEL_FILE))
-    if model and (root / CHECKS_FILE).exists():
-        raise ProjectError(texts["report_checks"].format(path=config_file, checks_file=CHECKS_FILE))
+    check_kind_files(root, model, given.get(keys["requirement"]), workspace)
     workspace_of_model = given.get(keys["model_workspace"])
     if workspace_of_model is not None and not model:
         raise ProjectError(texts["model_workspace"].format(path=config_file))
@@ -132,6 +129,18 @@ def load(project_dir: str | Path) -> Project:
         connections=given.get(keys["connections"]) or [],
         sources=sources,
     )
+
+
+def check_kind_files(root: Path, model: str | None, requirement: str | None, workspace: str | None) -> None:
+    if model and (root / MODEL_FILE).exists():
+        raise ProjectError(_texts()["model_and_file"].format(path=root / PROJECT_FILE, model=model, model_file=MODEL_FILE))
+    if model and (root / CHECKS_FILE).exists():
+        raise ProjectError(_texts()["report_checks"].format(path=root / PROJECT_FILE, checks_file=CHECKS_FILE))
+    if not model and (root / REPORT_FILE).exists():
+        instructions = config.data(*datafiles.EXCHANGE_INSTRUCTIONS)
+        requirement = requirement or instructions["placeholders"]["requirement"]
+        workspace = workspace if is_guid(str(workspace)) else instructions["catalog_placeholders"]["workspace"]
+        raise ProjectError(_texts()["report_in_model"].format(path=root / REPORT_FILE, requirement=requirement, workspace=workspace))
 
 
 def _sources(given: dict, config_file: Path) -> dict:
@@ -161,11 +170,10 @@ def is_guid(text: str) -> bool:
         return False
 
 
-def set_workflow(project_dir: str | Path, workflow: str) -> Path:
+def set_workflow(project: Project, workflow: str) -> Path:
     if workflow not in WORKFLOWS:
         raise ProjectError(_texts()["workflow_set"].format(workflows=config.listed(WORKFLOWS)))
-    config_file = Path(project_dir).resolve() / PROJECT_FILE
-    load(project_dir)
+    config_file = project.path(PROJECT_FILE)
     keys = _keys()
     lines = config_file.read_text().splitlines()
     kept = [line for line in lines if not re.match(keys["key_line"].format(key=keys["workflow"]), line)]
@@ -201,17 +209,17 @@ def _single(params: dict, config_file: Path) -> dict:
     return params
 
 
-def resolve_source(project: Project) -> dict:
-    return resolve(project.source)
+def resolve_source(project: Project, templates: dict) -> dict:
+    return resolve(project.source, templates)
 
 
-def resolve_sources(project: Project) -> dict[str | None, dict]:
+def resolve_sources(project: Project, templates: dict) -> dict[str | None, dict]:
     if not project.sources:
-        return {None: resolve(project.source)}
+        return {None: resolve(project.source, templates)}
     resolved, owners = {}, {}
     for name, given in project.sources.items():
         try:
-            resolved[name] = resolve(given, project.prefix(name))
+            resolved[name] = resolve(given, templates, project.prefix(name))
         except ProjectError as e:
             raise ProjectError(_texts()["in_source"].format(name=name, message=e)) from None
         for expression in resolved[name]["expressions"]:
@@ -221,11 +229,10 @@ def resolve_sources(project: Project) -> dict[str | None, dict]:
     return resolved
 
 
-def resolve(given: dict, prefix: str | None = None) -> dict:
+def resolve(given: dict, templates: dict, prefix: str | None = None) -> dict:
     keys, named = _spec(), _keys()
     source = dict(given)
     if named["template"] in source:
-        templates = library.sources()
         template = templates.get(source[named["template"]])
         if template is None:
             raise ProjectError(library.refusal("unknown_template", template=source[named["template"]], available=config.listed(templates)))

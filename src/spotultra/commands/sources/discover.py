@@ -1,23 +1,24 @@
 import json
 from collections.abc import Callable
+from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 
 from ... import config, datafiles
-from ...core import connection, naming, pbip, settings
+from ...core import connection, library, pbip, settings
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog.layout import DISCOVERY_KIND
 from ...core.discovery import draft, joins, models, profile, render
 from ...core.kit import result as kit_result
 from ...core.model import tmdl
-from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR, Project, resolve_source, resolve_sources
+from ...core.project import DISCOVERY_DIR, PROFILE_FILE, WORK_DIR, Project, resolve_source, resolve_sources
 from ...errors import ProjectError, ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
-from ..develop import guide
-from ..shared import connect, state, target
+from ..shared import catalog_context, connect, state, target
 from ..shared.publish import bind_refresh, deploying, navigation
 from ..shared.session import command_run, opening, output
+from . import publication
 
 
 def _source_keys() -> dict:
@@ -32,16 +33,25 @@ def _profile_json() -> str:
     return layout.names()["work_files"]["profile_json"]
 
 
-def run(project: Project, work: target.Work, log: Callable[[str], None] = print, replace: dict | None = None, into: Path | None = None) -> dict:
+def run(
+    project: Project,
+    work: target.Work,
+    log: Callable[[str], None] = print,
+    replace: dict | None = None,
+    into: Path | None = None,
+    *,
+    transaction: ExitStack | None = None,
+) -> dict:
     target.refuse_model_commands(project, "discover")
     if len(project.sources) > 1:
         return _merged(project, log)
-    source = resolve_source(project)
+    source = resolve_source(project, templates=library.sources())
+    root = catalog_context.root(project)
     folder_work = project.work / DISCOVERY_DIR
     workspace = project.workspace
-    name = naming.item(DISCOVERY_KIND, project.dir, project.name, project.requirement)
-    sample_rows = _limit(source)
-    navigate = navigation.model_source(project)["navigate"]
+    name = catalog_context.item(DISCOVERY_KIND, root, project.name, project.requirement)
+    sample_rows = _limit(source, root)
+    navigate = navigation.from_resolved(project, {project.first_source: source})["navigate"]
     listing = models.listing(name, source)
 
     def profiling(listed: list[dict]):
@@ -51,7 +61,7 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     records, choices = names["records"], names["decision"]["profile_choices"]
     decided = work.decide(names["decisions"]["profile"], lambda: _profile(project, workspace, listing, profiling, folder_work))
     if decided == choices["reuse"]:
-        reused = _reuse(project, source, folder_work, log, into)
+        reused = _reuse(project, source, folder_work, log, into, transaction)
         if reused:
             return reused
     result = {}
@@ -75,15 +85,18 @@ def run(project: Project, work: target.Work, log: Callable[[str], None] = print,
     found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
     profiles, summary = profiled(project, work, found, source, listed, freshness, log)
     summary[records["model_id"]] = model_id
-    recency = profile.recency(profiles, int(settings.rules(project.dir, project.requirement, project.report_template)["recency"]["gap_days"]))
+    recency = profile.recency(profiles, int(settings.rules(root, project.report_template)["recency"]["gap_days"]))
     if recency:
         summary[names["profile_record"]["recency"]] = recency
-    state.record(project, DISCOVERY_KIND, **{records["profiled_refresh_id"]: refresh_key})
     keys = names["profile_record"]
     unreadable = [instructions.text("discover_unreadable", name=u[keys["name"]], error=_failures(u, keys)) for u in summary[keys["unreadable"]]]
     for line in unreadable:
         log(line)
-    result.update({records["model_id"]: model_id}, **write(project, source, folder_work, summary, log, into))
+    with ExitStack() as local:
+        published = publication.write(project, source, folder_work, summary, log, into, transaction=transaction or local, **publication.draft_inputs(project))
+        result.update({records["model_id"]: model_id}, **published)
+        (transaction or local).enter_context(publication.restore_on_error(state.record_path(project)))
+        state.mark_profiled(project, DISCOVERY_KIND, refresh_key)
     notes = summary[keys["notes"]]
     return {**result, **({names["result"]["notes"]: notes} if notes else {}), **({names["result"]["unreadable"]: unreadable} if unreadable else {})}
 
@@ -126,9 +139,9 @@ def split(source: dict, row: dict) -> tuple[dict, dict]:
     return {c: v for c, v in row.items() if c not in marked}, kinds
 
 
-def _limit(source: dict) -> int | None:
+def _limit(source: dict, root: Path) -> int | None:
     key = _source_keys()["sample_rows"]
-    value = source.get(key) or settings.discovery().get(key)
+    value = source.get(key) or settings.discovery(root).get(key)
     return int(value) if value else None
 
 
@@ -166,7 +179,7 @@ def profiled(
         {keys["name"]: values[p][0].get(columns["name"]), keys["source"]: values[p][0], keys["source_kinds"]: values[p][1], keys["failed"]: failed[p]}
         for p in sorted(failed)
     ]
-    summarize = partial(profile.summarize, limit=_limit(source))
+    summarize = partial(profile.summarize, limit=_limit(source, catalog_context.root(project)))
     first = summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, None)
     candidates = joins.candidates(first)
     more = requests.Queries()
@@ -226,15 +239,6 @@ def _digest(model, folder_work: Path) -> str:
     return pbip.digest(pbip.parts(tmdl.write(model, folder_work)))
 
 
-def write(project: Project, source: dict, work: Path, summary: dict, log: Callable[[str], None], into: Path | None = None) -> dict:
-    work.mkdir(parents=True, exist_ok=True)
-    markdown, profiled = render.markdown(project.name, summary), render.to_json(summary)
-    written = _drafted(project, summary, source, work, log, into)
-    project.path(PROFILE_FILE).write_text(markdown)
-    (work / _profile_json()).write_text(profiled)
-    return written
-
-
 def _same_source(source: dict, profiled: dict) -> bool:
     names = layout.names()
     record, compared, params = names["connection_record"], names["profile_source"]["compared"], _source_keys()["params"]
@@ -248,7 +252,7 @@ def _same_source(source: dict, profiled: dict) -> bool:
 
 
 def _merged(project: Project, log: Callable[[str], None]) -> dict:
-    resolved = resolve_sources(project)
+    resolved = resolve_sources(project, templates=library.sources())
     names, found, missing = layout.names(), {}, []
     for name, given in project.sources.items():
         candidate = next(_candidates(project, given), None)
@@ -264,37 +268,14 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
         )
     summaries = {name: summary for name, (_, summary) in found.items()}
     work = project.work / DISCOVERY_DIR
-    work.mkdir(parents=True, exist_ok=True)
     texts = _texts()
-    project.path(PROFILE_FILE).write_text(
-        "\n".join(render.markdown(texts["source_title"].format(title=project.name, source=name), summary) for name, summary in summaries.items())
-    )
-    (work / _profile_json()).write_text(render.to_json({names["profile_record"]["sources"]: summaries}))
+    markdown = "\n".join(render.markdown(texts["source_title"].format(title=project.name, source=name), summary) for name, summary in summaries.items())
+    profiled = render.to_json({names["profile_record"]["sources"]: summaries})
     first = project.first_source
-    written = _drafted(project, draft.merged(summaries, first), resolved[first], work, log)
-    return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
-
-
-def _drafted(project: Project, summary: dict, source: dict, work: Path, log: Callable[[str], None], into: Path | None = None) -> dict:
-    names, texts = layout.names(), _texts()
-    drafted = into or (project.path(MODEL_FILE) if not project.path(MODEL_FILE).exists() else work / names["work_files"]["model_draft"])
-    drafted.write_text(
-        draft.model_yaml(
-            naming.item("semantic_model", project.dir, project.name, project.requirement),
-            summary,
-            source,
-            settings.rules(project.dir, project.requirement, project.report_template),
-        )
+    written = publication.write(
+        project, resolved[first], work, draft.merged(summaries, first), log, rendered=(markdown, profiled), **publication.draft_inputs(project)
     )
-    log(texts["drafted"].format(path=drafted, holds=config.listed(texts["draft_holds"]), steps=config.listed(texts["draft_steps"])))
-    log(guide.leaf("model", project, rules=True))
-    shown, profiled = names["result"], names["profile_record"]
-    return {
-        shown["tables"]: len(summary.get(profiled["tables"]) or []),
-        shown["joins"]: len(summary.get(profiled["joins"]) or []),
-        shown["profile"]: str(project.path(PROFILE_FILE)),
-        "draft": str(drafted),
-    }
+    return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
 
 
 def _candidates(project: Project, source: dict | None = None):
@@ -302,7 +283,7 @@ def _candidates(project: Project, source: dict | None = None):
     if not project.data_sources:
         return
     try:
-        root = catalog_roots.catalog_root()
+        root = catalog_context.root(project)
         mapping = catalog_mapping.mapping(root)
         tenant = catalog_roots.tenant()
     except SpotUltraError:
@@ -329,13 +310,17 @@ def _reusable(project: Project) -> bool:
     return next(_candidates(project), None) is not None
 
 
-def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None], into: Path | None = None) -> dict | None:
+def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None], into: Path | None, transaction: ExitStack | None) -> dict | None:
     for connection_id, home, profile_info, saved in _candidates(project):
         summary = json.loads(saved.read_text())
         names = layout.names()
         model_id = names["records"]["model_id"]
         log(_reused(connection_id, home, profile_info))
-        return {names["result"]["reused"]: connection_id, model_id: profile_info.get(model_id), **write(project, source, work, summary, log, into)}
+        return {
+            names["result"]["reused"]: connection_id,
+            model_id: profile_info.get(model_id),
+            **publication.write(project, source, work, summary, log, into, transaction=transaction, **publication.draft_inputs(project)),
+        }
     return None
 
 

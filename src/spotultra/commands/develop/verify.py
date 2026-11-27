@@ -8,7 +8,7 @@ from ...core.catalog.layout import REPORT_KIND
 from ...core.project import BUILD_DIR, CHECKS_FILE, Project
 from ...core.report import query as report_query
 from ...exchange import instructions, layout, requests, runs
-from ..shared import target
+from ..shared import catalog_context, target
 from ..shared.publish.loading import load_model
 from ..shared.session import command_run, opening
 
@@ -66,7 +66,7 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
         result[keys["checks"]] = _checks(answer, planned["checks"])
     if "visuals" in planned:
         result[keys["visuals"]] = _visuals(
-            answer, planned["visuals"], float(settings.rules(project.dir, project.requirement, project.report_template)["verify"]["slow_seconds"])
+            answer, planned["visuals"], float(settings.rules(catalog_context.root(project), project.report_template)["verify"]["slow_seconds"])
         )
         defaults = report_query.slicer_defaults(report_dir)
         if defaults:

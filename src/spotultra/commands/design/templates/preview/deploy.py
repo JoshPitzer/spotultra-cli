@@ -252,7 +252,7 @@ def _work(home: Path, args) -> target.Work:
 
     subject = layout.preview_subject(home / stored.WORK_DIR)
     run = runs.Run(
-        subject, args.command, command_run.arguments(args), runs.options(args, None), authorization.Authorized(lambda: stored.read(home), write), forget
+        subject, args.command, command_run.arguments(args), command_run.options(args, None), authorization.Authorized(lambda: stored.read(home), write), forget
     )
     return target.Work(run)
 

@@ -25,8 +25,8 @@ def test_init_writes_a_resolvable_project_for_every_template(workbench, template
     text = init_cmd.run(str(workbench / "p"), False, template, params, WORKSPACE, None, "Sales")
     loaded = project.load(workbench / "p")
     assert (loaded.name, loaded.workspace, loaded.source["template"]) == ("Sales", WORKSPACE, template)
-    assert project.resolve_source(loaded)["expressions"]["Source"]
-    table_m = project.resolve_source(loaded)["table_m"].strip()
+    assert project.resolve_source(loaded, templates=library.sources())["expressions"]["Source"]
+    table_m = project.resolve_source(loaded, templates=library.sources())["table_m"].strip()
     path = str(workbench / "p" / "spotultra.yaml")
     assert text.startswith(f"wrote {path}\n") and table_m in text
     assert len(text) <= len("wrote " + path) + len(table_m) + 200, len(text)
@@ -115,7 +115,7 @@ def test_guide_follows_the_project_step_to_its_workflow_close(project_dir):
     assert back.startswith("workflow: prototype") and "## Interactive report project" in back and project.load(project_dir).workflow == "prototype"
     assert workflow_cmd.run(str(project_dir)).startswith("workflow: prototype")
     with pytest.raises(ProjectError, match="one of:\nprototype\nproduction"):
-        project.set_workflow(project_dir, "staging")
+        project.set_workflow(loaded, "staging")
 
 
 def test_init_records_the_workflow_only_when_not_the_default(workbench):
@@ -232,7 +232,7 @@ def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_temp
     loaded = project.load(workbench / "p")
     declared = yaml.safe_load(given["text"]).get("parameters") or {}
     assert loaded.source == {"parameters": declared, **yaml.safe_load(given["text"]), "params": {**given["params"], key: value}, "template": "custom"}
-    resolved = project.resolve_source(loaded)
+    resolved = project.resolve_source(loaded, templates=library.sources())
     assert resolved["expressions"]["Source"] == given["source_m"] and resolved["table_m"].strip() in text
     assert set(resolved["expressions"]) == {*declared, "Source"}
     model = guide_cmd.run(str(workbench / "p"), "model")
@@ -246,7 +246,7 @@ def test_init_writes_a_source_file_into_spotultra_yaml_laid_over_the_custom_temp
         assert not (workbench / "q").exists()
     else:
         init_cmd.run(str(workbench / "q"), False, None, [], WORKSPACE, source_file=str(file))
-        assert set(project.resolve_source(project.load(workbench / "q"))["expressions"]) == {"Source"}
+        assert set(project.resolve_source(project.load(workbench / "q"), templates=library.sources())["expressions"]) == {"Source"}
 
 
 def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp_path):
@@ -256,3 +256,71 @@ def test_init_takes_exactly_one_of_template_source_file_and_model(workbench, tmp
         with pytest.raises(ProjectError, match="init needs one of:\n--template <source template> for a model project"):
             init_cmd.run(str(workbench / "p"), False, template, [], WORKSPACE, model=model, source_file=source_file)
     assert not (workbench / "p").exists()
+
+
+@pytest.mark.parametrize("registered", [False, True])
+def test_workflow_refuses_before_writing_outside_recorded_project(project_dir, tmp_path, registered):
+    folder = tmp_path / "other"
+    folder.mkdir()
+    guid = MODEL_PROJECT if registered else "00000000-0000-4000-8000-000000000091"
+    config_file = folder / "spotultra.yaml"
+    config_file.write_text(f"project: {guid}\nworkspace: {WORKSPACE}\n")
+    original = config_file.read_bytes()
+    with pytest.raises(ProjectError):
+        workflow_cmd.run(str(folder), "production")
+    assert config_file.read_bytes() == original
+
+
+def test_model_with_report_file_is_rejected_consistently_before_workflow_write(project_dir):
+    from spotultra.commands.shared.session import opening
+
+    (project_dir / "report.yaml").write_text("name: Example\n")
+    original = (project_dir / "spotultra.yaml").read_bytes()
+    for operation in (project.load, opening.open_project, lambda path: workflow_cmd.run(str(path), "production")):
+        with pytest.raises(ProjectError, match="does not belong in a semantic model project"):
+            operation(project_dir)
+    assert (project_dir / "spotultra.yaml").read_bytes() == original
+
+
+@pytest.mark.parametrize("override", [None, "", "00000000-0000-4000-8000-000000000092"])
+def test_workspace_override_is_applied_at_opening(project_dir, monkeypatch, override):
+    from spotultra.commands.shared.session import opening
+
+    if override is None:
+        monkeypatch.delenv("SPOTULTRA_WORKSPACE", raising=False)
+    else:
+        monkeypatch.setenv("SPOTULTRA_WORKSPACE", override)
+    assert opening.open_project(project_dir).workspace == (override or WORKSPACE)
+    assert project.load(project_dir).workspace == WORKSPACE
+    assert project.load(project_dir, workspace_override="explicit").workspace == "explicit"
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_init_checks_project_file_kind_before_writing(workbench, project_dir, tmp_path, existing, capsys):
+    from spotultra.cli import app
+
+    folder = project_dir if existing else tmp_path / "separate"
+    folder.mkdir(exist_ok=True)
+    (folder / "report.yaml").write_text("name: Separate report\n")
+    records = {path: path.read_bytes() for path in workbench.rglob("project.json")}
+    before = {path: path.read_bytes() for path in folder.iterdir() if path.is_file()}
+    argv = ["init", "--directory", str(folder), "--template", "adls-delta", "--param", "SourceUrl=u", "--workspace", WORKSPACE]
+    with pytest.raises(SystemExit) as stopped:
+        app.main([*argv, "--force"] if existing else argv)
+    assert stopped.value.code == 2 and "does not belong in a semantic model project" in capsys.readouterr().err
+    assert {path: path.read_bytes() for path in folder.iterdir() if path.is_file()} == before
+    assert {path: path.read_bytes() for path in workbench.rglob("project.json")} == records
+
+
+def test_misplaced_report_without_workspace_gives_an_actionable_command(project_dir, monkeypatch, capsys):
+    from spotultra.cli import app
+
+    monkeypatch.delenv("SPOTULTRA_WORKSPACE", raising=False)
+    config_file = project_dir / "spotultra.yaml"
+    config_file.write_text(HEAD + "name: Shop\n")
+    before = config_file.read_bytes()
+    (project_dir / "report.yaml").write_text("name: Separate report\n")
+    with pytest.raises(SystemExit) as stopped:
+        app.main(["workflow", "production", "-p", str(project_dir)])
+    assert stopped.value.code == 2 and "--workspace <workspace GUID>" in capsys.readouterr().err
+    assert config_file.read_bytes() == before

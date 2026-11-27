@@ -8,7 +8,6 @@ from ..errors import SpecError
 from .catalog import content as catalog_content
 from .catalog import layout as catalog_layout
 from .catalog import records as catalog_records
-from .catalog import roots as catalog_roots
 from .catalog import templates as catalog_templates
 from .report import theme
 from .report.template import scalars as template_scalars
@@ -35,31 +34,17 @@ def palette_baseline(root: Path) -> dict:
     return data
 
 
-def report_template(project_dir: Path | None, requirement: str | None = None, override: dict | None = None, chosen: str | None = None) -> dict:
-    folder = template_dir(project_dir, requirement, chosen)
-    template = catalog_content.read_report_template(folder)
-    problems = problems_in(folder, template, override)
-    if problems:
-        raise SpecError(config.listed(problems))
-    return template
+def report_template(root: Path, override: dict | None = None, chosen: str | None = None) -> dict:
+    return report_template_in(template_dir(root, chosen), override)
 
 
-def template_problems(
-    project_dir: Path | None, requirement: str | None, override: dict | None = None, template: dict | None = None, chosen: str | None = None
-) -> list[str]:
-    folder = template_dir(project_dir, requirement, chosen)
-    template = template if template is not None else catalog_content.read_report_template(folder)
-    return problems_in(folder, template, override)
-
-
-def template_dir(project_dir: Path | None, requirement: str | None = None, chosen: str | None = None) -> Path:
-    root = _root(project_dir, requirement)
+def template_dir(root: Path, chosen: str | None = None) -> Path:
     return catalog_templates.locate_report_template(root, chosen) if chosen else catalog_records.report_template_dir(root)
 
 
-def report_template_in(folder: Path) -> dict:
+def report_template_in(folder: Path, override: dict | None = None) -> dict:
     template = catalog_content.read_report_template(folder)
-    problems = problems_in(folder, template)
+    problems = problems_in(folder, template, override)
     if problems:
         raise SpecError(config.listed(problems))
     return template
@@ -128,24 +113,12 @@ class _Dumper(yaml.SafeDumper):
         return True
 
 
-def report_template_file(project_dir: Path | None, requirement: str | None, kind: str, chosen: str | None = None) -> Path:
-    return template_dir(project_dir, requirement, chosen) / f"{kind}.yaml"
+def rules(root: Path, chosen: str | None = None) -> dict:
+    return report_template(root, chosen=chosen)["rules"]
 
 
-def rules(project_dir: Path, requirement: str | None = None, chosen: str | None = None) -> dict:
-    return report_template(project_dir, requirement, chosen=chosen)["rules"]
-
-
-def report_template_here() -> dict:
-    return report_template(None)
-
-
-def visuals(project_dir: Path | None = None, requirement: str | None = None, chosen: str | None = None) -> dict:
-    return report_template(project_dir, requirement, chosen=chosen)["visuals"]
-
-
-def discovery() -> dict:
-    path = catalog_roots.catalog_root() / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
+def discovery(root: Path) -> dict:
+    path = root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
     if not path.is_file():
         raise SpecError(_texts()["no_discovery"].format(path=path))
     try:
@@ -155,10 +128,6 @@ def discovery() -> dict:
     if not isinstance(data, dict):
         raise SpecError(_texts()["no_discovery"].format(path=path))
     return data
-
-
-def _root(project_dir: Path | None, requirement: str | None) -> Path:
-    return catalog_roots.catalog_root()
 
 
 def _separator() -> str:

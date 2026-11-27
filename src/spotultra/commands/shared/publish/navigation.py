@@ -16,9 +16,13 @@ def model_source(project: Project) -> dict | None:
     if not project.source:
         return None
     try:
-        resolved = resolve_sources(project)
+        resolved = resolve_sources(project, templates=library.sources())
     except ProjectError as e:
         return {"error": str(e)}
+    return from_resolved(project, resolved)
+
+
+def from_resolved(project: Project, resolved: dict) -> dict:
     profiled = _profile_rows(project)
     template_key, laid = library.spec_keys()[PROJECT_FILE]["template"], layout.names()["profile_source"]["laid_over"]
     given = project.named_sources

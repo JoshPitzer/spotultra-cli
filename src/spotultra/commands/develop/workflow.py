@@ -1,18 +1,22 @@
+from dataclasses import replace
+
 from ... import config, datafiles
 from ...core import project as project_spec
 from ...core.project import PROJECT_FILE, WORKFLOWS
 from ...exchange import layout
+from ..shared.session import opening
 from . import guide
 
 
 def run(project_dir: str, name: str | None = None) -> str:
+    project = opening.open_project(project_dir)
     if name:
-        project_spec.set_workflow(project_dir, name)
-    project = project_spec.load(project_dir)
+        project = replace(project, workflow=name)
     chosen = config.data(*datafiles.MESSAGES_DEVELOP)["workflow"]["chosen"].format(workflow=project.workflow, path=project.path(PROJECT_FILE))
-    if name == WORKFLOWS[1] and not project.report_only:
-        return guide.join(chosen, guide.leaf(guide.section_name("hardening"), project))
-    return guide.join(chosen, guide.run(project_dir))
+    following = guide.leaf(guide.section_name("hardening"), project) if name == WORKFLOWS[1] and not project.report_only else guide.project_guide(project)
+    if name:
+        project_spec.set_workflow(project, name)
+    return guide.join(chosen, following)
 
 
 def register(command) -> None:

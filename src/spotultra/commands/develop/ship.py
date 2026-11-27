@@ -11,7 +11,7 @@ from ...core.project import REPORT_FILE, WORKFLOWS, Project
 from ...core.report import writer as report_writer
 from ...errors import Pause, ProjectError, SpotUltraError
 from ...exchange import instructions, layout, runs
-from ..shared import connect, state, target
+from ..shared import catalog_context, connect, state, target
 from ..shared.publish import bind_refresh, building, deploying, deployment, loading, member_palette, refreshing
 from ..shared.session import command_run, opening, output
 from . import check, remediation, verify
@@ -289,7 +289,7 @@ def _report(
         found = target.resolve(project)
     model_id = found.model_id
     spec = report_writer.load(project.path(REPORT_FILE))
-    template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
+    template = settings.report_template(catalog_context.root(project), project.theme, project.report_template)
     wanted, queries = member_palette.palette_queries(project, spec, model, template)
     asks = [target.workspace_ask(found.workspace_id)] + ([runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)] if queries else [])
     answers = work.round(asks)

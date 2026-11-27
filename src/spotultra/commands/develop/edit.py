@@ -6,12 +6,13 @@ import yaml
 from ... import config, datafiles
 from ...core import settings, specyaml
 from ...core.model import edit as editor
+from ...core.model import references
 from ...core.model import spec as model_spec
 from ...core.model.editing import yaml_text as edit_yaml_text
 from ...core.project import MODEL_FILE, Project
 from ...errors import ProjectError, SpecError
 from ...exchange import instructions, layout
-from ..shared import target
+from ..shared import catalog_context, target
 from ..shared.publish import loading, navigation
 from ..shared.session import opening
 from . import check
@@ -97,12 +98,12 @@ def _errors(project: Project, path: Path, text: str) -> tuple[list[str], list[st
     location = _location()
     try:
         model, warnings, messages, locations = model_spec.parse(
-            path, navigation.model_source(project), text, settings.rules(project.dir, project.requirement, project.report_template), loading.model_name(project)
+            path, navigation.model_source(project), text, settings.rules(catalog_context.root(project), project.report_template), loading.model_name(project)
         )
     except SpecError as e:
         return [location.sub("", m) for m in str(e).splitlines()], []
     if not messages:
-        check.resolve(model, locations, messages, warnings)
+        references.resolve(model, locations, messages, warnings)
     return list(dict.fromkeys(location.sub("", m) for m in messages)), warnings
 
 

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ....core import library, naming
+from ....core import library
 from ....core.kit import names as kit_names
 from ....core.kit import pipeline as kit_pipeline
 from ....core.kit import request
@@ -8,7 +8,8 @@ from ....core.kit import result as kit_result
 from ....core.profiling import resolve
 from ....errors import ProjectError
 from ....exchange import layout
-from . import kit_items, kit_passes, kit_profile, kit_state, messages
+from ...shared import catalog_context
+from . import kit_items, kit_passes, kit_relationships, kit_state, messages
 
 
 def setup(root: Path, entry: dict, connection_type: str, name: str) -> dict:
@@ -46,7 +47,7 @@ class Source:
             keys["notebook"]: self.items[kinds["notebook"]],
         }
         text = kit_pipeline.definition(entry[layout.names()["profiling_manifest"]["slot"]], self.source[keys["resolved"]], ids, values)
-        name = naming.item(self.kind, self.root, route["pipeline_name"].format(name=route["name"], connection=self.connection_id))
+        name = catalog_context.item(self.kind, self.root, route["pipeline_name"].format(name=route["name"], connection=self.connection_id))
         found = kit_items.deploy(self.work, self.workspace, [("pipeline", self.state, name, [kit_items.part(kit_names.pipeline()["part"], text)])], self.say)
         self.job = ("pipeline", found[self.kind], self.kind)
         names = layout.names()
@@ -94,7 +95,7 @@ class Source:
         planned = self._completed_plan()
         if kit_result.stored(planned) is not None:
             return planned
-        self.pairs, self.left = kit_profile.planned_pairs(planned, request.join_cap(self.run_settings))
+        self.pairs, self.left = kit_relationships.planned_pairs(planned, request.join_cap(self.run_settings))
         return self._completed_plan() if self.pairs else planned
 
     def measure(self, name: str) -> dict:
@@ -110,7 +111,7 @@ class Source:
         raise self._unfinished(name)
 
     def related(self, measured: dict) -> dict:
-        return kit_profile.source_related(measured, self.left, request.join_cap(self.run_settings))
+        return kit_relationships.source_related(measured, self.left, request.join_cap(self.run_settings))
 
     def done(self) -> None:
         kit_state.record(self.state, self.kind, **{layout.names()["records"]["kit_run"]: None})

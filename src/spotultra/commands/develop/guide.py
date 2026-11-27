@@ -16,7 +16,7 @@ from ...core.report.template import options as template_options
 from ...errors import ProjectError, SpecError, SpotUltraError
 from ...exchange import instructions
 from ...exchange import layout as exchange_layout
-from ..shared import state
+from ..shared import catalog_context, state
 from ..shared.session import opening
 
 
@@ -46,6 +46,10 @@ def run(project_dir: str | None = None, section: str | None = None, reference: s
         return template_section(project, report_template)
     if section:
         return leaf(section, project)
+    return project_guide(project, reference)
+
+
+def project_guide(project: Project | None, reference: str = "") -> str:
     if project is None:
         return join(_body(), reference)
     if project.report_only:
@@ -105,7 +109,7 @@ def rules_section(group: str, project: Project | None = None, report_template: s
 
 
 def _template(project: Project | None, report_template: str | None) -> tuple | None:
-    root = catalog_roots.catalog_root(required=bool(project) or report_template is not None)
+    root = catalog_context.root(project) if project else catalog_roots.catalog_root(required=report_template is not None)
     if root is None:
         return None
     chosen = report_template or (project.report_template if project else None)

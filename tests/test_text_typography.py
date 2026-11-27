@@ -31,7 +31,7 @@ def test_report_titles_use_the_templates_typography_with_the_reports_own_words(p
         writer.load(report_dir / "report.yaml"),
         model,
         tmp_path / "out",
-        settings.report_template(project_dir),
+        settings.report_template(catalog_roots.catalog_root()),
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )

@@ -105,6 +105,11 @@ visual_vocabulary:
   no_vocabulary: "the prebound visual catalog needs its declared native vocabulary"
   prebound_entries: "prebound visuals entries need ids and definitions"
 project:
+  report_in_model: >-
+    {path} does not belong in a semantic model project: an interactive report is a project of its own under projects/interactive-reports, bound
+    to the deployed model. Run `spotultra init --requirement {requirement} --model <dataset GUID of the deployed model> --workspace {workspace}`,
+    move report.yaml into the folder it prints, and ship from there
+    (`spotultra guide report-project`).
   not_found: "{path} not found; see `spotultra guide`"
   not_mapping: "{path}: expected keys:\nname\nworkspace\nsource\nconnection"
   model_and_file: "{path}: `model: {model}` references a deployed model, but {model_file} is also present; a project holds one or the other"

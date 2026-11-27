@@ -5,18 +5,12 @@ from .. import library
 from ..model.semantic import Column, Model, Table
 
 
-def settings() -> dict:
-    return library.probe()
-
-
-def model(name: str, expressions: dict) -> Model:
-    conf = settings()
+def model(name: str, expressions: dict, conf: dict) -> Model:
     table = Table(conf["table"], conf["walker_m"].strip(), [Column(conf["columns"][k], t) for k, t in conf["column_types"].items()])
     return Model(name, [table], dict(expressions))
 
 
-def summarize(rows: list[dict]) -> dict:
-    conf = settings()
+def summarize(rows: list[dict], conf: dict) -> dict:
     known, marker, kinds = conf.get("formats") or {}, conf["delta_marker"], conf["kinds"]
     kind_column, name, path, extension = (conf["columns"][k] for k in ("kind", "name", "path", "extension"))
     record, dataset = library.exchange_names()["connection_record"], library.exchange_names()["probe_dataset"]
@@ -53,11 +47,11 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
-def choose_template(connection_type: str | None, summary: dict) -> tuple[str | None, str]:
+def choose_template(connection_type: str | None, summary: dict, templates: dict) -> tuple[str | None, str]:
     texts, record = config.data(*datafiles.MESSAGES_CORE_DISCOVERY)["probe"], library.exchange_names()["connection_record"]
     wanted = (connection_type or "").lower()
     fmt = summary.get(record["format"])
-    candidates = {name: t for name, t in library.sources().items() if ((t.get("connection") or {}).get("type") or "").lower() == wanted}
+    candidates = {name: t for name, t in templates.items() if ((t.get("connection") or {}).get("type") or "").lower() == wanted}
     if not candidates:
         return None, texts["unbound"].format(type=connection_type)
     if not fmt:

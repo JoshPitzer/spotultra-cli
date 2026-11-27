@@ -4,6 +4,7 @@ import pytest
 from visual_test_support import template_rules
 
 from spotultra.core import dax, settings
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
 from spotultra.errors import ProjectError, SpecError
@@ -61,7 +62,7 @@ def test_rejects_unknown_column_keys(project_dir):
 
 
 def test_writes_tmdl(project_dir, tmp_path):
-    model, _ = model_spec.load(project_dir / "model.yaml", rules=settings.rules(project_dir))
+    model, _ = model_spec.load(project_dir / "model.yaml", rules=settings.rules(catalog_roots.catalog_root()))
     root = tmdl.write(model, tmp_path / "out")
     order = (root / "definition" / "tables" / "Order.tmdl").read_text()
     assert order.startswith("table Order\n")

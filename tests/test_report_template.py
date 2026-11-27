@@ -18,6 +18,7 @@ from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.catalog import records as catalog_records
+from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.catalog import templates as catalog_templates
 from spotultra.errors import ProjectError, SpecError
 
@@ -71,7 +72,7 @@ def test_new_can_copy_another_template_and_become_the_default(at_catalog):
     assert second["from"] == first["report_template"] and second["default"] is True
     assert _files(second_dir) == _files(first_dir) and "views: 5" in (second_dir / "rules.yaml").read_text()
     assert catalog_records.report_template_dir(root) == second_dir
-    assert settings.report_template_here()["rules"]["limits"]["views"] == 5
+    assert settings.report_template(catalog_roots.catalog_root())["rules"]["limits"]["views"] == 5
     unknown = r"no report template is called 'Third'; `spotultra report-template` lists them; known:\nSecond \(\w{8}…\)"
     with pytest.raises(ProjectError, match=unknown) as missing:
         catalog_templates.locate_report_template(root, "Third")
@@ -98,13 +99,13 @@ def test_a_unique_id_prefix_names_a_template_and_a_shared_prefix_is_refused(at_c
 def test_a_project_reads_the_template_it_names(at_catalog, project_dir, report_dir, capsys, monkeypatch):
     house = report_template.run("new", None, name="House")
     report_template.run("set", "House", values=["theme.name=House", "rules.limits.views=3"])
-    assert settings.report_template(report_dir)["theme"]["name"] == "SpotUltra"
+    assert settings.report_template(catalog_roots.catalog_root())["theme"]["name"] == "SpotUltra"
     for reference in ("House", house["report_template"]):
-        chosen = settings.report_template(report_dir, chosen=reference)
-        assert chosen["theme"]["name"] == "House" and settings.rules(project_dir, chosen=reference)["limits"]["views"] == 3
-        assert settings.template_dir(report_dir, None, reference).name == house["report_template"]
+        chosen = settings.report_template(catalog_roots.catalog_root(), chosen=reference)
+        assert chosen["theme"]["name"] == "House" and settings.rules(catalog_roots.catalog_root(), chosen=reference)["limits"]["views"] == 3
+        assert settings.template_dir(catalog_roots.catalog_root(), reference).name == house["report_template"]
     with pytest.raises(ProjectError, match="no report template is called 'Loft'"):
-        settings.report_template(report_dir, chosen="Loft")
+        settings.report_template(catalog_roots.catalog_root(), chosen="Loft")
     (report_dir / "spotultra.yaml").write_text(
         f"project: {REPORT_PROJECT}\nname: Shop Report\nworkspace: {WORKSPACE}\nmodel: {BOUND_MODEL}\nreport_template: House\n"
     )
@@ -167,7 +168,7 @@ def test_set_writes_only_the_files_it_changes_and_moves_the_modified_time(at_cat
     assert after["layout"] == before["layout"]
     assert after["theme"].startswith("# theme.yaml, maintained by `spotultra report-template set`")
     assert _record(folder)["modified_utc"] == "2030-01-02T03:04:05Z"
-    read = settings.report_template_here()
+    read = settings.report_template(catalog_roots.catalog_root())
     assert read["theme"]["colors"]["accent"] == "#112233" and read["rules"]["limits"]["views"] == 6
     monkeypatch.setattr(config, "now", lambda: "2031-01-01T00:00:00Z")
     unchanged = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, values=["rules.limits.views=6", "theme.colors.accent=#112233"])
@@ -235,7 +236,7 @@ def test_set_takes_a_file_of_values_and_merges_it_deep(at_catalog, tmp_path):
     result = report_template.run("set", catalog_layout.DEFAULT_TEMPLATE, file=str(values))
     assert result["changed"] == ["theme.name", "theme.colors.accent", "layout.fit.inner", "styles.wording.open_button"]
     assert result["files"] == ["theme.yaml", "layout.yaml", "styles.yaml"]
-    read = settings.report_template_here()
+    read = settings.report_template(catalog_roots.catalog_root())
     assert read["theme"]["name"] == "Halverson" and read["layout"]["fit"]["inner"] == 40 and read["layout"]["fit"]["pt_px"] == 1.333
     assert read["styles"]["wording"]["open_button"] == "See {name}" and read["styles"]["wording"]["back_button"]
     values.write_text("- not a mapping\n")
@@ -277,7 +278,7 @@ def test_a_value_that_yaml_cannot_read_is_text_so_slots_and_placeholders_need_no
         ],
     )
     assert result["changed"] == ["rules.prior_year.name"] and result["files"] == ["rules.yaml"]
-    read = settings.report_template_here()
+    read = settings.report_template(catalog_roots.catalog_root())
     assert read["power-bi-theme"]["foreground"] == "{{colors.ink}}" and read["rules"]["prior_year"]["name"] == "{measure} Prior Year (PY)"
     assert read["styles"]["wording"]["open_button_label"] == "{name}" and read["rules"]["model"]["key_suffix"] == " Key"
     with pytest.raises(SpecError, match=r"power-bi-theme\.yaml: foreground: slot \{\{colors\.nope\}\} names no theme value"):
@@ -306,10 +307,10 @@ def test_default_switches_the_template_every_read_uses(at_catalog):
     original = catalog_records.report_template_dir(root)
     made = report_template.run("new", None, name="House")
     report_template.run("set", "House", values=["rules.limits.views=3"])
-    assert settings.report_template_here()["rules"]["limits"]["views"] == 8
+    assert settings.report_template(catalog_roots.catalog_root())["rules"]["limits"]["views"] == 8
     switched = report_template.run("default", "house")
     assert switched == {"default": made["report_template"], "name": "House"}
-    assert catalog_records.report_template_dir(root) != original and settings.report_template_here()["rules"]["limits"]["views"] == 3
+    assert catalog_records.report_template_dir(root) != original and settings.report_template(catalog_roots.catalog_root())["rules"]["limits"]["views"] == 3
     assert json.loads(catalog_records.report_templates_index(root).read_text()) == {"default": made["report_template"]}
     report_template.run("default", catalog_layout.DEFAULT_TEMPLATE)
     assert catalog_records.report_template_dir(root) == original
@@ -376,7 +377,7 @@ def test_a_forced_init_rewrites_the_shipped_template_by_name_and_keeps_the_user_
         ("House", True, house.name),
         (catalog_layout.DEFAULT_TEMPLATE, False, shipped.name),
     ]
-    assert settings.report_template_here()["theme"]["colors"]["ink"] == "#000000"
+    assert settings.report_template(catalog_roots.catalog_root())["theme"]["colors"]["ink"] == "#000000"
     assert yaml.safe_load((shipped / "theme.yaml").read_text())["colors"]["ink"] == "#111318"
     assert _record(shipped)["created_utc"] == created
     (shipped / catalog_layout.TEMPLATE_RECORD).unlink()

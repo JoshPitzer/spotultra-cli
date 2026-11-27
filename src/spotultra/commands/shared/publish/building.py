@@ -1,12 +1,12 @@
 from .... import config, datafiles
-from ....core import naming, settings
+from ....core import settings
 from ....core.catalog.layout import REPORT_KIND
 from ....core.model import tmdl
 from ....core.model.semantic import Model
 from ....core.project import BUILD_DIR, REPORT_FILE, Project
 from ....core.report import writer as report_writer
 from ....exchange import layout
-from .. import target
+from .. import catalog_context, target
 from .loading import load_model, model_for_report
 from .member_palette import report_palette_members
 
@@ -37,11 +37,12 @@ def build_report(
     spec = report_writer.load(project.path(REPORT_FILE))
     if project.report_only:
         spec.setdefault(
-            config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]["name"], naming.item(REPORT_KIND, project.dir, project.name, project.requirement)
+            config.data(*datafiles.PROJECT_SPEC_KEYS)["report.yaml"]["name"],
+            catalog_context.item(REPORT_KIND, catalog_context.root(project), project.name, project.requirement),
         )
     names = layout.names()
     data_source = names["xmla_source"].format(endpoint=config.get("cloud", "powerbi_xmla"), workspace=workspace_name)
-    template = settings.report_template(project.dir, project.requirement, project.theme, project.report_template)
+    template = settings.report_template(catalog_context.root(project), project.theme, project.report_template)
     if members is None:
         members = report_palette_members(project, spec, model, template, work, bound)
     model_id = bound.model_id if bound is not None and workspace_name else None

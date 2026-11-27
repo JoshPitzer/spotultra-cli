@@ -3,6 +3,7 @@ from pathlib import Path
 
 from .... import config, datafiles
 from ....core import naming, pbip
+from ....core.catalog import naming as catalog_naming
 from ....core.kit import names as kit_names
 from ....core.kit import notebook
 from ....exchange import instructions, layout, runs
@@ -74,5 +75,6 @@ def items(root: Path, work, workspace: str, say) -> dict[str, str]:
     route = kit_names.route()
     kinds = route["kinds"]
     defined = {"notebook": notebook_parts()}
-    wanted = [(kind, kit_state.path(root), naming.item(kinds[kind], root, route["name"]), defined.get(kind)) for kind in route["shared"]]
+    patterns = catalog_naming.naming(root)
+    wanted = [(kind, kit_state.path(root), naming.render(patterns, kinds[kind], route["name"]), defined.get(kind)) for kind in route["shared"]]
     return deploy(work, workspace, wanted, say)

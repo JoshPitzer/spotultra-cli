@@ -2,6 +2,7 @@ import json
 import secrets
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,21 +46,13 @@ class Authorization(Protocol):
     def record(self, workspace: str) -> None: ...
 
 
-def options(args, project: Path | None) -> Options:
-    return Options(
-        bool(getattr(args, instructions.dest("authorized"), False)),
-        bool(getattr(args, instructions.dest("approved"), False)),
-        list(getattr(args, instructions.ARGV, None) or []),
-        project,
-    )
-
-
 _open: ContextVar[tuple["Run", ...]] = ContextVar("spotultra_runs", default=())
 
 
-def finish() -> None:
-    for run in _open.get():
-        run.finish()
+def finish(complete: bool = True) -> None:
+    if complete:
+        for run in _open.get():
+            run.finish()
     _open.set(())
 
 
@@ -96,6 +89,7 @@ class Run:
         authorization: Authorization | None = None,
         forget: Callable[[str], None] | None = None,
     ):
+        self._retain_for_retry = False
         self.subject, self.command, self.given = subject, command, given
         self.arguments = json.loads(json.dumps(arguments, default=str))
         self.authorization, self.forget = authorization, forget
@@ -117,7 +111,17 @@ class Run:
         path.parent.mkdir(parents=True, exist_ok=True)
         storage.atomic_json(path, self.record)
 
+    @contextmanager
+    def retry_local_failure(self):
+        try:
+            yield
+        except Exception:
+            self._retain_for_retry = True
+            raise
+
     def finish(self) -> None:
+        if self._retain_for_retry:
+            return
         if self.record is not None and not self.record.get(self.keys["finished"]) and layout.run_file(self.subject).parent.is_dir():
             self.record[self.keys["finished"]] = True
             self._save()
