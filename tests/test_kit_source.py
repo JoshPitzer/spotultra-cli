@@ -1,13 +1,29 @@
 import base64
 import json
-import re
+import shutil
 
 import pytest
 import yaml
 from conftest import drive
-from test_kit_route import SQL, WS, _fabric, _source, _tools
+from kit_test_support import (
+    PARENT,
+    SOURCE,
+    SQL,
+    TYPES,
+    WS,
+    Lake,
+    SourceLake,
+    _body,
+    _catalog_answer,
+    _measured,
+    _request,
+    _result,
+    _source_cells,
+    drive_pipeline,
+    sql_answer,
+)
+from test_kit_route import _fabric, _source, _tools
 
-from spotultra import config, datafiles
 from spotultra.commands.sources.connection import kit_items, kit_profile, kit_source, kit_state
 from spotultra.core import connection, library
 from spotultra.core.discovery import joins
@@ -327,133 +343,12 @@ def test_an_adopted_run_for_another_request_is_waited_for_and_then_the_cli_runs_
     assert [r["budget"]["size_only"] for r in kit.asked] == [True, True] and len(tenant.jobs) == 3
 
 
-SOURCE = {
-    "crm.Account": {"AccountID": [1, 2, 3], "Status": ["A", "A", "I"]},
-    "crm.Contact": {"ContactID": [1, 2, 3, 4], "AccountID": [1, 1, 2, 3], "OwnerAccountID": [1, 2, 9, None], "ParentAccountID": [1, 2, 2, 3]},
-}
-TYPES = {"AccountID": "int", "ContactID": "int", "OwnerAccountID": "int", "ParentAccountID": "int", "Status": "nvarchar"}
-FOREIGN = [("FK_Contact_Account", "AccountID", 1), ("FK_Contact_Owner", "OwnerAccountID", 0)]
-
-
-def _catalog_answer(kind):
-    tables = [
-        {"schema_name": "crm", "table_name": t[4:], "table_type": "TABLE", "row_count": len(next(iter(c.values()))), "bytes": 1000} for t, c in SOURCE.items()
-    ]
-    columns = [
-        {"schema_name": "crm", "table_name": t[4:], "column_name": n, "ordinal": i, "data_type": TYPES[n], "nullable": 0 if n.endswith("ID") and i == 1 else 1}
-        for t, c in SOURCE.items()
-        for i, n in enumerate(c, 1)
-    ]
-    keys = [
-        {"schema_name": "crm", "table_name": t[4:], "constraint_name": "PK", "constraint_type": "PRIMARY KEY", "column_name": next(iter(c)), "ordinal": 1}
-        for t, c in SOURCE.items()
-    ]
-    foreign = [
-        {
-            "constraint_name": name,
-            "schema_name": "crm",
-            "table_name": "Contact",
-            "column_name": column,
-            "ordinal": 1,
-            "ref_schema_name": "crm",
-            "ref_table_name": "Account",
-            "ref_column_name": "AccountID",
-            "is_enabled": 1,
-            "is_trusted": trusted,
-        }
-        for name, column, trusted in FOREIGN
-    ]
-    return {"tables": tables, "columns": columns, "keys": keys, "foreign_keys": foreign}.get(kind, [])
-
-
 def _answer(item):
-    name, query = item["name"], item["query"]
-    table = next((t for t in SOURCE if f"[{t[4:]}]" in query), None)
-    if name.startswith("meta_"):
-        return _catalog_answer(name[5:])
-    held = SOURCE[table] if table else {}
-    if "_measures_" in name:
-        rows = []
-        for col, metric in re.findall(r"\(N'([^']*)', N'([^']*)',", query):
-            values = held.get(col, [])
-            present = [v for v in values if v is not None]
-            metrics = {
-                "rows": len(next(iter(held.values()))),
-                "nonnull": len(present),
-                "nonnull_any": len(present),
-                "blank": sum(isinstance(v, str) and not v.strip() for v in present),
-                "min_len": min((len(str(v)) for v in present), default=None),
-                "max_len": max((len(str(v)) for v in present), default=None),
-                "distinct_approx": len(set(present)),
-                "distinct": len(set(present)),
-                "min": min(present, default=None),
-                "max": max(present, default=None),
-            }
-            value = 0 if metric.startswith("cast_") else metrics.get(metric)
-            rows.append({"column_name": col, "measure": metric, "value": str(value) if value is not None else None})
-        return rows
-    if "_top_" in name:
-        return [{"column_name": c, "value": v, "frequency": vs.count(v)} for c, vs in held.items() if f"[{c}]" in query for v in sorted(set(vs), key=str)]
-    if name.endswith("_rows"):
-        return [{"row_count": len(next(iter(held.values())))}]
-    if name.endswith("_orphans"):
-        column = next(c for c in ("OwnerAccountID", "ParentAccountID", "AccountID") if f"[{c}]" in query)
-        keys = set(SOURCE["crm.Account"]["AccountID"])
-        return [{"orphan_rows": sum(1 for v in SOURCE["crm.Contact"][column] if v is not None and v not in keys)}]
-    return [{"duplicate_keys": 0, "duplicate_rows": 0}]
-
-
-def _source_cells():
-    notebook = json.loads(base64.b64decode(kit_items.notebook_parts()[0]["payload"]))
-    found = {}
-    for cell in notebook["cells"]:
-        if cell["cell_type"] == "code" and "kit-adapter" not in cell["metadata"].get("tags", []):
-            exec("".join(cell["source"]), found)
-    return found
-
-
-class SourceLake:
-    def __init__(self):
-        from test_kit_store import Lake
-
-        self.lake, self.answers, self.asked = Lake(), {}, []
-
-    def __getattr__(self, name):
-        return getattr(self.lake, name)
-
-    def list_files(self, rel):
-        prefix = rel + "/"
-        return [k[len(prefix) :] for k in [*self.answers, *self.lake.files] if k.startswith(prefix) and "/" not in k[len(prefix) :]]
-
-    def read_rows_many(self, rels):
-        return {rel: self.answers.get(rel, []) for rel in rels}
+    return sql_answer(item, _catalog_answer)
 
 
 def _pipeline(cells, lake, body, rounds=40, missing=()):
-    cells["request_file"] = kit_request.source_request_file(body["run_id"], body)
-    cells["run_request"](lake, body, 0)
-    for i in range(1, rounds):
-        nxt = json.loads(lake.files[cells["run_file"](body["run_id"], "next")])
-        if not nxt:
-            break
-        for item in nxt:
-            lake.asked.append(item["name"])
-            if item["name"] not in missing:
-                lake.answers[cells["answers_folder"](body["run_id"]) + "/" + item["file"]] = _answer(item)
-        cells["run_request"](lake, body, i)
-    return json.loads(lake.files[kit_request.result_file(body["run_id"])])
-
-
-def _body(catalog_root, run, size_only, joins=None, refresh=False):
-    _, entry = entries.entry(catalog_root, "SQL")
-    setup = kit_source.setup(catalog_root, entry, "SQL", "CRM database")
-    held = kit_request.store(SQL["id"], "CRM", SQL["connectionDetails"], entries.contents(catalog_root, entry))
-    shipped = kit_request.run_settings(yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text()))
-    settings = kit_request.kept(shipped, shipped)
-    return kit_request.source_body(run, WS, "lh", setup, settings, 1000, size_only, joins or [], held, refresh)
-
-
-PARENT = {"from": "crm.Contact", "to": "crm.Account", "from_columns": ["ParentAccountID"], "to_columns": ["AccountID"], "origin": "suggested"}
+    return drive_pipeline(cells, lake, body, _answer, rounds, missing)
 
 
 def _by_column(rows):
@@ -533,8 +428,6 @@ def test_a_declared_relationship_the_source_does_not_enforce_is_drafted_by_the_m
 
 
 def test_assembled_notebook_dispatches_files_planning_and_store():
-    from test_kit_store import Lake, _measured, _request, _result
-
     cells, lake = _source_cells(), Lake()
     lake.datasets = lambda *args: []
     lake.memory_bytes = lambda: 1000000
@@ -1205,3 +1098,29 @@ def test_sample_limit_uses_the_same_integer_for_the_plan_and_the_rendered_read(c
     budget.update(sample_rows=8, sample_seed="invalid")
     with pytest.raises(ValueError, match="seed"):
         questions.read(table, "sample")
+
+
+def test_source_completion_uses_the_route_label_in_notebook_and_cli(catalog_root, tmp_path, monkeypatch, request):
+    from spotultra import config, datafiles
+
+    copied = shutil.copytree(config.data_root(), tmp_path / "package-data")
+    route_file = copied.joinpath(*datafiles.PROFILING_KIT_ROUTE)
+    route = yaml.safe_load(route_file.read_text())
+    previous = route["result"]["done"]
+    route["result"]["done"] = "finished-by-config"
+    route_file.write_text(yaml.safe_dump(route))
+    monkeypatch.setenv("SPOTULTRA_DATA_ROOT", str(copied))
+    config.data.cache_clear()
+    request.addfinalizer(config.data.cache_clear)
+    cells, lake = _source_cells(), SourceLake()
+    plan = _body(catalog_root, "configured-completion", True)
+    measure = _body(catalog_root, "configured-completion", False)
+    _pipeline(cells, lake, plan)
+    result = _pipeline(cells, lake, measure)
+    assert result["stage"] == route["result"]["done"] and result["status"] == "ok" and result["stored"]
+    assert kit_result.progress({"stage": result["stage"], "questions": result["questions"]})[0]
+    assert not kit_result.progress({"stage": previous})[0]
+    assert cells["status_doc"]({"run_id": measure["run_id"], "stage": result["stage"], "asked": [], "empty": []}, [], set())["done"]
+    asked = list(lake.asked)
+    repeated = _pipeline(cells, lake, measure)
+    assert repeated == result and lake.asked == asked
