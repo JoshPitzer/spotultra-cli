@@ -1,4 +1,6 @@
 {
+  "protocol_batch_incomplete": "The profile is incomplete. A serialized request cannot fit in a configured pipeline batch.",
+  "protocol_continuation_incomplete": "The profile is incomplete. The next inventory request could not be constructed within the protocol limits.",
   "protocol_incomplete": "The protocol inventory or count reply was incomplete, invalid or over its read limit. Refresh to try again.",
   "no_request": "The notebook found no request: it reads the request file its request_file parameter names, a path in the profiling lakehouse.",
   "no_measured": "the request names {path} as the measure run's result, and the lakehouse holds no such file",

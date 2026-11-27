@@ -208,3 +208,62 @@ def test_post_body_byte_limit_includes_utf8_and_request_target():
     assert json.loads(bound["body"]) == {"id": identity}
     with pytest.raises(ValueError, match="byte limit"):
         adapters.read_request(reader, {}, "row_count", identity, None, expected - 1)
+
+
+@pytest.mark.parametrize("shortage", [0, 1])
+def test_approval_admits_the_serialized_post_at_the_exact_batch_boundary(catalog_root, tenant, capsys, tmp_path, monkeypatch, shortage):
+    release = tmp_path / "release"
+    (release / "drivers").mkdir(parents=True)
+    shutil.copy(adapters.__file__, release / "runtime.py")
+    shutil.copy(Path(__file__).parent / "fixtures/release_adapters/station_archive.py", release / "drivers")
+    monkeypatch.setattr(adapters, "__file__", str(release / "runtime.py"))
+    adapters.installed.cache_clear()
+    source = {
+        "name": "stations",
+        "description": "Station counts",
+        "style": "release_adapter",
+        "adapter": "station_archive",
+        "sink": "binary",
+        "options": {"network": "NW"},
+        "projection": "Ordering unavailable.",
+        "access": "Read station metadata.",
+    }
+    given = {**SQL, "connectionDetails": {"type": "StationArchive", "path": "fixture/stations"}}
+    _fabric(tenant, given)
+    _source(tenant, capsys, given, "Stations")
+    _add_user(
+        catalog_root,
+        "stations",
+        source,
+        "StationArchive",
+        {"source": "stations", "structure": "tabular", "proven": False, "slot": {"transport": "managed_http"}},
+    )
+    api = Workshop()
+    api.lake.protocol_bytes = lambda path, limit: api.lake.answers[path]
+    calls = []
+    identity = "café/" * 90
+
+    def read(item):
+        calls.append(item)
+        return f'""\n{identity}\tF64\ttotals'.encode() if item["method"] == "GET" else b"9"
+
+    api.get = read
+    tenant.kit = api.pipeline
+    cmd = ["connection", "discover", given["id"], "--workspace", WS, "--refresh"]
+    assert drive(cmd, tenant, capsys)[0] == 0
+    (post,) = [r for r in calls if r["method"] == "POST"]
+    bound = len(json.dumps([post], ensure_ascii=False, separators=(",", ":")).encode()) - shortage
+    settings = catalog_root / "_settings/discovery.yaml"
+    settings.write_text(settings.read_text().replace("batch_max_bytes: 2000000", f"batch_max_bytes: {bound}"))
+    calls.clear()
+    code, result, err = drive(cmd, tenant, capsys, authorize=False)
+    assert [r["method"] for r in calls] == ["GET"]
+    if shortage:
+        assert code == 2 and "pipeline batch" in err and not result
+        record = next(json.loads(v) for p, v in api.lake.files.items() if p.endswith("/source.json"))
+        assert record["status"] == "ok" and record["attempt"]["status"] == "partial"
+    else:
+        assert code == 0 and "--approved-by-user" in result["needs_user"]["then"], err
+        assert drive(result["needs_user"]["then"][1:], tenant, capsys)[0] == 0
+        assert calls[-1] == post
+    adapters.installed.cache_clear()

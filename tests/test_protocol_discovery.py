@@ -300,3 +300,38 @@ def test_partial_refresh_keeps_source_and_versions_with_their_own_attempt(catalo
     api.lake.files[path] = json.dumps(dict(record, details=b["store"]["details"]))
     api.calls.clear()
     assert api.pipeline(request("repair_a", "catalog/a", refresh=False))["stage"] == "planned" and api.calls
+
+
+def test_over_limit_continuation_finishes_partial_and_reuses_last_complete(catalog_root):
+    api = Workshop()
+    req = _body(catalog_root, "previous", True, refresh=True)
+    spec = descriptor()
+    spec["metadata"]["request"]["query"]["view"] = "a" * 7000
+    req["source"]["resolved"] = spec
+    assert api.pipeline(req)["stage"] == "planned"
+    req["budget"]["size_only"] = False
+    previous = api.pipeline(req)
+    req["run_id"], req["budget"]["size_only"] = "over_limit", True
+    api.token = "/" * 600
+    api.calls.clear()
+    attempt = api.pipeline(req)
+    assert len(api.calls) == 1 and attempt["stage"] == "done" and attempt["status"] == "partial"
+    state = api.cells["read_json"](api.lake, api.cells["run_file"]("over_limit", "state"))
+    assert state["stage"] == "done" and state["pending"] == [] and state["answered"] == 1
+    assert api.cells["read_json"](api.lake, api.cells["run_file"]("over_limit", "next")) == []
+    assert attempt["stored"]["contents"] == previous["stored"]["contents"] and attempt["stored"]["attempt"]["status"] == "partial"
+    api.calls.clear()
+    assert api.pipeline(req) == attempt and not api.calls
+    req["run_id"], req["refresh"] = "reuse_previous", False
+    assert api.pipeline(req)["tables"] == previous["tables"] and not api.calls
+
+
+def test_no_count_approval_after_inventory_consumes_last_reply_byte(catalog_root):
+    api = Workshop()
+    req = _body(catalog_root, "last_byte", True, refresh=True)
+    req["source"]["resolved"] = descriptor()
+    reply = json.dumps({"response": {"assets": [{"ref": "one", "props": [], "stats": "available"}]}, "after": None})
+    api.get = lambda item: reply
+    req["budget"]["max_scan_bytes_total"] = len(reply.encode())
+    result = api.pipeline(req)
+    assert result["status"] == "partial" and result["stage"] == "done" and "protocol_plan" not in result
