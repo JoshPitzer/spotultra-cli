@@ -1,6 +1,8 @@
 {
   "no_request": "The notebook found no request: it reads the request file its request_file parameter names, a path in the profiling lakehouse.",
   "no_measured": "the request names {path} as the measure run's result, and the lakehouse holds no such file",
+  "store_names": "the request's connection type {type} or connection {connection} cannot name a folder under Files/profiles",
+  "store_kinds": "the request names content folders the kit does not keep ({kinds}) or none; it keeps {known}",
   "no_sources": "the request names no sources (files) and no source (a source behind a connection)",
   "source_needs_name_path": "every source needs a name and a path",
   "duplicate_source": "duplicate source name {name}",

@@ -449,17 +449,19 @@ def relate_and_store(engine, req):
         rows["relationships"] = run_joins(engine, req, tables, found)
     if measured["status"] == settings()["statuses"]["failed"]:
         return finish(engine, req, measured["status"], rows)
-    store_profile(engine, req["store"], rows, measured["status"])
-    return finish(engine, req, measured["status"], stored_profile(engine, req["store"]))
+    return store_profile(engine, req["store"], rows, measured["status"], lambda held: finish(engine, req, measured["status"], held))
 
 
 def run_profile(engine, request):
     req = parse_request(request)
+    check_store(req["store"])
+    skipped = []
     if req["budget"]["size_only"] and not req["refresh"]:
-        held = stored_profile(engine, req["store"])
+        held, skipped = stored_profile(engine, req["store"])
         if held is not None:
-            return finish(engine, req, held["stored"]["status"], held)
+            return finish(engine, req, held["stored"]["status"], dict(held, skipped=skipped))
     if req["budget"]["joins_only"]:
         return relate_and_store(engine, req)
     tables, found = profile_sources(engine, req)
-    return finish(engine, req, run_status(tables), {"tables": tables, "columns": found["columns"], "keys": found["keys"], "values": found["values"]})
+    rows = {"tables": tables, "columns": found["columns"], "keys": found["keys"], "values": found["values"], "skipped": skipped}
+    return finish(engine, req, run_status(tables), rows)

@@ -96,6 +96,7 @@ def _measured(join, unmatched, coverage=1.0):
 
 
 REFRESHED = "2026-11-27T10:00:00Z"
+LATER = "2026-11-28T10:00:00Z"
 
 
 def _kit_of(items, columns, keys, whole, status="ok"):
@@ -113,13 +114,20 @@ def _kit_of(items, columns, keys, whole, status="ok"):
         if joined:
             pairs = [((j["from"], *j["from_columns"], j["to"], *j["to_columns"]), j) for j in request["joins"]]
             checked = [_measured(j, 0, whole[key]) if key in whole else _measured(j, 2) for key, j in pairs]
-            store[held] = {**measured[held], "relationships": checked, "stored": {"refreshed_utc": REFRESHED, "status": measured[held]["status"]}}
+            profiled, earlier = {**measured[held], "relationships": checked}, store.get(held)
+            if profiled["status"] == "partial" and earlier and earlier["stored"]["status"] == "ok":
+                record = {**earlier["stored"], "attempt": {"refreshed_utc": LATER, "status": "partial"}}
+                store[held] = {**earlier, "stored": record}
+                return {**profiled, "stored": record, "run_id": request["run_id"]}
+            store[held] = {**profiled, "stored": {"refreshed_utc": REFRESHED, "status": profiled["status"]}}
             return {**store[held], "run_id": request["run_id"]}
+        status = run.status
         if status == "partial":
             tables[-1] = {**tables[-1], "status": "failed", "error": "boom"}
         measured[held] = {"run_id": request["run_id"], "status": status, "tables": tables, "columns": columns, "keys": keys, "values": values}
         return measured[held]
 
+    run.status = status
     return run
 
 
@@ -489,3 +497,42 @@ def test_every_pass_relates_and_stores_even_with_no_relationship_to_measure(cata
     _source(tenant, capsys, CRM, "Halverson CRM")
     result = _profiled(tenant, capsys, catalog_root, CRM)
     assert result["joins"] == 0 and _requested(tenant, "joins")["joins"] == [] and _tools(tenant).count("run_item_job") == 3
+
+
+def test_a_partial_refresh_over_a_complete_profile_says_the_complete_one_is_kept_and_the_pause_says_both(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    _profiled(tenant, capsys, catalog_root, CRM)
+    tenant.kit.status = "partial"
+    code, plan, err = drive(["connection", "discover", CRM["id"], "--refresh"], tenant, capsys, authorize=False)
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    home = connection.home(catalog_root, CRM["id"])
+    assert code == 0 and result["status"] == "partial" and "This profile is partial, not complete" in (home / PROFILE_FILE).read_text(), err
+    assert f"keeps the earlier complete profile of this connection, refreshed {REFRESHED}, as its stored profile: this refresh ended partial" in err
+    code, asked, err = drive(["connection", "discover", CRM["id"]], tenant, capsys, authorize=False)
+    text = asked["needs_user"]["text"]
+    assert f"refreshed {REFRESHED}: 2 tables, complete. The latest refresh, at {LATER}, ended partial" in text
+    code, result, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and result["status"] == "ok" and "keeps the earlier complete profile" not in err, err
+
+
+def test_a_record_the_lakehouse_cannot_read_is_named_with_the_way_to_rewrite_it(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    inner, damaged = tenant.kit, "Files/profiles/AzureDataLakeStorage/22222222-2222-2222-2222-222222222222/source.json"
+    tenant.kit = lambda request: {**inner(request), "skipped": [damaged]}
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
+    code, _, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and f"the profiling lakehouse holds {damaged}, which cannot be read" in err and "--refresh" in err, err
+
+
+def test_the_connection_listing_and_the_catalog_report_say_a_profile_is_partial(catalog_root, tenant, capsys):
+    _fabric(tenant, CRM)
+    tenant.kit = _crm_kit("partial")
+    _source(tenant, capsys, CRM, "Halverson CRM")
+    _profiled(tenant, capsys, catalog_root, CRM)
+    [listed] = drive(["connection"], tenant, capsys)[1]
+    assert listed["profile"]["status"] == "partial"
+    code, report, err = drive(["catalog"], tenant, capsys)
+    found = [c for r in report["state"]["requirements"] for s in r["data_sources"] for c in s["connections"]]
+    assert code == 0 and [c["profile_status"] for c in found] == ["partial"], err

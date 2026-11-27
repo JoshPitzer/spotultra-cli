@@ -41,13 +41,19 @@ def forms(entry: dict) -> list | None:
     return found if isinstance(found, list) else None
 
 
+def structures(path: Path) -> dict:
+    found = files.read(path).get(names.manifest_keys()["structures"])
+    return found if isinstance(found, dict) else {}
+
+
+def defining(root: Path, name: str) -> list[tuple[Path, dict]]:
+    held = ((files.manifest_path(folder), structures(files.manifest_path(folder)).get(name)) for folder in files.folders(root).values())
+    return [(path, found) for path, found in held if isinstance(found, dict)]
+
+
 def structure(root: Path, name: str) -> tuple[Path, dict] | None:
-    for folder in files.folders(root).values():
-        path = files.manifest_path(folder)
-        found = files.read(path).get(names.manifest_keys()["structures"])
-        if isinstance(found, dict) and isinstance(found.get(name), dict):
-            return path, found[name]
-    return None
+    found = defining(root, name)
+    return found[0] if found else None
 
 
 def contents(root: Path, entry: dict) -> list[str]:

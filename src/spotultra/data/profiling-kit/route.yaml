@@ -70,6 +70,8 @@ result:
   values: values
   stored: stored
   refreshed: refreshed_utc
+  attempt: attempt
+  skipped: skipped
   table:
     source: source
     item: item

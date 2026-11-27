@@ -196,6 +196,9 @@ class SparkEngine:
         path, separator = self.resolve(rel), settings()["layout"]["separator"]
         return [f.name.rstrip(separator) for f in kit_nbu.fs.ls(path) if f.isDir] if kit_nbu.fs.exists(path) else []
 
+    def remove(self, rel):
+        kit_nbu.fs.rm(self.resolve(rel), True)
+
     def put_file(self, rel, text):
         kit_nbu.fs.put(self.resolve(rel), text, True)
 

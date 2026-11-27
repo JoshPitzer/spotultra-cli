@@ -56,6 +56,12 @@ def _run_settings(root: Path) -> dict:
     return request.kept(given, shipped)
 
 
+def _told(result: dict, say) -> None:
+    paths = kit_result.skipped(result)
+    if paths:
+        say(messages.texts()["kit_skipped"].format(paths=config.listed(paths)))
+
+
 def _shown(work, connection_id: str) -> bool:
     fresh = []
     plan = request.run_id(connection_id, kit_names.route()["size_only_pass"])
@@ -87,9 +93,11 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
         kit_passes.shortcut(work, chosen, items[route["kinds"]["lakehouse"]], connection_id, shortcut)
     given = (connection_id, chosen, items, read, run_settings, held)
     plan = kit_passes.run_pass(work, route["size_only_pass"], *given, refresh=refresh)
+    _told(plan, say)
     if not _shown(work, connection_id) or not work.run.given.approved:
         raise kit_passes.pause(work, plan, chosen, context.source_name(root, stored) or connection_id)
     if kit_result.stored(plan) is None:
         measured = kit_passes.run_pass(work, route["measure_pass"], *given)
         plan = kit_passes.run_pass(work, route["joins_pass"], *given, joins=request.join_checks(kit_profile.candidates(measured)))
+        _told(plan, say)
     return kit_profile.write(root, connection_id, stored, connection_type, path, plan, say)

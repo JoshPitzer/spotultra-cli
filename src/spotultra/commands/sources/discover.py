@@ -9,6 +9,7 @@ from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog.layout import DISCOVERY_KIND
 from ...core.discovery import draft, joins, models, profile, render
+from ...core.kit import result as kit_result
 from ...core.model import tmdl
 from ...core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, WORK_DIR, Project, resolve_source, resolve_sources
 from ...errors import ProjectError, ServiceError, SpotUltraError
@@ -253,8 +254,7 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
             missing.append(name)
             continue
         connection_id, home, profile_info, saved = candidate
-        profiled_utc = profile_info.get(names["connection_record"]["profiled_utc"])
-        log(layout.texts()["progress"]["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled_utc))
+        log(_reused(connection_id, home, profile_info))
         found[name] = (connection_id, json.loads(saved.read_text()))
     if missing:
         raise ProjectError(
@@ -316,6 +316,13 @@ def _candidates(project: Project, source: dict | None = None):
             yield connection_id, home, profile_info, saved
 
 
+def _reused(connection_id: str, home: Path, profile_info: dict) -> str:
+    progress, state = layout.texts()["progress"], kit_result.recorded(profile_info)
+    profiled = profile_info.get(layout.names()["connection_record"]["profiled_utc"])
+    shown = progress["profile_partial"].format(status=state) if state else ""
+    return progress["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled, state=shown)
+
+
 def _reusable(project: Project) -> bool:
     return next(_candidates(project), None) is not None
 
@@ -325,8 +332,7 @@ def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None
         summary = json.loads(saved.read_text())
         names = layout.names()
         model_id = names["records"]["model_id"]
-        profiled_utc = profile_info.get(names["connection_record"]["profiled_utc"])
-        log(layout.texts()["progress"]["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled_utc))
+        log(_reused(connection_id, home, profile_info))
         return {names["result"]["reused"]: connection_id, model_id: profile_info.get(model_id), **write(project, source, work, summary, log, into)}
     return None
 

@@ -42,6 +42,8 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
 def entries(root: Path, folder: Path) -> list[str]:
     path = files.manifest_path(folder)
     problems = shape(path, files.read(path), names.rules()["manifest"]["optional"], required=False)
+    defined = held_entries.structures(path).items()
+    problems += [problem for name, kinds in defined if isinstance(kinds, dict) for problem in defined_problems(root, path, kinds, name)]
     return problems + [problem for kind, entry in files.connectors(folder).items() for problem in entry_problems(root, path, kind, entry)]
 
 
@@ -71,18 +73,23 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
 
 
 def structure_problems(root: Path, path: Path, where: tuple, name: str) -> list[str]:
-    texts, manifest = names.messages(), names.manifest_keys()
+    texts = names.messages()
     held = held_entries.structure(root, name)
     if held is None:
         manifests = names.listed(str(files.manifest_path(folder)) for folder in files.folders(root).values())
         return [names.problem(path, paths.join(where), texts["no_structure"].format(name=name, manifests=manifests))]
-    file, kinds = held
-    known = names.kit_kinds()
+    return defined_problems(root, *held, name)
+
+
+def defined_problems(root: Path, file: Path, kinds: dict, name: str) -> list[str]:
+    texts, manifest, known = names.messages(), names.manifest_keys(), names.kit_kinds()
+    where = (manifest["structures"], name)
+    found = held_entries.defining(root, name)
+    problems = [names.problem(file, paths.join(where), texts["shadowed_structure"].format(shipped=found[-1][0]))] if len(found) > 1 else []
+    if not kinds:
+        problems.append(names.problem(file, paths.join(where), texts["empty_structure"].format(kinds=names.listed(known))))
     unknown = [kind for kind in kinds if kind not in known]
-    return [
-        names.problem(file, paths.join((manifest["structures"], name, kind)), texts["unknown_kind"].format(kind=kind, kinds=names.listed(known)))
-        for kind in unknown
-    ]
+    return problems + [names.problem(file, paths.join((*where, kind)), texts["unknown_kind"].format(kind=kind, kinds=names.listed(known))) for kind in unknown]
 
 
 def form_problems(path: Path, form, where: tuple) -> list[str]:
@@ -108,5 +115,5 @@ def check(root: Path, run_settings: dict, name: str | None = None) -> list[dict]
         results.append(result)
         problems += found
     if problems:
-        raise SpecError(config.listed(problems))
+        raise SpecError(config.listed(dict.fromkeys(problems)))
     return [{**r, names.result_keys()["ok"]: True} for r in results]

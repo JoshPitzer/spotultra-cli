@@ -10,7 +10,11 @@
       "folder": "Files/profiles",
       "index": "index.json",
       "source": "{type}/{connection}",
-      "record": "source.json"
+      "record": "source.json",
+      "names": {
+        "type": "[A-Za-z][A-Za-z0-9_.-]*",
+        "connection": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+      }
     },
     "separator": "/"
   },

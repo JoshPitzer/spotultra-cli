@@ -733,6 +733,7 @@ catalog_report:
   connections: connections
   connection: connection
   profile: profile
+  profile_status: profile_status
   probe: probe
   templates: templates
   type: type

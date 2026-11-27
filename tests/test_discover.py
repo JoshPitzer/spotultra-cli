@@ -203,6 +203,7 @@ def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_
         "workspace": WORKSPACE,
         "model_id": disc,
         "tables": 1,
+        "status": "partial",
     }
     (home / connection.RECORD_FILE).write_text(json.dumps(stored))
 
@@ -217,7 +218,7 @@ def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_
         and (project_dir / MODEL_FILE).is_file()
         and (opening.open_project(project_dir).work / DISCOVERY_DIR / "profile.json").is_file()
     )
-    assert any("profile reused from connection" in line for line in logged)
+    assert any("profile reused from connection" in line and ", a partial profile: some of the source's tables" in line for line in logged)
 
     for own in (
         "source: {template: adls-csv, params: {SourceUrl: u}, source_m: 'Web.Contents(SourceUrl)'}",

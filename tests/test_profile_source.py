@@ -209,14 +209,27 @@ def test_check_refuses_a_structure_no_manifest_defines_and_a_kind_the_kit_does_n
     assert "structures.lean.tables" not in text
 
 
-def test_a_users_own_structure_survives_init_force_and_wins_over_the_shipped_one(catalog_root):
-    manifest = {"structures": {"tabular": {"tables": "rows", "columns": "types"}}, "connectors": {}}
+def test_a_users_own_structure_survives_init_force_and_serves_the_user_entries_that_name_it(catalog_root):
+    manifest = {"structures": {"lean": {"tables": "rows", "columns": "types"}}, "connectors": {}}
     _write(_user(catalog_root) / "manifest.json", manifest)
+    _add_user(catalog_root, "mine", {"extends": "mysql", "name": "mine"}, "Mine", {"source": "mine", "slot": {}, "structure": "lean", "proven": False})
+    before = (_user(catalog_root) / "manifest.json").read_text()
     catalog_install.create(force=True)
-    assert json.loads((_user(catalog_root) / "manifest.json").read_text()) == manifest
-    assert entries.contents(catalog_root, entries.entry(catalog_root, "AzureDataLakeStorage")[1]) == ["tables", "columns"]
-    _write(_user(catalog_root) / "manifest.json", {"connectors": {}})
+    assert (_user(catalog_root) / "manifest.json").read_text() == before
+    assert entries.contents(catalog_root, entries.entry(catalog_root, "Mine")[1]) == ["tables", "columns"]
     assert entries.contents(catalog_root, entries.entry(catalog_root, "SQL")[1]) == ["tables", "columns", "keys", "relationships", "values"]
+    validate.check(catalog_root, _run_settings())
+
+
+def test_check_refuses_an_empty_structure_and_one_that_shadows_a_shipped_one(catalog_root):
+    manifest = {"structures": {"tabular": {"tables": "rows"}, "bare": {}}, "connectors": {}}
+    _write(_user(catalog_root) / "manifest.json", manifest)
+    _add_user(catalog_root, "mine", {"extends": "mysql", "name": "mine"}, "Mine", {"source": "mine", "slot": {}, "structure": "tabular", "proven": False})
+    with pytest.raises(SpecError) as error:
+        validate.check(catalog_root, _run_settings())
+    text, user = str(error.value), _user(catalog_root) / "manifest.json"
+    shadow = f"{user}: structures.tabular: is also the name of a structure in {_shipped(catalog_root) / 'manifest.json'}"
+    assert text.count(shadow) == 1 and f"{user}: structures.bare: names no content folder" in text
 
 
 def test_proven_needs_the_users_approval_and_records_the_user_entry(catalog_root):

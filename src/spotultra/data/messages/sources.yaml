@@ -6,12 +6,15 @@ connection:
     Show the human these tables and what would be read, and ask whether to profile them. With their yes, run: {then}
     Without it, stop: nothing more is read.
   kit_stored: |-
-    A profile of {source} is already stored in the profiling lakehouse, refreshed {refreshed}: {tables} tables, {state}. Nothing was read from the source to find it.
+    A profile of {source} is already stored in the profiling lakehouse, refreshed {refreshed}: {tables} tables, {state}.{attempt} Nothing was read from the source to find it.
     Tell the human when it was refreshed and ask whether to use it or to profile the source again.
     To use it, which reads nothing from the source, run: {then}
     To profile the source again, run: {refresh}
     That plans first and pauses again before reading any of the data.
   kit_stored_complete: complete
+  kit_stored_attempt: " The latest refresh, at {refreshed}, ended {status}, so it was kept beside this profile (source.json `attempt`) and not stored over it; this is the earlier complete profile."
+  kit_kept: "the profiling lakehouse keeps the earlier complete profile of this connection, refreshed {refreshed}, as its stored profile: this refresh ended {status} and is kept beside it (source.json `attempt`); profile.md shows what this refresh measured"
+  kit_skipped: "the profiling lakehouse holds {paths}, which cannot be read: it is left out of Files/profiles/index.json and that connection's stored profile is not used; run `spotultra connection discover <that connection> --refresh` to rewrite it"
   kit_stored_partial: "{status}: {failed} of them could not be profiled, so it is not a complete profile"
   kit_workspace: "the catalog profiles in one Fabric workspace, {recorded}, recorded in {state}; --workspace {given} is another, so nothing was done. Run the command with --workspace {recorded}, or without --workspace"
   kit_settings: "{path} lacks profiling settings this SpotUltra reads, so the catalog was made by an earlier one:\n{keys}\nRun `spotultra catalog init`, which brings in what this SpotUltra ships (its profiling files, the catalog README, and the settings files and keys the catalog lacks) and changes nothing the catalog holds, then run this command again"

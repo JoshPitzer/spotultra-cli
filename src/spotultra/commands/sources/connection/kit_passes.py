@@ -88,6 +88,9 @@ def _stored(plan: dict, source: str, then: list[str], refresh: list[str]) -> str
     texts, record = messages.texts(), kit_result.stored(plan)
     failed, tables = len(kit_result.tables(plan, "failed")), len(kit_result.tables(plan))
     state = texts["kit_stored_partial"].format(status=kit_result.status(plan), failed=failed) if kit_result.partial(plan) else texts["kit_stored_complete"]
-    refreshed = record[kit_names.route()["result"]["refreshed"]]
-    shown = texts["kit_stored"].format(source=source, refreshed=refreshed, tables=tables, state=state, then=shlex.join(then), refresh=shlex.join(refresh))
+    keys, tried = kit_names.route()["result"], kit_result.attempt(plan)
+    earlier = texts["kit_stored_attempt"].format(refreshed=tried[keys["refreshed"]], status=tried[keys["status"]]) if tried else ""
+    shown = texts["kit_stored"].format(
+        source=source, refreshed=record[keys["refreshed"]], tables=tables, state=state, attempt=earlier, then=shlex.join(then), refresh=shlex.join(refresh)
+    )
     return shown.strip() + "\n"

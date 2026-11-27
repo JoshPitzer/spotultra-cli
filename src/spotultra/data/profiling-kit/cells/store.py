@@ -7,6 +7,16 @@ def profiles_path(*parts):
     return layout["separator"].join([layout["profiles"]["folder"], *parts])
 
 
+def check_store(store):
+    names, kinds = settings()["layout"]["profiles"]["names"], store_kinds()
+    kind, connection = str(store["details"]["type"]), str(store["connection"])
+    if not re.fullmatch(names["type"], kind) or not re.fullmatch(names["connection"], connection):
+        raise ValueError(message("store_names", type=kind, connection=connection))
+    unknown = [k for k in store["contents"] if k not in kinds]
+    if unknown or not store["contents"]:
+        raise ValueError(message("store_kinds", kinds=settings()["list_separator"].join(unknown), known=settings()["list_separator"].join(kinds)))
+
+
 def source_folder(store):
     return profiles_path(fill(settings()["layout"]["profiles"]["source"], {"type": store["details"]["type"], "connection": store["connection"]}))
 
@@ -24,38 +34,65 @@ def read_json(engine, rel):
     return None if text is None else json.loads(text)
 
 
+def read_record(engine, folder):
+    rel = record_path(folder)
+    try:
+        record = read_json(engine, rel)
+    except ValueError:
+        return None, [rel]
+    if record is None or (isinstance(record, dict) and record.get("connection") and isinstance(record.get("contents"), dict)):
+        return record, []
+    return None, [rel]
+
+
+def read_contents(engine, folder, contents):
+    kinds = store_kinds()
+    return {kind: engine.read_rows(in_folder(folder, kind), version, kinds[kind]["order"]) for kind, version in contents.items()}
+
+
 def index_entries(engine):
-    found = {}
+    found, skipped = {}, []
     for kind in engine.folders(profiles_path()):
         for connection in engine.folders(profiles_path(kind)):
             folder = profiles_path(kind, connection)
-            record = read_json(engine, record_path(folder))
+            record, damaged = read_record(engine, folder)
+            skipped += damaged
             if record:
                 found[record["connection"]] = {"name": record["name"], "details": record["details"], "folder": folder}
-    return found
+    return found, skipped
 
 
-def store_profile(engine, store, rows, status):
-    folder, kinds = source_folder(store), store_kinds()
-    contents = {kind: engine.write_rows(in_folder(folder, kind), kinds[kind]["columns"], rows.get(kind) or []) for kind in store["contents"]}
-    record = {
-        "connection": store["connection"],
-        "name": store["name"],
-        "details": store["details"],
-        "refreshed_utc": now_utc(),
-        "status": status,
-        "contents": contents,
-    }
+def remove_other_types(engine, store):
+    for kind in engine.folders(profiles_path()):
+        if kind != store["details"]["type"] and store["connection"] in engine.folders(profiles_path(kind)):
+            engine.remove(profiles_path(kind, store["connection"]))
+
+
+def commit_profile(engine, store, rows, status):
+    check_store(store)
+    folder, kinds, statuses = source_folder(store), store_kinds(), settings()["statuses"]
+    previous, _ = read_record(engine, folder)
+    written = {kind: engine.write_rows(in_folder(folder, kind), kinds[kind]["columns"], rows.get(kind) or []) for kind in store["contents"]}
+    run = {"refreshed_utc": now_utc(), "status": status, "contents": written}
+    held = {"connection": store["connection"], "name": store["name"], "details": store["details"]}
+    kept = previous is not None and status == statuses["partial"] and previous["status"] == statuses["ok"]
+    record = dict(held, **{key: previous[key] for key in run}, attempt=run) if kept else dict(held, **run)
     put_json(engine, record_path(folder), record)
-    put_json(engine, profiles_path(settings()["layout"]["profiles"]["index"]), {"connections": index_entries(engine)})
-    return record
+    remove_other_types(engine, store)
+    return record, run
 
 
 def stored_profile(engine, store):
     folder = source_folder(store)
-    record = read_json(engine, record_path(folder))
+    record, damaged = read_record(engine, folder)
     if record is None:
-        return None
-    kinds = store_kinds()
-    rows = {kind: engine.read_rows(in_folder(folder, kind), version, kinds[kind]["order"]) for kind, version in record["contents"].items()}
-    return dict(rows, stored=record)
+        return None, damaged
+    return dict(read_contents(engine, folder, record["contents"]), stored=record), damaged
+
+
+def store_profile(engine, store, rows, status, report):
+    record, run = commit_profile(engine, store, rows, status)
+    entries, skipped = index_entries(engine)
+    head = report(dict(read_contents(engine, source_folder(store), run["contents"]), stored=record, skipped=skipped))
+    put_json(engine, profiles_path(settings()["layout"]["profiles"]["index"]), {"connections": entries})
+    return head

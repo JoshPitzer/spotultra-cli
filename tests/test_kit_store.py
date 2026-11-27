@@ -48,13 +48,18 @@ class Lake:
         held = [k[len(prefix) :] for k in [*self.files, *self.delta] if k.startswith(prefix)]
         return sorted({k.split("/")[0] for k in held if "/" in k})
 
+    def remove(self, rel):
+        prefix = rel + "/"
+        self.files = {k: v for k, v in self.files.items() if not k.startswith(prefix)}
+        self.delta = {k: v for k, v in self.delta.items() if not k.startswith(prefix)}
+
     def __getattr__(self, name):
         raise AssertionError(f"the source was touched: {name}")
 
 
-def _request(step, connection=CRM, refresh=False, joins=None, name="CRM silver"):
-    details = {"type": "AzureDataLakeStorage", "path": f"https://onelake.dfs.fabric.microsoft.com/w/i/Files/{name}"}
-    held = kit_request.store(connection, name, details, KINDS)
+def _request(step, connection=CRM, refresh=False, joins=None, name="CRM silver", kind="AzureDataLakeStorage", kinds=KINDS):
+    details = {"type": kind, "path": f"https://onelake.dfs.fabric.microsoft.com/w/i/Files/{name}"}
+    held = kit_request.store(connection, name, details, kinds)
     settings = {"budget": {}, "options": {}}
     return kit_request.body(kit_request.run_id(connection, step), "ws", "lh", connection, "Files/x", settings, held, step == "plan", refresh, joins)
 
@@ -63,7 +68,7 @@ def _measured(lake, connection=CRM, status="ok", rows=3):
     result = {
         "status": status,
         "tables": [
-            {"source": "contact", "item": "Contact", "status": "ok", "rows_total": 4},
+            {"source": "contact", "item": "Contact", "status": "failed" if status == "partial" else "ok", "rows_total": 4},
             {"source": "account", "item": "Account", "status": "ok", "rows_total": rows},
         ],
         "columns": [{"source": "account", "ordinal": 2, "column_name": "Status"}, {"source": "account", "ordinal": 1, "column_name": "AccountID"}],
@@ -80,8 +85,12 @@ def _result(lake, step, connection=CRM):
     return json.loads(lake.files[kit_request.result_file(kit_request.run_id(connection, step))])
 
 
-def _source(lake, connection=CRM):
-    return json.loads(lake.files[f"Files/profiles/AzureDataLakeStorage/{connection}/source.json"])
+def _source(lake, connection=CRM, kind="AzureDataLakeStorage"):
+    return json.loads(lake.files[f"Files/profiles/{kind}/{connection}/source.json"])
+
+
+def _rows(lake, step):
+    return {t["item"]: t["rows_total"] for t in _result(lake, step)["tables"]}
 
 
 def test_relate_and_store_writes_each_kind_then_source_json_then_the_index():
@@ -147,3 +156,64 @@ def test_a_measure_that_failed_whole_is_not_stored():
     head = json.loads(cells["run_profile"](lake, _request("joins", joins=[])))
     assert head["status"] == "failed" and "stored" not in _result(lake, "joins") and not lake.delta
     assert not any(path.startswith("Files/profiles") for path in lake.files)
+
+
+def test_a_partial_refresh_keeps_the_complete_profile_and_records_the_attempt_beside_it():
+    cells, lake = _cells(), Lake()
+    _measured(lake)
+    cells["run_profile"](lake, _request("joins", joins=[]))
+    complete = _source(lake)
+    _measured(lake, status="partial", rows=30)
+    head = json.loads(cells["run_profile"](lake, _request("joins", joins=[])))
+    record = _source(lake)
+    assert head["status"] == "partial" and _rows(lake, "joins")["Account"] == 30 and _result(lake, "joins")["stored"] == record
+    assert {k: record[k] for k in ("refreshed_utc", "status", "contents")} == {k: complete[k] for k in ("refreshed_utc", "status", "contents")}
+    assert record["attempt"]["status"] == "partial" and record["attempt"]["contents"] == {kind: 1 for kind in KINDS}
+    assert json.loads(cells["run_profile"](lake, _request("plan")))["status"] == "ok" and _rows(lake, "plan")["Account"] == 3
+    _measured(lake, rows=40)
+    cells["run_profile"](lake, _request("joins", joins=[]))
+    assert "attempt" not in _source(lake) and _source(lake)["contents"] == {kind: 2 for kind in KINDS}
+    cells["run_profile"](lake, _request("plan"))
+    assert _rows(lake, "plan")["Account"] == 40
+
+
+def test_a_damaged_record_of_another_connection_never_blocks_a_store_and_is_named():
+    cells, lake = _cells(), Lake()
+    _measured(lake, ERP)
+    cells["run_profile"](lake, _request("joins", connection=ERP, joins=[], name="ERP silver"))
+    damaged = f"Files/profiles/AzureDataLakeStorage/{ERP}/source.json"
+    lake.files[damaged] = lake.files[damaged][:20]
+    _measured(lake)
+    assert json.loads(cells["run_profile"](lake, _request("joins", joins=[])))["status"] == "ok"
+    assert _result(lake, "joins")["skipped"] == [damaged] and _source(lake)["status"] == "ok"
+    assert set(json.loads(lake.files["Files/profiles/index.json"])["connections"]) == {CRM}
+    assert cells["stored_profile"](lake, _request("plan", connection=ERP)["store"]) == (None, [damaged])
+    with pytest.raises(AssertionError, match="the source was touched"):
+        cells["run_profile"](lake, _request("plan", connection=ERP))
+
+
+def test_the_store_refuses_a_request_whose_names_or_kinds_it_cannot_trust_before_writing_anything():
+    cells, lake = _cells(), Lake()
+    _measured(lake)
+    refusals = [
+        ({"details": {"type": "../../requests"}}, "cannot name a folder"),
+        ({"connection": "../x"}, "cannot name a folder"),
+        ({"contents": ["tables", "widgets"]}, "widgets"),
+        ({"contents": []}, "or none"),
+    ]
+    for given, refused in refusals:
+        request = _request("joins", joins=[])
+        request["store"].update(given)
+        with pytest.raises(ValueError, match=refused):
+            cells["run_profile"](lake, request)
+    assert not lake.delta and not any(path.startswith("Files/profiles") for path in lake.files)
+
+
+def test_a_connection_whose_type_changed_keeps_one_folder_under_its_current_type():
+    cells, lake = _cells(), Lake()
+    _measured(lake)
+    cells["run_profile"](lake, _request("joins", joins=[]))
+    cells["run_profile"](lake, _request("joins", joins=[], kind="SQL"))
+    assert not any(path.startswith("Files/profiles/AzureDataLakeStorage/") for path in [*lake.files, *lake.delta])
+    assert _source(lake, kind="SQL")["contents"] == {kind: 0 for kind in KINDS}
+    assert json.loads(lake.files["Files/profiles/index.json"])["connections"][CRM]["folder"] == f"Files/profiles/SQL/{CRM}"

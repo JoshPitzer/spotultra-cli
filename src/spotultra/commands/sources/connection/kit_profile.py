@@ -52,7 +52,10 @@ def write(root: Path, connection_id: str, stored: dict, connection_type: str, pa
         (folder / PROFILE_FILE).write_text(render.markdown(project.name, summary))
         (work / names["work_files"]["profile_json"]).write_text(render.to_json(summary))
     tables = len(summary[names["profile_record"]["tables"]])
-    status = kit_result.status(profiled)
+    status, tried = kit_result.status(profiled), kit_result.attempt(profiled)
+    if tried and tried[kit_names.route()["result"]["status"]] == status:
+        earlier = kit_result.stored(profiled)[kit_names.route()["result"]["refreshed"]]
+        say(messages.texts()["kit_kept"].format(refreshed=earlier, status=status))
     profile = {
         record_keys["profiled_utc"]: config.now(),
         record_keys["status"]: status,

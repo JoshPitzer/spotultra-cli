@@ -56,6 +56,19 @@ def stored(result: dict) -> dict | None:
     return result.get(_keys()[0]["stored"])
 
 
+def attempt(result: dict) -> dict | None:
+    return (stored(result) or {}).get(_keys()[0]["attempt"])
+
+
+def skipped(result: dict) -> list[str]:
+    return result.get(_keys()[0]["skipped"]) or []
+
+
+def recorded(profile: dict) -> str | None:
+    found = profile.get(library.exchange_names()["connection_record"]["status"])
+    return found if found and found != _statuses()["ok"] else None
+
+
 def status(result: dict) -> str:
     return result[_keys()[0]["status"]]
 

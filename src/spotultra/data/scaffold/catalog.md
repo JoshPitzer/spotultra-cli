@@ -30,7 +30,7 @@ profiling/               how each kind of source is profiled inside Fabric: one 
   shipped/               SpotUltra's source files; `catalog init` rewrites them, with README.md
     manifest.json        each Fabric connection type: its source file, the Copy step's source object (`slot`), the `structure` its stored profile has and whether it is proven; `structures` names each structure's content folders
   user/                  the source files the user adds, never rewritten; an entry here wins over a shipped one for the same connection type
-    manifest.json        the same entries and any structures of the user's own, which win over shipped ones of the same name; `spotultra profile-source proven` records one as proven
+    manifest.json        the same entries and any structures of the user's own, each named unlike every shipped one; `spotultra profile-source proven` records one as proven
   .spotultra/
     state.json           the profiling workspace in Fabric: its lakehouse, which keeps one profile per connection under Files/profiles, its notebook, and the human's authorization for it
 data-sources/
