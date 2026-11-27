@@ -17,7 +17,7 @@ def shape(file, data: dict, structure: dict, required: bool = True, prefix: tupl
     return problems
 
 
-def source(root: Path, name: str) -> tuple[dict, list[str]]:
+def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
     rules, keys, texts = names.rules(), names.keys(), names.messages()
     try:
         merged, owns = resolve.chain(root, name)
@@ -32,7 +32,7 @@ def source(root: Path, name: str) -> tuple[dict, list[str]]:
     elif isinstance(style, str):
         spec = rules["styles"][style]
         problems += shape(file, merged, spec["required"]) + shape(file, merged, spec["optional"], required=False)
-        rendered, failed = render.questions(merged, spec)
+        rendered, failed = render.questions(merged, spec, run_settings)
         problems += [names.problem(file, path, gap) for path, gaps in failed.items() for gap in gaps]
     result_keys = names.result_keys()
     return {result_keys["file"]: str(file), result_keys["chain"]: [path.stem for path, _ in owns], result_keys["questions"]: rendered}, problems
@@ -49,6 +49,15 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
     if not isinstance(entry, dict):
         return [names.problem(path, paths.join(prefix), names.messages()["not_mapping"])]
     problems = shape(path, entry, rules["entry"]["required"], prefix=prefix)
+    routes = rules["entry"]["routes"]
+    held = [route for route, keys in routes.items() if any(key in entry for key in keys)]
+    if len(held) != 1:
+        problems.append(names.problem(path, paths.join(prefix), names.messages()["one_route"].format(routes=names.listed(routes))))
+        return problems
+    problems += shape(path, entry, routes[held[0]], prefix=prefix)
+    forms = entry.get(manifest["files"])
+    for index, form in enumerate(forms if isinstance(forms, list) else []):
+        problems += form_problems(path, form, (*prefix, manifest["files"], str(index)))
     name = entry.get(manifest["source"])
     if isinstance(name, str) and resolve.locate(root, name) is None:
         text = names.messages()["no_file"].format(name=name, folders=names.listed(str(p) for p in files.folders(root).values()))
@@ -56,7 +65,18 @@ def entry_problems(root: Path, path: Path, connection_type: str, entry) -> list[
     return problems
 
 
-def check(root: Path, name: str | None = None) -> list[dict]:
+def form_problems(path: Path, form, where: tuple) -> list[str]:
+    rules = names.rules()["entry"]["files_form"]
+    if not isinstance(form, dict):
+        return [names.problem(path, paths.join(where), names.messages()["not_mapping"])]
+    problems = shape(path, form, rules["required"], prefix=where)
+    held = [key for key in rules["one_of"] if key in form]
+    if len(held) != 1:
+        return [*problems, names.problem(path, paths.join(where), names.messages()["one_of"].format(keys=names.listed(rules["one_of"])))]
+    return problems + shape(path, form, {held[0]: rules["one_of"][held[0]]}, prefix=where)
+
+
+def check(root: Path, run_settings: dict, name: str | None = None) -> list[dict]:
     folder = files.user_folder(root)
     held = files.sources(folder)
     if name and name not in held:
@@ -64,7 +84,7 @@ def check(root: Path, name: str | None = None) -> list[dict]:
     problems = entries(root, folder)
     results = []
     for each in [name] if name else held:
-        result, found = source(root, each)
+        result, found = source(root, each, run_settings)
         results.append(result)
         problems += found
     if problems:

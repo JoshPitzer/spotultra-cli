@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-spotultra = ["data/*.md", "data/capabilities/*.yaml", "data/capabilities/*/*.yaml", "data/capabilities/*/*/*.yaml", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/profiling/*.md", "data/profiling/shipped/*.json", "data/catalog/*.md", "data/catalog/*.yaml", "data/example/*.md", "data/example/*.yaml", "data/exchange/*.yaml", "data/project/*.yaml", "data/messages/*.yaml", "data/messages/core/*.yaml", "data/formats/*.yaml", "data/languages/*.yaml", "data/model/*.yaml", "data/design/*.yaml", "data/discovery/*.yaml", "data/report/*.yaml", "data/settings/*.md", "data/settings/*.yaml", "data/settings/preview/*.yaml", "data/settings/preview/assets/*", "data/settings/report-templates/_logos/*", "data/settings/visual-authoring/*.yaml", "data/settings/report-templates/*/*.yaml"]
+spotultra = ["data/*.md", "data/capabilities/*.yaml", "data/capabilities/*/*.yaml", "data/capabilities/*/*/*.yaml", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/profiling/*.md", "data/profiling/shipped/*.json", "data/profiling-kit/*.yaml", "data/profiling-kit/cells/*.py", "data/profiling-kit/kit/*.json", "data/catalog/*.md", "data/catalog/*.yaml", "data/example/*.md", "data/example/*.yaml", "data/exchange/*.yaml", "data/project/*.yaml", "data/messages/*.yaml", "data/messages/core/*.yaml", "data/formats/*.yaml", "data/languages/*.yaml", "data/model/*.yaml", "data/design/*.yaml", "data/discovery/*.yaml", "data/report/*.yaml", "data/settings/*.md", "data/settings/*.yaml", "data/settings/preview/*.yaml", "data/settings/preview/assets/*", "data/settings/report-templates/_logos/*", "data/settings/visual-authoring/*.yaml", "data/settings/report-templates/*/*.yaml"]
 
 [tool.ruff]
 line-length = 160
@@ -26,6 +26,9 @@ target-version = "py310"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/spotultra/data/profiling-kit/cells/*.py" = ["F821"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

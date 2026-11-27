@@ -16,7 +16,7 @@ hints:
   kind_share: "{kind} {share}%"
 profile:
   title: "# Source profile: {title}"
-  legend: "type = native source type. Text profile: null and empty apart, len = min-max length, values when 15 or fewer. parses as (Text/Any): sample share and `format:`; Any adds value kinds. Quoted = JSON string; … = cut, exact in profile.json. Time of day: hours present in each datetime column (00:00 on every row means date only). Equal columns: datetime columns equal row by row."
+  legend: "type = native source type. Text profile: null and empty apart, len = min-max length, values when {listed} or fewer. parses as (Text/Any): sample share and `format:`; Any adds value kinds. Quoted = JSON string; … = cut, exact in profile.json. Time of day: hours present in each datetime column (00:00 on every row means date only). Equal columns: datetime columns equal row by row."
   modified: ", last modified {modified} UTC"
   table: "## {name} ({rows:,} rows{modified})"
   table_sampled: "## {name} (first {rows:,} rows{modified})"
@@ -30,6 +30,7 @@ profile:
   equal_pair: "{column} = {other} on {equal:,} of {rows:,} rows"
   joins_heading: "## Join candidates (every non-blank value exists in a unique column)"
   join: "- {source} -> {target}"
+  join_sparse: "- {source} -> {target} (drafted inactive: references {coverage} of the target's keys)"
   recency_heading: "## Data recency (file write date against the latest date value in the data)"
   recency_header: "| table | files written | latest data date | column | gap (days) |"
   recency_rule: "|---|---|---|---|---|"
@@ -67,6 +68,8 @@ draft:
   coincidence: a value coincidence
   self_join: "same table ({hint}); Power BI has no self-relationships"
   second_path: "second active path between these tables; one must stay inactive"
+  sparse: "references {coverage} of the target's keys, under {floor}: a relationship used sparsely or a coincidence of values; activate it only where a document confirms it"
+  notes: "{first}; {second}"
   activate_dates: "activate the reporting date of each fact table (one active path); the others stay inactive for USERELATIONSHIP"
   codes: "codes: {values}; map with labels: {{CODE: Label}}"
   hint_share: " ("

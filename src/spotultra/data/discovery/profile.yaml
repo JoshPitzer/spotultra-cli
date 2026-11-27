@@ -9,6 +9,17 @@ joins:
   word: '[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+'
   noise: [id, key, code, number, 'no', to, of, the, by]
   min_distinct: 2
+  min_coverage: 0.1
+  reasons:
+    covered_better: covered_better
+    named_better: named_better
+    tied: tied
+  untyped: [Any]
+  type_groups:
+    - [Int64, Int32, Int16, Int8, Double, Decimal, Currency, Number, Percentage]
+    - [Text]
+    - [Date, DateTime, DateTimeZone]
+    - [Boolean, Logical]
   same_name: 4
   table_word: 2
   batch: 60

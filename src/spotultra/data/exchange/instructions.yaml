@@ -80,6 +80,9 @@ needs_user:
     bind: "bind the data sources of the semantic model {item} to the connections listed for them"
     refresh: "refresh the semantic model {item}"
     delete: "delete the semantic model {item}"
+    write: "write the file {path} in the lakehouse {item}"
+    job: "run the notebook {item}, which reads the source where it is and writes its profile to the lakehouse"
+    shortcut: "create the shortcut {name} in {path} of the lakehouse {item}, reaching the connection's storage"
 bind_reasons:
   no_match: bind_no_match
   several_match: bind_several_match
@@ -102,6 +105,8 @@ refusals:
     the Spotultra MCP no longer knows run {run_id}, and its step {step} (`{tool}`) was sent and its result is not recorded here, so it may or
     may not have made its change. Nothing more is asked and nothing was sent again. Tell the human; check the item in the tenant with the Spotultra
     MCP before running anything that changes it. Run again, the command starts a new run.
+  service_detail: "{message}\nwhat the service answered:\n{lines}"
+  service_detail_line: "{name}: {value}"
   item_gone: >-
     the {kind} this subject recorded ({item}) is no longer in the tenant, so it is no longer recorded here. Run the command again: it creates the
     item again.

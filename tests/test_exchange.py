@@ -137,6 +137,19 @@ def test_an_own_item_gone_from_the_tenant_is_forgotten(project_dir, tenant, caps
     assert printed["created"] is True
 
 
+def test_a_failed_step_reports_and_records_the_services_detail_when_the_server_gives_it(project_dir, tenant, capsys):
+    tenant.failures["deploy_item"] = {"code": "operation_failed", "message": "refused"}
+    code, _, err = drive(["model", "deploy", "-p", str(project_dir)], tenant, capsys)
+    assert code == 2 and "refused" in err and "what the service answered" not in err
+    assert all("details" not in step for step in _record(project_dir)["steps"])
+    details = {"http_status": 403, "error_code": "InsufficientPermissions", "request_ids": {"x-ms-request-id": "00000000-0000-4000-8000-000000000071"}}
+    tenant.failures["deploy_item"] = {"code": "operation_failed", "message": "refused", "details": details}
+    code, _, err = drive(["model", "deploy", "-p", str(project_dir)], tenant, capsys)
+    assert code == 2 and "refused\nwhat the service answered:\nhttp_status: 403\nerror_code: InsufficientPermissions" in err
+    assert 'request_ids: {"x-ms-request-id": "00000000-0000-4000-8000-000000000071"}' in err
+    assert [step["details"] for step in _record(project_dir)["steps"] if "details" in step] == [details]
+
+
 def test_replacing_an_item_the_project_did_not_author_needs_approval(project_dir, tenant, capsys):
     other = "00000000-0000-4000-8000-0000000000dd"
     code, _, err = drive(["model", "deploy", "-p", str(project_dir), "--replace", f"semantic_model={other}"], tenant, capsys)

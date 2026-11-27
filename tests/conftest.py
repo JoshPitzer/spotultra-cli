@@ -65,7 +65,10 @@ pages:
 """
 
 
-PLAIN_NAMES = 'semantic_model: "{name}"\nreport: "{name}"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+PLAIN_NAMES = (
+    'semantic_model: "{name}"\nreport: "{name}"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+    'profiling_lakehouse: "lh_{name}"\nprofiling_notebook: "nb_{name}"\n'
+)
 
 
 SOURCES_AS_M = [
@@ -192,6 +195,9 @@ class Tenant:
         self.statuses = 0
         self.sent: list[tuple[str, str, list[dict]]] = []
         self.written: list[Path] = []
+        self.onelake: dict[str, str] = {}
+        self.kit = None
+        self.shortcuts: list[dict] = []
 
     def mark(self):
         return None
@@ -269,10 +275,10 @@ class Tenant:
     def _run(self, tool: str, step: int, arguments: dict, folder: Path, work, run_id: str) -> dict:
         self.calls.append((tool, {k: v for k, v in arguments.items() if k in ("workspace", "item", "type")}))
         if tool == "deploy_item":
-            source = work / "payload" / arguments["payload"]
+            source = work / "payload" / arguments["payload"] if "payload" in arguments else None
             parts = [
                 {"path": f.relative_to(source).as_posix(), "payload": base64.b64encode(f.read_bytes()).decode(), "payloadType": "InlineBase64"}
-                for f in sorted(source.rglob("*"))
+                for f in sorted(source.rglob("*") if source else [])
                 if f.is_file()
             ]
             self.sent.append((arguments["type"], arguments["display_name"], parts))
@@ -324,6 +330,24 @@ class Tenant:
             values = {"matches": [w for w in self.workspaces if w["name"].casefold() == arguments["display_name"].casefold()]}
         elif tool == "list_capacities":
             values = {"capacities": self.capacities}
+        elif tool == "write_onelake_file":
+            [file] = [f for f in (work / "payload" / arguments["payload"]).rglob("*") if f.is_file()]
+            self.onelake[arguments["path"]] = file.read_text()
+            values = {"path": arguments["path"]}
+        elif tool == "run_item_job":
+            from spotultra.core.kit import request as kit_request
+
+            given = next(iter(arguments["parameters"].values()))
+            request = json.loads(next(text for path, text in self.onelake.items() if given.endswith(path)))
+            self.onelake[kit_request.result_file(request["run_id"])] = json.dumps(self.kit(request))
+            values = {"status": "Completed", "job": str(uuid.uuid4())}
+            self._file(folder, ("jobs", "instance.json"), run_id, values)
+        elif tool == "read_onelake_file":
+            self._file(folder, ("files", "read.json"), run_id, json.loads(self.onelake[arguments["path"]]))
+            values = {"path": arguments["path"]}
+        elif tool == "create_shortcut":
+            self.shortcuts.append(arguments)
+            values = {"path": arguments["path"], "name": arguments["name"]}
         elif tool == "create_workspace":
             values = {"id": str(uuid.uuid4()), "name": arguments["display_name"], "created": True}
             self.workspaces.append({"id": values["id"], "name": values["name"], "capacity": arguments.get("capacity")})

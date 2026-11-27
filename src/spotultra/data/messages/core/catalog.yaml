@@ -19,7 +19,7 @@ content:
 naming:
   mapping: "{path}: expected a mapping to name patterns of:\n{kinds}"
   unknown_kind: "{path}: unknown kind {kind!r}; the kinds are:\n{kinds}"
-  missing: "{path}: every kind needs a pattern; missing:\n{kinds}"
+  missing: "{path}: every kind needs a pattern; missing:\n{kinds}\n`spotultra catalog init` adds SpotUltra's pattern for each and changes nothing the catalog holds"
   no_file: "{path} is missing: the catalog has no naming convention; `spotultra catalog init` writes it, with SpotUltra's default"
   no_default: "naming convention missing: {path}"
   pattern: "{path}: {kind} must be a text pattern containing {{name}}, the project name"
@@ -46,11 +46,14 @@ records:
   unreadable: "{path}: unreadable report template record: {error}"
   not_record: "{path}: expected a record with `report_template` {id} and a `name`"
 install:
-  already: "{root} is already a SpotUltra catalog (scaffold version {version}); pass --force to rewrite its scaffold"
+  added_key: "{path}: {key}"
+  key_separator: "."
   not_empty: "{root} exists and is not empty; choose another location or pass --force"
 roots:
   unreadable: "{marker}: unreadable scaffold: {error}"
   not_scaffold: "{marker}: expected a scaffold with scaffold_version"
+inventory:
+  not_inventory: "{path}: expected a mapping whose {key} is a list of deployments; it is left as it is, so correct it or restore it from a backup"
 mapping:
   not_mapping: "{path}: expected an object of data-source-id to connections"
 packaged:

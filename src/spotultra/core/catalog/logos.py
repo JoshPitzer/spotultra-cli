@@ -14,9 +14,11 @@ def logos_dir(root: Path) -> Path:
 def write_logos(root: Path, force: bool = False) -> Path:
     source, home = packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.LOGOS_DIR, logos_dir(root)
     home.mkdir(parents=True, exist_ok=True)
+    chosen = _default_logo_name(root) if force else None
+    kept = chosen is not None and any(listed[layout.exchange_names()["logo_listing"]["logo"]] == chosen for listed in logos(root))
     for shipped in sorted(p for p in source.iterdir() if p.is_file() and not p.name.startswith(".")):
         target = home / shipped.name
-        if not target.exists() or force:
+        if not target.exists() or (force and not (kept and shipped.name == layout.DEFAULT_LOGO_FILE)):
             target.write_bytes(shipped.read_bytes())
     return home
 

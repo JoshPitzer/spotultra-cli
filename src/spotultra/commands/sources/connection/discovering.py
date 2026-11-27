@@ -1,4 +1,3 @@
-import shutil
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -6,14 +5,14 @@ from pathlib import Path
 from .... import config
 from ....core import connection, library, naming, raw
 from ....core.catalog.layout import DISCOVERY_KIND
-from ....core.project import DISCOVERY_DIR, MODEL_FILE, PROFILE_FILE, Project, given_source
+from ....core.project import DISCOVERY_DIR, PROFILE_FILE, Project, given_source
 from ....errors import ProjectError
 from ....exchange import instructions, layout
 from ...shared import state, target
 from ...shared.publish import removal
 from ...shared.session import inputs
 from .. import discover as discover_cmd
-from . import context, messages
+from . import context, kit_route, messages
 from .probing import probe
 
 
@@ -36,6 +35,10 @@ def discover(
     if not (folder / connection.RECORD_FILE).is_file():
         raise ProjectError(messages.texts()["not_stored"].format(connection=connection_id))
     stored = raw.read_json(folder / connection.RECORD_FILE)
+    if not template and not source_file and not params:
+        profiled = kit_route.discover(root, connection_id, stored, workspace, work, log)
+        if profiled is not None:
+            return profiled
     workspace = context.workspace(workspace, stored)
     record = stored.get(record_keys["connection"]) or {}
     details = record.get(names["members"]["connection_details"]) or {}
@@ -47,11 +50,7 @@ def discover(
     file, given = inputs.source_file(source_file, values) if source_file else (None, None)
     source_config = given_source(given) if given is not None else context.template_config(template, values)
     project = Project(folder, context.project_name(source_name, connection_id), workspace, source_config, connection_id)
-    result = discover_cmd.run(project, work, say, replace)
-    draft = folder / MODEL_FILE
-    if draft.is_file():
-        (project.work / DISCOVERY_DIR).mkdir(parents=True, exist_ok=True)
-        shutil.move(str(draft), str(project.work / DISCOVERY_DIR / names["work_files"]["model_draft"]))
+    result = discover_cmd.run(project, work, say, replace, project.work / DISCOVERY_DIR / names["work_files"]["model_draft"])
     model_id, removed, deleted = _discovery_removed(result, names, shown, work, workspace, say)
     profile = _saved_profile(project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted)
     return _discovered(connection_id, source_name, workspace, folder, record_keys, shown, given, file, template, values, result, deleted, profile)

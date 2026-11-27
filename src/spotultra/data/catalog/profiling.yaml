@@ -17,14 +17,7 @@ types:
   list: list
   boolean: bool
 settings:
-  full_scan_max_bytes: 2147483648
-  sample_target_bytes: 1073741824
-  max_scan_bytes_per_source: 21474836480
-  max_scan_bytes_total: 107374182400
-  max_rows_profiled: 5000000
-  allow_unsized: false
   size_only: false
-  memory_share: 0.5
   sample_rows: 1000
   sample_seed: 42
   exact_row_count: true
@@ -35,16 +28,9 @@ settings:
   max_top_columns: 50
   maxdop: 1
   max_grant_percent: 5
-  exact_distinct_max_rows: 5000000
-  exact_distinct_max_columns: 30
-  approx_rsd: 0.02
   top_values: 5
   top_values_max_distinct: 50
-  key_pair_columns: 6
-  auto_joins: true
-  auto_join_limit: 20
   summary_max_bytes: 28000
-  write_results: true
 file:
   extends: string
   required:
@@ -55,9 +41,19 @@ file:
   manifest_only: [proven]
 entry:
   required:
-    source: string
-    slot: mapping
     proven: boolean
+  routes:
+    pipeline:
+      source: string
+      slot: mapping
+    files:
+      files: list
+  files_form:
+    required:
+      path: string
+    one_of:
+      read: string
+      shortcut: mapping
 styles:
   sql:
     required:

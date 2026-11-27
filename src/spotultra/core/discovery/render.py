@@ -25,7 +25,7 @@ def _joins() -> dict:
 
 def markdown(title: str, profile: dict) -> str:
     k, texts, joined = _keys(), _texts(), _joins()["items"]
-    lines = [texts["title"].format(title=title), "", texts["legend"], ""]
+    lines = [texts["title"].format(title=title), "", texts["legend"].format(listed=_limits()["listed_values"]), ""]
     lines += [*profile.get(k["notes"], []), ""] if profile.get(k["notes"]) else []
     lines += [texts["sampled"], ""] if any(t.get(k["sampled"]) for t in profile[k["tables"]]) else []
     lines += _unreadable(profile.get(k["unreadable"]) or [])
@@ -48,7 +48,10 @@ def markdown(title: str, profile: dict) -> str:
         lines += _recency(profile[k["recency"]])
     if profile.get(k["joins"]):
         lines += [texts["joins_heading"], ""]
-        lines += [texts["join"].format(source=cell(j[k["from"]]), target=cell(j[k["to"]])) for j in profile[k["joins"]]] + [""]
+        lines += [
+            texts["join_sparse" if k["sparse"] in j else "join"].format(source=cell(j[k["from"]]), target=cell(j[k["to"]]), coverage=j.get(k["sparse"]))
+            for j in profile[k["joins"]]
+        ] + [""]
     return "\n".join(lines)
 
 

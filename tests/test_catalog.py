@@ -116,7 +116,7 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
     assert "spotultra catalog status" in result["next"] and "guide" not in result["next"]
 
 
-def test_init_refuses_a_missing_catalog_folder_an_existing_catalog_and_a_busy_catalog_folder(tmp_path, monkeypatch):
+def test_init_refuses_a_missing_catalog_folder_and_a_busy_catalog_folder(tmp_path, monkeypatch):
     with pytest.raises(ProjectError, match="not set up"):
         catalog_cmd.init()
     install_data_folder(tmp_path / "bare", monkeypatch, catalog=False)
@@ -129,8 +129,7 @@ def test_init_refuses_a_missing_catalog_folder_an_existing_catalog_and_a_busy_ca
         catalog_cmd.init()
     install_data_folder(tmp_path / "home", monkeypatch)
     root = Path(catalog_cmd.init()["catalog"])
-    with pytest.raises(ProjectError, match="already a SpotUltra catalog"):
-        catalog_cmd.init()
+    assert catalog_cmd.init()["added"] == []
     before = catalog_records.report_template_dir(root)
     rewritten = catalog_cmd.init(force=True)
     assert rewritten["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION and Path(rewritten["catalog"]) == root
@@ -139,6 +138,80 @@ def test_init_refuses_a_missing_catalog_folder_an_existing_catalog_and_a_busy_ca
     assert sorted(p.name for p in templates.iterdir()) == sorted(
         [catalog_layout.REPORT_TEMPLATES_FILE, catalog_layout.PALETTE_BASELINE_FILE, catalog_layout.LOGOS_DIR, before.name]
     )
+
+
+def _recorded(root: Path) -> dict:
+    shipped = (catalog_layout.SCAFFOLD_FILE, catalog_layout.README_FILE, catalog_layout.SETTINGS_DIR)
+    profiling = root / catalog_layout.PROFILING_DIR
+    kept = [profiling / catalog_layout.README_FILE, profiling / catalog_layout.PROFILING_SHIPPED_DIR]
+    return {
+        p.relative_to(root): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file() and p.relative_to(root).parts[0] not in shipped and not any(k == p or k in p.parents for k in kept)
+    }
+
+
+def test_init_with_force_never_rewrites_what_the_catalog_has_recorded(data):
+    from spotultra.commands.requirements import datasource as datasource_cmd
+    from spotultra.core import requirement
+
+    root = Path(catalog_cmd.init()["catalog"])
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", None, None, None, None)["data_source"]
+    connection.store(root, {"id": CONNECTION, "connectionDetails": {"type": "SQL", "path": "s;d"}}, crm, "tenant")
+    requirement.create(root, "Sales", [crm])
+    catalog_inventory.record_deployment(root, "p", "semantic_model", "Sales", {"workspace_id": WORKSPACE, "item_id": MODEL_ITEM})
+    (root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "p").mkdir()
+    (root / catalog_layout.PROJECTS_DIR / catalog_layout.SEMANTIC_MODELS_DIR / "p" / "project.json").write_text('{"a": 1}\n')
+    profiling = root / catalog_layout.PROFILING_DIR
+    (profiling / catalog_layout.PROFILING_USER_DIR / "mine.json").write_text('{"b": 2}\n')
+    (profiling / ".spotultra").mkdir()
+    (profiling / ".spotultra" / "state.json").write_text('{"c": 3}\n')
+    logos = catalog_logos.logos_dir(root)
+    (logos / "mine.png").write_bytes(next(p for p in logos.iterdir() if p.suffix == ".png").read_bytes())
+    (logos / catalog_layout.DEFAULT_LOGO_FILE).write_text('{"default": "mine"}\n')
+    created = json.loads((root / catalog_layout.SCAFFOLD_FILE).read_text())["created_utc"]
+    before = _recorded(root)
+    assert json.loads((root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.MAPPING_FILE).read_text())[crm]["connections"]
+    assert json.loads((root / catalog_layout.INVENTORY_FILE).read_text())["deployed"]
+    catalog_cmd.init(force=True)
+    assert _recorded(root) == before and json.loads((root / catalog_layout.SCAFFOLD_FILE).read_text())["created_utc"] == created
+    assert json.loads((logos / catalog_layout.DEFAULT_LOGO_FILE).read_text()) == {"default": "mine"}
+    assert catalog_cmd.init()["added"] == [] and _recorded(root) == before
+
+
+def test_init_in_an_existing_catalog_adds_only_what_it_lacks(data):
+    root = Path(catalog_cmd.init()["catalog"])
+    settings = root / catalog_layout.SETTINGS_DIR
+    discovery, naming_file = settings / catalog_layout.DISCOVERY_FILE, settings / catalog_layout.NAMING_FILE
+    held = yaml.safe_load(discovery.read_text())
+    del held["profiling"]["options"]["approx_rsd"]
+    held["profiling"]["budget"]["memory_share"] = 0.25
+    held["profiling"]["options"]["retired"] = 1
+    discovery.write_text(yaml.safe_dump(held))
+    names = yaml.safe_load(naming_file.read_text())
+    del names["profiling_notebook"]
+    names["report"] = "R - {name}"
+    naming_file.write_text(yaml.safe_dump(names))
+    with pytest.raises(ProjectError, match=r"missing:\nprofiling_notebook\n`spotultra catalog init` adds"):
+        catalog_naming.naming(root)
+    (settings / catalog_layout.README_FILE).unlink()
+    profiling = root / catalog_layout.PROFILING_DIR
+    shipped = profiling / catalog_layout.PROFILING_SHIPPED_DIR
+    manifest, guide = shipped / catalog_layout.PROFILING_MANIFEST, profiling / catalog_layout.README_FILE
+    expected = {p: p.read_bytes() for p in (manifest, guide, root / catalog_layout.README_FILE)}
+    manifest.write_text('{"connectors": {}}')
+    guide.write_text("older")
+    (root / catalog_layout.README_FILE).write_text("older")
+    (shipped / "retired.json").write_text("{}")
+    done = catalog_cmd.init()
+    added = done["added"]
+    assert added == [str(settings / catalog_layout.README_FILE), f"{discovery}: profiling.options.approx_rsd", f"{naming_file}: profiling_notebook"]
+    assert sorted(done["refreshed"]) == sorted(str(p) for p in (manifest, guide, root / catalog_layout.README_FILE, shipped / "retired.json"))
+    assert {p: p.read_bytes() for p in expected} == expected and not (shipped / "retired.json").exists()
+    now = yaml.safe_load(discovery.read_text())
+    assert now["profiling"]["budget"]["memory_share"] == 0.25 and now["profiling"]["options"]["retired"] == 1 and "approx_rsd" in now["profiling"]["options"]
+    assert catalog_naming.naming(root)["report"] == "R - {name}" and catalog_naming.naming(root)["profiling_notebook"]
+    assert catalog_cmd.init()["added"] == [] and catalog_cmd.init()["refreshed"] == []
 
 
 def test_status_counts_folders_and_reports_missing_ones(data):
@@ -559,7 +632,13 @@ def test_deployments_from_catalog_projects_are_inventoried(data, tmp_path):
     assert "item_id" not in state.item(project, "semantic_model") and state.item(project, "discovery")["item_id"] == DISCOVERY_ITEM
     assert state.forget(project, WORKSPACE, "nope") == 0
     (root / catalog_layout.INVENTORY_FILE).write_text("not json")
-    assert catalog_inventory.inventory(root) == {"deployed": []}
+    with pytest.raises(ProjectError, match=r"inventory\.json: unreadable"):
+        state.record(project, "semantic_model", workspace_id=WORKSPACE, item_id=LATER_MODEL_ITEM, deployed_at="2026-01-01T00:06:00Z")
+    assert (root / catalog_layout.INVENTORY_FILE).read_text() == "not json"
+    (root / catalog_layout.INVENTORY_FILE).write_text('{"deployed": {}}')
+    with pytest.raises(ProjectError, match="is a list of deployments; it is left as it is"):
+        catalog_inventory.inventory(root)
+    (root / catalog_layout.INVENTORY_FILE).unlink()
     state.record(project, "semantic_model", workspace_id=WORKSPACE, item_id=LATER_MODEL_ITEM, deployed_at="2026-01-01T00:06:00Z")
     assert [e["item_id"] for e in catalog_inventory.inventory(root)["deployed"]] == [LATER_MODEL_ITEM]
 
@@ -590,7 +669,14 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     assert (
         catalog_naming.naming(root)
         == catalog_naming.naming_default()
-        == {"semantic_model": "{name} Semantic Model", "report": "{name} Report", "discovery": "{name} Discovery", "probe": "{name} Probe"}
+        == {
+            "semantic_model": "{name} Semantic Model",
+            "report": "{name} Report",
+            "discovery": "{name} Discovery",
+            "probe": "{name} Probe",
+            "profiling_lakehouse": "lh_{name}",
+            "profiling_notebook": "nb_{name}",
+        }
     )
     folder = make_project(root, catalog_layout.SEMANTIC_MODELS_DIR, "33333333-3333-4333-8333-333333333333", f"name: Sales\nworkspace: {WORKSPACE}\n{SOURCE}")
     assert naming.governed(folder) == root and naming.item("semantic_model", folder, "Sales") == "Sales Semantic Model"
@@ -617,7 +703,10 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
     assert check.run(opening.open_project(folder), None)["model"] == "Sales Semantic Model"
 
-    edited = 'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+    edited = (
+        'semantic_model: "SM - {name}"\nreport: "RPT - {name} ({requirement})"\ndiscovery: "{name} Discovery"\nprobe: "{name} Probe"\n'
+        'profiling_lakehouse: "lh_{name}"\nprofiling_notebook: "nb_{name}"\n'
+    )
     catalog_naming.naming_path(root).write_text(edited)
     assert catalog_naming.naming(root)["semantic_model"] == "SM - {name}"
     assert naming.item("semantic_model", folder, "Sales") == "SM - Sales" and naming.item("report", linked, "Sales", "r-1") == "RPT - Sales (r-1)"
@@ -630,12 +719,14 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
         "report": "RPT - {name} ({requirement})",
         "discovery": "{name} Discovery",
         "probe": "{name} Probe",
+        "profiling_lakehouse": "lh_{name}",
+        "profiling_notebook": "nb_{name}",
     }
     for bad, message in (
         ("- a list\n", "expected a mapping"),
         ("colour: x\n", "unknown kind 'colour'"),
         ("report: Fixed\n", "must be a text pattern containing {name}"),
-        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing:\nreport\ndiscovery\nprobe"),
+        ('semantic_model: "{name} Model"\n', "every kind needs a pattern; missing:\nreport\ndiscovery\nprobe\nprofiling_lakehouse\nprofiling_notebook"),
     ):
         catalog_naming.naming_path(root).write_text(bad)
         with pytest.raises(ProjectError, match=message):

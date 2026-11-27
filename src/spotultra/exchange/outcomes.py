@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .. import config
 from ..errors import ServiceError
 from . import instructions, layout
 
@@ -22,6 +23,21 @@ def error(reply: dict) -> tuple[str | None, str]:
         return None, ""
     code = found.get(keys["code"])
     return (code if isinstance(code, str) else None), str(found.get(keys["message"]) or "")
+
+
+def details(reply: dict) -> dict | None:
+    found = field(reply, "error")
+    held = found.get(layout.tools()["reply"]["details"]) if isinstance(found, dict) else None
+    return held if isinstance(held, dict) and held else None
+
+
+def failure(reply: dict) -> str:
+    code, message = error(reply)
+    shown, held = message or str(code), details(reply)
+    if held is None:
+        return shown
+    lines = (instructions.text("service_detail_line", name=k, value=v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)) for k, v in held.items())
+    return instructions.text("service_detail", message=shown, lines=config.listed(lines))
 
 
 def is_error(reply: dict, role: str) -> bool:

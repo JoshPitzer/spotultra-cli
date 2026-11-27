@@ -1,0 +1,76 @@
+{
+  "layout": {
+    "onelake_root": "abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}",
+    "runs": "Files/profiling/runs/{run_id}",
+    "files": {
+      "result": "result.json",
+      "error": "error.txt"
+    },
+    "table": "Tables/{name}",
+    "separator": "/"
+  },
+  "run_id": {
+    "pattern": "[A-Za-z0-9][A-Za-z0-9_.-]*",
+    "random_hex_chars": 12
+  },
+  "replace_where": "run_id = '{run_id}'",
+  "time_format": "%Y-%m-%dT%H:%M:%SZ",
+  "text_limits": {
+    "value": 200,
+    "error": 500,
+    "top_value": 60
+  },
+  "truncation_mark": "…",
+  "error_format": "{kind}: {text}",
+  "byte_units": [
+    "B",
+    "KB",
+    "MB",
+    "GB",
+    "TB"
+  ],
+  "byte_base": 1024,
+  "percent": 100,
+  "rounding": {
+    "pct": 3,
+    "share": 2,
+    "rate": 6,
+    "fraction": 3
+  },
+  "strip_chars": "﻿",
+  "byte_format": {
+    "whole": "{value:.0f} {unit}",
+    "fraction": "{value:.1f} {unit}",
+    "unknown": "unknown size"
+  },
+  "safe_name": {
+    "pattern": "[^0-9a-zA-Z_]",
+    "replacement": "_",
+    "prefix": "t_"
+  },
+  "key_name_pattern": "(id|key|code|number|num|no)$",
+  "note_separator": "; ",
+  "list_separator": ",",
+  "keys_separator": ";",
+  "extension_separator": ".",
+  "statuses": {
+    "ok": "ok",
+    "planned": "planned",
+    "skipped": "skipped",
+    "failed": "failed",
+    "partial": "partial"
+  },
+  "strategies": {
+    "skip": "skip",
+    "capped": "capped",
+    "full": "full",
+    "file_sample": "file_sample",
+    "row_sample": "row_sample"
+  },
+  "route": "files",
+  "stage": "done",
+  "key_kinds": {
+    "declared": "declared",
+    "candidate": "candidate"
+  }
+}

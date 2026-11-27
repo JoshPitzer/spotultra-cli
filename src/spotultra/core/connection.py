@@ -10,28 +10,56 @@ RECORD_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["connecti
 PROFILE_FILE = config.data(*datafiles.EXCHANGE_LAYOUT)["project_paths"]["profile"]
 
 
-def store(root: Path, record: dict, data_source_id: str, tenant_id: str) -> dict:
+def recorded_source(root: Path, connection_id: str, given: str | None, tenant_id: str) -> str | None:
+    names, texts = config.data(*datafiles.EXCHANGE_LAYOUT), config.data(*datafiles.MESSAGES_CORE_CORE)["connection"]
+    keys, path = names["connection_record"], home(root, connection_id) / RECORD_FILE
+    if not path.is_file():
+        return given
+    held = raw.read_json(path)
+    recorded, tenant = str(held.get(keys["data_source"]) or ""), str(held.get(keys["tenant_id"]) or "")
+    folder = root / catalog_layout.DATA_SOURCES_DIR
+    sources = {p.name for p in folder.iterdir() if (p / catalog_layout.DATA_SOURCE_FILE).is_file()} if folder.is_dir() else set()
+    if recorded not in sources:
+        plain = recorded == Path(recorded).name and recorded not in (".", "..")
+        raise ProjectError(texts["recorded_gone" if plain else "recorded_invalid"].format(connection=connection_id, record=path, data_source=recorded))
+    source = folder / recorded / catalog_layout.DATA_SOURCE_FILE
+    if given and given != recorded:
+        name = raw.read_json(source).get(names["data_source_record"]["name"])
+        raise ProjectError(texts["recorded_elsewhere"].format(connection=connection_id, record=path, name=name, data_source=recorded))
+    if tenant != tenant_id:
+        raise ProjectError(texts["recorded_tenant"].format(connection=connection_id, record=path, recorded=tenant, tenant=tenant_id))
+    return recorded
+
+
+def store(root: Path, record: dict, given: str | None, tenant_id: str) -> dict:
     names, texts = config.data(*datafiles.EXCHANGE_LAYOUT), config.data(*datafiles.MESSAGES_CORE_CORE)["connection"]
     keys, entries = names["connection_record"], names["mapping_record"]
     connection_id = str(record.get(names["members"]["connection_id"]) or "").strip()
     if not connection_id:
         raise ProjectError(texts["no_id"])
+    restoring = (home(root, connection_id) / RECORD_FILE).is_file()
+    data_source_id = recorded_source(root, connection_id, given, tenant_id)
     mapping = catalog_mapping.mapping(root)
     if data_source_id not in mapping:
-        raise ProjectError(texts["not_mapped"].format(data_source=data_source_id, mapping=catalog_layout.MAPPING_FILE))
+        if not restoring:
+            raise ProjectError(texts["not_mapped"].format(data_source=data_source_id, mapping=catalog_layout.MAPPING_FILE))
+        source = raw.read_json(root / catalog_layout.DATA_SOURCES_DIR / str(data_source_id) / catalog_layout.DATA_SOURCE_FILE)
+        mapping[data_source_id] = {entries["name"]: source[names["data_source_record"]["name"]], entries["connections"]: {}}
     for other, entry in mapping.items():
         if other != data_source_id and any(connection_id in ids for ids in (entry.get(entries["connections"]) or {}).values()):
             raise ProjectError(texts["reached"].format(connection=connection_id, name=entry.get(entries["name"]), other=other))
-    home = root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.CONNECTIONS_DIR / connection_id
-    home.mkdir(parents=True, exist_ok=True)
+    folder = home(root, connection_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    held = raw.read_json(folder / RECORD_FILE) if restoring else {}
     stored = {
+        **held,
         keys["connection_id"]: connection_id,
         keys["data_source"]: data_source_id,
         keys["tenant_id"]: tenant_id,
         keys["observed_utc"]: config.now(),
         keys["connection"]: record,
     }
-    raw.write_json(home / RECORD_FILE, stored)
+    raw.write_json(folder / RECORD_FILE, stored)
     connections = mapping[data_source_id].setdefault(entries["connections"], {}).setdefault(tenant_id, [])
     if connection_id not in connections:
         connections.append(connection_id)

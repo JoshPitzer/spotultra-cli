@@ -28,6 +28,8 @@ item:
   schedule: [refresh, schedule.json]
   refresh_runs: [refresh, runs]
   shape: [queries, shape]
+  file: [files, read.json]
+  job: [jobs, instance.json]
 queries:
   columns: [verify, columns]
   measures: [verify, measures]
@@ -83,6 +85,7 @@ run:
   digest: digest
   settled: settled
   applied: applied
+  details: details
   start_token_bytes: 16
 decisions:
   deploy: "{kind}_deploy"
@@ -97,6 +100,9 @@ decisions:
   probe_first: probe_first
   preview_model: preview_model
   preview_report: preview_report
+  kit_route: kit_route
+  kit_plan: kit_plan_shown
+  kit_item: "{kind}_kit"
 project_record:
   project: project
   kind: kind
@@ -197,6 +203,7 @@ decision:
   actions:
     update: update
     create: create
+    keep: keep
   profile_choices:
     reuse: reuse
     resume_list: resume_list
@@ -313,6 +320,7 @@ profile_record:
   count: count
   from: from
   to: to
+  sparse: sparse
   threshold_days: threshold_days
   decision_needed: decision_needed
   table: table
@@ -716,6 +724,8 @@ time_format:
   record_timespec: seconds
 catalog_report:
   catalog: catalog
+  added: added
+  refreshed: refreshed
   requirements: requirements
   data_sources: data_sources
   connections: connections
@@ -893,6 +903,7 @@ catalog_files:
   semantic_models: semantic-models
   interactive_reports: interactive-reports
   settings: _settings
+  settings_suffix: .yaml
   report_templates: report-templates.json
   palette_baseline: palette-baseline.yaml
   template_record: report-template.json
@@ -952,9 +963,15 @@ profiling_manifest:
   slot: slot
   proven: proven
   proven_utc: proven_utc
+  files: files
+  path: path
+  read: read
+  shortcut: shortcut
+  connection: connection
 profiling_result:
   connection_type: connection_type
   file: file
+  route: route
   origin: origin
   proven: proven
   in_use: in_use

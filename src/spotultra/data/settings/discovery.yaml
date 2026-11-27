@@ -1,1 +1,16 @@
 sample_rows: 1000
+profiling:
+  budget:
+    full_scan_max_bytes: 2147483648
+    sample_target_bytes: 1073741824
+    max_scan_bytes_per_source: 21474836480
+    max_scan_bytes_total: 107374182400
+    max_rows_profiled: 5000000
+    allow_unsized: false
+    memory_share: 0.5
+  options:
+    exact_distinct_max_rows: 5000000
+    exact_distinct_max_columns: 30
+    approx_rsd: 0.02
+    key_pair_columns: 6
+    write_results: true

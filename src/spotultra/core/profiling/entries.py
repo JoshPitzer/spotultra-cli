@@ -14,6 +14,7 @@ def listing(root: Path) -> list[dict]:
                 {
                     keys["connection_type"]: kind,
                     keys["file"]: entry.get(manifest["source"]) if isinstance(entry, dict) else None,
+                    keys["route"]: route_of(entry),
                     keys["origin"]: origin,
                     keys["proven"]: bool(entry.get(manifest["proven"])) if isinstance(entry, dict) else False,
                     keys["in_use"]: origin == first or kind not in found[first],
@@ -28,3 +29,13 @@ def entry(root: Path, kind: str) -> tuple[str, dict] | None:
         if isinstance(found, dict):
             return origin, found
     return None
+
+
+def route_of(entry) -> str | None:
+    routes = names.rules()["entry"]["routes"]
+    return next((route for route, held in routes.items() if isinstance(entry, dict) and any(key in entry for key in held)), None)
+
+
+def forms(entry: dict) -> list | None:
+    found = entry.get(names.manifest_keys()["files"])
+    return found if isinstance(found, list) else None

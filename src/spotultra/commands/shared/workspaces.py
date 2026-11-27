@@ -41,8 +41,6 @@ def resolve(given: str, home: Path, args) -> str:
     keys, tools = layout.names()["requirement_record"], layout.tools()
     members, held = tools["workspace"], requirement.workspace(home)
     if is_guid(given):
-        if held.get(keys["workspace_id"]) != given:
-            requirement.set_workspace(home, None, given)
         return given
     if same_name(held.get(keys["workspace_name"]), given):
         return str(held[keys["workspace_id"]])
@@ -52,6 +50,11 @@ def resolve(given: str, home: Path, args) -> str:
     chosen = found[0] if found else _create(given, home, args)
     requirement.set_workspace(home, str(chosen[members["name"]]), str(chosen[members["id"]]))
     return str(chosen[members["id"]])
+
+
+def confirmed(workspace: str, home: Path) -> None:
+    if is_guid(workspace) and requirement.workspace(home).get(layout.names()["requirement_record"]["workspace_id"]) != workspace:
+        requirement.set_workspace(home, None, workspace)
 
 
 def _create(name: str, home: Path, args) -> dict:

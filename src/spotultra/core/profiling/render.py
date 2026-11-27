@@ -5,9 +5,10 @@ from . import names, paths
 RENDER_ERRORS = (ValueError, KeyError, AttributeError, IndexError, TypeError)
 
 
-def questions(source: dict, style: dict) -> tuple[dict, dict]:
+def questions(source: dict, style: dict, run_settings: dict) -> tuple[dict, dict]:
     keys = names.keys()
-    settings = {name: {keys["value"]: value} for name, value in names.rules()["settings"].items()}
+    known = {**names.rules()["settings"], **run_settings}
+    settings = {name: {keys["value"]: value} for name, value in known.items()}
     rendered, failed = {}, {}
     for question, own in style["questions"].items():
         bindings = {**settings, **style["placeholders"], **own}

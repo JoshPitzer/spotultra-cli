@@ -4,8 +4,10 @@ Everything in this directory is a default the user may change. `spotultra catalo
 
 ```
 discovery.yaml            what `discover` reads: `sample_rows`, the rows read of each table (a project's `sample_rows` overrides it)
+                          and `profiling`: the `budget` and `options` of a profiling run in Fabric, what it may read and measure
 naming-conventions.yaml   how deployed items are named from the project name: one pattern per kind over {name}
-                          (semantic_model, report, discovery, probe); {requirement} is also available
+                          (semantic_model, report, discovery, probe, and profiling_lakehouse and profiling_notebook,
+                          the profiling workspace's items); {requirement} is also available
 report-templates/_logos/  the catalog's logos, one image per logo named by the logo, and default-logo.json naming the default;
                           it ships with spotultra-logo as the default. A template made from an example whose header had a logo
                           stores its own copy in assets/, the default at creation unless `--logo <name>` names another;
