@@ -6,6 +6,7 @@ from . import names
 def ipynb(cells: dict[str, str], data: dict) -> str:
     nb = names.notebook()
     keys, document = nb["cell"], nb["document"]
+    data = {**data, "settings": {**data["settings"], "source_done_stage": names.route()["result"]["done"]}}
     literal = json.dumps(json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
     body = [_cell(nb, keys["markdown"], nb["markdown"])]
     for entry in nb["cells"]:

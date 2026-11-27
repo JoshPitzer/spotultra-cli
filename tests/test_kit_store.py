@@ -1,15 +1,14 @@
 import json
 
 import pytest
+from kit_test_support import KINDS, PARENT, Lake, SourceLake, _body, _measured, _request, _result, _source_cells, drive_pipeline
 
 from spotultra import config, datafiles
 from spotultra.core.kit import names as kit_names
-from spotultra.core.kit import request as kit_request
 from spotultra.core.kit import result as kit_result
 
 CRM = "11111111-1111-1111-1111-111111111111"
 ERP = "22222222-2222-2222-2222-222222222222"
-KINDS = ["tables", "columns", "keys", "relationships", "values"]
 
 
 def _cells():
@@ -20,76 +19,6 @@ def _cells():
     for name in ("common.py", "file_route.py", "store.py"):
         exec(compile((home / rules["folders"]["cells"] / name).read_text(), name, "exec"), found)
     return found
-
-
-class Lake:
-    def __init__(self):
-        self.files, self.delta, self.failing, self.raising = {}, {}, None, {}
-
-    def read_text(self, rel):
-        if rel in self.raising:
-            raise self.raising[rel]
-        return self.files.get(rel)
-
-    def put_file(self, rel, text):
-        if self.failing and rel.endswith("/" + self.failing):
-            raise RuntimeError("the write failed")
-        self.files[rel] = text
-
-    def write_rows(self, rel, schema, rows):
-        if self.failing and rel.endswith("/" + self.failing):
-            raise RuntimeError("the write failed")
-        self.delta.setdefault(rel, []).append([{c: r.get(c) for c, _ in schema} for r in rows])
-        return len(self.delta[rel]) - 1
-
-    def read_rows(self, rel, version, order):
-        rows = list(self.delta[rel][version])
-        for column, ascending in reversed(order):
-            rows.sort(key=lambda r: (r[column] is not None, r[column]), reverse=not ascending)
-        return rows
-
-    def folders(self, rel):
-        if rel in self.raising:
-            raise self.raising[rel]
-        prefix = rel + "/"
-        held = [k[len(prefix) :] for k in [*self.files, *self.delta] if k.startswith(prefix)]
-        return sorted({k.split("/")[0] for k in held if "/" in k})
-
-    def remove(self, rel):
-        prefix = rel + "/"
-        self.files = {k: v for k, v in self.files.items() if not k.startswith(prefix)}
-        self.delta = {k: v for k, v in self.delta.items() if not k.startswith(prefix)}
-
-    def __getattr__(self, name):
-        raise AssertionError(f"the source was touched: {name}")
-
-
-def _request(step, connection=CRM, refresh=False, joins=None, name="CRM silver", kind="AzureDataLakeStorage", kinds=KINDS):
-    details = {"type": kind, "path": f"https://onelake.dfs.fabric.microsoft.com/w/i/Files/{name}"}
-    held = kit_request.store(connection, name, details, kinds)
-    settings = {"budget": {}, "options": {}}
-    return kit_request.body(kit_request.run_id(connection, step), "ws", "lh", connection, "Files/x", settings, held, step == "plan", refresh, joins)
-
-
-def _measured(lake, connection=CRM, status="ok", rows=3):
-    result = {
-        "status": status,
-        "tables": [
-            {"source": "contact", "item": "Contact", "status": "failed" if status == "partial" else "ok", "rows_total": 4},
-            {"source": "account", "item": "Account", "status": "ok", "rows_total": rows},
-        ],
-        "columns": [{"source": "account", "ordinal": 2, "column_name": "Status"}, {"source": "account", "ordinal": 1, "column_name": "AccountID"}],
-        "keys": [{"source": "account", "columns": "AccountID"}],
-        "values": [
-            {"source": "account", "column_name": "Status", "value": "I", "count": 1},
-            {"source": "account", "column_name": "Status", "value": "A", "count": 2},
-        ],
-    }
-    lake.files[kit_request.result_file(kit_request.run_id(connection, "measure"))] = json.dumps(result)
-
-
-def _result(lake, step, connection=CRM):
-    return json.loads(lake.files[kit_request.result_file(kit_request.run_id(connection, step))])
 
 
 def _source(lake, connection=CRM, kind="AzureDataLakeStorage"):
@@ -393,11 +322,9 @@ def _written(cells):
 
 
 def _source_written(catalog_root):
-    from test_kit_source import PARENT, SourceLake, _body, _pipeline, _source_cells
-
     cells, lake, run = _source_cells(), SourceLake(), "44444444-4444-4444-4444-444444444444-0123456789ab"
-    _pipeline(cells, lake, _body(catalog_root, run, True, [PARENT]))
-    measured = _pipeline(cells, lake, _body(catalog_root, run, False, [PARENT]))
+    drive_pipeline(cells, lake, _body(catalog_root, run, True, [PARENT]))
+    measured = drive_pipeline(cells, lake, _body(catalog_root, run, False, [PARENT]))
     return {kind: {c for row in measured[kind] for c in row} for kind in KINDS}
 
 

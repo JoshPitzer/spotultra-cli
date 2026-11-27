@@ -143,7 +143,7 @@ def key_column(columns, table, names):
 def relationship_row(r, measured, tables, columns, stage):
     m = measured["relationships"].get(r["number"], {})
     status = r["status"]
-    if status == outcomes()["planned"] and stage == "done":
+    if status == outcomes()["planned"] and stage == settings()["source_done_stage"]:
         status = (
             outcomes()["failed"]
             if m.get("failed") or m.get("orphan_rows") is None or (not r["parent_unique"] and m.get("duplicate_keys") is None)
@@ -216,7 +216,7 @@ def source_rows(state, view):
             values = value_rows(o, c, e, t)
             nulls = column["nulls"]
             nonnull = population - nulls if population is not None and nulls is not None else None
-            if stage == "done" and not consistent_frequencies(((v["value"], v["count"]) for v in values), population, nonnull, nulls):
+            if stage == settings()["source_done_stage"] and not consistent_frequencies(((v["value"], v["count"]) for v in values), population, nonnull, nulls):
                 inconsistent = True
                 reason = message("inconsistent_frequencies", column=c["name"])
                 trow.update(status=settings()["statuses"]["failed"], error=reason)
@@ -258,6 +258,6 @@ def write_result(engine, req, state, view, present):
     ):
         status = statuses["partial"]
     head = source_head(req, state, view, present, status)
-    if state["stage"] != "done" or head["status"] == settings()["statuses"]["failed"]:
+    if state["stage"] != settings()["source_done_stage"] or head["status"] == settings()["statuses"]["failed"]:
         return put_json(engine, run_file(req["run_id"], "result"), dict(head, **rows))
     return store_profile(engine, req["store"], rows, head["status"], lambda held: put_json(engine, run_file(req["run_id"], "result"), dict(head, **held)))

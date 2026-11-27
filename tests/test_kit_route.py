@@ -3,6 +3,7 @@ import json
 
 import yaml
 from conftest import drive
+from kit_test_support import CRM, ONELAKE, WS
 
 from spotultra import config, datafiles
 from spotultra.commands.requirements import datasource as datasource_cmd
@@ -21,15 +22,7 @@ from spotultra.core.kit import result as kit_result
 from spotultra.core.profiling import entries
 from spotultra.core.project import DISCOVERY_DIR, PROFILE_FILE, WORK_DIR
 
-WS = "00000000-0000-4000-8000-0000000000a3"
 CAPACITY = "00000000-0000-4000-8000-0000000000c1"
-ONELAKE = "https://onelake.dfs.fabric.microsoft.com/00000000-0000-4000-8000-0000000000d1/00000000-0000-4000-8000-0000000000d2/Files/silver/crm"
-CRM = {
-    "id": "11111111-1111-1111-1111-111111111111",
-    "displayName": "CRM silver",
-    "connectivityType": "ShareableCloud",
-    "connectionDetails": {"type": "AzureDataLakeStorage", "path": ONELAKE},
-}
 ERP = {
     **CRM,
     "id": "22222222-2222-2222-2222-222222222222",
@@ -41,7 +34,6 @@ LAKE = {
     "id": "33333333-3333-3333-3333-333333333333",
     "connectionDetails": {"type": "AzureDataLakeStorage", "path": "https://store.dfs.core.windows.net/silver/crm"},
 }
-SQL = {**CRM, "id": "44444444-4444-4444-4444-444444444444", "connectionDetails": {"type": "SQL", "path": "server.database.windows.net;CRM"}}
 WEB = {**CRM, "id": "55555555-5555-5555-5555-555555555555", "connectionDetails": {"type": "Web", "path": "https://example.com/data"}}
 
 

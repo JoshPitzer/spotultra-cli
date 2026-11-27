@@ -72,7 +72,7 @@ def status_doc(state, known, present):
         "run_id": state["run_id"],
         "stage": state["stage"],
         "questions": {"planned": len(live), "asked": sum(1 for s in statuses if s != "planned"), "answered": answered, "remaining": len(live) - answered},
-        "done": state["stage"] == "done",
+        "done": state["stage"] == settings()["source_done_stage"],
     }
 
 

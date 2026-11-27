@@ -64,7 +64,7 @@ def source_step(engine, req, pipeline_round):
         state = {"run_id": run_id, "stage": settings()["metadata_stage"], "asked": [], "pending": [], "empty": []}
         state["skipped"] = skipped
         return send_batch(engine, req, state, meta, meta, set())
-    if state["stage"] == "done":
+    if state["stage"] == settings()["source_done_stage"]:
         put_json(engine, run_file(run_id, "next"), [])
         return json.dumps({"run_id": run_id, "stage": state["stage"]}, separators=(",", ":"))
     present = set(engine.list_files(answers_folder(run_id)))
@@ -97,4 +97,4 @@ def source_step(engine, req, pipeline_round):
     if remaining:
         state["stage"] = "measure"
         return send_batch(engine, req, state, remaining, view["known"], present)
-    return finish_source(engine, req, state, view, present, "done")
+    return finish_source(engine, req, state, view, present, settings()["source_done_stage"])
