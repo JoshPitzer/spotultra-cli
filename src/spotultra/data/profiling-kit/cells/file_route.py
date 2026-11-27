@@ -204,7 +204,7 @@ def find_keys(engine, view, rows, columns, declared, opts):
     return keys
 
 
-def check_join(engine, j, views, rows_of, coltypes):
+def check_join(engine, j, views, coltypes):
     rule = file_rules()["join"]
     fv, tv = views[j["from"]], views[j["to_keys"]]
     fc, tc = j["from_columns"], j["to_columns"]
@@ -232,7 +232,6 @@ def check_join(engine, j, views, rows_of, coltypes):
         "to_columns": sep.join(tc),
         "origin": j["origin"],
         "outcome": settings()["relationships"]["outcomes"]["checked"],
-        "from_rows": rows_of[j["from"]],
         "from_rows_with_key": with_key,
         "matched_rows": matched,
         "from_distinct_keys": f_keys,
@@ -321,7 +320,6 @@ def register_file_source(engine, s, t, plan, opts, found):
     if info.get("rows_total_estimated"):
         t["sample_note"] = join_notes(t["sample_note"], message("rows_estimated"))
     found["keys_full"][s["name"]] = info.get("keys_full", True)
-    found["rows_of"][s["name"]] = rows
     found["coltypes"][s["name"]] = dict(engine.columns(info["view"]))
     return info, rows
 
@@ -373,7 +371,7 @@ def run_joins(engine, req, tables, found):
         if not found["keys_full"].get(jj["to"], True):
             jj["note"] = join_notes(jj.get("note"), message("target_sampled"))
         try:
-            joins.append(check_join(engine, jj, found["views"], found["rows_of"], found["coltypes"]))
+            joins.append(check_join(engine, jj, found["views"], found["coltypes"]))
         except Exception as e:
             joins.append(failed_join(jj, message("join_failed", error=error_text(e)), "failed"))
     return joins
@@ -392,7 +390,7 @@ def profile_sources(engine, req):
     opts, budget = req["options"], req["budget"]
     statuses, strategies = settings()["statuses"], settings()["strategies"]
     memory = engine.memory_bytes()
-    found = {"views": {}, "rows_of": {}, "coltypes": {}, "keys_full": {}, "columns": [], "keys": [], "values": []}
+    found = {"views": {}, "coltypes": {}, "keys_full": {}, "columns": [], "keys": [], "values": []}
     tables, spent = [], 0
     for s in req["sources"]:
         t = new_file_table(s)

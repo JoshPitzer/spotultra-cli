@@ -24,9 +24,11 @@ def _cells():
 
 class Lake:
     def __init__(self):
-        self.files, self.delta, self.failing = {}, {}, None
+        self.files, self.delta, self.failing, self.raising = {}, {}, None, {}
 
     def read_text(self, rel):
+        if rel in self.raising:
+            raise self.raising[rel]
         return self.files.get(rel)
 
     def put_file(self, rel, text):
@@ -47,6 +49,8 @@ class Lake:
         return rows
 
     def folders(self, rel):
+        if rel in self.raising:
+            raise self.raising[rel]
         prefix = rel + "/"
         held = [k[len(prefix) :] for k in [*self.files, *self.delta] if k.startswith(prefix)]
         return sorted({k.split("/")[0] for k in held if "/" in k})
@@ -235,11 +239,11 @@ def test_the_files_route_fills_the_relationship_columns_both_routes_share_and_le
     [planned] = cells["planned_joins"](request)
     planned["to_keys"] = planned["to"]
     types = {"contact": {"AccountID": "bigint"}, "account": {"AccountID": "int"}}
-    row = cells["check_join"](Checked(), planned, {"contact": "v_contact", "account": "v_account"}, {"contact": 4}, types)
+    row = cells["check_join"](Checked(), planned, {"contact": "v_contact", "account": "v_account"}, types)
     columns = {c for c, _ in cells["store_kinds"]()["relationships"]["columns"]}
     assert set(row) <= columns and row["origin"] == "suggested" and row["outcome"] == "checked"
     assert row["matched_rows"] == 3 and kit_result.coverage(row) == 0.666667 and kit_result.unmatched_keys(row) == 1 and row["type_mismatch"] is False
-    assert columns - set(row) == {"enabled", "trusted", "to_key_unique", "to_duplicate_keys", "to_duplicate_rows", "index_supported", "est_scan_bytes"}
+    assert columns - set(row) == {"enabled", "trusted", "to_duplicate_keys", "to_duplicate_rows", "index_supported", "est_scan_bytes"}
     skipped = cells["failed_join"](planned, "a side failed", "skipped")
     assert set(skipped) <= columns and skipped["outcome"] == "skipped"
     [requested] = cells["planned_joins"]({"joins": [{"from": "A", "to": "B", "from_columns": ["X"]}]})
@@ -264,7 +268,7 @@ def test_an_enforced_relationship_that_was_not_queried_is_stored_with_its_counts
     cells["run_profile"](lake, _request("plan"))
     [row] = _result(lake, "plan")["relationships"]
     assert row["origin"] == "declared" and row["outcome"] == "enforced" and row["enabled"] is True and row["trusted"] is True
-    counted = ("from_rows", "from_rows_with_key", "matched_rows", "to_keys_referenced", "to_duplicate_keys", "to_duplicate_rows", "est_scan_bytes")
+    counted = ("from_rows_with_key", "matched_rows", "to_keys_referenced", "to_duplicate_keys", "to_duplicate_rows", "est_scan_bytes")
     assert all(row[c] is None for c in counted) and kit_result.orphan_rows(row) is None
     assert kit_result.orphan_rows({"from_rows_with_key": 4, "matched_rows": 3}) == 1
 
@@ -273,7 +277,7 @@ def _damaged_records(good):
     def without(key):
         return {k: v for k, v in good.items() if k != key}
 
-    shapes = ["", '{"connection": "' + ERP, "[]", '"text"', "7", "{}"]
+    shapes = ["", '{"connection": "' + ERP, "[]", '"text"', "7", "{}", "null"]
     shapes += [json.dumps(without(key)) for key in ("connection", "name", "details", "refreshed_utc", "status", "contents")]
     wrong = [
         {"connection": 7},
@@ -286,6 +290,7 @@ def _damaged_records(good):
         {"status": "failed"},
         {"status": None},
         {"contents": []},
+        {"contents": ["tables"]},
         {"contents": {}},
         {"contents": {"tables": "0"}},
         {"contents": {"tables": -1}},
@@ -337,3 +342,27 @@ def test_the_store_holds_only_what_was_measured_or_declared_and_the_rest_is_comp
     assert (kit_result.orphan_rows(row), kit_result.unmatched_keys(row), kit_result.coverage(row)) == (3, 1, 0.5)
     assert kit_result.unique({"distinct_count": 4}, 4) is True and kit_result.unique({"distinct_count": 3}, 4) is False
     assert kit_result.unique({"distinct_count": 4}, None) is None and kit_result.coverage({"to_keys_referenced": 0, "to_distinct_keys": 0}) is None
+
+
+def test_the_neighbour_step_cannot_fail_a_run_whatever_reading_or_listing_raises():
+    cells, lake = _cells(), Lake()
+    _measured(lake, ERP)
+    cells["run_profile"](lake, _request("joins", connection=ERP, joins=[], name="ERP silver"))
+    record = f"Files/profiles/AzureDataLakeStorage/{ERP}/source.json"
+    _measured(lake)
+    failures = [
+        (record, PermissionError("permission denied"), [record], {CRM}),
+        (record, IsADirectoryError("is a folder"), [record], {CRM}),
+        (record, RuntimeError("the read threw"), [record], {CRM}),
+        ("Files/profiles/AzureDataLakeStorage", OSError("listing failed"), ["Files/profiles/AzureDataLakeStorage"], None),
+        ("Files/profiles", TimeoutError("listing timed out"), ["Files/profiles"], None),
+    ]
+    for path, error, named, indexed in failures:
+        lake.raising = {path: error}
+        lake.files.pop("Files/profiles/index.json", None)
+        head = json.loads(cells["run_profile"](lake, _request("joins", joins=[])))
+        result = _result(lake, "joins")
+        assert head["status"] == "ok" and result["skipped"] == named, error
+        assert result["stored"] == _source(lake) and [t["item"] for t in result["tables"]] == ["Account", "Contact"], error
+        index = lake.files.get("Files/profiles/index.json")
+        assert (index is None) if indexed is None else set(json.loads(index)["connections"]) == indexed, error
