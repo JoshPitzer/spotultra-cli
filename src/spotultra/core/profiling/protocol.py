@@ -25,7 +25,6 @@ def validate(source: dict, limits: dict) -> None:
             require(isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_.~-]+", key), "query parameter name")
             require(isinstance(value, str) and (not any(c in value for c in "{}") or value in bindings.values()), "query parameter value")
 
-        # An object ID can occupy one byte. The notebook checks the actual binding and cursor.
         base = path.replace("{id}", "x")
         encoded = urlencode({k: "x" if v == "{id}" else v for k, v in query.items()}, quote_via=quote)
         require(len(base) + bool(encoded) + len(encoded) <= limits["request_bytes"], "request size")

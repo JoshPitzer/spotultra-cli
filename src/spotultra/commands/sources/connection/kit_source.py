@@ -108,7 +108,6 @@ class Source:
 
     def measure(self, name: str, plan: dict) -> dict:
         answered = -1
-        # A protocol job can consume as little as one approved reply per invocation.
         runs = max(1, plan["measure_pass"]["by_kind"]["row_count"]) if "protocol_plan" in plan else kit_names.route()["runs_at_most"]
         for _ in range(runs):
             measured = self._ask(False)
