@@ -30,11 +30,11 @@ def legacy_inventory_matches(engine, req, held):
 
 
 def reusable_inventory(engine, req, held):
-    for row in held["tables"]:
+    for row in held.get("tables", []):
         if row.get("object_name") is None or row["source"] != object_key(row.get("schema_name"), row["object_name"]):
             return False
     proof = settings()["inventory_provenance"]
     version = held["stored"].get(proof["field"])
     if version is None:
-        return legacy_inventory_matches(engine, req, held)
+        return "tables" in held and legacy_inventory_matches(engine, req, held)
     return version == proof["current"]

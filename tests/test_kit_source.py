@@ -24,6 +24,7 @@ from kit_test_support import (
     _source,
     _source_cells,
     _tools,
+    _user,
     drive_pipeline,
     sql_answer,
 )
@@ -1168,3 +1169,44 @@ def test_database_kit_record_failure_restores_files_and_reuses_completed_measure
     assert lake.asked == measured and {path: len(history) for path, history in lake.lake.delta.items()} == versions
     assert not any(tool in {"deploy_item", "run_item_job"} for tool, _ in tenant.calls), [tool for tool, _ in tenant.calls]
     assert paths[-1].exists() is not empty and not _held(catalog_root)["kit_run"]
+
+
+def test_columns_only_store_reuses_versioned_facts_and_remeasures_unknown_identity(catalog_root, tenant, capsys):
+    source_name = "column-observations"
+    entry = {**entries.entry(catalog_root, "SQL")[1], "source": source_name, "structure": "column-facts"}
+    _add_user(catalog_root, source_name, {"name": source_name, "extends": "tsql"}, "SQL", entry)
+    manifest = _user(catalog_root) / "manifest.json"
+    definition = json.loads(manifest.read_text())
+    definition.setdefault("structures", {})["column-facts"] = {"columns": {"holds": "per-column observations"}}
+    manifest.write_text(json.dumps(definition))
+    code, _, err = drive(["profile-source", "check", source_name], tenant, capsys)
+    assert code == 0, err
+    cells, lake, results = _source_cells(), SourceLake(), []
+
+    def pipeline(body):
+        results.append(drive_pipeline(cells, lake, body))
+        return results[-1]
+
+    initial = _ready(tenant, capsys, pipeline)
+    argv = ["connection", "discover", SQL["id"], "--workspace", WS]
+
+    def discover(args):
+        code, result, err = drive(args, tenant, capsys)
+        assert code == 0 and result["status"] == "ok", err
+        return results[-1]
+
+    first = discover(initial["needs_user"]["then"][1:])
+    assert set(first["stored"]["contents"]) == {"columns"} and first["columns"] and "tables" not in first
+    lake.asked.clear()
+    repeated = discover(argv)
+    assert not lake.asked and repeated["columns"] == first["columns"] and repeated["stored"] == first["stored"]
+
+    record = dict(first["stored"])
+    del record[cells["settings"]()["inventory_provenance"]["field"]]
+    folder = cells["folder_of"](record["details"]["type"], record["connection"])
+    lake.files[cells["record_path"](folder)] = json.dumps(record)
+    recovered = discover(argv)
+    assert "meta_tables" in lake.asked and recovered["columns"] == first["columns"]
+    assert recovered["stored"]["contents"]["columns"] > record["contents"]["columns"]
+    lake.asked.clear()
+    assert discover(argv)["stored"] == recovered["stored"] and not lake.asked
