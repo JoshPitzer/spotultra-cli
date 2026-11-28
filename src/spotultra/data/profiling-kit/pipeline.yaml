@@ -211,7 +211,6 @@ http_get_slot:
 http_post_read:
   requestMethod: POST
   requestBody: {value: '@item().body', type: Expression}
-  additionalHeaders: 'Content-Type: application/json'
 
 read_phase_name: ReadMethod{round}
 measure_suffix: Measure

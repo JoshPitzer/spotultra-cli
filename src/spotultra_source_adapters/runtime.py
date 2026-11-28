@@ -45,15 +45,19 @@ def binding(binding_id, expected_digest=None):
 @lru_cache(maxsize=32)
 def installed(adapter_id, expected_digest=None, expected_binding_digest=None):
     module, digest = _member(Path(__file__).resolve().parent, "drivers", adapter_id, expected_digest)
+    if getattr(module, "INTERFACE", None) != 1:
+        raise ValueError(f"Release adapter {adapter_id!r} must declare INTERFACE = 1")
+    binding_id = getattr(module, "TRANSPORT", None)
+    if not isinstance(binding_id, str):
+        raise ValueError(f"Release adapter {adapter_id!r} must name an installed binding in TRANSPORT")
+    transport, _ = binding(binding_id, expected_binding_digest)
     methods = getattr(module, "METHODS", None)
-    transport, _ = binding(getattr(module, "TRANSPORT", None), expected_binding_digest)
-    if (
-        getattr(module, "INTERFACE", None) != 1
-        or not isinstance(methods, dict)
-        or set(methods) != {"inventory", "row_count"}
-        or set(methods.values()) - transport.READS
-    ):
-        raise ValueError(f"Unsupported release adapter contract for {adapter_id!r}")
+    if not isinstance(methods, dict) or set(methods) != {"inventory", "row_count"}:
+        raise ValueError(f"Release adapter {adapter_id!r} must declare METHODS for inventory and row_count")
+    for phase, method in methods.items():
+        if not isinstance(method, str) or method not in transport.READS:
+            choices = ", ".join(sorted(transport.READS))
+            raise ValueError(f"Release adapter {adapter_id!r} METHODS[{phase!r}] must name one of the {binding_id!r} binding reads: {choices}")
     for member in ("validate", "request", "inventory", "count"):
         if not callable(getattr(module, member, None)):
             raise ValueError(f"Release adapter {adapter_id!r} lacks {member}")

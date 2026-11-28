@@ -106,6 +106,7 @@ def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, caps
     assert branch["ifFalseActivities"][0]["typeProperties"]["source"]["storeSettings"]["additionalHeaders"]["value"] == "@item().headers"
     source = branch["ifTrueActivities"][0]["typeProperties"]["source"]
     assert source["storeSettings"]["requestMethod"] == "POST" and source["storeSettings"]["requestBody"]["value"] == "@item().body"
+    assert source["storeSettings"]["additionalHeaders"] == {"value": "@item().headers", "type": "Expression"}
     assert source["datasetSettings"]["externalReferences"]["connection"] == given["id"]
     rows = next(v[0] for path, v in api.lake.delta.items() if path.endswith("/tables"))
     assert {r["item"]: r["rows_total"] for r in rows} == {"upper/1": 31, "low.2": 0, "other": None}
@@ -378,6 +379,43 @@ def test_http_continuation_field_is_bound_to_the_returned_token(name, value, cur
     transport, _ = adapters.binding("http")
     with pytest.raises(ValueError, match="continuation header"):
         transport.encode("GET", {"path": "inventory", "headers": {name: value}}, cursor)
+
+
+def test_paged_post_counts_variable_header_separator_in_the_copy_request():
+    token = "c" * 21
+    target = {"path": "read", "headers": {"X-Page-Token": token}, "body": {"query": "records"}}
+    reader = SimpleNamespace(TRANSPORT="http", METHODS={"inventory": "POST"}, request=lambda *args: target)
+    fields = adapters.read_request(reader, {}, "inventory", None, token, 60)
+    with pytest.raises(ValueError, match="byte limit"):
+        adapters.read_request(reader, {}, "inventory", None, token, 59)
+    assert fields["headers"] == f"Content-Type: application/json\r\nX-Page-Token: {token}"
+    assert len((fields["path"] + fields["headers"].removeprefix("Content-Type: application/json") + fields["body"]).encode()) == 60
+
+
+@pytest.mark.parametrize("invalid", [["GET"], {"method": "GET"}, "DELETE"])
+def test_profile_source_check_reports_invalid_installed_phase(catalog_root, tenant, capsys, tmp_path, monkeypatch, invalid):
+    release = tmp_path / "release"
+    (release / "drivers").mkdir(parents=True)
+    shutil.copytree(Path(adapters.__file__).parent / "bindings", release / "bindings")
+    monkeypatch.setattr(adapters, "__file__", str(release / "runtime.py"))
+    adapters.installed.cache_clear()
+    fixture = Path(__file__).parent / "fixtures/release_adapters/station_archive.py"
+    (release / "drivers/invalid_phase.py").write_text(fixture.read_text() + f"\nMETHODS['inventory'] = {invalid!r}\n")
+    spec = {
+        "name": "stations",
+        "description": "Station counts",
+        "style": "release_adapter",
+        "adapter": "invalid_phase",
+        "sink": "binary",
+        "options": {"network": "NW"},
+        "projection": "Ordering unavailable.",
+        "access": "Read station metadata.",
+    }
+    _add_user(
+        catalog_root, "stations", spec, "StationArchive", {"source": "stations", "structure": "tabular", "proven": False, "slot": {"transport": "managed_http"}}
+    )
+    code, _, err = drive(["profile-source", "check", "stations"], tenant, capsys)
+    assert code == 2 and all(word in err for word in ("invalid_phase", "METHODS", "inventory", "GET", "POST"))
 
 
 def test_sql_schema_inventory_above_old_page_size_with_optional_paging():

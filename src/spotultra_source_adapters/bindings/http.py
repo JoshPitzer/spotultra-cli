@@ -17,10 +17,7 @@ def copy_source(kind, method, templates):
     slot = copy.deepcopy(templates["http_get_slot"])
     if method == "POST":
         slot["storeSettings"].update(templates["http_post_read"])
-        headers = "@concat('Content-Type: application/json', if(empty(item().headers), '', concat(decodeUriComponent('%0D%0A'), item().headers)))"
-    else:
-        headers = "@item().headers"
-    slot["storeSettings"]["additionalHeaders"] = {"value": headers, "type": "Expression"}
+    slot["storeSettings"]["additionalHeaders"] = {"value": "@item().headers", "type": "Expression"}
     del slot["datasetSettings"]["externalReferences"]
     return slot
 
@@ -51,6 +48,7 @@ def encode(method, target, cursor):
             raise ValueError("Invalid continuation header value")
         lines.append(f"{name}: {value}")
     paging = "\r\n".join(lines)
-    result["headers"] = paging
-    wire = (path + ("?" + encoded if encoded else "") + paging + result.get("body", "")).encode()
+    variable_headers = "\r\n" + paging if method == "POST" and paging else paging
+    result["headers"] = ("Content-Type: application/json" if method == "POST" else "") + variable_headers
+    wire = (path + ("?" + encoded if encoded else "") + variable_headers + result.get("body", "")).encode()
     return result, wire
