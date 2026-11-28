@@ -116,7 +116,7 @@
     "orphans": "r{relationship:04d}_orphans",
     "duplicates": "r{relationship:04d}_duplicates"
   },
-  "inventory_provenance": {"field": "source_inventory_format", "current": "escaped_components_v1"},
+  "inventory_provenance": {"field": "source_inventory_format", "current": "escaped_components_v1", "opaque": "opaque_native_v1"},
   "object_name": {
     "separator": ".",
     "escape": "\\"
@@ -137,5 +137,10 @@
   ],
   "measure_source_separator": "+",
   "source_route": "source",
-  "source_format": "table"
+  "source_format": "table",
+  "adapter_style": "release_adapter",
+  "protocol_style": "json_pages",
+  "protocol_slot": {
+    "transport": "http_get"
+  }
 }

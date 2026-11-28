@@ -6,6 +6,8 @@ query_timeout: '02:00:00'
 activity_timeout: '0.12:00:00'
 root_folder: Files
 markers:
+  inventory_copy: INVENTORY_COPY
+  measure_copy: MEASURE_COPY
   activities: ACTIVITIES
   activity_timeout: ACTIVITY_TIMEOUT
   answers_folder: ANSWERS_FOLDER
@@ -185,3 +187,38 @@ sinks:
               value: '@item().file'
               type: Expression
     translator: null
+
+http_get_slot:
+  type: BinarySource
+  storeSettings:
+    type: HttpReadSettings
+    requestMethod: GET
+    requestTimeout: '{{QUERY_TIMEOUT}}'
+  formatSettings:
+    type: BinaryReadSettings
+  datasetSettings:
+    annotations: []
+    type: Binary
+    typeProperties:
+      location:
+        type: HttpServerLocation
+        relativeUrl:
+          value: '@concat(item().path, if(empty(item().query), '''', concat(''?'', item().query)))'
+          type: Expression
+    externalReferences:
+      connection: '{{CONNECTION_ID}}'
+
+http_post_read:
+  requestMethod: POST
+  requestBody: {value: '@item().body', type: Expression}
+
+read_phase_name: ReadMethod{round}
+measure_suffix: Measure
+read_phase_branch:
+  name: '{{NAME}}'
+  type: IfCondition
+  dependsOn: []
+  typeProperties:
+    expression: {value: "@equals(item().binding_phase, 'row_count')", type: Expression}
+    ifTrueActivities: ['{{MEASURE_COPY}}']
+    ifFalseActivities: ['{{INVENTORY_COPY}}']

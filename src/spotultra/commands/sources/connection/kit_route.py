@@ -145,7 +145,7 @@ def _source(
     if not _shown(work, connection_id) or not work.run.given.approved:
         raise kit_passes.source_pause(work, plan, workspace, name, source.left, request.join_cap(run_settings))
     if kit_result.stored(plan) is None:
-        plan = source.measure(name)
+        plan = source.measure(name, plan)
         _told(plan, say)
     with work.run.retry_local_failure():
         return kit_profile.write(root, connection_id, stored, connection_type, path, plan, source.related(plan), say, source.done)

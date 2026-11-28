@@ -18,6 +18,8 @@ profile:
   title: "# Source profile: {title}"
   legend: "type = native source type. Text profile: null and empty apart, len = min-max length, values when {listed} or fewer. parses as (Text/Any): sample share and `format:`; Any adds value kinds. Quoted = JSON string; … = cut, exact in profile.json. Time of day: hours present in each datetime column (00:00 on every row means date only). Equal columns: datetime columns equal row by row."
   modified: ", last modified {modified} UTC"
+  unknown: "unavailable"
+  protocol_table: "## {name} ({rows} rows, {kind})"
   table: "## {name} ({rows:,} rows{modified})"
   table_sampled: "## {name} (first {rows:,} rows{modified})"
   sampled: 'Tables marked "first N rows" are samples: counts, values, ranges, dates and joins describe those rows only.'

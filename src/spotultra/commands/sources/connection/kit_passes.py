@@ -111,6 +111,14 @@ def source_pause(work, plan: dict, workspace: str, source: str, left: int, cap: 
     if kit_result.stored(plan):
         return pause(work, plan, workspace, source)
     lines, total, kinds, tops, checks, check_bytes = kit_result.source_plan(plan)
+    if "protocol_plan" in plan:
+        return _paused(
+            work,
+            workspace,
+            lambda then, _: messages.texts()["kit_protocol_plan"].format(
+                source=source, lines=config.listed(lines), kinds=config.listed(kinds), then=shlex.join(then), **plan["protocol_plan"]
+            ),
+        )
     capped = " " + kit_names.messages()["profile"]["check_capped"].format(count=left, cap=cap) if left else ""
     texts = messages.texts()
     estimate = texts["kit_source_unknown_scan"] if total is None else texts["kit_source_known_scan"].format(total=total)

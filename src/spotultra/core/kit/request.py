@@ -145,4 +145,8 @@ def missing(given: dict, shipped: dict) -> list[str]:
 
 
 def kept(given: dict, shipped: dict) -> dict:
-    return {s: {key: (given.get(s) or {})[key] for key in shipped.get(s) or {}} for s in _sections()}
+    selected = {s: {key: (given.get(s) or {})[key] for key in shipped.get(s) or {}} for s in _sections()}
+    budget, _ = _sections()
+    if "request_bytes" in given.get(budget, {}):
+        selected[budget]["request_bytes"] = given[budget]["request_bytes"]
+    return selected

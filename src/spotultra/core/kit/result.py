@@ -301,3 +301,24 @@ def declared_joins(result: dict) -> list:
         for row in result.get(keys["joins"]) or []
         if row.get(j["origin"]) == origins["declared"]
     ]
+
+
+def protocol_profile(result: dict) -> dict:
+    keys, p, _ = _keys()
+    summary = profile(result, library.spec_keys()["discovery"]["columns"]["name"])
+    raw = {row["item"]: row for row in tables(result)}
+    fields = {(row["source"], row["column_name"]): row for row in result.get(keys["columns"], [])}
+    for table in summary[p["tables"]]:
+        row = raw[table[p["name"]]]
+        table[p["rows"]] = row["rows_total"]
+        table["count_kind"] = row["strategy"] if row["rows_total"] is not None else "unavailable"
+        table["count_supported"] = row["strategy"] != "unavailable"
+        table["projection"] = row["plan_note"]
+        for column in table[p["columns"]]:
+            column["native_type"] = fields[row["source"], column[p["name"]]]["data_type"]
+            for key in ("blank", "distinct", "null", "empty"):
+                column[p[key]] = None
+    summary[p["notes"]].extend(dict.fromkeys(row["plan_note"] for row in raw.values()))
+    if result.get("protocol_error"):
+        summary[p["notes"]].append(result["protocol_error"])
+    return summary

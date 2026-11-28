@@ -19,6 +19,14 @@ connection:
   kit_stored_partial: "{status}: {failed} of them could not be profiled, so it is not a complete profile"
   kit_source_known_scan: "about {total} bytes"
   kit_source_unknown_scan: "an unknown number of bytes because the source supplies no size for some planned reads"
+  kit_protocol_plan: |
+    Inventory for {source} used {inventory_bytes} bytes of native replies. The connection requires this access:
+    {access}
+    {lines}
+    The following aggregate requests use {method} and need approval:
+    {kinds}
+    Source-side read volume is unknown. The notebook can accept up to {remaining_bytes} more reply bytes. Fabric Copy and the service govern bytes transferred.
+    With approval, run {then}
   kit_source_plan: |-
     SpotUltra has asked {source} only to describe itself (its catalog and its statistics), through its Fabric connection, and has read none of its data yet. Its tables, smallest first:
     {lines}

@@ -16,7 +16,7 @@ def save_state(engine, state, progress):
     return json.dumps(progress, separators=(",", ":"))
 
 
-def reuse_stored(engine, req):
+def reuse_stored(engine, req, adapter_runtime=None):
     held, skipped = stored_profile(engine, req["store"])
     if held is None:
         return skipped, None
@@ -24,12 +24,14 @@ def reuse_stored(engine, req):
         return skipped, None
     proof = settings()["inventory_provenance"]
     head = {
-        proof["field"]: proof["current"],
+        proof["field"]: held["stored"].get(proof["field"], proof["current"]),
         "run_id": req["run_id"],
         "request_file": request_file,
         "status": held["stored"]["status"],
         "route": settings()["source_route"],
     }
+    if adapter_runtime is not None:
+        head["adapter_runtime"] = adapter_runtime
     put_json(engine, run_file(req["run_id"], "result"), dict(head, **held, skipped=skipped))
     put_json(engine, run_file(req["run_id"], "next"), [])
     return skipped, json.dumps(head, separators=(",", ":"))

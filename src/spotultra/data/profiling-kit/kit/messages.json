@@ -1,4 +1,7 @@
 {
+  "protocol_batch_incomplete": "The profile is incomplete. A serialized request cannot fit in a configured pipeline batch.",
+  "protocol_continuation_incomplete": "The profile is incomplete. The next inventory request could not be constructed within the protocol limits.",
+  "protocol_incomplete": "The protocol inventory or count reply was incomplete, invalid or over its read limit. Refresh to try again.",
   "no_request": "The notebook found no request: it reads the request file its request_file parameter names, a path in the profiling lakehouse.",
   "no_measured": "the request names {path} as the measure run's result, and the lakehouse holds no such file",
   "store_names": "the request's connection type {type} or connection {connection} cannot name a folder under Files/profiles",
@@ -55,5 +58,23 @@
   "table_skipped": "table not read: {note}",
   "top_over_run": "over the run budget of {cap}: top values not read",
   "batch_limit": "Question {name} cannot fit within the configured batch limits.",
-  "unsized": "unsized: the catalog gives no size (a view, or no size in the catalog); set budget.allow_unsized to read it with a row cap"
+  "unsized": "unsized: the catalog gives no size (a view, or no size in the catalog); set budget.allow_unsized to read it with a row cap",
+  "protocol_plan_required": "The protocol or connection changed or has no completed plan. Start a new discovery and approve its plan.",
+  "protocol_duplicate_member": "A native JSON response contains the same member twice.",
+  "protocol_text": "invalid protocol text",
+  "protocol_path_id": "object identity is not a safe path segment; use a query binding",
+  "protocol_path": "invalid relative protocol path",
+  "protocol_request_limit": "protocol request limit exceeded",
+  "protocol_inventory_array": "expected an inventory array",
+  "protocol_field_array": "expected a field array",
+  "protocol_duplicate_field": "duplicate field identity",
+  "protocol_budget": "protocol reply budget exhausted",
+  "adapter_environment": "The managed profiling environment requires the same reviewed adapter release as the CLI.",
+  "adapter_output": "The installed adapter produced an invalid request or observation.",
+  "protocol_reply_bound": "protocol reply missing or exceeds bound",
+  "protocol_duplicate_object": "duplicate object identity",
+  "protocol_object_limit": "protocol inventory limit exceeded",
+  "protocol_page_limit": "protocol continuation repeated",
+  "protocol_store_count": "count exceeds the profile store signed 64-bit rows_total field",
+  "protocol_count": "invalid nonnegative integral count"
 }
