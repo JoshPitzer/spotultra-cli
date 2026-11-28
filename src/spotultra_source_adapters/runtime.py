@@ -7,7 +7,7 @@ from pathlib import Path
 
 @lru_cache(maxsize=32)
 def _member(root, folder, adapter_id, expected_digest=None):
-    if not isinstance(adapter_id, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", adapter_id):
+    if not isinstance(adapter_id, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", adapter_id):
         raise ValueError("Invalid release adapter ID")
     root = root / folder
     path = root / (adapter_id + ".py")

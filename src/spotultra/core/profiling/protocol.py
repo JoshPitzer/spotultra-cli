@@ -17,7 +17,7 @@ def release(source: dict) -> tuple:
     return adapter, digest
 
 
-def validate(source: dict, limits: dict) -> None:
+def validate(source: dict, request_limit: int) -> None:
     def require(test, field):
         if not test:
             raise ValueError(field)
@@ -26,12 +26,12 @@ def validate(source: dict, limits: dict) -> None:
         require(isinstance(obj, dict) and set(required) <= obj.keys() <= set(required) | set(optional), ", ".join(required))
 
     def pointer(value):
-        require(isinstance(value, list) and len(value) <= limits["depth"] and all(isinstance(k, str) and k for k in value), "JSON field path")
+        require(isinstance(value, list) and all(isinstance(k, str) and k for k in value), "JSON field path")
 
     def request(spec, bindings):
         fields(spec, ["path"], ["query"])
         path = spec["path"]
-        require(isinstance(path, str) and len(path) <= limits["request_bytes"], "request path")
+        require(isinstance(path, str) and len(path) <= request_limit, "request path")
         for part in path.split("/"):
             require((part == "{id}" and "id" in bindings) or re.fullmatch(r"[A-Za-z0-9_~-][A-Za-z0-9._~-]*", part), "relative path segment")
         query = spec.get("query", {})
@@ -42,7 +42,7 @@ def validate(source: dict, limits: dict) -> None:
 
         base = path.replace("{id}", "x")
         encoded = urlencode({k: "x" if v == "{id}" else v for k, v in query.items()}, quote_via=quote)
-        require(len(base) + bool(encoded) + len(encoded) <= limits["request_bytes"], "request size")
+        require(len(base) + bool(encoded) + len(encoded) <= request_limit, "request size")
 
     fields(source, ["name", "description", "style", "sink", "metadata", "projection", "access"], ["count"])
     for key in ("projection", "access"):

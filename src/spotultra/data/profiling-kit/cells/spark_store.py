@@ -39,7 +39,7 @@ class SparkStore(SparkPaths):
     def protocol_reply(self, rel, limit):
         path = self.resolve(rel)
         size = self.reply_size(path, limit)
-        text = self.fs.head(path, limit + 1)
+        text = self.fs.head(path, size) if size else ""
         if len(text.encode()) != size:
             raise ValueError(message("protocol_reply_bound"))
         return text

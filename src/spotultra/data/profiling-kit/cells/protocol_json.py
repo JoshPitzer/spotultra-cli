@@ -15,12 +15,12 @@ def protocol_select(node, parts):
 
 
 def protocol_text(value):
-    if not isinstance(value, str) or not value or len(value.encode()) > settings()["protocol_limits"]["text_bytes"]:
+    if not isinstance(value, str) or not value:
         raise ValueError(message("protocol_text"))
     return value
 
 
-def protocol_request(spec, identity=None, cursor=None, parameter=None):
+def protocol_request(spec, request_limit, identity=None, cursor=None, parameter=None):
     parts = spec["path"].split("/")
     if "{id}" in parts:
         if not re.fullmatch(r"[A-Za-z0-9_~-][A-Za-z0-9._~-]*", identity):
@@ -32,7 +32,7 @@ def protocol_request(spec, identity=None, cursor=None, parameter=None):
     if cursor is not None:
         query[parameter] = cursor
     path, encoded = "/".join(parts), protocol_url.urlencode(query, quote_via=protocol_url.quote)
-    if len(path) + bool(encoded) + len(encoded) > settings()["protocol_limits"]["request_bytes"]:
+    if len(path) + bool(encoded) + len(encoded) > request_limit:
         raise ValueError(message("protocol_request_limit"))
     return path, encoded
 
@@ -79,18 +79,24 @@ def protocol_adapter(src):
     return adapter, observed
 
 
-def protocol_target(src, adapter, kind, identity=None, cursor=None):
+def protocol_target(req, adapter, kind, identity=None, cursor=None):
+    src, budget = req["source"]["resolved"], req["budget"]
+    batch_limit = budget["batch_max_bytes"]
+    request_limit = budget.get("request_bytes", batch_limit)
+    if type(request_limit) is not int or request_limit < 1 or type(batch_limit) is not int or batch_limit < 1:
+        raise ValueError(message("protocol_request_limit"))
+    request_limit = min(request_limit, batch_limit)
     if adapter is None:
         if kind == "inventory":
             meta = src["metadata"]
-            path, query = protocol_request(meta["request"], cursor=cursor, parameter=meta.get("paging", {}).get("parameter"))
+            path, query = protocol_request(meta["request"], request_limit, cursor=cursor, parameter=meta.get("paging", {}).get("parameter"))
         else:
-            path, query = protocol_request(src["count"]["request"], identity)
+            path, query = protocol_request(src["count"]["request"], request_limit, identity)
         return {"path": path, "query": query}
 
     from spotultra_source_adapters.runtime import read_request
 
-    return read_request(adapter, src["options"], kind, identity, cursor, settings()["protocol_limits"]["request_bytes"])
+    return read_request(adapter, src["options"], kind, identity, cursor, request_limit)
 
 
 def protocol_inventory(raw, src, adapter):

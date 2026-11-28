@@ -73,8 +73,8 @@
   "adapter_output": "The installed adapter produced an invalid request or observation.",
   "protocol_reply_bound": "protocol reply missing or exceeds bound",
   "protocol_duplicate_object": "duplicate object identity",
-  "protocol_field_limit": "protocol field limit exceeded",
   "protocol_object_limit": "protocol inventory limit exceeded",
-  "protocol_page_limit": "protocol continuation repeated or page limit reached",
+  "protocol_page_limit": "protocol continuation repeated",
+  "protocol_store_count": "count exceeds the profile store signed 64-bit rows_total field",
   "protocol_count": "invalid nonnegative integral count"
 }

@@ -142,16 +142,5 @@
   "protocol_style": "json_pages",
   "protocol_slot": {
     "transport": "http_get"
-  },
-  "protocol_limits": {
-    "pages": 48,
-    "objects": 256,
-    "fields": 1024,
-    "reply_bytes": 1048576,
-    "total_bytes": 4194304,
-    "text_bytes": 2048,
-    "request_bytes": 8192,
-    "depth": 16,
-    "max_count": 9223372036854775807
   }
 }

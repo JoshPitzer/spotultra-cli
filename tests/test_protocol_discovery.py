@@ -196,11 +196,6 @@ def test_discovery_finishes_admitted_count_requests(catalog_root, tenant, capsys
         versions = next(data for path, data in api.lake.delta.items() if path.endswith("/tables"))
         return record["status"], versions[record["contents"]["tables"]]
 
-    if objects > 256:
-        status, tables = stored_tables()
-        assert status == "partial" and {row["source"] for row in tables} == {str(i) for i in range(256)}
-        assert code == 2 and "incomplete" in err
-        return
     assert code == 0 and f"{objects} row_count" in pause["needs_user"]["text"], err
     assert "--approved-by-user" in pause["needs_user"]["then"]
     code, result, err = drive(pause["needs_user"]["then"][1:], tenant, capsys, authorize=False)
@@ -223,7 +218,9 @@ def test_inventory_limit_preserves_only_admitted_objects(catalog_root):
 @pytest.mark.parametrize("extra", [0, 1, 2])
 def test_encoded_request_size_matches_notebook(catalog_root, tenant, capsys, extra):
     api = Workshop()
-    limit = api.cells["settings"]()["protocol_limits"]["request_bytes"]
+    limit = 512
+    settings = catalog_root / "_settings/discovery.yaml"
+    settings.write_text(settings.read_text().replace("  budget:", f"  budget:\n    request_bytes: {limit}"))
     spec = descriptor()
     size = limit - len("p?q=")
     req = {"path": "p", "query": {"q": "/" * (size // len("%2F")) + "a" * (size % len("%2F") + extra)}}
@@ -235,29 +232,37 @@ def test_encoded_request_size_matches_notebook(catalog_root, tenant, capsys, ext
     if extra:
         assert code != 0 and "request size" in err
         with pytest.raises(ValueError):
-            api.cells["protocol_request"](req)
+            api.cells["protocol_request"](req, limit)
     else:
         assert code == 0, err
-        path, query = api.cells["protocol_request"](req)
+        path, query = api.cells["protocol_request"](req, limit)
         assert len(f"{path}?{query}") == limit
 
 
-def test_static_accented_projection_rejected_before_inventory_get(catalog_root, tenant, capsys):
+@pytest.mark.parametrize("explicit_limit", [None, 8192])
+def test_large_encoded_projection_obeys_the_operator_budget(catalog_root, tenant, capsys, explicit_limit):
     spec = descriptor()
     value = ",".join(f"café_{i}" for i in range(650))
     query = {"projection": value}
     assert len(value.encode()) == 6389 and len(urlencode(query, quote_via=quote).encode()) == 10298
     spec["metadata"]["request"]["query"] = query
     reg = {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular", "proven": False}
+    given = {**SQL, "connectionDetails": {"type": "WorkshopHttp", "path": "fixture/workshop"}}
+    _fabric(tenant, given)
+    _source(tenant, capsys, given, "Equipment")
     _add_user(catalog_root, "workshop", spec, "WorkshopHttp", reg)
-    code, _, err = drive(["profile-source", "check", "workshop"], tenant, capsys)
-    assert code != 0 and "request size" in err
+    if explicit_limit:
+        settings = catalog_root / "_settings/discovery.yaml"
+        settings.write_text(settings.read_text().replace("  budget:", f"  budget:\n    request_bytes: {explicit_limit}"))
     api = Workshop()
-    req = _body(catalog_root, "accented_projection", True, refresh=True)
-    req["source"]["resolved"] = spec
-    with pytest.raises(ValueError, match="request limit"):
-        api.pipeline(req)
-    assert not api.calls
+    tenant.kit = api.pipeline
+    check, _, message = drive(["profile-source", "check", "workshop"], tenant, capsys)
+    code, result, err = drive(["connection", "discover", given["id"], "--workspace", WS, "--refresh"], tenant, capsys)
+    if explicit_limit:
+        assert check == code == 2 and "request size" in message and "request size" in err and not api.calls
+    else:
+        assert check == code == 0 and result["status"] == "ok", err
+        assert api.calls[0][1]["projection"] == [value]
 
 
 def test_partial_refresh_keeps_source_and_versions_with_their_own_attempt(catalog_root):
@@ -305,6 +310,7 @@ def test_partial_refresh_keeps_source_and_versions_with_their_own_attempt(catalo
 def test_over_limit_continuation_finishes_partial_and_reuses_last_complete(catalog_root):
     api = Workshop()
     req = _body(catalog_root, "previous", True, refresh=True)
+    req["budget"]["request_bytes"] = 8192
     spec = descriptor()
     spec["metadata"]["request"]["query"]["view"] = "a" * 7000
     req["source"]["resolved"] = spec
@@ -335,3 +341,65 @@ def test_no_count_approval_after_inventory_consumes_last_reply_byte(catalog_root
     req["budget"]["max_scan_bytes_total"] = len(reply.encode())
     result = api.pipeline(req)
     assert result["status"] == "partial" and result["stage"] == "done" and "protocol_plan" not in result
+
+
+def test_public_discovery_follows_large_inventory_within_configured_budgets(catalog_root, tenant, capsys):
+    given = {**SQL, "connectionDetails": {"type": "DeepInventory", "path": "fixture/deep"}}
+    _fabric(tenant, given)
+    _source(tenant, capsys, given, "Deep inventory")
+    spec = descriptor()
+    spec.pop("count")
+    selector = [f"level{i}" for i in range(20)]
+    spec["metadata"]["items"] = selector
+    _add_user(
+        catalog_root, "workshop", spec, "DeepInventory", {"source": "workshop", "slot": {"transport": "http_get"}, "structure": "tabular", "proven": False}
+    )
+    api = Workshop()
+    tenant.kit = api.pipeline
+    pages = 65
+    tokens = [str(i) + "x" * 3000 for i in range(pages)]
+    seen = []
+    long_id = "first" * 600
+    fields = [{"key": f"field{i}", "shape": "scalar"} for i in range(1025)]
+    fields[0]["key"] += "x" * 2500
+    fields[0]["shape"] += "y" * 2500
+
+    def read(item):
+        index = len(seen)
+        query = parse_qs(item["query"])
+        assert query.get("resume") == ([tokens[index - 1]] if index else None)
+        rows = [{"ref": long_id if index == 0 and j == 0 else f"{index}.{j}", "props": fields if index == 0 and j == 0 else []} for j in range(4)]
+        node = rows
+        for key in reversed(selector):
+            node = {key: node}
+        node["after"] = tokens[index] if index + 1 < pages else None
+        if index < 4:
+            node["padding"] = "p" * (1024 * 1024 + 1)
+        reply = json.dumps(node)
+        seen.append(len(reply.encode()))
+        return reply
+
+    api.get = read
+    code, result, err = drive(["connection", "discover", given["id"], "--workspace", WS, "--refresh"], tenant, capsys)
+    assert code == 0 and result["status"] == "ok", err
+    assert len(seen) == pages and sum(seen) > 4 * 1024 * 1024 and min(seen[:4]) > 1024 * 1024
+    tables = next(versions[0] for path, versions in api.lake.delta.items() if path.endswith("/tables"))
+    columns = next(versions[0] for path, versions in api.lake.delta.items() if path.endswith("/columns"))
+    assert len(tables) == 260 and long_id in {t["source"] for t in tables}
+    assert len(columns) == 1025 and {c["column_name"]: c["data_type"] for c in columns}[fields[0]["key"]] == fields[0]["shape"]
+
+
+@pytest.mark.parametrize(("count", "status"), [(2**63 - 1, "ok"), (2**63, "partial")])
+def test_count_uses_profile_store_long_representation(catalog_root, count, status):
+    api = Workshop()
+    req = _body(catalog_root, "long_count", True, refresh=True)
+    req["source"]["resolved"] = descriptor()
+    assert api.pipeline(req)["stage"] == "planned"
+    api.get = lambda item: json.dumps({"samples": {"total": count}})
+    req["budget"]["size_only"] = False
+    result = api.pipeline(req)
+    assert result["status"] == status
+    if status == "partial":
+        assert "64-bit rows_total" in result["protocol_error"] and all(row["rows_total"] is None for row in result["tables"])
+    else:
+        assert [row["rows_total"] for row in result["tables"] if row["rows_total"] is not None] == [count, count]

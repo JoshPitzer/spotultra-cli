@@ -378,3 +378,39 @@ def test_http_continuation_field_is_bound_to_the_returned_token(name, value, cur
     transport, _ = adapters.binding("http")
     with pytest.raises(ValueError, match="continuation header"):
         transport.encode("GET", {"path": "inventory", "headers": {name: value}}, cursor)
+
+
+def test_sql_schema_inventory_above_old_page_size_with_optional_paging():
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    adapter, _ = adapters.installed("sql_server_schema_catalog")
+    rows = [{"schema_id": n, "name": f"schema{n}"} for n in range(1, 84)]
+    output = pa.BufferOutputStream()
+    pq.write_table(pa.Table.from_pylist(rows), output)
+    raw = output.getvalue().to_pybytes()
+    assert "TOP" not in adapter.request({}, "inventory", None, None)["query"]
+    objects, cursor = adapter.inventory({}, raw)
+    assert len(objects) == 83 and cursor is None
+    assert adapter.inventory({"page_size": 83}, raw)[1] == "83"
+    query = adapter.request({"page_size": 83}, "inventory", None, "83")["query"]
+    assert "TOP (83)" in query and "schema_id > 83" in query
+
+
+def test_reviewed_driver_name_above_64_characters(tmp_path, monkeypatch):
+    root = tmp_path / "release"
+    (root / "drivers").mkdir(parents=True)
+    shutil.copytree(Path(adapters.__file__).parent / "bindings", root / "bindings")
+    name = "reviewed_" + "station_" * 10
+    shutil.copy(Path(__file__).parent / "fixtures/release_adapters/station_archive.py", root / "drivers" / (name + ".py"))
+    monkeypatch.setattr(adapters, "__file__", str(root / "runtime.py"))
+    adapter, _ = adapters.installed(name)
+    assert adapter.TRANSPORT == "http"
+
+
+def test_multiple_reviewed_continuation_headers_share_the_wire_budget():
+    transport, _ = adapters.binding("http")
+    headers = {"X-Page-Token": "abc", "X-Next-Cursor": "abc"}
+    fields, wire = transport.encode("GET", {"path": "page", "headers": headers}, "abc")
+    assert fields["headers"] == "X-Page-Token: abc\r\nX-Next-Cursor: abc"
+    assert wire == ("page" + fields["headers"]).encode()

@@ -1,3 +1,4 @@
+import itertools
 from pathlib import Path
 
 from spotultra_source_adapters.runtime import identity, registration
@@ -101,9 +102,9 @@ class Source:
             messages.texts()["kit_unfinished"].format(source=self.source[route["source"]["name"]], run=self.kit_run, file=request.error_file(self.kit_run))
         )
 
-    def _completed_plan(self) -> dict:
+    def _completed_plan(self, paged=False) -> dict:
         answered = -1
-        for _ in range(kit_names.route()["runs_at_most"]):
+        for _ in itertools.count() if paged else range(kit_names.route()["runs_at_most"]):
             planned = self._ask(True)
             if planned.get(kit_names.route()["result"]["stage"]) != kit_names.kit_settings()["metadata_stage"]:
                 return planned
@@ -117,7 +118,7 @@ class Source:
         return ProjectError(messages.texts()["kit_unfinished"].format(source=name, run=self.kit_run, file=request.error_file(self.kit_run)))
 
     def plan(self) -> dict:
-        planned = self._completed_plan()
+        planned = self._completed_plan(self.declarative())
         if self.declarative() and planned.get("protocol_error"):
             self.done()
             raise ProjectError(planned["protocol_error"])

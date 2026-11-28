@@ -99,14 +99,19 @@ def source(root: Path, name: str, run_settings: dict) -> tuple[dict, list[str]]:
         else:
             try:
                 settings = config.data(*datafiles.PROFILING_KIT_SETTINGS)
+                batch_limit = run_settings["batch_max_bytes"]
+                request_limit = run_settings.get("request_bytes", batch_limit)
+                if type(request_limit) is not int or request_limit < 1 or type(batch_limit) is not int or batch_limit < 1:
+                    raise ValueError("request_bytes and batch_max_bytes must be positive integers")
+                request_limit = min(request_limit, batch_limit)
                 if style == settings["adapter_style"]:
                     adapter, digest = protocol.release(merged)
                     if merged["sink"] != binding(adapter.TRANSPORT)[0].SINK:
                         raise ValueError("sink for the installed adapter transport")
-                    first = read_request(adapter, merged["options"], "inventory", None, None, settings["protocol_limits"]["request_bytes"])
+                    first = read_request(adapter, merged["options"], "inventory", None, None, request_limit)
                     rendered = {"adapter": merged["adapter"], "sha256": digest, "methods": adapter.METHODS, "inventory": first, "access": merged["access"]}
                 else:
-                    protocol.validate(merged, settings["protocol_limits"])
+                    protocol.validate(merged, request_limit)
             except ValueError as error:
                 problems.append(names.problem(file, str(error), texts["invalid_protocol"]))
         problems += template_problems(file, merged, spec)

@@ -1,6 +1,10 @@
 import hashlib
 
 
+class ProtocolCountOverflow(ValueError):
+    pass
+
+
 def protocol_signature(document):
     return hashlib.sha256(json.dumps(document, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -73,7 +77,7 @@ def protocol_result(engine, req, state, stage, status):
 
 
 def protocol_budget(req):
-    return min(settings()["protocol_limits"]["total_bytes"], req["budget"]["max_scan_bytes_per_source"], req["budget"]["max_scan_bytes_total"])
+    return min(req["budget"]["max_scan_bytes_per_source"], req["budget"]["max_scan_bytes_total"])
 
 
 def protocol_partial(engine, req, state, reason="protocol_incomplete"):
@@ -91,8 +95,7 @@ def protocol_queue(engine, req, state, kind, specs):
     remaining = protocol_budget(req) - state["bytes"]
     if remaining <= 0:
         return protocol_partial(engine, req, state)
-    slots = max(1, remaining // settings()["protocol_limits"]["reply_bytes"])
-    questions = [protocol_question(req, kind, pos, identity, target) for pos, (identity, target) in enumerate(specs[:slots], state["answered"])]
+    questions = [protocol_question(req, kind, pos, identity, target) for pos, (identity, target) in enumerate(specs, state["answered"])]
     try:
         batch = cut_batch(questions, req["budget"])
     except ValueError:
@@ -108,11 +111,9 @@ def protocol_queue(engine, req, state, kind, specs):
 
 
 def protocol_absorb(engine, req, state, src, adapter):
-    limits = settings()["protocol_limits"]
     for q in state["pending"]:
         rel = in_folder(answers_folder(req["run_id"]), answer_file(q))
-        remaining = protocol_budget(req) - state["bytes"]
-        limit = min(limits["reply_bytes"], remaining)
+        limit = protocol_budget(req) - state["bytes"]
         if limit <= 0:
             raise ValueError(message("protocol_budget"))
         raw = engine.protocol_bytes(rel, limit) if adapter else engine.protocol_reply(rel, limit)
@@ -127,25 +128,24 @@ def protocol_absorb(engine, req, state, src, adapter):
                 protocol_object(obj)
                 if obj["id"] in state["objects"]:
                     raise ValueError(message("protocol_duplicate_object"))
-                if len(state["objects"]) >= min(req["budget"]["max_rows_profiled"], limits["objects"]):
+                if len(state["objects"]) >= req["budget"]["max_rows_profiled"]:
                     raise ValueError(message("protocol_object_limit"))
-                if state["field_count"] + len(obj["fields"]) > limits["fields"]:
-                    raise ValueError(message("protocol_field_limit"))
-                state["field_count"] += len(obj["fields"])
                 state["objects"][obj["id"]] = obj
             if cursor is None:
                 state["stage"] = "planned"
             else:
                 protocol_text(cursor)
-                if cursor in state["cursors"] or len(state["cursors"]) + 1 >= limits["pages"]:
+                if cursor in state["cursors"]:
                     raise ValueError(message("protocol_page_limit"))
                 state["cursors"].append(cursor)
         else:
             count = (
                 adapter.count(src["options"], raw) if adapter else protocol_select(json.loads(raw, object_pairs_hook=protocol_members), src["count"]["value"])
             )
-            if type(count) is not int or count < 0 or count > limits["max_count"]:
+            if type(count) is not int or count < 0:
                 raise ValueError(message("protocol_count"))
+            if count.bit_length() > 63:
+                raise ProtocolCountOverflow(message("protocol_store_count"))
             state["objects"][q["object"]]["count"] = count
         state["answered"] += 1
     state["pending"] = []
@@ -173,7 +173,6 @@ def protocol_step(engine, req, pipeline_round):
             "cursors": [],
             "answered": 0,
             "bytes": 0,
-            "field_count": 0,
             "pending": [],
             "stage": settings()["metadata_stage"],
         }
@@ -189,12 +188,14 @@ def protocol_step(engine, req, pipeline_round):
             return json.dumps({"run_id": rid, "stage": state["stage"]})
         try:
             protocol_absorb(engine, req, state, src, adapter)
+        except ProtocolCountOverflow:
+            return protocol_partial(engine, req, state, "protocol_store_count")
         except (LookupError, TypeError, ValueError, RecursionError, OSError, StopIteration):
             return protocol_partial(engine, req, state)
     if state["stage"] == settings()["metadata_stage"]:
         cursor = state["cursors"][-1] if state["cursors"] else None
         try:
-            target = protocol_target(src, adapter, "inventory", cursor=cursor)
+            target = protocol_target(req, adapter, "inventory", cursor=cursor)
         except (LookupError, TypeError, ValueError, RecursionError):
             if cursor is None:
                 raise
@@ -207,7 +208,7 @@ def protocol_step(engine, req, pipeline_round):
                 if state["bytes"] >= protocol_budget(req):
                     return protocol_partial(engine, req, state)
                 try:
-                    target = protocol_target(src, adapter, "row_count", identity=obj["id"])
+                    target = protocol_target(req, adapter, "row_count", identity=obj["id"])
                 except (LookupError, TypeError, ValueError, RecursionError):
                     return protocol_partial(engine, req, state)
                 try:

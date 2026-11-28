@@ -41,15 +41,16 @@ def encode(method, target, cursor):
     if "body" in target:
         result["body"] = json.dumps(target["body"], separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     headers = target.get("headers", {})
-    if not isinstance(headers, dict) or len(headers) > 1:
+    if not isinstance(headers, dict):
         raise ValueError("Invalid continuation header")
-    paging = ""
+    lines = []
     for name, value in headers.items():
         if not isinstance(name, str) or name.lower() not in {"x-page-token", "x-next-cursor", "x-continuation-token"}:
             raise ValueError("Invalid continuation header name")
         if cursor is None or value != cursor or not re.fullmatch("[!-~][ -~]*", value):
             raise ValueError("Invalid continuation header value")
-        paging = f"{name}: {value}"
+        lines.append(f"{name}: {value}")
+    paging = "\r\n".join(lines)
     result["headers"] = paging
     wire = (path + ("?" + encoded if encoded else "") + paging + result.get("body", "")).encode()
     return result, wire
