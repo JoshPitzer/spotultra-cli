@@ -641,3 +641,18 @@ def test_ship_names_the_evidence_and_the_service_answers_it_filed(project_dir, s
     assert {"model/properties.json", "deploy/status.json", "data-sources/list.json", "refresh/history.json", "refresh/schedule.json"} <= set(places)
     assert all(Path(folder, place).exists() for place in places) and Path(folder).parent.name != "run"
     assert json.loads(Path(folder, "refresh/history.json").read_text())["answer"] == served.history
+
+
+@pytest.mark.parametrize("previous_ship", [False, True])
+def test_ship_cli_normalizes_model_replacement_and_does_not_skip_explicit_target(project_dir, served, capsys, previous_ship):
+    if previous_ship:
+        _ship(served, project_dir)
+    served.calls.clear()
+    argv = ["ship", "-p", str(project_dir), "--until", "model", "--replace", f"semantic_model={DEPLOYED}"]
+    code, _, err = drive(argv, served, capsys)
+    assert code == 2 and "did not author" in err and not _deploys(served)
+    code, printed, err = drive([*argv, "--approved-by-user", "--authorized-by-user"], served, capsys)
+    assert code == 0, err
+    assert printed["model"]["id"] == DEPLOYED
+    assert [arguments["item"] for tool, arguments in served.calls if tool == "deploy_item"] == [DEPLOYED]
+    assert state.item(opening.open_project(project_dir), "semantic_model")["item_id"] == DEPLOYED

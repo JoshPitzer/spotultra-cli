@@ -4,7 +4,7 @@ import textwrap
 
 import pytest
 from catalog_test_support import BOUND_MODEL, REPORT, REPORT_PROJECT, make_project
-from exchange_test_support import replay
+from exchange_test_support import drive, replay
 
 from spotultra import config
 from spotultra.commands.design.templates import report_template
@@ -234,3 +234,21 @@ def test_every_command_accepts_a_project_folder():
     assert cli_parser.build().parse_args(["verify", "-p", "x"]).project == "x"
     assert cli_parser.build().parse_args(["sources", "-p", "x"]).project == "x"
     assert cli_parser.build().parse_args(["guide"]).project == "."
+
+
+@pytest.mark.parametrize("previous_ship", [False, True])
+def test_ship_cli_report_replacement_preserves_target_and_requires_approval(report_project, capsys, previous_ship):
+    root, tenant = report_project
+    if previous_ship:
+        code, _, err = drive(["ship", "-p", str(root), "--from", "report"], tenant, capsys)
+        assert code == 0, err
+    tenant.calls.clear()
+    replacement = "00000000-0000-4000-8000-0000000000dd"
+    argv = ["ship", "-p", str(root), "--from", "report", "--replace", f"report={replacement}"]
+    code, _, err = drive(argv, tenant, capsys)
+    assert code == 2 and "did not author" in err
+    assert not [tool for tool, _ in tenant.calls if tool == "deploy_item"]
+    code, printed, err = drive([*argv, "--approved-by-user", "--authorized-by-user"], tenant, capsys)
+    assert code == 0, err
+    assert printed["report"]["id"] == replacement and printed["report"]["created"] is False
+    assert [arguments["item"] for tool, arguments in tenant.calls if tool == "deploy_item"] == [replacement]

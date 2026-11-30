@@ -1,6 +1,6 @@
 [project]
 name = "spotultra"
-version = "0.1.2"
+version = "0.1.3"
 description = "Build Power BI semantic models and interactive reports from a business requirement and the source system's documentation, for any data source."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -847,3 +847,22 @@ def test_report_build_rejects_escaping_name_and_preserves_previous_on_error(proj
     with pytest.raises(ProjectError, match="single file name"):
         writer.write({**spec, "name": "../unrelated"}, model, out, library, "test")
     assert (outside / "keep").is_file()
+
+
+def test_multiple_drillthrough_pages_have_stable_report_wide_unique_binding_names(project_dir, report_dir, tmp_path):
+    path = report_dir / "report.yaml"
+    spec = yaml.safe_load(path.read_text())
+    detail = spec["pages"][-1]
+    spec["pages"].extend([{**detail, "name": "Customer Detail"}, {**detail, "name": "Product Detail"}])
+    path.write_text(yaml.safe_dump(spec, sort_keys=False))
+
+    def bindings():
+        built = _build(project_dir, report_dir, tmp_path)
+        pages = built["folder"] / "definition" / "pages"
+        return [json.loads(p.read_text())["pageBinding"] for p in sorted(pages.glob("*/page.json")) if "pageBinding" in json.loads(p.read_text())]
+
+    first = bindings()
+    assert len(first) == 3 and len({binding["name"] for binding in first}) == 3
+    assert all(binding["type"] == "Drillthrough" and len(binding["parameters"]) == 1 for binding in first)
+    assert len({binding["parameters"][0]["name"] for binding in first}) == 3
+    assert first == bindings()

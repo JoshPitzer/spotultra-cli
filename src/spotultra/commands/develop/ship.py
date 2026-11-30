@@ -12,7 +12,7 @@ from ...core.report import writer as report_writer
 from ...errors import Pause, ProjectError, SpotUltraError
 from ...exchange import instructions, layout, runs
 from ..shared import catalog_context, connect, state, target
-from ..shared.publish import bind_refresh, building, deploying, deployment, loading, member_palette, refreshing
+from ..shared.publish import bind_refresh, building, deploying, deployment, loading, member_palette, refreshing, replacing
 from ..shared.session import command_run, opening, output
 from . import check, remediation, verify
 from .evidence import collection, publication
@@ -221,7 +221,7 @@ def _model(project: Project, work: target.Work, workspace: str, loaded: tuple, r
         keys["model_unchanged"],
         lambda: bool(known.get(records["item_id"])) and known.get(records["workspace_id"]) == workspace and known.get(records["definition_sha256"]) == digest,
     )
-    if unchanged and not force:
+    if unchanged and not force and not (replace or {}).get(MODEL_KIND):
         existing = target.ModelTarget(workspace, str(known.get(records["item_id"])), MODEL_KIND)
         recorded = work.decide(
             keys["refresh_recorded"],
@@ -307,7 +307,7 @@ def _report(
         names["decisions"]["report_unchanged"],
         lambda: bool(known.get(records["item_id"])) and known.get(records["workspace_id"]) == workspace and known.get(records["definition_sha256"]) == digest,
     )
-    if not force and unchanged:
+    if not force and unchanged and not (replace or {}).get(REPORT_KIND):
         arguments = layout.tools()["arguments"]
         asked = {arguments["workspace"]: workspace, arguments["item"]: known.get(records["item_id"])}
         [deployed] = work.round([runs.Ask("report", asked, own=REPORT_KIND)])
@@ -366,8 +366,9 @@ def register(command) -> None:
 
 
 def invoke(args):
+    replace = replacing.replacements(args.replace)
     project = opening.open_project(args.project)
     work = target.Work(command_run.project_run(project, args), project.report_only)
     until, refresh = getattr(args, instructions.dest("until")), getattr(args, instructions.dest("refresh"))
     rebind, force = getattr(args, instructions.dest("rebind")), getattr(args, instructions.dest("force"))
-    return run(project, work, args.start, until, refresh, rebind, force, args.replace, output.progress)
+    return run(project, work, args.start, until, refresh, rebind, force, replace, output.progress)

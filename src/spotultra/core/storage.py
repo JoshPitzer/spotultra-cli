@@ -13,6 +13,15 @@ from .. import config, datafiles
 from ..errors import ProjectError
 
 
+def filesystem_path(path: Path) -> Path:
+    if os.name != "nt":
+        return Path(path)
+    value = os.path.abspath(path)
+    if value.startswith("\\\\?\\"):
+        return Path(value)
+    return Path("\\\\?\\UNC\\" + value[2:] if value.startswith("\\\\") else "\\\\?\\" + value)
+
+
 def child_path(parent: Path, name: str, suffix: str = "") -> Path:
     if (
         not isinstance(name, str)

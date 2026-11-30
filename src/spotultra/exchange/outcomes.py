@@ -60,8 +60,16 @@ def explained(found: dict, limit: int | None = None) -> str:
     return error if advice is None else known["form"].format(error=error, advice=advice)
 
 
+def _comparison(path: str) -> str:
+    return path.replace("\\", str(layout.names()["answer"]["separator"]))
+
+
 def _key(parts: tuple[str, ...]) -> str:
-    return str(layout.names()["answer"]["separator"]).join(parts)
+    return _comparison(str(layout.names()["answer"]["separator"]).join(parts))
+
+
+def _matches(path: str, key: str) -> bool:
+    return path == key or path.endswith(str(layout.names()["answer"]["separator"]) + key)
 
 
 class Answers:
@@ -79,8 +87,7 @@ class Answers:
 
     def _path(self, parts: tuple[str, ...]) -> Path | None:
         key = _key(parts)
-        ending = str(layout.names()["answer"]["separator"]) + key
-        return next((Path(f) for f in self._files() if f == key or f.endswith(ending)), None)
+        return next((Path(f) for f in self._files() if _matches(_comparison(f), key)), None)
 
     def file(self, *parts: str) -> Path | None:
         return self._path(parts)
@@ -118,8 +125,8 @@ class Answers:
         return float(value) if isinstance(value, (int, float)) else 0.0
 
     def listing(self, *parts: str) -> list[Path]:
-        ending = str(layout.names()["answer"]["separator"]) + _key(parts)
-        return sorted(Path(f) for f in self._files() if str(Path(f).parent).endswith(ending) or str(Path(f).parent) == _key(parts))
+        key, separator = _key(parts), str(layout.names()["answer"]["separator"])
+        return sorted(Path(f) for f in self._files() if _matches(_comparison(f).rpartition(separator)[0], key))
 
     def rows(self, file: tuple) -> list[dict]:
         found = self.answer(layout.queries_folder(), *file)

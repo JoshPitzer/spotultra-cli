@@ -210,11 +210,11 @@ class Run:
         else:
             if self.record is None:
                 self._start()
+            if ask.payload is not None:
+                requests.write_payload(self.subject, ask.payload)
             entry = {k["step"]: ask.step, k["round"]: self.rounds, k["tool"]: layout.tool_name(ask.tool), k["step_arguments"]: current, k["digest"]: digest}
             self.record[k["steps"]].append({**entry, k["settled"]: False, k["applied"]: False})
             self._save()
-            if ask.payload is not None:
-                requests.write_payload(self.subject, ask.payload)
             reply = self._send(ask, current)
         while outcomes.status(reply) == "running":
             reply = self._status(ask, current)
@@ -267,13 +267,18 @@ class Run:
     def _status(self, ask: Ask, current: dict) -> dict:
         run_id = self.record[self.keys["run_id"]]
         if run_id is None:
-            return self._send(ask, current)
+            return self._resubmit(ask, current)
         reply = self._ask_status(layout.status_tool(ask.tool), run_id, ask.step)
         if outcomes.is_error(reply, "step_not_started"):
-            return self._send(ask, current)
+            return self._resubmit(ask, current)
         if outcomes.is_error(reply, "run_unknown"):
             self._lost(run_id)
         return reply
+
+    def _resubmit(self, ask: Ask, current: dict) -> dict:
+        if ask.payload is not None:
+            requests.write_payload(self.subject, ask.payload)
+        return self._send(ask, current)
 
     def _lost(self, run_id: str) -> None:
         k = self.keys

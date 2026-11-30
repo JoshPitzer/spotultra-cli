@@ -3,7 +3,7 @@ import hashlib
 import json
 import shutil
 
-from ..core import pbip
+from ..core import pbip, storage
 from . import layout
 
 
@@ -15,18 +15,19 @@ def digest(request: dict | None, payload: tuple[str, list[dict]] | None) -> str 
 
 
 def write_payload(subject: layout.Subject, payload: tuple[str, list[dict]]) -> None:
-    folder = layout.payload_root(subject) / payload[0]
-    if folder.exists():
-        shutil.rmtree(folder)
+    folder = storage.filesystem_path(storage.child_path(layout.payload_root(subject), payload[0]))
     keys = layout.names()["definition_part"]
-    for part in payload[1]:
-        target = folder / part[keys["path"]]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(base64.b64decode(part[keys["payload"]]))
+    with storage.staged_directory(folder) as stage:
+        for part in payload[1]:
+            target = stage
+            for name in part[keys["path"]].split("/"):
+                target = storage.child_path(target, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(base64.b64decode(part[keys["payload"]], validate=True))
 
 
 def clear(subject: layout.Subject) -> None:
-    folder = layout.payload_root(subject)
+    folder = storage.filesystem_path(layout.payload_root(subject))
     if folder.exists():
         shutil.rmtree(folder)
 

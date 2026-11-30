@@ -313,7 +313,7 @@ def drillthrough_binding(page_id: str, filter_name: str, column_field: dict) -> 
     keys, codes = names()["page_binding"], names()["page_binding_values"]
     parameter = _values()["drillthrough"]["parameter"].format(page_id=page_id)
     return {
-        keys["name"]: codes["name"],
+        keys["name"]: stable_id(codes["name"], page_id),
         keys["type"]: codes["type"],
         keys["parameters"]: [{keys["name"]: parameter, keys["bound_filter"]: filter_name, keys["field_expr"]: column_field}],
     }
