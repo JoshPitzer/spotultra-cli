@@ -1,6 +1,6 @@
 [project]
 name = "spotultra"
-version = "0.1.0"
+version = "0.1.2"
 description = "Build Power BI semantic models and interactive reports from a business requirement and the source system's documentation, for any data source."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-spotultra = ["data/*.md", "data/check-rules.yaml", "data/capabilities/*.yaml", "data/capabilities/*/*.yaml", "data/capabilities/*/*/*.yaml", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/profiling/*.md", "data/profiling/shipped/*.json", "data/profiling-kit/*.yaml", "data/profiling-kit/cells/*.py", "data/profiling-kit/kit/*.json", "data/catalog/*.md", "data/catalog/*.yaml", "data/example/*.md", "data/example/*.yaml", "data/exchange/*.yaml", "data/project/*.yaml", "data/messages/*.yaml", "data/messages/core/*.yaml", "data/formats/*.yaml", "data/languages/*.yaml", "data/model/*.yaml", "data/design/*.yaml", "data/discovery/*.yaml", "data/report/*.yaml", "data/settings/*.md", "data/settings/*.yaml", "data/settings/preview/*.yaml", "data/settings/preview/assets/*", "data/settings/report-templates/_logos/*", "data/settings/visual-authoring/*.yaml", "data/settings/report-templates/*/*.yaml"]
+spotultra = ["data/*.md", "data/mcp-discovery.json", "data/check-rules.yaml", "data/capabilities/*.yaml", "data/capabilities/*/*.yaml", "data/capabilities/*/*/*.yaml", "data/config/*.yaml", "data/help/*.yaml", "data/help/commands/*.yaml", "data/library/*.yaml", "data/library/sources/*.yaml", "data/scaffold/*.md", "data/profiling/*.md", "data/profiling/shipped/*.json", "data/profiling-kit/*.yaml", "data/profiling-kit/cells/*.py", "data/profiling-kit/kit/*.json", "data/catalog/*.md", "data/catalog/*.yaml", "data/example/*.md", "data/example/*.yaml", "data/exchange/*.yaml", "data/project/*.yaml", "data/messages/*.yaml", "data/messages/core/*.yaml", "data/formats/*.yaml", "data/languages/*.yaml", "data/model/*.yaml", "data/design/*.yaml", "data/discovery/*.yaml", "data/report/*.yaml", "data/settings/*.md", "data/settings/*.yaml", "data/settings/preview/*.yaml", "data/settings/preview/assets/*", "data/settings/report-templates/_logos/*", "data/settings/visual-authoring/*.yaml", "data/settings/report-templates/*/*.yaml"]
 
 [tool.ruff]
 line-length = 160

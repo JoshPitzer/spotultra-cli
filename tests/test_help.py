@@ -54,6 +54,7 @@ def test_shared_options_and_groups_come_from_data():
     assert {
         "about",
         "capabilities",
+        "mcp-discovery",
         "catalog",
         "requirement",
         "data-source",
