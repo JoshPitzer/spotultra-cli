@@ -1,4 +1,0 @@
-help: remove a project from the catalog, offline
-arguments:
-  guid: "the GUID of the model or report project to remove"
-  --force: "also delete the model.yaml, report.yaml or checks.yaml the project's catalog folder holds"

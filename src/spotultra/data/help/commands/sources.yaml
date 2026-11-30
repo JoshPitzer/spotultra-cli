@@ -1,3 +1,0 @@
-help: "list source templates, starting points for a source written as M (verified: tested live), or print one"
-arguments:
-  name: template to print (its list_m, table_m and freshness_m)

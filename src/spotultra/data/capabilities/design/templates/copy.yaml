@@ -1,4 +1,0 @@
-ask: [what to call the copy, which template to copy, whether to change the catalog default]
-run: ["spotultra report-template new --name <name> --from <id|name>"]
-more: "Add `--default` to change the catalog default. Existing reports without an explicit `report_template` use the new default at their next ship. To use the copy for one report, select it in that report project."
-related: [design templates change, design templates logo, design templates preview, develop use-template]

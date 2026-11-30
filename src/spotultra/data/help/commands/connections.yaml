@@ -1,3 +1,0 @@
-help: how a deployed model's data sources match the tenant's connections (the project's own model, or --model); `--tenant` lists the tenant's connections instead, from anywhere
-arguments:
-  --tenant: "list the connections the signed-in user can use in the tenant (GUID, name, connectivity, type, path), with no project needed"

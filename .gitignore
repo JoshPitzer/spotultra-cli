@@ -13,3 +13,5 @@ dist/
 
 # Session working trees
 .claude/worktrees/
+
+/src/spotultra/data/

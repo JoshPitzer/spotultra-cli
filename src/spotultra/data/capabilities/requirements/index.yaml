@@ -1,8 +1,0 @@
-about: >-
-  The user brings a business requirement and the documentation of the source system it draws on, in whatever form they
-  arrive. SpotUltra keeps both in the catalog as received, and the build reads them there.
-subcategories:
-  requirement:
-    does: take in a business requirement the user hands over
-  source-documentation:
-    does: register a source system the requirement draws on and take in its documentation

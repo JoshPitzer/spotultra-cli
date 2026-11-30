@@ -1,5 +1,0 @@
-help: "list, check or record as proven the catalog's profiling source files; profiling/README.md adds one"
-arguments:
-  action: "neither: list both manifests' entries by connection type (shipped or user, proven, in_use: a user entry wins); check: validate user files and user/manifest.json and print each question rendered for a made-up table, failing on a placeholder nothing fills; proven: record a user entry as proven once the user accepts its results"
-  name: "check: the name of a source file in profiling/user/, without .json (default: all); proven: the connection type of the user entry to record"
-  --approved-by-user: "proven: the user has compared the results with facts they know, including one expected failure, and accepted them"

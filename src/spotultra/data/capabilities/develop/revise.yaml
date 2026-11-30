@@ -1,7 +1,0 @@
-ask: [what the user wants changed]
-more: >-
-  Page or visual change: edit report.yaml in that report project, run `spotultra check`, then `spotultra ship`.
-  Model change: edit model.yaml in the model project, update affected M expressions and checks.yaml references, then `spotultra ship --until model`.
-  For each affected built report whose bindings still match, run `spotultra verify -p "<report folder>"` to check its visual queries.
-  For changed bindings, run `spotultra dictionary` in the affected report folder, update report.yaml, check and ship there.
-  `spotultra edit -h` lists model edits. Rename measures manually. Hand the revised prototype back for review (`spotultra guide review`).

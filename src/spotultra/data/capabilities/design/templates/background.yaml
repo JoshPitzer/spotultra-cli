@@ -1,3 +1,0 @@
-ask: [the image file, which template]
-run: ["spotultra report-template asset <id|name> --file <image>"]
-more: "the command prints the `set` command that names the image as the page background"

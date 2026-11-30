@@ -1,2 +1,0 @@
-run: ["spotultra catalog init"]
-more: "the `catalog` folder in the Spotultra MCP's data folder is created by the MCP's setup; `catalog init` writes the scaffolding inside it. The tenant is the Spotultra MCP's saved tenant, and sign-in is the Spotultra MCP's"

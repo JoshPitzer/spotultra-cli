@@ -1,8 +1,0 @@
-about: >-
-  A report template decides how every report looks; it never decides which visuals a report holds. Templates and
-  their previews are composed from the catalog's library of ready-made visuals.
-subcategories:
-  templates:
-    does: list, make, change and preview report templates, which give reports their house style, and set the default one
-  visuals:
-    does: list and inspect the ready-made Power BI visuals, show them in a gallery, check or restore the library

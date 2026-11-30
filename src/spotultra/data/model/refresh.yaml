@@ -1,4 +1,0 @@
-range:
-  type: DateTime
-  start: {year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0}
-  end: {year: 2000, month: 1, day: 2, hour: 0, minute: 0, second: 0}

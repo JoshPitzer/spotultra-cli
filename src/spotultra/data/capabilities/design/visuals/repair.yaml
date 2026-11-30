@@ -1,2 +1,0 @@
-run: ["spotultra visual-catalog check"]
-more: "To restore shipped definitions, run `spotultra visual-catalog install`, then check again. Install restores the managed preview model, visual library, composition, assets and shared authoring definitions."

@@ -1,9 +1,0 @@
-ask:
-  - the example image, whole page and full resolution
-  - what the user calls this house style
-  - whether to make it the catalog default for reports without an explicit template
-  - their own logo image if the page shows one, since a logo in the example is never copied
-  - which workspace the preview report may go to
-run: ["spotultra example --file <image>", "spotultra report-template new --name <name> --example <example-id>"]
-more: "measure and review each layer. Follow the next step printed by `spotultra example`; `spotultra example --steps <layer>` shows its instructions. If the reviewed interpretation is accurate and the preview still differs, keep comparison evidence and report the suspected defect to the user"
-related: [design templates logo, design templates preview, design templates default]

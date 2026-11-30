@@ -1,5 +1,0 @@
-query:
-  no_rows: "(no rows)"
-  more_rows: "... {count} more rows"
-  cell_separator: "\t"
-  escapes: {"\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r"}

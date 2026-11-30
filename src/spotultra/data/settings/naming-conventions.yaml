@@ -1,7 +1,0 @@
-semantic_model: "{name} Semantic Model"
-report: "{name} Report"
-discovery: "{name} Discovery"
-probe: "{name} Probe"
-profiling_lakehouse: "lh_{name}"
-profiling_notebook: "nb_{name}"
-profiling_pipeline: "pl_{name}"

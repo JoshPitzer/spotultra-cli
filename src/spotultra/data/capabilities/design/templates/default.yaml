@@ -1,4 +1,0 @@
-ask: [which template]
-run: ["spotultra report-template default <id|name>"]
-more: "Preview before changing the default. Reports without an explicit template use the new default at their next ship. To keep a report on its current template, set `report_template` in its spotultra.yaml to that template first."
-related: [design templates preview]

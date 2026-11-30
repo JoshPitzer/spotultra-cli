@@ -1,3 +1,0 @@
-ask: [the logo image file, which template, whether it becomes the logo every new template takes]
-run: ["spotultra report-template asset <id|name> --file <image>"]
-more: "then run the `set` command it prints, which names the image as the template's logo; it shows only where that template's page has a place for a logo. For a template made from an image instead: `spotultra report-template logo --file <image>` adds the logo to the catalog's logos, and `--logo <logo-name>` on `report-template new` or `set` with `--example <example-id>` gives it to that template; `report-template logo <name> --default` makes it the one new templates take"

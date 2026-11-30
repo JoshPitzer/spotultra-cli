@@ -1,5 +1,0 @@
-item_separator: "\n"
-rules:
-  unstated:
-    fragment:
-      item_separator: "*"

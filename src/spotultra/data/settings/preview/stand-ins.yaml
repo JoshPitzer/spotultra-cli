@@ -1,7 +1,0 @@
-# Presentation metadata only. Visuals, cards and slicers are selected from the prebuilt visual-catalog.yaml library;
-# every definition is already bound to the one shared model, independently of the example image.
-name: SpotUltra Template Preview Report
-pages:
-  - {name: Overview, subtitle: "Synthetic content from the shared preview model."}
-  - {name: Mix, subtitle: "The same template with different synthetic measures."}
-  - {name: Detail, subtitle: "The same template with more synthetic measures."}

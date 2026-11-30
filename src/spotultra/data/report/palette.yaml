@@ -1,6 +1,0 @@
-member_key: "{entity}[{prop}]"
-modes:
-  members: members
-  properties: properties
-  scoped: scoped
-midnight: "{date}T00:00:00.000000"

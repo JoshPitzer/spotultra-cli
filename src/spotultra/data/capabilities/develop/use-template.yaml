@@ -1,8 +1,0 @@
-ask: [which template, which report]
-run: ['spotultra init --requirement <id> --model <dataset GUID> --workspace <workspace GUID> --report-template <id|name>']
-more: >-
-  `spotultra report-template` lists templates; `spotultra guide report --report-template "<name or id>"` shows limits and binding IDs. An explicit selection at init saves its ID in this project.
-  For an existing report, set `report_template` in its spotultra.yaml and ship.
-  Without it the report follows the catalog default on each build.
-  For another report add `--name <project-name>`. If the model is elsewhere add `--model-workspace "<model workspace>"`.
-related: [develop another-report, design templates default]

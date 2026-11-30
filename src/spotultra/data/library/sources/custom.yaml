@@ -1,7 +1,0 @@
-description: The shape of a source written as M, for any connector Power Query supports. Write parameters, params, source_m, list_m and table_m for the source in a file and pass it as `--source-file`; the M below is only an example (a web JSON call).
-verified: false
-parameters:
-  SourceUrl: {about: "the connector's argument"}
-source_m: Json.Document(Web.Contents(SourceUrl))
-list_m: '#table(type table [Name = text], {{"MyTable"}})'
-table_m: 'Table.FromRecords(Record.Field(Source, "{{Name}}"))'

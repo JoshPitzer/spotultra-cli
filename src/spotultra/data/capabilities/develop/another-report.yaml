@@ -1,7 +1,0 @@
-ask: [which deployed model and workspace, what the new report is for and which pages it needs, its project name and destination workspace, which template it uses]
-run: ['spotultra init --requirement <id> --model <dataset GUID> --model-workspace <model workspace GUID> --workspace <report workspace GUID> --name "<new project name>"']
-more: >-
-  Choose a distinct project name. The catalog pattern supplies the deployed name (`<name> Report` by default).
-  Add `--report-template <id|name>` to pin a style. Start with `spotultra guide -p "<new project folder>"`
-  in the folder printed by `init`. Use the `spotultra catalog` Brief when its Next names that folder.
-related: [develop use-template, design templates copy]

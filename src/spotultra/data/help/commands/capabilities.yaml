@@ -1,4 +1,0 @@
-help: "read-only; what SpotUltra can do, a level at a time: no argument lists the categories one line each, as a bare `spotultra` does; `<category>` lists that category's subcategories; each further name opens one more level, down to what to ask the user and what to run"
-group: catalog
-arguments:
-  path: "the names to open, from the category down, each from the list the level above printed (`spotultra capabilities` lists the categories)"
