@@ -12,3 +12,5 @@ These files are outside GitHub's active configuration locations. They do not reg
 6. Enable and verify private vulnerability reporting, secret scanning/push protection where available, the dependency graph and vulnerability alerts. Review first-time contributor workflow approval settings and keep default workflow tokens read-only.
 
 Protected registry environments, trusted publishers, release tags and publication approval belong to the separate release setup. These drafts do not configure them. Issue/PR templates, CODEOWNERS, community conduct guidance and badges are optional follow-up work.
+
+The active source-checks workflow performs static validation only. This draft remains inactive and is the separate proposal for test-suite CI.

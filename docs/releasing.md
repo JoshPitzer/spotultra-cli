@@ -13,7 +13,7 @@ The source versions above are unreleased. Changing a source version is not publi
 
 ## Source and artifact review
 
-Before publication, select and commit the intended CLI and corpus source changes. The CLI build must use the exact committed corpus revision containing all referenced notebook cells, including `transport_batch.py` and `spark_datasets.py`. Do not select a dirty checkout's HEAD as if it included pending edits. Set `SPOTULTRA_RELEASE_CORPUS_REF` or the workflow's `corpus_ref` input to that full 40-character commit only after the coordinated source commits are reviewed and accessible on GitHub. The contributor CI draft uses a separate `SPOTULTRA_CI_CORPUS_REF`.
+Before publication, select and commit the intended CLI and corpus source changes. The CLI build must use the exact committed corpus revision containing all referenced notebook cells, including `transport_batch.py` and `spark_datasets.py`. Do not select a dirty checkout's HEAD as if it included pending edits. The CLI commits its exact source in `release-corpus.json`. The publishing workflow reads that file; an optional `corpus_ref` input or `SPOTULTRA_RELEASE_CORPUS_REF` variable must match it. Change the committed pin deliberately when coordinating a later release. The selected corpus commit must be accessible on GitHub. The contributor CI draft uses a separate `SPOTULTRA_CI_CORPUS_REF`.
 
 Review package names, versions, README copy, license/notices, dependency declarations, public source contents and archive contents with the user. The shipped SQL Server adapter requires the declared PyArrow runtime dependency. Later release verification must check its resolution on the supported Python/OS combinations and verify the complete committed source build. During active development, do not run test suites, trigger suite workflows, or represent static checks as runtime acceptance.
 
@@ -37,7 +37,7 @@ At the approved visibility change, verify private vulnerability reporting and it
 
 ## Contributor automation
 
-CI and Dependabot drafts remain under `.github/ci-drafts/`, outside active GitHub paths. Do not activate them while suite execution is deferred. Review their matrices and commands before activation; configure required checks after the real job names exist. These workflows are separate from publishing.
+The active `source-checks.yml` workflow runs static source/configuration and package identity checks on pushes and pull requests. It does not execute test suites or build packages. Contributor test-suite CI and Dependabot drafts remain under `.github/ci-drafts/`, outside active GitHub paths. Do not activate them while suite execution is deferred. Review their matrices and commands before activation; configure required checks after the real job names exist. These workflows are separate from publishing.
 
 ## After an approved deployment
 
