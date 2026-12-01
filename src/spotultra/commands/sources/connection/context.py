@@ -19,8 +19,7 @@ def workspace(given: str | None, stored: dict) -> str:
 
 
 def project_name(source_name: str | None, connection_id: str) -> str:
-    names = layout.names()
-    return names["connection_project_name"].format(source=source_name, connection=connection_id[: names["limits"]["short_id_chars"]])
+    return layout.names()["connection_project_name"].format(source=source_name, connection=connection_id)
 
 
 def source_name(root: Path, stored: dict) -> str | None:

@@ -1,5 +1,5 @@
 from copy import deepcopy
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -12,6 +12,10 @@ from . import layout, records
 
 def preview_dir(root: Path) -> Path:
     return root / layout.SETTINGS_DIR / layout.PREVIEW_DIR
+
+
+def visual_authoring_dir(root: Path) -> Path:
+    return root / layout.CAPABILITIES_DIR / layout.INTERACTIVE_REPORTS_DIR / Path(layout.VISUAL_AUTHORING_FILE).parent
 
 
 def read_report_template(base: Path, authoring: bool = True, visuals: dict | None = None) -> dict:
@@ -33,7 +37,11 @@ def read_report_template(base: Path, authoring: bool = True, visuals: dict | Non
         found[kind] = data or {}
     found["assets"] = read_assets(base)
     if authoring:
-        found["visual_authoring"] = read_visual_authoring(base.parent.parent)
+        settings = base.parent.parent
+        if settings.name == layout.TEMPLATES_DIR:
+            catalog = settings.parent / config.section(layout.MCP_SECTION)[layout.CATALOG_KEY]
+            settings = visual_authoring_dir(catalog).parent
+        found["visual_authoring"] = read_visual_authoring(settings)
     return found
 
 
@@ -73,7 +81,7 @@ def _authoring_mapping(path: Path) -> dict:
     return _visual_authoring(str(path), stat.st_mtime_ns, stat.st_size)
 
 
-@lru_cache(maxsize=layout.VISUAL_AUTHORING_CACHE)
+@cache
 def _visual_authoring(path: str, modified: int, size: int) -> dict:
     try:
         data = yaml.load(Path(path).read_text(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))

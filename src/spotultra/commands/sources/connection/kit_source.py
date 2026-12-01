@@ -48,12 +48,15 @@ def slot_values(entry: dict, path: str) -> dict:
 
 
 class Source:
-    def __init__(self, root: Path, work, workspace: str, items: dict, connection_id: str, source: dict, asked: tuple[dict, int, dict, bool], say):
+    def __init__(
+        self, root: Path, work, workspace: str, items: dict, connection_id: str, source: dict, asked: tuple[dict, int, dict, bool], say, *, mappings=()
+    ):
         self.root, self.work, self.workspace, self.items, self.connection_id, self.source = root, work, workspace, items, connection_id, source
         self.run_settings, self.sample_rows, self.held, self.refresh = asked
+        self.mappings, self.checks = mappings, []
         self.state = kit_state.connection_path(root, connection_id)
         self.kind = kit_names.route()["kinds"]["pipeline"]
-        self.job, self.kit_run, self.pairs, self.left, self.say = None, None, [], 0, say
+        self.job, self.kit_run, self.left, self.say = None, None, 0, say
 
     def declarative(self):
         settings = kit_names.kit_settings()
@@ -77,14 +80,15 @@ class Source:
         names = layout.names()
         known = kit_state.item(self.state, self.kind).get(names["records"]["kit_run"])
         self.kit_run = self.work.decide(
-            names["decisions"]["kit_source_run"], lambda: (known if not self.declarative() else None) or request.source_run_id(self.connection_id)
+            names["decisions"]["kit_source_run"],
+            lambda: (known if not self.declarative() and not self.mappings else None) or request.source_run_id(self.connection_id),
         )
         kit_state.record(self.state, self.kind, **{names["records"]["kit_run"]: self.kit_run})
 
     def _ask(self, size_only: bool) -> dict:
         route = kit_names.route()
         lakehouse = self.items[route["kinds"]["lakehouse"]]
-        joins = request.join_checks(self.pairs)
+        joins = self.checks
         body = request.source_body(
             self.kit_run, self.workspace, lakehouse, self.source, self.run_settings, self.sample_rows, size_only, joins, self.held, self.refresh
         )
@@ -103,15 +107,17 @@ class Source:
         )
 
     def _completed_plan(self, paged=False) -> dict:
-        answered = -1
-        for _ in itertools.count() if paged else range(kit_names.route()["runs_at_most"]):
+        seen = set()
+        for number in itertools.count(1):
             planned = self._ask(True)
             if planned.get(kit_names.route()["result"]["stage"]) != kit_names.kit_settings()["metadata_stage"]:
                 return planned
             _, count = kit_result.progress(planned)
-            if count <= answered:
+            recovery = planned.get("batch_progress")
+            marker = count, tuple(recovery or ())
+            if marker in seen or (not paged and recovery is None and number >= kit_names.route()["runs_at_most"]):
                 break
-            answered = count
+            seen.add(marker)
         raise self._unfinished(self.source[kit_names.route()["source"]["name"]])
 
     def _unfinished(self, name: str) -> ProjectError:
@@ -124,26 +130,29 @@ class Source:
             raise ProjectError(planned["protocol_error"])
         if self.declarative() or kit_result.stored(planned) is not None:
             return planned
-        self.pairs, self.left = kit_relationships.planned_pairs(planned, request.join_cap(self.run_settings))
-        return self._completed_plan() if self.pairs else planned
+        pairs, self.left = kit_relationships.planned_pairs(planned, request.join_cap(self.run_settings), self.mappings)
+        self.checks = kit_relationships.checks_for_request(planned, self.mappings, pairs, planned=True)
+        return self._completed_plan() if self.checks else planned
 
     def measure(self, name: str, plan: dict) -> dict:
-        answered = -1
+        seen = set()
         runs = max(1, plan["measure_pass"]["by_kind"]["row_count"]) if "protocol_plan" in plan else kit_names.route()["runs_at_most"]
-        for _ in range(runs):
+        for number in itertools.count(1):
             measured = self._ask(False)
             finished, count = kit_result.progress(measured)
             if finished:
                 return measured
-            if count <= answered:
+            recovery = measured.get("batch_progress")
+            marker = count, tuple(recovery or ())
+            if marker in seen or (recovery is None and number >= runs):
                 break
-            answered = count
+            seen.add(marker)
         raise self._unfinished(name)
 
     def related(self, measured: dict) -> dict:
         if self.declarative():
-            return kit_result.protocol_profile(measured)
-        return kit_relationships.source_related(measured, self.left, request.join_cap(self.run_settings))
+            return kit_relationships.with_evidence(measured, kit_result.protocol_profile(measured), self.mappings, inventory_only=True)
+        return kit_relationships.source_related(measured, self.left, request.join_cap(self.run_settings), self.mappings)
 
     def done(self) -> None:
         kit_state.record(self.state, self.kind, **{layout.names()["records"]["kit_run"]: None})

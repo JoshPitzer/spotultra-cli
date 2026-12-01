@@ -57,7 +57,7 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
     result = catalog_cmd.init()
     root = Path(result["catalog"])
     assert root == data.resolve() / _catalog_name() and root == catalog_roots.catalog_root()
-    assert sorted(p.name for p in data.iterdir()) == sorted(["downloads", "notes.txt", "tenant.json", _catalog_name()])
+    assert sorted(p.name for p in data.iterdir()) == sorted(["downloads", "notes.txt", "tenant.json", catalog_layout.TEMPLATES_DIR, _catalog_name()])
     assert (data / "notes.txt").read_text() == "sibling" and list((data / "downloads").iterdir()) == []
     assert sorted(p.name for p in root.iterdir()) == sorted(
         [
@@ -68,11 +68,12 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
             catalog_layout.INVENTORY_FILE,
             catalog_layout.README_FILE,
             catalog_layout.SETTINGS_DIR,
+            catalog_layout.CAPABILITIES_DIR,
             catalog_layout.PROFILING_DIR,
         ]
     )
     assert catalog_naming.naming_path(root).read_text() == (catalog_packaged.settings_source() / catalog_layout.NAMING_FILE).read_text()
-    templates = root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR
+    templates = catalog_records.report_templates_dir(root)
     index = json.loads((templates / catalog_layout.REPORT_TEMPLATES_FILE).read_text())
     template = catalog_records.report_template_dir(root)
     assert set(index) == {"default"} and template == templates / index["default"] and uuid.UUID(template.name)
@@ -102,8 +103,6 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
             catalog_layout.NAMING_FILE,
             catalog_layout.DISCOVERY_FILE,
             "preview",
-            catalog_layout.REPORT_TEMPLATES_DIR,
-            Path(catalog_layout.VISUAL_AUTHORING_FILE).parts[0],
         ]
     )
     assert sorted(p.name for p in (root / catalog_layout.DATA_SOURCES_DIR).iterdir()) == sorted([catalog_layout.CONNECTIONS_DIR, catalog_layout.MAPPING_FILE])
@@ -137,7 +136,7 @@ def test_init_refuses_a_missing_catalog_folder_and_a_busy_catalog_folder(tmp_pat
     before = catalog_records.report_template_dir(root)
     rewritten = catalog_cmd.init(force=True)
     assert rewritten["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION and Path(rewritten["catalog"]) == root
-    templates = root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR
+    templates = catalog_records.report_templates_dir(root)
     assert catalog_records.report_template_dir(root) == before
     assert sorted(p.name for p in templates.iterdir()) == sorted(
         [catalog_layout.REPORT_TEMPLATES_FILE, catalog_layout.PALETTE_BASELINE_FILE, catalog_layout.LOGOS_DIR, before.name]
@@ -703,13 +702,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     assert catalog_context.item("semantic_model", root, "Sales", "r-1") == "Sales Semantic Model"
 
     (folder / "model.yaml").write_text("name: Sales\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
-    with pytest.raises(
-        Exception,
-        match=r"model\.yaml: name 'Sales' does not follow the catalog's naming convention "
-        r"\(semantic_model: '\{name\} Semantic Model' in .*_settings/naming-conventions\.yaml\); "
-        r"expected 'Sales Semantic Model'",
-    ):
-        check.run(opening.open_project(folder), None)
+    assert check.run(opening.open_project(folder), None)["model"] == "Sales"
     (folder / "model.yaml").write_text("tables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
     assert check.run(opening.open_project(folder), None)["model"] == "Sales Semantic Model"
     (folder / "model.yaml").write_text("name: Sales Semantic Model\ntables:\n  T:\n    m: '#table(type table [Id = number], {})'\n    columns: {Id: int64}\n")
@@ -722,8 +715,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     catalog_naming.naming_path(root).write_text(edited)
     assert catalog_naming.naming(root)["semantic_model"] == "SM - {name}"
     assert catalog_context.item("semantic_model", root, "Sales") == "SM - Sales" and catalog_context.item("report", root, "Sales", "r-1") == "RPT - Sales (r-1)"
-    with pytest.raises(Exception, match="expected 'SM - Sales'"):
-        check.run(opening.open_project(folder), None)
+    assert check.run(opening.open_project(folder), None)["model"] == "Sales Semantic Model"
     reported = catalog_presentation.report(as_json=True)["state"]["naming"]
     assert reported == {
         "file": str(catalog_naming.naming_path(root)),
@@ -758,7 +750,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     assert catalog_naming.naming(root) == catalog_naming.naming_default()
 
 
-def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(data, tmp_path, monkeypatch):
+def test_report_project_uses_its_authored_name_or_the_catalog_default(data, tmp_path, monkeypatch):
     from spotultra.commands.develop import check
     from spotultra.commands.shared.publish import building
     from spotultra.core import pbip
@@ -772,8 +764,9 @@ def test_report_project_in_a_catalog_takes_and_keeps_the_convention_name(data, t
     )
     (folder / "report.yaml").write_text("name: Sales\npages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     shape = Model("Sales Semantic Model", [], {})
-    with pytest.raises(Exception, match=r"report\.yaml: name 'Sales' does not follow the catalog's naming convention .*expected 'Sales Report'"):
-        replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")
+    assert replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")["report"]["pages"] == 1
+    built = replay(tenant, folder, lambda project, work: building.build_report(project, work, model=shape), command="report")
+    assert pbip.identify(Path(built["folder"])) == ("Report", "Sales")
     (folder / "report.yaml").write_text("pages:\n  - name: Overview\n    visuals:\n      - text: Hello\n        body: Hi\n")
     assert replay(tenant, folder, lambda project, work: check.run(project, work, shape), command="check")["model"] == "Sales Semantic Model"
     built = replay(tenant, folder, lambda project, work: building.build_report(project, work, model=shape), command="report")
@@ -847,14 +840,13 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(data, monkeyp
         (template / "visuals.yaml").read_text() + "sunburst: {visual: sunburstChart, style: chart, roles: {category: Category, values: Y}}\n"
     )
     rules = yaml.safe_load((template / "rules.yaml").read_text())
-    rules["card_zero"], rules["grid_cost"], rules["recency"] = (
+    rules["card_zero"], rules["grid_cost"] = (
         {"suffix": " zero", "functions": ["sum"]},
         {"style": "grid", "min_columns": 9, "min_tables": 9},
-        {"gap_days": 1},
     )
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))
     read = settings.report_template(root)
-    assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "sunburst" in read["visuals"] and settings.rules(root)["recency"] == {"gap_days": 1}
+    assert read["theme"]["colors"]["accent"] == "#ABCDEF" and "sunburst" in read["visuals"] and settings.rules(root)["grid_cost"]["min_tables"] == 9
     assert shipped["theme"]["colors"]["accent"] != "#ABCDEF" and "sunburst" not in shipped["visuals"]
     monkeypatch.chdir(folder)
     guide = guide_cmd.run(str(folder), "report")
@@ -888,7 +880,7 @@ def test_init_writes_the_logos_and_names_the_default_without_touching_templates(
     root = Path(catalog_install.create()["catalog"])
     home = catalog_logos.logos_dir(root)
     shipped = catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.LOGOS_DIR
-    assert home == root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR / "_logos"
+    assert home == catalog_records.report_templates_dir(root) / "_logos"
     assert sorted(p.name for p in home.iterdir()) == ["default-logo.json", "spotultra-logo.png"]
     assert json.loads((home / catalog_layout.DEFAULT_LOGO_FILE).read_text()) == {"default": "spotultra-logo"}
     assert catalog_logos.default_logo(root) == home / "spotultra-logo.png"
@@ -934,7 +926,7 @@ def test_logo_adds_lists_and_changes_the_default_and_leaves_templates_alone(data
     assert json.loads((catalog_logos.logos_dir(root) / catalog_layout.DEFAULT_LOGO_FILE).read_text()) == {"default": "contoso"}
     assert catalog_logos.default_logo(root).name == "contoso.png" and catalog_logos.logo(root, "house-mark").name == "house-mark.png"
     for t in catalog_records.report_templates(root):
-        assert catalog_content.read_assets(root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR / t["report_template"]) == {}
+        assert catalog_content.read_assets(catalog_records.report_templates_dir(root) / t["report_template"]) == {}
 
 
 def test_evidence_of_a_project_in_a_chosen_directory_is_written_beside_its_files(catalog_root, tmp_path):

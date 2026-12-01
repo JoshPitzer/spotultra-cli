@@ -345,7 +345,7 @@ def test_quarter_label_folder_else_sort_split_and_chart_styles_follow_the_templa
         "tables": [{"name": "SalesOrder", "rows": 10, "columns": [{"name": "OrderDate", "type": "Date", "min": "2024-01-05", "max": "2024-03-01"}]}],
         "joins": [],
     }
-    text = draft.model_yaml("Shop", profile, {}, settings.rules(catalog_roots.catalog_root()))
+    text = draft.model_yaml("Shop", profile, {}, settings.rules(catalog_roots.catalog_root()), 100)
     assert 'each "Q" & Text.From(Date.QuarterOfYear([Date])) & "/" & Text.From(Date.Year([Date]))' in text
     assert "  SalesOrder:\n" in text and "Sales Order" not in text
     model_text = (project_dir / "model.yaml").read_text().replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue]}\n")
@@ -672,6 +672,28 @@ def test_tooltip_rows_build_a_tooltip_page_bound_to_the_charts(project_dir, repo
         assert tooltip["type"]["expr"]["Literal"]["Value"] == "'Canvas'" and tooltip["section"]["expr"]["Literal"]["Value"] == "'p02_trends_tip'"
     order = json.loads((result["folder"] / "definition" / "pages" / "pages.json").read_text())["pageOrder"]
     assert order == ["p01_overview", "p02_trends", "p02_trends_tip", "p03_detail"]
+
+
+@pytest.mark.parametrize("length", [45, 46, 61])
+def test_long_page_names_fit_pbir_ids_and_keep_tooltip_links(project_dir, report_dir, tmp_path, length):
+    _with_tooltip_page(project_dir, report_dir)
+    title = "T" * length
+    path = report_dir / "report.yaml"
+    path.write_text(path.read_text().replace("name: Trends", f"name: {title}"))
+    result = _build(project_dir, report_dir, tmp_path)
+    pages = result["folder"] / "definition" / "pages"
+    order = json.loads((pages / "pages.json").read_text())["pageOrder"]
+    main, tip = order[1:3]
+    assert main == ("p02_" + title.lower())[:50]
+    assert len(set(order)) == len(order) and all(len(page_id) <= 50 for page_id in order)
+    assert json.loads((pages / main / "page.json").read_text())["displayName"] == title
+    assert json.loads((pages / tip / "page.json").read_text())["name"] == tip
+    visuals = _visuals(result, main)
+    assert all(len(v["name"]) <= 50 for v in visuals)
+    assert len({v["name"] for v in visuals}) == len(visuals)
+    chart = next(v["visual"] for v in visuals if v["visual"]["visualType"] == "lineChart")
+    section = chart["visualContainerObjects"]["visualTooltip"][0]["properties"]["section"]
+    assert section["expr"]["Literal"]["Value"] == f"'{tip}'"
 
 
 def test_charts_carry_the_page_cards_as_hover_fields_and_slicers_sync(project_dir, report_dir, tmp_path):

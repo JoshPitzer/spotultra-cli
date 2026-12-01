@@ -76,6 +76,7 @@ def write(
         shown["template"]: template,
         shown["params"]: params,
         shown["profile"]: str(folder / PROFILE_FILE),
+        **({"documented_relationships": summary["documented_relationships"]} if "documented_relationships" in summary else {}),
         shown["status"]: status,
         shown["tables"]: tables,
         shown["joins"]: len(summary[names["profile_record"]["joins"]]),

@@ -66,7 +66,7 @@ def _project(project_dir):
 
 def _values(project) -> dict:
     _, template, layout = guide._template(project, None)
-    return {"layout": layout, "rules": template["rules"], "core_limits": config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"], "modes": terms.mode_lists()}
+    return {"layout": layout, "rules": template["rules"], "modes": terms.mode_lists()}
 
 
 def test_every_check_message_has_a_statement_or_a_reason():

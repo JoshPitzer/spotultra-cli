@@ -7,6 +7,7 @@ from ..model.semantic import Column, Model, Table
 _KEYS = library.spec_keys()["discovery"]
 COLUMNS = _KEYS["columns"]
 TABLES, FRESHNESS, SCHEMA, ROWS, VALUES, TIMES, PAIRS = (_KEYS["tables"][k] for k in ("list", "freshness", "schema", "rows", "values", "times", "pairs"))
+PARENT_KEYS = _KEYS["parent_keys_table"]
 PROFILE_TABLES = tuple(_KEYS["tables"].values())
 CONTRIBUTIONS = tuple(_KEYS["profiled"])
 
@@ -76,11 +77,12 @@ def _listed(source: dict, named: dict) -> dict:
     return {**source["expressions"], named["list"]: source[list_m].strip(), **{named[k]: _m(k, named) for k in _KEYS["listing_helpers"]}}
 
 
-def profiling(name: str, source: dict, sample_rows: int | None, listed: list[dict], filled: list[str]) -> Model:
+def profiling(name: str, source: dict, sample_rows: int | None, listed: list[dict], filled: list[str], parent_keys: tuple = ()) -> Model:
     named, items = generated(source, len(listed))
     entries = _KEYS["m"]["separator"].join(
         _m("entry", named, position=p, name=mcode.text(row.get(COLUMNS["name"])), expression=items[p]) for p, row in enumerate(listed)
     )
+    profile_text = _m("profile_text", named)
     profiled, guard = _KEYS["profiled"], _KEYS["guard"]
     expressions = {
         **_listed(source, named),
@@ -88,7 +90,7 @@ def profiling(name: str, source: dict, sample_rows: int | None, listed: list[dic
         named["items"]: _m("items", named, entries=entries),
         named["sampled"]: _m("sampled_rows", named, sample=int(sample_rows)) if sample_rows else _m("sampled", named),
         **{named[k]: _m(k, named) for k in _KEYS["helpers"]},
-        **{named[kind]: _m(kind, named, empty=_empty(columns)) for kind, columns in profiled.items()},
+        **{named[kind]: _m(kind, named, empty=_empty(columns), profile_text=profile_text) for kind, columns in profiled.items()},
     }
     tables = [
         *_listing(source, named),
@@ -101,4 +103,14 @@ def profiling(name: str, source: dict, sample_rows: int | None, listed: list[dic
             for kind, columns in profiled.items()
         ),
     ]
+    if parent_keys:
+        columns = {key: profiled["values"][key] for key in ("item", "column", "value")}
+        empty = _empty(columns)
+        entries = []
+        for position, column in parent_keys:
+            args = {"position": position, "column": mcode.text(column), "empty": empty}
+            projection = _m("parent_projection", named, **args)
+            entries.append(_m("parent_values", named, expression=items[position], profile_text=profile_text, projection=projection, **args))
+        table = _m("parent_table", named, empty=empty, entries=_KEYS["m"]["separator"].join(entries))
+        tables.append(Table(PARENT_KEYS, table, _columns(columns)))
     return Model(name, tables, expressions)

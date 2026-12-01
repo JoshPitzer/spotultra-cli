@@ -99,7 +99,18 @@ def definition(slot: dict, source: dict, ids: dict, slot_values: dict) -> str:
             measure_copy["typeProperties"]["source"] = measure_source
             copied = _fill(p["read_phase_branch"], name=p["read_phase_name"].format(round=round_no), inventory_copy=copied, measure_copy=measure_copy)
         each = _activity("each", round_no, ask["name"], {**objects, "copy": copied})
-        activities += [ask, each, _activity("step", round_no, each["name"], objects)]
+        each["dependsOn"][0]["dependencyConditions"] = ["Completed"]
+        error_var = p["feedback_variable"].format(round=round_no)
+        handlers = copied["typeProperties"]
+        branches = (handlers["ifTrueActivities"], handlers["ifFalseActivities"]) if measure_source is not None else (each["typeProperties"]["activities"],)
+        for branch in branches:
+            branch.append(_fill(p["copy_error"], copy_name=branch[0]["name"], error_variable=error_var))
+        if measure_source is not None:
+            each["typeProperties"]["activities"] = [copied]
+        step = _activity("step", round_no, each["name"], objects)
+        step["dependsOn"][0]["dependencyConditions"] = ["Completed"]
+        step["typeProperties"]["parameters"]["batch_feedback"] = _fill(p["round_feedback"], ask=ask["name"], each_name=each["name"], error_variable=error_var)
+        activities += [ask, each, step]
     layout = kit["layout"]
     content = _fill(
         _fill(p["pipeline"], activities=activities),
@@ -110,6 +121,7 @@ def definition(slot: dict, source: dict, ids: dict, slot_values: dict) -> str:
         next_file=layout["files"]["next"],
         answer_extension=kit["answer_extensions"][sink["answer"]],
     )
+    content["properties"]["variables"] = {p["feedback_variable"].format(round=i): {"type": "Array", "defaultValue": []} for i in range(1, p["rounds"] + 1)}
     text = json.dumps(content, ensure_ascii=False, indent=2)
     left = sorted(set(re.findall(p["token_pattern"], text)))
     if left:

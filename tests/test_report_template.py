@@ -73,10 +73,11 @@ def test_new_can_copy_another_template_and_become_the_default(at_catalog):
     assert _files(second_dir) == _files(first_dir) and "views: 5" in (second_dir / "rules.yaml").read_text()
     assert catalog_records.report_template_dir(root) == second_dir
     assert settings.report_template(catalog_roots.catalog_root())["rules"]["limits"]["views"] == 5
-    unknown = r"no report template is called 'Third'; `spotultra report-template` lists them; known:\nSecond \(\w{8}…\)"
+    unknown = r"no report template is called 'Third'; `spotultra report-template` lists them; known:\nSecond \("
     with pytest.raises(ProjectError, match=unknown) as missing:
         catalog_templates.locate_report_template(root, "Third")
-    assert f"First ({first['report_template'][:8]}…)" in str(missing.value)
+    assert f"First ({first['report_template']})" in str(missing.value)
+    assert f"Second ({second['report_template']})" in str(missing.value)
     assert f"{catalog_layout.DEFAULT_TEMPLATE} (" in str(missing.value)
 
 
@@ -195,7 +196,7 @@ def test_set_refuses_a_bad_value_and_writes_nothing(at_catalog):
     for path in (
         "layout.fit.inner=.inf",
         "theme.fonts.card_value=.inf",
-        "rules.recency.gap_days=.nan",
+        "rules.grid_cost.min_columns=.nan",
         "layout.fit.units.currency_min_digits=.nan",
     ):
         with pytest.raises(SpecError, match="must be a number"):

@@ -120,7 +120,7 @@ def summary(result: dict, details: str) -> dict:
 def _sent(answer, queries: requests.Queries) -> int:
     if answer is None:
         return 0
-    return sum(1 + (len(spare) if _error(answer, main) is not None else 0) for main, spare in queries.files)
+    return sum(1 + (len(spare) if answer.query_error(main) is not None else 0) for main, spare in queries.files)
 
 
 def _probed(model) -> list[tuple[str, str]]:
@@ -143,17 +143,13 @@ def _about(member) -> str:
     return dax.column(*member) if isinstance(member, tuple) else member
 
 
-def _error(answer, file) -> str | None:
-    return answer.query_error(file, int(layout.names()["limits"]["error_chars"]))
-
-
 def _errors(answer, planned: list) -> dict:
     errors = {}
     for chunk, main, spare in planned:
-        if _error(answer, main) is None:
+        if answer.query_error(main) is None:
             continue
         for member, file in zip(chunk, spare, strict=True):
-            error = _error(answer, file)
+            error = answer.query_error(file)
             if error is not None:
                 about = (
                     config.data(*datafiles.LANGUAGES_DAX)["references"]["member"].format(table=member[0], column=member[1])
@@ -221,7 +217,7 @@ def _plan_checks(queries: requests.Queries, checks: list[dict], types: dict | No
 def _checks(answer, planned: dict) -> list[dict]:
     results, alias = [], config.data(*datafiles.LANGUAGES_DAX)["requests"]["column_alias"]
     for chunk, main, spare in planned["chunks"]:
-        if _error(answer, main) is not None:
+        if answer.query_error(main) is not None:
             results += [_check(answer, c, file) for c, file in zip(chunk, spare, strict=True)]
             continue
         row = (answer.rows(main) or [{}])[0]
@@ -232,7 +228,7 @@ def _checks(answer, planned: dict) -> list[dict]:
 
 
 def _shaped(answer, check: dict, file) -> dict:
-    error = _error(answer, file)
+    error = answer.query_error(file)
     if error is not None:
         return _failed(check, error)
     return checks_spec.evaluate_rows(check, answer.rows(file))
@@ -244,7 +240,7 @@ def _ref(measure: str) -> str:
 
 
 def _check(answer, check: dict, file) -> dict:
-    error = _error(answer, file)
+    error = answer.query_error(file)
     if error is not None:
         return _failed(check, error)
     return checks_spec.evaluate(check, answer.rows(file)[0][config.data(*datafiles.LANGUAGES_DAX)["requests"]["single_alias"]])
@@ -269,7 +265,7 @@ def _visuals(answer, planned: list, slow: float) -> dict:
     keys = layout.names()["verify"]
     result = {keys["ok"]: 0, keys["empty"]: [], keys["errors"]: [], keys["slow"]: []}
     for unit, main, spare in planned:
-        error = _error(answer, main)
+        error = answer.query_error(main)
         if error is not None:
             if len(unit["visuals"]) == 1:
                 result[keys["errors"]].append(_entry(unit["visuals"][0]["visual"], error))
@@ -294,7 +290,7 @@ def _slow(result: dict, unit: dict, seconds: float, limit: float) -> None:
 
 
 def _attempt(answer, file, result: dict, visual: report_query.Visual) -> list[dict] | None:
-    error = _error(answer, file)
+    error = answer.query_error(file)
     if error is not None:
         result[layout.names()["verify"]["errors"]].append(_entry(visual, error))
         return None

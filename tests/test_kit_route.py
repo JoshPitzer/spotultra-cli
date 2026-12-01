@@ -1,6 +1,7 @@
 import ast
 import json
 
+import pytest
 import yaml
 from exchange_test_support import drive
 from kit_test_support import CRM, LATER, ONELAKE, REFRESHED, WS, _add, _column, _crm_kit, _fabric, _kit_of, _source, _source_cells, _tools
@@ -61,13 +62,14 @@ def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it
     settings = yaml.safe_load((catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE).read_text())["profiling"]
     packaged = yaml.safe_load(config.data_root().joinpath(*datafiles.SETTINGS_FOLDER, "discovery.yaml").read_text())["profiling"]
     assert settings == packaged and "size_only" not in settings["budget"]
+    assert settings["options"]["listed_values"] == 100
+    settings["options"]["listed_values"] = 250
     held = kit_request.store("crm", "CRM silver", CRM["connectionDetails"], ["tables", "columns"])
     body = kit_request.body(
         "r-plan", WS, "lh", "crm", "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", settings, held, True, probe=library.probe()
     )
-    listed = yaml.safe_load(config.data_root().joinpath(*datafiles.DISCOVERY_PROFILE).read_text())["limits"]["listed_values"]
     assert body["budget"]["size_only"] is True and body["budget"]["joins_only"] is False and body["joins"] == []
-    assert body["options"] == {**settings["options"], "listed_values": listed}
+    assert body["options"] == settings["options"] and body["options"]["listed_values"] == 250
     assert body["sources"] == [{"name": "crm", "path": "abfss://w@onelake.dfs.fabric.microsoft.com/i/Files/silver/crm", "expand": True}]
     assert body["datasets"]["delta_marker"] == "_delta_log" and body["datasets"]["formats"]["parquet"] == "parquet"
     assert body["store"] == {"connection": "crm", "name": "CRM silver", "details": CRM["connectionDetails"], "contents": ["tables", "columns"]}
@@ -77,6 +79,12 @@ def test_a_request_takes_the_catalogs_run_settings_and_reads_the_folder_where_it
 
 
 def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_pauses_after_the_plan(catalog_root, tenant, capsys):
+    path = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
+    discovery = yaml.safe_load(path.read_text())
+    discovery["sample_rows"] = 17
+    discovery["profiling"]["budget"]["limit_scan_by_memory"] = True
+    discovery["file_profiles"] = {CRM["id"]: {"Account": {"mode": "full"}, "Contact": {"mode": "preview", "max_rows": 29}}}
+    path.write_text(yaml.safe_dump(discovery))
     _fabric(tenant, CRM, ERP)
     _source(tenant, capsys, CRM, "Halverson CRM")
     tenant.calls.clear()
@@ -102,6 +110,10 @@ def test_discover_on_fabric_capacity_profiles_a_onelake_folder_in_place_and_paus
     assert code == 0, err
     assert _tools(tenant)[-6:] == ["write_onelake_file", "run_item_job", "read_onelake_file"] * 2 and _tools(tenant).count("deploy_item") == 2
     checks = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "joins"))])
+    assert planned["budget"]["sample_rows"] == checks["budget"]["sample_rows"] == 17
+    assert planned["budget"]["limit_scan_by_memory"] is checks["budget"]["limit_scan_by_memory"] is True
+    assert checks["file_profiles"] == planned["file_profiles"] == discovery["file_profiles"][CRM["id"]]
+    assert set(checks["approved_reads"]) == {"account", "contact"}
     assert checks["budget"]["joins_only"] is True
     assert checks["joins"] == [{"from": "Contact", "to": "Account", "from_columns": ["AccountID"], "to_columns": ["AccountID"], "origin": "suggested"}]
     assert result["template"] == "adls-delta" and result["params"] == {"SourceUrl": ONELAKE} and result["tables"] == 2 and result["joins"] == 1
@@ -164,8 +176,7 @@ def test_the_result_maps_onto_the_profile_and_lists_a_columns_values_only_when_a
     profile = kit_result.profile(measured, "Name")
     columns = {c["name"]: c for c in profile["tables"][0]["columns"]}
     assert columns["Status"]["values"] == [{"value": "A", "count": 2}, {"value": "I", "count": 1}] and columns["Stage"]["values"] is None
-    listed = yaml.safe_load(config.data_root().joinpath(*datafiles.DISCOVERY_PROFILE).read_text())["limits"]["listed_values"]
-    assert f"values when {listed} or fewer" in render.markdown("Shop", profile) and profile["joins"] == []
+    assert "threshold for listing distinct values: 250" in render.markdown("Shop", profile, 250) and profile["joins"] == []
     assert kit_result.native("decimal(18,2)") == "Decimal" and kit_result.native("timestamp_ntz") == "DateTime" and kit_result.native("array<int>") == "Any"
     measured["tables"][1]["status"] = "failed"
     measured["tables"][1]["error"] = "boom"
@@ -208,6 +219,37 @@ def test_relationships_are_candidates_by_value_not_by_name_and_drafted_only_on_m
     assert "- Account[LineNumber] -> OrderLine[OrderLineID] (drafted inactive: references 0.05 of the target's keys)" in shown
     draft = (home / WORK_DIR / DISCOVERY_DIR / "model.draft.yaml").read_text()
     assert "  - Account[Line Number] -> Order Line[Order Line ID] inactive  # references 0.05 of the target's keys, under 0.1" in draft
+
+
+@pytest.mark.parametrize("orphans,expected", [(0, "verified"), (2, "failed")])
+def test_fabric_file_discovery_checks_a_documented_pair(catalog_root, tenant, capsys, orphans, expected):
+    _fabric(tenant, CRM)
+    _source(tenant, capsys, CRM, "Sales")
+    kit = _kit_of(
+        [("orders", "Orders", 4), ("customers", "Customers", 2)],
+        [_column("orders", 1, "Buyer", "int", "numeric", 2), _column("customers", 1, "ID", "int", "numeric", 2)],
+        [],
+        {},
+    )
+    sent = []
+
+    def run(req):
+        result = kit(req)
+        if req["budget"]["joins_only"]:
+            sent.extend(req["joins"])
+            for row in result["relationships"]:
+                row.update(outcome="checked", parent_key_verified=True, to_duplicate_keys=0, matched_rows=4 - orphans)
+        return result
+
+    tenant.kit = run
+    expression, source = "Orders[Buyer] -> Customers[ID]", "Sales handbook p. 12"
+    plan = _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS, "--relationship", expression, source])
+    code, result, err = drive(plan["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0, err
+    assert sent == [{"from": "Orders", "from_columns": ["Buyer"], "to": "Customers", "to_columns": ["ID"], "origin": "documented"}]
+    [evidence] = result["documented_relationships"]
+    assert evidence["status"] == expected and evidence["source"] == source and evidence["relationship"] == expression
+    assert result["joins"] == (1 if expected == "verified" else 0)
 
 
 def test_the_files_routes_candidates_and_types_are_unchanged_by_the_rules_the_source_route_shares():
@@ -292,6 +334,17 @@ def test_settings_an_earlier_catalog_lacks_are_named_and_catalog_init_adds_only_
     _until_plan(tenant, capsys, ["connection", "discover", CRM["id"], "--workspace", WS])
     sent = json.loads(tenant.onelake[kit_request.request_file(kit_request.run_id(CRM["id"], "plan"))])
     assert "top_values" not in sent["options"] and sent["budget"]["memory_share"] == 0.25 and "approx_rsd" in sent["options"]
+
+
+def test_existing_catalog_memory_share_alone_does_not_enable_a_cap(catalog_root):
+    from spotultra.commands.sources.connection import kit_route
+
+    path = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
+    discovery = yaml.safe_load(path.read_text())
+    assert discovery["profiling"]["budget"].pop("limit_scan_by_memory") is False
+    discovery["profiling"]["budget"]["memory_share"] = 0.25
+    planned = kit_route._run_settings(catalog_root, discovery)["budget"]
+    assert planned["limit_scan_by_memory"] is False and planned["memory_share"] == 0.25
 
 
 def _until_plan(tenant, capsys, argv):

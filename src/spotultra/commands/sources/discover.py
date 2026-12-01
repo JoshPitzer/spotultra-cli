@@ -9,7 +9,7 @@ from ...core import connection, library, pbip, settings
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
 from ...core.catalog.layout import DISCOVERY_KIND
-from ...core.discovery import draft, joins, models, profile, render
+from ...core.discovery import documented, draft, joins, models, profile, render
 from ...core.kit import names as kit_names
 from ...core.kit import result as kit_result
 from ...core.model import tmdl
@@ -19,7 +19,7 @@ from ...errors import ProjectError, ServiceError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import catalog_context, connect, state, target
 from ..shared.publish import bind_refresh, deploying, navigation
-from ..shared.session import command_run, opening, output
+from ..shared.session import command_run, inputs, opening, output
 from . import publication
 
 
@@ -43,9 +43,12 @@ def run(
     into: Path | None = None,
     *,
     transaction: ExitStack | None = None,
+    relationships=(),
 ) -> dict:
     target.refuse_model_commands(project, "discover")
     if len(project.sources) > 1:
+        if relationships:
+            raise ProjectError(instructions.text("relationship_multi"))
         return _merged(project, log)
     source = resolve_source(project, templates=library.sources())
     root = catalog_context.root(project)
@@ -53,19 +56,30 @@ def run(
     workspace = project.workspace
     name = catalog_context.item(DISCOVERY_KIND, root, project.name, project.requirement)
     sample_rows = _limit(source, root)
-    navigate = navigation.from_resolved(project, {project.first_source: source})["navigate"]
+    for field in (_source_keys()["sample_m"], _source_keys()["preview_page_m"]):
+        if field in source and not (isinstance(source[field], str) and source[field].strip()):
+            raise ProjectError(_texts()["preview_expression"].format(field=field))
+    native_sample = source.get(_source_keys()["sample_m"])
+    preview = native_sample or source.get(_source_keys()["preview_page_m"])
+    read_source = {**source, library.spec_keys()["source"]["table_m"]: preview} if preview else source
+    navigate = navigation.from_resolved(project, {project.first_source: read_source})["navigate"]
     listing = models.listing(name, source)
 
-    def profiling(listed: list[dict]):
-        return models.profiling(name, source, sample_rows, listed, [navigate(*split(source, row)) for row in listed])
+    def profiling(listed: list[dict], parent_keys: tuple = ()):
+        reads = [navigate(*split(source, row)) for row in listed]
+        if preview:
+            call = library.spec_keys()["discovery"]["m"]["sample_call" if native_sample else "preview_pages"]
+            reads = [call.format(function=expression, rows=sample_rows) for expression in reads]
+        return models.profiling(name, source, sample_rows, listed, reads, parent_keys)
 
     names = layout.names()
     records, choices = names["records"], names["decision"]["profile_choices"]
-    decided = work.decide(names["decisions"]["profile"], lambda: _profile(project, workspace, listing, profiling, folder_work))
+    decided = work.decide(names["decisions"]["profile"], lambda: _profile(project, workspace, listing, profiling, folder_work, reuse=not relationships))
     if decided == choices["reuse"]:
         reused = _reuse(project, source, folder_work, log, into, transaction)
         if reused:
             return reused
+    _review_read(source, root, work, project, sample_rows, bool(preview))
     result = {}
     known = state.item(project, DISCOVERY_KIND)
     if decided in (choices["resume_list"], choices["resume_profile"]):
@@ -85,9 +99,14 @@ def run(
         if listed:
             model_id, refresh_key = _pass(project, work, profiling(listed), folder_work, None, names["decisions"]["profile_deploy"], log)
     found = target.ModelTarget(workspace, model_id, DISCOVERY_KIND)
-    profiles, summary = profiled(project, work, found, source, listed, freshness, log)
+
+    def prepare_parent_keys(parent_keys):
+        nonlocal refresh_key
+        _, refresh_key = _pass(project, work, profiling(listed, parent_keys), folder_work, None, names["decisions"]["parent_keys_deploy"], log)
+
+    profiles, summary = profiled(project, work, found, source, listed, freshness, log, prepare_parent_keys, relationships)
     summary[records["model_id"]] = model_id
-    recency = profile.recency(profiles, int(settings.rules(root, project.report_template)["recency"]["gap_days"]))
+    recency = profile.recency(profiles)
     if recency:
         summary[names["profile_record"]["recency"]] = recency
     keys = names["profile_record"]
@@ -141,24 +160,57 @@ def split(source: dict, row: dict) -> tuple[dict, dict]:
     return {c: v for c, v in row.items() if c not in marked}, kinds
 
 
-def _limit(source: dict, root: Path) -> int | None:
+def _review_read(source: dict, root: Path, work: target.Work, project: Project, rows: int, preview: bool) -> None:
+    field = _source_keys()["full_export_bytes"]
+    if field not in source and not preview:
+        return
+    budget = settings.discovery(root)["profiling"]["budget"]
+    maximum = min(budget["max_scan_bytes_per_source"], budget["max_scan_bytes_total"])
+    if field in source:
+        cost = source[field]
+        if type(cost) is not int or cost < 0:
+            raise ProjectError(_texts()["export_unsized"].format(rows=rows, maximum=maximum))
+        if cost > maximum:
+            raise ProjectError(_texts()["export_over_budget"].format(cost=cost, maximum=maximum, rows=rows))
+        notice = _texts()["export_review"].format(cost=cost, maximum=maximum, rows=rows, name=project.name)
+    else:
+        if maximum <= 0:
+            raise ProjectError(_texts()["preview_no_budget"])
+        notice = _texts()["preview_review"].format(rows=rows, name=project.name)
+    scope = requests.digest({"source": source, "notice": notice, "workspace": project.workspace}, None)
+    if not work.run.reviewed(layout.names()["decisions"]["read_review"], scope):
+        raise instructions.review_read(work.run.subject, project.workspace, work.run.given, notice)
+
+
+def _limit(source: dict, root: Path) -> int:
     key = _source_keys()["sample_rows"]
-    value = source.get(key) or settings.discovery(root).get(key)
-    return int(value) if value else None
+    return settings.sample_rows(source if key in source else settings.discovery(root))
 
 
 def profiled(
-    project: Project, work: target.Work, found: target.ModelTarget, source: dict, listed: list[dict], freshness: dict, log: Callable[[str], None]
+    project: Project,
+    work: target.Work,
+    found: target.ModelTarget,
+    source: dict,
+    listed: list[dict],
+    freshness: dict,
+    log: Callable[[str], None],
+    prepare_parent_keys: Callable,
+    relationships=(),
 ) -> tuple[list, dict]:
     keys = layout.names()["profile_record"]
     if not listed:
-        return [], {keys["notes"]: [], keys["tables"]: [], keys["joins"]: [], keys["unreadable"]: []}
+        summary = {keys["notes"]: [], keys["tables"]: [], keys["joins"]: [], keys["unreadable"]: []}
+        return [], documented.publish(summary, documented.resolve([], relationships))
     names = layout.names()["discovery"]
     evaluate = config.data(*datafiles.LANGUAGES_DAX)["requests"]["evaluate_table"]
     queries = requests.Queries().folders("discovery", "joins")
     asked = {"schema": evaluate.format(table=models.SCHEMA), "rows": evaluate.format(table=models.ROWS), "failures": profile.failures_query(models.VALUES)}
-    asked["stats"] = profile.stats_query()
-    asked["presence"], asked["samples"] = profile.presence_query(), profile.sample_query()
+    listed_values = settings.listed_values(catalog_context.root(project))
+    asked["stats"] = profile.stats_query(listed_values)
+    asked["presence"] = profile.presence_query()
+    if listed_values:
+        asked["samples"] = profile.sample_query(listed_values)
     asked["times"], asked["pairs"] = evaluate.format(table=models.TIMES), evaluate.format(table=models.PAIRS)
     files = {key: queries.named("discovery", names[key], query, key) for key, query in asked.items()}
     [answer] = work.round([runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)])
@@ -181,12 +233,30 @@ def profiled(
         {keys["name"]: values[p][0].get(columns["name"]), keys["source"]: values[p][0], keys["source_kinds"]: values[p][1], keys["failed"]: failed[p]}
         for p in sorted(failed)
     ]
-    summarize = partial(profile.summarize, limit=_limit(source, catalog_context.root(project)))
+    native_sample = bool(source.get(_source_keys()["sample_m"]))
+    preview = native_sample or bool(source.get(_source_keys()["preview_page_m"]))
+    limit = _limit(source, catalog_context.root(project))
+    summarize = partial(profile.summarize, limit=limit, preview=preview)
     first = summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, None)
-    candidates = joins.candidates(first)
+    checks = documented.query_checks(first, relationships)
+    if preview:
+        for check in checks:
+            if check.pair:
+                check.pair, check.detail = None, _texts()["preview_parent"]
+        label = _texts()["native_sample_result" if native_sample else "preview_result"]
+        notes.extend(label.format(table=t[keys["name"]], rows=t[keys["rows"]], limit=limit) for t in first)
+    candidates = documented.unspecified(joins.candidates(first, probe_sampled=not preview), relationships)
+    explicit = documented.unique_pairs(checks)
+    parents = tuple(dict.fromkeys((kt[keys["position"]], kc[keys["name"]]) for _, _, kt, kc, _ in [*candidates, *explicit] if keys["sampled"] in kt))
+    if parents:
+        prepare_parent_keys(parents)
     more = requests.Queries()
     recency_file = more.named("discovery", names["recency"], profile.recency_query(), "recency") if times is not None and freshness else None
     join_files = [more.add("joins", q, "joins")[0] for q in joins.queries(candidates)]
+    mapped_files = {
+        (t["name"], c["name"], kt["name"], kc["name"]): more.add("joins", joins.queries([(t, c, kt, kc, score)], parent_evidence=True)[0], "joins")[0]
+        for t, c, kt, kc, score in explicit
+    }
     latest, found_joins = None, []
     if more.entries:
         [later] = work.round([runs.Ask("queries", found.arguments(), request=more.request(), own=found.own)])
@@ -195,17 +265,24 @@ def profiled(
             if error is None:
                 latest = later.rows(recency_file)
             else:
-                notes.append(instructions.text("discover_unavailable", what=instructions.text("discover_recency"), error=_short(error)))
+                notes.append(instructions.text("discover_unavailable", what=instructions.text("discover_recency"), error=_one_line(error)))
+        for check in checks:
+            if check.pair:
+                t, c, kt, kc, _ = check.pair
+                file = mapped_files[t["name"], c["name"], kt["name"], kc["name"]]
+                error = later.query_error(file)
+                documented.query_result(check, [] if error is not None else later.rows(file), error)
         errors = [later.query_error(f) for f in join_files]
         if any(e is not None for e in errors):
-            notes.append(instructions.text("discover_unavailable", what=instructions.text("discover_joins"), error=_short(next(e for e in errors if e))))
+            notes.append(instructions.text("discover_unavailable", what=instructions.text("discover_joins"), error=_one_line(next(e for e in errors if e))))
         else:
-            found_joins = joins.confirmed(candidates, [r for f in join_files for r in later.rows(f)])
+            found_joins = joins.confirmed(candidates, [r for f in join_files for r in later.rows(f)], notes)
     profiles = summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, latest) if latest is not None else first
     for entry in profiles:
         entry[keys["source_kinds"]] = values[entry[keys["position"]]][1]
     log(_texts()["profiled"].format(count=len(profiles)))
-    return profiles, {keys["notes"]: notes, keys["tables"]: profiles, keys["joins"]: found_joins, keys["unreadable"]: unreadable}
+    summary = {keys["notes"]: notes, keys["tables"]: profiles, keys["joins"]: found_joins, keys["unreadable"]: unreadable}
+    return profiles, documented.publish(summary, checks)
 
 
 def _readable(found: list[dict], failures: list[dict]) -> list[dict]:
@@ -216,16 +293,16 @@ def _readable(found: list[dict], failures: list[dict]) -> list[dict]:
 
 
 def _optional(answer, files: dict, keys: tuple[str, str], notes: list, what: str) -> tuple:
-    errors = [answer.query_error(files[k]) for k in keys]
+    errors = [answer.query_error(files[k]) for k in keys if k in files]
     if any(e is not None for e in errors):
-        notes.append(instructions.text("discover_unavailable", what=instructions.text(f"discover_{what}"), error=_short(next(e for e in errors if e))))
+        notes.append(instructions.text("discover_unavailable", what=instructions.text(f"discover_{what}"), error=_one_line(next(e for e in errors if e))))
         return None, None
-    return tuple(answer.rows(files[k]) for k in keys)
+    return tuple(answer.rows(files[k]) if k in files else None for k in keys)
 
 
-def _profile(project: Project, workspace: str, listing, profiling: Callable, folder_work: Path) -> str:
+def _profile(project: Project, workspace: str, listing, profiling: Callable, folder_work: Path, *, reuse: bool = True) -> str:
     choices, records = layout.names()["decision"]["profile_choices"], layout.names()["records"]
-    if _reusable(project):
+    if reuse and _reusable(project):
         return choices["reuse"]
     if not _refreshed(project, workspace):
         return choices["fresh"]
@@ -263,7 +340,7 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
             continue
         connection_id, home, profile_info, saved = candidate
         log(_reused(connection_id, home, profile_info))
-        found[name] = (connection_id, json.loads(saved.read_text()))
+        found[name] = (connection_id, _read_profile(saved))
     if missing:
         raise ProjectError(
             _texts()["sources_unprofiled"].format(names=config.listed(missing), workspace=project.workspace or _texts()["workspace_placeholder"])
@@ -271,12 +348,13 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
     summaries = {name: summary for name, (_, summary) in found.items()}
     work = project.work / DISCOVERY_DIR
     texts = _texts()
-    markdown = "\n".join(render.markdown(texts["source_title"].format(title=project.name, source=name), summary) for name, summary in summaries.items())
+    inputs = publication.draft_inputs(project)
+    markdown = "\n".join(
+        render.markdown(texts["source_title"].format(title=project.name, source=name), summary, inputs["listed_values"]) for name, summary in summaries.items()
+    )
     profiled = render.to_json({names["profile_record"]["sources"]: summaries})
     first = project.first_source
-    written = publication.write(
-        project, resolved[first], work, draft.merged(summaries, first), log, rendered=(markdown, profiled), **publication.draft_inputs(project)
-    )
+    written = publication.write(project, resolved[first], work, draft.merged(summaries, first), log, rendered=(markdown, profiled), **inputs)
     return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
 
 
@@ -320,13 +398,21 @@ def _reused(connection_id: str, home: Path, profile_info: dict) -> str:
     return progress["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled, state=shown)
 
 
+def _read_profile(path: Path) -> dict:
+    summary = json.loads(path.read_text())
+    record = layout.names()["profile_record"]
+    if recency := summary.get(record["recency"]):
+        summary[record["recency"]] = {record["tables"]: recency[record["tables"]]}
+    return summary
+
+
 def _reusable(project: Project) -> bool:
     return next(_candidates(project), None) is not None
 
 
 def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None], into: Path | None, transaction: ExitStack | None) -> dict | None:
     for connection_id, home, profile_info, saved in _candidates(project):
-        summary = json.loads(saved.read_text())
+        summary = _read_profile(saved)
         names = layout.names()
         model_id = names["records"]["model_id"]
         log(_reused(connection_id, home, profile_info))
@@ -358,13 +444,15 @@ def _refresh_key(refreshed: dict):
 
 
 def _failures(unreadable: dict, keys: dict) -> str:
-    shown = (instructions.text("discover_failed", contribution=f[keys["contribution"]], error=_short(f[keys["message"]])) for f in unreadable[keys["failed"]])
+    shown = (
+        instructions.text("discover_failed", contribution=f[keys["contribution"]], error=_one_line(f[keys["message"]])) for f in unreadable[keys["failed"]]
+    )
     return config.listed(shown)
 
 
-def _short(error: Exception) -> str:
+def _one_line(error: str) -> str:
     space = config.data(*datafiles.MESSAGES_DEVELOP)["evidence"]["space"]
-    return space.join(str(error).split())[: int(layout.names()["limits"]["error_chars"])]
+    return space.join(str(error).split())
 
 
 def completed(result: dict) -> dict:
@@ -377,9 +465,13 @@ def completed(result: dict) -> dict:
 
 
 def register(command) -> None:
-    command("discover", exchange=True).replace()
+    c = command("discover", exchange=True)
+    c.replace()
+    inputs.relationship_option(c)
 
 
 def invoke(args):
     project = opening.open_project(args.project)
-    return run(project, target.Work(command_run.project_run(project, args)), output.progress, args.replace)
+    return run(
+        project, target.Work(command_run.project_run(project, args)), output.progress, args.replace, relationships=inputs.relationships(args.relationship)
+    )

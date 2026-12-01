@@ -56,6 +56,10 @@ class _Handler(BaseHTTPRequestHandler):
 @pytest.fixture
 def mcp(tmp_path, monkeypatch):
     install_data_folder(tmp_path, monkeypatch)
+    for name in list(os.environ):
+        if name.lower().endswith("_proxy"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("no_proxy", "*")
     _Handler.seen, _Handler.stream = [], False
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -103,9 +107,7 @@ def test_a_refused_key_or_a_dead_process_is_passed_over(mcp):
 
 
 def test_without_a_live_endpoint_the_client_says_the_mcp_is_not_running(mcp):
-    folder, url = mcp
-    _publish(folder, url, key="wrong")
-    with pytest.raises(ServiceError, match="no running Spotultra MCP was found"):
+    with pytest.raises(ServiceError, match="no live Spotultra MCP endpoint record was found"):
         client.connect().call("read_workspace", {})
 
 
@@ -123,3 +125,31 @@ def test_a_tool_error_in_plain_text_is_passed_on(mcp):
     _publish(folder, url)
     with pytest.raises(ServiceError, match="refused the call to read_status: Input validation error: hold_seconds must be at most 60"):
         client.connect().call("read_status", {"hold_seconds": 61})
+
+
+def test_mcp_handshake_and_call_use_the_configured_http_proxy(mcp, monkeypatch):
+    folder, proxy_url = mcp
+    monkeypatch.setenv("http_proxy", proxy_url.removesuffix("/mcp"))
+    monkeypatch.setenv("no_proxy", "example.invalid")
+    # No listener exists at the destination; only the proxy fixture can answer.
+    _publish(folder, "http://127.0.0.1:1/mcp")
+    assert client.connect().call("read_workspace", {}) == REPLY
+    assert [m for m, _, _ in _Handler.seen] == ["initialize", "notifications/initialized", "tools/call"]
+
+
+def test_mcp_connection_respects_no_proxy_for_the_endpoint(mcp, monkeypatch):
+    folder, url = mcp
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    _publish(folder, url)
+    assert client.connect().call("read_workspace", {}) == REPLY
+
+
+def test_failed_proxy_does_not_fall_back_to_direct_mcp_access(mcp, monkeypatch):
+    folder, url = mcp
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+    monkeypatch.setenv("no_proxy", "example.invalid")
+    _publish(folder, url)
+    with pytest.raises(ServiceError, match="listener refused"):
+        client.connect().call("read_workspace", {})
+    assert _Handler.seen == []

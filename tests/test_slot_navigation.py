@@ -91,6 +91,15 @@ def test_interactive_rail_uses_item_bounds_and_moves_active_surface_with_navigat
             assert size == 14 if index == 0 else 0 < size < 14
 
 
+def test_single_styled_navigation_slot_names_every_missing_page_once(project_dir, tmp_path):
+    entry = _navigation(30, 40, 160, 45)
+    with pytest.raises(SpecError) as failed:
+        _emit(project_dir, tmp_path, [entry], ["Overview", "Sales", "Exceptions"])
+    message = str(failed.value)
+    assert message.count("1 of 3 required navigation buttons") == 1
+    assert "cannot reach 'Sales', 'Exceptions'" in message
+
+
 def test_reviewed_single_icon_item_is_a_full_size_page_action(project_dir, tmp_path):
     entry = _navigation(30, 40, 80, 45, label=False, icon=True)
     _, pages = _emit(project_dir, tmp_path, [entry], ["Summary"])

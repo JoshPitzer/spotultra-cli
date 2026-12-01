@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from catalog_test_support import install_data_folder
 
+from spotultra.cli import app as cli_app
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
 from spotultra.commands.requirements import datasource as datasource_cmd
@@ -101,10 +102,11 @@ def test_add_resolves_id_name_or_alias_and_refuses_unknown_names(root, tmp_path)
         datasource_cmd.run("add", "ERP", None, None, None, None, str(doc), None)
     with pytest.raises(ProjectError, match="name the data source"):
         datasource_cmd.run("add", None, None, None, None, None, str(doc), None)
-    with pytest.raises(ProjectError, match="exactly one of --file"):
+    with pytest.raises(ProjectError, match="at least one --file"):
         datasource_cmd.run("add", "CRM", None, None, None, None, None, None)
-    with pytest.raises(ProjectError, match="exactly one of --file"):
-        datasource_cmd.run("add", "CRM", None, None, None, None, str(doc), "words")
+    mixed = datasource_cmd.run("add", "CRM", None, None, None, None, str(doc), "words")
+    assert [item["input"] for item in mixed["already_held"]] == [1]
+    assert [item["input"] for item in mixed["added"]] == [2]
 
 
 def test_cli_parses_data_source_commands_and_keeps_them_out_of_the_guide():
@@ -113,12 +115,41 @@ def test_cli_parses_data_source_commands_and_keeps_them_out_of_the_guide():
     )
     assert (args.action, args.name, args.kind, args.alias, args.about) == ("new", "Halverson CRM", "relational", ["CRM", "Dynamics"], "x")
     args = cli_parser.build().parse_args(["data-source", "add", "CRM", "--file", "/tmp/x.md", "--file", "/tmp/docs"])
-    assert (args.action, args.data_source, args.file) == ("add", "CRM", ["/tmp/x.md", "/tmp/docs"])
+    assert (args.action, args.data_source, args.inputs) == ("add", "CRM", [("file", "/tmp/x.md"), ("file", "/tmp/docs")])
     assert cli_parser.build().parse_args(["data-source"]).action is None
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "spreadsheet on a share"]).kind == "spreadsheet on a share"
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static", "--no-connection"]).no_connection is True
     assert cli_parser.build().parse_args(["data-source", "new", "--name", "x", "--kind", "static"]).no_connection is False
     assert "spotultra data-source" not in cli_reference.text()
+
+
+def test_cli_mixed_intake_keeps_folder_members_and_notes_in_order(root, tmp_path, capsys):
+    created = datasource_cmd.run("new", None, "CRM", "relational", None, None, None, None)
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "a.md").write_text("First note")
+    (folder / "b.md").write_text("Dictionary")
+    (folder / "c.md").write_text("Schema")
+    (folder / ".hidden").write_text("Hidden")
+    missing = tmp_path / "glossary.md"
+    args = ["data-source", "add", "CRM", "--json", "--text", "First note", "--file", str(folder), "--file", str(missing), "--text", "Last note"]
+    with pytest.raises(SystemExit) as stopped:
+        cli_app.main(args)
+    assert stopped.value.code == 1
+    result = json.loads(capsys.readouterr().out)
+    assert [item["input"] for item in result["added"]] == [1, 2, 2, 4]
+    assert [item["path"] for item in result["added"] if item["option"] == "file"] == [str(folder / "b.md"), str(folder / "c.md")]
+    assert [(item["input"], item["path"]) for item in result["already_held"]] == [(2, str(folder / "a.md"))]
+    assert [(item["input"], item["path"]) for item in result["failed"]] == [(3, str(missing))]
+    home = Path(created["path"])
+    assert [(home / entry["file"]).read_text() for entry in raw.manifest(home)["documents"]] == ["First note", "Dictionary", "Schema", "Last note"]
+
+    missing.write_text("Glossary")
+    cli_app.main(args)
+    retry = json.loads(capsys.readouterr().out)
+    assert [item["input"] for item in retry["added"]] == [3]
+    assert [item["input"] for item in retry["already_held"]] == [1, 2, 2, 2, 4]
+    assert retry["failed"] == [] and len(raw.manifest(home)["documents"]) == 5
 
 
 def test_add_stores_a_folder_and_several_files_in_one_call(root, tmp_path):

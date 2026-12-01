@@ -257,16 +257,24 @@ def test_ship_evidence_includes_its_own_run(project_dir, served, capsys):
     assert {command for command, _ in runs} == {"ship"}
 
 
-def test_concise_inspect_summarises_refresh_errors(project_dir, served):
+def test_inspect_keeps_each_full_refresh_error(project_dir, served):
     _deployed(project_dir)
     served.data_sources = []
-    error = json.dumps({"errorCode": "ProcessingError", "errorDescription": "Expression.Error: column missing. " * 20})
-    served.history = [{"status": "Failed", "serviceExceptionJson": error}, {"status": "Failed", "serviceExceptionJson": error}]
+    description = "Expression.Error: column missing. " * 20 + "Missing column: Revenue."
+    error = json.dumps({"errorCode": "ProcessingError", "errorDescription": description})
+    served.history = [
+        {"status": "Failed", "serviceExceptionJson": error},
+        {"status": "Completed"},
+        {"status": "Failed", "serviceExceptionJson": json.dumps({"errorCode": "Timeout", "errorDescription": "Gateway timed out."})},
+    ]
     served.schedule = {"enabled": True, "days": ["Monday", "Friday"], "times": ["06:30"]}
     _evidence(served, project_dir)
     concise = json.loads((opening.open_project(project_dir).evidence / "inspect.json").read_text())
-    first, second = concise["refresh_history"]
-    assert first["error"].startswith("ProcessingError: Expression.Error") and len(first["error"]) < 140 and "error" not in second
+    assert concise["refresh_history"] == [
+        {"status": "Failed", "error": f"ProcessingError: {description}"},
+        {"status": "Completed"},
+        {"status": "Failed", "error": "Timeout: Gateway timed out."},
+    ]
     assert concise["refresh_schedule"]["days"] == "Monday, Friday"
 
 
@@ -330,15 +338,41 @@ def test_stopped_ship_logs_stopped_and_exits_1(project_dir, served, capsys):
 
 
 def test_stage_exception_writes_ids_and_evidence_then_raises(project_dir, served, monkeypatch, capsys):
+    message = "Checks rejected. " * 24 + "Missing column: Revenue."
+
     def broken(*a, **k):
-        raise ServiceError("checks rejected")
+        raise ServiceError(message)
 
     monkeypatch.setattr(ship.verify, "run", broken)
     code, _, _ = drive(["ship", "-p", str(project_dir)], served, capsys)
     run = _runs(project_dir)[-1]
-    assert code == 2 and run["ids"].get("model.id") == served.items["Shop"] and run["outcome"].startswith("error: checks rejected")
+    assert code == 2 and run["ids"].get("model.id") == served.items["Shop"] and run["outcome"] == f"error: {message}"
     shipped = json.loads((opening.open_project(project_dir).evidence / "ship.json").read_text())
-    assert shipped["failed"].startswith("checks: checks rejected") and "model" in shipped
+    assert shipped["failed"] == f"checks: {message}" and "model" in shipped
+
+
+def test_failed_cli_run_logs_nested_ids(project_dir, monkeypatch):
+    def failed_check(*args):
+        error = ServiceError("refresh failed")
+        error.partial = {
+            "model": {"id": DEPLOYED},
+            "refresh": {"attempts": [{"details": {"operation_id": "first", "status": "failed"}}, {"details": {"operation_id": "second", "count_id": 2}}]},
+            "refresh.attempts[0]": {"details": {"operation_id": "literal key"}},
+            "provider": {"response": {"activity": {"details": {"request_id": "deep"}}}},
+        }
+        raise error
+
+    monkeypatch.setattr(check, "run", failed_check)
+    with pytest.raises(SystemExit) as stopped:
+        app.main(["check", "-p", str(project_dir)])
+    assert stopped.value.code == 2
+    assert _runs(project_dir)[-1]["ids"] == {
+        "model.id": DEPLOYED,
+        "refresh.attempts[0].details.operation_id": "first",
+        "refresh.attempts[1].details.operation_id": "second",
+        '["refresh.attempts[0]"].details.operation_id': "literal key",
+        "provider.response.activity.details.request_id": "deep",
+    }
 
 
 def test_evidence_project_error_keeps_the_ship_result(project_dir, served, monkeypatch):
@@ -389,7 +423,8 @@ def test_evidence_cells_are_sanitised_and_wall_time_uses_extremes(project_dir, s
     _evidence(served, project_dir)
     readme = _readme(project_dir)
     row = next(line for line in readme.splitlines() if line.startswith("| query"))
-    assert "a\\|b c" in row and "error: x y\\|z" in row and len(row.split(" | ")[0]) <= 83
+    assert row.split(" | ")[0] == "| query a\\|b c" + "x" * 100
+    assert "error: x y\\|z" in row
     assert "Wall time from the first to the last command: 301 s" in readme
 
 

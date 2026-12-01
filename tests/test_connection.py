@@ -302,7 +302,7 @@ def test_discover_through_a_connection_profiles_into_its_folder(catalog_root, te
     code, result, err = drive(argv, tenant, capsys)
     assert code == 0, err
     home = _home(catalog_root, LISTED[0]["id"])
-    name = f"Halverson CRM {LISTED[0]['id'][:8]} Discovery"
+    name = f"Halverson CRM {LISTED[0]['id']} Discovery"
     assert list(tenant.items) == [name] and tenant.items[name] == REPLACED and "-> HF-CRM" in err
     assert tenant.calls[0] == ("deploy_item", {"workspace": WS, "type": "SemanticModel", "item": REPLACED})
     assert tenant.calls[-1] == ("delete_model", {"workspace": WS, "item": REPLACED})
@@ -420,6 +420,10 @@ def test_probe_summary_infers_formats_and_picks_the_template():
     assert (
         [t.name for t in model.tables] == ["_Contents"]
         and 'Walk(Source, 0, "")' in model.tables[0].m
+        and "records = Table.ToRecords(t)," in model.tables[0].m
+        and "MaxDepth" not in model.tables[0].m
+        and "@Walk(r[Data], depth + 1," in model.tables[0].m
+        and "@Walk(r[Content], depth + 1," in model.tables[0].m
         and model.expressions["Source"] == "Sql.Database(Server, Database)"
     )
 
@@ -432,21 +436,24 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     assert code == 2 and "is needed and none is given or recorded" in err
     tenant.data_sources = [{"datasourceType": "AzureDataLakeStorage", "connectionDetails": {"server": "lake.dfs.core.windows.net", "path": "/silver/crm"}}]
     tenant.item_connections = [{"id": "ds", "connectionDetails": {"type": "AzureDataLakeStorage", "path": "https://lake.dfs.core.windows.net/silver/crm/"}}]
-    tenant.query = _answers(ROWS)
+    account = ROWS[1]["path"]
+    siblings = [{"kind": "file", "name": f"{i}.bin", "path": f"{account}/{i}.bin", "extension": "bin", "leaf": True, "depth": 2} for i in range(500)]
+    listing = [*ROWS[:2], *siblings, *ROWS[2:]]
+    tenant.query = _answers(listing)
     tenant.calls.clear()
     code, result, err = drive(["connection", "probe", LISTED[1]["id"], "--workspace", WS], tenant, capsys)
     assert code == 0, err
     rounds = ["deploy_item", "read_data_sources", "read_connections", "bind_connections", "refresh_model", "run_queries", "delete_model"]
     assert _tools(tenant) == rounds
     home = _home(catalog_root, LISTED[1]["id"])
-    probe_name = f"Halverson CRM {LISTED[1]['id'][:8]} Probe"
+    probe_name = f"Halverson CRM {LISTED[1]['id']} Probe"
     assert list(tenant.items) == [probe_name] and tenant.calls[0][1]["workspace"] == WS and "-> crm lake" in err
     assert tenant.calls[-1] == ("delete_model", {"workspace": WS, "item": tenant.items[probe_name]})
     assert result["probe"]["template"] == "adls-parquet" and result["probe"]["format"] == "parquet" and result["probe"]["datasets"] == 3
     assert [d["name"] for d in result["datasets"]] == ["Account", "Lead", "Notes"]
     assert f"`spotultra connection discover {LISTED[1]['id']} --workspace {WS}`" in result["next"]
     contents = json.loads((home / WORK_DIR / PROBE_DIR / "contents.json").read_text())
-    assert contents["rows"] == ROWS and contents["template"] == "adls-parquet" and contents["formats"] == {"parquet": 2, "delta": 1}
+    assert contents["rows"] == listing and contents["template"] == "adls-parquet" and contents["formats"] == {"parquet": 2, "delta": 1}
     stored = json.loads((home / connection.RECORD_FILE).read_text())
     assert stored["probe"]["template"] == "adls-parquet" and stored["probe"]["probed_utc"].endswith("Z") and stored["probe"]["workspace"] == WS
     listed = drive(["connection"], tenant, capsys)[1][0]["probe"]
@@ -459,7 +466,7 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     code, outcome, err = drive(["connection", "discover", LISTED[1]["id"]], tenant, capsys)
     assert code == 0, err
     assert outcome["template"] == "adls-parquet" and outcome["params"] == {"SourceUrl": LISTED[1]["connectionDetails"]["path"]} and outcome["workspace"] == WS
-    assert _tools(tenant).count("deploy_item") == 2 and list(tenant.items)[1:] == [f"Halverson CRM {LISTED[1]['id'][:8]} Discovery"]
+    assert _tools(tenant).count("deploy_item") == 2 and list(tenant.items)[1:] == [f"Halverson CRM {LISTED[1]['id']} Discovery"]
 
     datasource_cmd.run("new", None, "Other", "relational", None, None, None, None)["data_source"]
     _add(tenant, capsys, LISTED[0]["id"], "Other")
@@ -469,7 +476,7 @@ def test_probe_lists_what_a_connection_sees_and_discover_uses_its_template(catal
     tenant.calls.clear()
     code, outcome, err = drive(["connection", "discover", LISTED[0]["id"], "--workspace", WS], tenant, capsys)
     assert code == 0, err
-    probe_name = f"Other {LISTED[0]['id'][:8]} Probe"
+    probe_name = f"Other {LISTED[0]['id']} Probe"
     assert probe_name in tenant.items and outcome["template"] == "sql"
     assert _tools(tenant)[:8] == ["read_workspace", *rounds] and _tools(tenant)[-1] == "delete_model"
     args = cli_parser.build().parse_args(["connection", "probe", LISTED[0]["id"], "--workspace", WS])
@@ -496,7 +503,7 @@ def test_discover_with_a_source_file_profiles_the_source_as_written_without_a_pr
     code, result, err = drive(["connection", "discover", OTHER_CONNECTION, "--workspace", WS, "--source-file", str(file)], tenant, capsys)
     assert code == 0, err
     home = _home(catalog_root, OTHER_CONNECTION)
-    name = f"Halverson CRM {OTHER_CONNECTION[:8]} Discovery"
+    name = f"Halverson CRM {OTHER_CONNECTION} Discovery"
     assert list(tenant.items) == [name] and _tools(tenant).count("deploy_item") == 2 and not (home / WORK_DIR / PROBE_DIR).exists()
     assert "-> reach" in err and _tools(tenant)[-1] == "delete_model"
     assert given["source_m"] in (Path(result["definition"]) / "definition" / "expressions.tmdl").read_text()

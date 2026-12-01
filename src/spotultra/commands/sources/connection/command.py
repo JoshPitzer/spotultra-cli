@@ -11,6 +11,7 @@ from ....errors import ProjectError
 from ....exchange import instructions, layout, runs
 from ...shared import workspaces
 from ...shared.publish import replacing
+from ...shared.session import inputs
 from . import messages, tenant_work
 from .discovering import discover
 from .probing import probe
@@ -22,6 +23,9 @@ def run(args):
     names = layout.names()
     arguments, actions = names["arguments"], names["actions"]
     action, connection_id = getattr(args, arguments["action"]), getattr(args, arguments["id"])
+    if args.relationship and action != actions["discover"]:
+        raise ProjectError(instructions.text("relationship_action"))
+    mappings = inputs.relationships(args.relationship)
     if action is None:
         return listing(root)
     if not connection_id:
@@ -54,6 +58,7 @@ def run(args):
             work=work,
             source_file=getattr(args, instructions.dest("source_file")),
             refresh=getattr(args, instructions.dest("refresh")),
+            relationships=mappings,
         )
         return _confirmed(found, workspace, parent)
     if action == actions["probe"]:
@@ -123,6 +128,7 @@ def register(command) -> None:
     c.arg(instructions.option("param"), action="append", default=[], metavar="NAME=VALUE")
     c.arg(instructions.option("source_file"), metavar=layout.texts()["metavars"]["source_file"])
     c.arg(instructions.option("refresh"), action="store_true")
+    inputs.relationship_option(c)
     c.replace()
 
 

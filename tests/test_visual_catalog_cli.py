@@ -12,6 +12,7 @@ from spotultra.commands.design.visuals.visual_catalog import command as visual_c
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import packaged as catalog_packaged
+from spotultra.core.catalog import records as catalog_records
 from spotultra.errors import ProjectError
 
 
@@ -24,7 +25,7 @@ def _preview(root):
 
 
 def _authoring(root, native):
-    index = root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
+    index = catalog_content.visual_authoring_dir(root) / Path(catalog_layout.VISUAL_AUTHORING_FILE).name
     shared = yaml.safe_load(index.read_text())
     path = index.parent / shared["visuals"][native]
     return shared, path, yaml.safe_load(path.read_text())
@@ -133,11 +134,11 @@ def test_visual_catalog_refuses_invalid_slot_requests_without_writes(catalog_roo
 @pytest.mark.parametrize("native", [None, "clusteredBarChart"])
 def test_missing_authoring_definitions_require_explicit_install_and_preserve_templates(catalog_root, monkeypatch, native):
     monkeypatch.chdir(catalog_root)
-    path = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
+    path = catalog_content.visual_authoring_dir(catalog_root) / Path(catalog_layout.VISUAL_AUTHORING_FILE).name
     if native:
         _, path, _ = _authoring(catalog_root, native)
     source = path.read_bytes()
-    templates = _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR)
+    templates = _hashes(catalog_records.report_templates_dir(catalog_root))
     path.unlink()
     before = _hashes(catalog_root)
     with monkeypatch.context() as patcher:
@@ -148,9 +149,9 @@ def test_missing_authoring_definitions_require_explicit_install_and_preserve_tem
             visual_catalog.run("check")
     assert _hashes(catalog_root) == before
     installed = visual_catalog.run("install")
-    assert installed["installed"] == [str(path.relative_to(catalog_root / catalog_layout.SETTINGS_DIR))]
+    assert installed["installed"] == [str(path.relative_to(catalog_root))]
     assert path.read_bytes() == source
-    assert _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR) == templates
+    assert _hashes(catalog_records.report_templates_dir(catalog_root)) == templates
     assert visual_catalog.run("list", "bar")["authoring"]["slots"]
     assert visual_catalog.run("check")["ok"]
 
@@ -184,7 +185,7 @@ def test_catalog_install_updates_only_managed_shared_preview_files_and_is_idempo
     for path, contents in ((state, '{"model_id":"same-model"}'), (build, "same build"), (stage, '{"reviewed":true}'), (raw, "same image")):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(contents)
-    templates = _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR)
+    templates = _hashes(catalog_records.report_templates_dir(catalog_root))
     protected = {str(path): path.read_bytes() for path in (state, build, stage, raw, home / "stand-ins.yaml")}
     model_path = home / "model.yaml"
     prior_name = yaml.safe_load(model_path.read_text())["name"]
@@ -196,7 +197,7 @@ def test_catalog_install_updates_only_managed_shared_preview_files_and_is_idempo
     assert (home / "report.yaml").read_bytes() == (catalog_packaged.settings_source() / "preview" / "report.yaml").read_bytes()
     assert yaml.safe_load(model_path.read_text())["name"] == prior_name == first["model_name"]
     assert all(Path(name).read_bytes() == content for name, content in protected.items())
-    assert _hashes(catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR) == templates
+    assert _hashes(catalog_records.report_templates_dir(catalog_root)) == templates
     assert visual_catalog.run("install")["installed"] == []
     assert visual_catalog.run("check")["ok"]
 

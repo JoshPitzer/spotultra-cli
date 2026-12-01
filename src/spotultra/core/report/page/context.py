@@ -10,3 +10,4 @@ class Context:
     outline: bool = False
     control_bookmarks: list[tuple[str, str]] = field(default_factory=list)
     slot_visuals: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+    navigation_check: str = ""

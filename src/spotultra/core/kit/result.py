@@ -22,7 +22,7 @@ def plan(result: dict) -> tuple[list[str], int]:
     keys, _, texts = _keys()
     t = keys["table"]
     lines = [
-        texts["plan_line"].format(
+        texts["plan_skipped" if row[t["status"]] == _statuses()["skipped"] else "plan_line"].format(
             item=row[t["item"]],
             format=row[t["format"]],
             status=row[t["status"]],
@@ -119,7 +119,8 @@ def profile(result: dict, item_key: str, planned: bool = False) -> dict:
         columns.setdefault(c[keys["column"]["source"]], []).append(c)
     listed = _values(result)
     notes = [texts["partial"].format(status=status(result), failed=len(tables(result, "failed")), tables=len(tables(result)))] if partial(result) else []
-    unreadable, profiled = [], []
+    notes.extend((result.get("transport_errors") or {}).values())
+    unreadable, profiled, metadata = [], [], []
     for row in tables(result):
         if row[t["status"]] == statuses["failed"]:
             failure = {p["contribution"]: texts["contribution"], p["message"]: row.get(t["error"])}
@@ -127,13 +128,19 @@ def profile(result: dict, item_key: str, planned: bool = False) -> dict:
             continue
         if row[t["status"]] != statuses["ok"] and not (planned and row[t["status"]] == statuses["planned"]):
             notes.append(texts["not_profiled"].format(item=row[t["item"]], status=row[t["status"]], note=row.get(t["plan_note"]) or ""))
+            if row[t["status"]] == statuses["skipped"]:
+                metadata.append({"table": row, "columns": columns.get(row[t["source"]], [])})
             continue
-        profiled.append(_table(row, columns.get(row[t["source"]], []), listed, len(profiled) + 1, item_key, planned))
+        if row.get(t["sampled"]) and row.get(t["rows_profiled"]) is not None and row.get(t["plan_note"]):
+            notes.append(texts["preview"].format(item=row[t["item"]], rows=row.get(t["rows_profiled"]), plan=row.get(t["plan_note"]) or ""))
+        if coverage := row.get(t["key_search_note"]):
+            notes.append(coverage)
+        profiled.append(_table(row, columns.get(row[t["source"]], []), listed, len(profiled) + 1, item_key))
     notes += _key_notes(result, items)
-    return {p["notes"]: notes, p["tables"]: profiled, p["joins"]: [], p["unreadable"]: unreadable}
+    return {p["notes"]: notes, p["tables"]: profiled, p["joins"]: [], p["unreadable"]: unreadable, **({"metadata_only": metadata} if metadata else {})}
 
 
-def _table(row: dict, found: list[dict], listed: dict[tuple, list[list]], position: int, item_key: str, planned: bool) -> dict:
+def _table(row: dict, found: list[dict], listed: dict[tuple, list[list]], position: int, item_key: str) -> dict:
     keys, p, _ = _keys()
     t = keys["table"]
     rows = row.get(t["rows_total"]) if row.get(t["rows_total"]) is not None else row.get(t["rows_profiled"])
@@ -142,7 +149,7 @@ def _table(row: dict, found: list[dict], listed: dict[tuple, list[list]], positi
         p["rows"]: rows or 0,
         p["last_modified_utc"]: None,
         p["source"]: {item_key: row[t["item"]], **{key: row[field] for key, field in keys["item_source"].items() if row.get(field) is not None}},
-        p["columns"]: [_column(c, listed, planned) for c in sorted(found, key=lambda c: c[keys["column"]["ordinal"]])],
+        p["columns"]: [_column(c, listed) for c in sorted(found, key=lambda c: c[keys["column"]["ordinal"]])],
         p["position"]: position,
     }
     if row.get(t["sampled"]):
@@ -150,18 +157,19 @@ def _table(row: dict, found: list[dict], listed: dict[tuple, list[list]], positi
     return entry
 
 
-def _column(c: dict, values: dict[tuple, list[list]], planned: bool) -> dict:
+def _column(c: dict, values: dict[tuple, list[list]]) -> dict:
     keys, p, _ = _keys()
     k = keys["column"]
     nulls, empty = c.get(k["nulls"]) or 0, c.get(k["blank"]) or 0
     numeric = c.get(k["type_class"]) == keys["numeric_class"]
     listed = values.get((c[k["source"]], c[k["name"]]))
-    listed = listed if listed and len(listed) == (c.get(k["distinct"]) or 0) else None
+    listed = listed if c.get("distinct_exact") is not False and listed and len(listed) == (c.get(k["distinct"]) or 0) else None
     return {
         p["name"]: c[k["name"]],
         p["type"]: native(c.get(k["type"]), c.get(k["type_class"])),
         p["blank"]: nulls + empty,
-        p["distinct"]: c.get(k["distinct"]) if planned else c.get(k["distinct"]) or 0,
+        p["distinct"]: c.get(k["distinct"]),
+        **({"distinct_exact": c["distinct_exact"]} if c.get("distinct_exact") is not None else {}),
         p["min"]: _number(c.get(k["min"])) if numeric else c.get(k["min"]),
         p["max"]: _number(c.get(k["max"])) if numeric else c.get(k["max"]),
         p["minlen"]: c.get(k["min_length"]),
@@ -192,13 +200,16 @@ def _number(value):
 def _key_notes(result: dict, items: dict) -> list[str]:
     keys, _, texts = _keys()
     k, t = keys["key"], keys["table"]
-    rows = {row[t["source"]]: row.get(t["rows_profiled"]) for row in tables(result)}
-    return [
-        texts["declared_key"].format(item=items.get(row[k["source"]], row[k["source"]]), columns=row[k["columns"]], kind=row[k["kind"]])
-        if row.get(k["kind"])
-        else texts["key"].format(item=items.get(row[k["source"]], row[k["source"]]), columns=row[k["columns"]], rows=rows.get(row[k["source"]]))
-        for row in result.get(keys["keys"]) or []
-    ]
+    sources = {row[t["source"]]: row for row in tables(result)}
+    notes = []
+    for row in result.get(keys["keys"]) or []:
+        source = row[k["source"]]
+        table = sources.get(source, {})
+        label = "declared_key" if row.get(k["kind"]) else "sample_key" if table.get(t["sampled"]) else "key"
+        notes.append(
+            texts[label].format(item=items.get(source, source), columns=row[k["columns"]], kind=row.get(k["kind"]), rows=table.get(t["rows_profiled"]))
+        )
+    return notes
 
 
 def _difference(row: dict, whole: str, part: str) -> int | None:
@@ -250,11 +261,22 @@ def single_column(row: dict) -> bool:
     return all(keys["list_separator"] not in str(row[j[end]]) for end in ("from_columns", "to_columns"))
 
 
-def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
+def joins(result: dict) -> list[tuple[dict, bool, str, int, float | None]]:
     keys, _, texts = _keys()
     j, items = keys["join"], _items(result)
+    sampled = {row[keys["table"]["source"]] for row in tables(result) if row.get(keys["table"]["sampled"])}
     found = []
     for row in result.get(keys["joins"]) or []:
+        if (
+            row[j["to"]] in sampled
+            and _outcome(row, "checked")
+            and row.get(j["matched"]) is None
+            and row.get(j["sample_contained"]) is True
+            and row.get(j["parent_verified"]) is True
+        ):
+            link, endpoints = _ends(row, items)
+            found.append((link, single_column(row) and not row.get(j["type_mismatch"]), texts["join_checked_keys"].format(**endpoints), 0, None))
+            continue
         if row.get(j["matched"]) is None or (row.get(j["outcome"]) and not _outcome(row, "checked")):
             continue
         link, shown = _ends(row, items)
@@ -265,26 +287,51 @@ def joins(result: dict) -> list[tuple[dict, bool, str, int, float]]:
         whole = not unmatched_keys(row) and not orphan_rows(row) and single_column(row) and not row.get(j["type_mismatch"])
         text = texts["join_whole" if whole else "join_orphans" if unmatched_keys(row) is not None else "join_orphan_rows"].format(**shown)
         line = texts["join_many"].format(line=text, duplicates=repeated) if repeated else text
-        found.append((link, whole and not repeated, line, row[j["matched"]], coverage(row) or 0))
+        proof = row.get(j["parent_verified"])
+        if row[j["to"]] in sampled and (proof is not True or not row[j["matched"]]):
+            proof = False
+        if proof is False:
+            line = texts["join_parent_unverified"].format(line=line)
+        found.append((link, whole and not repeated and proof is not False, line, row[j["matched"]], coverage(row) or 0))
     return found
 
 
 def enforced(result: dict) -> list[tuple[dict | None, str]]:
     keys, _, texts = _keys()
-    items = _items(result)
+    j, items = keys["join"], _items(result)
+    sampled = {row[keys["table"]["source"]] for row in tables(result) if row.get(keys["table"]["sampled"])}
     found = []
     for row in result.get(keys["joins"]) or []:
         if _outcome(row, "enforced"):
             link, shown = _ends(row, items)
-            found.append((link if single_column(row) else None, texts["rel_enforced"].format(**shown)))
+            found.append(
+                (
+                    link if single_column(row) and (row[j["to"]] not in sampled or row.get(j["parent_verified"]) is True) else None,
+                    texts["rel_enforced"].format(**shown),
+                )
+            )
     return found
 
 
 def unchecked(result: dict) -> list[str]:
     keys, _, texts = _keys()
     j, items = keys["join"], _items(result)
-    rows = [row for row in result.get(keys["joins"]) or [] if not _outcome(row, "enforced") and (row.get(j["matched"]) is None or not _outcome(row, "checked"))]
+    rows = [
+        row
+        for row in result.get(keys["joins"]) or []
+        if not _outcome(row, "enforced") and (not _outcome(row, "checked") or (row.get(j["matched"]) is None and row.get(j["sample_contained"]) is not True))
+    ]
     return [texts["join_unchecked"].format(**_ends(row, items)[1], outcome=row.get(j["outcome"]), note=row.get(j["note"]) or "").strip() for row in rows]
+
+
+def verified_parents(result: dict) -> set:
+    keys, items = names.route()["result"], _items(result)
+    j = keys["join"]
+    return {
+        (items.get(row[j["to"]], row[j["to"]]), row[j["to_columns"]])
+        for row in result.get(keys["joins"]) or []
+        if row.get(j["parent_verified"]) is True and single_column(row) and (_outcome(row, "checked") or _outcome(row, "enforced"))
+    }
 
 
 def declared_keys(result: dict) -> set:

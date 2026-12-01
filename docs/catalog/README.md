@@ -20,7 +20,7 @@ projects/
 
 **The location is the Spotultra MCP's.** The catalog is always `<data folder>/catalog`; the CLI learns the data folder from its installed settings (`mcp.data_root` in `~/.spotultra/settings.yaml`) and does not search for a catalog. A command run before the CLI is set up refuses and points to the MCP's `setup/cli` section.
 
-**Folders are GUIDs; names live in files.** Requirements, data sources, connections, projects and report templates are folders named by id, with their friendly names inside. `_settings/` holds the single-file settings the user names, such as `naming-conventions.yaml`, and `report-templates.json`, which names the default template by id.
+**Folders are GUIDs; names live in files.** Requirements, data sources, connections, projects and report templates are folders named by id, with their friendly names inside. `_settings/` holds the single-file settings the user names, such as `naming-conventions.yaml`, while the data folder’s `_templates/interactive-reports/report-templates.json` names the default report template by id.
 
 **Raw is never modified.** What the user hands over is stored by its sha256 and never changed. A correction is a new raw item. Content is held once in the whole catalog: `add` refuses a document already stored under any data source or requirement, naming where.
 
@@ -41,3 +41,5 @@ Every command uses the one catalog in the Spotultra MCP's data folder. A command
 ## The catalog's own README
 
 `catalog init` writes a README into the catalog from `src/spotultra/data/scaffold/catalog.md`; `spotultra about` prints the same text. It explains the layout to a user or agent looking at the directory.
+
+The catalog groups shared authoring capabilities by artifact type. `capabilities/interactive-reports/visual-authoring/` holds the native visual definitions read by templates, examples, previews and `visual-catalog`. `catalog init` migrates definitions from the former `_settings/visual-authoring/` directory and installs missing defaults; `visual-catalog install` restores shipped definitions at the new location.

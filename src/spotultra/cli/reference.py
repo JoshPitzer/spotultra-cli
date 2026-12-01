@@ -24,7 +24,8 @@ def _usage(command: argparse.ArgumentParser) -> list[str]:
         if action.nargs != 0:
             choices = list(action.choices or [])
             limit = vocabulary.exchange_names()["output"]["listed_choices"]
-            flag += " " + ("|".join(choices) if choices and len(choices) <= limit else (action.metavar or action.dest.upper()))
+            metavar = " ".join(action.metavar) if isinstance(action.metavar, tuple) else action.metavar
+            flag += " " + ("|".join(choices) if choices and len(choices) <= limit else (metavar or action.dest.upper()))
         words.append(flag if action.required else f"[{flag}]")
     return words
 

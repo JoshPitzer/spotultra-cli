@@ -21,7 +21,7 @@ def template_digest(template: dict) -> str:
 
 
 def palette_baseline(root: Path) -> dict:
-    path = root / catalog_layout.SETTINGS_DIR / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.PALETTE_BASELINE_FILE
+    path = catalog_records.report_templates_dir(root) / catalog_layout.PALETTE_BASELINE_FILE
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as error:
@@ -127,7 +127,25 @@ def discovery(root: Path) -> dict:
         raise SpecError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=path, error=e)) from None
     if not isinstance(data, dict):
         raise SpecError(_texts()["no_discovery"].format(path=path))
+    try:
+        limit = data["profiling"]["options"]["listed_values"]
+    except (KeyError, TypeError):
+        raise SpecError(_texts()["missing_listed_values"].format(path=path)) from None
+    if type(limit) is not int or limit < 0:
+        raise SpecError(_texts()["invalid_listed_values"].format(path=path))
     return data
+
+
+def sample_rows(data: dict) -> int:
+    key = config.data(*datafiles.PROJECT_SPEC_KEYS)["spotultra.yaml"]["sample_rows"]
+    value = data.get(key)
+    if type(value) is not int or value <= 0:
+        raise SpecError(_texts()["invalid_sample_rows"])
+    return value
+
+
+def listed_values(root: Path) -> int:
+    return discovery(root)["profiling"]["options"]["listed_values"]
 
 
 def _separator() -> str:

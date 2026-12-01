@@ -193,6 +193,10 @@ def _held(catalog_root):
 
 
 def test_discover_plans_a_source_and_its_candidate_checks_asks_the_human_and_measures_them_on_the_same_run(catalog_root, tenant, capsys):
+    path = catalog_root / "_settings" / "discovery.yaml"
+    discovery = yaml.safe_load(path.read_text())
+    discovery["profiling"]["options"]["listed_values"] = 250
+    path.write_text(yaml.safe_dump(discovery))
     kit = _source_kit()
     asked = _ready(tenant, capsys, kit)
     code, plan, err = drive(asked["needs_user"]["then"][1:], tenant, capsys, authorize=False)
@@ -214,7 +218,7 @@ def test_discover_plans_a_source_and_its_candidate_checks_asks_the_human_and_mea
     ]
     assert kit_run.startswith(SQL["id"]) and first["source"]["file"] == "tsql" and first["source"]["chain"] == ["tsql", "ansi"]
     assert first["source"]["resolved"]["isolation_level"] == "ReadUncommitted"
-    assert first["options"]["top_values"] == first["options"]["listed_values"] == first["options"]["top_values_max_distinct"]
+    assert first["options"]["top_values"] == first["options"]["listed_values"] == first["options"]["top_values_max_distinct"] == 250
     assert first["budget"]["sample_rows"] == 1000 and first["budget"]["maxdop"] == 1
     job = tenant.jobs[0]
     assert (
@@ -519,6 +523,63 @@ def test_failed_uniqueness_validation_and_composite_keys_remain_visible_without_
     assert "OwnerAccountID" in notes and "failed" in notes and "AccountID,ParentAccountID" in notes
 
 
+@pytest.mark.parametrize("enforced,invalid,expected", [(True, None, True), (False, 0, True), (False, 1, False), (False, None, False)])
+def test_sampled_database_parent_requires_enforcement_or_a_full_key_answer(catalog_root, enforced, invalid, expected):
+    cells, lake = _source_cells(), SourceLake()
+    request = _body(catalog_root, "sampled-parent", False, [PARENT])
+    request["budget"].update(full_scan_max_bytes=500, max_scan_bytes_total=1000000, max_scan_bytes_per_source=100000)
+    asked = []
+
+    def answer(item):
+        name = item["name"]
+        if name == "meta_keys":
+            return [dict(row, is_enforced=enforced) for row in _answer(item)]
+        if name.endswith("_parent_key"):
+            asked.append(item)
+            return [] if invalid is None else [{"invalid_parent_keys": invalid}]
+        return _answer(item)
+
+    result = drive_pipeline(cells, lake, request, answer)
+    row = _by_column(result["relationships"])["ParentAccountID"]
+    assert all(table["sampled"] for table in result["tables"])
+    assert bool(asked) is (not enforced)
+    if asked:
+        assert all("HAVING COUNT_BIG(*) > 1 OR COUNT_BIG(" in item["query"] and "TABLESAMPLE" not in item["query"] for item in asked)
+    assert (row["parent_key_verified"] is True) is expected
+    link = {"from": "crm.Contact[ParentAccountID]", "to": "crm.Account[AccountID]"}
+    assert any(all(j[k] == v for k, v in link.items()) for j in kit_relationships.source_related(result, 0, 200)["joins"]) is expected
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_sql_checks_documented_pair_without_name_affinity(catalog_root, monkeypatch, missing):
+    from spotultra.commands.shared.session import inputs
+
+    monkeypatch.setitem(SOURCE["crm.Contact"], "Buyer", [1, 2, 9 if missing else 3, None])
+    monkeypatch.setitem(TYPES, "Buyer", "int")
+    cells, lake = _source_cells(), SourceLake()
+    run = "documented-buyer"
+    mapping = inputs.relationships([("crm.Contact[Buyer] -> crm.Account[AccountID]", "CRM dictionary (user confirmed)")])
+    planned = _pipeline(cells, lake, _body(catalog_root, run, True))
+    requests = kit_relationships.checks_for_request(planned, mapping, [], planned=True)
+    assert len(requests) == 1 and requests[0]["origin"] == "documented"
+
+    def answer(item):
+        if item["name"].endswith("_parent_key"):
+            assert "[AccountID]" in item["query"]
+            return [{"invalid_parent_keys": 0}]
+        if item["name"].endswith("_orphans") and "[Buyer]" in item["query"]:
+            parent = set(SOURCE["crm.Account"]["AccountID"])
+            return [{"orphan_rows": sum(v is not None and v not in parent for v in SOURCE["crm.Contact"]["Buyer"])}]
+        return _answer(item)
+
+    measured = drive_pipeline(cells, lake, _body(catalog_root, run, False, requests), answer)
+    summary = kit_relationships.source_related(measured, 0, 200, mapping)
+    [evidence] = summary["documented_relationships"]
+    assert evidence["status"] == ("failed" if missing else "verified") and evidence["source"] == mapping[0].source
+    assert any(link["from"] == "crm.Contact[Buyer]" and link["to"] == "crm.Account[AccountID]" for link in summary["joins"]) is (not missing)
+    assert not any("Buyer" in note and "not a candidate" in note for note in summary["notes"])
+
+
 def test_shared_table_word_still_matches_fully_measured_files_and_discovery_columns():
     profiles = [
         {"name": "SalesAccount", "rows": 5, "columns": [{"name": "Key", "distinct": 5, "type": "Int64"}]},
@@ -598,12 +659,13 @@ def test_unsized_views_disclose_unknown_cost_and_only_issue_row_capped_measureme
     cells, lake = _source_cells(), SourceLake()
     for size_only in (True, False):
         req = _body(catalog_root, "capped-reads", size_only)
-        req["budget"].update(allow_unsized=True, max_scan_bytes_total=1, max_scan_bytes_per_source=1, exact_row_count=True)
+        req["budget"].update(sample_rows=19, max_scan_bytes_total=1, max_scan_bytes_per_source=1, exact_row_count=True)
         result = _pipeline(cells, lake, req)
         if size_only:
             lines, total, *_ = kit_result.source_plan(result)
             assert total is None and all("would read unknown bytes" in line for line in lines)
             assert all(table["strategy"] == "capped" and table["est_scan_bytes"] is None for table in result["tables"])
+            assert not queries and all("first 19 rows" in line and "entire input" in line and "unknown" in line for line in lines)
     assert queries and all(f"SELECT TOP ({req['budget']['sample_rows']}) * FROM" in q for q in queries)
     assert all(t["rows_total"] is None for t in result["tables"])
 
@@ -884,6 +946,58 @@ def test_grouped_counts_respect_both_populations_and_preserve_valid_null_buckets
     assert groups(("a", 1), ("a", 1)) is None
 
 
+@pytest.mark.parametrize("histogram", [False, True])
+def test_sql_server_long_values_survive_queries_and_profile_reload(catalog_root, monkeypatch, histogram):
+    cells, lake = _source_cells(), SourceLake()
+    prefix = ("x" if histogram else "界") * 4000
+    low, high = prefix + "A", prefix + "Z"
+    monkeypatch.setitem(SOURCE["crm.Account"], "Status", [low, high, low])
+    monkeypatch.setitem(TYPES, "Status", "varchar" if histogram else "nvarchar")
+    stats = dict(
+        schema_name="crm",
+        table_name="Account",
+        column_name="Status",
+        stats_name="status",
+        last_updated="2026-11-27",
+        stats_rows=3,
+        rows_sampled=3,
+        modification_counter=0,
+    )
+
+    def catalog(kind):
+        if histogram and kind == "statistics":
+            return [dict(stats, null_rows=0, distinct_estimate=2, min_value=low, max_value=high)]
+        if histogram and kind == "frequent_values":
+            return [
+                dict(stats, distinct_values=2, value=value, frequency=count, value_rank=rank) for rank, (value, count) in enumerate([(low, 2), (high, 1)], 1)
+            ]
+        return _catalog_answer(kind)
+
+    queries = {}
+
+    def answer(item):
+        queries[item["name"]] = item["query"].lower()
+        return sql_answer(item, catalog)
+
+    for size_only in (True, False):
+        measured = drive_pipeline(cells, lake, _body(catalog_root, "long-values", size_only), answer)
+    assert measured["status"] == "ok"
+    saved = drive_pipeline(cells, lake, _body(catalog_root, "reload-long-values", True), answer)
+    summary = kit_relationships.profile(saved)
+    account = next(t for t in summary["tables"] if t["name"] == "crm.Account")
+    column = next(c for c in account["columns"] if c["name"] == "Status")
+    assert (column["min"], column["max"]) == (low, high)
+    assert column["values"] == [{"value": low, "count": 2}, {"value": high, "count": 1}]
+    assert all(f"convert(nvarchar(max), {key}.k)" in queries["meta_statistics"] for key in ("lo", "hi"))
+    assert "convert(nvarchar(max), f.k)" in queries["meta_frequent_values"]
+    if not histogram:
+        measures = " ".join(query for name, query in queries.items() if "_measures_" in name)
+        assert all(f"n'status', n'{metric}', convert(nvarchar(max)," in measures for metric in ("min", "max"))
+        assert any(
+            "n'status', convert(nvarchar(max)," in query and "group by u.column_name, u.value" in query for name, query in queries.items() if "_top_" in name
+        )
+
+
 def test_impossible_column_frequency_does_not_replace_the_stored_values(catalog_root, monkeypatch):
     import sys
 
@@ -960,6 +1074,65 @@ def test_publication_checks_the_selected_frequency_against_the_selected_null_cou
     assert reused["stored"]["contents"] == good["stored"]["contents"]
     assert reused["values"] == good["values"] and reused["columns"] == good["columns"]
     assert collect("corrected", 1)["status"] == "ok"
+
+
+@pytest.mark.parametrize(("rows", "width"), [(5_000_001, 1), (250, 31)])
+@pytest.mark.parametrize("approximate", [False, True])
+def test_distinct_precision_respects_preference_at_any_size(catalog_root, rows, width, approximate):
+    cells = _source_cells()
+    req = _body(catalog_root, "distinct", False)
+    opts = req["options"]
+    assert opts["approximate_distinct"] is False
+    opts["approximate_distinct"] = approximate
+    src = req["source"]["resolved"]
+    columns = [{"name": f"c{i}", "type_class": "string", "nullable": True} for i in range(width)]
+    obj = {"columns": columns, "keys": [], "indexes": [], "key": "T"}
+    model = {"statistics": {}, "frequent": {}}
+    entry = {"est_rows": rows, "strategy": "whole"}
+    _, asks = cells["table_plan"](obj, entry, model, src, req["budget"], opts)
+    measure = "distinct_approx" if approximate else "distinct"
+    assert [c["name"] for c, m in asks if m == measure] == [c["name"] for c in columns]
+
+    class FileEngine:
+        dialect = "spark"
+
+        def columns(self, view):
+            return [(c["name"], "string") for c in columns]
+
+        def query(self, sql):
+            assert ("approx_count_distinct(" in sql.lower()) is approximate
+            return [{f"c{i}_distinct": 200 for i in range(width)}]
+
+    profiled, _ = cells["profile_columns"](FileEngine(), "v", rows, opts)
+    assert [c["distinct_exact"] for c in profiled] == [not approximate] * width
+
+
+def test_stats_estimate_requires_opt_in_and_profile_labels_it(catalog_root):
+    cells = _source_cells()
+    req = _body(catalog_root, "distinct_stats", False)
+    opts, src = req["options"], req["source"]["resolved"]
+    col = {"name": "Code", "type_class": "numeric", "nullable": True}
+    obj = {"columns": [col], "keys": [], "indexes": [], "key": "T"}
+    stat = {"rows": 10, "rows_sampled": 10, "modification_counter": 0, "distinct_estimate": 7}
+    model = {"statistics": {("T", "Code"): [stat]}, "frequent": {}}
+    e = {"strategy": "whole"}
+    plan, asks = cells["table_plan"](obj, e, model, src, req["budget"], opts)
+    assert "distinct" not in plan["Code"]["covered"] and (col, "distinct") in asks
+    opts["approximate_distinct"] = True
+    plan, asks = cells["table_plan"](obj, e, model, src, req["budget"], opts)
+    assert plan["Code"]["covered"]["distinct"] == "statistics" and (col, "distinct_approx") not in asks
+    from spotultra.core.discovery import render
+
+    result = {"source": "T", "column_name": "Code", "data_type": "int", "type_class": "numeric", "distinct_count": 7, "distinct_exact": False}
+    shown = kit_result._column(result, {})
+    assert shown["distinct"] == 7 and shown["distinct_exact"] is False
+    assert "7 (estimate)" in render._row(shown)
+    src["measures"].pop("distinct_approx")
+    _, asks = cells["table_plan"](obj, {"strategy": "sample"}, model, src, req["budget"], opts)
+    assert (col, "distinct") in asks
+    req["options"]["approximate_distinct"] = "false"
+    with pytest.raises(ValueError, match="approximate_distinct"):
+        cells["parse_request"](req)
 
 
 def test_cli_approved_sample_estimate_matches_the_measures_and_top_value_queries(catalog_root, tenant, capsys, monkeypatch):
@@ -1211,3 +1384,230 @@ def test_columns_only_store_reuses_versioned_facts_and_remeasures_unknown_identi
     assert recovered["stored"]["contents"]["columns"] > record["contents"]["columns"]
     lake.asked.clear()
     assert discover(argv)["stored"] == recovered["stored"] and not lake.asked
+
+
+def test_large_tables_use_the_configured_preview_only_within_the_scan_budget(catalog_root):
+    body = _body(catalog_root, "fallback", True)
+    cells = _source_cells()
+    source = dict(body["source"]["resolved"], sampling_clause="")
+    budget = dict(body["budget"], sample_rows=13, full_scan_max_bytes=50, max_scan_bytes_per_source=100, max_scan_bytes_total=100)
+    table = {"key": "crm.Account", "schema": "crm", "name": "Account", "is_view": False, "bytes": 1_500_000_000_000, "row_count": 500_000_000_000}
+    questions = cells["questions_for"](source, budget, body["options"])
+    plan = cells["plan_read"](table, questions, source, budget, 0)
+    assert (plan["strategy"], plan["est_rows"], plan["est_bytes"]) == ("capped", 13, 39)
+    assert "TOP (13)" in questions.read(table, plan["strategy"]) and "first 13 rows" in plan["note"]
+    assert cells["plan_read"](table, questions, source, budget, 62)["strategy"] == "skip"
+    source["capped_read_cost"] = "whole"
+    plan = cells["plan_read"](table, questions, source, budget, 0)
+    assert plan["strategy"] == "skip" and "over the per-source budget" in plan["note"]
+    assert cells["plan_read"](dict(table, bytes=80), questions, source, budget, 0)["strategy"] == "capped"
+    source["reads"] = dict(source["reads"], capped="")
+    plan = cells["plan_read"](table, questions, source, budget, 0)
+    assert plan["strategy"] == "skip" and "neither a native sample nor a bounded row read" in plan["note"]
+
+
+def test_capped_source_profile_uses_the_same_limit_for_measurements_and_top_values(catalog_root):
+    cells, lake, sent = _source_cells(), SourceLake(), []
+
+    def answer(item):
+        if item["name"] == "meta_tables":
+            return [dict(table, bytes=1_500_000_000_000, row_count=500_000_000_000) for table in _answer(item)]
+        if not item["name"].startswith("meta_"):
+            sent.append(item["query"])
+        return _answer(item)
+
+    req = _body(catalog_root, "bounded-preview", False)
+    req["source"]["resolved"]["sampling_clause"] = ""
+    req["budget"].update(full_scan_max_bytes=1, sample_rows=7)
+    result = drive_pipeline(cells, lake, req, answer)
+    assert result["status"] == "ok"
+    assert sent and all("SELECT TOP (7) * FROM" in query for query in sent)
+    assert all(t["strategy"] == "capped" and t["sampled"] and t["rows_profiled"] is not None for t in result["tables"])
+    summary = kit_relationships.source_related(result, 0, 200)
+    assert any("first 7 rows" in note and "rows profiled" in note for note in summary["notes"])
+
+
+@pytest.mark.parametrize("capability", ["streaming", "whole", "unavailable"])
+def test_cli_explains_unknown_size_before_any_data_query(catalog_root, tenant, capsys, monkeypatch, capability):
+    import sys
+
+    original = _catalog_answer
+
+    def metadata(kind):
+        rows = original(kind)
+        return [dict(row, bytes=None, row_count=37) for row in rows] if kind == "tables" else rows
+
+    monkeypatch.setattr(sys.modules[__name__], "_catalog_answer", metadata)
+    cells, lake, queries = _source_cells(), SourceLake(), []
+
+    def reply(q):
+        if not q["name"].startswith("meta_"):
+            queries.append(q["query"])
+        return _answer(q)
+
+    definition = _body(catalog_root, "definition", True)["source"]["resolved"]
+    definition["capped_read_cost"] = "whole" if capability == "whole" else "streaming"
+    if capability == "unavailable":
+        definition["reads"]["capped"] = ""
+    _, entry = entries.entry(catalog_root, "SQL")
+    _add_user(catalog_root, "unsized-reader", dict(definition, name="unsized-reader"), "SQL", dict(entry, source="unsized-reader"))
+    path = catalog_root / "_settings" / "discovery.yaml"
+    settings = yaml.safe_load(path.read_text())
+    settings["sample_rows"] = 19
+    path.write_text(yaml.safe_dump(settings))
+    setup = _ready(tenant, capsys, lambda req: drive_pipeline(cells, lake, req, reply))
+    code, pause, error = drive(setup["needs_user"]["then"][1:], tenant, capsys, authorize=False)
+    assert code == 0 and not queries, error
+    notice = pause["needs_user"]["text"]
+    assert "crm.Account" in notice
+    if capability == "streaming":
+        assert "first 19 rows" in notice and "byte" in notice.lower() and "unknown" in notice
+    else:
+        assert "full scan" in notice and "metadata" in notice and "skip" in notice
+    code, result, error = drive(pause["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0, error
+    if capability == "streaming":
+        assert queries and all("TOP (19)" in q for q in queries)
+    else:
+        assert not queries and result["tables"] == 0
+        home = connection.home(catalog_root, SQL["id"])
+        markdown = (home / PROFILE_FILE).read_text()
+        assert "Source metadata for datasets without a row scan" in markdown and "Status (nvarchar)" in markdown
+        saved = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
+        assert not saved["tables"] and {e["table"]["rows_total"] for e in saved["metadata_only"]} == {37}
+
+
+def test_lookup_batch_uses_utf8_envelope_row_limit_and_separate_copy_input():
+    cells = _source_cells()
+    budget = {"batch_max_questions": 10000, "batch_max_bytes": None}
+
+    def question(i, query):
+        return cells["new_question"]({"answer": "parquet", "query": query}, f"q{i}", "measures", object="schema.Table")
+
+    qs = [question(i, "é" * 167500) for i in range(19)]
+    batch = cells["cut_batch"](qs, budget)
+    wire = {"count": len(batch), "value": [cells["pipeline_item"](q) for q in batch]}
+    actual = len(json.dumps(wire, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    assert 2_000_000 < actual <= 4 * 1024**2 and len(batch) < len(qs)
+    wire.update(count=len(batch) + 1, value=wire["value"] + [cells["pipeline_item"](qs[len(batch)])])
+    assert len(json.dumps(wire, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 4 * 1024**2
+    assert len(cells["cut_batch"]([question(i, "x") for i in range(5001)], budget)) == 5000
+    assert cells["cut_batch"]([question(0, "x" * 1_005_000)], budget)
+
+
+def test_generated_measure_and_top_value_parts_split_without_losing_metrics(catalog_root):
+    cells = _source_cells()
+    req = _body(catalog_root, "group-limit", True)
+    source, budget = req["source"]["resolved"], req["budget"]
+    o = {"name": "Account", "schema": "crm", "key": "crm.Account", "row_count": 80}
+    asks = [({"name": "column_" + str(i), "type_class": "string", "data_type": "nvarchar"}, "distinct") for i in range(80)]
+    engine = cells["questions_for"](source, budget, req["options"])
+    original = list(engine.measure_parts(o, "whole", asks, 1))
+    assert len(original) == 1
+    budget["batch_max_bytes"] = 3400
+    parts = list(engine.measure_parts(o, "whole", asks, 1))
+    assert len(parts) > 1 and len({q["name"] for q in parts}) == len(parts)
+    assert [metric for q in parts for metric in q["expected"]] == original[0]["expected"]
+    for q in parts:
+        assert cells["cut_batch"]([cells["new_question"](q, q["name"], "measures")], budget)
+    columns = [c for c, _ in asks]
+    tops = list(engine.top_values_parts(o, "whole", columns, 3, 1))
+    assert len(tops) > 2 and [name for q in tops for name in q["columns"]] == [c["name"] for c in columns]
+
+
+def test_source_recovers_truncated_and_rejected_work_without_repeating_completed_questions(catalog_root):
+    cells, lake = _source_cells(), SourceLake()
+    req = _body(catalog_root, "lookup-recovery", False)
+    rid = req["run_id"]
+    settings = cells["settings"]()
+    cells["run_request"](lake, req, 0)
+    executed = []
+    truncated = lookup_failed = copy_failed = False
+    for i in range(1, 40):
+        pending = json.loads(lake.files[cells["run_file"](rid, "next")])
+        if not pending and json.loads(lake.files[cells["run_file"](rid, "result")])["stage"] == settings["source_done_stage"]:
+            break
+        errors = []
+        if len(pending) > 1 and not lookup_failed:
+            approved = []
+            feedback = ["Failed", "0", "The size of Lookup activity result exceeds the limitation 4194304", "Skipped", "", []]
+            lookup_failed = True
+        else:
+            approved = pending
+            if len(pending) > 1 and not truncated:
+                approved = pending[:1]
+                truncated = True
+            for item in approved:
+                if "_measures_" in item["name"] and not copy_failed:
+                    errors.append([item["name"], "Activity payload size exceeds the limit"])
+                    copy_failed = True
+                    continue
+                assert item["name"] not in executed
+                executed.append(item["name"])
+                lake.answers[cells["answers_folder"](rid) + "/" + item["file"]] = _answer(item)
+            feedback = ["Succeeded", str(len(approved)), "", "Succeeded", "", errors]
+        cells["run_request"](lake, dict(req, _batch_feedback=feedback), i)
+    result = json.loads(lake.files[cells["run_file"](rid, "result")])
+    assert lookup_failed and truncated and copy_failed
+    assert result["stage"] == settings["source_done_stage"] and result["status"] == "ok"
+    assert any("_measures_" in n and n.endswith("_b") for n in executed)
+    assert [t["rows_profiled"] for t in result["tables"]] == [3, 4]
+
+
+def test_indivisible_metadata_question_reports_its_size_and_independent_work_finishes(catalog_root):
+    cells, lake = _source_cells(), SourceLake()
+    req = _body(catalog_root, "too-wide", False)
+    req["source"]["resolved"]["metadata"]["statistics"]["query"] = "X" * 4_300_000
+    result = drive_pipeline(cells, lake, req, _answer)
+    assert result["stage"] == "done" and result["status"] == "partial"
+    assert "meta_statistics" not in lake.asked
+    assert "Fabric Lookup output" in result["transport_errors"]["meta_statistics"]
+    assert [t["rows_profiled"] for t in result["tables"]] == [3, 4]
+
+
+def test_one_downstream_size_failure_preserves_siblings_and_names_the_measurement(catalog_root):
+    cells, lake = _source_cells(), SourceLake()
+    req = _body(catalog_root, "isolated-copy-failure", False)
+    req["source"]["resolved"]["metadata"]["statistics"]["query"] = "SELECT 'may be rejected'"
+    rid, executed = req["run_id"], []
+    cells["run_request"](lake, req, 0)
+    for i in range(1, 40):
+        batch = json.loads(lake.files[cells["run_file"](rid, "next")])
+        errors = []
+        for item in batch:
+            assert item["name"] not in executed
+            executed.append(item["name"])
+            if item["name"] == "meta_statistics":
+                errors.append([item["name"], "HTTP 413: request payload too large"])
+            else:
+                lake.answers[cells["answers_folder"](rid) + "/" + item["file"]] = _answer(item)
+        cells["run_request"](lake, dict(req, _batch_feedback=["Succeeded", str(len(batch)), "", "Succeeded", "", errors]), i)
+        result = json.loads(lake.files[cells["run_file"](rid, "result")])
+        if result["stage"] == "done":
+            break
+    assert result["status"] == "partial" and result["stage"] == "done"
+    detail = result["transport_errors"]["meta_statistics"]
+    assert "Copy activity" in detail and "413" in detail and "Serialized question" in detail
+    assert [t["rows_profiled"] for t in result["tables"]] == [3, 4]
+
+
+def test_json_copy_answer_accepts_the_fabric_utf8_byte_order_mark():
+    cells, lake = _source_cells(), SourceLake()
+    q = cells["new_question"]({"answer": "json"}, "probe", "measures")
+    lake.files[cells["answers_folder"]("run") + "/probe.json"] = '\ufeff{"value": [1]}'
+    assert cells["read_answers"](lake, "run", [q], {"probe.json"}) == {"probe": {"value": [1]}}
+
+
+def test_measurement_continues_across_advancing_batches_and_stops_on_repeated_checkpoint():
+    source = object.__new__(kit_source.Source)
+    total = kit_names.route()["runs_at_most"] + 3
+    states = iter(
+        [{"stage": "measure", "questions": {"answered": i}, "batch_progress": [1, 0, 0]} for i in range(total)]
+        + [{"stage": "done", "questions": {"answered": total}}]
+    )
+    source._ask = lambda _: next(states)
+    source._unfinished = lambda name: ValueError(name)
+    assert source.measure("test", {})["questions"]["answered"] == total
+    source._ask = lambda _: {"stage": "measure", "questions": {"answered": 1}, "batch_progress": [1, 0, 0]}
+    with pytest.raises(ValueError, match="stalled"):
+        source.measure("stalled", {})

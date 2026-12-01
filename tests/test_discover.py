@@ -1,6 +1,7 @@
 import json
 
 import pytest
+import yaml
 from catalog_test_support import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
 from exchange_test_support import drive, replay
 
@@ -81,6 +82,69 @@ def test_discover_prints_the_model_guide_after_the_draft(project_dir, fake, tena
     _discover(tenant, project_dir, lines.append)
     assert lines[-1].startswith("## model.yaml") and "## checks.yaml" not in lines[-1] and "source template: adls-csv" in lines[-1]
     assert lines[-2].startswith("model draft: ")
+
+
+@pytest.mark.parametrize("limit", [0, 100, 250])
+def test_catalog_listing_threshold_controls_value_lists_and_hint_samples(project_dir, fake, tenant, catalog_root, limit):
+    path = catalog_root / "_settings" / "discovery.yaml"
+    discovery = yaml.safe_load(path.read_text())
+    discovery["profiling"]["options"]["listed_values"] = limit
+    path.write_text(yaml.safe_dump(discovery))
+    queries = []
+
+    def capture(query):
+        queries.append(query)
+        if fake._is("stats", query):
+            return [{"Item": 0, "Column": "Id", "min": "10", "max": "20"}]
+        return fake(query)
+
+    tenant.query = capture
+    result = _discover(tenant, project_dir)
+    assert any(f"DISTINCTCOUNT('_Values'[Value]) <= {limit}," in query for query in queries)
+    sampled = [query for query in queries if fake._is("sample", query)]
+    if limit:
+        assert len(sampled) == 1 and f"SAMPLE({limit}, VALUES('_Values'[Value])" in sampled[0]
+    else:
+        assert sampled == []
+    saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
+    assert saved["tables"][0]["columns"][0]["parses_as"] == "integer (100%)"
+    assert f"threshold for listing distinct values: {limit}" in (project_dir / "profile.md").read_text()
+    assert result["tables"] == 1
+
+
+def test_profile_markdown_preserves_distinct_long_minimum_and_maximum(project_dir, fake, tenant):
+    prefix = "界" * 300 + "|"
+    low, high = prefix + "A", prefix + "Z"
+
+    def source(query):
+        if fake._is("stats", query):
+            return [{"Item": 0, "Column": "Id", "min": low, "max": high}]
+        return fake(query)
+
+    tenant.query = source
+    _discover(tenant, project_dir)
+    lines = (project_dir / "profile.md").read_text().splitlines()
+    [row] = [line for line in lines if line.startswith("| Id |")]
+    minimum, maximum = row.split(" | ")[5:7]
+    assert [json.loads(minimum), json.loads(maximum)] == [low, high]
+
+
+def test_profile_markdown_lists_every_collected_value_and_count(project_dir, fake, tenant):
+    fake.columns[0] = ["Status"]
+    label = "Awaiting review, " + "界" * 125
+
+    def source(query):
+        if query == f"EVALUATE '{models.ROWS}'":
+            return [{"Item": 0, "Rows": 10}]
+        if fake._is("stats", query):
+            return [{"Item": 0, "Column": "Status", "nonblank": 10, "distinct": 2, "values": f"{label}\t9\tPendng\t1"}]
+        return fake(query)
+
+    tenant.query = source
+    _discover(tenant, project_dir)
+    lines = (project_dir / "profile.md").read_text().splitlines()
+    [row] = [line for line in lines if line.startswith("| Status |")]
+    assert row.endswith(f'| "{label}" (9), Pendng (1) |')
 
 
 def test_first_run_records_the_refresh_and_profile(project_dir, fake, tenant):
@@ -164,8 +228,162 @@ def test_hint_queries_are_best_effort(project_dir, fake, tenant, failing, note):
     assert json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())["notes"] == [note]
 
 
+def test_ambiguous_sku_parents_are_reported_without_drafting_a_relationship(project_dir, fake, tenant):
+    fake.listed = [{"Name": name} for name in ("Orders", "Products", "ArchivedProducts")]
+    fake.columns = {0: ["sku"], 1: ["SKU"], 2: ["SKU"]}
+
+    def read(query):
+        if query == f"EVALUATE '{models.ROWS}'":
+            return [{"Item": i, "Rows": n} for i, n in enumerate((5, 2, 3))]
+        if fake._is("stats", query):
+            return [
+                {"Item": i, "Column": names[0], "nonblank": n, "distinct": d}
+                for (i, names), n, d in zip(fake.columns.items(), (5, 2, 3), (2, 2, 3), strict=True)
+            ]
+        if "EXCEPT(" in query:
+            return [{"i": i, "orphans": count} for i, count in enumerate((0, 0, 1))]
+        return fake(query)
+
+    tenant.query = read
+    result = _discover(tenant, project_dir)
+    assert result["joins"] == 0
+    [note] = result["notes"]
+    assert all(endpoint in note for endpoint in ("Orders[sku]", "Products[SKU]", "ArchivedProducts[SKU]"))
+    saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
+    assert saved["joins"] == [] and saved["notes"] == [note]
+    assert note in (project_dir / "profile.md").read_text()
+
+
+@pytest.mark.parametrize("tail,expected", [(["D"], True), (["A"], False), ([None], False)])
+def test_sampled_parent_gets_a_targeted_full_key_check(project_dir, fake, tenant, tail, expected):
+    _settings(project_dir, "source: {template: adls-csv, params: {SourceUrl: u}, sample_rows: 2}")
+    fake.listed = [{"Name": "Orders"}, {"Name": "Products"}]
+    fake.columns = {0: ["SKU"], 1: ["SKU"]}
+    captured = []
+    parent = ["A", "C", "B", *tail]
+
+    def read(query):
+        if fake._is("stats", query):
+            return [{"Item": i, "Column": "SKU", "nonblank": 2, "distinct": i + 1} for i in range(2)]
+        if "EXCEPT(" in query:
+            captured.append(query)
+            return [{"i": 0, "orphans": int("B" not in parent), "parent_key_verified": None not in parent and len(set(parent)) == len(parent)}]
+        return fake(query)
+
+    tenant.query = read
+    result = _discover(tenant, project_dir)
+    assert result["joins"] == int(expected)
+    assert len(captured) == 1 and "'_ParentKeys'" in captured[0] and "COUNTROWS(__parent) = COUNTROWS(__keys)" in captured[0]
+    folder = opening.open_project(project_dir).work / "discovery"
+    definition = next(folder.glob("*.SemanticModel/definition/tables/_ParentKeys.tmdl")).read_text()
+    assert 'Table.SelectColumns(SourceItem1, {"SKU"})' in definition and "SourceItem0" not in definition
+    assert _changes(tenant).count("refresh_model") == 3
+
+
+@pytest.mark.parametrize(
+    "outcome,expected",
+    [
+        ("match", "verified"),
+        ("orphans", "failed"),
+        ("duplicate", "failed"),
+        ("blank", "failed"),
+        ("missing", "unverified"),
+        ("type", "failed"),
+        ("error", "unverified"),
+    ],
+)
+def test_documented_mapping_is_verified_and_cited_in_cli_and_profile(project_dir, fake, tenant, capsys, outcome, expected):
+    fake.listed = [{"Name": name} for name in ("Orders", "Customers", "Other")]
+    fake.columns = {0: ["Buyer"], 1: ["ID"], 2: ["Buyer"]}
+    queries = []
+
+    def read(query):
+        if fake._is("stats", query):
+            return [
+                {
+                    "Item": i,
+                    "Column": cols[0],
+                    "distinct": 1 if i == 0 or (i == 1 and outcome == "duplicate") else 2,
+                    "nonblank": 1 if i == 1 and outcome == "blank" else 2,
+                }
+                for i, cols in fake.columns.items()
+            ]
+        if "EXCEPT(" in query:
+            queries.append(query)
+            if outcome == "error":
+                raise RuntimeError("relationship read failed")
+            return [{"i": 0, "orphans": int(outcome == "orphans"), "parent_key_verified": True}]
+        rows = fake(query)
+        if query == f"EVALUATE '{models.SCHEMA}'" and outcome == "type":
+            rows[1]["TypeName"] = "Int64.Type"
+        return rows
+
+    tenant.query = read
+    pair = "Orders[Buyer] -> Customers[Missing]" if outcome == "missing" else "Orders[Buyer] -> Customers[ID]"
+    source = "CRM data dictionary, section 4"
+    code, result, err = drive(["discover", "-p", str(project_dir), "--relationship", pair, source], tenant, capsys)
+    assert code == 0, err
+    [entry] = result["documented_relationships"]
+    assert (entry["relationship"], entry["source"], entry["status"]) == (pair, source, expected)
+    assert entry["detail"] and (len(queries) == 1) == (outcome in ("match", "orphans", "error"))
+    assert ("1 observed distinct child keys" in entry["detail"]) == (outcome == "orphans")
+    model = opening.open_project(project_dir)
+    saved = json.loads((model.work / "discovery" / "profile.json").read_text())
+    assert saved["documented_relationships"] == [entry] and source in (project_dir / "profile.md").read_text()
+    assert saved["joins"] == ([{"from": "Orders[Buyer]", "to": "Customers[ID]"}] if expected == "verified" else [])
+
+
+@pytest.mark.parametrize("tail,expected,detail", [("D", "verified", "all observed"), ("A", "failed", "repeated"), (None, "failed", "blanks")])
+def test_documented_pair_uses_full_parent_evidence_beyond_the_sample(project_dir, fake, tenant, capsys, tail, expected, detail):
+    _settings(project_dir, "source: {template: adls-csv, params: {SourceUrl: u}, sample_rows: 2}")
+    fake.listed = [{"Name": "Orders"}, {"Name": "Products"}]
+    fake.columns = {0: ["Item"], 1: ["SKU"]}
+    parent = ["A", "B", tail]
+
+    def read(query):
+        if fake._is("stats", query):
+            return [{"Item": i, "Column": cols[0], "distinct": i + 1, "nonblank": 2} for i, cols in fake.columns.items()]
+        if "EXCEPT(" in query:
+            assert "'_ParentKeys'" in query and '"parent_blanks"' in query
+            return [
+                {
+                    "i": 0,
+                    "orphans": 0,
+                    "parent_key_verified": len(set(parent)) == len(parent) and None not in parent,
+                    "parent_rows": len(parent),
+                    "parent_distinct": len(set(parent)),
+                    "parent_blanks": parent.count(None),
+                }
+            ]
+        return fake(query)
+
+    tenant.query = read
+    pair = "Orders[Item] -> Products[SKU]"
+    code, result, err = drive(["discover", "-p", str(project_dir), "--relationship", pair, "User: item identifies SKU"], tenant, capsys)
+    assert code == 0, err
+    [evidence] = result["documented_relationships"]
+    assert evidence["status"] == expected and detail in evidence["detail"]
+    assert result["joins"] == (1 if expected == "verified" else 0)
+
+
+def test_conflicting_documented_parents_ask_for_clarification_before_discovery(project_dir, fake, tenant, capsys):
+    args = [
+        "discover",
+        "-p",
+        str(project_dir),
+        "--relationship",
+        "Orders[Buyer] -> Sales[ID]",
+        "brief",
+        "--relationship",
+        "Orders[Buyer] -> Billing[ID]",
+        "dictionary",
+    ]
+    code, _, err = drive(args, tenant, capsys)
+    assert code and "Clarify" in err and "Orders[Buyer]" in err and tenant.calls == []
+
+
 def test_join_queries_are_best_effort(project_dir, fake, tenant, monkeypatch):
-    monkeypatch.setattr(discover.joins, "candidates", lambda profiles: [("x",)])
+    monkeypatch.setattr(discover.joins, "candidates", lambda profiles, **kwargs: [(None, None, {}, None, 0)])
     monkeypatch.setattr(discover.joins, "queries", lambda pairs: ['EVALUATE ROW("i", 1)'])
     fake.fail.add("joins")
     result = _discover(tenant, project_dir)
@@ -194,6 +412,8 @@ def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_
         "joins": [],
     }
     (home / WORK_DIR / DISCOVERY_DIR).mkdir(parents=True)
+    dates = [{"table": "T", "written": "2026-07-10", "latest": "2026-01-15", "column": "ActivityDate", "gap_days": 176}]
+    summary["recency"] = {"tables": dates, "decision_needed": True, "threshold_days": 30}
     (home / WORK_DIR / DISCOVERY_DIR / "profile.json").write_text(render.to_json(summary))
     (home / PROFILE_FILE).write_text("# Source profile: via connection\n")
     stored = json.loads((home / connection.RECORD_FILE).read_text())
@@ -219,6 +439,9 @@ def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_
         and (project_dir / MODEL_FILE).is_file()
         and (opening.open_project(project_dir).work / DISCOVERY_DIR / "profile.json").is_file()
     )
+    saved = json.loads((opening.open_project(project_dir).work / DISCOVERY_DIR / "profile.json").read_text())
+    assert saved["recency"] == {"tables": dates}
+    assert "| T | 2026-07-10 | 2026-01-15 | ActivityDate | 176 |" in (project_dir / PROFILE_FILE).read_text()
     assert any("profile reused from connection" in line and ", a partial profile: some of the source's tables" in line for line in logged)
 
     for own in (
@@ -504,3 +727,56 @@ def test_project_discover_reuses_sql_inventory_after_ordinary_connection_repair(
     tenant.calls.clear()
     code, reused, err = drive(["discover", "-p", str(project_dir)], tenant, capsys)
     assert code == 0 and reused["reused"] == cid and reused["tables"] == 2 and not tenant.calls, err
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_connector_preview_uses_catalog_limit_and_keeps_full_read_out_of_discovery(project_dir, fake, tenant, catalog_root, native, capsys):
+    path = catalog_root / "_settings" / "discovery.yaml"
+    discovery = yaml.safe_load(path.read_text())
+    discovery["sample_rows"] = 7
+    path.write_text(yaml.safe_dump(discovery))
+    source = {
+        "source_m": '"endpoint"',
+        "list_m": '#table({"Name"}, {{"T"}})',
+        "table_m": 'FullExport("{{Name}}")',
+        "preview_page_m": '(cursor, remaining) => ReadPage("{{Name}}", cursor, remaining)',
+    }
+    if native:
+        source["sample_m"] = '(n) => NativeSample("{{Name}}", n)'
+    _settings(project_dir, yaml.safe_dump({"source": source}))
+    code, pause, error = drive(["discover", "-p", str(project_dir)], tenant, capsys, authorize=False)
+    assert code == 0 and not tenant.calls and "up to 7 rows" in pause["needs_user"]["text"], error
+    code, result, error = drive(pause["needs_user"]["then"][1:], tenant, capsys)
+    assert code == 0 and result["tables"] == 1, error
+    expressions = _expressions(project_dir)
+    assert "FullExport(" not in expressions and "Table.FirstN(t, 7)" in expressions
+    if native:
+        assert 'NativeSample("T", n))(7)' in expressions and "ReadPage(" not in expressions
+    else:
+        assert 'ReadPage("T", cursor, remaining)' in expressions and "Read(null, 7," in expressions
+        assert "if left = 0 then null" in expressions and "Table.FirstN(page[Rows], remaining)" in expressions
+    saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
+    assert saved["tables"][0]["sampled"] == 2 and "requested" in saved["notes"][0]
+
+
+@pytest.mark.parametrize("estimate", [None, 101, 100])
+def test_full_export_cost_is_checked_before_discovery_reads(project_dir, fake, tenant, catalog_root, estimate, capsys):
+    path = catalog_root / "_settings" / "discovery.yaml"
+    discovery = yaml.safe_load(path.read_text())
+    discovery["profiling"]["budget"].update(max_scan_bytes_per_source=200, max_scan_bytes_total=100)
+    path.write_text(yaml.safe_dump(discovery))
+    _settings(project_dir, yaml.safe_dump({"source": {"template": "custom", "params": {"SourceUrl": "endpoint"}, "full_export_bytes": estimate}}))
+    code, result, error = drive(["discover", "-p", str(project_dir)], tenant, capsys, authorize=False)
+    assert not tenant.calls
+    if estimate == 100:
+        text = result["needs_user"]["text"]
+        assert code == 0 and "100 bytes" in text and "entire source" in text and "charges" in text
+        resume = result["needs_user"]["then"][1:]
+        _settings(project_dir, yaml.safe_dump({"source": {"template": "custom", "params": {"SourceUrl": "endpoint"}, "full_export_bytes": 99}}))
+        code, updated, error = drive(resume, tenant, capsys, authorize=False)
+        assert code == 0 and "99 bytes" in updated["needs_user"]["text"] and not tenant.calls, error
+        code, completed, error = drive(updated["needs_user"]["then"][1:], tenant, capsys)
+        assert code == 0 and completed["tables"] == 1, error
+    else:
+        assert code != 0 and "skipped before requesting the full export" in error
+        assert "entire" in error and "charges" in error and "No new row statistics" in error

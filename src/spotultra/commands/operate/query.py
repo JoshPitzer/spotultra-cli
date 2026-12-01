@@ -68,20 +68,25 @@ def _table_names(project: Project, work: target.Work, found: target.ModelTarget,
 
 
 def table(rows: list[dict], args) -> str:
-    texts, shown = _texts(), getattr(args, instructions.dest("max_rows"))
+    texts = _texts()
+    limit = getattr(args, instructions.dest("max_rows"))
     if not rows:
         return texts["no_rows"]
-    columns = list(rows[0])
+    shown = rows if limit is None else rows[:limit]
+    columns = dict.fromkeys(key for row in (shown or rows[:1]) for key in row)
     joined = texts["cell_separator"]
-    out = [joined.join(cell(c) for c in columns)] + [joined.join(cell(r[c]) for c in columns) for r in rows[:shown]]
-    return config.listed(out + ([texts["more_rows"].format(count=len(rows) - shown)] if len(rows) > shown else []))
+    out = [joined.join(cell(c) for c in columns)]
+    out.extend(joined.join(cell(row.get(c)) for c in columns) for row in shown)
+    if len(shown) < len(rows):
+        out.append(texts["more_rows"].format(count=len(rows) - len(shown)))
+    return config.listed(out)
 
 
 def register(command) -> None:
     names = layout.names()
     c = command("query", model=True, renderer=table, exchange=True)
     c.arg(names["arguments"]["dax"])
-    c.arg(instructions.option("max_rows"), type=int, default=names["limits"]["query_rows"])
+    c.arg(instructions.option("max_rows"), type=int)
 
 
 def invoke(args):

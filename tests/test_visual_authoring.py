@@ -1,4 +1,5 @@
 from copy import deepcopy
+from pathlib import Path
 
 import yaml
 
@@ -46,7 +47,7 @@ def test_yaml_palette_route_changes_native_formatting_without_changing_model_bin
     before_files = {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
     definition, before = _render(catalog_root)
     fixed = deepcopy(definition)
-    index = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
+    index = catalog_content.visual_authoring_dir(catalog_root) / Path(catalog_layout.VISUAL_AUTHORING_FILE).name
     filename = yaml.safe_load(index.read_text())["visuals"]["treemap"]
     path = index.parent / filename
     data = yaml.safe_load(path.read_text())

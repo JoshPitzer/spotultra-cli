@@ -49,8 +49,6 @@ def rule_key_problems(rules: object, values: dict | None = None) -> list[str]:
 
 
 def _limit_problems(rules: dict, texts: dict, out: list[str]) -> None:
-    if scalars.number(rules["recency"]["gap_days"]) and rules["recency"]["gap_days"] < 0:
-        out.append(texts["rule_gap_days"])
     out += [
         texts["rule_limit"].format(key=key)
         for key in ("views", "strip_min", "strip_max")
@@ -66,11 +64,7 @@ def _limit_problems(rules: dict, texts: dict, out: list[str]) -> None:
         out.append(texts["rule_strip"])
     if not scalars.whole(rules["limits"]["reference_labels"]) or rules["limits"]["reference_labels"] < 0:
         out.append(texts["rule_reference_labels"])
-    out += [
-        texts["rule_number"].format(key=k)
-        for k in ("grid_cost.min_columns", "grid_cost.min_tables", "recency.gap_days")
-        if not scalars.number(scalars.at(rules, k))
-    ]
+    out += [texts["rule_number"].format(key=k) for k in ("grid_cost.min_columns", "grid_cost.min_tables") if not scalars.number(scalars.at(rules, k))]
     if not scalars.texts(rules["card_zero"]["functions"]) or not rules["card_zero"]["functions"]:
         out.append(texts["rule_functions"])
     if not isinstance(rules["card_zero"]["suffix"], str) or not rules["card_zero"]["suffix"].strip():

@@ -21,8 +21,12 @@ def default_id(index: Path) -> str | None:
     return str(value) if value else None
 
 
+def report_templates_dir(root: Path) -> Path:
+    return root.parent / layout.TEMPLATES_DIR / layout.INTERACTIVE_REPORTS_DIR
+
+
 def report_templates_index(root: Path) -> Path:
-    index = root / layout.SETTINGS_DIR / layout.REPORT_TEMPLATES_DIR / layout.REPORT_TEMPLATES_FILE
+    index = report_templates_dir(root) / layout.REPORT_TEMPLATES_FILE
     if not index.is_file():
         raise ProjectError(layout.messages("records")["no_index"].format(index=index))
     return index

@@ -52,14 +52,21 @@ def _reached(root: Path, entry: dict | None, connection_id: str, connection_type
 def _run_settings(root: Path, discovery: dict) -> dict:
     given = request.run_settings(discovery)
     shipped = request.run_settings(yaml.safe_load((packaged.settings_source() / catalog_layout.DISCOVERY_FILE).read_text()))
+    budget = kit_names.route()["settings"]["budget"]
+    given = {**given, budget: {"limit_scan_by_memory": shipped[budget]["limit_scan_by_memory"], **(given.get(budget) or {})}}
     lacking = request.missing(given, shipped)
     if lacking:
         path = root / catalog_layout.SETTINGS_DIR / catalog_layout.DISCOVERY_FILE
         raise ProjectError(messages.texts()["kit_settings"].format(path=path, keys=config.listed(lacking)))
-    return request.kept(given, shipped)
+    kept = request.kept(given, shipped)
+    keys = kit_names.route()["settings"]
+    kept[keys["budget"]][keys["sample_rows"]] = settings.sample_rows(discovery)
+    return kept
 
 
 def _told(result: dict, say) -> None:
+    for reason in (result.get("transport_errors") or {}).values():
+        say(reason)
     paths, failed = kit_result.skipped(result), kit_result.index_error(result)
     if paths:
         say(messages.texts()["kit_skipped"].format(paths=config.listed(paths)))
@@ -74,7 +81,9 @@ def _shown(work, connection_id: str) -> bool:
     return not fresh
 
 
-def discover(root: Path, connection_id: str, stored: dict, given: str | None, refresh: bool, work, log: Callable[[str], None] | None = None) -> dict | None:
+def discover(
+    root: Path, connection_id: str, stored: dict, given: str | None, refresh: bool, work, log: Callable[[str], None] | None = None, *, relationships=()
+) -> dict | None:
     route, names = kit_names.route(), layout.names()
     recorded = kit_state.workspace(root, list(route["kinds"].values()))
     chosen = given or recorded
@@ -96,7 +105,13 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
     discovery = settings.discovery(root)
     run_settings, source_name = _run_settings(root, discovery), context.source_name(root, stored) or connection_id
     if through_source:
-        return _source(root, work, chosen, connection_id, stored, connection_type, path, entry, source_name, held, run_settings, discovery, refresh, say)
+        return _source(
+            root, work, chosen, connection_id, stored, connection_type, path, entry, source_name, held, run_settings, discovery, refresh, say, relationships
+        )
+    preferences = discovery.get("file_profiles", {})
+    if not isinstance(preferences, dict) or not isinstance(preferences.get(connection_id, {}), dict):
+        raise SpecError(messages.texts()["invalid_file_profiles"])
+    run_settings["file_profiles"] = preferences.get(connection_id, {})
     work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root, connection_id)
     items = kit_items.items(root, work, chosen, say)
     if shortcut is not None:
@@ -107,11 +122,14 @@ def discover(root: Path, connection_id: str, stored: dict, given: str | None, re
     if not _shown(work, connection_id) or not work.run.given.approved:
         raise kit_passes.pause(work, plan, chosen, source_name)
     if kit_result.stored(plan) is None:
-        measured = kit_passes.run_pass(work, route["measure_pass"], *given)
-        plan = kit_passes.run_pass(work, route["joins_pass"], *given, joins=request.join_checks(kit_relationships.candidates(measured)))
+        approved = {row["source"]: row.get("read_scope") for row in kit_result.tables(plan)}
+        measured = kit_passes.run_pass(work, route["measure_pass"], *given, approved_reads=approved)
+        inferred = kit_relationships.candidates(measured)
+        checks = kit_relationships.checks_for_request(measured, relationships, inferred)
+        plan = kit_passes.run_pass(work, route["joins_pass"], *given, joins=checks, approved_reads=approved)
         _told(plan, say)
     with work.run.retry_local_failure():
-        return kit_profile.write(root, connection_id, stored, connection_type, path, plan, kit_relationships.related(plan), say)
+        return kit_profile.write(root, connection_id, stored, connection_type, path, plan, kit_relationships.related(plan, relationships), say)
 
 
 def _source(
@@ -129,6 +147,7 @@ def _source(
     discovery: dict,
     refresh: bool,
     say,
+    relationships,
 ) -> dict:
     file = entry[layout.names()["profiling_manifest"]["source"]]
     _, problems = validate.source(root, file, request.flat_settings(discovery))
@@ -138,7 +157,7 @@ def _source(
     work.run.authorization, work.run.forget = kit_state.authorization(root), kit_state.forget(root, connection_id)
     items = kit_items.items(root, work, workspace, say)
     asked = (run_settings, discovery[kit_names.route()["settings"]["sample_rows"]], held, refresh)
-    source = kit_source.Source(root, work, workspace, items, connection_id, setup, asked, say)
+    source = kit_source.Source(root, work, workspace, items, connection_id, setup, asked, say, mappings=relationships)
     source.pipeline(entry, kit_source.slot_values(entry, path))
     plan = source.plan()
     _told(plan, say)

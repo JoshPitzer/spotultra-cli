@@ -11,10 +11,6 @@ def _keys() -> dict:
     return library.exchange_names()["profile_record"]
 
 
-def _limits() -> dict:
-    return config.data(*datafiles.DISCOVERY_PROFILE)["limits"]
-
-
 def _texts() -> dict:
     return config.data(*datafiles.MESSAGES_CORE_DISCOVERY)["profile"]
 
@@ -23,21 +19,35 @@ def _joins() -> dict:
     return library.exchange_texts()["joins"]
 
 
-def markdown(title: str, profile: dict) -> str:
+def markdown(title: str, profile: dict, listed_values: int) -> str:
     k, texts, joined = _keys(), _texts(), _joins()["items"]
-    lines = [texts["title"].format(title=title), "", texts["legend"].format(listed=_limits()["listed_values"]), ""]
+    lines = [texts["title"].format(title=title), "", texts["legend"].format(listed=listed_values), ""]
     lines += [*profile.get(k["notes"], []), ""] if profile.get(k["notes"]) else []
-    lines += [texts["sampled"], ""] if any(t.get(k["sampled"]) for t in profile[k["tables"]]) else []
+    lines += [texts["sampled"], ""] if any(t.get(k["sampled"]) is not None for t in profile[k["tables"]]) else []
+    if metadata := profile.get("metadata_only"):
+        lines += [texts["metadata_heading"], ""]
+        for entry in metadata:
+            table = entry["table"]
+            fields = ", ".join(
+                texts["metadata_column"].format(name=cell(c["column_name"]), kind=cell(c.get("data_type") or texts["unknown"])) for c in entry["columns"]
+            )
+            count = table.get("rows_total")
+            lines.append(
+                texts["metadata_table"].format(
+                    name=cell(table["item"]), rows=count if count is not None else texts["unknown"], columns=fields or texts["unknown"]
+                )
+            )
+        lines.append("")
     lines += _unreadable(profile.get(k["unreadable"]) or [])
     for t in profile[k["tables"]]:
         modified = texts["modified"].format(modified=t[k["last_modified_utc"]]) if t.get(k["last_modified_utc"]) else ""
-        heading = texts["table_sampled" if t.get(k["sampled"]) else "table"]
+        sampled = t.get(k["sampled"])
+        heading = texts["table_sampled" if sampled is not None else "table"]
+        rows = sampled if sampled is not None else t[k["rows"]]
         if t.get("count_kind"):
             heading = texts["protocol_table"]
         lines += [
-            heading.format(
-                name=cell(t[k["name"]]), rows=t[k["rows"]] if t[k["rows"]] is not None else texts["unknown"], kind=t.get("count_kind"), modified=modified
-            ),
+            heading.format(name=cell(t[k["name"]]), rows=rows if rows is not None else texts["unknown"], kind=t.get("count_kind"), modified=modified),
             "",
             texts["columns_header"],
             texts["columns_rule"],
@@ -57,10 +67,12 @@ def markdown(title: str, profile: dict) -> str:
         lines += _recency(profile[k["recency"]])
     if profile.get(k["joins"]):
         lines += [texts["joins_heading"], ""]
-        lines += [
-            texts["join_sparse" if k["sparse"] in j else "join"].format(source=cell(j[k["from"]]), target=cell(j[k["to"]]), coverage=j.get(k["sparse"]))
-            for j in profile[k["joins"]]
-        ] + [""]
+        for j in profile[k["joins"]]:
+            form = "join"
+            if k["sparse"] in j:
+                form = "join_coverage_unknown" if j[k["sparse"]] is None else "join_sparse"
+            lines.append(texts[form].format(source=cell(j[k["from"]]), target=cell(j[k["to"]]), coverage=j.get(k["sparse"])))
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -87,8 +99,6 @@ def _recency(recency: dict) -> list[str]:
         )
         for r in recency[k["tables"]]
     ]
-    if recency[k["decision_needed"]]:
-        lines.append(texts["snapshot"].format(threshold=recency[k["threshold_days"]]))
     return [*lines, ""]
 
 
@@ -109,14 +119,19 @@ def cell(value, special: set[str] = _QUOTED) -> str:
 
 def _row(c: dict) -> str:
     k = _keys()
+    distinct = c.get(k["distinct"])
+    if distinct is None:
+        distinct = _texts()["unknown"]
+    elif c.get("distinct_exact") is False:
+        distinct = _texts()["estimated_distinct"].format(count=distinct)
     return _texts()["column_row"].format(
         name=cell(c[k["name"]]),
         type=cell(c.get("native_type", c[k["type"]])),
         null=_texts()["unknown"] if "native_type" in c else c.get(k["null"], c.get(k["blank"])) or 0,
         empty=_texts()["unknown"] if "native_type" in c else c.get(k["empty"]) or 0,
-        distinct=_texts()["unknown"] if "native_type" in c and c.get(k["distinct"]) is None else c.get(k["distinct"]),
-        min=_cut(cell(c.get(k["min"]))),
-        max=_cut(cell(c.get(k["max"]))),
+        distinct=distinct,
+        min=cell(c.get(k["min"])),
+        max=cell(c.get(k["max"])),
         minlen=c.get(k["minlen"]),
         maxlen=c.get(k["maxlen"]),
         parses=_joins()["items"].join(x for x in (c.get(k["parses_as"]), c.get(k["kinds"])) if x),
@@ -124,24 +139,12 @@ def _row(c: dict) -> str:
     )
 
 
-def _values(listed, limit: int | None = None) -> str:
-    limit = _limits()["values_chars"] if limit is None else limit
+def _values(listed) -> str:
     if not isinstance(listed, list):
-        return _cut(cell(listed), limit)
-    k, texts, separator = _keys(), _texts(), _joins()["list"]
+        return cell(listed)
+    k, texts = _keys(), _texts()
     special = _QUOTED | set(texts["listing_marks"])
-    shown = []
-    for v in listed:
-        entry = texts["value"].format(value=cell(v[k["value"]], special), count=v[k["count"]])
-        if shown and len(separator.join([*shown, entry])) > limit:
-            return separator.join(shown) + texts["more"].format(count=len(listed) - len(shown))
-        shown.append(entry)
-    return separator.join(shown)
-
-
-def _cut(text: str, limit: int | None = None) -> str:
-    limit = _limits()["cell_chars"] if limit is None else limit
-    return text if len(text) <= limit else text[: limit - 1] + _texts()["cut"]
+    return _joins()["list"].join(texts["value"].format(value=cell(entry[k["value"]], special), count=entry[k["count"]]) for entry in listed)
 
 
 def _hours(hours: dict) -> str:

@@ -1,5 +1,7 @@
 # SpotUltra documentation
 
+For development setup, checks and release preparation, read [Contributing](../CONTRIBUTING.md). The [changelog](../CHANGELOG.md) records changes to install, use and upgrade the CLI.
+
 Read in this order; each page goes one level deeper than the one before.
 
 1. [What SpotUltra is and where it is going](vision.md): the product, who uses it, and the shape we are building toward.

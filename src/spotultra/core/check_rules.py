@@ -32,10 +32,8 @@ def statements(group: str) -> list:
 
 def lines(group: str, **values) -> list[str]:
     spec = _spec()
-    return [
-        spec["heading"],
-        *(spec["line"].format(rule=text.format(**values)) for each in statements(group) if (text := _applies(each, values, spec)) is not None),
-    ]
+    rules = [spec["line"].format(rule=text.format(**values)) for each in statements(group) if (text := _applies(each, values, spec)) is not None]
+    return [spec["heading"], *(rules or [spec["empty"]])]
 
 
 def groups(leaf: str) -> list[str]:

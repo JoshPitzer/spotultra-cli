@@ -21,7 +21,7 @@ def _formats() -> dict:
 
 def _valid(y: int, m: int, d: int) -> bool:
     try:
-        date(y if y > _hints()["two_digit_max"] else _hints()["century"] + y, m, d)
+        date(y, m, d)
         return True
     except ValueError:
         return False
@@ -72,13 +72,12 @@ def _classify(value: str) -> list[tuple[str, str]]:
     xyy = re.match(hints["xyy"] + hints["time_tail"], text)
     if xyy:
         a, b, y, sep = int(xyy["a"]), int(xyy["b"]), int(xyy["y"]), xyy["sep"]
-        years = forms["years"]["four"] if len(xyy["y"]) == 4 else forms["years"]["two"]
         tail = _time_format(xyy) + (forms["zone"] if xyy["zone"] else "")
         out = []
         if _valid(y, b, a):
-            out.append((_date_kind(xyy), forms["day_first"].format(sep=sep, years=years, tail=tail)))
+            out.append((_date_kind(xyy), forms["day_first"].format(sep=sep, tail=tail)))
         if _valid(y, a, b):
-            out.append((_date_kind(xyy), forms["month_first"].format(sep=sep, years=years, tail=tail)))
+            out.append((_date_kind(xyy), forms["month_first"].format(sep=sep, tail=tail)))
         return out
     return []
 

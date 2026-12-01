@@ -48,16 +48,16 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps({e.key: e.content}, indent=names["output"]["json_indent"], default=str) if as_json else e.text)
     except Uncertain as e:
         closed = True
-        outcome = vocabulary.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
-        print(vocabulary.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
+        outcome = vocabulary.exchange_texts()["cli"]["error"].format(error=e)
+        print(outcome, file=sys.stderr)
         sys.exit(names["exit_codes"]["uncertain"])
     except SpotUltraError as e:
         closed = True
         result = getattr(e, "partial", None)
-        outcome = vocabulary.exchange_texts()["cli"]["error"].format(error=str(e)[: names["limits"]["outcome_chars"]])
+        outcome = vocabulary.exchange_texts()["cli"]["error"].format(error=e)
         if as_json and result is not None:
             print(render(result, args))
-        print(vocabulary.exchange_texts()["cli"]["error"].format(error=e), file=sys.stderr)
+        print(outcome, file=sys.stderr)
         sys.exit(names["exit_codes"]["error"])
     finally:
         command_run.finish_runs(complete=closed)

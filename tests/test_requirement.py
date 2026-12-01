@@ -70,6 +70,30 @@ def test_add_text_through_the_cli_prints_the_stored_item(root, capsys):
     assert hashlib.sha256(b"we need pipeline by stage").hexdigest() in capsys.readouterr().out
 
 
+def test_cli_batch_keeps_order_reports_failures_and_can_be_retried(root, tmp_path, capsys):
+    rid = requirement_cmd.run("new", None, None, None, "Sales Analytics")["requirement"]
+    first, missing = tmp_path / "brief.md", tmp_path / "late.md"
+    first.write_text("Brief")
+    argv = ["requirement", "add", rid, "--json", "--text", "Note A", "--file", str(missing), "--file", str(first), "--text", "Note B", "--text", "Brief"]
+    with pytest.raises(SystemExit) as stopped:
+        cli_app.main(argv)
+    assert stopped.value.code == 1
+    result = json.loads(capsys.readouterr().out)
+    assert [item["input"] for item in result["added"]] == [1, 3, 4]
+    assert [item["input"] for item in result["already_held"]] == [5]
+    assert [(item["input"], item["path"]) for item in result["failed"]] == [(2, str(missing))]
+    manifest = Path(result["manifest"])
+    entries = json.loads(manifest.read_text())["documents"]
+    assert [entry["kind"] for entry in entries] == ["transcript", "document", "transcript"]
+    assert [entry["sha256"] for entry in entries] == [item["sha256"] for item in result["added"]]
+    missing.write_text("Delivered later")
+    cli_app.main(argv)
+    retry = json.loads(capsys.readouterr().out)
+    assert [item["input"] for item in retry["added"]] == [2]
+    assert [item["input"] for item in retry["already_held"]] == [1, 3, 4, 5]
+    assert retry["failed"] == [] and len(json.loads(manifest.read_text())["documents"]) == 4
+
+
 def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None, "Sales Analytics")["requirement"]
     home = root / catalog_layout.REQUIREMENTS_DIR / rid
@@ -99,9 +123,9 @@ def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
     manifest = json.loads((home / requirement.RAW_DIR / requirement.MANIFEST_FILE).read_text())
     assert [d["sha256"] for d in manifest["documents"]] == [sha, tsha] and all(d["added_utc"].endswith("Z") for d in manifest["documents"])
     assert sorted(p.name for p in (home / requirement.RAW_DIR).iterdir()) == sorted([requirement.MANIFEST_FILE, f"{sha}.md", f"{tsha}.transcript.md"])
-    with pytest.raises(ProjectError, match="exactly one of --file"):
-        requirement_cmd.run("add", rid, str(doc), words)
-    with pytest.raises(ProjectError, match="exactly one of --file"):
+    duplicate_batch = requirement_cmd.run("add", rid, str(doc), words)
+    assert [item["input"] for item in duplicate_batch["already_held"]] == [1, 2]
+    with pytest.raises(ProjectError, match="at least one --file"):
         requirement_cmd.run("add", rid, None, None)
     with pytest.raises(ProjectError, match="is not a file"):
         requirement_cmd.run("add", rid, str(tmp_path / "missing.md"), None)
@@ -133,9 +157,9 @@ def test_a_document_is_held_once_across_requirements_and_data_sources(root, tmp_
 
 def test_cli_parses_requirement_commands_and_keeps_them_out_of_the_guide():
     args = cli_parser.build().parse_args(["requirement", "add", "abc", "--file", "/tmp/x.md"])
-    assert (args.action, args.id, args.file, args.text) == ("add", "abc", "/tmp/x.md", None)
+    assert (args.action, args.id, args.inputs) == ("add", "abc", [("file", "/tmp/x.md")])
     args = cli_parser.build().parse_args(["requirement", "add", "abc", "--text", "we need pipeline by stage"])
-    assert args.text == "we need pipeline by stage"
+    assert args.inputs == [("text", "we need pipeline by stage")]
     assert cli_parser.build().parse_args(["requirement"]).action is None
     args = cli_parser.build().parse_args(["requirement", "new", "--name", "Sales Analytics", "--data-source", "CRM"])
     assert (args.action, args.name, args.data_source) == ("new", "Sales Analytics", ["CRM"])

@@ -1,11 +1,11 @@
 import hashlib
 import importlib.util
 import re
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 
-@lru_cache(maxsize=32)
+@cache
 def _member(root, folder, adapter_id, expected_digest=None):
     if not isinstance(adapter_id, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", adapter_id):
         raise ValueError("Invalid release adapter ID")
@@ -42,7 +42,7 @@ def binding(binding_id, expected_digest=None):
     return module, digest
 
 
-@lru_cache(maxsize=32)
+@cache
 def installed(adapter_id, expected_digest=None, expected_binding_digest=None):
     module, digest = _member(Path(__file__).resolve().parent, "drivers", adapter_id, expected_digest)
     if getattr(module, "INTERFACE", None) != 1:
@@ -82,8 +82,10 @@ def read_request(adapter, options, kind, identity, cursor, max_bytes):
     transport, _ = binding(adapter.TRANSPORT)
     method = adapter.METHODS[kind]
     fields, wire = transport.encode(method, target, cursor)
-    if not isinstance(wire, bytes) or len(wire) > max_bytes:
-        raise ValueError("Adapter request exceeds the configured byte limit")
+    if not isinstance(wire, bytes):
+        raise ValueError("Invalid managed binding request")
+    if max_bytes is not None and len(wire) > max_bytes:
+        raise ValueError(f"Adapter request requires {len(wire)} bytes; configured byte limit is {max_bytes}")
     if (
         not isinstance(fields, dict)
         or set(fields) & {"file", "name", "binding_phase"}

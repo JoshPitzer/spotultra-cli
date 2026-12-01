@@ -193,12 +193,12 @@ def _text(value: str) -> str:
     return _joined()["unichar"].format(code=ord(value)) if len(value) == 1 and ord(value) < 32 else string(value)
 
 
-def escaped(expr: str, limit: int | None = None) -> str:
+def escaped(expr: str) -> str:
     forms = _joined()
     chain = expr
     for raw, code in forms["escapes"]:
         chain = forms["substitute"].format(text=chain, old=_text(raw), new=string(chr(92) + code))
-    return chain if limit is None else forms["limited"].format(text=expr, limit=limit, long=string(LONG), chain=chain)
+    return chain
 
 
 def separator() -> str:

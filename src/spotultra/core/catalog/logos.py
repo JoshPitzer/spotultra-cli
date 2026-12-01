@@ -4,11 +4,11 @@ from pathlib import Path
 from ... import config
 from ...errors import ProjectError
 from .. import storage
-from . import layout, packaged
+from . import layout, packaged, records
 
 
 def logos_dir(root: Path) -> Path:
-    return root / layout.SETTINGS_DIR / layout.REPORT_TEMPLATES_DIR / layout.LOGOS_DIR
+    return records.report_templates_dir(root) / layout.LOGOS_DIR
 
 
 def write_logos(root: Path, force: bool = False) -> Path:

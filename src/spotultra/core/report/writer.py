@@ -122,7 +122,7 @@ def _write_pages(
     order, count = [], 0
     for i, page_spec in pages:
         page_id = _page_id(i, page_spec[name])
-        tip_id = ids["tooltip"].format(page_id=page_id) if page_spec.get(given["tooltip"]) else None
+        tip_id = pbir.bounded_object_id(ids["tooltip"].format(page_id=page_id)) if page_spec.get(given["tooltip"]) else None
         page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
         count += _emit(pages_dir, page_id, page, containers, order)
         if tip_id:
@@ -136,7 +136,7 @@ def _write_pages(
                 name: str(wording["overflow_page"]).format(name=page_spec[name], n=n),
                 given["visuals"]: leftover,
             }
-            overflow_id = ids["overflow"].format(page_id=page_id, number=n)
+            overflow_id = pbir.bounded_object_id(ids["overflow"].format(page_id=page_id, number=n))
             page, containers, leftover = PageWriter(overflow_id, more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
             count += _emit(pages_dir, overflow_id, page, containers, order)
             n += 1
@@ -176,6 +176,7 @@ def _result(shown: dict, destination: Path, order: list[str], count: int, contex
         shown["bookmarks"]: len(context.bookmarks),
         shown["warnings"]: list(dict.fromkeys(factory.notes)),
         shown["slot_visuals"]: context.slot_visuals,
+        **({shown["navigation_check"]: context.navigation_check} if context.navigation_check else {}),
     }
 
 
@@ -193,8 +194,8 @@ def _tooltip_spec(page_spec: dict, wording: str, errors: specyaml.Errors) -> dic
 
 def _page_id(index: int, name: str) -> str:
     ids = config.data(*datafiles.REPORT_WRITER)["page_ids"]
-    words = re.sub(ids["name_pattern"], ids["separator"], name.lower()).strip(ids["separator"])[: ids["name_chars"]]
-    return ids["page"].format(number=index + 1, name=words)
+    words = re.sub(ids["name_pattern"], ids["separator"], name.lower()).strip(ids["separator"])
+    return ids["page"].format(number=index + 1, name=words)[: pbir.PAGE_VISUAL_ID_MAX_LENGTH]
 
 
 def _emit(pages_dir: Path, page_id: str, page: dict, containers: list[dict], order: list[str]) -> int:

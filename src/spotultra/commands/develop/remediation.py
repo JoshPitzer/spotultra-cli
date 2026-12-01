@@ -58,4 +58,4 @@ def _failure(kind: str, ref: str, detail: str) -> dict:
     names = layout.names()
     keys = names["remediation"]
     space = _texts()["evidence"]["space"]
-    return {keys["kind"]: kind, keys["ref"]: ref, keys["detail"]: space.join(str(detail).split())[: int(names["limits"]["error_chars"])]}
+    return {keys["kind"]: kind, keys["ref"]: ref, keys["detail"]: space.join(str(detail).split())}

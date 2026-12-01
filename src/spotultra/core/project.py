@@ -237,6 +237,8 @@ def resolve(given: dict, templates: dict, prefix: str | None = None) -> dict:
         if template is None:
             raise ProjectError(library.refusal("unknown_template", template=source[named["template"]], available=config.listed(templates)))
         copied = (keys["parameters"], named["source_m"], named["list_m"], keys["table_m"], named["freshness_m"], named["list_columns"])
+        if named["source_m"] not in given:
+            copied += (named["sample_m"], named["preview_page_m"], named["full_export_bytes"])
         source = {**{k: template[k] for k in copied if k in template}, **source}
     missing = [k for k in (named["source_m"], named["list_m"], keys["table_m"]) if k not in source]
     if missing:

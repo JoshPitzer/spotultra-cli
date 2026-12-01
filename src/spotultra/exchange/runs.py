@@ -317,6 +317,16 @@ class Run:
         command = instructions.authorized(instructions.again(self.given.argv, self.given.project), self.given.approved)
         raise instructions.needs_user(self.subject, workspace, [a.change or layout.tool_name(a.tool) for a in changing], command)
 
+    def reviewed(self, key: str, scope: str) -> bool:
+        if self.record is None:
+            self._start()
+        decisions = self.record[self.keys["decisions"]]
+        if decisions.get(key) == scope:
+            return self.given.approved
+        decisions[key] = scope
+        self._save()
+        return False
+
     def decide(self, key: str, compute: Callable[[], object]):
         store = self.record.setdefault(self.keys["decisions"], {}) if self.record is not None else self.decided
         if key not in store:

@@ -98,13 +98,12 @@ def _pick(data, keys: tuple[str, ...]):
 
 
 def _history(entries: list[dict]) -> list[dict]:
-    out, explained = [], False
+    out = []
     exception, error = layout.names()["members"]["refresh_exception"], layout.names()["evidence"]["error"]
     for entry in entries:
         item = _pick(entry, _REFRESH_KEYS)
-        if not explained and isinstance(entry, dict) and entry.get(exception):
+        if isinstance(entry, dict) and entry.get(exception):
             item[error] = _error(entry[exception])
-            explained = True
         out.append(item)
     return out
 
@@ -113,14 +112,12 @@ def _error(raw: str) -> str:
     if raw:
         names, texts = layout.names(), layout.texts()["evidence"]
         described, coded = names["members"]["error_description"], names["members"]["error_code"]
-        limit = int(names["limits"]["evidence_error_chars"])
         try:
             data = json.loads(raw)
         except ValueError:
             data = {described: str(raw)}
         description = messages.texts()["space"].join(str(data.get(described) or data.get(coded) or "").split())
-        more = texts["more"] if len(description) > limit else ""
-        return texts["error"].format(code=data.get(coded, texts["no_code"]), description=description[:limit], more=more)
+        return texts["error"].format(code=data.get(coded, texts["no_code"]), description=description)
     return ""
 
 

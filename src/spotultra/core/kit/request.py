@@ -2,7 +2,6 @@ import hashlib
 import json
 import uuid
 
-from ... import config, datafiles
 from .. import library
 from . import names
 
@@ -66,9 +65,10 @@ def body(
         keys["run_id"]: kit_run,
         keys["lakehouse"]: {keys["workspace_id"]: workspace, keys["lakehouse_id"]: lakehouse},
         keys["sources"]: [{keys["name"]: source, keys["path"]: read, keys["expand"]: True}],
+        **({"file_profiles": run_settings["file_profiles"]} if run_settings.get("file_profiles") else {}),
         keys["datasets"]: {keys["delta_marker"]: probe["delta_marker"], keys["delta_format"]: probe["delta_format"], keys["formats"]: probe["formats"]},
         keys["budget"]: {**run_settings[chosen["budget"]], keys["size_only"]: size_only, keys["joins_only"]: joins is not None},
-        keys["options"]: {**run_settings[chosen["options"]], keys["listed_values"]: listed()},
+        keys["options"]: dict(run_settings[chosen["options"]]),
         keys["joins"]: joins or [],
         keys["store"]: held,
         keys["refresh"]: refresh,
@@ -89,13 +89,14 @@ def source_body(
     refresh: bool,
 ) -> dict:
     rules = names.route()
-    keys, chosen, shown = rules["request"], rules["settings"], listed()
+    keys, chosen = rules["request"], rules["settings"]
+    shown = run_settings[chosen["options"]][keys["listed_values"]]
     return {
         keys["run_id"]: kit_run,
         keys["lakehouse"]: {keys["workspace_id"]: workspace, keys["lakehouse_id"]: lakehouse},
         keys["source"]: source,
         keys["budget"]: {**run_settings[chosen["budget"]], keys["sample_rows"]: sample_rows, keys["size_only"]: size_only},
-        keys["options"]: {**run_settings[chosen["options"]], keys["listed_values"]: shown, keys["top_values"]: shown, keys["top_values_max_distinct"]: shown},
+        keys["options"]: {**run_settings[chosen["options"]], keys["top_values"]: shown, keys["top_values_max_distinct"]: shown},
         keys["joins"]: joins,
         keys["store"]: held,
         keys["refresh"]: refresh,
@@ -112,13 +113,9 @@ def source_run_id(connection_id: str) -> str:
     return passes["source"].format(connection=connection_id, token=uuid.uuid4().hex[: passes["token_hex_chars"]])
 
 
-def listed() -> int:
-    return config.data(*datafiles.DISCOVERY_PROFILE)["limits"]["listed_values"]
-
-
-def join_checks(pairs: list[tuple]) -> list[dict]:
+def join_checks(pairs: list[tuple], origin: str = "suggested") -> list[dict]:
     keys, name = names.route()["request"], library.exchange_names()["profile_record"]["name"]
-    origin = names.kit_settings()["relationships"]["origins"]["suggested"]
+    origin = names.kit_settings()["relationships"]["origins"][origin]
     return [
         {keys["from"]: t[name], keys["to"]: kt[name], keys["from_columns"]: [c[name]], keys["to_columns"]: [kc[name]], keys["origin"]: origin}
         for t, c, kt, kc, _ in pairs

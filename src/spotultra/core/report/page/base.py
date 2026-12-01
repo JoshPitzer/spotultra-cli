@@ -69,7 +69,7 @@ class Base:
                 self.errors.add(container, key, str(e))
 
     def _next_name(self) -> str:
-        return self._values()["ids"]["visual"].format(page_id=self.id, number=len(self.containers) + 1)
+        return pbir.bounded_object_id(self._values()["ids"]["visual"].format(page_id=self.id, number=len(self.containers) + 1))
 
     def _place(self, box: layout.Box, visual: dict, filters: list[dict] | None = None, hidden: bool = False) -> str:
         vocab, step = pbir.names(), self._values()["order_step"]

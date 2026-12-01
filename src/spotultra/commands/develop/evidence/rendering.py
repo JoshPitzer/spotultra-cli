@@ -124,9 +124,8 @@ def _spent(runs: list[dict], shipped: dict) -> float:
 
 
 def _argv(run: dict) -> str:
-    log, limit, more = layout.names()["run_log"], int(layout.names()["limits"]["evidence_argv_chars"]), layout.texts()["evidence"]["more"]
-    text = messages.texts()["space"].join(run.get(log["argv"]) or [run[log["command"]]])
-    return text if len(text) <= limit else text[: limit - len(more)] + more
+    log = layout.names()["run_log"]
+    return messages.texts()["space"].join(run.get(log["argv"]) or [run[log["command"]]])
 
 
 def _cell(text) -> str:

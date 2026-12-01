@@ -29,6 +29,7 @@ def discover(
     work: target.Work | None = None,
     source_file: str | None = None,
     refresh: bool = False,
+    relationships=(),
 ) -> dict:
     names = layout.names()
     record_keys, shown = names["connection_record"], names["result"]
@@ -39,7 +40,7 @@ def discover(
         raise ProjectError(messages.texts()["not_stored"].format(connection=connection_id))
     stored = raw.read_json(folder / connection.RECORD_FILE)
     if not template and not source_file and not params:
-        profiled = kit_route.discover(root, connection_id, stored, workspace, refresh, work, log)
+        profiled = kit_route.discover(root, connection_id, stored, workspace, refresh or bool(relationships), work, log, relationships=relationships)
         if profiled is not None:
             return profiled
     workspace = context.workspace(workspace, stored)
@@ -54,7 +55,9 @@ def discover(
     source_config = given_source(given) if given is not None else context.template_config(template, values)
     project = Project(folder, context.project_name(source_name, connection_id), workspace, source_config, connection_id, catalog=root)
     with ExitStack() as transaction:
-        result = discover_cmd.run(project, work, say, replace, project.work / DISCOVERY_DIR / names["work_files"]["model_draft"], transaction=transaction)
+        result = discover_cmd.run(
+            project, work, say, replace, project.work / DISCOVERY_DIR / names["work_files"]["model_draft"], transaction=transaction, relationships=relationships
+        )
         model_id, removed, deleted = _discovery_removed(result, names, shown, work, workspace, say)
         transaction.enter_context(publication.restore_on_error(folder / connection.RECORD_FILE))
         with work.run.retry_local_failure():
@@ -132,5 +135,6 @@ def _discovered(connection_id, source_name, workspace, folder, record_keys, show
         shown["joins"]: result.get(shown["joins"]),
         shown["deleted"]: deleted,
         shown["definition"]: profile[record_keys["definition"]],
+        **({"documented_relationships": result["documented_relationships"]} if "documented_relationships" in result else {}),
         shown["next"]: messages.texts()["next_discovered"],
     }

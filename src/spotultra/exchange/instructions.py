@@ -63,6 +63,15 @@ def needs_user(subject: layout.Subject, workspace: str, changes: list[str], comm
     return NeedsUser(layout.texts()["keys"]["needs_user"], content, content[keys["text"]])
 
 
+def review_read(subject: layout.Subject, workspace: str, given, notice: str) -> NeedsUser:
+    keys = layout.texts()["instruction"]
+    command = again(given.argv, given.project)
+    command = authorized(command, approved=True) if given.authorized else [*command, option("approved")]
+    shown = layout.texts()["needs_user"]["review_read"].format(notice=notice, then=shlex.join(command))
+    content = {keys["subject"]: subject.value, keys["workspace"]: workspace, keys["then"]: command, keys["text"]: shown}
+    return NeedsUser(layout.texts()["keys"]["needs_user"], content, shown)
+
+
 def needs_workspace(kind: str, command: list, **values) -> NeedsUser:
     keys, words = layout.texts()["instruction"], layout.texts()["needs_workspace"]
     filled = words[kind].format(then=shlex.join(command), **values)

@@ -112,7 +112,7 @@ def test_runtime_binds_approved_limits_and_returns_partial_on_repeat_cursor(cata
     req["source"]["resolved"] = descriptor()
     assert api.pipeline(req)["stage"] == "planned"
     req["budget"]["size_only"] = False
-    req["budget"]["max_rows_profiled"] += 1
+    req["budget"]["max_inventory_objects"] += 1
     with pytest.raises(ValueError, match="plan"):
         api.pipeline(req)
     assert [p for p, _ in api.calls] == ["assets/catalog", "assets/catalog"]
@@ -123,15 +123,25 @@ def test_runtime_binds_approved_limits_and_returns_partial_on_repeat_cursor(cata
     assert attempt["status"] == "partial" and attempt["protocol_error"]
 
 
-def test_reply_budget_and_partial_only_version_retry(catalog_root):
+def test_unreadable_page_and_partial_only_version_retry(catalog_root):
     api = Workshop()
     req = _body(catalog_root, "limited", True, refresh=True)
     req["source"]["resolved"] = descriptor()
-    req["budget"]["max_scan_bytes_total"] = 8
+    read = api.lake.protocol_reply
+
+    def unreadable_page(path):
+        if "inventory_1" in path:
+            raise MemoryError
+        return read(path)
+
+    api.lake.protocol_reply = unreadable_page
     attempt = api.pipeline(req)
     assert attempt["status"] == "partial" and attempt["stored"]["status"] == "partial"
     req["run_id"], req["refresh"] = "retry", False
-    req["budget"]["max_scan_bytes_total"] = 4096
+    assert req["source"]["name"] in attempt["protocol_error"]
+    assert "inventory_1" in attempt["protocol_error"] and "MemoryError" in attempt["protocol_error"]
+    assert "Retained 2 discovered objects and 0 row counts" in attempt["protocol_error"]
+    api.lake.protocol_reply = read
     assert api.pipeline(req)["stage"] == "planned"
     req["budget"]["size_only"] = False
     complete = api.pipeline(req)
@@ -209,10 +219,11 @@ def test_inventory_limit_preserves_only_admitted_objects(catalog_root):
     api = Workshop()
     req = _body(catalog_root, "limited_inventory", True, refresh=True)
     req["source"]["resolved"] = descriptor()
-    req["budget"]["max_rows_profiled"] = 2
+    req["budget"].update(max_inventory_objects=2, sample_rows=1)
     result = api.pipeline(req)
     assert result["status"] == result["stored"]["status"] == "partial"
     assert {row["source"] for row in result["tables"]} == {"rack.a", "rack/a"}
+    assert "2 objects" in result["protocol_error"]
 
 
 @pytest.mark.parametrize("extra", [0, 1, 2])
@@ -332,15 +343,21 @@ def test_over_limit_continuation_finishes_partial_and_reuses_last_complete(catal
     assert api.pipeline(req)["tables"] == previous["tables"] and not api.calls
 
 
-def test_no_count_approval_after_inventory_consumes_last_reply_byte(catalog_root):
+@pytest.mark.parametrize("limiting_budget", ["max_scan_bytes_per_source", "max_scan_bytes_total"])
+def test_protocol_inventory_and_counts_complete_above_scan_budget(catalog_root, limiting_budget):
     api = Workshop()
-    req = _body(catalog_root, "last_byte", True, refresh=True)
+    req = _body(catalog_root, "small_scan_budget", True, refresh=True)
     req["source"]["resolved"] = descriptor()
-    reply = json.dumps({"response": {"assets": [{"ref": "one", "props": [], "stats": "available"}]}, "after": None})
-    api.get = lambda item: reply
-    req["budget"]["max_scan_bytes_total"] = len(reply.encode())
+    req["budget"].update(sample_rows=1)
+    req["budget"][limiting_budget] = 1
+    plan = api.pipeline(req)
+    assert plan["stage"] == "planned" and plan["protocol_plan"]["inventory_bytes"] > 1
+    assert "remaining_bytes" not in plan["protocol_plan"]
+    assert [path for path, _ in api.calls] == ["assets/catalog", "assets/catalog"]
+    req["budget"]["size_only"] = False
     result = api.pipeline(req)
-    assert result["status"] == "partial" and result["stage"] == "done" and "protocol_plan" not in result
+    assert result["status"] == "ok"
+    assert {row["source"]: row["rows_total"] for row in result["tables"]} == {"rack.a": 17, "rack/a": 0, "third": None}
 
 
 def test_public_discovery_follows_large_inventory_within_configured_budgets(catalog_root, tenant, capsys):
@@ -403,3 +420,40 @@ def test_count_uses_profile_store_long_representation(catalog_root, count, statu
         assert "64-bit rows_total" in result["protocol_error"] and all(row["rows_total"] is None for row in result["tables"])
     else:
         assert [row["rows_total"] for row in result["tables"] if row["rows_total"] is not None] == [count, count]
+
+
+def test_protocol_request_budget_is_independent_of_batch_and_oversize_object_does_not_block_others(catalog_root):
+    api = Workshop()
+    req = _body(catalog_root, "independent-size", True, refresh=True)
+    req["source"]["resolved"] = descriptor()
+    obj = "long" + "a" * 400
+    original = api.get
+
+    def get(item):
+        if item["path"] == "assets/catalog":
+            return json.dumps({"response": {"assets": [{"ref": name, "stats": "available", "props": []} for name in ["rack.a", obj]]}, "after": None})
+        return original(item)
+
+    api.get = get
+    req["budget"].update(request_bytes=100, batch_max_bytes=350)
+    plan = api.pipeline(req)
+    assert plan["stage"] == "planned" and obj in plan["transport_errors"]
+    req["budget"]["size_only"] = False
+    result = api.pipeline(req)
+    assert result["status"] == "partial"
+    assert {r["source"]: r["status"] for r in result["tables"]} == {"rack.a": "ok", obj: "skipped"}
+    assert next(r for r in result["tables"] if r["source"] == "rack.a")["rows_total"] is not None
+
+
+def test_encoded_request_limit_is_checked_independently_of_dispatch(catalog_root):
+    req = _body(catalog_root, "separate-request", True)
+    req["source"]["resolved"] = descriptor()
+    api = Workshop()
+    req["budget"].update(request_bytes=4096, batch_max_bytes=20)
+    target = api.cells["protocol_target"](req, None, "row_count", identity="rack.a")
+    q = api.cells["protocol_question"](req, "row_count", 1, "rack.a", target)
+    with pytest.raises(api.cells["OversizeQuestion"], match="configured batch"):
+        api.cells["cut_batch"]([q], req["budget"])
+    req["budget"].update(request_bytes=4, batch_max_bytes=None)
+    with pytest.raises(ValueError, match="request limit"):
+        api.cells["protocol_target"](req, None, "row_count", identity="rack.a")

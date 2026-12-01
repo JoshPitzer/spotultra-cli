@@ -2,6 +2,7 @@ from pathlib import Path
 
 from .....core import storage
 from .....core.catalog import content as catalog_content
+from .....core.catalog import install as catalog_install
 from .....core.catalog import layout as catalog_layout
 from .....core.catalog import packaged as catalog_packaged
 from .....core.catalog import records as catalog_records
@@ -52,6 +53,7 @@ def install(root: Path) -> dict:
         if not path.is_file():
             raise ProjectError(messages["asset_missing"].format(path=path))
         files[str(relative)] = path.read_bytes()
+    authoring_home = catalog_install.migrate_visual_authoring(root)
     installed = []
     for name, data in files.items():
         destination = home / name
@@ -60,10 +62,10 @@ def install(root: Path) -> dict:
         storage.atomic_write(destination, data)
         installed.append(name)
     for name, data in authoring_files.items():
-        destination = home.parent / name
+        destination = authoring_home.parent / name
         if not destination.is_file() or destination.read_bytes() != data:
             storage.atomic_write(destination, data)
-            installed.append(name)
+            installed.append(str(destination.relative_to(root)))
     shown = keys["listing"]
     return {
         shown["catalog"]: str(root),

@@ -1,12 +1,14 @@
+import json
 import random
 import re
 from pathlib import Path
 
 import pytest
 from catalog_test_support import WORKSPACE
-from exchange_test_support import replay
+from exchange_test_support import replay, serving
 from visual_test_support import template_rules
 
+from spotultra.cli import app
 from spotultra.commands.develop import check, verify
 from spotultra.commands.operate import query as query_cmd
 from spotultra.commands.shared import state
@@ -196,15 +198,11 @@ def _literal(code, text):
 
 
 def _simulate(values):
-    item = dax.escaped("X", 64)
-    bound = re.fullmatch(rf"IF\(LEN\(X\) > (\d+), {_LITERAL}, (.*)\)", item)
-    steps = re.findall(rf", {_LITERAL}, {_LITERAL}\)", bound.group(4))
+    item = dax.escaped("X")
+    steps = re.findall(rf", {_LITERAL}, {_LITERAL}\)", item)
     separator = re.fullmatch(rf"CONCATENATEX\(T, I, {_LITERAL}, O, ASC\)", dax.joined("T", "I", "O"))
     out = []
     for value in values:
-        if len(value) > int(bound.group(1)):
-            out.append(_literal(bound.group(2), bound.group(3)))
-            continue
         for old_code, old_text, new_code, new_text in steps:
             value = value.replace(_literal(old_code, old_text), _literal(new_code, new_text))
         out.append(value)
@@ -223,8 +221,11 @@ def test_escaped_join_round_trips_through_the_generated_chain(values):
     assert dax.split_joined(_simulate(values)) == (values, 0)
 
 
-def test_escaped_join_marks_long_values_without_cutting():
-    assert dax.split_joined(_simulate(["short", "y" * 65, "z" * 300])) == (["short"], 2)
+def test_escaped_join_keeps_long_values_and_decodes_old_markers():
+    values = ["short", "y" * 65, "z" * 300, dax.LONG]
+    encoded = _simulate(values)
+    assert dax.split_joined(encoded) == (values, 0)
+    assert dax.split_joined(encoded + dax.SEPARATOR + dax.LONG) == (values, 1)
 
 
 def test_escaped_join_fuzz():
@@ -242,11 +243,26 @@ def _xml_valid(code: int) -> bool:
 def test_every_unichar_in_generated_dax_is_xml_valid():
     from spotultra.core.discovery import profile
 
-    generated = [profile.stats_query(), profile.presence_query(), profile.sample_query(), dax.escaped("X", 1), dax.joined("T", "I", "O")]
+    generated = [profile.stats_query(100), profile.presence_query(), profile.sample_query(100), dax.escaped("X"), dax.joined("T", "I", "O")]
     sources = [p.read_text() for p in Path(dax.__file__).parents[1].rglob("*.py")]
     codes = [int(n) for text in generated + sources for n in re.findall(r"UNICHAR\((\d+)\)", text)]
     assert codes and all(_xml_valid(c) for c in codes), codes
     assert all(_xml_valid(ord(ch)) for text in generated for ch in text)
+
+
+def test_query_table_shows_all_returned_rows_unless_limited(project_dir, tenant, capsys):
+    _deployed(project_dir)
+    healthy = [{"Record": str(n)} for n in range(1, 51)]
+    rows = [*healthy, {"Record": "51", "Issue": "missing key"}]
+    tenant.query = lambda text: rows
+    command = ["query", "EVALUATE 'Order'", "-p", str(project_dir), "--authorized-by-user"]
+    with serving(tenant):
+        app.main(command)
+        assert capsys.readouterr().out.splitlines() == ["Record\tIssue", *(row["Record"] + "\t" for row in healthy), "51\tmissing key"]
+        app.main([*command, "--max-rows", "50"])
+        assert capsys.readouterr().out.splitlines() == ["Record", *(row["Record"] for row in healthy), "... 1 more rows"]
+        app.main([*command, "--json", "--max-rows", "50"])
+        assert json.loads(capsys.readouterr().out) == rows
 
 
 def test_query_cells_escape_tab_newlines_and_backslash():
@@ -292,9 +308,15 @@ def test_check_rejects_variables_named_after_dax_functions(project_dir):
     assert "VAR MinA" in message and "check 'rows': VAR id" in message
 
 
-def test_check_warns_past_the_check_budget(project_dir):
-    (project_dir / "checks.yaml").write_text("".join(f'- {{name: c{i}, dax: "COUNTROWS(Order)", expect: 0, source: structural}}\n' for i in range(61)))
+def test_sixty_one_checks_validate_and_all_run(project_dir, tenant):
+    names = [f"c{i}" for i in range(61)]
+    (project_dir / "checks.yaml").write_text("".join(f'- {{name: {name}, dax: "COUNTROWS(Order)", expect: 0, source: structural}}\n' for name in names))
     result = check.run(opening.open_project(project_dir), None)
-    assert result["checks"] == 61 and any("61 checks" in w and "about 50" in w for w in result["warnings"])
-    (project_dir / "checks.yaml").write_text("".join(f'- {{name: c{i}, dax: "COUNTROWS(Order)", expect: 0, source: structural}}\n' for i in range(60)))
-    assert check.run(opening.open_project(project_dir), None)["warnings"] == []
+    assert result["checks"] == len(names) and result["warnings"] == []
+
+    _deployed(project_dir)
+    tenant.query = lambda query: [{alias: 0 for alias in re.findall(r'"(c\d+)"', query)}]
+    verified = replay(
+        tenant, project_dir, lambda project, work: verify.run(project, work, include_report=False, parts=("checks",), full=True), command="verify"
+    )
+    assert [(c["name"], c["status"]) for c in verified["checks"]] == [(name, "pass") for name in names]

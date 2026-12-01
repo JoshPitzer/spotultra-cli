@@ -50,7 +50,7 @@ def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, caps
     assert code == 0, err
     assert kit_items.notebook_parts() == notebook
     api = Workshop()
-    api.lake.protocol_bytes = lambda path, limit: api.lake.answers[path]
+    api.lake.protocol_bytes = lambda path: api.lake.answers[path]
     calls = []
     token = "p/? +42"
     broken = False
@@ -141,7 +141,7 @@ def test_sql_server_adapter_uses_connection_and_records_loaded_wheel_member(cata
     code, _, err = drive(["profile-source", "check", spec["name"]], tenant, capsys)
     assert code == 0, err
     api = Workshop()
-    api.lake.protocol_bytes = lambda path, limit: api.lake.answers[path]
+    api.lake.protocol_bytes = lambda path: api.lake.answers[path]
     queries = []
     assembled = []
     build = pipeline.definition
@@ -251,7 +251,7 @@ def test_approval_admits_the_serialized_post_at_the_exact_batch_boundary(catalog
         {"source": "stations", "structure": "tabular", "proven": False, "slot": {"transport": "managed_http"}},
     )
     api = Workshop()
-    api.lake.protocol_bytes = lambda path, limit: api.lake.answers[path]
+    api.lake.protocol_bytes = lambda path: api.lake.answers[path]
     calls = []
     adapter, _ = adapters.installed("station_archive")
     sample = dict(adapters.read_request(adapter, {"network": "NW"}, "row_count", "x", None, 8192), name="row_count_1", file="row_count_1.txt")
@@ -270,12 +270,12 @@ def test_approval_admits_the_serialized_post_at_the_exact_batch_boundary(catalog
     assert len(json.dumps([post], ensure_ascii=False, separators=(",", ":")).encode()) == 249
     bound = 249 - shortage
     settings = catalog_root / "_settings/discovery.yaml"
-    settings.write_text(settings.read_text().replace("batch_max_bytes: 2000000", f"batch_max_bytes: {bound}"))
+    settings.write_text(settings.read_text().replace("batch_max_bytes: null", f"batch_max_bytes: {bound}"))
     calls.clear()
     code, result, err = drive(cmd, tenant, capsys, authorize=False)
     assert [r["method"] for r in calls] == ["GET"]
     if shortage:
-        assert code == 2 and "pipeline batch" in err and not result
+        assert code == 2 and "configured batch" in err and not result
         record = next(json.loads(v) for p, v in api.lake.files.items() if p.endswith("/source.json"))
         assert record["status"] == "ok" and record["attempt"]["status"] == "partial"
     else:
@@ -325,7 +325,7 @@ def test_installing_a_new_managed_copy_binding_and_driver_preserves_common_noteb
     }
     calls, compiled = [], []
     api = Workshop()
-    api.lake.protocol_bytes = lambda path, limit: api.lake.answers[path]
+    api.lake.protocol_bytes = lambda path: api.lake.answers[path]
 
     def read(item):
         path = item["folder"] + "/" + item["leaf"]

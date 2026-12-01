@@ -3,10 +3,35 @@ from pathlib import Path
 import yaml
 
 from .... import config, datafiles
-from ....core import library
+from ....core import library, specyaml
+from ....core.discovery import documented
+from ....core.model.parsing import member_spec
 from ....core.project import PROJECT_FILE
 from ....errors import ProjectError
 from ....exchange import instructions, layout
+
+
+def relationship_option(command):
+    command.arg(instructions.option("relationship"), action="append", nargs=2, metavar=("PAIR", "SOURCE"))
+
+
+def relationships(items):
+    mappings = []
+    parents = {}
+    for expression, citation in items or []:
+        errors = specyaml.Errors()
+        rel = member_spec.parsed_relationship(expression, errors, None, None)
+        errors.check()
+        if not citation.strip() or not rel.active or rel.both_directions:
+            raise ProjectError(instructions.text("relationship_form"))
+        child, parent = (rel.from_table, rel.from_column), (rel.to_table, rel.to_column)
+        key, target = (tuple(v.casefold() for v in end) for end in (child, parent))
+        if parents.setdefault(key, target) != target:
+            raise ProjectError(instructions.text("relationship_conflict", table=child[0], column=child[1], first=parents[key], second=parent))
+        mapping = documented.Mapping(expression, citation.strip(), child, parent)
+        if mapping not in mappings:
+            mappings.append(mapping)
+    return mappings
 
 
 def params(items) -> dict[str, str]:

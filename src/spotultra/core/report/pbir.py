@@ -16,6 +16,7 @@ def _values() -> dict:
 
 
 SCHEMA = names()["schema"]["root"]
+PAGE_VISUAL_ID_MAX_LENGTH = _values()["page_visual_id_max_length"]
 
 
 def schema_url(name: str) -> str:
@@ -258,6 +259,12 @@ def gradient(low: str, high: str, nulls: str, measure_field: dict) -> dict:
         }
     }
     return {fill["solid"]: {fill["color"]: {query["expr"]: {query["fill_rule"]: {query["input"]: measure_field, query["fill_rule"]: rule}}}}}
+
+
+def bounded_object_id(candidate: str) -> str:
+    if len(candidate) <= PAGE_VISUAL_ID_MAX_LENGTH:
+        return candidate
+    return uuid.uuid5(uuid.NAMESPACE_URL, candidate).hex
 
 
 def stable_id(prefix: str, *parts: str) -> str:

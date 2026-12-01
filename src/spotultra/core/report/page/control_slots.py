@@ -67,6 +67,38 @@ class ControlSlots(Base):
         self.context.control_bookmarks.append((identity, target))
         return {props["type"]: pbir.literal(links["bookmark"]), props["bookmark"]: pbir.literal(target)}
 
+    def _navigation_fillers(self, held):
+        if not held:
+            return []
+        pages = [page for page, target in self.context.ids.items() if target in self.context.shown]
+        individual = len(held) > 1 or bool(held[0].navigation)
+        texts = self._texts()
+        if individual and len(held) < len(pages):
+            missing = ", ".join(repr(page) for page in pages[len(held) :])
+            problem = texts["navigation_capacity"].format(held=len(held), count=len(pages), missing=missing)
+            self.errors.add(self.report, self._keys()["pages"], problem)
+            return []
+        label = "fixed_navigation_checked" if individual else "native_navigation_used"
+        self.context.navigation_check = texts[label].format(count=len(pages), pages=", ".join(repr(page) for page in pages))
+        if individual:
+            return [lambda box, slot=slot, page=page: self._checked_navigation_item(slot, page) for slot, page in zip(held, pages, strict=False)]
+        return [lambda box: self._place(self.factory.navigation_room(box, len(pages)), self.factory.navigation(box))]
+
+    def _checked_navigation_item(self, slot: slots.Slot, page: str) -> None:
+        self._navigation_item(slot, page)
+        vocab = pbir.names()
+        visual = self.containers[-1][vocab["visual"]["visual"]]
+        objects, props = vocab["objects"], vocab["properties"]
+        controls = vocab["visual_config"]
+        links = visual.get(controls["container_objects"], {}).get(objects["visual_link"], [])
+        bindings = [entry.get(objects["properties"], {}) for entry in links]
+        target = pbir.literal(self.context.ids[page])
+        kind = pbir.literal(vocab["link_types"]["page_navigation"])
+        action = visual.get(controls["visual_type"]) == vocab["visual_types"]["action_button"]
+        enabled = [link for link in bindings if link.get(props["show"]) == pbir.literal(True)]
+        if not action or not any(link.get(props["type"]) == kind and link.get(props["navigation_section"]) == target for link in enabled):
+            self.errors.add(self.spec, self._keys()["page_name"], self._texts()["navigation_target"].format(page=page))
+
     def _navigation_item(self, slot: slots.Slot, page: str) -> None:
         if not slot.navigation:
             self._place(slot.box, self._page_button(page))

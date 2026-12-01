@@ -11,7 +11,6 @@ from spotultra.cli import app
 from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.core import visual_vocabulary
 from spotultra.core.catalog import content as catalog_content
-from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
 
@@ -93,7 +92,7 @@ def test_staging_shares_one_catalog_read_per_command_without_preview_bindings(ca
         reads.clear()
         app.main(["example", *args, "--json"])
         result = json.loads(capsys.readouterr().out)
-        assert reads == [preview / visual_vocabulary.CATALOG_FILE, catalog_root / catalog_layout.SETTINGS_DIR]
+        assert reads == [preview / visual_vocabulary.CATALOG_FILE, catalog_content.visual_authoring_dir(catalog_root).parent]
         return result
 
     image = tmp_path / "input.png"

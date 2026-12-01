@@ -168,7 +168,7 @@ def test_a_query_error_with_a_known_code_carries_its_guidance(built_report, tena
     tenant.query = execute
     [error] = _verify(tenant, built_report, parts=("visuals",))["visuals"]["errors"]
     advice = layout.texts()["known_errors"]["codes"]["3242262754"]
-    shown = f'Overview / tableEx "Orders" [Id, Revenue]: {message[: layout.names()["limits"]["error_chars"]]}'
+    shown = f'Overview / tableEx "Orders" [Id, Revenue]: {message}'
     assert error == (f"{shown}\n{advice}" if guided else shown)
     assert ("give the column `source_type: true`" in error) is guided
 
@@ -309,6 +309,20 @@ def test_shaped_checks_query_groups_sets_and_ranges(built, tenant):
     assert by_name["total"]["status"] == "pass"
     assert by_name["per seg"]["status"] == "FAIL" and by_name["per seg"]["detail"] == "1 of 2 groups:\nB (BLANK)"
     assert any("COUNTROWS('Customer')" in q for q in sent) and any(q.startswith('EVALUATE ROW("c0", [Revenue]') for q in sent)
+
+
+def test_checks_list_every_offending_value_and_failed_group(built, tenant):
+    built.path("checks.yaml").write_text(
+        '- {name: allowed, column: "Customer[Segment]", in: [A], source: structural}\n'
+        '- {name: grouped, dax: "[Revenue]", by: "Customer[Segment]", expect: 0, source: structural}\n'
+    )
+    rows = [{"Customer[Segment]": f"Segment {i}", "v": i} for i in range(1, 15)]
+    _stub(tenant, rows=lambda query: rows if " IN {" in query else [*rows, {"Customer[Segment]": "A", "v": 0}])
+    allowed, grouped = _verify(tenant, built, include_report=False, full=True, parts=("checks",))["checks"]
+    details = [f"Segment {i} ({i})" for i in range(1, 15)]
+    assert allowed["got"] == grouped["got"] == 14
+    assert allowed["detail"].splitlines() == ["other values:", *details]
+    assert grouped["detail"].splitlines() == ["14 of 15 groups:", *details]
 
 
 def test_scalar_nonblank_expectation(built, tenant):

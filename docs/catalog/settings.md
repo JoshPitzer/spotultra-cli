@@ -1,10 +1,10 @@
 # Settings
 
-`_settings/` at the catalog root holds every default the user may change. SpotUltra reads these files, and only these, at run time; the package is never a fallback, and a missing file is an error.
+`_settings/` at the catalog root holds catalog settings. Report templates live in the data folder’s `_templates/interactive-reports/`. Shared visual-authoring capabilities live in `catalog/capabilities/interactive-reports/visual-authoring/`. SpotUltra reads these files, and only these, at run time; the package is never a fallback, and a missing file is an error.
 
 ## How settings get into a catalog
 
-`catalog init` copies the package’s `src/spotultra/data/settings/` tree into the catalog's `_settings/`; run again in an existing catalog, it adds the files and the YAML keys a newer SpotUltra ships that the catalog lacks, and keeps every value the catalog holds; `--force` rewrites every file, keeping a chosen default template or logo while it exists. It gives the shipped template a catalog-specific GUID and records the default in `report-templates.json`. It saves the theme’s initial primary and named colours in `report-templates/palette-baseline.yaml`. Template promotion compares the selected template with that catalog baseline when applying a reviewed image palette, preserving hand-set colours.
+`catalog init` installs catalog settings from the package’s `src/spotultra/data/settings/` tree into the catalog's `_settings/`, and report-template defaults into the data folder’s `_templates/interactive-reports/`; run again in an existing catalog, it adds the files and the YAML keys a newer SpotUltra ships that the catalog lacks, and keeps every value the catalog holds; `--force` rewrites every file, keeping a chosen default template or logo while it exists. It migrates an existing `catalog/_settings/report-templates/` directory to `_templates/interactive-reports/` when the destination is absent and refuses if both locations exist. It also migrates `_settings/visual-authoring/` to `capabilities/interactive-reports/visual-authoring/`, preserving custom definitions and refusing conflicting directories. It installs report templates separately from catalog settings and gives the shipped template a catalog-specific GUID and records the default in `report-templates.json`. It saves the theme’s initial primary and named colours in `_templates/interactive-reports/palette-baseline.yaml`. Template promotion compares the selected template with that catalog baseline when applying a reviewed image palette, preserving hand-set colours.
 
 ## What is there
 
@@ -13,25 +13,6 @@ _settings/
   README.md                   what each setting holds
   discovery.yaml              the rows `discover` reads of each table
   naming-conventions.yaml     how deployed items are named from the project name
-  report-templates/
-    report-templates.json     which template is the default: `default`, its GUID
-    palette-baseline.yaml     primary and named colours used when applying a reviewed image palette
-    _logos/                   the catalog's logos, one image per logo named by the logo (spotultra-logo ships), and
-                              default-logo.json naming the default; a template with a logo slot stores its own copy,
-                              the default at creation unless `--logo` names another; `report-template logo` maintains it
-    <template-id>/
-      report-template.json    the template's record: report_template (its GUID), name, created_utc, modified_utc
-      theme.yaml              colours, fonts and the brand: the company name and the logo the header or footer shows
-      layout.yaml             where things go on a page: the canvas, the regions it is carved into and their order, the
-                              buttons, the page budgets, the tooltip page and the fit estimates
-      visuals.yaml            the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options;
-                              Power BI's core visuals are all here
-      rules.yaml              authoring policy: the card zero-display companion, the slow-grid warning, the discovery recency gap,
-                              the data-label default per chart shape, the slicer words and their default modes, the authoring
-                              limits, the report behaviours, the prior-year measure words, the default date format
-      power-bi-theme.yaml     the Power BI theme written into every report, with slots filled from theme.yaml and layout.yaml at build
-      styles.yaml             how each visual the report writer makes is formatted, with the same slots
-      assets/                 the template's images, for its logo and page background; `report-template asset` maintains it
   _processing/_images/        the example report images the user shared, raw material any template may be judged against:
                               manifest.json (example, extension, sha256, shared_utc), _raw/<guid>.<ext> as shared, and
                               _stage/<guid>/ with what `spotultra example` made of it: the target images and stage.json,
@@ -40,9 +21,33 @@ _settings/
   preview/
     model.yaml                the template preview's semantic model: small invented data written into the model, no source
     report.yaml               the default preview composition: pages and catalog component selections, on that model
+
+_templates/interactive-reports/   at the data folder root, beside catalog/
+  report-templates.json     which template is the default: `default`, its GUID
+  palette-baseline.yaml     primary and named colours used when applying a reviewed image palette
+  _logos/                   the catalog's logos, one image per logo named by the logo (spotultra-logo ships), and
+                            default-logo.json naming the default; a template with a logo slot stores its own copy,
+                            the default at creation unless `--logo` names another; `report-template logo` maintains it
+  <template-id>/
+    report-template.json    the template's record: report_template (its GUID), name, created_utc, modified_utc
+    theme.yaml              colours, fonts and the brand: the company name and the logo the header or footer shows
+    layout.yaml             where things go on a page: the canvas, the regions it is carved into and their order, the
+                            buttons, the page budgets, the tooltip page and the fit estimates
+    visuals.yaml            the visual vocabulary of report.yaml: each key, its Power BI visual, style, field roles and options;
+                            Power BI's core visuals are all here
+    rules.yaml              authoring policy: the card zero-display companion, the slow-grid warning,
+                            the data-label default per chart shape, the slicer words and their default modes, the authoring
+                            limits, the report behaviours, the prior-year measure words, the default date format
+    power-bi-theme.yaml     the Power BI theme written into every report, with slots filled from theme.yaml and layout.yaml at build
+    styles.yaml             how each visual the report writer makes is formatted, with the same slots
+    assets/                 the template's images, for its logo and page background; `report-template asset` maintains it
 ```
 
 A setting that fits one file is one file here; a setting with many parts gets its own directory.
+
+### Discovery value lists
+
+In `_settings/discovery.yaml`, edit `profiling.options.listed_values` to set the maximum number of distinct values a column can have for its full value list to be collected. The default is 100. At 250, discovery lists all values for columns with up to 250 distinct values. Power Query also samples up to 250 distinct nonempty text values per column for type hints, including columns with more than 250 distinct values. At 0, discovery omits value lists and Power Query uses only the minimum and maximum for type hints. Refresh an existing connection profile to collect values under a changed threshold.
 
 ### Naming conventions
 
@@ -55,7 +60,7 @@ discovery: "{name} Discovery"
 probe: "{name} Probe"
 ```
 
-`check` holds every project to the convention and names the expected value, so changing a convention is a decision the user makes in this file, not something an agent drifts from.
+Set `name` in `model.yaml` or `report.yaml` to override the catalog default for that item. Omit it to follow the current convention.
 
 ### Report templates
 
@@ -86,7 +91,7 @@ Tables and matrices share their column-header, value and grid formatting. The wr
 
 Every read of the template validates it, so `check`, `report build`, `ship`, `discover`, `edit` and `guide` all refuse a bad template the same way: every key the writer reads from the six files is checked by name and kind (a number where a number is read, true or false for a behaviour, a slicer default that is one of the modes, a wording that uses only its placeholders, a visual kind with its Power BI visual, style and roles), so a missing or malformed value is a named refusal with the file, never a Python error. A project's `theme:` override in `spotultra.yaml`, and the `theme:` and `size:` of `report.yaml`, merge into nested values (`layout: {fit: {inner: 40}}` changes one number of layout.yaml); the same merge is what the writer builds with, what `check` validates and what the guide prints. Unknown keys are refused at every level of the six files, except where a template may add its own: `colors` and `fonts` in theme.yaml, which slots may name, and power-bi-theme.yaml, which is Power BI's own format. Partial slots such as `{{fonts.grid}}pt` are refused.
 
-`rules.yaml` holds authoring policy, the defaults the writer applies when `report.yaml` does not say: `labels` (whether a chart shows data labels by default, with its own answer for a time axis, a series split and several measures; `labels: true|false` on a visual overrides it), `slicers` (the words a slicer may carry after its column, each mapped to Power BI's mode, the default when none is written, and the default for a date column), `limits` (how many views a page holds, how many figures a strip holds, how many reference labels a card holds, whether a card or strip label must fit on one line), `behaviour` (whether slicers on one column stay in step across pages and whether that covers the field and the filter, whether a button's click filters other visuals, whether a page's charts carry its card measures as hover tooltips, whether a labelled single-measure bar or column chart gets the value gradient, whether a visual the report names shows that name as its title, and the report's own settings), `prior_year` (the names, descriptions, formats, points scale and display folder of the measures `compare:` declares in model.yaml, over `{measure}`), `formats` (the display format a date column gets when model.yaml gives none), `model` (the words the model writes that a report can show: the measures table and its description, the folder of code columns, the key and sort suffixes, the culture, where a code column's `else` label sorts), `draft` (what `discover` writes into the draft model.yaml and what `compare:` relies on: the date table, its date column and calendar expression, the other calendar columns' names and formats, the quarter label over `{year}` and `{quarter}`, whether source names are split into words, the split date-time suffixes, the freshness table and measure), `verify` (the seconds from which a visual's query is reported slow), with `card_zero`, `grid_cost` and `recency` as before. `check` refuses a missing section.
+`rules.yaml` holds authoring policy, the defaults the writer applies when `report.yaml` does not say: `labels` (whether a chart shows data labels by default, with its own answer for a time axis, a series split and several measures; `labels: true|false` on a visual overrides it), `slicers` (the words a slicer may carry after its column, each mapped to Power BI's mode, the default when none is written, and the default for a date column), `limits` (how many views a page holds, how many figures a strip holds, how many reference labels a card holds, whether a card or strip label must fit on one line), `behaviour` (whether slicers on one column stay in step across pages and whether that covers the field and the filter, whether a button's click filters other visuals, whether a page's charts carry its card measures as hover tooltips, whether a labelled single-measure bar or column chart gets the value gradient, whether a visual the report names shows that name as its title, and the report's own settings), `prior_year` (the names, descriptions, formats, points scale and display folder of the measures `compare:` declares in model.yaml, over `{measure}`), `formats` (the display format a date column gets when model.yaml gives none), `model` (the words the model writes that a report can show: the measures table and its description, the folder of code columns, the key and sort suffixes, the culture, where a code column's `else` label sorts), `draft` (what `discover` writes into the draft model.yaml and what `compare:` relies on: the date table, its date column and calendar expression, the other calendar columns' names and formats, the quarter label over `{year}` and `{quarter}`, whether source names are split into words, the split date-time suffixes, the freshness table and measure), `verify` (the seconds from which a visual's query is reported slow), with `card_zero` and `grid_cost` as before. `check` refuses a missing section.
 
 The authoring guide states none of these numbers itself. `spotultra guide` prints a template section from the catalog's template at print time (canvas, budgets, header slicers, limits, label fits, the visual vocabulary), so a changed template changes the guide the builder reads, and the guide stays within its size budget because the section replaces words in the body rather than adding to them.
 
@@ -98,7 +103,7 @@ The authoring guide states none of these numbers itself. `spotultra guide` print
 
 A template is judged by its appearance on synthetic content. There is one shared semantic model at `_settings/preview/model.yaml`, with catalog-owned `model_rules`. It contains dates, regions/geography, products, customers, synthetic sales, project dates and completion measures. An example image supplies design, never required business fields or another model.
 
-`_settings/visual-authoring/` holds one YAML definition per standard native visual. Its `index.yaml` declares the shared placement, size and container slots and maps each native identifier to its own file, such as `treemap.yaml`. Each visual file declares named slots for its labels, axes, legends, marks, headers, cells and other supported parts, along with the visual's palette capability. Every slot declares its native target and typed controls, including supported enumeration values. The palette definition maps ordered mark colours to native properties and category or series roles. These YAML definitions contain no fixed appearance values or model field references. Python reads, validates and applies them generically.
+`capabilities/interactive-reports/visual-authoring/` holds one YAML definition per standard native visual. Its `index.yaml` declares the shared placement, size and container slots and maps each native identifier to its own file, such as `treemap.yaml`. Each visual file declares named slots for its labels, axes, legends, marks, headers, cells and other supported parts, along with the visual's palette capability. Every slot declares its native target and typed controls, including supported enumeration values. The palette definition maps ordered mark colours to native properties and category or series roles. These YAML definitions contain no fixed appearance values or model field references. Python reads, validates and applies them generically.
 
 The authoring LLM discovers these slots through `visual-catalog list --id <id>` and inspects one slot's detailed controls with `--slot <slot>`. The selected catalog component supplies its existing model bindings; staging and templates supply the chosen position, dimensions, colours, fonts, spacing, surfaces and native property values. Explicit appearance choices take precedence over palette defaults. Asset controls identify replaceable image/map artwork, and interaction controls identify report-context choices; query, filter and model-field state are excluded from appearance controls. Updating these shared authoring definitions changes the tooling's capabilities without changing individual examples, staged records or generated templates.
 

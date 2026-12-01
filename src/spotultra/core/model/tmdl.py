@@ -40,7 +40,7 @@ def write(model: Model, out_dir: Path) -> Path:
 
 def file_names(names: list[str]) -> list[str]:
     shape = _words()["file_names"]
-    plain = [re.sub(shape["unsafe"], shape["replacement"], n).strip(shape["trimmed"])[: shape["length"]] or shape["empty"] for n in names]
+    plain = [re.sub(shape["unsafe"], shape["replacement"], n).strip(shape["trimmed"]) or shape["empty"] for n in names]
     folded = [p.casefold() for p in plain]
     return [
         p if p == n and folded.count(p.casefold()) == 1 else shape["hashed"].format(name=p, digest=hashlib.sha256(n.encode()).hexdigest()[: shape["digest"]])

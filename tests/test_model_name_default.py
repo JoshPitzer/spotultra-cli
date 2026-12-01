@@ -50,12 +50,14 @@ def test_a_model_without_a_name_builds_deploys_and_checks_under_the_conventional
     assert list(tenant.items) == [expected]
 
 
-def test_a_written_name_outside_the_convention_still_fails_check(project_dir, catalog_root):
+def test_a_written_name_outside_the_convention_checks_and_deploys(project_dir, catalog_root, tenant):
     _convention(catalog_root)
     project = opening.open_project(project_dir)
     assert loading.load_model(project)[0].name == project.name
-    with pytest.raises(SpecError, match=rf"name '{re.escape(project.name)}' does not follow .* expected '{re.escape(_expected(project))}'"):
-        check.run(project, None)
+    assert project.name != _expected(project)
+    assert check.run(project, None)["model"] == project.name
+    replay(tenant, project_dir, lambda found, work: deployment.deploy_all(found, work))
+    assert list(tenant.items) == [project.name]
 
 
 def test_edit_checks_a_model_without_a_name_and_keeps_it_unwritten(project_dir, catalog_root):

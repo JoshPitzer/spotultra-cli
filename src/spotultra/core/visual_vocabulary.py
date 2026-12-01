@@ -87,7 +87,7 @@ def read(root: Path, template: dict | None = None) -> DesignCatalog:
         data["vocabulary"],
         merged,
         {**(data.get("modes") or {}), **template["rules"]["slicers"]["modes"]},
-        catalog_content.read_visual_authoring(root / catalog_layout.SETTINGS_DIR) if authoring is None else authoring,
+        catalog_content.read_visual_authoring(catalog_content.visual_authoring_dir(root).parent) if authoring is None else authoring,
         {key: value for key, value in template["theme"]["fonts"].items() if key.startswith("family")},
     )
 

@@ -25,6 +25,16 @@ One environment variable is not a settings key: `SPOTULTRA_WORKSPACE` overrides 
 
 The CLI never signs in. A command that needs the tenant calls the Spotultra MCP's `spotultra/cli` tools itself, through the endpoint the running MCP publishes in `spotultra-data/endpoints/cli/` ([tenant work](../internals/tenant-work.md)). The texts, wait intervals, tool names, protocol names and the endpoint layout it uses are data in `src/spotultra/data/exchange/`.
 
+## Network access from an assistant sandbox
+
+The MCP connection uses Python's standard HTTP proxy configuration, including `http_proxy` / `HTTP_PROXY` and `no_proxy` / `NO_PROXY`. Without a configured proxy it connects directly. A configured proxy receives the local endpoint's authentication header as well as its requests, so use the trusted proxy supplied by the assistant environment.
+
+For Codex environments with the command network proxy enabled, allow the exact host published in the MCP endpoint (normally `127.0.0.1`) in the active network policy. This permits sandboxed commands to reach that host, across the MCP's changing listener ports. It is not an executable-specific grant. The CLI must inherit Codex's HTTP proxy settings, and the effective proxy bypass list must not exclude the endpoint host. A bypass entry would send the request directly and can leave it blocked by the sandbox. Preserve unrelated bypass entries. The CLI does not retry a proxy refusal using a direct connection.
+
+MCP uses HTTP POST, which Codex proxy `limited` mode rejects. For a named permission profile, `network.mode = "full"` permits those methods while the host allowlist continues restricting destinations. This changes the allowed methods for other destinations already approved in the profile as well.
+
+A host rule is enforced only while Codex's command network proxy is active and command network access is enabled. Managed policy can prevent a user grant. Verify the connection from a fresh sandboxed session using the MCP setup guide's read-only check; a successful check outside the sandbox does not establish sandbox access. See the [Codex configuration reference](https://developers.openai.com/codex/config-reference/).
+
 ## Sources of a model project
 
 `spotultra.yaml` holds one `source:` (a template with `params`, or the M keys) or, for several data sources, `sources:`, a map from a short name (letters and digits, starting with a letter) to what `source:` holds. The first source keeps the names a single source has: its expression is `Source` and its parameters are named as the template declares them. Every other source NAME has the expression `NAME_Source` and parameters `NAME_<parameter>` (`source.qualified` in `data/project/spec-keys.yaml`); its `source_m`, `list_m`, `table_m` and `freshness_m` are rewritten to those names (free identifiers only). A model.yaml `source:` table reads the first source; `from_source: NAME` makes it read source NAME, with every key a `source:` table takes. Each source's expressions are added to the model only when a table reads it. `source:` and `sources:` together are refused.

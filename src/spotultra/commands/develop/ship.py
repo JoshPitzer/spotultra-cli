@@ -111,13 +111,12 @@ def _ship(project, work, active, refresh, rebind, force, replace, log, result, t
             result[keys["next"]] = _model_handover(project, result, verified, loaded[0].name)
             log(result[keys["next"]])
     except Exception as e:
-        limit = int(names["limits"]["error_chars"])
-        result[keys["failed"]] = texts["failed"].format(stage=timed.current, error=_space().join(str(e).split())[:limit])
+        result[keys["failed"]] = texts["failed"].format(stage=timed.current, error=_space().join(str(e).split()))
         if (set(stages) - {timed.current}) & set(_order()):
             try:
                 _finish(project, work, result, verified, timed)
             except Exception as also:
-                result[keys["evidence"]] = texts["not_written"].format(error=also)[:limit]
+                result[keys["evidence"]] = texts["not_written"].format(error=also)
         e.partial = result
         raise
     return _finish(project, work, result, verified, timed)
@@ -131,8 +130,12 @@ def _handover(project: Project, result: dict, verified: dict, found: target.Mode
     ids = texts["ids"].format(report=report[keys["id"]], model=found.model_id)
     problems = len((verified.get(checked["visuals"]) or {}).get(checked["errors"]) or [])
     if project.workflow != WORKFLOWS[0]:
-        return texts["production_complete"].format(url=url, ids=ids, problems=problems, evidence=result.get(keys["evidence"], ""))
-    return texts["prototype_ready"].format(url=url, ids=ids, problems=problems)
+        handover = texts["production_complete"].format(url=url, ids=ids, problems=problems, evidence=result.get(keys["evidence"], ""))
+    else:
+        handover = texts["prototype_ready"].format(url=url, ids=ids, problems=problems)
+    if navigation := report.get(keys["navigation_check"]):
+        handover = config.listed([handover, texts["share_navigation_check"].format(check=navigation)])
+    return handover
 
 
 def _model_handover(project: Project, result: dict, verified: dict, model_name: str) -> str:
@@ -204,7 +207,7 @@ def _finish(project: Project, work: target.Work, result: dict, verified: dict, t
         publication.save_ship(result[keys["evidence"]], result)
         result[keys["remediation"]][recorded["summary_file"]] = str(remediation.save(project, result[keys["evidence"]], summary))
     except SpotUltraError as e:
-        result[keys["evidence"]] = _texts()["not_written"].format(error=e)[: int(names["limits"]["error_chars"])]
+        result[keys["evidence"]] = _texts()["not_written"].format(error=e)
         result[keys["remediation"]][recorded["summary_file"]] = str(remediation.save(project, None, summary))
     return result
 
@@ -303,6 +306,8 @@ def _report(
     known = state.item(project, REPORT_KIND)
     pages, visuals, warnings = shown["pages"], shown["visuals"], shown["warnings"]
     summary = {pages: built[pages], visuals: built[visuals], **({warnings: built[warnings]} if built.get(warnings) else {})}
+    if navigation := built.get(shown["navigation_check"]):
+        summary[shown["navigation_check"]] = navigation
     unchanged = work.decide(
         names["decisions"]["report_unchanged"],
         lambda: bool(known.get(records["item_id"])) and known.get(records["workspace_id"]) == workspace and known.get(records["definition_sha256"]) == digest,

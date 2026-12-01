@@ -66,7 +66,8 @@ def ask_kit(
     ]
     wrote, ran, read = work.round(asks)
     wrote.ok()
-    adopted = str(ran.ok().value("job")) if ran.value("adopted") else None
+    ran.ok()
+    adopted = str(ran.value("job")) if ran.value("adopted") else None
     if adopted and read.failure is not None:
         return None, adopted
     return read.ok().answer(*layout.item_place("file")) or {}, adopted
@@ -83,6 +84,7 @@ def run_pass(
     held: dict,
     refresh: bool = False,
     joins: list[dict] | None = None,
+    approved_reads: dict | None = None,
 ) -> dict:
     route = kit_names.route()
     kinds = route["kinds"]
@@ -91,6 +93,8 @@ def run_pass(
     body = request.body(
         kit_run, workspace, lakehouse, connection_id, read, run_settings, held, step == route["size_only_pass"], refresh, joins, probe=library.probe()
     )
+    if approved_reads is not None:
+        body["approved_reads"] = approved_reads
     return ask_kit(work, workspace, lakehouse, kit_run, body, ("notebook", items[kinds["notebook"]], kinds["notebook"]), {})[0]
 
 
@@ -141,7 +145,24 @@ def _stored(plan: dict, source: str, then: list[str], refresh: list[str]) -> str
     state = texts["kit_stored_partial"].format(status=kit_result.status(plan), failed=failed) if kit_result.partial(plan) else texts["kit_stored_complete"]
     keys, tried = kit_names.route()["result"], kit_result.attempt(plan)
     earlier = texts["kit_stored_attempt"].format(refreshed=tried[keys["refreshed"]], status=tried[keys["status"]]) if tried else ""
+    key = keys["table"]
+    coverage = [
+        texts["kit_stored_sample"].format(item=row[key["item"]], rows=row.get(key["rows_profiled"]), plan=row.get(key["plan_note"]) or "")
+        for row in kit_result.tables(plan)
+        if row.get(key["sampled"])
+    ]
+    skipped = kit_result.tables(plan, "skipped")
+    if skipped:
+        state = texts["kit_stored_gaps"].format(state=state if kit_result.partial(plan) else kit_result.status(plan), count=len(skipped))
+        coverage.extend(texts["kit_stored_skipped"].format(item=row[key["item"]], reason=row.get(key["plan_note"]) or "") for row in skipped)
     shown = texts["kit_stored"].format(
-        source=source, refreshed=record[keys["refreshed"]], tables=tables, state=state, attempt=earlier, then=shlex.join(then), refresh=shlex.join(refresh)
+        source=source,
+        refreshed=record[keys["refreshed"]],
+        tables=tables,
+        state=state,
+        attempt=earlier,
+        coverage="\n" + "\n".join(coverage) if coverage else "",
+        then=shlex.join(then),
+        refresh=shlex.join(refresh),
     )
     return shown.strip() + "\n"

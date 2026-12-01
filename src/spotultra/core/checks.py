@@ -5,8 +5,6 @@ from .. import config, datafiles
 from ..errors import SpecError
 from . import dax, specyaml
 
-BUDGET = config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"]["check_budget"]
-
 
 def load(path: Path) -> list[dict]:
     checks, messages = parse(path)
@@ -123,8 +121,8 @@ def evaluate_rows(check: dict, rows: list[dict]) -> dict:
         if not offenders:
             return {keys["name"]: name, keys["status"]: keys["pass_status"], keys["got"]: 0, keys["expect"]: expect}
         texts = _texts()
-        shown = [texts["value_count"].format(value=_show(v), count=n) for v, n in offenders[: _shown()]]
-        detail = texts["other_values"].format(values=config.listed([*shown, *_more(len(offenders))]))
+        values = (texts["value_count"].format(value=_show(v), count=n) for v, n in offenders)
+        detail = texts["other_values"].format(values=config.listed(values))
         return {keys["name"]: name, keys["status"]: keys["fail_status"], keys["got"]: len(offenders), keys["expect"]: expect, keys["detail"]: detail}
     if kind(check) == spec["between"]:
         low, high = check[spec["between"]]
@@ -151,18 +149,13 @@ def evaluate_rows(check: dict, rows: list[dict]) -> dict:
     if not failed:
         detail = texts["groups"].format(count=len(rows))
         return {keys["name"]: name, keys["status"]: keys["pass_status"], keys["got"]: len(rows), keys["expect"]: expected, keys["detail"]: detail}
-    shown = [texts["group_value"].format(group=_show(g), value=_show(v)) for g, v in failed[: _shown()]]
-    detail = texts["failed_groups"].format(failed=len(failed), rows=len(rows), groups=config.listed([*shown, *_more(len(failed))]))
+    groups = (texts["group_value"].format(group=_show(g), value=_show(v)) for g, v in failed)
+    detail = texts["failed_groups"].format(failed=len(failed), rows=len(rows), groups=config.listed(groups))
     return {keys["name"]: name, keys["status"]: keys["fail_status"], keys["got"]: len(failed), keys["expect"]: expected, keys["detail"]: detail}
 
 
 def _listed(template: str, values) -> str:
     return _texts()[template].format(values=config.listed(map(str, values)))
-
-
-def _more(count: int) -> list[str]:
-    shown = _shown()
-    return [_texts()["more"].format(count=count - shown)] if count > shown else []
 
 
 def _texts() -> dict:
@@ -187,10 +180,6 @@ def _alias() -> str:
 
 def _limits() -> dict:
     return config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"]
-
-
-def _shown() -> int:
-    return _limits()["check_shown"]
 
 
 def _numeric() -> re.Pattern:

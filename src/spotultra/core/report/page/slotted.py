@@ -41,14 +41,10 @@ class Slotted(Base):
         return self._page(), self.containers, []
 
     def _slotted_fillers(self, visuals, name, given, roles, found, slicers, figures, slicer_slots, figure_slots, visual_slots, nav_slots) -> dict:
-        page_name, hidden = given["page_name"], given["hidden"]
-        pages = [str(page[page_name]) for page in self.report.get(given["pages"]) or [] if not page.get(hidden) and str(page[page_name]) in self.context.ids]
         fillers = {
             roles["title"]: [lambda box: self._slotted_text(box, name, roles["title"])],
             roles["subtitle"]: [lambda box: self._slotted_text(box, self._subtitle(), roles["subtitle"])] if self.spec.get(given["subtitle"]) else [],
-            roles["navigation"]: [lambda box, slot=slot, page=page: self._navigation_item(slot, page) for slot, page in zip(nav_slots, pages, strict=False)]
-            if len(nav_slots) > 1 or any(slot.navigation for slot in nav_slots)
-            else [lambda box: self._place(self.factory.navigation_room(box, len(pages)), self.factory.navigation(box))],
+            roles["navigation"]: self._navigation_fillers(nav_slots),
             roles["slicer"]: [
                 lambda box, i=i, x=x: self._slicer(i, x, box, slicer_slots[i].slicer, [slot.box for slot in found if slot is not slicer_slots[i]])
                 for i, x in enumerate(slicers)

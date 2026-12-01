@@ -31,7 +31,7 @@ def test_explicit_catalog_governs_naming_build_and_discovery_settings(catalog_ro
     theme_file.write_text(yaml.safe_dump({**yaml.safe_load(theme_file.read_text()), "name": "Other theme"}))
     path = other / layout.SETTINGS_DIR / layout.DISCOVERY_FILE
     conf = yaml.safe_load(path.read_text())
-    conf["profiling"]["budget"]["max_rows_profiled"] = 37
+    conf["profiling"]["budget"]["max_inventory_objects"] = 37
     path.write_text(yaml.safe_dump(conf))
     monkeypatch.setattr(roots, "catalog_root", lambda *args, **kwargs: other)
     assert catalog_context.item(layout.REPORT_KIND, other, loaded.name) == "Other " + loaded.name
@@ -45,8 +45,8 @@ def test_explicit_catalog_governs_naming_build_and_discovery_settings(catalog_ro
     )
     assert building.build_report(loaded, None, model=Model("Model", []), members={})["theme"] != "Other theme"
     monkeypatch.setattr(profile_source.record, "proven", lambda root, kind, values: values)
-    assert profile_source.proven(other, "test", True)["max_rows_profiled"] == 37
-    assert profile_source.proven(catalog_root, "test", True)["max_rows_profiled"] != 37
+    assert profile_source.proven(other, "test", True)["max_inventory_objects"] == 37
+    assert profile_source.proven(catalog_root, "test", True)["max_inventory_objects"] != 37
 
 
 def test_project_resolves_named_inline_and_multiple_sources_from_supplied_catalog(tmp_path, monkeypatch):
@@ -139,7 +139,7 @@ def test_profile_publication_restores_the_previous_files_if_a_later_write_fails(
     monkeypatch.setattr(publication.storage, "atomic_text", write)
     monkeypatch.setattr(publication.draft, "model_yaml", lambda *args: "new draft")
     with pytest.raises(OSError, match="fixture write failure"):
-        publication.write(loaded, {}, work, {"tables": [], "joins": []}, lambda line: None, into, model_name="name", rules={})
+        publication.write(loaded, {}, work, {"tables": [], "joins": []}, lambda line: None, into, model_name="name", rules={}, listed_values=100)
     for path in outputs:
         if existing:
             assert path.read_text() == path.name

@@ -58,7 +58,7 @@ def words(name: str, split: bool = True) -> str:
     return " ".join(part for part in _WORDS.split(str(name)) if part) if split else str(name)
 
 
-def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
+def model_yaml(name: str, profile: dict, source: dict, rules: dict, listed_values: int) -> str:
     draft, culture = rules["draft"], str(rules["model"]["culture"])
     split = bool(draft["split_words"])
     date_table, date_column, calendar, freshness_table = (str(draft[k]) for k in ("date_table", "date_column", "calendar_expression", "freshness_table"))
@@ -73,15 +73,20 @@ def model_yaml(name: str, profile: dict, source: dict, rules: dict) -> str:
     out = [
         lines["entry"].format(key=keys["name"], value=_scalar(name)),
         lines["entry"].format(key=keys["culture"], value=culture),
-        lines["section"].format(key=keys["expressions"]),
-        lines["expression"].format(name=_key(calendar)),
-        *(lines["expression_line"].format(line=line) for line in calendar_m.splitlines()),
-        lines["section"].format(key=keys["tables"]),
     ]
-    dates, column_names = _table_lines(out, tables, p, names, refs, lines, keys, types, draft)
-    _extra_tables(out, source, fresh_m, members, types, lines, keys, freshness_table, draft, date_table, date_column, calendar)
+    if calendar_m:
+        out += [
+            lines["section"].format(key=keys["expressions"]),
+            lines["expression"].format(name=_key(calendar)),
+            *(lines["expression_line"].format(line=line) for line in calendar_m.splitlines()),
+        ]
+    out.append(lines["section"].format(key=keys["tables"]))
+    dates, column_names = _table_lines(out, tables, p, names, refs, lines, keys, types, draft, listed_values)
+    _freshness_table(out, source, fresh_m, members, types, lines, keys, freshness_table)
+    if calendar_m:
+        _date_table(out, types, lines, keys, draft, date_table, date_column, calendar)
     _measure_lines(out, source, fresh_m, members, lines, keys, freshness_table, draft)
-    _relationship_lines(out, tables, joins, p, names, column_names, dates, lines, keys, date_table, date_column)
+    _relationship_lines(out, tables, joins, p, names, column_names, dates if calendar_m else [], lines, keys, date_table, date_column)
     return "\n".join(out) + "\n"
 
 
@@ -104,7 +109,7 @@ def merged(summaries: dict, first: str) -> dict:
     return {p["tables"]: tables, p["joins"]: joins}
 
 
-def _table_lines(out, tables, p, names, refs, lines, keys, types, draft) -> tuple[list, dict]:
+def _table_lines(out, tables, p, names, refs, lines, keys, types, draft, listed_values) -> tuple[list, dict]:
     dates: list[tuple[str, str]] = []
     column_names: dict[tuple[str, str], str] = {}
     for table in tables:
@@ -114,7 +119,7 @@ def _table_lines(out, tables, p, names, refs, lines, keys, types, draft) -> tupl
             out.append(lines["table_entry"].format(key=keys["from_source"], value=_scalar(table[p["from_source"]])))
         out.append(lines["table_section"].format(key=keys["columns"]))
         for column in table[p["columns"]]:
-            for display, spec, note in _column(table, column, (table[p["name"]], column[p["name"]]) in refs, draft):
+            for display, spec, note in _column(table, column, (table[p["name"]], column[p["name"]]) in refs, draft, listed_values):
                 held = (table[p["name"]], column[p["name"]])
                 column_names[held] = column_names.get(held, display)
                 line = lines["column"].format(name=_key(display), spec=spec)
@@ -124,7 +129,7 @@ def _table_lines(out, tables, p, names, refs, lines, keys, types, draft) -> tupl
     return dates, column_names
 
 
-def _extra_tables(out, source, fresh_m, members, types, lines, keys, freshness_table, draft, date_table, date_column, calendar) -> None:
+def _freshness_table(out, source, fresh_m, members, types, lines, keys, freshness_table) -> None:
     if source.get(fresh_m):
         columns = _flow({members["freshness_name"]: types["string"], members["freshness_modified"]: types["datetime"]})
         out += [
@@ -133,6 +138,9 @@ def _extra_tables(out, source, fresh_m, members, types, lines, keys, freshness_t
             *(lines["table_block_line"].format(line=line) for line in str(source[fresh_m]).strip().splitlines()),
             lines["table_entry"].format(key=keys["columns"], value=columns),
         ]
+
+
+def _date_table(out, types, lines, keys, draft, date_table, date_column, calendar) -> None:
     date_columns = {
         date_column: types["date"],
         str(draft["year"]): types["int64"],
@@ -183,11 +191,12 @@ def _relationship_lines(out, tables, joins, p, names, column_names, dates, lines
         if a not in column_names or b not in column_names:
             continue
         ends = (names[a[0]], column_names[a], names[b[0]], column_names[b])
-        sparse = lines["sparse"].format(coverage=j[p["sparse"]], floor=least) if p["sparse"] in j else None
+        sparse = None
+        if p["sparse"] in j:
+            coverage = j[p["sparse"]]
+            sparse = lines["coverage_unknown"] if coverage is None else lines["sparse"].format(coverage=coverage, floor=least)
         if a[0] == b[0]:
-            hint = lines["hierarchy"] if _hierarchy(j, tables) else lines["coincidence"]
-            note = lines["self_join"].format(hint=hint)
-            note = lines["notes"].format(first=note, second=sparse) if sparse else note
+            note = lines["notes"].format(first=lines["self_join"], second=sparse) if sparse else lines["self_join"]
             out.append(lines["noted"].format(line=lines["commented"].format(line=relationship(*ends).strip()), note=note))
         elif sparse:
             out.append(lines["noted"].format(line=relationship(*ends, inactive=True), note=sparse))
@@ -207,7 +216,7 @@ def spec_type(spec: str) -> str | None:
     return match.group(1) if match else None
 
 
-def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[str, str, str | None]]:
+def _column(table: dict, column: dict, is_key: bool, draft: dict, listed_values: int) -> list[tuple[str, str, str | None]]:
     p, keys, types = _profiled(), library.spec_keys()["model.yaml"], _types()
     raw, display = column[p["name"]], words(column[p["name"]], bool(draft["split_words"]))
     kind, fmt = _kind(column)
@@ -232,12 +241,16 @@ def _column(table: dict, column: dict, is_key: bool, draft: dict) -> list[tuple[
         spec[keys["type"]] = kind
     if fmt and kind in (types["double"], types["boolean"]):
         spec[keys["format"]] = fmt
-    unique = not table.get(p["sampled"]) and column.get(p["distinct"]) == table.get(p["rows"])
+    unique = (
+        p["sampled"] not in table
+        and column.get("distinct_exact") is not False
+        and column.get(p["distinct"]) is not None
+        and column[p["distinct"]] == table.get(p["rows"])
+    )
     if is_key or (unique and raw.upper().endswith(_heuristics()["key_suffix"])):
         spec[keys["hidden"]] = True
     values = column.get(p["values"])
-    listed = config.data(*datafiles.DISCOVERY_PROFILE)["limits"]["listed_values"]
-    if values and kind in (None, types["string"]) and len(values) <= listed and (column.get(p["maxlen"]) or 0) <= _heuristics()["code_chars"]:
+    if values and kind in (None, types["string"]) and len(values) <= listed_values and (column.get(p["maxlen"]) or 0) <= _heuristics()["code_chars"]:
         texts = _texts()
         shown = library.exchange_texts()["joins"]["list"].join(texts["profile"]["value"].format(value=v[p["value"]], count=v[p["count"]]) for v in values)
         note = texts["draft"]["codes"].format(values=shown)
@@ -265,20 +278,10 @@ def _integral(column: dict) -> bool:
     return isinstance(lo, int | float) and isinstance(hi, int | float) and float(lo).is_integer() and float(hi).is_integer()
 
 
-def _hierarchy(join: dict, tables: list[dict]) -> bool:
-    p = _profiled()
-    a = _endpoint(join, p["from"], p)
-    table = next((t for t in tables if t[p["name"]] == a[0]), None)
-    column = next((c for c in table[p["columns"]] if c[p["name"]] == a[1]), None) if table else None
-    rows = table.get(p["rows"]) or 0 if table else 0
-    return bool(column and rows and (column.get(p["null"]) or 0) / rows >= _heuristics()["hierarchy_null_share"])
-
-
-def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -> str:
+def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -> str | None:
     p = _profiled()
     years = []
-    largest = max((t.get(p["rows"]) or 0 for t in tables), default=0)
-    for table in [t for t in tables if (t.get(p["rows"]) or 0) * _heuristics()["calendar_rows"] >= largest]:
+    for table in tables:
         for column in table[p["columns"]]:
             kind, _ = _kind(column)
             if kind in (_types()["date"], _types()["datetime"]):
@@ -286,14 +289,12 @@ def _calendar(tables: list[dict], draft: dict, culture: str, date_column: str) -
                     year = _year(bound)
                     if year:
                         years.append(year)
+    if not years:
+        return None
+    start, latest = min(years), max(years)
     margins = _heuristics()["calendar_margins"]
-    if years:
-        start, latest = min(years), max(years)
-    else:
-        latest = date.today().year
-        start = latest - margins["fallback_years_before"]
-    end = latest + margins["years_after"]
-    days = (date(end + 1, 1, 1) - date(start, 1, 1)).days
+    end = min(latest + margins["years_after"], date.max.year)
+    days = (date(end, 12, 31) - date(start, 1, 1)).days + 1
     lexical = _m()["lexical"]
     quote, escaped = lexical["quote"], lexical["escaped_quote"]
     names = {k: str(draft[k]).replace(quote, escaped) for k in ("year", "quarter", "month", "month_format", "month_sort", "month_start")}
@@ -319,8 +320,13 @@ def _quarter_m(label: str, date: str) -> str:
 
 def _year(value) -> int | None:
     match = re.match(_patterns()["iso_date"], str(value or ""))
-    years = _heuristics()["years"]
-    return int(match.group(1)) if match and years["after"] < int(match.group(1)) < years["before"] else None
+    if not match:
+        return None
+    try:
+        year = date.fromisoformat(match.group().strip()).year
+    except ValueError:
+        return None
+    return year if year >= _heuristics()["model_min_year"] else None
 
 
 def _source(table: dict) -> str:

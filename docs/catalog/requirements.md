@@ -17,7 +17,7 @@ requirements/<requirement-id>/
 ## Commands
 
 - `requirement new --name "<name>"` creates the folder and `requirement.json`. The name is one line: what the deliverable will be called, taken from the requirement, or asked of the user when it does not say. It names the project and, through the naming convention, everything deployed from it. `--data-source <id|name|alias>` (repeatable) links a registered data source.
-- `requirement add <id> --file <path>` stores a document; `--text "<words>"` stores what the user said as a transcript. The hash is of the content, so the same document handed over twice is refused whatever its filename, and a requirement stated over many prompts becomes many dated transcript items.
+- `requirement add <id> --file <path>` stores a document; `--text "<words>"` stores what the user said as a transcript. Repeat or combine these options to submit several inputs in one call. Each input gets its own dated manifest entry and content hash. A batch lists added items, duplicates and failures by input position, continues after an invalid input, and exits with an error if any input failed. Retrying a batch skips content already stored.
 - `requirement set <id> [--name "<name>"] [--data-source <id|name|alias>]...` changes the name or links further data sources; `init --requirement` records them as the project's name and `data_sources`.
 
 Raw items arrive in any form and are kept as received. Nothing is read from them mechanically and nothing is extracted from them: the build reads the raw items themselves.

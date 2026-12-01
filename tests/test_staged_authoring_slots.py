@@ -125,7 +125,7 @@ def test_used_yaml_slot_change_invalidates_review_and_render_refreshes_saved_nat
     _cli(capsys, "example", identity, "review")
     stage = catalog_examples.example_stage(catalog_root, identity)
     before = example_staging.manifest(stage)["targets"]["canvas-chart-area"]["visual_styles_source"]
-    index = catalog_root / catalog_layout.SETTINGS_DIR / catalog_layout.VISUAL_AUTHORING_FILE
+    index = catalog_content.visual_authoring_dir(catalog_root) / Path(catalog_layout.VISUAL_AUTHORING_FILE).name
     filename = yaml.safe_load(index.read_text())["visuals"]["gauge"]
     path = index.parent / filename
     data = yaml.safe_load(path.read_text())
@@ -144,7 +144,7 @@ def test_used_yaml_slot_change_invalidates_review_and_render_refreshes_saved_nat
 
 def test_omitted_or_empty_named_appearance_has_the_same_capability_aware_compilation_and_fingerprint(catalog_root):
     registry = library_loading.load(catalog_root)[1].registry
-    definitions = catalog_content.read_visual_authoring(catalog_root / catalog_layout.SETTINGS_DIR)
+    definitions = catalog_content.read_visual_authoring(catalog_content.visual_authoring_dir(catalog_root).parent)
     entry = {"status": "captured", "elements": [{"region": [0, 0, 400, 260], "items": [{"box": PANEL}]}], "design": [_choice()]}
     image = Image.new("RGBA", (400, 260), "#FFFFFF")
     before = visual_styles.materialize(entry, image, registry)

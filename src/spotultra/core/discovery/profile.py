@@ -15,10 +15,6 @@ def _forms() -> dict:
     return config.data(*datafiles.LANGUAGES_DAX)["discovery"]
 
 
-def _limits() -> dict:
-    return config.data(*datafiles.DISCOVERY_PROFILE)["limits"]
-
-
 def _table(name: str) -> str:
     return _forms()["table"].format(table=name)
 
@@ -39,11 +35,11 @@ def failures_query(table: str) -> str:
     return _forms()["failures"].format(table=quoted, failed=failed)
 
 
-def stats_query() -> str:
-    forms, limits = _forms(), _limits()
+def stats_query(listed_values: int) -> str:
+    forms = _forms()
     v = _table(models.VALUES)
     item, column, value = _columns(v, "item", "column", "value")
-    low, high = (dax.escaped(forms[k].format(value=value), limits["value_chars"]) for k in ("min", "max"))
+    low, high = (dax.escaped(forms[k].format(value=value)) for k in ("min", "max"))
     counted = forms["counted"].format(value=dax.escaped(value), separator=dax.separator(), table=v)
     return forms["stats"].format(
         item=item,
@@ -54,8 +50,7 @@ def stats_query() -> str:
         a={k: dax.string(alias) for k, alias in forms["aliases"].items()},
         low=low,
         high=high,
-        listed=limits["listed_values"],
-        limit=limits["value_chars"],
+        listed=listed_values,
         joined=dax.joined(forms["values"].format(value=value), counted, value),
     )
 
@@ -86,11 +81,11 @@ def recency_query() -> str:
     )
 
 
-def sample_query() -> str:
-    forms, limits = _forms(), _limits()
+def sample_query(listed_values: int) -> str:
+    forms = _forms()
     v = _table(models.VALUES)
     item, column, kind, value = _columns(v, "item", "column", "kind", "value")
-    sampled = forms["sampled"].format(count=limits["sample_values"], value=value)
+    sampled = forms["sampled"].format(count=listed_values, value=value)
     return forms["sample"].format(
         item=item,
         column=column,
@@ -99,7 +94,7 @@ def sample_query() -> str:
         text=dax.string(library.spec_keys()["discovery"]["text_kind"]),
         value=value,
         sample=dax.string(_A["sample"]),
-        joined=dax.joined(sampled, dax.escaped(value, limits["value_chars"]), value),
+        joined=dax.joined(sampled, dax.escaped(value), value),
     )
 
 
@@ -115,6 +110,7 @@ def summarize(
     pairs: list[dict] | None = None,
     latest: list[dict] | None = None,
     limit: int | None = None,
+    preview: bool = False,
 ) -> list[dict]:
     item, col = _C["item"], _C["column"]
     found_as = _forms()["aliases"]
@@ -130,8 +126,8 @@ def summarize(
             columns.append(column)
         entry = {_P["name"]: name, _P["rows"]: total, _P["last_modified_utc"]: freshness.get(name), _P["source"]: dict(t), _P["columns"]: columns}
         entry[_P["position"]] = position
-        if limit and total >= limit:
-            entry[_P["sampled"]] = limit
+        if preview or (limit and total >= limit):
+            entry[_P["sampled"]] = total if preview else limit
         if position in hours:
             entry[_P["times"]] = [{_P["column"]: c, _P["hours"]: h} for c, h in hours[position].items()]
         if position in equal:
@@ -197,7 +193,7 @@ def _column_profile(c, position, total, by_column, found_as, sampled, presence, 
     return column
 
 
-def recency(profiles: list[dict], gap_days: int) -> dict | None:
+def recency(profiles: list[dict]) -> dict | None:
     rows = []
     for t in profiles:
         if t.get(_P["sampled"]) or not t.get(_P["last_modified_utc"]) or not t.get(_P["latest_date"]):
@@ -213,10 +209,7 @@ def recency(profiles: list[dict], gap_days: int) -> dict | None:
                 _P["gap_days"]: gap,
             }
         )
-    if not rows:
-        return None
-    widest = max((r[_P["gap_days"]] for r in rows if r[_P["gap_days"]] is not None), default=0)
-    return {_P["threshold_days"]: gap_days, _P["tables"]: rows, _P["decision_needed"]: widest > gap_days}
+    return {_P["tables"]: rows} if rows else None
 
 
 def _date(text: str) -> date | None:

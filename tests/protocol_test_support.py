@@ -13,7 +13,7 @@ class Workshop:
         self.calls = []
         self.lake = SourceLake()
         self.cells = _source_cells()
-        self.lake.protocol_reply = lambda path, limit: self.lake.answers.get(path)
+        self.lake.protocol_reply = lambda path: self.lake.answers.get(path)
 
     def get(self, item):
         path, query = item["path"], parse_qs(item.get("query", ""))

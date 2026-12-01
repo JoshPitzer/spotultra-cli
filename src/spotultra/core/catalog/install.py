@@ -8,7 +8,7 @@ import yaml
 from ... import config
 from ...errors import ProjectError
 from .. import storage
-from . import layout, logos, packaged, records, roots
+from . import content, layout, logos, packaged, records, roots
 
 
 def create(force: bool = False) -> dict:
@@ -79,7 +79,7 @@ def refresh(root: Path) -> list[Path]:
 
 
 def _files(root: Path) -> set[Path]:
-    return {p for p in root.rglob("*") if p.is_file()}
+    return {p for home in (root, records.report_templates_dir(root)) for p in home.rglob("*") if p.is_file()}
 
 
 def _recorded(root: Path) -> None:
@@ -92,14 +92,16 @@ def _recorded(root: Path) -> None:
 def write_settings(root: Path, force: bool = False) -> list[str]:
     source, settings = packaged.settings_source(), root / layout.SETTINGS_DIR
     templates = source / layout.REPORT_TEMPLATES_DIR
+    authoring = source / Path(layout.VISUAL_AUTHORING_FILE).parent
     added = []
-    for shipped in sorted(p for p in source.rglob("*") if p.is_file() and templates not in p.parents):
+    for shipped in sorted(p for p in source.rglob("*") if p.is_file() and templates not in p.parents and authoring not in p.parents):
         target = settings / shipped.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists() or force:
             target.write_bytes(shipped.read_bytes())
         elif target.suffix == shipped.suffix == layout.SETTINGS_SUFFIX:
             added += _fill(shipped, target)
+    added += write_visual_authoring(root, force)
     write_report_templates(root, force)
     return added
 
@@ -139,8 +141,39 @@ def write_profiling(root: Path) -> Path:
     return home
 
 
+def migrate_visual_authoring(root: Path) -> Path:
+    home = content.visual_authoring_dir(root)
+    legacy = root / layout.SETTINGS_DIR / Path(layout.VISUAL_AUTHORING_FILE).parent
+    if legacy.exists():
+        if home.exists():
+            raise ProjectError(layout.messages("install")["authoring_locations"].format(legacy=legacy, capabilities=home))
+        home.parent.mkdir(parents=True, exist_ok=True)
+        legacy.rename(home)
+    return home
+
+
+def write_visual_authoring(root: Path, force: bool = False) -> list[str]:
+    home = migrate_visual_authoring(root)
+    source = packaged.settings_source() / Path(layout.VISUAL_AUTHORING_FILE).parent
+    added = []
+    for shipped in sorted(p for p in source.rglob("*") if p.is_file()):
+        target = home / shipped.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists() or force:
+            target.write_bytes(shipped.read_bytes())
+        elif target.suffix == shipped.suffix == layout.SETTINGS_SUFFIX:
+            added += _fill(shipped, target)
+    return added
+
+
 def write_report_templates(root: Path, force: bool = False) -> Path:
-    templates = root / layout.SETTINGS_DIR / layout.REPORT_TEMPLATES_DIR
+    templates = records.report_templates_dir(root)
+    legacy = root / layout.SETTINGS_DIR / layout.REPORT_TEMPLATES_DIR
+    if legacy.exists():
+        if templates.exists():
+            raise ProjectError(layout.messages("install")["template_locations"].format(legacy=legacy, templates=templates))
+        templates.parent.mkdir(parents=True, exist_ok=True)
+        legacy.rename(templates)
     index = templates / layout.REPORT_TEMPLATES_FILE
     write_palette_baseline(root, force)
     logos.write_logos(root, force)
@@ -173,7 +206,7 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
 
 
 def write_palette_baseline(root: Path, force: bool = False) -> None:
-    path = root / layout.SETTINGS_DIR / layout.REPORT_TEMPLATES_DIR / layout.PALETTE_BASELINE_FILE
+    path = records.report_templates_dir(root) / layout.PALETTE_BASELINE_FILE
     if path.is_file() and not force:
         return
     theme = yaml.safe_load((packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE / f"{layout.THEME_KIND}.yaml").read_text())

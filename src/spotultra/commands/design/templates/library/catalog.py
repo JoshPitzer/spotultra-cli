@@ -4,6 +4,7 @@ from pathlib import Path
 from ..... import config, datafiles
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
+from .....core.catalog import layout as catalog_layout
 from .....core.project import MODEL_FILE
 from .....core.report import palette
 from .....core.report.fields import Fields, field_list
@@ -56,7 +57,10 @@ class Catalog:
         path = Path(path)
         data = visual_vocabulary.definitions(path)
         result = cls(data, model, registry, modes)
-        result._authoring = catalog_content.read_visual_authoring(path.parent.parent)
+        authoring = path.parent.parent
+        if authoring.name == catalog_layout.SETTINGS_DIR:
+            authoring = catalog_content.visual_authoring_dir(authoring.parent).parent
+        result._authoring = catalog_content.read_visual_authoring(authoring)
         for entry in result._authoring.values():
             palette.validate(entry["palette"])
         native_types = {entry["native"] for section in (result._visuals, result._slicers, result._components) for entry in section}

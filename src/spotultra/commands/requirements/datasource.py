@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from ... import config, datafiles
 from ...core import datasource, raw, requirement
 from ...core.catalog import roots as catalog_roots
@@ -37,9 +35,16 @@ def run(
     aliases: list[str] | None,
     about: str | None,
     file: str | list[str] | None,
-    text: str | None,
+    text: str | list[str] | None,
     no_connection: bool = False,
 ):
+    files = [file] if isinstance(file, str) else file or []
+    notes = [text] if isinstance(text, str) else text or []
+    inputs = [("file", path) for path in files] + [("text", note) for note in notes]
+    return _run(action, reference, name, kind, aliases, about, inputs, no_connection)
+
+
+def _run(action, reference, name, kind, aliases, about, inputs, no_connection):
     root = catalog_roots.catalog_root()
     if action is None:
         return datasource.listing(root, catalog_roots.tenant(required=False))
@@ -50,15 +55,11 @@ def run(
         return result
     home = datasource.locate(root, reference or "")
     texts = config.data(*datafiles.MESSAGES_REQUIREMENTS)
-    files = [file] if isinstance(file, str) else list(file or [])
-    if bool(files) == bool(text):
-        raise ProjectError(texts["data_source"]["file_or_text"])
-    others = {**datasource.elsewhere(root), **{texts["requirement"]["label"].format(name=h.name): h for h in requirement.homes(root)}}
-    if not files:
-        return raw.add_transcript(home, text, others)
-    if len(files) == 1 and Path(files[0]).expanduser().is_file():
-        return raw.add_document(home, files[0], others)
-    return raw.add_documents(home, files, others)
+    if not inputs:
+        raise ProjectError(texts["data_source"]["needs_input"])
+    with raw.intake_lock(root):
+        others = {**datasource.elsewhere(root), **{texts["requirement"]["label"].format(name=h.name): h for h in requirement.homes(root)}}
+        return raw.add_inputs(home, inputs, others, allow_folders=True)
 
 
 def register(command) -> None:
@@ -72,19 +73,18 @@ def register(command) -> None:
     c.arg(instructions.option("no_connection"), action="store_true")
     c.arg(instructions.option("alias"), action="append")
     c.arg(instructions.option("about"))
-    c.arg(instructions.long_option("file"), action="append")
-    c.arg(instructions.option("text"))
+    c.arg(instructions.long_option("file"), dest="inputs", action="append", metavar="FILE", type=lambda value: ("file", value))
+    c.arg(instructions.option("text"), dest="inputs", action="append", metavar="TEXT", type=lambda value: ("text", value))
 
 
 def invoke(args):
-    return run(
+    return _run(
         getattr(args, layout.names()["arguments"]["action"]),
         args.data_source,
         getattr(args, instructions.dest("name")),
         getattr(args, instructions.dest("kind")),
         getattr(args, instructions.dest("alias")),
         getattr(args, instructions.dest("about")),
-        getattr(args, instructions.dest("file")),
-        getattr(args, instructions.dest("text")),
+        args.inputs or [],
         getattr(args, instructions.dest("no_connection")),
     )

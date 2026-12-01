@@ -57,6 +57,7 @@ def deploy_report(project: Project, work: target.Work, replace: dict | None = No
         keys["created"]: deployed.value("created"),
         keys["pages"]: built[keys["pages"]],
         keys["visuals"]: built[keys["visuals"]],
+        **({keys["navigation_check"]: built[keys["navigation_check"]]} if keys["navigation_check"] in built else {}),
         keys["url"]: deployed.value("url"),
     }
 

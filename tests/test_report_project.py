@@ -15,8 +15,9 @@ from spotultra.commands.operate import query as query_cmd
 from spotultra.commands.shared.publish import deployment
 from spotultra.commands.shared.session import opening
 from spotultra.commands.sources import discover
-from spotultra.core import check_rules
+from spotultra.core import check_rules, settings
 from spotultra.core.catalog import layout as catalog_layout
+from spotultra.core.catalog import records as catalog_records
 from spotultra.core.model import shape
 from spotultra.core.project import load
 from spotultra.errors import ProjectError, SpecError
@@ -167,15 +168,20 @@ def test_check_and_dictionary_read_the_deployed_model(report_project):
         replay(tenant, root, lambda project, work: check.run(project, work), command="check")
 
 
-def test_ship_deploys_only_the_report_bound_across_workspaces(report_project):
+@pytest.mark.parametrize("authored_name", [None, "Quarterly Revenue"])
+def test_ship_deploys_only_the_report_bound_across_workspaces(report_project, authored_name):
     root, tenant = report_project
+    if authored_name:
+        path = root / "report.yaml"
+        path.write_text(f"name: {authored_name}\n" + path.read_text())
+    expected = authored_name or "Pipeline Review"
     result = replay(tenant, root, lambda project, work: ship.run(project, work, log=lambda line: None))
     deploys = [arguments for tool, arguments in tenant.calls if tool == "deploy_item"]
-    assert deploys == [{"workspace": REPORTS, "type": "Report"}] and list(tenant.items) == ["Pipeline Review"]
+    assert deploys == [{"workspace": REPORTS, "type": "Report"}] and list(tenant.items) == [expected]
     assert "model" not in result["stages"] and "checks" not in result["stages"] and "model shape" in result["stages"]
-    assert result["report"]["report"] == "Pipeline Review" and result["verify"]["visuals"]["queried"] > 0
+    assert result["report"]["report"] == expected and result["verify"]["visuals"]["queried"] > 0
     assert "checks" not in result["verify"]
-    connection = (root / "build" / "Pipeline Review.Report" / "definition.pbir").read_text()
+    connection = (root / "build" / f"{expected}.Report" / "definition.pbir").read_text()
     assert "powerbi://example/Analytics" in connection and f"semanticmodelid={BOUND_MODEL}" in connection
     assert all(arguments == {"workspace": ANALYTICS, "item": BOUND_MODEL} for tool, arguments in tenant.calls if tool == "run_queries")
     project = opening.open_project(root)
@@ -187,12 +193,54 @@ def test_ship_deploys_only_the_report_bound_across_workspaces(report_project):
     assert (
         f"referenced ({ANALYTICS} / {BOUND_MODEL})" in readme and "Data source binding" not in readme and "Measures:" not in readme and "- Visuals:" in readme
     )
-    report_id = tenant.items["Pipeline Review"]
+    report_id = tenant.items[expected]
     assert result["workflow"] == "prototype" and result["next"].startswith(
         f"prototype ready for review: url (report {report_id}, model {BOUND_MODEL}); 0 errors. STOP"
     )
     with pytest.raises(ProjectError, match=f"report project: the semantic model is {ANALYTICS} / {BOUND_MODEL}"):
         replay(tenant, root, lambda project, work: ship.run(project, work, until="model", log=lambda line: None))
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_fixed_navigation_gap_reaches_user_and_repaired_handover(report_project, catalog_root, capsys, native):
+    root, tenant = report_project
+    pages = ["Overview", "Sales", "Customers", "Trends", "Exceptions"]
+    report = [{"name": name} for name in pages]
+    report[0]["tooltip"] = {"figures": []}
+    report.insert(1, {"name": "Detail", "hidden": True})
+    (root / "report.yaml").write_text(json.dumps({"pages": report}))
+    template = catalog_records.report_template_dir(catalog_root)
+    slots = [{"role": "navigation", "x": 30, "y": 10 + 60 * i, "width": 180, "height": 48} for i in range(5)]
+    settings.set_values(template, {"layout": {"slots": slots[:4]}})
+    code, _, error = drive(["ship", "-p", str(root)], tenant, capsys)
+    assert code and "4 of 5 required navigation buttons" in error and "cannot reach 'Exceptions'" in error
+    assert "Tell the user" in error and "fixed button" in error and "page navigator" in error
+    assert "Detail" not in error and all(tool != "deploy_item" for tool, _ in tenant.calls)
+
+    settings.set_values(template, {"layout": {"slots": slots[:1] if native else slots}})
+    code, checked, err = drive(["check", "-p", str(root)], tenant, capsys)
+    assert code == 0, err
+    evidence = checked["report"]["navigation_check"]
+    assert "visible pages (5)" in evidence and "Exceptions" in evidence and "Detail" not in evidence
+    code, shipped, err = drive(["ship", "-p", str(root)], tenant, capsys)
+    assert code == 0, err
+    assert shipped["report"]["navigation_check"] == evidence and evidence in shipped["next"]
+
+    definitions = next((root / "build").glob("*.Report/definition/pages"))
+    visible = {}
+    for directory in definitions.iterdir():
+        if directory.is_dir():
+            page = json.loads((directory / "page.json").read_text())
+            if page["displayName"] in pages:
+                visible[page["displayName"]] = directory
+    expected = [visible[name].name for name in pages]
+    for directory in visible.values():
+        visuals = sorted((json.loads(f.read_text()) for f in directory.glob("visuals/*/visual.json")), key=lambda v: v["position"]["tabOrder"])
+        if native:
+            assert [v["visual"]["visualType"] for v in visuals] == ["pageNavigator"]
+        else:
+            links = [v["visual"]["visualContainerObjects"]["visualLink"][0]["properties"] for v in visuals]
+            assert [link["navigationSection"]["expr"]["Literal"]["Value"] for link in links] == [f"'{page_id}'" for page_id in expected]
 
 
 def test_model_commands_are_refused_in_a_report_project(report_project):
