@@ -23,7 +23,7 @@ The intentional corpus root README deletion stays deleted. Its contributor map r
 
 The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is manually dispatched from main or a release tag, with the reviewed `v0.1.*` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits main and beta tags. Immutable release tags remain unchanged when deployment-only workflow repairs are needed. It downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Tag creation alone does not start publication or suites.
 
-Do not push release tags, dispatch a publishing run, publish packages, change repository visibility, or change registry publishing permissions before the user reviews the concrete release and approves those actions. Leave locally installed MCP/CLI and the live Azure/Gist release unchanged while preparing source.
+Do not push release tags, dispatch a publishing run, publish packages, change repository visibility, or change registry publishing permissions before the user reviews the concrete release and approves those actions. Leave locally installed MCP/CLI and the live Gist release unchanged while preparing source.
 
 ## Registry and GitHub configuration
 
@@ -41,6 +41,6 @@ The active `source-checks.yml` workflow runs static source/configuration and pac
 
 ## After an approved deployment
 
-Verify the registry versions and exact published artifacts, then update the Try Now setup request and Gist guides/manifest for registry installation together. Keep Azure and the local distribution metadata consistent with the intended current distribution. Do not relabel the release as a Windows pilot or add machine-specific setup defaults.
+Verify the registry versions and exact published artifacts, then update the Try Now setup request and Gist guides/manifest for registry installation together. Keep the Gist and local distribution metadata consistent with the verified registry release. Azure testing storage is no longer a release target. Do not relabel the release as a Windows pilot or add machine-specific setup defaults.
 
 References: [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/), [PyPI pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
