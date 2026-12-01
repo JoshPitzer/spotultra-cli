@@ -19,3 +19,5 @@ Read in this order; each page goes one level deeper than the one before.
    - [Configuration](reference/configuration.md): package settings, the installed settings file, environment variables and the Spotultra MCP's data folder.
 
 The authoring guide the build agent reads is data, not documentation: `src/spotultra/data/GUIDE.md`, printed by `spotultra guide`. The catalog's own README is written from `src/spotultra/data/scaffold/catalog.md` at `catalog init`.
+
+[Release preparation](releasing.md) describes public beta identities, source/corpus coordination, review-before-publication controls and registry setup.

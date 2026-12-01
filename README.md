@@ -1,29 +1,35 @@
-# SpotUltra
+# SpotUltra CLI
 
-Build Power BI semantic models and interactive reports from a business requirement and the source system's documentation, for any data source. Power BI does the data work and the validation; the client agent reads one profile and writes small YAML specs; SpotUltra builds them locally, has them deployed, refreshed and verified through the Spotultra MCP, and hands back a link to review.
+SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's documentation. A client agent runs the CLI, prepares the project specifications, and uses its results to carry the work through to a report the user can review.
 
-SpotUltra and the Spotultra MCP are one product, and the client agent runs both. SpotUltra does local development and never signs in. When a command needs the tenant it calls the tools of the MCP's `spotultra/cli` server itself, through the local endpoint the MCP publishes in its data folder, and the MCP, which holds the sign-in, does the work. [docs/internals/tenant-work.md](docs/internals/tenant-work.md) explains the mechanism.
+The command is `spotultra`. It builds files locally and delegates Microsoft authentication and tenant operations to a running SpotUltra MCP on the same machine.
 
-Everything SpotUltra is given and everything it builds lives in a catalog: the `catalog` folder of the Spotultra MCP's data folder (`spotultra-data/catalog`). The first delivery is a prototype for the user and their stakeholders to review; hardening follows once the design is agreed.
+## Requirements
 
-`spotultra` prints what SpotUltra can do, one line per category, and `spotultra capabilities <category>` opens one, a level at a time. For example report images, the client agent starts with `spotultra example --steps` and follows that workflow. For a Power BI model or report build, the agent starts with `spotultra catalog`.
+- Python 3.10 or later.
+- A client agent that can run shell commands and use SpotUltra MCP.
+- SpotUltra MCP configured on the same machine for deployment and other tenant operations.
 
-SpotUltra requires the Spotultra MCP and is installed with it, through the optional `setup/cli` section of the MCP's setup, which the client agent follows: a virtual environment named `.venv` in this folder with the package installed in it, the MCP's `setup --data-home <data folder>` run again so the `catalog` folder exists, `~/.spotultra/settings.yaml` written with the data folder's location, and the catalog's scaffolding written:
+## Get started
 
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -e .
-.venv/bin/spotultra catalog init
-```
+Go to [Try SpotUltra](https://www.spotultra.com/try-now/), copy the setup request, and paste it into Codex or Claude Code.
 
-```yaml
-# ~/.spotultra/settings.yaml
-mcp:
-  data_root: <the Spotultra MCP's data folder, data.data_root in its status>
-```
+Your AI assistant checks prerequisites, installs and configures SpotUltra MCP and CLI, guides you through your account and data-folder choices and Microsoft sign-in, and verifies the connection. You provide approvals and complete browser sign-in while the assistant performs setup.
 
-The tenant is the Spotultra MCP's saved tenant, which the MCP writes to `spotultra-data/tenant.json`; sign-in is the MCP's.
+The assistant configures the CLI to use the selected MCP data folder and initializes its catalog. The package includes the CLI's guides, help, templates, rules and defaults.
 
-`spotultra catalog` reports local state and the next build step; the client agent follows it. The catalog's `_settings/` holds every default the user may change (naming convention, report templates), written from `src/spotultra/data/settings/` at `catalog init` and read from the catalog alone. The authoring guide, the source connector templates, the help text and the instruction texts ship inside the package at `src/spotultra/data/` (see its README); `SPOTULTRA_DATA_ROOT` points the CLI at another copy during development.
+## Working with SpotUltra
 
-Documentation starts at [docs/README.md](docs/README.md): what SpotUltra is and where it is going, the catalog, the internals, and the command and configuration reference.
+Describe the semantic model or interactive report you need in your MCP-enabled assistant chat. Your assistant uses the CLI for local authoring and validation, and MCP for Microsoft connectivity. Tenant operations use your Microsoft permissions and require your authorization for the requested work. The CLI has no separate Microsoft sign-in.
+
+## Updates and removal
+
+Ask your assistant to update or remove the installed packages. Use [Try SpotUltra](https://www.spotultra.com/try-now/) as the entry point for current setup instructions. The user catalog, templates and MCP data live outside the installed packages; tell your assistant whether to retain them.
+
+## Development
+
+See [Contributing](https://github.com/JoshPitzer/spotultra-cli/blob/main/CONTRIBUTING.md) for developer setup, tests, corpus resource ownership and package builds. The [documentation index](https://github.com/JoshPitzer/spotultra-cli/blob/main/docs/README.md) covers the catalog, commands, configuration and internals. Release changes are recorded in the [changelog](https://github.com/JoshPitzer/spotultra-cli/blob/main/CHANGELOG.md).
+
+## License
+
+Copyright 2026 Joshua Pitzer. Distributed under the PolyForm Shield License 1.0.0. The complete license and required notice are included in the package's `LICENSE` file.

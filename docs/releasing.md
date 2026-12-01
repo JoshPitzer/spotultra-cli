@@ -1,0 +1,46 @@
+# Prepare a SpotUltra public beta release
+
+SpotUltra MCP and CLI are set up and operated by the user's AI assistant. Public README files direct people to https://www.spotultra.com/try-now/. Preserve that entry point; do not duplicate the setup prompt or command sequence here. The live prompt, installation guide and distribution manifest are updated for registry installation after the reviewed packages have been deployed and verified.
+
+## Prepared identities
+
+| Component | Registry name | Planned version | Workflow | GitHub environment |
+| --- | --- | --- | --- | --- |
+| SpotUltra MCP | npm: `spotultra-mcp` | `0.1.0` | `publish-npm.yml` | `npm` |
+| SpotUltra CLI | PyPI: `spotultra` | `0.1.6` | `publish-pypi.yml` | `pypi` |
+
+The source versions above are unreleased. Changing a source version is not publication. Each component increments independently within `0.1.x` during beta. A changed distribution must receive a new version; do not replace already distributed bytes under a reused version.
+
+## Source and artifact review
+
+Before publication, select and commit the intended CLI and corpus source changes. The CLI build must use the exact committed corpus revision containing all referenced notebook cells, including `transport_batch.py` and `spark_datasets.py`. Do not select a dirty checkout's HEAD as if it included pending edits. Set `SPOTULTRA_RELEASE_CORPUS_REF` or the workflow's `corpus_ref` input to that full 40-character commit only after the coordinated source commits are reviewed and accessible on GitHub. The contributor CI draft uses a separate `SPOTULTRA_CI_CORPUS_REF`.
+
+Review package names, versions, README copy, license/notices, dependency declarations, public source contents and archive contents with the user. The shipped SQL Server adapter requires the declared PyArrow runtime dependency. Later release verification must check its resolution on the supported Python/OS combinations and verify the complete committed source build. During active development, do not run test suites, trigger suite workflows, or represent static checks as runtime acceptance.
+
+The intentional corpus root README deletion stays deleted. Its contributor map refers to the existing format and contribution documentation instead.
+
+## Publishing controls
+
+The release workflows build candidates on `v0.1.*` tags or manual dispatch. Tag pushes do not publish. Publication requires manual dispatch on a matching version tag with `publish` explicitly selected, and successful candidate checks. Both publisher jobs use OIDC with `contents: read` and `id-token: write` scoped to the publisher job. They publish the artifacts from the build/smoke jobs rather than rebuilding during publication.
+
+Do not push release tags, dispatch a publishing run, publish packages, change repository visibility, or change registry publishing permissions before the user reviews the concrete release and approves those actions. Leave locally installed MCP/CLI and the live Azure/Gist release unchanged while preparing source.
+
+## Registry and GitHub configuration
+
+Both registry accounts are named `spotultra`; the GitHub owner is `JoshPitzer`. The intended source repositories are `spotultra-mcp` and `spotultra-cli`. Repository metadata links remain because the user intends to make these repositories public at deployment; leave visibility unchanged during preparation.
+
+Prepare the named GitHub environments before the approved release. For PyPI, the pending GitHub publisher for project `spotultra` uses owner `JoshPitzer`, repository `spotultra-cli`, workflow filename `publish-pypi.yml` and environment `pypi`. It can be configured before the first upload; it does not reserve the package name or publish anything by itself.
+
+npm's documented trusted-publisher configuration is under an existing package's settings. Coordinate the first approved package upload with the maintainer's npm CLI login, then configure `spotultra-mcp` to trust owner `JoshPitzer`, repository `spotultra-mcp`, workflow filename `publish-npm.yml` and environment `npm`. Browser login and CLI login are separate. Do not publish a placeholder package or request a long-lived token merely to finish preparation.
+
+At the approved visibility change, verify private vulnerability reporting and its form, available secret-scanning/push-protection controls, dependency alerts and branch protections. Do not claim those external settings are configured merely because policies exist in source. Keep the PolyForm Shield license and describe the source as source available.
+
+## Contributor automation
+
+CI and Dependabot drafts remain under `.github/ci-drafts/`, outside active GitHub paths. Do not activate them while suite execution is deferred. Review their matrices and commands before activation; configure required checks after the real job names exist. These workflows are separate from publishing.
+
+## After an approved deployment
+
+Verify the registry versions and exact published artifacts, then update the Try Now setup request and Gist guides/manifest for registry installation together. Keep Azure and the local distribution metadata consistent with the intended current distribution. Do not relabel the release as a Windows pilot or add machine-specific setup defaults.
+
+References: [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/), [PyPI pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
