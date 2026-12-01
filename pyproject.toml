@@ -1,7 +1,7 @@
 [project]
 name = "spotultra"
 version = "0.1.6"
-description = "Build Power BI semantic models and interactive reports from a business requirement and the source system's documentation, for any data source."
+description = "SpotUltra CLI provides local development capabilities for your AI assistant. It uses SpotUltra MCP when Microsoft connectivity is needed."
 readme = "README.md"
 license = "LicenseRef-PolyForm-Shield-1.0.0"
 license-files = ["LICENSE"]

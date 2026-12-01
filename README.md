@@ -1,8 +1,8 @@
 # SpotUltra CLI
 
-SpotUltra builds Power BI semantic models and interactive reports from a business requirement and the source system's documentation. A client agent runs the CLI, prepares the project specifications, and uses its results to carry the work through to a report the user can review.
+SpotUltra CLI provides local development capabilities for your AI assistant. It uses SpotUltra MCP when Microsoft connectivity is needed.
 
-The command is `spotultra`. It builds files locally and delegates Microsoft authentication and tenant operations to a running SpotUltra MCP on the same machine.
+The command is `spotultra`. Current capabilities include semantic model and interactive report development, source profiling, and local project catalogs.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ The assistant configures the CLI to use the selected MCP data folder and initial
 
 ## Working with SpotUltra
 
-Describe the semantic model or interactive report you need in your MCP-enabled assistant chat. Your assistant uses the CLI for local authoring and validation, and MCP for Microsoft connectivity. Tenant operations use your Microsoft permissions and require your authorization for the requested work. The CLI has no separate Microsoft sign-in.
+Describe the development work you need in your assistant chat. Your assistant uses the available CLI capabilities for that work and connects through MCP when Microsoft operations are needed. Tenant operations use your Microsoft permissions and require your authorization for the requested work. The CLI has no separate Microsoft sign-in.
 
 ## Updates and removal
 
