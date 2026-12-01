@@ -28,7 +28,7 @@ if args.component == "mcp":
 else:
     version = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
     repository = "spotultra-cli"
-    paths = ["src", "setup.py", "pyproject.toml", "README.md", "LICENSE", "release-corpus.json"]
+    paths = ["src", "setup.py", "pyproject.toml", "README.md", "LICENSE", "NOTICE", "release-corpus.json"]
     expected = {f"spotultra-{version}-py3-none-any.whl", f"spotultra-{version}.tar.gz"}
 assert args.tag == "v" + version, "Tag differs from package identity."
 manifest = json.loads((args.artifacts / "RELEASE-MANIFEST.json").read_text())

@@ -33,7 +33,7 @@ Prepare the named GitHub environments before the approved release. For PyPI, the
 
 npm's documented trusted-publisher configuration is under an existing package's settings. Coordinate the first approved package upload with the maintainer's npm CLI login, then configure `spotultra-mcp` to trust owner `JoshPitzer`, repository `spotultra-mcp`, workflow filename `publish-npm.yml` and environment `npm`. Browser login and CLI login are separate. Do not publish a placeholder package or request a long-lived token merely to finish preparation.
 
-At the approved visibility change, verify private vulnerability reporting and its form, available secret-scanning/push-protection controls, dependency alerts and branch protections. Do not claim those external settings are configured merely because policies exist in source. Keep the PolyForm Shield license and describe the source as source available.
+At the approved visibility change, verify private vulnerability reporting and its form, available secret-scanning/push-protection controls, dependency alerts and branch protections. Do not claim those external settings are configured merely because policies exist in source. Keep the Apache-2.0 package metadata, complete Apache 2.0 license text and copyright notices consistent. Preserve third-party licenses and attribution notices.
 
 ## Contributor automation
 

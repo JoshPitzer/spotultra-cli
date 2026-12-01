@@ -32,4 +32,4 @@ See [Contributing](https://github.com/JoshPitzer/spotultra-cli/blob/main/CONTRIB
 
 ## License
 
-Copyright 2026 Joshua Pitzer. Distributed under the PolyForm Shield License 1.0.0. The complete license and required notice are included in the package's `LICENSE` file.
+Copyright 2026 Joshua Pitzer. Licensed under the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0). The package includes `LICENSE` and `NOTICE`; third-party dependencies retain their own licenses.
