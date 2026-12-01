@@ -2,14 +2,14 @@
 
 SpotUltra MCP and CLI are set up and operated by the user's AI assistant. Public README files direct people to https://www.spotultra.com/try-now/. Preserve that entry point; do not duplicate the setup prompt or command sequence here. The live prompt, installation guide and distribution manifest are updated for registry installation after the reviewed packages have been deployed and verified.
 
-## Prepared identities
+## Published beta identities
 
-| Component | Registry name | Planned version | Workflow | GitHub environment |
+| Component | Registry name | Published version | Workflow | GitHub environment |
 | --- | --- | --- | --- | --- |
 | SpotUltra MCP | npm: `spotultra-mcp` | `0.1.0` | `publish-npm.yml` | `npm` |
 | SpotUltra CLI | PyPI: `spotultra` | `0.1.6` | `publish-pypi.yml` | `pypi` |
 
-The source versions above are unreleased. Changing a source version is not publication. Each component increments independently within `0.1.x` during beta. A changed distribution must receive a new version; do not replace already distributed bytes under a reused version.
+The versions above are published public betas. Later source edits do not publish a new release. Each component increments independently within `0.1.x` during beta. A changed distribution must receive a new version; do not replace already distributed bytes under a reused version.
 
 ## Source and artifact review
 

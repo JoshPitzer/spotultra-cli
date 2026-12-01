@@ -6,9 +6,11 @@ Use the applicable categories: **Added**, **Changed**, **Fixed**, **Deprecated**
 
 ## Unreleased
 
-- The planned 0.1.6 beta pins bundled CLI resources to corpus commit `097d80696978515a5db96b3caac3fd89c8eb0648`. This source pin is preparation metadata, not a published release.
+## 0.1.6 - 2026-11-30
 
-- Version 0.1.6 is being prepared for public beta; it has not been published. Earlier development distributions used 0.1.5 and 0.1.4.
+- Bundles CLI resources from corpus commit `097d80696978515a5db96b3caac3fd89c8eb0648`.
+
+- First public beta on PyPI. Earlier development distributions used 0.1.5 and 0.1.4.
 
 ### Added
 
