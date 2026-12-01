@@ -21,7 +21,7 @@ The intentional corpus root README deletion stays deleted. Its contributor map r
 
 ## Publishing controls
 
-The release workflows build candidates on `v0.1.*` tags or manual dispatch. Tag pushes do not publish. Publication requires manual dispatch on a matching version tag with `publish` explicitly selected, and successful candidate checks. Both publisher jobs use OIDC with `contents: read` and `id-token: write` scoped to the publisher job. They publish the artifacts from the build/smoke jobs rather than rebuilding during publication.
+The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run requires the matching `v0.1.*` tag and `publish` explicitly selected. It downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Tag creation alone does not start publication or suites.
 
 Do not push release tags, dispatch a publishing run, publish packages, change repository visibility, or change registry publishing permissions before the user reviews the concrete release and approves those actions. Leave locally installed MCP/CLI and the live Azure/Gist release unchanged while preparing source.
 
