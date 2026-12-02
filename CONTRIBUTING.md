@@ -92,7 +92,7 @@ Verify the artifacts as a consumer would:
 4. Extract the source archive elsewhere and build a wheel without either source checkout available. Check that its bundled code and resources match the original wheel.
 5. Verify communication with the intended installed MCP artifact using temporary state and operations data. A local protocol check and a live tenant check establish different things; report each result separately.
 
-Record the tools, artifact versions, corpus revision and verification results in the change description. These are release preparation steps; public package publication and an automated release pipeline are not established by this guide.
+Record the tools, artifact versions, corpus revision and verification results in the change description. Publishing to PyPI is described in [release preparation](docs/releasing.md).
 
 ## Changelog and release notes
 
@@ -101,3 +101,22 @@ Add meaningful changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md). Use o
 For a breaking change, state the previous behavior, the new behavior and the migration or action required. Name related MCP requirements and bundled corpus changes where relevant.
 
 When a version is actually released, move its entries under `## VERSION - YYYY-MM-DD`, keep the newest release first and retain an `Unreleased` section for later work. Keep the release version aligned in `pyproject.toml` and `src/spotultra/__init__.py`. Do not infer a published release from the version currently in source or invent historical release entries.
+
+## Before you push
+
+Complete every item before pushing to `main`. Pushing does not publish a release; publishing follows [release preparation](docs/releasing.md).
+
+1. **Review the diff.** Run `git status` and `git diff --staged`, and stage only the files the change needs. Leave out local notes, dated reports, raw live responses, credentials, tokens, tenant identifiers and local paths.
+2. **Run the static checks.** All must pass.
+
+   ```sh
+   .venv/bin/python scripts/check-source-config.py
+   .venv/bin/python scripts/check-release.py
+   .venv/bin/python scripts/release-corpus.py
+   .venv/bin/python -m ruff check src tests setup.py
+   ```
+
+3. **Run the tests.** For a code change, run `.venv/bin/python -m pytest` as described in [Tests and checks](#tests-and-checks). For a documentation-only change, check the affected links, paths and commands instead.
+4. **Update the docs and changelog.** Update the documentation the change affects, and add changes users will notice under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+5. **Coordinate the other repositories.** Guides, help text, templates and defaults change in `cli/` of `spotultra-corpus`; push that change first. When the CLI needs a newer corpus commit, update `release-corpus.json` and set the `SPOTULTRA_RELEASE_CORPUS_REF` repository variable to the same commit (`gh variable set SPOTULTRA_RELEASE_CORPUS_REF --body <commit>`). See [Changes across repositories](#changes-across-repositories) for MCP coordination.
+6. **Push and confirm.** After pushing, confirm the `source-checks` run passed with `gh run list --limit 1`. If push protection blocks the push, remove the secret from the commit and rotate it through its issuer; never bypass it for a real credential.
