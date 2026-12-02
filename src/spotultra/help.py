@@ -1,16 +1,14 @@
 from functools import cache
 from pathlib import Path
 
-import yaml
-
-from . import config, datafiles
+from . import config, datafiles, yamltext
 from .errors import ConfigError
 
 
 def _read(path: Path) -> dict:
     if not path.exists():
         raise ConfigError(f"help text missing: {path} (set SPOTULTRA_DATA_ROOT)")
-    data = yaml.safe_load(path.read_text()) or {}
+    data = yamltext.read(path) or {}
     if not isinstance(data, dict):
         raise ConfigError(config.data(*datafiles.MESSAGES_COMMON)["files"]["not_mapping"].format(path=path))
     return data

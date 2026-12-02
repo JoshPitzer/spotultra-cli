@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ..... import config, datafiles
+from ..... import config, datafiles, yamltext
 from .....core.catalog import layout as catalog_layout
 from .....core.report import slots
 from .....core.report.fields import Fields
@@ -136,7 +136,7 @@ def gallery(model, bound: Catalog, library: dict, component: str | None = None) 
 
 def stand_ins(path: Path) -> dict:
     try:
-        pool = yaml.safe_load(path.read_text())
+        pool = yamltext.read(path)
     except (OSError, yaml.YAMLError) as e:
         raise ProjectError(_messages()["assignments"]["not_yaml"].format(path=path, error=e)) from None
     if (

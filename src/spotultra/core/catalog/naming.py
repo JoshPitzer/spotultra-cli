@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles
+from ... import config, datafiles, yamltext
 from ...errors import ProjectError
 from . import layout, packaged
 
@@ -16,7 +16,7 @@ def naming(root: Path) -> dict:
     if not path.is_file():
         raise ProjectError(layout.messages("naming")["no_file"].format(path=path))
     try:
-        data = yaml.safe_load(path.read_text())
+        data = yamltext.read(path)
     except yaml.YAMLError as e:
         raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=path, error=e)) from None
     return _naming(data, path)
@@ -26,7 +26,7 @@ def naming_default() -> dict:
     path = packaged.settings_source() / layout.NAMING_FILE
     if not path.exists():
         raise ProjectError(layout.messages("naming")["no_default"].format(path=path))
-    return _naming(yaml.safe_load(path.read_text()), path)
+    return _naming(yamltext.read(path), path)
 
 
 def _naming(data, path: Path) -> dict:

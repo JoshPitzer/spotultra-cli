@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ..... import config, datafiles
+from ..... import config, datafiles, yamltext
 from .....core import visual_vocabulary
 from .....core.catalog import content as catalog_content
 from .....core.catalog import layout as catalog_layout
@@ -26,7 +26,7 @@ def mapping(path: Path) -> dict:
     if not path.is_file():
         raise ProjectError(_messages()["library_missing"].format(path=path))
     try:
-        data = yaml.safe_load(path.read_text())
+        data = yamltext.read(path)
     except (OSError, yaml.YAMLError) as error:
         raise ProjectError(_messages()["unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict):

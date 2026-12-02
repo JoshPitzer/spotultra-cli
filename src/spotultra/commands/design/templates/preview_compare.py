@@ -3,10 +3,9 @@ import json
 import math
 from pathlib import Path
 
-import yaml
 from PIL import Image, ImageDraw
 
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....core import storage
 from ....core.catalog import content as catalog_content
 from ....core.catalog import roots as catalog_roots
@@ -216,7 +215,7 @@ def run(reference: str | None, screenshot: str | None, source: str | None, canva
     if not reference:
         raise ProjectError(messages["no_template"])
     root = catalog_roots.catalog_root().resolve()
-    guide = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_COMPARISON)).read_text())
+    guide = yamltext.read(config.data_root().joinpath(*datafiles.EXAMPLE_COMPARISON))
     if not screenshot:
         raise ProjectError(guide["screenshot_required"])
     path = Path(screenshot).expanduser()

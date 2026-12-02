@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles
+from ... import config, datafiles, yamltext
 from ...errors import ProjectError
 from . import content, layout
 
@@ -24,7 +24,7 @@ def profiling_source() -> Path:
 def catalog_vocabulary() -> dict:
     path = settings_source() / layout.PREVIEW_DIR / layout.VISUAL_CATALOG_FILE
     try:
-        data = yaml.safe_load(path.read_text())
+        data = yamltext.read(path)
     except (OSError, yaml.YAMLError) as e:
         raise ProjectError(layout.messages("packaged")["unreadable"].format(path=path, error=e)) from None
     vocabulary = data.get("vocabulary") if isinstance(data, dict) else None

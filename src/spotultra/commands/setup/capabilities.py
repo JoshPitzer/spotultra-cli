@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles
+from ... import config, datafiles, yamltext
 from ...errors import ConfigError, ProjectError
 from ...exchange import layout
 
@@ -22,7 +22,7 @@ def _texts() -> dict:
 
 def _read(path: Path) -> dict:
     try:
-        data = yaml.safe_load(path.read_text())
+        data = yamltext.read(path)
     except (OSError, yaml.YAMLError) as e:
         raise ConfigError(_texts()["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):

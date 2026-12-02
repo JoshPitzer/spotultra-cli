@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....core import datasource, library, requirement, settings
 from ....core import project as project_spec
 from ....core.catalog import inventory as catalog_inventory
@@ -180,7 +180,7 @@ def _kept(directory: str | None, kind: str, force: bool, root: Path) -> str | No
         return None
     folder = Path(directory).expanduser().resolve()
     try:
-        held = (yaml.safe_load((folder / PROJECT_FILE).read_text()) or {}).get(config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]["project"])
+        held = (yamltext.read(folder / PROJECT_FILE) or {}).get(config.data(*datafiles.PROJECT_SPEC_KEYS)[PROJECT_FILE]["project"])
     except (OSError, yaml.YAMLError, AttributeError):
         return None
     if not held or not is_guid(str(held)):

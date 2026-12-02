@@ -3,9 +3,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-import yaml
-
-from .... import config
+from .... import config, yamltext
 from ....core import settings
 from ....core.catalog import install as catalog_install
 from ....core.catalog import layout as catalog_layout
@@ -51,7 +49,7 @@ def _reached(root: Path, entry: dict | None, connection_id: str, connection_type
 
 def _run_settings(root: Path, discovery: dict) -> dict:
     given = request.run_settings(discovery)
-    shipped = request.run_settings(yaml.safe_load((packaged.settings_source() / catalog_layout.DISCOVERY_FILE).read_text()))
+    shipped = request.run_settings(yamltext.read(packaged.settings_source() / catalog_layout.DISCOVERY_FILE))
     budget = kit_names.route()["settings"]["budget"]
     given = {**given, budget: {"limit_scan_by_memory": shipped[budget]["limit_scan_by_memory"], **(given.get(budget) or {})}}
     lacking = request.missing(given, shipped)

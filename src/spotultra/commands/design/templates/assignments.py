@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....errors import ProjectError
 from ....exchange import layout
 
@@ -19,7 +19,7 @@ def parse(values: list[str], file: str | None) -> dict:
         if not path.is_file():
             raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["not_found"].format(path=path))
         try:
-            data = yaml.safe_load(path.read_text())
+            data = yamltext.read(path)
         except (OSError, ValueError, yaml.YAMLError) as e:
             raise ProjectError(_messages()["not_yaml"].format(path=path, error=e)) from None
         if not isinstance(data, dict) or not data:
@@ -47,7 +47,7 @@ def scalar(raw: str):
     if raw == "":
         return ""
     try:
-        value = yaml.safe_load(raw)
+        value = yamltext.load(raw)
     except yaml.YAMLError:
         return raw
     if value is None and raw not in ("null", "~"):

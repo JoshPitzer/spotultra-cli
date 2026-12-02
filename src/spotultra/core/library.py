@@ -3,7 +3,7 @@ from functools import cache
 
 import yaml
 
-from .. import datafiles
+from .. import datafiles, yamltext
 from ..config import data, data_root, listed
 from ..errors import ConfigError, ProjectError
 
@@ -12,7 +12,7 @@ def _read(parts: tuple[str, ...]):
     path = data_root().joinpath(*parts)
     if not path.exists():
         raise ConfigError(data(*datafiles.MESSAGES_COMMON)["files"]["not_found"].format(path=path))
-    return yaml.safe_load(path.read_text())
+    return yamltext.read(path)
 
 
 def exchange_names() -> dict:
@@ -45,7 +45,7 @@ def refusal(name: str, /, **values) -> str:
 @cache
 def sources() -> dict[str, dict]:
     folder = data_root().joinpath(*datafiles.LIBRARY_SOURCES_FOLDER)
-    return {f.stem: yaml.safe_load(f.read_text()) for f in sorted(folder.glob("*.yaml"))}
+    return {f.stem: yamltext.read(f) for f in sorted(folder.glob("*.yaml"))}
 
 
 def source_text(name: str) -> str:

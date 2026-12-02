@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles
+from ... import config, datafiles, yamltext
 from ...core import settings, specyaml
 from ...core.model import edit as editor
 from ...core.model import references
@@ -78,7 +78,7 @@ def _operations(file: str | None, op: str | None) -> list:
     else:
         text, name = op, instructions.option("op")
     try:
-        found = yaml.safe_load(text)
+        found = yamltext.load(text)
     except yaml.YAMLError as e:
         raise SpecError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=name, error=e)) from None
     return [found] if isinstance(found, dict) else found

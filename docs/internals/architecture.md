@@ -50,6 +50,7 @@ spotultra/
     checks.py dax.py pbip.py connections.py
   config.py           settings from data/config/settings.yaml, the installed settings.yaml in the CLI's per-user folder (the Spotultra MCP's data folder), SPOTULTRA_CONFIG, env; shipped data files
   datafiles.py        the location of every shipped data file under data/, named once
+  yamltext.py         YAML text and files parsed with the libyaml safe loader when PyYAML has it, the pure-Python safe loader otherwise
   help.py             CLI help text from data/help (one file per command)
   commands/setup/catalog/command.py `spotultra catalog`: first-run steps from data/catalog/steps.md, the current state, the next step from data/catalog/next.yaml and the build subagent's brief from data/catalog/brief.md; `catalog init` and `catalog status`
   errors.py           SpotUltraError hierarchy; Pause (NeedsMcp, NeedsUser), which only cli/app.py catches, and Uncertain
@@ -61,17 +62,18 @@ spotultra/
 |---|---|
 | `errors` | nothing |
 | `datafiles` | nothing |
-| `config` | datafiles, errors |
-| `help` | config, datafiles, errors |
+| `yamltext` | nothing |
+| `config` | datafiles, errors, yamltext |
+| `help` | config, datafiles, errors, yamltext |
 | `core.dax` | config, datafiles, errors |
 | `core.pbip` | config, datafiles |
 | `core.specyaml` | config, datafiles, errors |
 | `core.mcode` | config, datafiles, errors |
 | `core.checks` | config, datafiles, errors, core.specyaml, core.dax |
 | `core.connections` | config, datafiles |
-| `core.library` | config, datafiles, errors |
+| `core.library` | config, datafiles, errors, yamltext |
 | `core.check_rules` | config, datafiles |
-| `core.catalog` | config, datafiles, errors, core.storage |
+| `core.catalog` | config, datafiles, errors, yamltext, core.storage |
 | `core.storage` | config, datafiles, errors |
 | `core.profiling` | config, datafiles, errors, core.catalog, core.storage |
 | `core.kit` | config, datafiles, errors, core.library |
@@ -80,21 +82,21 @@ spotultra/
 | `core.connection` | config, datafiles, errors, core.catalog, core.raw |
 | `core.naming` | config, datafiles, errors |
 | `core.design` | config, datafiles, errors |
-| `core.visual_vocabulary` | config, datafiles, errors, core.catalog |
-| `core.settings` | config, datafiles, errors, core.catalog, core.report |
+| `core.visual_vocabulary` | config, datafiles, errors, yamltext, core.catalog |
+| `core.settings` | config, datafiles, errors, yamltext, core.catalog, core.report |
 | `core.requirement` | config, datafiles, errors, core.catalog, core.raw, core.datasource |
-| `core.project` | config, datafiles, errors, core.library, core.mcode |
+| `core.project` | config, datafiles, errors, yamltext, core.library, core.mcode |
 | `core.model` | config, datafiles, errors, core.dax, core.specyaml, core.mcode, core.storage |
 | `core.report` | config, datafiles, errors, core.dax, core.model, core.specyaml, core.storage |
 | `core.discovery` | config, datafiles, core.library, core.dax, core.model, core.project, core.mcode |
 | `exchange` | config, datafiles, errors, core.catalog, core.project, core.pbip, core.storage |
-| `commands.shared` | config, datafiles, errors, exchange, core.* |
-| `commands.requirements` | config, datafiles, errors, exchange, core.* |
+| `commands.shared` | config, datafiles, errors, yamltext, exchange, core.* |
+| `commands.requirements` | config, datafiles, errors, yamltext, exchange, core.* |
 | `commands.operate` | the same, and commands.shared |
 | `commands.develop` | the same, and commands.shared, commands.operate |
 | `commands.sources` | the same, and commands.shared, commands.develop |
 | `commands.setup` | the same, and commands.shared, commands.sources |
-| `commands.design.example` | config, datafiles, errors, exchange, core.* |
+| `commands.design.example` | config, datafiles, errors, yamltext, exchange, core.* |
 | `commands.design.templates` | the same, and commands.shared, commands.design.example |
 | `commands.design.visuals` | the same, and commands.design.example, commands.design.templates |
 | `cli` | config, datafiles, errors, help, commands.* |

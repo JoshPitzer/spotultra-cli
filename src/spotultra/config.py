@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from . import datafiles
+from . import datafiles, yamltext
 from .errors import ConfigError
 
 INSTALL_SECTION = "auth"
@@ -42,7 +42,7 @@ def _shipped() -> dict:
     shipped = data_root().joinpath(*datafiles.CONFIG_SETTINGS)
     if not shipped.exists():
         raise ConfigError(f"settings not found: {shipped} (set SPOTULTRA_DATA_ROOT)")
-    return yaml.safe_load(shipped.read_text()) or {}
+    return yamltext.read(shipped) or {}
 
 
 @cache
@@ -63,7 +63,7 @@ def installed(merged: dict | None = None) -> Path:
 def _merge(merged: dict, path: Path) -> None:
     if not path.is_file():
         return
-    for section, values in (yaml.safe_load(path.read_text()) or {}).items():
+    for section, values in (yamltext.read(path) or {}).items():
         merged.setdefault(section, {}).update(values or {})
 
 
@@ -80,7 +80,7 @@ def overriding(section: str, key: str) -> tuple[str, str] | None:
         return None
     path = Path(override).expanduser()
     try:
-        held = yaml.safe_load(path.read_text()) if path.is_file() else None
+        held = yamltext.read(path) if path.is_file() else None
     except (OSError, yaml.YAMLError):
         return None
     value = ((held or {}).get(section) or {}).get(key) if isinstance(held, dict) and isinstance(held.get(section) or {}, dict) else None
@@ -90,7 +90,7 @@ def overriding(section: str, key: str) -> tuple[str, str] | None:
 def record(section: str, key: str, value: str) -> Path:
     path = installed()
     try:
-        held = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {}
+        held = (yamltext.read(path) if path.is_file() else None) or {}
     except (OSError, yaml.YAMLError) as error:
         raise ConfigError(_texts()["unreadable"].format(path=path, error=error)) from None
     if not isinstance(held, dict) or not isinstance(held.get(section) or {}, dict):
@@ -111,7 +111,7 @@ def data(*parts: str) -> dict:
     path = data_root().joinpath(*parts)
     if not path.is_file():
         raise ConfigError(f"data missing: {path} (set SPOTULTRA_DATA_ROOT)")
-    found = yaml.safe_load(path.read_text()) or {}
+    found = yamltext.read(path) or {}
     if not isinstance(found, dict):
         raise ConfigError(f"{path}: expected a mapping")
     return found

@@ -1,8 +1,6 @@
 import json
 
-import yaml
-
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....core.catalog.layout import REPORT_KIND
 from ....core.project import REPORT_FILE, Project
 from ....exchange import layout, runs
@@ -61,7 +59,7 @@ def gather(project: Project, work: target.Work) -> dict:
             inspected[evidence["report_bound_to_intended_model"]] = deployed.get(target.member("report_dataset")) == found.model_id
         elif project.path(REPORT_FILE).exists():
             default_name = catalog_context.item(REPORT_KIND, catalog_context.root(project), project.name, project.requirement)
-            spec = yaml.safe_load(project.path(REPORT_FILE).read_text()) or {}
+            spec = yamltext.read(project.path(REPORT_FILE)) or {}
             inspected[evidence["report"]] = {
                 evidence["name"]: spec.get(config.data(*datafiles.PROJECT_SPEC_KEYS)[REPORT_FILE]["name"], default_name),
                 evidence["deployed"]: False,

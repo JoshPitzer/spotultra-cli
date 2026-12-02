@@ -1,8 +1,6 @@
 from pathlib import Path
 
-import yaml
-
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....core import visual_vocabulary
 from ....core.catalog import examples as catalog_examples
 from ....core.report import controls as report_controls
@@ -36,7 +34,7 @@ def current(root: Path, entry: dict, context: visual_vocabulary.DesignCatalog) -
     record = staging.manifest(stage)
     specs = staging.targets()
     status, by_step, pending, unmeasured, unnamed, untyped, undecided, layout_problems = _readiness(record, specs, context, stage, held, keys)
-    guidance = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
+    guidance = yamltext.read(config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN))
     designs_chosen = {
         spec["layer"]: {
             records["design_choice"]["recorded"]: record[held["targets"]][name].get(keys["design"]),

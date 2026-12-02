@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config, datafiles
+from .. import config, datafiles, yamltext
 from ..errors import ProjectError
 from . import library, mcode
 
@@ -85,7 +85,7 @@ def load(project_dir: str | Path, *, workspace_override: str | None = None) -> P
     if not config_file.exists():
         raise ProjectError(texts["not_found"].format(path=config_file))
     try:
-        given = yaml.safe_load(config_file.read_text()) or {}
+        given = yamltext.read(config_file) or {}
     except yaml.MarkedYAMLError as e:
         mark = e.problem_mark or e.context_mark
         location = config.data(*datafiles.MESSAGES_CORE_CORE)["specyaml"]["location"]
@@ -188,7 +188,7 @@ def _theme(value, root: Path, config_file: Path) -> dict:
         path = (root / value).resolve()
         if not path.exists():
             raise ProjectError(_texts()["theme_missing"].format(path=config_file, theme=path))
-        value = yaml.safe_load(path.read_text()) or {}
+        value = yamltext.read(path) or {}
     theme = config.data(*datafiles.REPORT_THEME)
     allowed = {key for key in (*theme["theme_keys"], *theme["override_extra_keys"]) if key != "brand"}
     if not isinstance(value, dict) or set(value) - allowed:
@@ -341,7 +341,7 @@ def _spec() -> dict:
 def settings(folder: Path) -> dict:
     path = folder / PROJECT_FILE
     try:
-        data = yaml.safe_load(path.read_text()) or {}
+        data = yamltext.read(path) or {}
     except (OSError, yaml.YAMLError):
         return {}
     return data if isinstance(data, dict) else {}

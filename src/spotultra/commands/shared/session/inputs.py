@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....core import library, specyaml
 from ....core.discovery import documented
 from ....core.model.parsing import member_spec
@@ -48,7 +48,7 @@ def source_file(path: str, values: dict) -> tuple[Path, dict]:
     file = Path(path).expanduser().resolve()
     try:
         text = file.read_text()
-        given, held = yaml.safe_load(text), yaml.load(text, Loader=yaml.BaseLoader)
+        given, held = yamltext.load(text), yaml.load(text, Loader=yaml.BaseLoader)
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
         raise ProjectError(instructions.text("source_file_unreadable", path=file, error=error)) from None
     key = library.spec_keys()[PROJECT_FILE]["params"]

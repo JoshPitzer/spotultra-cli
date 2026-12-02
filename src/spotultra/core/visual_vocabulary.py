@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config, datafiles
+from .. import config, datafiles, yamltext
 from ..errors import ProjectError
 from .catalog import content as catalog_content
 from .catalog import layout as catalog_layout
@@ -17,7 +17,7 @@ EXTENSIONS_FILE = catalog_layout.NATIVE_EXTENSIONS_FILE
 
 def mapping(path: Path) -> dict:
     try:
-        data = yaml.load(path.read_text(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        data = yamltext.read(path)
     except (OSError, yaml.YAMLError) as error:
         raise ProjectError(_texts()["unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict):

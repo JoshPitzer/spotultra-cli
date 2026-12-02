@@ -1,6 +1,6 @@
 import yaml
 
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....core.catalog import roots as catalog_roots
 from ....exchange import layout
 from .briefing import brief
@@ -13,7 +13,7 @@ def steps() -> str:
 
 
 def next_texts() -> dict:
-    return yaml.safe_load((config.data_root().joinpath(*datafiles.CATALOG_NEXT)).read_text()) or {}
+    return yamltext.read(config.data_root().joinpath(*datafiles.CATALOG_NEXT)) or {}
 
 
 def _text(key: str, context: dict) -> str:

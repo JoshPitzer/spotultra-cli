@@ -2,9 +2,7 @@ import json
 from io import BytesIO
 from pathlib import Path, PurePath
 
-import yaml
-
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....core import storage
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import layout as catalog_layout
@@ -35,7 +33,7 @@ def _messages() -> dict:
 
 
 def targets() -> dict:
-    data = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_TARGETS)).read_text()) or {}
+    data = yamltext.read(config.data_root().joinpath(*datafiles.EXAMPLE_TARGETS)) or {}
     messages, layers, designs = _messages(), _records()["actions"]["layers"], tuple(_records()["designs"].values())
     if not isinstance(data, dict):
         raise ProjectError(messages["not_mapping"].format(file=TARGETS_FILE))

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles
+from ... import config, datafiles, yamltext
 from ...errors import ProjectError
 from .. import storage
 from . import layout, records
@@ -29,7 +29,7 @@ def read_report_template(base: Path, authoring: bool = True, visuals: dict | Non
         if not path.is_file():
             raise ProjectError(layout.messages("content")["incomplete"].format(path=path))
         try:
-            data = yaml.safe_load(path.read_text())
+            data = yamltext.read(path)
         except yaml.YAMLError as e:
             raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=path, error=e)) from None
         if data is not None and not isinstance(data, dict):
@@ -77,19 +77,18 @@ def read_visual_authoring(folder: Path) -> dict:
 
 
 def _authoring_mapping(path: Path) -> dict:
-    stat = path.stat()
-    return _visual_authoring(str(path), stat.st_mtime_ns, stat.st_size)
-
-
-@cache
-def _visual_authoring(path: str, modified: int, size: int) -> dict:
     try:
-        data = yaml.load(Path(path).read_text(), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        data = _visual_authoring(path.read_text())
     except (OSError, yaml.YAMLError) as error:
         raise ProjectError(layout.messages("content")["authoring_unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict):
         raise ProjectError(layout.messages("content")["authoring_not_mapping"].format(path=path))
     return data
+
+
+@cache
+def _visual_authoring(text: str):
+    return yamltext.load(text)
 
 
 def read_assets(base: Path) -> dict[str, bytes]:

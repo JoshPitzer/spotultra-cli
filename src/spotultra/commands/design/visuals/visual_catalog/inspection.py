@@ -1,8 +1,6 @@
 from pathlib import Path
 
-import yaml
-
-from ..... import config, datafiles
+from ..... import config, datafiles, yamltext
 from .....core.catalog import content as catalog_content
 from .....core.catalog import records as catalog_records
 from .....core.project import REPORT_FILE
@@ -25,7 +23,7 @@ def _authoring(library, native: str, component: str, slot: str | None) -> dict:
         if selected is None:
             raise ProjectError(common.messages()["no_slot"].format(component=component, slot=slot))
         return {shown["slot"]: {result["id"]: slot, **selected}}
-    guidance = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
+    guidance = yamltext.read(config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN))
     return {
         shown["preview_variants"]: library.preview_variants(native),
         shown["observations"]: visual_design.observations(given, guidance["chart_evidence"]),

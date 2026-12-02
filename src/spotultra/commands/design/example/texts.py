@@ -1,6 +1,5 @@
-import yaml
 
-from .... import config, datafiles
+from .... import config, datafiles, yamltext
 from ....errors import ProjectError
 
 
@@ -9,7 +8,7 @@ def _messages() -> dict:
 
 
 def guidance() -> dict:
-    return yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN)).read_text())
+    return yamltext.read(config.data_root().joinpath(*datafiles.EXAMPLE_DESIGN))
 
 
 def steps(topic: str) -> str:
@@ -28,7 +27,7 @@ def steps(topic: str) -> str:
 def brief(result: object, action: str | None, layer: str | None = None) -> object:
     if not isinstance(result, dict) or action in (None, "measure"):
         return result
-    guide = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_OUTPUT)).read_text())
+    guide = yamltext.read(config.data_root().joinpath(*datafiles.EXAMPLE_OUTPUT))
     kept = {name: value for name, value in result.items() if name not in guide["detail"]}
     prefix = config.data(*datafiles.EXAMPLE_RECORDS)["target_prefix"]
     short = layer.removeprefix(prefix) if layer else None
@@ -44,7 +43,7 @@ def brief(result: object, action: str | None, layer: str | None = None) -> objec
 
 
 def next_step(key: str, **values: str) -> str:
-    texts = yaml.safe_load((config.data_root().joinpath(*datafiles.EXAMPLE_NEXT)).read_text()) or {}
+    texts = yamltext.read(config.data_root().joinpath(*datafiles.EXAMPLE_NEXT)) or {}
     return texts[key].format(**values)
 
 

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config, datafiles
+from .. import config, datafiles, yamltext
 from ..errors import SpecError
 from .catalog import content as catalog_content
 from .catalog import layout as catalog_layout
@@ -23,7 +23,7 @@ def template_digest(template: dict) -> str:
 def palette_baseline(root: Path) -> dict:
     path = catalog_records.report_templates_dir(root) / catalog_layout.PALETTE_BASELINE_FILE
     try:
-        data = yaml.safe_load(path.read_text())
+        data = yamltext.read(path)
     except (OSError, yaml.YAMLError) as error:
         raise SpecError(_texts()["baseline_unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict) or not isinstance(data.get("colors"), dict) or not data["colors"]:
@@ -122,7 +122,7 @@ def discovery(root: Path) -> dict:
     if not path.is_file():
         raise SpecError(_texts()["no_discovery"].format(path=path))
     try:
-        data = yaml.safe_load(path.read_text())
+        data = yamltext.read(path)
     except yaml.YAMLError as e:
         raise SpecError(config.data(*datafiles.MESSAGES_COMMON)["files"]["invalid_yaml"].format(path=path, error=e)) from None
     if not isinstance(data, dict):

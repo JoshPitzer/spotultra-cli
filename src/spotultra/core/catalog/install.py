@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config
+from ... import config, yamltext
 from ...errors import ProjectError
 from .. import storage
 from . import content, layout, logos, packaged, records, roots
@@ -108,10 +108,10 @@ def write_settings(root: Path, force: bool = False) -> list[str]:
 
 def _fill(shipped: Path, target: Path) -> list[str]:
     try:
-        held = yaml.safe_load(target.read_text())
+        held = yamltext.read(target)
     except yaml.YAMLError:
         return []
-    given = yaml.safe_load(shipped.read_text())
+    given = yamltext.read(shipped)
     if not isinstance(held, dict) or not isinstance(given, dict):
         return []
     missing = _missing(given, held)
@@ -209,7 +209,7 @@ def write_palette_baseline(root: Path, force: bool = False) -> None:
     path = records.report_templates_dir(root) / layout.PALETTE_BASELINE_FILE
     if path.is_file() and not force:
         return
-    theme = yaml.safe_load((packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE / f"{layout.THEME_KIND}.yaml").read_text())
+    theme = yamltext.read(packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE / f"{layout.THEME_KIND}.yaml")
     baseline = {"primary": theme["data_colors"][0], "colors": theme["colors"]}
     storage.atomic_text(path, yaml.safe_dump(baseline, sort_keys=False))
 
