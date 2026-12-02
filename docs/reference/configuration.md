@@ -3,7 +3,7 @@
 Settings ship in `src/spotultra/data/config/settings.yaml`. Four layers override them, lowest to highest:
 
 1. `SPOTULTRA_DATA_ROOT`: another `data/` folder (guide, help text, source templates, the shipped catalog settings, the exchange data and `config/settings.yaml`).
-2. The installed `settings.yaml` in the CLI's per-user folder (`auth.home`, `~/.spotultra/` as shipped, or the folder `SPOTULTRA_AUTH_HOME` names). It is written when the CLI is installed through the Spotultra MCP's `setup/cli` section and holds `mcp.data_root`, the Spotultra MCP's data folder. No other layer moves the per-user folder, because the file is read before them.
+2. The installed `settings.yaml` in the CLI's per-user folder (`auth.home`, `~/.spotultra/` as shipped, or the folder `SPOTULTRA_AUTH_HOME` names). `spotultra catalog init --data-root <folder>` writes it when the CLI is installed through the Spotultra MCP's `setup/cli` section; it holds `mcp.data_root`, the Spotultra MCP's data folder, and the command keeps the file's other settings. The command refuses when layer 3 or 4 sets a different data folder, since that would hide the recorded one. No other layer moves the per-user folder, because the file is read before them.
 3. `SPOTULTRA_CONFIG`: a YAML file whose sections are merged over the settings, key by key.
 4. `SPOTULTRA_<SECTION>_<KEY>`: one setting from the environment, for example `SPOTULTRA_MCP_DATA_ROOT`.
 

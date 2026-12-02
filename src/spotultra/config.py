@@ -71,6 +71,41 @@ def _env(section: str, key: str) -> str:
     return f"SPOTULTRA_{section}_{key}".upper()
 
 
+def overriding(section: str, key: str) -> tuple[str, str] | None:
+    name = _env(section, key)
+    if os.environ.get(name):
+        return name, os.environ[name]
+    override = os.environ.get("SPOTULTRA_CONFIG")
+    if not override:
+        return None
+    path = Path(override).expanduser()
+    try:
+        held = yaml.safe_load(path.read_text()) if path.is_file() else None
+    except (OSError, yaml.YAMLError):
+        return None
+    value = ((held or {}).get(section) or {}).get(key) if isinstance(held, dict) and isinstance(held.get(section) or {}, dict) else None
+    return (str(path), str(value)) if value not in (None, "") else None
+
+
+def record(section: str, key: str, value: str) -> Path:
+    path = installed()
+    try:
+        held = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {}
+    except (OSError, yaml.YAMLError) as error:
+        raise ConfigError(_texts()["unreadable"].format(path=path, error=error)) from None
+    if not isinstance(held, dict) or not isinstance(held.get(section) or {}, dict):
+        raise ConfigError(_texts()["not_mapping"].format(path=path, section=section))
+    held[section] = {**(held.get(section) or {}), key: value}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary.write_text(yaml.safe_dump(held, sort_keys=False, allow_unicode=True, default_flow_style=False), encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return path
+
+
 @cache
 def data(*parts: str) -> dict:
     path = data_root().joinpath(*parts)

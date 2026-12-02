@@ -56,6 +56,7 @@ def test_shared_options_and_groups_come_from_data():
         "capabilities",
         "mcp-discovery",
         "catalog",
+        "doctor",
         "requirement",
         "data-source",
         "connection",
