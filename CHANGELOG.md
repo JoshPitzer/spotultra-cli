@@ -17,6 +17,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 ### Fixed
 
 - On Windows the CLI read and wrote text in the system code page (cp1252) instead of UTF-8. Shipped messages showed garbled characters, saving a report template with a character outside the code page (such as a thin space) failed, a `model.yaml` with non-Latin text was misread, the profiling notebook lost its byte-order-mark handling, and `catalog init` wrote template files with CRLF line endings and refreshed `README.md` on every run. Every text file is now read as UTF-8 (a leading byte-order mark is accepted) and written as UTF-8 with LF line endings, shipped files are copied byte for byte, and the CLI writes UTF-8 to stdout and stderr, so piped output no longer fails on such characters. Nothing changes on macOS or Linux, except that a leading byte-order mark is now accepted and `spotultra edit` drops it when it rewrites the file.
+- On Windows, reading a catalog's example-image manifest, report template index, template preview state or raw intake manifest while another process replaced it could fail with a permission error, and so could replacing a catalog file another process was reading. The CLI now retries such a read or replacement a bounded number of times before reporting the error; the attempts and the pause come from the CLI's layout data. Nothing changes on macOS or Linux. Needs the matching `spotultra-corpus` layout keys.
 
 ## 0.1.8 — 2026-11-30
 

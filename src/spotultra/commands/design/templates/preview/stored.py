@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from ..... import config, datafiles, textfiles
+from ..... import config, datafiles
 from .....core import storage
 from .....core.catalog import roots as catalog_roots
 from .....errors import ProjectError
@@ -36,7 +36,7 @@ def _state_document(home: Path) -> dict:
     if not path.is_file():
         return {}
     try:
-        data = json.loads(textfiles.read(path))
+        data = json.loads(storage.read_shared(path))
     except (OSError, ValueError) as e:
         raise ProjectError(_messages()["state_unreadable"].format(path=path, error=e)) from None
     return data if isinstance(data, dict) else {}

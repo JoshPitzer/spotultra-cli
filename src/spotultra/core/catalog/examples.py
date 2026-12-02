@@ -3,7 +3,7 @@ import json
 import uuid
 from pathlib import Path
 
-from ... import config, textfiles
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout
@@ -18,7 +18,7 @@ def examples(root: Path) -> list[dict]:
     if not path.is_file():
         return []
     try:
-        data = json.loads(textfiles.read(path))
+        data = json.loads(storage.read_shared(path))
     except ValueError as e:
         raise ProjectError(layout.invalid_json(path, e)) from None
     return list(data.get(layout.exchange_names()["example_manifest"]["images"]) or []) if isinstance(data, dict) else []

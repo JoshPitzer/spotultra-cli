@@ -12,6 +12,8 @@ from pathlib import Path, PureWindowsPath
 from .. import config, datafiles, textfiles
 from ..errors import ProjectError
 
+SHARING_ERRORS = (PermissionError,) if os.name == "nt" else ()
+
 
 def filesystem_path(path: Path) -> Path:
     if os.name != "nt":
@@ -206,11 +208,25 @@ def atomic_write(path: Path, data: bytes) -> None:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        _shared(os.replace, temporary, path)
         temporary = None
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def read_shared(path: Path) -> str:
+    return _shared(textfiles.read, path)
+
+
+def _shared(action, *args):
+    limits = _limits()
+    for _ in range(limits["sharing_attempts"] - 1):
+        try:
+            return action(*args)
+        except SHARING_ERRORS:
+            time.sleep(limits["sharing_delay"])
+    return action(*args)
 
 
 def atomic_text(path: Path, text: str) -> None:

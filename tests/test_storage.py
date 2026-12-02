@@ -51,6 +51,68 @@ def test_atomic_publication_failure_preserves_the_old_file_and_removes_its_tempo
     assert sorted(tmp_path.iterdir()) == [path]
 
 
+@pytest.fixture
+def sharing(monkeypatch):
+    pauses = []
+    monkeypatch.setattr(storage, "SHARING_ERRORS", (PermissionError,))
+    monkeypatch.setattr(storage.time, "sleep", pauses.append)
+    return pauses
+
+
+def _held_for(attempts: int, action):
+    calls = []
+
+    def held(*args):
+        calls.append(args)
+        if len(calls) <= attempts:
+            raise PermissionError(errno.EACCES, "held by another process")
+        return action(*args)
+
+    return held, calls
+
+
+def test_shared_read_waits_while_another_process_replaces_the_file(tmp_path, monkeypatch, sharing):
+    path = tmp_path / "manifest.json"
+    path.write_bytes(b'{"images": []}\n')
+    held, calls = _held_for(3, storage.textfiles.read)
+    monkeypatch.setattr(storage.textfiles, "read", held)
+    assert storage.read_shared(path) == '{"images": []}\n'
+    assert len(calls) == 4
+    assert sharing == [storage._limits()["sharing_delay"]] * 3
+
+
+def test_shared_read_stops_after_the_configured_attempts(tmp_path, monkeypatch, sharing):
+    held, calls = _held_for(sys.maxsize, storage.textfiles.read)
+    monkeypatch.setattr(storage.textfiles, "read", held)
+    with pytest.raises(PermissionError):
+        storage.read_shared(tmp_path / "manifest.json")
+    attempts = storage._limits()["sharing_attempts"]
+    assert len(calls) == attempts
+    assert len(sharing) == attempts - 1
+
+
+def test_atomic_write_waits_while_a_reader_holds_the_target(tmp_path, monkeypatch, sharing):
+    path = tmp_path / "manifest.json"
+    path.write_bytes(b"old")
+    held, calls = _held_for(2, os.replace)
+    monkeypatch.setattr(storage.os, "replace", held)
+    storage.atomic_write(path, b"new")
+    assert path.read_bytes() == b"new"
+    assert len(calls) == 3 and len(sharing) == 2
+    assert sorted(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows retries sharing conflicts")
+def test_permission_errors_are_raised_at_once_outside_windows(tmp_path, monkeypatch):
+    pauses = []
+    monkeypatch.setattr(storage.time, "sleep", pauses.append)
+    held, calls = _held_for(1, storage.textfiles.read)
+    monkeypatch.setattr(storage.textfiles, "read", held)
+    with pytest.raises(PermissionError):
+        storage.read_shared(tmp_path / "manifest.json")
+    assert len(calls) == 1 and pauses == []
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
 def test_atomic_publication_preserves_existing_access_mode(tmp_path):
     path = tmp_path / "record.json"

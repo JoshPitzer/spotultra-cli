@@ -10,7 +10,7 @@ from . import layout
 
 def index_data(index: Path) -> dict:
     try:
-        data = json.loads(textfiles.read(index))
+        data = json.loads(storage.read_shared(index))
     except ValueError as e:
         raise ProjectError(layout.invalid_json(index, e)) from None
     return data if isinstance(data, dict) else {}

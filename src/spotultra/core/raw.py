@@ -2,7 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .. import config, datafiles, textfiles
+from .. import config, datafiles
 from ..errors import ProjectError
 from . import storage
 
@@ -166,7 +166,7 @@ def _holder(home: Path, sha: str, elsewhere: dict[str, Path]) -> str | None:
 
 def read_json(path: Path) -> dict:
     try:
-        data = json.loads(textfiles.read(path))
+        data = json.loads(storage.read_shared(path))
     except (OSError, ValueError) as e:
         raise ProjectError(config.data(*datafiles.MESSAGES_COMMON)["files"]["unreadable"].format(path=path, error=e)) from None
     if not isinstance(data, dict):

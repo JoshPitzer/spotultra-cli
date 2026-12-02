@@ -6,6 +6,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from spotultra.core import storage
 from spotultra.core.catalog import examples as catalog_examples
 from spotultra.core.catalog import layout as catalog_layout
 
@@ -57,7 +58,7 @@ def _read_json(auth_home, path, key, ready, stop, result):
     versions, reads = set(), 0
     deadline = time.monotonic() + 40
     while not stop.is_set():
-        data = json.loads(Path(path).read_text())
+        data = json.loads(storage.read_shared(Path(path)))
         assert isinstance(data, dict) and isinstance(data[key], list)
         versions.add(len(data[key]))
         reads += 1
