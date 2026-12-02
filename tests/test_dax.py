@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from catalog_test_support import WORKSPACE
 from exchange_test_support import replay, serving
+from text_test_support import read_utf8
 from visual_test_support import template_rules
 
 from spotultra.cli import app
@@ -244,7 +245,7 @@ def test_every_unichar_in_generated_dax_is_xml_valid():
     from spotultra.core.discovery import profile
 
     generated = [profile.stats_query(100), profile.presence_query(), profile.sample_query(100), dax.escaped("X"), dax.joined("T", "I", "O")]
-    sources = [p.read_text() for p in Path(dax.__file__).parents[1].rglob("*.py")]
+    sources = [read_utf8(p) for p in Path(dax.__file__).parents[1].rglob("*.py")]
     codes = [int(n) for text in generated + sources for n in re.findall(r"UNICHAR\((\d+)\)", text)]
     assert codes and all(_xml_valid(c) for c in codes), codes
     assert all(_xml_valid(ord(ch)) for text in generated for ch in text)

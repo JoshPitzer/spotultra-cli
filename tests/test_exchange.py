@@ -12,6 +12,8 @@ from spotultra.core.catalog import install as catalog_install
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.errors import ProjectError
+from spotultra.exchange import instructions
+from spotultra.exchange import layout as exchange_layout
 
 
 def _pause(argv: list[str], capsys) -> dict:
@@ -124,7 +126,7 @@ def test_an_uncertain_change_stops_with_exit_code_2(project_dir, tenant, capsys)
 def test_without_a_running_mcp_the_command_says_so(project_dir, capsys):
     with pytest.raises(SystemExit) as stopped:
         app.main(["model", "deploy", "-p", str(project_dir), "--authorized-by-user"])
-    assert stopped.value.code == 2 and "no running Spotultra MCP was found" in capsys.readouterr().err
+    assert stopped.value.code == 2 and instructions.text("mcp_not_running", folder=exchange_layout.endpoints_folder()) in capsys.readouterr().err
 
 
 def test_an_own_item_gone_from_the_tenant_is_forgotten(project_dir, tenant, capsys):

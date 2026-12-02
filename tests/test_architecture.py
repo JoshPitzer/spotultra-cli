@@ -5,14 +5,16 @@ from fnmatch import fnmatchcase
 from io import StringIO
 from pathlib import Path
 
+from text_test_support import read_utf8
+
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 PACKAGE_DATA = PACKAGE / "data"
 COMMANDS_MAY = {
     "config",
     "datafiles",
+    "yamltext",
     "errors",
     "exchange",
-    "yamltext",
     "core.library",
     "core.check_rules",
     "core.catalog",
@@ -123,7 +125,7 @@ def _modules():
 def _imported_units(path: Path, parts: list[str]) -> set[str]:
     package = parts[:-1]
     found = set()
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(read_utf8(path))):
         if isinstance(node, ast.Import):
             found |= {_unit(alias.name.split(".")[1:]) for alias in node.names if alias.name.startswith("spotultra.")}
         elif isinstance(node, ast.ImportFrom):
@@ -139,7 +141,7 @@ def _imported_units(path: Path, parts: list[str]) -> set[str]:
 
 
 def test_import_table_documents_every_governed_unit():
-    architecture = (PACKAGE.parents[1] / "docs" / "internals" / "architecture.md").read_text()
+    architecture = read_utf8(PACKAGE.parents[1] / "docs" / "internals" / "architecture.md")
     table = architecture.split("| Unit | May import |", 1)[1].split("\n\n", 1)[0]
     assert set(re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)) == set(DEPENDS_ON)
 
@@ -160,7 +162,7 @@ def _test_import_violations(folder, patterns, ignored):
 
     violations = []
     for path in files:
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(read_utf8(path))):
             if isinstance(node, ast.Import):
                 modules = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
@@ -173,7 +175,7 @@ def _test_import_violations(folder, patterns, ignored):
                 modules = [prefix, *(f"{prefix}.{alias.name}" for alias in node.names)]
             else:
                 continue
-            violations.extend((str(path.relative_to(folder)), node.lineno, module) for module in modules if module in forbidden)
+            violations.extend((path.relative_to(folder).as_posix(), node.lineno, module) for module in modules if module in forbidden)
     return violations
 
 
@@ -211,7 +213,7 @@ def test_units_depend_only_on_declared_units():
 
 def _config_uses(path: Path, parts: list[str]) -> set[str]:
     package = parts[:-1]
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(read_utf8(path))
     aliases, used = set(), set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.ImportFrom):
@@ -246,7 +248,7 @@ def test_protected_modules_do_not_read_the_process_environment():
     for path, parts in _modules():
         if _unit(parts) not in SHIPPED_DATA_ONLY:
             continue
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(read_utf8(path))
         os_names = {alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names if alias.name == "os"}
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module == "os":
@@ -269,7 +271,7 @@ def test_command_folders_hold_only_packages_and_initializers_are_empty():
     assert [path.name for path in commands.glob("*.py")] == ["__init__.py"]
     assert [path.name for path in (commands / "design").glob("*.py")] == ["__init__.py"]
     for path in [*commands.rglob("__init__.py"), PACKAGE / "cli" / "__init__.py"]:
-        assert not path.read_text().strip(), path
+        assert not read_utf8(path).strip(), path
 
 
 def test_cli_registry_follows_the_capability_categories():
@@ -286,12 +288,12 @@ def test_cli_registry_follows_the_capability_categories():
 def test_no_comments_or_docstrings():
     offenders = []
     for path in PACKAGE.rglob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(read_utf8(path))):
             if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and ast.get_docstring(node):
                 offenders.append(f"{path.name}: docstring")
         offenders += [
             f"{path.name}:{token.start[0]}: {token.string[:40]}"
-            for token in tokenize.generate_tokens(StringIO(path.read_text()).readline)
+            for token in tokenize.generate_tokens(StringIO(read_utf8(path)).readline)
             if token.type == tokenize.COMMENT
         ]
     assert not offenders, offenders
@@ -301,5 +303,5 @@ def test_no_ids_or_service_urls_in_code():
     pattern = re.compile(r"(?:https?|powerbi)://[^\s\"'{]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
     found = []
     for path in PACKAGE.rglob("*.py"):
-        found += [f"{path.name}: {m}" for m in pattern.findall(path.read_text()) if m not in FORMAT_IDENTIFIERS]
+        found += [f"{path.name}: {m}" for m in pattern.findall(read_utf8(path)) if m not in FORMAT_IDENTIFIERS]
     assert not found, found

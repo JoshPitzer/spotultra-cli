@@ -170,7 +170,7 @@ def test_add_stores_a_folder_and_several_files_in_one_call(root, tmp_path):
     requirement_cmd.run("add", rid, str(docs / "entities" / "opportunity.md"), None)
     result = datasource_cmd.run("add", "CRM", None, None, None, None, [str(docs), str(loose)], None)
     assert result["added"] == 3 and result["manifest"] == str(home / raw.RAW_DIR / raw.MANIFEST_FILE)
-    assert [line.split(":")[0] for line in result["already_held"]] == [str(docs / "copy-of-codes.md"), str(docs / "entities" / "opportunity.md")]
+    assert [line.partition(": ")[0] for line in result["already_held"]] == [str(docs / "copy-of-codes.md"), str(docs / "entities" / "opportunity.md")]
     assert "this raw/" in result["already_held"][0] and f"requirement {rid}" in result["already_held"][1]
     names = [d["name"] for d in json.loads((home / raw.RAW_DIR / raw.MANIFEST_FILE).read_text())["documents"]]
     assert names == ["codes.md", "account.md", "glossary.md"]

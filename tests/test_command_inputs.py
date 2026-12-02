@@ -21,8 +21,7 @@ from spotultra.exchange import instructions, runs
 
 def test_explicit_catalog_governs_naming_build_and_discovery_settings(catalog_root, report_dir, tmp_path, monkeypatch):
     loaded = opening.open_project(report_dir)
-    other = tmp_path / "other"
-    copytree(catalog_root / layout.SETTINGS_DIR, other / layout.SETTINGS_DIR)
+    other = copytree(catalog_root.parent, tmp_path / "other") / catalog_root.name
     patterns = naming.naming(other)
     patterns[layout.REPORT_KIND] = "Other {name}"
     naming.naming_path(other).write_text(yaml.safe_dump(patterns))

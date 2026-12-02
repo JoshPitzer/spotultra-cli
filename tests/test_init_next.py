@@ -1,8 +1,11 @@
+import os
+
 from catalog_test_support import WORKSPACE
 
 from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.requirements import requirement as requirement_cmd
+from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.project import MODEL_FILE
 from spotultra.exchange import layout
 
@@ -76,4 +79,4 @@ def test_the_requirement_keeps_where_its_projects_are_developed(workbench, tmp_p
         init_cmd.run(None, False, None, [], WORKSPACE, model=model, requirement_ref=rid)
     init_cmd.run(None, True, TEMPLATE, PARAMS, WORKSPACE, requirement_ref=rid)
     text = init_cmd.run(None, False, None, [], WORKSPACE, model=model, requirement_ref=rid)
-    assert "projects/interactive-reports/" in text
+    assert os.path.join(catalog_layout.PROJECTS_DIR, catalog_layout.INTERACTIVE_REPORTS_DIR, "") in text

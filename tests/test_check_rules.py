@@ -5,6 +5,7 @@ from pathlib import Path
 
 import yaml
 from catalog_test_support import MODEL_PROJECT, WORKSPACE
+from text_test_support import read_utf8
 
 from spotultra import config, datafiles
 from spotultra.commands.develop import guide
@@ -29,7 +30,7 @@ def _module(parts: list[str]) -> Path | None:
 def _imports(path: Path) -> set[Path]:
     package = list(path.relative_to(PACKAGE).parts[:-1])
     found = set()
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(read_utf8(path))):
         if isinstance(node, ast.ImportFrom) and (node.level or (node.module or "").startswith("spotultra")):
             given = (node.module or "").split(".")
             base = [p for p in (package[: len(package) - node.level + 1] + given if node.level else given[1:]) if p]
@@ -84,7 +85,7 @@ def test_every_message_file_and_section_the_check_code_reaches_is_in_scope():
     assert len(reached) > 1
     missing = []
     for path in reached:
-        for name, section in USES.findall(path.read_text()):
+        for name, section in USES.findall(read_utf8(path)):
             sections = scoped.get(files[name], ())
             if sections == () or (sections is not None and section not in sections):
                 missing.append(f"{path.relative_to(PACKAGE)}: {name} {section}")

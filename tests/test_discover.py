@@ -4,6 +4,7 @@ import pytest
 import yaml
 from catalog_test_support import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
 from exchange_test_support import drive, replay
+from text_test_support import read_utf8
 
 from spotultra.commands.shared import state
 from spotultra.commands.shared.session import opening
@@ -108,7 +109,7 @@ def test_catalog_listing_threshold_controls_value_lists_and_hint_samples(project
         assert sampled == []
     saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
     assert saved["tables"][0]["columns"][0]["parses_as"] == "integer (100%)"
-    assert f"threshold for listing distinct values: {limit}" in (project_dir / "profile.md").read_text()
+    assert f"threshold for listing distinct values: {limit}" in read_utf8(project_dir / "profile.md")
     assert result["tables"] == 1
 
 
@@ -123,7 +124,7 @@ def test_profile_markdown_preserves_distinct_long_minimum_and_maximum(project_di
 
     tenant.query = source
     _discover(tenant, project_dir)
-    lines = (project_dir / "profile.md").read_text().splitlines()
+    lines = read_utf8(project_dir / "profile.md").splitlines()
     [row] = [line for line in lines if line.startswith("| Id |")]
     minimum, maximum = row.split(" | ")[5:7]
     assert [json.loads(minimum), json.loads(maximum)] == [low, high]
@@ -142,7 +143,7 @@ def test_profile_markdown_lists_every_collected_value_and_count(project_dir, fak
 
     tenant.query = source
     _discover(tenant, project_dir)
-    lines = (project_dir / "profile.md").read_text().splitlines()
+    lines = read_utf8(project_dir / "profile.md").splitlines()
     [row] = [line for line in lines if line.startswith("| Status |")]
     assert row.endswith(f'| "{label}" (9), Pendng (1) |')
 
@@ -224,7 +225,7 @@ def test_hint_queries_are_best_effort(project_dir, fake, tenant, failing, note):
     fake.fail.add(failing)
     result = _discover(tenant, project_dir)
     assert result["notes"] == [note]
-    assert note in (project_dir / "profile.md").read_text()
+    assert note in read_utf8(project_dir / "profile.md")
     assert json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())["notes"] == [note]
 
 
@@ -251,7 +252,7 @@ def test_ambiguous_sku_parents_are_reported_without_drafting_a_relationship(proj
     assert all(endpoint in note for endpoint in ("Orders[sku]", "Products[SKU]", "ArchivedProducts[SKU]"))
     saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
     assert saved["joins"] == [] and saved["notes"] == [note]
-    assert note in (project_dir / "profile.md").read_text()
+    assert note in read_utf8(project_dir / "profile.md")
 
 
 @pytest.mark.parametrize("tail,expected", [(["D"], True), (["A"], False), ([None], False)])
@@ -329,7 +330,7 @@ def test_documented_mapping_is_verified_and_cited_in_cli_and_profile(project_dir
     assert ("1 observed distinct child keys" in entry["detail"]) == (outcome == "orphans")
     model = opening.open_project(project_dir)
     saved = json.loads((model.work / "discovery" / "profile.json").read_text())
-    assert saved["documented_relationships"] == [entry] and source in (project_dir / "profile.md").read_text()
+    assert saved["documented_relationships"] == [entry] and source in read_utf8(project_dir / "profile.md")
     assert saved["joins"] == ([{"from": "Orders[Buyer]", "to": "Customers[ID]"}] if expected == "verified" else [])
 
 
@@ -575,7 +576,7 @@ def test_an_item_failing_in_one_contribution_or_in_all_is_listed_and_the_rest_ar
         "failed": [{"contribution": "values", "message": "The file B.csv could not be read: unexpected end of data"}],
     }
     assert [f["contribution"] for f in saved["unreadable"][1]["failed"]] == list(EVERY)
-    text = (project_dir / "profile.md").read_text()
+    text = read_utf8(project_dir / "profile.md")
     assert "## Unreadable items (left out of the profile and the model draft)" in text
     assert "- B: values: The file B.csv could not be read: unexpected end of data" in text
     assert "## A " in text and "## B " not in text and "## D " not in text

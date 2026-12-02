@@ -2,6 +2,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from text_test_support import read_utf8
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
 PACKAGES = {
@@ -44,13 +45,13 @@ PACKAGES = {
         "inventory": {"layout"},
         "records": {"layout"},
         "content": {"layout", "records"},
-        "logos": {"layout", "packaged"},
+        "logos": {"layout", "packaged", "records"},
         "mapping": {"layout"},
         "naming": {"layout", "packaged"},
         "packaged": {"content", "layout"},
         "roots": {"inventory", "layout"},
         "templates": {"content", "layout", "records"},
-        "install": {"layout", "logos", "packaged", "records", "roots"},
+        "install": {"content", "layout", "logos", "packaged", "records", "roots"},
     },
     "core.kit": {
         "names": set(),
@@ -373,7 +374,7 @@ def _graph(package: str) -> dict[str, set[str]]:
     prefix = _prefix(package)
     names = {prefix + name for name in modules}
     return {
-        name: {dependency.removeprefix(prefix) for dependency in _imports(path.read_text(), (prefix + name).rsplit(".", 1)[0], names)}
+        name: {dependency.removeprefix(prefix) for dependency in _imports(read_utf8(path), (prefix + name).rsplit(".", 1)[0], names)}
         for name, path in modules.items()
     }
 
@@ -401,7 +402,7 @@ def test_design_imports_are_static_and_package_initializers_are_empty(package):
     DESIGN = _home(package)
     violations = []
     for path in DESIGN.rglob("*.py"):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(read_utf8(path))
         if path.name == "__init__.py":
             assert not tree.body, path
         for node in ast.walk(tree):

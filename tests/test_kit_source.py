@@ -28,6 +28,7 @@ from kit_test_support import (
     drive_pipeline,
     sql_answer,
 )
+from text_test_support import read_utf8
 
 from spotultra.commands.sources.connection import kit_items, kit_relationships, kit_source, kit_state
 from spotultra.core import connection, library
@@ -1471,7 +1472,7 @@ def test_cli_explains_unknown_size_before_any_data_query(catalog_root, tenant, c
     else:
         assert not queries and result["tables"] == 0
         home = connection.home(catalog_root, SQL["id"])
-        markdown = (home / PROFILE_FILE).read_text()
+        markdown = read_utf8(home / PROFILE_FILE)
         assert "Source metadata for datasets without a row scan" in markdown and "Status (nvarchar)" in markdown
         saved = json.loads((home / WORK_DIR / DISCOVERY_DIR / "profile.json").read_text())
         assert not saved["tables"] and {e["table"]["rows_total"] for e in saved["metadata_only"]} == {37}
