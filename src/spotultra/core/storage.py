@@ -145,16 +145,16 @@ def _held(path: Path, deadline: float):
         flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
         stream = os.fdopen(os.open(path, flags, files["mode"]), files["lock_open"])
         try:
-            stream.seek(0, os.SEEK_END)
-            if stream.tell() == 0:
-                stream.write(b"\0")
-                stream.flush()
             while not _acquire(stream):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise ProjectError(_texts()["busy"].format(path=path))
                 time.sleep(min(_limits()["lock_poll"], remaining))
             if _current(stream, path):
+                stream.seek(0, os.SEEK_END)
+                if stream.tell() == 0:
+                    stream.write(b"\0")
+                    stream.flush()
                 return stream
             _release(stream)
         except BaseException:

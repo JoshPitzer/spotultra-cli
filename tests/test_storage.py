@@ -171,6 +171,24 @@ def test_lock_releases_on_body_failure_and_clears_its_file(tmp_path):
     assert not path.exists()
 
 
+def test_lock_writes_its_marker_byte_only_while_holding_the_lock(tmp_path, monkeypatch):
+    path = tmp_path / "transaction.lock"
+    acquire, sizes = storage._acquire, []
+
+    def observed(stream):
+        sizes.append(path.stat().st_size)
+        return acquire(stream)
+
+    monkeypatch.setattr(storage, "_acquire", observed)
+    with storage.lock(path):
+        assert path.stat().st_size == 1
+    assert sizes == [0]
+    path.write_bytes(b"\0")
+    with storage.lock(path):
+        assert path.read_bytes() == b"\0"
+    assert sizes == [0, 1]
+
+
 def test_waiter_reopens_a_lock_file_the_owner_removed(tmp_path):
     path = tmp_path / "transaction.lock"
     ready = tmp_path / "ready"
