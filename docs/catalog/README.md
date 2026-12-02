@@ -18,7 +18,7 @@ projects/
 
 ## Principles
 
-**The location is the Spotultra MCP's.** The catalog is always `<data folder>/catalog`; the CLI learns the data folder from its installed settings (`mcp.data_root` in `~/.spotultra/settings.yaml`) and does not search for a catalog. A command run before the CLI is set up refuses and points to the MCP's `setup/cli` section.
+**The location is the Spotultra MCP's.** The catalog is always `<data folder>/catalog`; the CLI learns the data folder from its installed settings (`mcp.data_root` in `~/.spotultra/settings.yaml`, recorded by `spotultra catalog init --data-root <folder>`) and does not search for a catalog. A command run before the CLI is set up refuses and names that command; `spotultra doctor` checks the setup.
 
 **Folders are GUIDs; names live in files.** Requirements, data sources, connections, projects and report templates are folders named by id, with their friendly names inside. `_settings/` holds the single-file settings the user names, such as `naming-conventions.yaml`, while the data folder’s `_templates/interactive-reports/report-templates.json` names the default report template by id.
 

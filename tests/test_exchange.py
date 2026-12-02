@@ -166,7 +166,7 @@ def test_replacing_an_item_the_project_did_not_author_needs_approval(project_dir
 
 def test_the_cli_is_refused_until_it_is_set_up(tmp_path, monkeypatch):
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(tmp_path / "nowhere"))
-    with pytest.raises(ProjectError, match=r"not set up.*spotultra_status"):
+    with pytest.raises(ProjectError, match=r"not set up.*spotultra catalog init --data-root"):
         catalog_roots.catalog_root()
     install_data_folder(tmp_path, monkeypatch, catalog=False)
     with pytest.raises(ProjectError, match="has no `catalog` folder"):

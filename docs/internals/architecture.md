@@ -97,7 +97,7 @@ spotultra/
 | `commands.operate` | the same, and commands.shared |
 | `commands.develop` | the same, and commands.shared, commands.operate |
 | `commands.sources` | the same, and commands.shared, commands.develop |
-| `commands.setup` | the same, and commands.shared, commands.sources |
+| `commands.setup` | the same, and commands.shared, commands.sources, the package `__version__` |
 | `commands.design.example` | config, datafiles, errors, textfiles, yamltext, exchange, core.* |
 | `commands.design.templates` | the same, and commands.shared, commands.design.example |
 | `commands.design.visuals` | the same, and commands.design.example, commands.design.templates |

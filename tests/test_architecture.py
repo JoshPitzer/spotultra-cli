@@ -78,7 +78,7 @@ DEPENDS_ON = {
     "commands.operate": COMMANDS_MAY | {"commands.shared"},
     "commands.develop": COMMANDS_MAY | {"commands.shared", "commands.operate"},
     "commands.sources": COMMANDS_MAY | {"commands.shared", "commands.develop"},
-    "commands.setup": COMMANDS_MAY | {"commands.shared", "commands.sources"},
+    "commands.setup": COMMANDS_MAY | {"commands.shared", "commands.sources", "__version__"},
     "commands.design.example": COMMANDS_MAY,
     "commands.design.templates": COMMANDS_MAY | {"commands.shared", "commands.design.example"},
     "commands.design.visuals": COMMANDS_MAY | {"commands.design.example", "commands.design.templates"},

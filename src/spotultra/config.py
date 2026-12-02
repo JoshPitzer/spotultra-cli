@@ -1,4 +1,5 @@
 import os
+import shutil
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -9,11 +10,12 @@ from pathlib import Path
 import yaml
 
 from . import datafiles, textfiles, yamltext
-from .errors import ConfigError
+from .errors import ConfigError, NotConfigured
 
 INSTALL_SECTION = "auth"
 INSTALL_HOME = "home"
 INSTALL_FILE = "settings"
+CONFIG_OVERRIDE = "SPOTULTRA_CONFIG"
 TIME_FORMAT = "time_format"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
@@ -29,7 +31,7 @@ def data_root() -> Path:
 
 def settings() -> dict:
     path = installed(_shipped())
-    return _settings(str(path), path.stat().st_mtime_ns if path.is_file() else None, os.environ.get("SPOTULTRA_CONFIG"))
+    return _settings(str(path), path.stat().st_mtime_ns if path.is_file() else None, os.environ.get(CONFIG_OVERRIDE))
 
 
 def clear() -> None:
@@ -48,9 +50,9 @@ def _shipped() -> dict:
 @cache
 def _settings(path: str, stamp: int | None, override: str | None) -> dict:
     merged = deepcopy(_shipped())
-    _merge(merged, Path(path))
-    if override:
-        _merge(merged, Path(override).expanduser())
+    for layer in (_installed_sections(Path(path)), _override_sections(override)):
+        for section, values in layer.items():
+            merged.setdefault(section, {}).update(values or {})
     return merged
 
 
@@ -60,11 +62,39 @@ def installed(merged: dict | None = None) -> Path:
     return Path(str(folder)).expanduser() / str(home.get(INSTALL_FILE))
 
 
-def _merge(merged: dict, path: Path) -> None:
-    if not path.is_file():
-        return
-    for section, values in (yamltext.read(path) or {}).items():
-        merged.setdefault(section, {}).update(values or {})
+def _text(path: Path) -> str:
+    try:
+        return textfiles.read(path)
+    except (OSError, ValueError) as error:
+        raise ConfigError(_texts()["unreadable"].format(path=path, error=error)) from None
+
+
+def _parsed(path: Path, text: str) -> dict:
+    try:
+        held = yamltext.load(text)
+    except yaml.YAMLError as error:
+        raise ConfigError(_texts()["unreadable"].format(path=path, error=error)) from None
+    held = {} if held is None else held
+    if not isinstance(held, dict) or any(values is not None and not isinstance(values, dict) for values in held.values()):
+        raise ConfigError(_texts()["not_mapping"].format(path=path))
+    return held
+
+
+def _sections(path: Path) -> dict:
+    return _parsed(path, _text(path))
+
+
+def _installed_sections(path: Path) -> dict:
+    return _sections(path) if path.is_file() else {}
+
+
+def _override_sections(override: str | None) -> dict:
+    if not override:
+        return {}
+    try:
+        return _sections(Path(override).expanduser())
+    except ConfigError as error:
+        raise ConfigError(_texts()["override_unusable"].format(name=CONFIG_OVERRIDE, problem=error)) from None
 
 
 def _env(section: str, key: str) -> str:
@@ -75,34 +105,38 @@ def overriding(section: str, key: str) -> tuple[str, str] | None:
     name = _env(section, key)
     if os.environ.get(name):
         return name, os.environ[name]
-    override = os.environ.get("SPOTULTRA_CONFIG")
-    if not override:
-        return None
-    path = Path(override).expanduser()
+    override = os.environ.get(CONFIG_OVERRIDE)
+    value = (_override_sections(override).get(section) or {}).get(key)
+    return (str(Path(override).expanduser()), str(value)) if value not in (None, "") else None
+
+
+def _link_target(path: Path) -> Path:
+    if not path.is_symlink():
+        return path
+    target = path.resolve()
+    if not target.is_file():
+        raise ConfigError(_texts()["link_target_missing"].format(path=path, target=target))
+    return target
+
+
+def _replace(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        held = yamltext.read(path) if path.is_file() else None
-    except (OSError, yaml.YAMLError):
-        return None
-    value = ((held or {}).get(section) or {}).get(key) if isinstance(held, dict) and isinstance(held.get(section) or {}, dict) else None
-    return (str(path), str(value)) if value not in (None, "") else None
+        textfiles.write(temporary, text)
+        if path.is_file():
+            shutil.copymode(path, temporary)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def record(section: str, key: str, value: str) -> Path:
     path = installed()
-    try:
-        held = (yamltext.read(path) if path.is_file() else None) or {}
-    except (OSError, yaml.YAMLError) as error:
-        raise ConfigError(_texts()["unreadable"].format(path=path, error=error)) from None
-    if not isinstance(held, dict) or not isinstance(held.get(section) or {}, dict):
-        raise ConfigError(_texts()["not_mapping"].format(path=path, section=section))
-    held[section] = {**(held.get(section) or {}), key: value}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        textfiles.write(temporary, yaml.safe_dump(held, sort_keys=False, allow_unicode=True, default_flow_style=False))
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    target = _link_target(path)
+    text = _text(target) if target.is_file() else ""
+    _parsed(target, text)
+    _replace(target, yamltext.with_value(text, section, key, value))
     return path
 
 
@@ -148,14 +182,14 @@ def get(section: str, key: str) -> str:
     if key in scoped:
         value = scoped[key]
         if value in (None, ""):
-            raise ConfigError(_texts()["not_configured"].format(section=section, key=key))
+            raise NotConfigured(_texts()["not_configured"].format(section=section, key=key))
         return str(value)
     env = os.environ.get(_env(section, key))
     if env:
         return env
     value = (settings().get(section) or {}).get(key)
     if value in (None, ""):
-        raise ConfigError(_texts()["not_configured"].format(section=section, key=key))
+        raise NotConfigured(_texts()["not_configured"].format(section=section, key=key))
     return str(value)
 
 

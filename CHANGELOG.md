@@ -6,8 +6,13 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Added
 
-- `spotultra doctor [--json]` checks that the CLI is set up and can reach the running Spotultra MCP: the recorded data folder, the catalog, the tenant the MCP saved, and a local round trip to the MCP that sends nothing to the tenant. It reports each check as pass, fail or skipped with the problem to fix, and exits 1 when a check fails. It replaces the setup guidance's helper that imported `spotultra.exchange` with a synthetic run ID.
-- `spotultra catalog init --data-root <folder>` records the Spotultra MCP's data folder as `mcp.data_root` in the CLI's settings file, keeping its other settings, then writes the catalog. Setup no longer has to write `settings.yaml` by hand. It refuses a folder without the MCP's `catalog` folder, and a folder that `SPOTULTRA_MCP_DATA_ROOT` or a `SPOTULTRA_CONFIG` file would override. Needs the matching `spotultra-corpus` help and message resources.
+- `spotultra doctor [--json]` checks that the CLI is set up and can reach the running Spotultra MCP: the recorded data folder, the catalog, the tenant the MCP saved, and a local round trip to the MCP that sends nothing to the tenant. It reports each check as pass, fail or skipped with the problem to fix, and exits 1 when a check fails. It reports the package version even when run from a source checkout. It replaces the setup guidance's helper that imported `spotultra.exchange` with a synthetic run ID.
+- `spotultra catalog init --data-root <folder>` records the Spotultra MCP's data folder as `mcp.data_root` in the CLI's settings file, keeping its other settings and its comments, then writes the catalog. When the settings file is a symbolic link it writes the linked file and keeps the link; it refuses a link to a missing file. A failed catalog write leaves the folder recorded, and running `catalog init` again completes it. Setup no longer has to write `settings.yaml` by hand. It refuses a folder without the MCP's `catalog` folder, and a folder that `SPOTULTRA_MCP_DATA_ROOT` or a `SPOTULTRA_CONFIG` file would override. Needs the matching `spotultra-corpus` help and message resources.
+
+### Changed
+
+- When `SPOTULTRA_CONFIG` names a file that is missing, unreadable, not YAML or not a mapping of sections, every command stops with an error naming the file instead of ignoring it. A malformed installed `settings.yaml` gives the same kind of error instead of a traceback.
+- A command run before the CLI is set up now names `spotultra catalog init --data-root <folder>` and `spotultra doctor` instead of sending Claude through `spotultra_status` and the MCP's `setup/cli` section. Needs the matching `spotultra-corpus` message.
 
 ### Fixed
 

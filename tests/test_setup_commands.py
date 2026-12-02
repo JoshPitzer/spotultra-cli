@@ -1,18 +1,21 @@
 import json
+import os
+import shutil
 from pathlib import Path
 
 import pytest
 import yaml
 from catalog_test_support import install_data_folder
 
+from spotultra import __version__, config
 from spotultra.cli import app
-from spotultra.commands.setup import doctor
 from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.core.catalog import install as catalog_install
-from spotultra.errors import ProjectError, ServiceError
-from spotultra.exchange import client
+from spotultra.errors import ConfigError, ProjectError, ServiceError
+from spotultra.exchange import client, layout
 
-RUN_UNKNOWN = {"run_id": doctor.PROBE_RUN, "step": 1, "status": "failed", "error": {"code": "run_unknown", "message": "not the current run"}}
+PROBE = layout.names()["doctor_report"]["probe"]
+RUN_UNKNOWN = {"run_id": PROBE["run_id"], "step": 1, "status": "failed", "error": {"code": "run_unknown", "message": "not the current run"}}
 
 
 class _Mcp:
@@ -76,7 +79,7 @@ def test_doctor_probe_is_a_status_read_of_a_synthetic_run_that_never_reaches_the
     mcp = _serve(monkeypatch, _Mcp())
     _doctor(capsys)
     assert mcp.calls == [
-        ("read_status", {"subject": {"kind": "template-preview"}, "run_id": doctor.PROBE_RUN, "step": 1, "hold_seconds": 1}),
+        ("read_status", {"subject": {"kind": "template-preview"}, "run_id": PROBE["run_id"], "step": 1, "hold_seconds": 1}),
     ]
 
 
@@ -152,16 +155,18 @@ def test_init_with_data_root_records_the_folder_in_new_settings_and_writes_the_c
 def test_init_with_data_root_keeps_the_other_settings_and_replaces_an_old_folder(tmp_path, monkeypatch):
     settings = _no_settings(tmp_path, monkeypatch)
     settings.parent.mkdir(parents=True)
-    settings.write_text("mcp:\n  data_root: /old/place\n  hold_seconds: 30\nnaming:\n  style: plain\n")
+    settings.write_text("# kept\nmcp:\n  data_root: /old/place  # where\n  hold_seconds: 30\nnaming:\n  style: plain\n")
     data = _mcp_data_folder(tmp_path)
     catalog_cmd.run("init", False, data_root=str(data))
     assert yaml.safe_load(settings.read_text()) == {"mcp": {"data_root": str(data.resolve()), "hold_seconds": 30}, "naming": {"style": "plain"}}
+    assert settings.read_text().startswith("# kept\n") and "  # where\n" in settings.read_text()
     assert not list(settings.parent.glob("*.tmp"))
 
 
 def test_init_with_data_root_accepts_a_leading_tilde(tmp_path, monkeypatch):
     settings = _no_settings(tmp_path, monkeypatch)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     _mcp_data_folder(tmp_path)
     catalog_cmd.run("init", False, data_root="~/spotultra-data")
     assert yaml.safe_load(settings.read_text())["mcp"]["data_root"] == str((tmp_path / "spotultra-data").resolve())
@@ -211,3 +216,116 @@ def test_init_with_data_root_runs_from_the_command_line(tmp_path, monkeypatch, c
     result = json.loads(capsys.readouterr().out)
     assert result["data_root"] == str(data.resolve())
     assert yaml.safe_load(settings.read_text())["mcp"]["data_root"] == str(data.resolve())
+
+
+def _symlink(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except OSError as error:
+        pytest.skip(f"this system cannot create symbolic links: {error}")
+
+
+def test_doctor_reports_the_package_version(tmp_path, monkeypatch, capsys):
+    install_data_folder(tmp_path, monkeypatch)
+    catalog_install.create()
+    _serve(monkeypatch, _Mcp())
+    report, _ = _doctor(capsys)
+    assert report["version"] == __version__
+
+
+def test_doctor_names_a_recorded_data_folder_that_was_since_deleted(tmp_path, monkeypatch, capsys):
+    data = install_data_folder(tmp_path, monkeypatch)
+    catalog_install.create()
+    shutil.rmtree(data)
+    mcp = _serve(monkeypatch, _Mcp())
+    report, code = _doctor(capsys)
+    assert code == 1
+    assert _states(report) == {"data_folder": "fail", "catalog": "skipped", "tenant": "skipped", "mcp": "skipped"}
+    assert report["checks"]["data_folder"]["problem"] == f"the recorded data folder {data.resolve()} is not a folder"
+    assert mcp.calls == []
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("mcp: [unclosed\n", "cannot read the CLI settings"),
+        ("- mcp\n", "expected the CLI settings to map each section name to a mapping"),
+        ("mcp: [1]\n", "expected the CLI settings to map each section name to a mapping"),
+    ],
+)
+def test_a_malformed_settings_file_stops_every_command_and_is_left_as_it_was(tmp_path, monkeypatch, text, message):
+    settings = _no_settings(tmp_path, monkeypatch)
+    settings.parent.mkdir(parents=True)
+    settings.write_text(text)
+    data = _mcp_data_folder(tmp_path)
+    with pytest.raises(ConfigError, match=message):
+        config.settings()
+    with pytest.raises(ConfigError, match=message):
+        catalog_cmd.run("init", False, data_root=str(data))
+    assert settings.read_text() == text
+
+
+def test_a_failed_catalog_init_keeps_the_recorded_folder_and_a_rerun_completes(tmp_path, monkeypatch):
+    settings = _no_settings(tmp_path, monkeypatch)
+    data = _mcp_data_folder(tmp_path)
+    create = catalog_install.create
+
+    def failing(force: bool = False):
+        raise ProjectError("disk full")
+
+    monkeypatch.setattr(catalog_install, "create", failing)
+    with pytest.raises(ProjectError, match="disk full"):
+        catalog_cmd.run("init", False, data_root=str(data))
+    assert yaml.safe_load(settings.read_text())["mcp"]["data_root"] == str(data.resolve())
+    assert not (data / "catalog" / "scaffold.json").exists()
+    monkeypatch.setattr(catalog_install, "create", create)
+    assert catalog_cmd.run("init", False)["catalog"] == str(data.resolve() / "catalog")
+    assert (data / "catalog" / "scaffold.json").is_file()
+
+
+def test_init_with_data_root_writes_through_a_linked_settings_file(tmp_path, monkeypatch):
+    settings = _no_settings(tmp_path, monkeypatch)
+    settings.parent.mkdir(parents=True)
+    kept = tmp_path / "dotfiles" / "settings.yaml"
+    kept.parent.mkdir()
+    kept.write_text("# managed elsewhere\nmcp:\n  hold_seconds: 30  # longer\n")
+    os.chmod(kept, 0o600)
+    mode = kept.stat().st_mode
+    _symlink(settings, kept)
+    data = _mcp_data_folder(tmp_path)
+    result = catalog_cmd.run("init", False, data_root=str(data))
+    assert result["settings"] == str(settings) and settings.is_symlink() and settings.resolve() == kept.resolve()
+    assert kept.read_text() == f"# managed elsewhere\nmcp:\n  hold_seconds: 30  # longer\n  data_root: {data.resolve()}\n"
+    assert kept.stat().st_mode == mode
+    assert not list(kept.parent.glob("*.tmp")) and not list(settings.parent.glob("*.tmp"))
+
+
+def test_init_with_data_root_refuses_a_link_to_a_missing_settings_file(tmp_path, monkeypatch):
+    settings = _no_settings(tmp_path, monkeypatch)
+    settings.parent.mkdir(parents=True)
+    missing = tmp_path / "dotfiles" / "settings.yaml"
+    _symlink(settings, missing)
+    data = _mcp_data_folder(tmp_path)
+    with pytest.raises(ConfigError, match=r"is a link to .*, which is not a file"):
+        catalog_cmd.run("init", False, data_root=str(data))
+    assert settings.is_symlink() and not missing.exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [(None, "cannot read the CLI settings"), ("mcp: [unclosed\n", "cannot read the CLI settings"), ("- mcp\n", "map each section name to a mapping")],
+)
+def test_an_unusable_spotultra_config_file_stops_every_command(tmp_path, monkeypatch, capsys, text, problem):
+    _no_settings(tmp_path, monkeypatch)
+    data = _mcp_data_folder(tmp_path)
+    override = tmp_path / "override.yaml"
+    if text is not None:
+        override.write_text(text)
+    monkeypatch.setenv("SPOTULTRA_CONFIG", str(override))
+    with pytest.raises(ConfigError, match=f"SPOTULTRA_CONFIG is set.*{problem}"):
+        config.settings()
+    with pytest.raises(ConfigError, match=f"SPOTULTRA_CONFIG is set.*{problem}"):
+        catalog_cmd.run("init", False, data_root=str(data))
+    with pytest.raises(SystemExit) as stopped:
+        app.main(["catalog", "status"])
+    assert stopped.value.code != 0 and str(override) in capsys.readouterr().err

@@ -22,6 +22,10 @@ class ConfigError(SpotUltraError):
     pass
 
 
+class NotConfigured(ConfigError):
+    pass
+
+
 class Pause(BaseException):
     def __init__(self, key: str, content: dict, text: str):
         super().__init__(text)

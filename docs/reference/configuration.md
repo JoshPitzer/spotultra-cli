@@ -3,8 +3,8 @@
 Settings ship in `src/spotultra/data/config/settings.yaml`. Four layers override them, lowest to highest:
 
 1. `SPOTULTRA_DATA_ROOT`: another `data/` folder (guide, help text, source templates, the shipped catalog settings, the exchange data and `config/settings.yaml`).
-2. The installed `settings.yaml` in the CLI's per-user folder (`auth.home`, `~/.spotultra/` as shipped, or the folder `SPOTULTRA_AUTH_HOME` names). `spotultra catalog init --data-root <folder>` writes it when the CLI is installed through the Spotultra MCP's `setup/cli` section; it holds `mcp.data_root`, the Spotultra MCP's data folder, and the command keeps the file's other settings. The command refuses when layer 3 or 4 sets a different data folder, since that would hide the recorded one. No other layer moves the per-user folder, because the file is read before them.
-3. `SPOTULTRA_CONFIG`: a YAML file whose sections are merged over the settings, key by key.
+2. The installed `settings.yaml` in the CLI's per-user folder (`auth.home`, `~/.spotultra/` as shipped, or the folder `SPOTULTRA_AUTH_HOME` names). `spotultra catalog init --data-root <folder>` writes it when the CLI is installed through the Spotultra MCP's `setup/cli` section; it holds `mcp.data_root`, the Spotultra MCP's data folder, and the command keeps the file's other settings and its comments. When the file is a symbolic link, the command writes the file the link points to and keeps the link; it refuses a link to a missing file. It records the folder before it writes the catalog, so a failed `catalog init` leaves the folder recorded and running `spotultra catalog init` again completes it. The command refuses when layer 3 or 4 sets a different data folder, since that would hide the recorded one. No other layer moves the per-user folder, because the file is read before them.
+3. `SPOTULTRA_CONFIG`: a YAML file whose sections are merged over the settings, key by key. When it names a file that is missing, unreadable, not YAML or not a mapping of sections, every command stops with an error that names the file.
 4. `SPOTULTRA_<SECTION>_<KEY>`: one setting from the environment, for example `SPOTULTRA_MCP_DATA_ROOT`.
 
 | Setting | Default | Purpose |
@@ -17,7 +17,7 @@ Settings ship in `src/spotultra/data/config/settings.yaml`. Four layers override
 
 The report theme, visual vocabulary, authoring rules and naming convention are not package settings: they live in the catalog's `_settings/`, written from the package at `catalog init` and read from the catalog alone.
 
-A command run with no `mcp.data_root`, or with a data folder that has no `catalog` folder, refuses: the CLI is not set up, and the Spotultra MCP's `setup/cli` section sets it up. The tenant is the Spotultra MCP's saved tenant, read from `tenant.json`; a command that needs the tenant id and finds no `tenant.json` refuses with a text that says to complete the MCP's setup. The CLI holds no sign-in and no tenant setting of its own.
+A command run with no `mcp.data_root`, or with a data folder that has no `catalog` folder, refuses: the CLI is not set up, and `spotultra catalog init --data-root <folder>` sets it up. The tenant is the Spotultra MCP's saved tenant, read from `tenant.json`; a command that needs the tenant id and finds no `tenant.json` refuses with a text that says to complete the MCP's setup. The CLI holds no sign-in and no tenant setting of its own.
 
 One environment variable is not a settings key: `SPOTULTRA_WORKSPACE` overrides `workspace` in `spotultra.yaml`, and holds a workspace GUID.
 

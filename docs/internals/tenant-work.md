@@ -9,7 +9,7 @@ SpotUltra does local development and never signs in. Everything in the tenant is
 | `spotultra-data/downloads/cli/` | the `cli` server only | what came back from the tenant: the answer files each reply lists, which the CLI reads, and each subject's `outcome.json`, which it does not |
 | `spotultra-data/tenant.json` | the MCP | the saved tenant, which the CLI reads |
 
-The CLI learns where the data folder is from `settings.yaml` in its per-user folder (`~/.spotultra/` as shipped, or `SPOTULTRA_AUTH_HOME`), written when the CLI is installed through the MCP's `setup/cli` section: `mcp.data_root`. It does not search for a catalog.
+The CLI learns where the data folder is from `settings.yaml` in its per-user folder (`~/.spotultra/` as shipped, or `SPOTULTRA_AUTH_HOME`), `mcp.data_root`, which `spotultra catalog init --data-root <folder>` records (the MCP's `setup/cli` section runs it when it installs the CLI). It does not search for a catalog. `spotultra doctor` checks the recorded folder, the catalog, the saved tenant and a local round trip to the MCP that sends nothing to the tenant.
 
 ## Reaching the MCP
 

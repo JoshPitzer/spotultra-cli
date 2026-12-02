@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from ... import config, datafiles, textfiles
-from ...errors import ConfigError, ProjectError
+from ...errors import NotConfigured, ProjectError
 from . import inventory, layout
 
 
@@ -24,7 +24,7 @@ def read(root: str | Path) -> dict:
 def data_folder() -> Path:
     try:
         configured = config.get(layout.MCP_SECTION, layout.DATA_ROOT_KEY)
-    except ConfigError:
+    except NotConfigured:
         raise ProjectError(_refusal(layout.NOT_SET_UP, detail=_refusal(layout.NO_DATA_ROOT, settings=config.installed()))) from None
     return Path(configured).expanduser().resolve()
 
