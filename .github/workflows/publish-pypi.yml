@@ -23,8 +23,6 @@ jobs:
   build:
     if: ${{ !inputs.publish }}
     runs-on: ubuntu-latest
-    env:
-      CORPUS_REF: ${{ inputs.corpus_ref || vars.SPOTULTRA_RELEASE_CORPUS_REF }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -34,6 +32,8 @@ jobs:
         with:
           python-version: '3.11'
       - name: Load the committed release corpus revision
+        env:
+          CORPUS_REF: ${{ inputs.corpus_ref }}
         run: python cli/scripts/release-corpus.py
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
