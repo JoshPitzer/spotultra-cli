@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from text_test_support import ENCODING
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -64,7 +65,7 @@ def test_slotted_text_fit_uses_each_pages_replacement_after_transform_and_spacin
     assert len(built["warnings"]) == 1
     warning = built["warnings"][0]
     assert "page 'ßßßßß' title" in warning and "52px-wide slot" in warning and "px wide and needs" in warning
-    visuals = [json.loads(path.read_text()) for path in built["folder"].glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [json.loads(path.read_text(encoding=ENCODING)) for path in built["folder"].glob("definition/pages/*/visuals/*/visual.json")]
     assert sorted(_words(visual)[0] for visual in visuals) == ["G\u2009O", "\u2009".join("S" * 10)]
     assert all(visual["position"]["width"] == 52 and visual["position"]["height"] == 32 for visual in visuals)
 

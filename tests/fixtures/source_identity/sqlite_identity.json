@@ -4,7 +4,7 @@
   "description": "SQLite table identity fixture",
   "metadata": {
     "tables": {
-      "query": "SELECT 'north.zone' AS schema_name,name AS table_name,'TABLE' AS table_type, NULL AS row_count,(SELECT SUM(pgsize) FROM dbstat('north.zone') d WHERE d.name=s.name) AS bytes FROM \"north.zone\".sqlite_schema s WHERE s.type='table' AND name!='sqlite_schema' UNION ALL SELECT 'north' AS schema_name,name AS table_name,'TABLE' AS table_type, NULL AS row_count,(SELECT SUM(pgsize) FROM dbstat('north') d WHERE d.name=s.name) AS bytes FROM \"north\".sqlite_schema s WHERE s.type='table' AND name!='sqlite_schema'"
+      "query": "SELECT 'north.zone' AS schema_name,name AS table_name,'TABLE' AS table_type, NULL AS row_count,(SELECT page_count FROM pragma_page_count('north.zone'))*(SELECT page_size FROM pragma_page_size('north.zone')) AS bytes FROM \"north.zone\".sqlite_schema s WHERE s.type='table' AND name!='sqlite_schema' UNION ALL SELECT 'north' AS schema_name,name AS table_name,'TABLE' AS table_type, NULL AS row_count,(SELECT page_count FROM pragma_page_count('north'))*(SELECT page_size FROM pragma_page_size('north')) AS bytes FROM \"north\".sqlite_schema s WHERE s.type='table' AND name!='sqlite_schema'"
     },
     "columns": {
       "query": "SELECT s.schema AS schema_name,s.name AS table_name,p.name AS column_name,p.cid+1 AS ordinal,p.type AS data_type,1 AS nullable FROM pragma_table_list s JOIN pragma_table_info(s.name,s.schema) p WHERE s.schema IN ('north.zone','north') AND s.name!='sqlite_schema'"

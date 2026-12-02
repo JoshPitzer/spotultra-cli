@@ -79,8 +79,8 @@ def _kinds_used(spec: dict, visuals: dict) -> set[str]:
 def test_init_installs_the_shared_model_and_complete_prebound_catalog(catalog_root):
     shipped = catalog_packaged.settings_source() / PREVIEW_DIR
     written = _preview(catalog_root)
-    expected = {str(path.relative_to(shipped)): path.read_bytes() for path in shipped.rglob("*") if path.is_file()}
-    actual = {str(path.relative_to(written)): path.read_bytes() for path in written.rglob("*") if path.is_file()}
+    expected = {path.relative_to(shipped).as_posix(): path.read_bytes() for path in shipped.rglob("*") if path.is_file()}
+    actual = {path.relative_to(written).as_posix(): path.read_bytes() for path in written.rglob("*") if path.is_file()}
     assert actual == expected
     assert {"model.yaml", "visual-catalog.yaml", "native-inventory.yaml", "native-extensions.yaml"} <= set(actual)
     assert any(name.startswith("assets/") for name in actual)

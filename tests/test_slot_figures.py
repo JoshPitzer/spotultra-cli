@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from text_test_support import ENCODING
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -62,7 +63,7 @@ def _build(project_dir, report_dir, tmp_path, chosen, content=None, pages=1, wid
     found = []
     for page in sorted(Path(built["folder"]).glob("definition/pages/*")):
         if page.is_dir():
-            visuals = [json.loads(path.read_text()) for path in page.glob("visuals/*/visual.json")]
+            visuals = [json.loads(path.read_text(encoding=ENCODING)) for path in page.glob("visuals/*/visual.json")]
             found.append([item["visual"] for item in sorted(visuals, key=lambda item: item["position"]["y"])])
     return built, found
 

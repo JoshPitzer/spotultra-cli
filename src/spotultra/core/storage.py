@@ -120,10 +120,21 @@ def lock(path: Path, timeout: float | None = None):
     try:
         yield
     finally:
-        with suppress(OSError):
-            path.unlink()
-        _release(stream)
-        stream.close()
+        _clear(path, stream)
+
+
+def _clear(path: Path, stream) -> None:
+    if os.name != "nt":
+        _discard(path)
+    _release(stream)
+    stream.close()
+    if os.name == "nt":
+        _discard(path)
+
+
+def _discard(path: Path) -> None:
+    with suppress(OSError):
+        path.unlink()
 
 
 def _held(path: Path, deadline: float):

@@ -2,6 +2,7 @@ import re
 
 import pytest
 import yaml
+from text_test_support import ENCODING
 
 from spotultra.commands.shared.publish import loading, navigation
 from spotultra.core import library, mcode
@@ -85,7 +86,7 @@ def test_every_template_round_trips_any_source_name(project_dir, template):
     for name in NAMES:
         mapping = {k: ("Sheet" if k == "Kind" else name) for k in keys}
         model = {"name": "M", "tables": {"T": {"source": mapping, "columns": {"C": {"from": name}}}}}
-        (project_dir / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True))
+        (project_dir / "model.yaml").write_text(yaml.safe_dump(model, allow_unicode=True), encoding=ENCODING)
         built, _ = loading.load_model(project)
         m = built.table("T").m
         found = literals(m)

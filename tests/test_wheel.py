@@ -19,7 +19,7 @@ def test_installed_wheel_prints_model_rules(tmp_path, catalog_root, package_sour
     )
     assert (installed / "spotultra" / "__init__.py").is_file()
     monkeypatch.delenv("SPOTULTRA_DATA_ROOT", raising=False)
-    command = installed / ("Scripts/spotultra.exe" if os.name == "nt" else "bin/spotultra")
+    command = installed / "bin" / ("spotultra.exe" if os.name == "nt" else "spotultra")
     result = subprocess.run(
         [command, "guide", "model", "--rules"], cwd=catalog_root, env={**os.environ, "PYTHONPATH": str(installed)}, capture_output=True, text=True
     )

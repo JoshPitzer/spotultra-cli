@@ -3,6 +3,7 @@ import json
 
 import pytest
 import yaml
+from text_test_support import ENCODING
 
 from spotultra.cli import app
 from spotultra.cli import parser as cli_parser
@@ -16,7 +17,7 @@ def _commands():
 
 
 def _walk(folder, key, path=()):
-    entries = yaml.safe_load((folder / capabilities.INDEX_FILE).read_text())[key]
+    entries = yaml.safe_load((folder / capabilities.INDEX_FILE).read_text(encoding=ENCODING))[key]
     files = {p.stem for p in folder.glob("*.yaml")} - {"index"}
     folders = {p.name for p in folder.iterdir() if p.is_dir()}
     assert files | folders == set(entries) and not files & folders, folder
@@ -26,7 +27,7 @@ def _walk(folder, key, path=()):
             yield (*path, name), None
             yield from _walk(folder / name, capabilities.LEVEL_KEY, (*path, name))
         else:
-            yield (*path, name), yaml.safe_load((folder / f"{name}.yaml").read_text())
+            yield (*path, name), yaml.safe_load((folder / f"{name}.yaml").read_text(encoding=ENCODING))
 
 
 def test_every_entry_has_its_file_or_folder_and_every_command_and_related_path_exists():

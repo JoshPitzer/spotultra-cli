@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from text_test_support import ENCODING
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -35,7 +36,7 @@ def test_report_titles_use_the_templates_typography_with_the_reports_own_words(p
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )
-    visuals = [json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [json.loads(path.read_text(encoding=ENCODING)) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
     text = next(visual["visual"] for visual in visuals if visual["visual"]["visualType"] == "textbox")
     run = text["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0]
     assert run["value"] == words
