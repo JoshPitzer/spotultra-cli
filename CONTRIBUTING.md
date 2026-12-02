@@ -18,7 +18,7 @@ Run these commands from the CLI repository root. The examples use a POSIX shell;
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install --editable . pytest ruff build
+.venv/bin/python -m pip install --editable . pytest pytest-xdist ruff build
 .venv/bin/spotultra --help
 ```
 
@@ -54,7 +54,7 @@ Start with the tests for the behavior being changed. For example, a change to th
 Before submitting a code change, run the full offline suite and lint checks:
 
 ```sh
-.venv/bin/python -m pytest
+.venv/bin/python -m pytest -n auto --dist worksteal
 .venv/bin/python -m ruff check src tests setup.py
 ```
 
