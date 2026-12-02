@@ -1,6 +1,6 @@
 import yaml
 
-from .... import config, datafiles, yamltext
+from .... import config, datafiles, textfiles, yamltext
 from ....core.catalog import roots as catalog_roots
 from ....exchange import layout
 from .briefing import brief
@@ -9,7 +9,7 @@ from .planning import plan
 
 
 def steps() -> str:
-    return (config.data_root().joinpath(*datafiles.CATALOG_STEPS)).read_text()
+    return textfiles.read(config.data_root().joinpath(*datafiles.CATALOG_STEPS))
 
 
 def next_texts() -> dict:

@@ -3,6 +3,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import textfiles
 from . import layout
 
 _SYNCHRONIZE = 0x00100000
@@ -67,7 +68,7 @@ def _alive(pid: int) -> bool:
 def _read(path: Path) -> Endpoint | None:
     keys = layout.names()["endpoints"]
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(textfiles.read(path))
         found = Endpoint(str(data[keys["endpoint"]]), str(data[keys["key"]]), data[keys["pid"]], str(data[keys["started_utc"]]))
         return found if _alive(found.pid) else None
     except (OSError, ValueError, KeyError, TypeError):

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from ... import textfiles
 from ...errors import ProjectError
 from ..catalog import layout
 from . import names
@@ -28,7 +29,7 @@ def source_path(folder: Path, name: str) -> Path:
 
 def read(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(textfiles.read(path))
     except (OSError, ValueError) as e:
         raise ProjectError(names.file_problem(path, names.messages()["unreadable"].format(error=e))) from None
     if not isinstance(data, dict):

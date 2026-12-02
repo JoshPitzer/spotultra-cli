@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...errors import ConfigError, ProjectError
 from . import inventory, layout
 
@@ -13,7 +13,7 @@ def _refusal(name: str, /, **values) -> str:
 def read(root: str | Path) -> dict:
     marker = Path(root) / layout.SCAFFOLD_FILE
     try:
-        data = json.loads(marker.read_text())
+        data = json.loads(textfiles.read(marker))
     except (OSError, ValueError) as e:
         raise ProjectError(layout.messages("roots")["unreadable"].format(marker=marker, error=e)) from None
     if not isinstance(data, dict) or not isinstance(data.get(layout.exchange_names()["scaffold"]["scaffold_version"]), int):
@@ -56,7 +56,7 @@ def tenant(required: bool = True) -> str | None:
     path = data_folder() / str(mcp[layout.TENANT_FILE_KEY])
     key = str(mcp[layout.TENANT_KEY])
     try:
-        value = json.loads(path.read_text()).get(key)
+        value = json.loads(textfiles.read(path)).get(key)
     except (OSError, ValueError, AttributeError):
         value = None
     if not isinstance(value, str) or not value.strip():
@@ -70,7 +70,7 @@ def readme() -> str:
     path = config.data_root().joinpath(*datafiles.SCAFFOLD_CATALOG)
     if not path.exists():
         raise ProjectError(layout.not_found(path))
-    return path.read_text()
+    return textfiles.read(path)
 
 
 def status(root: Path) -> dict:

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from .... import config, datafiles, yamltext
+from .... import config, datafiles, textfiles, yamltext
 from ....core import datasource, library, requirement, settings
 from ....core import project as project_spec
 from ....core.catalog import inventory as catalog_inventory
@@ -144,7 +144,7 @@ def _save_project(root, path, config_data, home, guid, kind, workspace):
     override = config.workspace_override()
     project_spec.check_kind_files(root, config_data.get(keys["model"]), config_data.get(keys["requirement"]), override or workspace)
     root.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
+    textfiles.write(path, yaml.safe_dump(config_data, sort_keys=False, width=layout.names()["output"]["yaml_width"], allow_unicode=True))
     project_records.write_project_record(home, guid, kind, root, project_records.project_record(home))
     return project_spec.load(root, workspace_override=override)
 

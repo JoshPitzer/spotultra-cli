@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles, yamltext
+from ... import config, datafiles, textfiles, yamltext
 from ...core import settings, specyaml
 from ...core.model import edit as editor
 from ...core.model import references
@@ -35,7 +35,7 @@ def run(project: Project, file: str | None = None, op: str | None = None, as_jso
     path = project.path(MODEL_FILE)
     if not path.exists():
         raise ProjectError(texts["not_found"].format(path=path))
-    before = path.read_text()
+    before = textfiles.read(path)
     loaded = edit_yaml_text.plain(specyaml.load(path, before))
     edited, changes = editor.apply(loaded, operations)
     text = edit_yaml_text.text(edited, _head(before))
@@ -45,7 +45,7 @@ def run(project: Project, file: str | None = None, op: str | None = None, as_jso
         failure = SpecError("\n".join([*found, texts["not_written"].format(path=path)]))
         failure.partial = {keys["path"]: str(path), keys["changes"]: changes, keys["errors"]: found, keys["written"]: False}
         raise failure
-    path.write_text(text)
+    textfiles.write(path, text)
     result = {
         keys["path"]: str(path),
         keys["changes"]: changes,
@@ -74,7 +74,7 @@ def _operations(file: str | None, op: str | None) -> list:
         path = Path(file).expanduser()
         if not path.is_file():
             raise ProjectError(texts["no_edits_file"].format(file=file))
-        text, name = path.read_text(), file
+        text, name = textfiles.read(path), file
     else:
         text, name = op, instructions.option("op")
     try:

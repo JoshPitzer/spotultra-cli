@@ -4,7 +4,7 @@ from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...core import connection, library, pbip, settings
 from ...core.catalog import mapping as catalog_mapping
 from ...core.catalog import roots as catalog_roots
@@ -399,7 +399,7 @@ def _reused(connection_id: str, home: Path, profile_info: dict) -> str:
 
 
 def _read_profile(path: Path) -> dict:
-    summary = json.loads(path.read_text())
+    summary = json.loads(textfiles.read(path))
     record = layout.names()["profile_record"]
     if recency := summary.get(record["recency"]):
         summary[record["recency"]] = {record["tables"]: recency[record["tables"]]}

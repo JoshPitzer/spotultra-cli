@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .... import textfiles
 from ....core.catalog import layout as catalog_layout
 from ....core.storage import atomic_json
 from ....exchange import layout
@@ -16,7 +17,7 @@ def project_home(root: Path, kind: str, guid: str) -> Path:
 
 def project_record(home: Path) -> dict | None:
     try:
-        data = json.loads((home / layout.project_file()).read_text())
+        data = json.loads(textfiles.read(home / layout.project_file()))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None

@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...errors import SpecError
 from .. import specyaml, storage
 from ..model.semantic import Model
@@ -263,4 +263,4 @@ def _write_static(root: Path, theme: Theme, model: Model, data_source: str, mode
 
 def _json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=config.data(*datafiles.REPORT_WRITER)["json"]["indent"], ensure_ascii=False))
+    textfiles.write(path, json.dumps(data, indent=config.data(*datafiles.REPORT_WRITER)["json"]["indent"], ensure_ascii=False))

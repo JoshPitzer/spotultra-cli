@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...core import check_rules, library, settings
 from ...core.catalog import content as catalog_content
 from ...core.catalog import records as catalog_records
@@ -53,7 +53,7 @@ def project_guide(project: Project | None, reference: str = "") -> str:
     if project is None:
         return join(_body(), reference)
     if project.report_only:
-        return join(_body(), leaf(section_name("report"), project), (config.data_root().joinpath(*datafiles.GUIDE_REPORT)).read_text(), reference)
+        return join(_body(), leaf(section_name("report"), project), textfiles.read(config.data_root().joinpath(*datafiles.GUIDE_REPORT)), reference)
     if not project.path(MODEL_FILE).exists():
         return join(_body(), reference)
     return leaf(step(project), project)
@@ -138,7 +138,7 @@ def _body() -> str:
 def _sections() -> dict[str, str]:
     found: dict[str, list[str]] = {"": []}
     current = ""
-    for line in (config.data_root().joinpath(*datafiles.GUIDE)).read_text().replace(_texts()["keys_marker"], _model_keys()).splitlines():
+    for line in textfiles.read(config.data_root().joinpath(*datafiles.GUIDE)).replace(_texts()["keys_marker"], _model_keys()).splitlines():
         if line.startswith(_headings()["prefix"]):
             current = line.strip()
             found[current] = []

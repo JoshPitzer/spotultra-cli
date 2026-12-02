@@ -9,6 +9,10 @@ Every release is recorded here, newest first. Changes not yet released are liste
 - `spotultra doctor [--json]` checks that the CLI is set up and can reach the running Spotultra MCP: the recorded data folder, the catalog, the tenant the MCP saved, and a local round trip to the MCP that sends nothing to the tenant. It reports each check as pass, fail or skipped with the problem to fix, and exits 1 when a check fails. It replaces the setup guidance's helper that imported `spotultra.exchange` with a synthetic run ID.
 - `spotultra catalog init --data-root <folder>` records the Spotultra MCP's data folder as `mcp.data_root` in the CLI's settings file, keeping its other settings, then writes the catalog. Setup no longer has to write `settings.yaml` by hand. It refuses a folder without the MCP's `catalog` folder, and a folder that `SPOTULTRA_MCP_DATA_ROOT` or a `SPOTULTRA_CONFIG` file would override. Needs the matching `spotultra-corpus` help and message resources.
 
+### Fixed
+
+- On Windows the CLI read and wrote text in the system code page (cp1252) instead of UTF-8. Shipped messages showed garbled characters, saving a report template with a character outside the code page (such as a thin space) failed, a `model.yaml` with non-Latin text was misread, the profiling notebook lost its byte-order-mark handling, and `catalog init` wrote template files with CRLF line endings and refreshed `README.md` on every run. Every text file is now read as UTF-8 (a leading byte-order mark is accepted) and written as UTF-8 with LF line endings, shipped files are copied byte for byte, and the CLI writes UTF-8 to stdout and stderr, so piped output no longer fails on such characters. Nothing changes on macOS or Linux, except that a leading byte-order mark is now accepted and `spotultra edit` drops it when it rewrites the file.
+
 ## 0.1.8 — 2026-11-30
 
 ### Fixed

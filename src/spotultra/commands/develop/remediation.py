@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...core.project import Project
 from ...exchange import layout
 
@@ -50,7 +50,7 @@ def save(project: Project, folder: str | Path | None, summary: dict) -> Path:
     targets = [project.work / name] + ([Path(folder) / name] if folder else [])
     for target in targets:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(json.dumps(summary, indent=names["output"]["json_indent"], default=str) + "\n")
+        textfiles.write(target, json.dumps(summary, indent=names["output"]["json_indent"], default=str) + "\n")
     return targets[-1]
 
 

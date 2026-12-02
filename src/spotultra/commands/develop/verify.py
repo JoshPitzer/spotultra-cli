@@ -1,7 +1,7 @@
 import json
 from dataclasses import asdict
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...core import checks as checks_spec
 from ...core import dax, settings
 from ...core.catalog.layout import REPORT_KIND
@@ -80,7 +80,7 @@ def save(project: Project, result: dict):
     names = layout.names()
     details = project.work / names["verify"]["file"]
     details.parent.mkdir(parents=True, exist_ok=True)
-    details.write_text(json.dumps(result, indent=names["output"]["json_indent"], default=str))
+    textfiles.write(details, json.dumps(result, indent=names["output"]["json_indent"], default=str))
     return details
 
 

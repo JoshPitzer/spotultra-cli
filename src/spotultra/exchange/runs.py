@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from .. import config
+from .. import config, textfiles
 from ..core import storage
 from ..errors import ProjectError, Restart, ServiceError, Uncertain
 from . import client, instructions, layout, outcomes, requests
@@ -58,7 +58,7 @@ def finish(complete: bool = True) -> None:
 
 def _read(subject: layout.Subject) -> dict | None:
     try:
-        data = json.loads(layout.run_file(subject).read_text())
+        data = json.loads(textfiles.read(layout.run_file(subject)))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None

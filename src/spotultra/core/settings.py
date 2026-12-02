@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config, datafiles, yamltext
+from .. import config, datafiles, textfiles, yamltext
 from ..errors import SpecError
 from .catalog import content as catalog_content
 from .catalog import layout as catalog_layout
@@ -75,7 +75,7 @@ def write_values(folder: Path, values: dict, current: dict, destination: Path) -
         raise SpecError(config.listed([_texts()["refused"], *problems]))
     changed = [kind for kind in catalog_layout.TEMPLATE_FILES if merged[kind] != current[kind]]
     for kind in changed:
-        (destination / f"{kind}.yaml").write_text(dump(kind, merged[kind]))
+        textfiles.write(destination / f"{kind}.yaml", dump(kind, merged[kind]))
     return {
         config.data(*datafiles.EXCHANGE_LAYOUT)["template_set"]["changed"]: changes(current, merged),
         _result_keys()["files"]: [f"{kind}.yaml" for kind in changed],

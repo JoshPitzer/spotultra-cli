@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw
+from text_test_support import read_utf8
 from visual_test_support import template_rules
 
 from spotultra.commands.design.example import arrangement as example_arrangement
@@ -100,7 +101,7 @@ def test_reviewed_typography_flows_from_example_to_template_to_new_report(catalo
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )
-    visuals = [json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [json.loads(read_utf8(path)) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
     text = sorted((item for item in visuals if item["visual"]["visualType"] == "textbox"), key=lambda item: item["position"]["y"])
     assert text[0]["position"]["y"] + text[0]["position"]["height"] <= text[1]["position"]["y"]
     runs = [item["visual"]["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0] for item in text]

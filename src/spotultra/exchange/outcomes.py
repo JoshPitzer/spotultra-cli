@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from .. import config
+from .. import config, textfiles
 from ..errors import ServiceError
 from . import instructions, layout
 
@@ -108,7 +108,7 @@ class Answers:
         if path is None:
             raise ServiceError(instructions.text("answer_unreadable", path=_key(parts), error=instructions.text("answer_missing")))
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(textfiles.read(path))
         except (OSError, ValueError) as e:
             raise ServiceError(instructions.text("answer_unreadable", path=path, error=e)) from None
         return data if isinstance(data, dict) else {}

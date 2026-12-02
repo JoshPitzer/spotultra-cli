@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from .. import dax
 
 
@@ -61,9 +61,9 @@ def slicer_defaults(report_dir: Path) -> int:
     form = config.data(*datafiles.REPORT_PAGE)["ids"]["slicer_filter"]
     count = 0
     for page_file in sorted(Path(report_dir, files["definition_folder"], files["pages_folder"]).glob(f"*/{files['page']}")):
-        page = json.loads(page_file.read_text())
+        page = json.loads(textfiles.read(page_file))
         for visual_file in sorted(page_file.parent.glob(f"{files['visuals_folder']}/*/{files['visual']}")):
-            visual = json.loads(visual_file.read_text())
+            visual = json.loads(textfiles.read(visual_file))
             name = form.format(page_id=page[names["page"]["name"]], visual=visual[names["visual"]["name"]])
             count += sum(f.get(keys["name"]) == name for f in visual.get(held["property"], {}).get(held["filters"], []))
     return count
@@ -73,10 +73,10 @@ def _visuals(report_dir: Path):
     names = _names()
     files, container, config_keys = names["files"], names["visual"]["visual"], names["visual_config"]
     for page_file in sorted(Path(report_dir, files["definition_folder"], files["pages_folder"]).glob(f"*/{files['page']}")):
-        page = json.loads(page_file.read_text())
+        page = json.loads(textfiles.read(page_file))
         page_filters = _filters(page)
         for visual_file in sorted(page_file.parent.glob(f"{files['visuals_folder']}/*/{files['visual']}")):
-            visual = json.loads(visual_file.read_text())
+            visual = json.loads(textfiles.read(visual_file))
             state = visual[container].get(config_keys["query"], {}).get(names["visual_query"]["query_state"])
             if not state or visual[container][config_keys["visual_type"]] == names["visual_types"]["slicer"]:
                 continue

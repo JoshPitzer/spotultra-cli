@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...core import storage
 from ...core.catalog import inventory as catalog_inventory
 from ...core.catalog import roots as catalog_roots
@@ -19,7 +19,7 @@ def read(project: Project) -> dict:
     if not path.exists():
         return {}
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(textfiles.read(path))
     except ValueError as e:
         raise ProjectError(config.data(*datafiles.MESSAGES_SHARED)["state"]["not_json"].format(path=path, error=e)) from None
     if not isinstance(data, dict):

@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from .... import config, datafiles
+from .... import config, datafiles, textfiles
 from ....core import pbip, settings, storage
 from ....core.catalog import content as catalog_content
 from ....core.catalog import examples as catalog_examples
@@ -106,7 +106,7 @@ def _source_components(record: dict) -> dict:
 
 def _json(path: Path) -> dict:
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(textfiles.read(path))
     except (OSError, ValueError) as exc:
         raise ProjectError(_messages()["unreadable"].format(path=path, error=exc)) from None
     if not isinstance(data, dict):

@@ -1,4 +1,5 @@
 import pytest
+from text_test_support import ENCODING
 from visual_test_support import template_rules
 
 from spotultra.core import dax, settings
@@ -438,7 +439,7 @@ def test_model_draft_types_columns_hides_keys_and_relates_dates(tmp_path, projec
     assert "  - Sales Order[Order Date] -> Date[Date] inactive\n" in text and "  - Sales Order[Created At Date] -> Date[Date] inactive\n" in text
     assert "Source Freshness:" in text and "name: Source Refreshed UTC" in text
     path = tmp_path / "model.yaml"
-    path.write_text(text)
+    path.write_text(text, encoding=ENCODING)
     project = Project(project_dir, "Shop", "ws", {"template": "adls-parquet", "params": {"SourceUrl": "https://x.dfs.core.windows.net/c/p"}})
     model, _, messages, _ = model_spec.parse(path, model_source(project), rules=settings.rules(catalog_roots.catalog_root()))
     assert messages == [] and [t.name for t in model.tables][:3] == ["Sales Order", "Customer", "Region"] and len(model.relationships) == 5

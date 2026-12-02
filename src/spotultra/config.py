@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from . import datafiles, yamltext
+from . import datafiles, textfiles, yamltext
 from .errors import ConfigError
 
 INSTALL_SECTION = "auth"
@@ -99,7 +99,7 @@ def record(section: str, key: str, value: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        temporary.write_text(yaml.safe_dump(held, sort_keys=False, allow_unicode=True, default_flow_style=False), encoding="utf-8")
+        textfiles.write(temporary, yaml.safe_dump(held, sort_keys=False, allow_unicode=True, default_flow_style=False))
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)

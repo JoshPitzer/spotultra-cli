@@ -1,4 +1,4 @@
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from ...core import check_rules
 from ...core.project import Project
 from ...exchange import layout
@@ -43,7 +43,7 @@ def run(project: Project, work: target.Work) -> dict:
         ] + [""]
     text = "\n".join(lines)
     path = project.path(layout.names()["project_paths"]["dictionary"])
-    path.write_text(text)
+    textfiles.write(path, text)
     return {
         keys["dictionary"]: str(path),
         keys["tables"]: sum(1 for t in model.tables if not t.hidden and any(not c.hidden for c in t.columns)),

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config, datafiles, yamltext
+from .. import config, datafiles, textfiles, yamltext
 from ..errors import ProjectError
 from . import library, mcode
 
@@ -154,7 +154,7 @@ def _sources(given: dict, config_file: Path) -> dict:
         if not re.fullmatch(spec["source_name"], str(name)):
             example = mcode.qualified(str(name), spec["expression"])
             raise ProjectError(texts["source_name"].format(path=config_file, name=name, example=example))
-    raw = (yaml.load(config_file.read_text(), Loader=yaml.BaseLoader) or {}).get(keys["sources"]) or {}
+    raw = (yaml.load(textfiles.read(config_file), Loader=yaml.BaseLoader) or {}).get(keys["sources"]) or {}
     return {
         str(name): {**entry, keys["params"]: _single(raw.get(str(name), {}).get(keys["params"]) or {}, config_file)}
         if isinstance(entry.get(keys["params"]), dict)
@@ -175,9 +175,9 @@ def set_workflow(project: Project, workflow: str) -> Path:
         raise ProjectError(_texts()["workflow_set"].format(workflows=config.listed(WORKFLOWS)))
     config_file = project.path(PROJECT_FILE)
     keys = _keys()
-    lines = config_file.read_text().splitlines()
+    lines = textfiles.read(config_file).splitlines()
     kept = [line for line in lines if not re.match(keys["key_line"].format(key=keys["workflow"]), line)]
-    config_file.write_text("\n".join([*kept, keys["key_value"].format(key=keys["workflow"], value=workflow)]) + "\n")
+    textfiles.write(config_file, "\n".join([*kept, keys["key_value"].format(key=keys["workflow"], value=workflow)]) + "\n")
     return config_file
 
 
@@ -198,7 +198,7 @@ def _theme(value, root: Path, config_file: Path) -> dict:
 
 def _raw_params(config_file: Path) -> dict:
     keys = _keys()
-    raw = yaml.load(config_file.read_text(), Loader=yaml.BaseLoader) or {}
+    raw = yaml.load(textfiles.read(config_file), Loader=yaml.BaseLoader) or {}
     return _single((raw.get(keys["source"]) or {}).get(keys["params"]) or {}, config_file)
 
 

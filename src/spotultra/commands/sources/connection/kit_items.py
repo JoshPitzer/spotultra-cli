@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from .... import config, datafiles
+from .... import config, datafiles, textfiles
 from ....core import naming, pbip
 from ....core.catalog import naming as catalog_naming
 from ....core.kit import names as kit_names
@@ -17,8 +17,8 @@ def part(path: str, text: str) -> dict:
 def notebook_parts() -> list[dict]:
     nb = kit_names.notebook()
     home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER)
-    cells = {p.name: p.read_text() for p in (home / nb["folders"]["cells"]).iterdir() if p.is_file()}
-    data = {p.stem: json.loads(p.read_text()) for p in sorted((home / nb["folders"]["kit"]).glob("*" + nb["data_extension"]))}
+    cells = {p.name: textfiles.read(p) for p in (home / nb["folders"]["cells"]).iterdir() if p.is_file()}
+    data = {p.stem: json.loads(textfiles.read(p)) for p in sorted((home / nb["folders"]["kit"]).glob("*" + nb["data_extension"]))}
     return [part(nb["part"], notebook.ipynb(cells, data))]
 
 

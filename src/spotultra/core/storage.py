@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path, PureWindowsPath
 
-from .. import config, datafiles
+from .. import config, datafiles, textfiles
 from ..errors import ProjectError
 
 
@@ -214,7 +214,7 @@ def atomic_write(path: Path, data: bytes) -> None:
 
 
 def atomic_text(path: Path, text: str) -> None:
-    atomic_write(path, text.encode(_files()["encoding"]))
+    atomic_write(path, textfiles.encode(text))
 
 
 def atomic_json(path: Path, data) -> None:

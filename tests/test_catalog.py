@@ -7,6 +7,7 @@ import yaml
 from catalog_test_support import BOUND_MODEL, WORKSPACE, install_data_folder, make_project
 from exchange_test_support import Tenant, drive, replay
 from PIL import Image
+from text_test_support import read_utf8
 
 from spotultra import config
 from spotultra.cli import app
@@ -115,7 +116,7 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
     assert scaffold["scaffold_version"] == catalog_layout.SCAFFOLD_VERSION and scaffold["created_utc"].endswith("Z")
     assert json.loads((root / catalog_layout.INVENTORY_FILE).read_text()) == {"deployed": []}
     assert json.loads((root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.MAPPING_FILE).read_text()) == {}
-    assert (root / catalog_layout.README_FILE).read_text() == catalog_roots.readme() and catalog_roots.readme().startswith("# SpotUltra")
+    assert read_utf8(root / catalog_layout.README_FILE) == catalog_roots.readme() and catalog_roots.readme().startswith("# SpotUltra")
     assert "spotultra catalog status" in result["next"] and "guide" not in result["next"]
 
 
@@ -300,7 +301,7 @@ def test_bare_spotultra_prints_the_top_level_alone_without_running_catalog(capsy
 
 def test_catalog_readme_describes_the_scaffold_it_creates(data):
     root = Path(catalog_cmd.init()["catalog"])
-    text = (root / catalog_layout.README_FILE).read_text()
+    text = read_utf8(root / catalog_layout.README_FILE)
     for name in (
         f"`{_catalog_name()}` folder",
         catalog_layout.SCAFFOLD_FILE,
@@ -745,7 +746,7 @@ def test_naming_convention_is_data_the_catalog_holds_and_the_user_edits(data, tm
     catalog_naming.naming_path(root).unlink()
     with pytest.raises(ProjectError, match=r"naming-conventions\.yaml is missing: the catalog has no naming convention"):
         catalog_naming.naming(root)
-    assert "_settings/" in (root / catalog_layout.README_FILE).read_text() and "naming-conventions.yaml" in about_cmd.run()
+    assert "_settings/" in read_utf8(root / catalog_layout.README_FILE) and "naming-conventions.yaml" in about_cmd.run()
     catalog_install.write_settings(root)
     assert catalog_naming.naming(root) == catalog_naming.naming_default()
 

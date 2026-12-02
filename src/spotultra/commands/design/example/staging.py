@@ -2,7 +2,7 @@ import json
 from io import BytesIO
 from pathlib import Path, PurePath
 
-from .... import config, datafiles, yamltext
+from .... import config, datafiles, textfiles, yamltext
 from ....core import storage
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import layout as catalog_layout
@@ -80,7 +80,7 @@ def manifest(stage: Path) -> dict:
     record: dict = {}
     if path.is_file():
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(textfiles.read(path))
         except ValueError as e:
             raise ProjectError(catalog_layout.invalid_json(path, e)) from None
         record = data if isinstance(data, dict) else {}

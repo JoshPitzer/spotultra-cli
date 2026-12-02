@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from .... import config, datafiles
+from .... import config, datafiles, textfiles
 from ....core import connection as core_connection
 from ....core import library, project, requirement
 from ....core.catalog import layout as catalog_layout
@@ -35,8 +35,7 @@ def brief(found: dict, context: dict) -> str | None:
         bool(settings.get(config_keys["model"])) or (root / catalog_layout.PROJECTS_DIR / catalog_layout.INTERACTIVE_REPORTS_DIR / str(project_id)).is_dir()
     )
     return (
-        (config.data_root().joinpath(*(datafiles.CATALOG_BRIEF_REPORT if report_project else datafiles.CATALOG_BRIEF)))
-        .read_text()
+        textfiles.read(config.data_root().joinpath(*(datafiles.CATALOG_BRIEF_REPORT if report_project else datafiles.CATALOG_BRIEF)))
         .format(
             requirement_path=str(home) if home else "(none)",
             source_paths=", ".join(f"`{root / catalog_layout.DATA_SOURCES_DIR / ds}`" for ds in ids) or "(none)",

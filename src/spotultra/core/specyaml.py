@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from .. import config, datafiles
+from .. import config, datafiles, textfiles
 from ..errors import SpecError
 
 
@@ -60,7 +60,7 @@ class _Builder:
 
 def load(path: Path, text: str | None = None):
     path = Path(path)
-    source = path.read_text() if text is None else text
+    source = textfiles.read(path) if text is None else text
     try:
         loader = yaml.SafeLoader(source)
         try:

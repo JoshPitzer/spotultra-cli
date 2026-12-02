@@ -2,6 +2,8 @@ from pathlib import Path
 
 import yaml
 
+from . import textfiles
+
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
@@ -10,4 +12,4 @@ def load(text: str):
 
 
 def read(path: Path):
-    return load(Path(path).read_text())
+    return load(textfiles.read(path))

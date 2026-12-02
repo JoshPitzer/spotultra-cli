@@ -11,7 +11,7 @@ def sql_binding(kind: str) -> dict:
     if kind not in ("SQL", "AzureSqlDatabase"):
         raise ValueError("The managed SQL Server read requires a SQL or AzureSqlDatabase connection")
     path = files("spotultra").joinpath("data", "profiling", "shipped", "manifest.json")
-    return json.loads(path.read_text())["connectors"][kind]
+    return json.loads(path.read_bytes())["connectors"][kind]
 
 
 def connection_path(kind):

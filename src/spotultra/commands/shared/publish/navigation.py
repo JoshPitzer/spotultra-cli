@@ -1,6 +1,6 @@
 import json
 
-from .... import config, datafiles
+from .... import config, datafiles, textfiles
 from ....core import library, mcode
 from ....core.discovery import models
 from ....core.project import DISCOVERY_DIR, PROJECT_FILE, Project, fill, resolve_sources
@@ -98,7 +98,7 @@ def _profile_rows(project: Project) -> dict[str | None, tuple[dict[str, dict], d
         return {}
     keys = layout.names()["profile_record"]
     try:
-        saved = json.loads(path.read_text())
+        saved = json.loads(textfiles.read(path))
     except ValueError:
         return {}
     if keys["sources"] in saved:

@@ -1,8 +1,8 @@
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 
 
 def run() -> str:
-    return (config.data_root().joinpath(*datafiles.SCAFFOLD_CATALOG)).read_text()
+    return textfiles.read(config.data_root().joinpath(*datafiles.SCAFFOLD_CATALOG))
 
 
 def register(command) -> None:

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles, yamltext
+from ... import config, datafiles, textfiles, yamltext
 from ...errors import ProjectError
 from .. import storage
 from . import layout, records
@@ -78,7 +78,7 @@ def read_visual_authoring(folder: Path) -> dict:
 
 def _authoring_mapping(path: Path) -> dict:
     try:
-        data = _visual_authoring(path.read_text())
+        data = _visual_authoring(textfiles.read(path))
     except (OSError, yaml.YAMLError) as error:
         raise ProjectError(layout.messages("content")["authoring_unreadable"].format(path=path, error=error)) from None
     if not isinstance(data, dict):

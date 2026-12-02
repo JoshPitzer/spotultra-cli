@@ -3,7 +3,7 @@ import math
 from contextvars import ContextVar
 from pathlib import Path
 
-from .... import config
+from .... import config, textfiles
 from ....core import project
 from ....core.project import PROJECT_FILE
 from ....errors import ProjectError
@@ -48,14 +48,13 @@ def record_run(project_dir: str | Path | None, command: str, argv: list[str], st
         entry[keys["stages"]] = result[keys["stages"]]
     path = work / keys["file"]
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open(keys["file_mode"]) as f:
-        f.write(json.dumps(entry, default=str) + "\n")
+    textfiles.append(path, json.dumps(entry, default=str) + "\n")
     _current.set(None)
 
 
 def run_log(found: project.Project, now: str | None = None, seconds: float | None = None, stages: dict | None = None) -> list[dict]:
     path = found.work / layout.names()["run_log"]["file"]
-    runs_logged = [run for line in path.read_text().splitlines() if line.strip() for run in [_entry(line)] if run] if path.exists() else []
+    runs_logged = [run for line in textfiles.read(path).splitlines() if line.strip() for run in [_entry(line)] if run] if path.exists() else []
     held = _current.get() or {}
     if held.get("dir") == str(found.dir) and now:
         current = {k: v for k, v in held.items() if k != "dir"}

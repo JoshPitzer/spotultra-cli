@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, yamltext
+from ... import config, textfiles, yamltext
 from ...errors import ProjectError
 from .. import storage
 from . import content, layout, logos, packaged, records, roots
@@ -65,7 +65,7 @@ def stale(root: Path) -> list[Path]:
 
 def refresh(root: Path) -> list[Path]:
     ours, readme = _ours(root), root / layout.README_FILE
-    found = stale(root) + ([readme] if not readme.is_file() or readme.read_text() != roots.readme() else [])
+    found = stale(root) + ([readme] if not readme.is_file() or textfiles.read(readme) != roots.readme() else [])
     for path in found:
         if path == readme:
             storage.atomic_text(path, roots.readme())
@@ -184,17 +184,18 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     shipped = packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE
     for kind in layout.TEMPLATE_FILES:
+        target = folder / f"{kind}.yaml"
         if kind == layout.VISUALS_KIND:
-            (folder / f"{kind}.yaml").write_text(yaml.safe_dump(packaged.catalog_vocabulary(), sort_keys=False, default_flow_style=None, width=float("inf")))
+            textfiles.write(target, yaml.safe_dump(packaged.catalog_vocabulary(), sort_keys=False, default_flow_style=None, width=float("inf")))
         else:
-            (folder / f"{kind}.yaml").write_text((shipped / f"{kind}.yaml").read_text())
+            textfiles.copy(shipped / target.name, target)
     (folder / layout.ASSETS_DIR).mkdir(exist_ok=True)
     now = config.now()
     created = now
     keys = layout.exchange_names()["template_record"]
     if (folder / layout.TEMPLATE_RECORD).is_file():
         try:
-            created = str(json.loads((folder / layout.TEMPLATE_RECORD).read_text()).get(keys["created_utc"]) or now)
+            created = str(json.loads(textfiles.read(folder / layout.TEMPLATE_RECORD)).get(keys["created_utc"]) or now)
         except ValueError:
             created = now
     record = {keys["report_template"]: template_id, keys["name"]: layout.DEFAULT_TEMPLATE, keys["created_utc"]: created, keys["modified_utc"]: now}
@@ -219,7 +220,7 @@ def _shipped_id(templates: Path) -> str | None:
         return None
     for home in sorted(p for p in templates.iterdir() if not p.name.startswith(".") and p.is_dir() and (p / layout.TEMPLATE_RECORD).is_file()):
         try:
-            if json.loads((home / layout.TEMPLATE_RECORD).read_text()).get(layout.exchange_names()["template_record"]["name"]) == layout.DEFAULT_TEMPLATE:
+            if json.loads(textfiles.read(home / layout.TEMPLATE_RECORD)).get(layout.exchange_names()["template_record"]["name"]) == layout.DEFAULT_TEMPLATE:
                 return home.name
         except ValueError:
             continue

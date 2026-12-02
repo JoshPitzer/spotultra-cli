@@ -1,5 +1,5 @@
 
-from .... import config, datafiles, yamltext
+from .... import config, datafiles, textfiles, yamltext
 from ....errors import ProjectError
 
 
@@ -12,7 +12,7 @@ def guidance() -> dict:
 
 
 def steps(topic: str) -> str:
-    walkthrough = (config.data_root().joinpath(*datafiles.EXAMPLE_STEPS)).read_text()
+    walkthrough = textfiles.read(config.data_root().joinpath(*datafiles.EXAMPLE_STEPS))
     if topic == config.data(*datafiles.EXAMPLE_RECORDS)["option_words"]["all"]:
         return walkthrough
     overview, *sections = walkthrough.split("\n## ")

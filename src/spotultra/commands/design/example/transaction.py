@@ -2,7 +2,7 @@ import json
 import shlex
 from pathlib import Path
 
-from .... import config, datafiles
+from .... import config, datafiles, textfiles
 from ....core import storage
 from ....core.design import constants, shades
 from ....core.design.framing import loading as framing_loading
@@ -25,7 +25,7 @@ def pending(stage: Path) -> dict | None:
     if not path.is_file():
         return None
     try:
-        record = json.loads(path.read_text())
+        record = json.loads(textfiles.read(path))
     except (OSError, ValueError) as e:
         raise ProjectError(messages["invalid_record"].format(path=path, error=e)) from None
     if not isinstance(record, dict) or record.get(keys["action"]) not in (actions["canvas"], actions["background"], actions["layers"], actions["render"]):

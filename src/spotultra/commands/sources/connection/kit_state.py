@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from .... import textfiles
 from ....core import connection, storage
 from ....core.catalog import layout as catalog_layout
 from ....core.kit import names as kit_names
@@ -20,7 +21,7 @@ def connection_path(root: Path, connection_id: str) -> Path:
 
 def _held(target: Path) -> dict:
     try:
-        found = json.loads(target.read_text())
+        found = json.loads(textfiles.read(target))
     except (OSError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}

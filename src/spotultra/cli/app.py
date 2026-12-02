@@ -3,7 +3,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from .. import config
+from .. import config, textfiles
 from ..commands.setup import capabilities
 from ..commands.shared.session import command_run, run_log, vocabulary
 from ..errors import Pause, Restart, SpotUltraError, Uncertain
@@ -19,6 +19,7 @@ def _handled(args):
 
 
 def main(argv: list[str] | None = None) -> None:
+    textfiles.console(sys.stdout, sys.stderr)
     args = parser.build().parse_args(argv)
     if not args.command:
         print(render(capabilities.run(), args))

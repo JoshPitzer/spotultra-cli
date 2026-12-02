@@ -5,7 +5,7 @@ import textwrap
 from dataclasses import replace
 from pathlib import Path
 
-from ... import config, datafiles
+from ... import config, datafiles, textfiles
 from .. import dax, storage
 from . import policy
 from .semantic import Column, Measure, Model, Table
@@ -26,15 +26,15 @@ def write(model: Model, out_dir: Path) -> Path:
         definition = root / files["definition"]
         tables_dir = definition / files["tables"]
         tables_dir.mkdir(parents=True)
-        (root / files["pbism"]).write_text(json.dumps(words["pbism"]) + "\n")
-        (definition / files["database"]).write_text(words["database"].format(level=_level(model, words)))
-        (definition / files["model"]).write_text(_model(model))
+        textfiles.write(root / files["pbism"], json.dumps(words["pbism"]) + "\n")
+        textfiles.write(definition / files["database"], words["database"].format(level=_level(model, words)))
+        textfiles.write(definition / files["model"], _model(model))
         if model.expressions:
-            (definition / files["expressions"]).write_text(_expressions(model.expressions))
+            textfiles.write(definition / files["expressions"], _expressions(model.expressions))
         if model.relationships:
-            (definition / files["relationships"]).write_text(_relationships(model))
+            textfiles.write(definition / files["relationships"], _relationships(model))
         for t, file_name in zip(model.tables, file_names([t.name for t in model.tables]), strict=True):
-            (tables_dir / words["table_file"].format(name=file_name)).write_text(_table(_qualified(t, model)))
+            textfiles.write(tables_dir / words["table_file"].format(name=file_name), _table(_qualified(t, model)))
     return target
 
 
