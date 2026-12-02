@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from ... import config, textfiles
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout, packaged, records
@@ -28,7 +28,7 @@ def _default_logo_name(root: Path) -> str | None:
     if not index.is_file():
         return None
     try:
-        data = json.loads(textfiles.read(index))
+        data = json.loads(storage.read_shared(index))
     except ValueError as e:
         raise ProjectError(layout.invalid_json(index, e)) from None
     value = data.get("default") if isinstance(data, dict) else None

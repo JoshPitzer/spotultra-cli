@@ -195,7 +195,7 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     keys = layout.exchange_names()["template_record"]
     if (folder / layout.TEMPLATE_RECORD).is_file():
         try:
-            created = str(json.loads(textfiles.read(folder / layout.TEMPLATE_RECORD)).get(keys["created_utc"]) or now)
+            created = str(json.loads(storage.read_shared(folder / layout.TEMPLATE_RECORD)).get(keys["created_utc"]) or now)
         except ValueError:
             created = now
     record = {keys["report_template"]: template_id, keys["name"]: layout.DEFAULT_TEMPLATE, keys["created_utc"]: created, keys["modified_utc"]: now}
@@ -218,9 +218,10 @@ def write_palette_baseline(root: Path, force: bool = False) -> None:
 def _shipped_id(templates: Path) -> str | None:
     if not templates.is_dir():
         return None
+    name = layout.exchange_names()["template_record"]["name"]
     for home in sorted(p for p in templates.iterdir() if not p.name.startswith(".") and p.is_dir() and (p / layout.TEMPLATE_RECORD).is_file()):
         try:
-            if json.loads(textfiles.read(home / layout.TEMPLATE_RECORD)).get(layout.exchange_names()["template_record"]["name"]) == layout.DEFAULT_TEMPLATE:
+            if json.loads(storage.read_shared(home / layout.TEMPLATE_RECORD)).get(name) == layout.DEFAULT_TEMPLATE:
                 return home.name
         except ValueError:
             continue

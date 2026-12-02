@@ -9,8 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from catalog_test_support import install_data_folder
 
 from spotultra.core import storage
+from spotultra.core.catalog import install as catalog_install
+from spotultra.core.catalog import inventory, logos, mapping, records, roots
+from spotultra.core.profiling import files as profiling_files
 from spotultra.errors import ProjectError
 
 
@@ -89,6 +93,40 @@ def test_shared_read_stops_after_the_configured_attempts(tmp_path, monkeypatch, 
     attempts = storage._limits()["sharing_attempts"]
     assert len(calls) == attempts
     assert len(sharing) == attempts - 1
+
+
+def _catalog_root(root: Path) -> Path:
+    return root
+
+
+def _default_template(root: Path) -> Path:
+    return records.report_templates_dir(root) / records.default_id(records.report_templates_index(root))
+
+
+def _profiling_manifest(root: Path) -> Path:
+    return profiling_files.manifest_path(profiling_files.user_folder(root))
+
+
+@pytest.mark.parametrize(
+    ("reader", "argument"),
+    [
+        (inventory.inventory, _catalog_root),
+        (mapping.mapping, _catalog_root),
+        (roots.read, _catalog_root),
+        (logos.logos, _catalog_root),
+        (records.template_record, _default_template),
+        (profiling_files.read, _profiling_manifest),
+        (lambda _: roots.tenant(), _catalog_root),
+    ],
+    ids=["inventory", "mapping", "scaffold", "logo_index", "template_record", "profiling_manifest", "tenant"],
+)
+def test_catalog_records_another_process_replaces_are_read_through_the_sharing_wait(tmp_path, monkeypatch, sharing, reader, argument):
+    install_data_folder(tmp_path, monkeypatch)
+    given = argument(Path(catalog_install.create()["catalog"]))
+    held, calls = _held_for(1, storage.textfiles.read)
+    monkeypatch.setattr(storage.textfiles, "read", held)
+    reader(given)
+    assert len(calls) >= 2 and sharing == [storage._limits()["sharing_delay"]]
 
 
 def test_atomic_write_waits_while_a_reader_holds_the_target(tmp_path, monkeypatch, sharing):

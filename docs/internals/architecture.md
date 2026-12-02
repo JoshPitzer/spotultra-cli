@@ -77,9 +77,9 @@ spotultra/
 | `core.check_rules` | config, datafiles |
 | `core.catalog` | config, datafiles, errors, textfiles, yamltext, core.storage |
 | `core.storage` | config, datafiles, errors, textfiles |
-| `core.profiling` | config, datafiles, errors, textfiles, core.catalog, core.storage |
+| `core.profiling` | config, datafiles, errors, core.catalog, core.storage |
 | `core.kit` | config, datafiles, errors, core.library |
-| `core.raw` | config, datafiles, errors, textfiles, core.storage |
+| `core.raw` | config, datafiles, errors, core.storage |
 | `core.datasource` | config, datafiles, errors, core.catalog, core.raw |
 | `core.connection` | config, datafiles, errors, core.catalog, core.raw |
 | `core.naming` | config, datafiles, errors |

@@ -2,7 +2,7 @@ import json
 import uuid
 from pathlib import Path
 
-from ... import config, textfiles
+from ... import config
 from ...errors import ProjectError
 from .. import storage
 from . import layout
@@ -52,7 +52,7 @@ def template_path(path: Path) -> Path:
 def template_record(folder: Path) -> dict:
     path = template_path(template_path(folder) / layout.TEMPLATE_RECORD)
     try:
-        data = json.loads(textfiles.read(path))
+        data = json.loads(storage.read_shared(path))
     except (OSError, ValueError) as e:
         raise ProjectError(layout.messages("records")["unreadable"].format(path=path, error=e)) from None
     keys = layout.exchange_names()["template_record"]

@@ -163,6 +163,25 @@ def test_init_with_data_root_keeps_the_other_settings_and_replaces_an_old_folder
     assert not list(settings.parent.glob("*.tmp"))
 
 
+@pytest.mark.parametrize(
+    ("text", "kept", "others"),
+    [
+        ("# kept\nmcp:\n  data_root: |\n    /old/place\n  hold_seconds: 30\n", "# kept\n", {"hold_seconds": 30}),
+        ("# kept\nmcp:  # empty\nnaming:\n  style: plain\n", "  # empty\nnaming:\n", {}),
+        ("# kept\nmcp: {hold_seconds: 30}  # inline\n", "  # inline\n", {"hold_seconds": 30}),
+        ("{mcp: {hold_seconds: 30}}\n", "", {"hold_seconds": 30}),
+    ],
+)
+def test_init_with_data_root_rewrites_any_mcp_section_layout(tmp_path, monkeypatch, text, kept, others):
+    settings = _no_settings(tmp_path, monkeypatch)
+    settings.parent.mkdir(parents=True)
+    settings.write_text(text)
+    data = _mcp_data_folder(tmp_path)
+    catalog_cmd.run("init", False, data_root=str(data))
+    assert yaml.safe_load(settings.read_text())["mcp"] == {**others, "data_root": str(data.resolve())}
+    assert kept in settings.read_text()
+
+
 def test_init_with_data_root_accepts_a_leading_tilde(tmp_path, monkeypatch):
     settings = _no_settings(tmp_path, monkeypatch)
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -316,11 +335,27 @@ def test_init_with_data_root_refuses_a_link_to_a_missing_settings_file(tmp_path,
     [(None, "cannot read the CLI settings"), ("mcp: [unclosed\n", "cannot read the CLI settings"), ("- mcp\n", "map each section name to a mapping")],
 )
 def test_an_unusable_spotultra_config_file_stops_every_command(tmp_path, monkeypatch, capsys, text, problem):
-    _no_settings(tmp_path, monkeypatch)
-    data = _mcp_data_folder(tmp_path)
     override = tmp_path / "override.yaml"
     if text is not None:
         override.write_text(text)
+    _stops_every_command(tmp_path, monkeypatch, capsys, override, problem)
+
+
+def test_an_unreadable_spotultra_config_file_stops_every_command(tmp_path, monkeypatch, capsys):
+    override = tmp_path / "override.yaml"
+    override.write_text("mcp:\n  hold_seconds: 30\n")
+    os.chmod(override, 0)
+    try:
+        if os.access(override, os.R_OK):
+            pytest.skip("this system lets the test user read a file without read permission")
+        _stops_every_command(tmp_path, monkeypatch, capsys, override, "cannot read the CLI settings")
+    finally:
+        os.chmod(override, 0o600)
+
+
+def _stops_every_command(tmp_path: Path, monkeypatch, capsys, override: Path, problem: str) -> None:
+    _no_settings(tmp_path, monkeypatch)
+    data = _mcp_data_folder(tmp_path)
     monkeypatch.setenv("SPOTULTRA_CONFIG", str(override))
     with pytest.raises(ConfigError, match=f"SPOTULTRA_CONFIG is set.*{problem}"):
         config.settings()

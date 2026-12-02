@@ -3,6 +3,7 @@ from pathlib import Path
 
 from ... import config, datafiles, textfiles
 from ...errors import NotConfigured, ProjectError
+from .. import storage
 from . import inventory, layout
 
 
@@ -13,7 +14,7 @@ def _refusal(name: str, /, **values) -> str:
 def read(root: str | Path) -> dict:
     marker = Path(root) / layout.SCAFFOLD_FILE
     try:
-        data = json.loads(textfiles.read(marker))
+        data = json.loads(storage.read_shared(marker))
     except (OSError, ValueError) as e:
         raise ProjectError(layout.messages("roots")["unreadable"].format(marker=marker, error=e)) from None
     if not isinstance(data, dict) or not isinstance(data.get(layout.exchange_names()["scaffold"]["scaffold_version"]), int):
@@ -56,7 +57,7 @@ def tenant(required: bool = True) -> str | None:
     path = data_folder() / str(mcp[layout.TENANT_FILE_KEY])
     key = str(mcp[layout.TENANT_KEY])
     try:
-        value = json.loads(textfiles.read(path)).get(key)
+        value = json.loads(storage.read_shared(path)).get(key)
     except (OSError, ValueError, AttributeError):
         value = None
     if not isinstance(value, str) or not value.strip():
