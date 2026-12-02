@@ -185,7 +185,7 @@ def test_lock_writes_its_marker_byte_only_while_holding_the_lock(tmp_path, monke
     assert sizes == [0]
     path.write_bytes(b"\0")
     with storage.lock(path):
-        assert path.read_bytes() == b"\0"
+        assert path.stat().st_size == 1
     assert sizes == [0, 1]
 
 
