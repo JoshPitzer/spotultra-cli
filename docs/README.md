@@ -8,7 +8,7 @@ Read in this order; each page goes one level deeper than the one before.
    - [Requirements](catalog/requirements.md): what the business asked for, as received.
    - [Data sources and connections](catalog/data-sources.md): what a requirement draws on, and how SpotUltra reaches and profiles it.
    - [Projects](catalog/projects.md): semantic model projects and interactive report projects, their names and their records.
-   - [Settings](catalog/settings.md): the defaults the user may change, how they get into a catalog, and what is coming.
+   - [Settings](catalog/settings.md): the defaults the user may change, and how they get into a catalog.
    - [The workflow](catalog/workflow.md): how an agent takes a requirement to a reviewed prototype, step by step.
 2. Internals, for changing SpotUltra itself:
    - [Architecture](internals/architecture.md): modules, the import rules the tests enforce, and what is extended by data.

@@ -1,4 +1,3 @@
-# INACTIVE DRAFT: reviewed activation requires moving this file into .github/workflows/.
 name: Contributor CI
 on:
   pull_request:

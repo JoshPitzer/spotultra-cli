@@ -1,6 +1,6 @@
 # Changelog
 
-This log starts with the current release in preparation; changes will be recorded here moving forward.
+Every release is recorded here, newest first. Changes not yet released are listed under **Unreleased**.
 
 ## Unreleased
 

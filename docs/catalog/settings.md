@@ -117,12 +117,6 @@ Preview honors the selected template’s card label-fit rule. An image-derived t
 
 `report-template preview [<id|name>] --workspace <GUID>` has the Spotultra MCP deploy the report to the preview workspace (the one stored when `--workspace` is omitted), using the same semantic model. SpotUltra records the model's GUID as soon as its deployment succeeds. If refresh fails, the next preview retries that refresh. A successfully refreshed definition is reused until it changes. Ownership, model GUID, report GUID, definition hash and the human's authorization are stored per tenant in `_settings/preview/.spotultra/state.json`. An item the preview did not deploy is updated only with `--replace model=<GUID>` or `--replace report=<GUID>` and `--approved-by-user`. The preview's purpose is visual review, not business-metric validation.
 
-## What is coming
-
-- The guidance that tells the orchestrating agent how to make a house style with the user: ask for examples of Power BI reports they like and what they like and dislike, write the template, preview it, change it with them, one thing at a time. The example processing and selected-stage template generation are available through `spotultra example`, `report-template new --example` and `report-template set --example`; the broader house-style conversation remains to be developed.
-- Per-project overrides for styles and rules, as `theme:` already has.
-- Removing a template, and maintaining the other settings with the client agent.
-
 Per-slot `visual` definitions carry the staged visual family, native objects and container styling, and gradient/heatmap/databars choices. The family prevents chart properties being applied to table visuals or vice versa. Slot typography, surface choices and explicit title/subtitle visibility override inherited theme defaults. Field queries, numeric formatting and effect bindings remain the report writer's responsibility. No per-example code or additional YAML is needed.
 
 Chart/grid/plain panel shadows are disabled with `surface.shadow: false` when absent or uncertain. Enabling one requires a source evidence box and complete native appearance (`position`, `color`, `angle`, `blur`, `distance`, `spread`, `transparency`), compiled with the Custom preset. Bare true is refused so service defaults cannot invent a heavy effect. Review validates the saved shadow settings against the recorded interpretation without remeasuring pixels.

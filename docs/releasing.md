@@ -35,7 +35,13 @@ Keep the Apache-2.0 package metadata, the complete Apache 2.0 license text and t
 
 ## Contributor automation
 
-The active `source-checks.yml` workflow runs static source, configuration and package identity checks on pushes and pull requests. It does not execute test suites or build packages. The contributor test-suite CI and Dependabot version-update drafts are under `.github/ci-drafts/`, outside active GitHub paths. Review their matrices and commands before activating them, and configure required checks after their job names exist. These workflows are separate from publishing.
+`source-checks.yml` runs the static source, configuration and package identity checks on pushes and pull requests. `contributor-ci.yml` (Contributor CI) builds each repository and runs its checks and test suites on pushes to `main`, pull requests and manual runs, on Linux, macOS and Windows. Both are separate from publishing.
+
+Contributor CI tests against the corpus commit in the `SPOTULTRA_CI_CORPUS_REF` repository variable, never the moving corpus `main`. Set it to a full 40-character commit when the code needs a newer corpus, and review code and corpus compatibility together. It is separate from the release pin. Fork pull requests receive no repository secrets or publishing permissions; never change the trigger to `pull_request_target`. Keep default workflow tokens read-only and Actions references pinned to full commit SHAs.
+
+`.github/dependabot.yml` opens weekly version-update pull requests for the package dependencies and GitHub Actions, alongside Dependabot security updates. Review and merge them like any other change; auto-merge is not enabled.
+
+The `Protect main` ruleset does not require status checks: changes are pushed directly to `main`, and a required check would refuse those pushes. Confirm both workflows passed after each push, as the "Before you push" checklist in `CONTRIBUTING.md` requires.
 
 ## After a release
 
