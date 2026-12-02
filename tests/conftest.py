@@ -2,6 +2,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from build_test_support import SOURCE_ROOT, unmet_build_requirements
 from catalog_test_support import BOUND_MODEL, MODEL, MODEL_PROJECT, PLAIN_NAMES, REPORT, REPORT_PROJECT, WORKSPACE, install_data_folder, make_project
 from exchange_test_support import Tenant
 
@@ -16,6 +17,14 @@ def no_catalog_in_reach(tmp_path_factory, monkeypatch) -> Path:
     monkeypatch.chdir(away)
     monkeypatch.setenv("SPOTULTRA_AUTH_HOME", str(away / "dot"))
     return away
+
+
+@pytest.fixture
+def package_source() -> Path:
+    unmet = unmet_build_requirements()
+    if unmet:
+        pytest.fail(f"Building the package in this environment needs {', '.join(unmet)}. Install the development extra declared in pyproject.toml.")
+    return SOURCE_ROOT
 
 
 @pytest.fixture

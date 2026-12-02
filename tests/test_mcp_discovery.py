@@ -1,4 +1,3 @@
-import importlib.metadata
 import json
 import os
 import shutil
@@ -72,17 +71,14 @@ def test_bundled_descriptor_has_only_bounded_versioned_capability_data():
 
 
 @pytest.mark.parametrize("invalid", ["long-summary", "multiline", "wrong-package", "oversized", "shell-command"])
-def test_package_build_refuses_invalid_discovery_metadata(invalid, tmp_path):
-    if int(importlib.metadata.version("setuptools").split(".")[0]) < 77:
-        pytest.skip("The package metadata requires setuptools 77 or later")
-    root = Path(__file__).resolve().parents[1]
+def test_package_build_refuses_invalid_discovery_metadata(invalid, tmp_path, package_source):
     source = tmp_path / "source"
     package = source / "src" / "spotultra"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("")
     for name in ("setup.py", "pyproject.toml", "README.md", "LICENSE"):
-        if (root / name).is_file():
-            shutil.copy2(root / name, source / name)
+        if (package_source / name).is_file():
+            shutil.copy2(package_source / name, source / name)
     corpus = tmp_path / "corpus"
     (corpus / "cli" / "config").mkdir(parents=True)
     (corpus / "cli" / "config" / "settings.yaml").write_text("{}")

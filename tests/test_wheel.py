@@ -2,17 +2,15 @@ import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 from spotultra.commands.develop import guide
 
 
-def test_installed_wheel_prints_model_rules(tmp_path, catalog_root, monkeypatch):
-    root = Path(__file__).resolve().parents[1]
+def test_installed_wheel_prints_model_rules(tmp_path, catalog_root, package_source, monkeypatch):
     source = tmp_path / "source"
-    shutil.copytree(root / "src" / "spotultra", source / "src" / "spotultra")
+    shutil.copytree(package_source / "src" / "spotultra", source / "src" / "spotultra")
     for name in ("pyproject.toml", "README.md"):
-        shutil.copy2(root / name, source / name)
+        shutil.copy2(package_source / name, source / name)
 
     installed = tmp_path / "installed"
     subprocess.run(

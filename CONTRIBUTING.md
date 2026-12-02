@@ -18,11 +18,11 @@ Run these commands from the CLI repository root. The examples use a POSIX shell;
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install --editable . pytest pytest-xdist ruff build
+.venv/bin/python -m pip install --editable ".[dev]"
 .venv/bin/spotultra --help
 ```
 
-Pytest, Ruff and build are development tools. PyArrow is a declared runtime dependency for the shipped SQL Server schema adapter, so installing the CLI also installs it for adapter use and checks. The package's runtime dependencies and build requirements are declared in [pyproject.toml](pyproject.toml).
+The `dev` extra installs the development tools: pytest, Ruff, build, and the setuptools version the package build requires, which the packaging tests use to build the CLI in this environment. PyArrow is a declared runtime dependency for the shipped SQL Server schema adapter, so installing the CLI also installs it for adapter use and checks. The package's runtime dependencies and build requirements are declared in [pyproject.toml](pyproject.toml).
 
 [setup.py](setup.py) stages the corpus's `cli/` resources into `src/spotultra/data/` during installation and builds. Repeat the editable installation after changing corpus resources so local commands and tests use the updated copy. A wheel carries those resources, and a source distribution carries the resources needed to rebuild its wheel; users of those artifacts do not need the corpus checkout to install the CLI.
 

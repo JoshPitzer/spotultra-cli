@@ -9,6 +9,9 @@ authors = [{name = "Joshua Pitzer"}]
 requires-python = ">=3.10"
 dependencies = ["pyyaml>=6", "pillow>=10", "pyarrow>=18.0.0"]
 
+[project.optional-dependencies]
+dev = ["build", "packaging", "pytest", "pytest-xdist", "ruff", "setuptools>=77.0.3", "tomli; python_version < '3.11'"]
+
 [project.urls]
 Homepage = "https://www.spotultra.com"
 Repository = "https://github.com/JoshPitzer/spotultra-cli"
