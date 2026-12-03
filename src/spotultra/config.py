@@ -137,6 +137,7 @@ def record(section: str, key: str, value: str) -> Path:
     text = _text(target) if target.is_file() else ""
     _parsed(target, text)
     _replace(target, yamltext.with_value(text, section, key, value))
+    _settings.cache_clear()
     return path
 
 

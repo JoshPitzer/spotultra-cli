@@ -163,6 +163,17 @@ def test_init_with_data_root_keeps_the_other_settings_and_replaces_an_old_folder
     assert not list(settings.parent.glob("*.tmp"))
 
 
+def test_recorded_setting_is_read_back_when_the_write_keeps_the_modification_time(tmp_path, monkeypatch):
+    settings = _no_settings(tmp_path, monkeypatch)
+    settings.parent.mkdir(parents=True)
+    settings.write_text("naming:\n  style: plain\n")
+    assert config.get("naming", "style") == "plain"
+    before = settings.stat().st_mtime_ns
+    config.record("naming", "style", "fancy")
+    os.utime(settings, ns=(before, before))
+    assert config.get("naming", "style") == "fancy"
+
+
 @pytest.mark.parametrize(
     ("text", "kept", "others"),
     [
