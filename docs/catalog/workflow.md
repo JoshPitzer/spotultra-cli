@@ -17,7 +17,7 @@
 | a report project without shipped evidence | hand the report Brief to a fresh build subagent |
 | every project built | give the user the URL, ids and decisions; wait for review |
 
-Where a step needs the user's decision (the workspace, the connection, where a project is developed), the text tells the agent to use what the user has already said and to ask, in one question, only for what they have not; it never chooses for them. A data source's name and kind come from the requirement or its documentation; the user is asked only when they do not say. A command that needs the tenant returns `needs_mcp`: the agent does its steps with the Spotultra MCP and runs its `then` command; `needs_user` asks for the human's authorization of the project's changes in its workspace ([tenant work](../internals/tenant-work.md)).
+Where a step needs the user's decision (the workspace, the connection, where a project is developed), the text tells the agent to use what the user has already said and to ask, in one question, only for what they have not; it never chooses for them. A data source's name and kind come from the requirement or its documentation; the user is asked only when they do not say. A command that needs the tenant calls the Spotultra MCP itself and carries on with the answers; `needs_user` asks for the human's authorization of the project's changes in its workspace ([tenant work](../internals/tenant-work.md)).
 
 ## The Brief
 
@@ -25,7 +25,7 @@ When a project has no shipped evidence, `catalog` prints the Brief: the whole in
 
 ## Inside a build
 
-The authoring guide (`spotultra guide`) is the builder's instruction. For a model project: `discover` writes the profile and a draft `model.yaml`; the builder renames, labels and adds measures per the requirement; `ship --until model` checks offline, deploys, binds each data source to its connection, refreshes and evaluates every measure, then prints the command that creates the report project; each step in the tenant is done by the Spotultra MCP from the instruction the command returns, and the command carries on when it is run again. For a report project: `dictionary` reads the deployed model, the builder writes `report.yaml` (what each page holds: slicers, figures, visuals, views; the template places and sizes them), `check` resolves every field against the deployed model, and `ship` deploys the report bound to it and verifies every visual.
+The authoring guide (`spotultra guide`) is the builder's instruction. For a model project: `discover` writes the profile and a draft `model.yaml`; the builder renames, labels and adds measures per the requirement; `ship --until model` checks offline, deploys, binds each data source to its connection, refreshes and evaluates every measure, then prints the command that creates the report project; each step in the tenant is done by the Spotultra MCP, which the command calls itself, and a command that was cut off carries on when it is run again. For a report project: `dictionary` reads the deployed model, the builder writes `report.yaml` (what each page holds: slicers, figures, visuals, views; the template places and sizes them), `check` resolves every field against the deployed model, and `ship` deploys the report bound to it and verifies every visual.
 
 ## Prototype, then production
 

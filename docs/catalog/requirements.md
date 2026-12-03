@@ -6,12 +6,12 @@ A requirement is what the business needs, in the business's terms. What gets des
 
 ```
 requirements/<requirement-id>/
-  requirement.json       its name (what the deliverable is called) and the data sources it draws on
+  requirement.json       its id, name (what the deliverable is called), creation time and the data sources it draws on; later the project placement, workspace and authorization
   raw/
     manifest.json        each raw item: sha256, file, kind (document or transcript), name, added_utc, from
     <sha256>.<ext>       a document as handed over; <sha256>.transcript.md holds the user's own words
   projects.json          the semantic-model and interactive-report project ids built from it
-  feedback/              stakeholder review rounds, one file per round
+  feedback/              created empty by `requirement new`
 ```
 
 ## Commands

@@ -5,9 +5,11 @@ The SpotUltra catalog is the one place on the user's machine that SpotUltra main
 ## Layout
 
 ```
+README.md                what the catalog is, written from the package at `catalog init`
 scaffold.json            marks the directory as a catalog: scaffold_version, created_utc
 inventory.json           everything deployed from this catalog: workspace, model and report GUIDs, by project GUID and item kind, with the item's name as a label
 _settings/               every default the user may change; see settings.md
+capabilities/            shared authoring capabilities by artifact type: interactive-reports/visual-authoring/
 profiling/               how each kind of source is profiled: README.md, shipped/ and user/, each with source files and a manifest.json
 data-sources/            what the requirements draw on, and the connections that reach it; see data-sources.md
 requirements/            what the business asked for, as received; see requirements.md

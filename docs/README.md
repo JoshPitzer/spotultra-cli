@@ -18,6 +18,7 @@ Read in this order; each page goes one level deeper than the one before.
 3. Reference:
    - [Commands](reference/commands.md): every command, what it does and what it refuses.
    - [Configuration](reference/configuration.md): package settings, the installed settings file, environment variables and the Spotultra MCP's data folder.
+   - [MCP discovery](reference/mcp-discovery.md): the installation metadata `spotultra mcp-discovery` gives the Spotultra MCP to register the CLI.
 
 The authoring guide the build agent reads is data, not documentation: `src/spotultra/data/GUIDE.md`, printed by `spotultra guide`. The catalog's own README is written from `src/spotultra/data/scaffold/catalog.md` at `catalog init`.
 

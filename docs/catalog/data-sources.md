@@ -6,7 +6,7 @@ A data source is the thing a requirement needs data from: a relational database,
 
 ```
 data-sources/
-  mapping.json                 data-source id -> the connection ids that reach it
+  mapping.json                 data-source id -> its name and, per tenant, the connection ids that reach it
   <data-source-id>/
     data-source.json           name, aliases, kind, what it is the system of record for
     raw/                       what was received about it, never modified; manifest.json as for a requirement
@@ -28,7 +28,7 @@ The schema of a source comes from the connection's profile, not from documents. 
 
 A connection is a Power BI shared connection in the user's tenant. The CLI never creates one and never enters credentials: when none reaches a data source, the connection's credential decides the route (`spotultra capabilities sources connect`): a credential that needs nothing secret typed is created through the Spotultra MCP under the human's authorization; the user's own sign-in is not a created connection but is set on the item's existing data source through the MCP, as the MCP's guidance on connections describes; otherwise the user creates and names the connection in the Power BI service and the client LLM finds it among the tenant's connections. A connection created either way is stored with `connection add`.
 
-- `connections [--name <text>] [--type <type>] [--details <text>]` searches the tenant's shared connections.
+- `connections --tenant` lists the tenant's shared connections (GUID, name, connectivity, type, path); without `--tenant` it matches a project's deployed model's data sources to them.
 - `connection add <connection-id> --data-source <ref>` stores the connection verbatim under `connections/<id>/` and adds its id to the data source's list in `mapping.json`. A connection reaches one data source. A connection already recorded under `connections/` belongs to the data source and tenant its record names: `--data-source` may be left out, a different one is refused with the recorded one named, as is a record whose data source the catalog no longer holds or whose tenant is not the saved one; when that data source is missing from `mapping.json`, its entry is restored from the records. The record's data source must be a data source folder of this catalog, by its plain name. Re-adding a recorded connection updates only the connection as the tenant reports it and its observation time, and keeps every other key the record holds, such as `probe` and `profile`. A data source missing from `mapping.json` is otherwise refused.
 - `connection probe <id>` deploys a one-table model that walks what the connection can see, infers each dataset's format, picks the source template whose format matches, deletes the model and records the result in `connection.json`. One generic Power Query walker serves every connector that a shipped template binds; for any other, the probe says to write the source as M.
 - `connection discover <id>` profiles what the connection can access: the probe's template (or `--template`), parameters filled from the connection's path, a Discovery model deployed and refreshed to list the source and again to profile each listed item (an item that cannot be read is reported with its error), every readable table and column profiled, then the model deleted and `profile.md` left under the connection. Running it again refreshes the profile.

@@ -7,14 +7,14 @@ A project is one deliverable: a semantic model, or one interactive report on a d
 ```
 projects/
   semantic-models/<project-id>/
-    spotultra.yaml       name, workspace, source (template and params), requirement, data_sources, connection, workflow, report_template
+    spotultra.yaml       project, name, workspace, source (template and params) or sources with connections, requirement, data_sources, connection (with --connection), workflow (production only), report_template (when given)
     model.yaml           the semantic model
     checks.yaml          reconciliation checks (production workflow)
     profile.md           the source profile discover wrote or reused
     evidence/            the evidence written by ship, beside the project files
     .spotultra/          state, run log and remediation written by ship
   interactive-reports/<project-id>/
-    spotultra.yaml       name, workspace, model (the deployed model's name), model_project, requirement, workflow, report_template
+    spotultra.yaml       project, name, workspace, model (the deployed model's dataset GUID), model_workspace (when it differs), model_project, requirement, report_template (when given)
     report.yaml          the interactive report
     dictionary.md        the deployed model as the report may use it
     evidence/            the evidence written by ship, beside the project files
@@ -23,13 +23,13 @@ projects/
 
 ## Creating a project
 
-`init --requirement <id> --template <t> --param K=V --workspace <workspace GUID>` (or `--source-file <file>` in place of `--template` and `--param`, for a source written as M, such as the file a connection's profile records) with `--in-catalog` or `--directory <folder>` creates a model project: its folder named by its GUID in the catalog, with `project.json`, and its files there or, with `--directory`, in `<folder>/semantic-models/<name>/`. The requirement records the choice (`in_catalog` or `directory` in `requirement.json`), so its later projects, such as the report project, are created the same way with neither option (`<folder>/interactive-reports/<name>/`). It is named from the requirement's overview `name`, records the requirement and the data sources its sources items name, and registers the project in the requirement's `projects.json`. `spotultra catalog` proposes the exact command once the requirement is documented and its connection profiled. With `--requirement` and neither `--template` nor `--source-file`, each data source's source is taken from its profiled connection's saved profile. A requirement that links several data sources gets a multi-source project: `spotultra.yaml` holds `sources:`, one entry per data source named from the data source's name (letters and digits), each what `source:` would hold, and one `connections:` entry per data source from its connection's record. `--template NAME=<t>`, `--param NAME.K=V` and `--source-file NAME=<file>` give a source explicitly (unqualified means the first); a data source with no saved profile and no explicit source is refused with both routes.
+`init --requirement <id> --template <t> --param K=V [--workspace <workspace GUID>]` (the workspace defaults to the one the requirement's connection was discovered in; or `--source-file <file>` in place of `--template` and `--param`, for a source written as M, such as the file a connection's profile records) with `--in-catalog` or `--directory <folder>` creates a model project: its folder named by its GUID in the catalog, with `project.json`, and its files there or, with `--directory`, in `<folder>/semantic-models/<name>/`. The requirement records the choice (`in_catalog` or `directory` in `requirement.json`), so its later projects, such as the report project, are created the same way with neither option (`<folder>/interactive-reports/<name>/`). It is named from the requirement's overview `name`, records the requirement and the data sources its sources items name, and registers the project in the requirement's `projects.json`. `spotultra catalog` proposes the exact command once the requirement is documented and its connection profiled. With `--requirement` and neither `--template` nor `--source-file`, each data source's source is taken from its profiled connection's saved profile. A requirement that links several data sources gets a multi-source project: `spotultra.yaml` holds `sources:`, one entry per data source named from the data source's name (letters and digits), each what `source:` would hold, and one `connections:` entry per data source from its connection's record. `--template NAME=<t>`, `--param NAME.K=V` and `--source-file NAME=<file>` give a source explicitly (unqualified means the first); a data source with no saved profile and no explicit source is refused with both routes.
 
-`init --requirement <id> --model <dataset GUID> --workspace <workspace GUID>` creates a report project the same way, bound to the deployed model with that dataset GUID, with `model_project` naming the model project that deploys it. The model project's `ship` prints this command when the model is ready, and `spotultra catalog` proposes it when a built model project has no report project.
+`init --requirement <id> --model <dataset GUID> [--workspace <workspace GUID>]` creates a report project the same way, bound to the deployed model with that dataset GUID, with `model_project` naming the model project that deploys it. The model project's `ship` prints this command when the model is ready, and `spotultra catalog` proposes it when a built model project has no report project.
 
 ## The report template
 
-`report_template` in `spotultra.yaml` names the template the project builds with, by id or name, written by `init --report-template <id|name>` after resolving the name; a project that names none builds with the catalog's default. A model project reads the template's rules too (the companion suffix, the prior-year words, the draft's names), so a report and the model it binds to should name templates that agree on those; `report-template new` copies them from the source template.
+`report_template` in `spotultra.yaml` names the template the project builds with, by id (a name written by hand also resolves); `init --report-template <id|name>` resolves the name and writes the id, only when the option is given; a project that names none builds with the catalog's default. A model project reads the template's rules too (the companion suffix, the prior-year words, the draft's names), so a report and the model it binds to should name templates that agree on those; `report-template new` copies them from the source template.
 
 ## Names
 
