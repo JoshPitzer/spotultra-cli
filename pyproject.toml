@@ -1,6 +1,6 @@
 [project]
 name = "spotultra"
-version = "0.1.10"
+version = "0.1.11"
 description = "SpotUltra CLI provides local development capabilities for your AI assistant. It uses SpotUltra MCP when Microsoft connectivity is needed."
 readme = "README.md"
 license = "Apache-2.0"

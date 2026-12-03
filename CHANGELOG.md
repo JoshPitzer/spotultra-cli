@@ -4,6 +4,10 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.1.11 — 2026-12-03
+
+Bundles corpus commit `5c0164ad3f4cbe4dd1e46bf6b8f391c39e2eb78f`.
+
 ### Changed
 
 - The default report template lays pages out by region instead of fixed slots, so a report's optional `banner:` (such as a data as-of label) shows in the footer when the report sets one, and no footer is drawn when it does not. Visuals stay two to a row; positions can shift slightly from the slotted design. Needs `spotultra-corpus` commit `5c0164ad`.
