@@ -1,12 +1,15 @@
 import os
 
+import pytest
 from catalog_test_support import WORKSPACE
 
 from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.requirements import requirement as requirement_cmd
+from spotultra.core import project, raw, requirement
 from spotultra.core.catalog import layout as catalog_layout
-from spotultra.core.project import MODEL_FILE
+from spotultra.core.project import MODEL_FILE, is_guid
+from spotultra.errors import ProjectError
 from spotultra.exchange import layout
 
 TEMPLATE = "adls-csv"
@@ -80,3 +83,24 @@ def test_the_requirement_keeps_where_its_projects_are_developed(workbench, tmp_p
     init_cmd.run(None, True, TEMPLATE, PARAMS, WORKSPACE, requirement_ref=rid)
     text = init_cmd.run(None, False, None, [], WORKSPACE, model=model, requirement_ref=rid)
     assert os.path.join(catalog_layout.PROJECTS_DIR, catalog_layout.INTERACTIVE_REPORTS_DIR, "") in text
+
+
+def test_init_for_a_requirement_without_a_name_refuses_instead_of_using_the_folder_name(catalog_root, workbench, tmp_path):
+    crm = datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)["data_source"]
+    rid = requirement_cmd.run("new", None, None, None, "CRM Sales", [crm])["requirement"]
+    name_key = layout.names()["requirement_record"]["name"]
+    record = requirement.locate(catalog_root, rid) / requirement.RECORD_FILE
+    nameless = {key: value for key, value in requirement.record(record.parent).items() if key != name_key}
+    raw.write_json(record, nameless)
+    with pytest.raises(ProjectError, match="has no name"):
+        init_cmd.run(str(tmp_path / "work"), False, TEMPLATE, PARAMS, WORKSPACE, requirement_ref=rid)
+    assert not (tmp_path / "work").exists()
+    text = init_cmd.run(str(tmp_path / "work"), False, TEMPLATE, PARAMS, WORKSPACE, name="Named", requirement_ref=rid)
+    assert "Named" in text
+
+
+def test_init_in_the_catalog_without_a_requirement_names_the_project_by_its_guid(workbench):
+    init_cmd.run(None, True, TEMPLATE, PARAMS, WORKSPACE)
+    (folder,) = [path for path in workbench.iterdir() if path.is_dir()]
+    assert project.load(folder).name == folder.name
+    assert is_guid(folder.name)

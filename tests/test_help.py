@@ -82,3 +82,10 @@ def test_check_help_explains_when_it_reads_the_deployed_model(capsys):
     assert exit_info.value.code == 0
     output = capsys.readouterr().out
     assert "model specs locally" in output and "report fields against the live model" in output
+
+
+def test_init_name_help_states_the_requirement_refusal_and_the_fallbacks():
+    text = help.argument("init", "--name")
+    assert "with --requirement, the requirement's name, and init refuses when it has none" in text
+    assert "without --requirement, the --directory folder's name, or the project's GUID with --in-catalog" in text
+    assert "overview name" not in text
