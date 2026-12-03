@@ -39,7 +39,7 @@ def child_path(parent: Path, name: str, suffix: str = "") -> Path:
 
 
 def _windows_reserved(name: str) -> bool:
-    rules = config.data(*datafiles.EXCHANGE_LAYOUT)["windows_names"]
+    rules = _windows_names()
     return (
         name.endswith(tuple(rules["trailing"]))
         or any(character in rules["forbidden"] or ord(character) < rules["control_below"] for character in name)
@@ -263,6 +263,10 @@ def _files() -> dict:
 
 def _limits() -> dict:
     return config.data(*datafiles.EXCHANGE_LAYOUT)["core_limits"]
+
+
+def _windows_names() -> dict:
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["windows_names"]
 
 
 def _texts() -> dict:
