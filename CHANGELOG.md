@@ -4,6 +4,14 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Added
+
+- The package declares the Python versions it supports, 3.11 to 3.15, as `Programming Language :: Python :: 3.x` classifiers, so an installer can read them from PyPI and choose a supported interpreter. Contributor CI now tests every declared version on Linux and the lowest and highest on macOS and Windows, with the test matrix built from those classifiers.
+
+### Breaking changes
+
+- The CLI no longer supports Python 3.10, which reached end of life in October 2026. `requires-python` is now `>=3.11`, so pip and pipx on Python 3.10 keep installing 0.1.9 and no later release. To upgrade, reinstall the CLI with pipx under a supported Python, for example `pipx reinstall --python python3.13 spotultra`.
+
 ## 0.1.9 — 2026-12-02
 
 Bundles corpus commit `b8cebfb27a50c7609102c008b6b528891bd413f0`.

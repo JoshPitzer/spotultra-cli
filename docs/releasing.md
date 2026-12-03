@@ -35,7 +35,9 @@ Keep the Apache-2.0 package metadata, the complete Apache 2.0 license text and t
 
 ## Contributor automation
 
-`source-checks.yml` runs the static source, configuration and package identity checks on pushes and pull requests. `contributor-ci.yml` (Contributor CI) builds each repository and runs its checks and test suites on pushes to `main`, pull requests and manual runs, on Linux, macOS and Windows. Both are separate from publishing.
+`source-checks.yml` runs the static source, configuration and package identity checks on pushes and pull requests. `contributor-ci.yml` (Contributor CI) builds each repository and runs its checks and test suites on pushes to `main`, pull requests and manual runs. Both are separate from publishing.
+
+The `Programming Language :: Python :: 3.x` classifiers in `pyproject.toml` are the only list of supported Python versions; installers read them from PyPI to choose an interpreter. Contributor CI's first job runs `scripts/python-versions.py`, which refuses a gap in the declared versions or a `requires-python` other than `>=` the lowest of them, and builds the test matrix from them: every declared version on Linux, and the lowest and highest on macOS and Windows. To add or drop a Python version, change only the classifiers and `requires-python`.
 
 Contributor CI tests against the corpus commit in the `SPOTULTRA_CI_CORPUS_REF` repository variable, never the moving corpus `main`. Set it to a full 40-character commit when the code needs a newer corpus, and review code and corpus compatibility together. It is separate from the release pin. Fork pull requests receive no repository secrets or publishing permissions; never change the trigger to `pull_request_target`. Keep default workflow tokens read-only and Actions references pinned to full commit SHAs.
 

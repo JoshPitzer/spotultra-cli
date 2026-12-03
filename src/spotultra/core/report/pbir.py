@@ -1,7 +1,7 @@
 import re
 import unicodedata
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ... import config, datafiles
 from ...errors import SpecError
@@ -49,7 +49,7 @@ def datetime_literal(value) -> dict:
             raise ValueError
         parsed = config.parse(value) if isinstance(value, str) else value
         if parsed.tzinfo is not None:
-            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            parsed = parsed.astimezone(UTC).replace(tzinfo=None)
         encoded = parsed.isoformat(timespec=written["timespec"])
     except ValueError:
         raise SpecError(config.data(*datafiles.MESSAGES_CORE_REPORT)["pbir"]["datetime"]) from None

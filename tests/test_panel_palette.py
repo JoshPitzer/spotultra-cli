@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from functools import cache
 
@@ -115,7 +115,7 @@ def test_multiple_measures_in_a_series_get_joint_identity_and_metadata_selectors
         ("decimal", Decimal("1.250"), "1.250M"),
         ("dateTime", "2025-02-03T10:20:30", "datetime'2025-02-03T10:20:30.000000'"),
         ("dateTime", date(2025, 2, 3), "datetime'2025-02-03T00:00:00.000000'"),
-        ("dateTime", datetime(2025, 2, 3, tzinfo=timezone.utc), "datetime'2025-02-03T00:00:00.000000'"),
+        ("dateTime", datetime(2025, 2, 3, tzinfo=UTC), "datetime'2025-02-03T00:00:00.000000'"),
         ("int64", None, "null"),
     ],
 )

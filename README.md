@@ -62,7 +62,7 @@ Go to [Try SpotUltra](https://www.spotultra.com/try-now/), copy the installation
 **You'll need:**
 
 - Codex or Claude Code on macOS or Windows, allowed to run commands.
-- Python 3.10 or later. Your assistant installs the CLI with pipx.
+- A Python version the CLI supports, as listed on its [PyPI page](https://pypi.org/project/spotultra/). Your assistant installs the CLI with pipx.
 - SpotUltra MCP set up on the same computer, which the same guided setup takes care of.
 
 **Already installed?** Ask your assistant "What can SpotUltra do?", or run `spotultra` yourself to see the list of capabilities.

@@ -3,7 +3,7 @@ import shutil
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 
@@ -165,7 +165,7 @@ def stamp(moment: datetime, timespec: str | None = None) -> str:
 
 
 def now() -> str:
-    return stamp(datetime.now(timezone.utc), _times()["record_timespec"])
+    return stamp(datetime.now(UTC), _times()["record_timespec"])
 
 
 def parse(text: str) -> datetime:

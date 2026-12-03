@@ -1,6 +1,6 @@
 import math
 import re
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from ... import config, datafiles
@@ -105,7 +105,7 @@ def _literal(value: object, ref: Ref) -> str:
             parsed = config.parse(value) if isinstance(value, str) else value
             if isinstance(parsed, datetime):
                 if parsed.tzinfo is not None:
-                    parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+                    parsed = parsed.astimezone(UTC).replace(tzinfo=None)
                 return forms["datetime"].format(value=parsed.isoformat(timespec=written["timespec"]))
             if isinstance(parsed, date):
                 return forms["datetime"].format(value=config.data(*datafiles.REPORT_PALETTE)["midnight"].format(date=parsed.isoformat()))

@@ -4,7 +4,7 @@ How to develop, check and prepare changes to the SpotUltra CLI. Start with the [
 
 ## Development setup
 
-The CLI requires Python 3.10 or later. A build from this checkout also needs a `spotultra-corpus` checkout containing `cli/config/settings.yaml`. By default, the two repositories are siblings:
+The CLI supports the Python versions declared as `Programming Language :: Python :: 3.x` classifiers in [pyproject.toml](pyproject.toml); Contributor CI tests each of them, as described in [contributor automation](docs/releasing.md#contributor-automation). A build from this checkout also needs a `spotultra-corpus` checkout containing `cli/config/settings.yaml`. By default, the two repositories are siblings:
 
 ```text
 projects/
@@ -111,6 +111,7 @@ Complete every item before pushing to `main`. Pushing does not publish a release
 
    ```sh
    .venv/bin/python scripts/check-source-config.py
+   .venv/bin/python scripts/python-versions.py
    .venv/bin/python scripts/check-release.py
    .venv/bin/python scripts/release-corpus.py
    .venv/bin/python -m ruff check src tests setup.py

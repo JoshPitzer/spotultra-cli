@@ -1,7 +1,7 @@
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .. import config, textfiles
 from ..commands.setup import capabilities
@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> None:
         print(render(capabilities.run(), args))
         return
     args.reference = reference.text
-    started, clock = datetime.now(timezone.utc), time.monotonic()
+    started, clock = datetime.now(UTC), time.monotonic()
     argv_used = list(sys.argv[1:] if argv is None else argv)
     args.argv = argv_used
     project = getattr(args, vocabulary.dest("project"), None)
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> None:
     finally:
         command_run.finish_runs(complete=closed)
         if logged:
-            ended = datetime.now(timezone.utc)
+            ended = datetime.now(UTC)
             failure = sys.exc_info()[1]
             partial = result if result is not None else getattr(failure, "partial", None)
             run_log.record_run(project, args.command, argv_used, config.stamp(started), config.stamp(ended), time.monotonic() - clock, outcome, partial)

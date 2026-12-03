@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .... import config, textfiles
@@ -27,7 +27,7 @@ def write(project: Project, gathered: dict, ship_result: dict | None = None) -> 
     if ship_result is not None:
         files[laid["ship"]] = save_ship(folder, ship_result)
     kept = [texts["kept"].format(file=laid["ship"])] if ship_result is None and (folder / laid["ship"]).exists() else []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     started = run_log.current_start()
     elapsed = (now - config.parse(started)).total_seconds() if started else None
     stages = (ship_result or {}).get(names["result"]["stages"])
