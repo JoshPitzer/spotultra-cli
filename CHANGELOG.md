@@ -12,6 +12,11 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 - The CLI no longer supports Python 3.10, which reached end of life in October 2026. `requires-python` is now `>=3.11`, so pip and pipx on Python 3.10 keep installing 0.1.9 and no later release. To upgrade, reinstall the CLI with pipx under a supported Python, for example `pipx reinstall --python python3.13 spotultra`.
 
+### Fixed
+
+- On Windows under Python 3.15, commands that name a file or folder inside the catalog, a project or the templates no longer stop with `AttributeError: 'PureWindowsPath' object has no attribute 'is_reserved'`. The CLI checks for reserved Windows names such as `CON` and `NUL` with `os.path.isreserved` on Python 3.13 and later, which also refuses names that end in a dot or a space or contain a character Windows does not allow in file names, such as `?` or `<`. Python 3.11 and 3.12 keep the previous check.
+- On Windows, `spotultra catalog init --data-root <folder>` could record the folder and then report that the CLI is not set up, because the settings it had just written were read from a stale cache when the file's modification time did not change.
+
 ## 0.1.9 — 2026-12-02
 
 Bundles corpus commit `b8cebfb27a50c7609102c008b6b528891bd413f0`.
