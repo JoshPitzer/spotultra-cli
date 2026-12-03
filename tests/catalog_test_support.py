@@ -157,3 +157,36 @@ def make_project(catalog: Path, kind: str, guid: str, settings: str, directory: 
     (folder / "spotultra.yaml").write_text(f"project: {guid}\n{settings}")
     (home / "project.json").write_text(json.dumps({"project": guid, "kind": kind, "directory": str(folder.resolve())}))
     return folder
+
+
+# The slots the shipped default template held before it moved to regions; tests of slot placement use them.
+FORMER_DEFAULT_SLOTS = [
+    {"role": "title", "x": 24, "y": 8, "width": 584, "height": 40},
+    {"role": "subtitle", "x": 24, "y": 48, "width": 584, "height": 24},
+    {"role": "slicer", "x": 624, "y": 8, "width": 200, "height": 64, "slicer": {"mode": "between", "field_type": "date"}},
+    {"role": "slicer", "x": 840, "y": 8, "width": 200, "height": 64, "slicer": {"mode": "dropdown"}},
+    {"role": "slicer", "x": 1056, "y": 8, "width": 200, "height": 64, "slicer": {"mode": "tiles"}},
+    {"role": "figure", "x": 24, "y": 96, "width": 296, "height": 88},
+    {"role": "figure", "x": 336, "y": 96, "width": 296, "height": 88},
+    {"role": "figure", "x": 648, "y": 96, "width": 296, "height": 88},
+    {"role": "figure", "x": 960, "y": 96, "width": 296, "height": 88},
+    {
+        "role": "visual",
+        "x": 24,
+        "y": 200,
+        "width": 608,
+        "height": 240,
+        "visual": {"kind": "chart", "visual": "column", "preview_component": "column_comparison"},
+    },
+    {"role": "visual", "x": 648, "y": 200, "width": 608, "height": 240, "visual": {"kind": "chart", "visual": "bar", "preview_component": "bar"}},
+    {"role": "visual", "x": 24, "y": 456, "width": 608, "height": 240, "visual": {"kind": "chart", "visual": "donut", "preview_component": "donut"}},
+    {"role": "visual", "x": 648, "y": 456, "width": 608, "height": 240, "visual": {"kind": "chart", "visual": "line", "preview_component": "line_comparison"}},
+]
+
+
+def use_slotted_template(root=None) -> None:
+    from spotultra.core import settings
+    from spotultra.core.catalog import records as catalog_records
+    from spotultra.core.catalog import roots as catalog_roots
+
+    settings.set_values(catalog_records.report_template_dir(root or catalog_roots.catalog_root()), {"layout": {"slots": FORMER_DEFAULT_SLOTS}})

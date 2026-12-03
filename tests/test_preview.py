@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from catalog_test_support import BOUND_MODEL, TENANT, WORKSPACE
+from catalog_test_support import BOUND_MODEL, TENANT, WORKSPACE, use_slotted_template
 from exchange_test_support import drive
 from visual_test_support import prebound_catalog, preview_model
 
@@ -187,6 +187,7 @@ def test_the_preview_model_has_no_source_and_builds_with_every_measure_kind(cata
 
 
 def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(catalog_root, tenant, capsys):
+    use_slotted_template(catalog_root)
     code, first, _ = _preview_run(tenant, capsys)
     assert code == 0
     assert _steps(tenant) == [("deploy_item", "SemanticModel"), ("refresh_model", None), ("read_workspace", None), ("deploy_item", "Report")]
@@ -233,6 +234,7 @@ def test_preview_deploys_the_model_once_and_the_report_with_the_named_template(c
 
 
 def test_preview_changes_foreign_items_only_with_approval_refuses_a_failed_refresh_and_moves_with_the_workspace(catalog_root, tenant, capsys):
+    use_slotted_template(catalog_root)
     code, _, err = _preview_run(tenant, capsys, "--replace", f"model={FOREIGN_MODEL}")
     assert code == 2 and "did not author" in err and FOREIGN_MODEL in err
     assert tenant.calls == [] and not (_preview(catalog_root) / preview_stored.WORK_DIR / preview_stored.STATE_FILE).exists()

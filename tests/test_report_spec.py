@@ -2,7 +2,7 @@ import json
 
 import pytest
 import yaml
-from catalog_test_support import MODEL_PROJECT, WORKSPACE
+from catalog_test_support import MODEL_PROJECT, WORKSPACE, use_slotted_template
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -35,6 +35,7 @@ def test_builds_pages_and_visuals(project_dir, report_dir, tmp_path):
 
 
 def test_visuals_take_the_visual_slots_in_order_and_share_the_room_unused_slots_leave(project_dir, report_dir, tmp_path):
+    use_slotted_template()
     visuals = _visuals(_build(project_dir, report_dir, tmp_path))
     chart, table = (next(v["position"] for v in visuals if v["visual"]["visualType"] == kind) for kind in ("clusteredBarChart", "tableEx"))
     places = [slot for slot in settings.report_template(catalog_roots.catalog_root())["layout"]["slots"] if slot["role"] == "visual"]
@@ -177,6 +178,8 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
 def test_label_defaults_come_from_the_rules_and_a_slicer_takes_its_slot_mode_or_the_rules_default(project_dir, report_dir, tmp_path):
     from spotultra.core.report import theme as theme_mod
 
+    use_slotted_template()
+
     def modes(found):
         return [v["visual"]["objects"]["data"][0]["properties"]["mode"]["expr"]["Literal"]["Value"] for v in found if v["visual"]["visualType"] == "slicer"]
 
@@ -220,6 +223,8 @@ def test_fit_samples_come_from_the_template(project_dir, report_dir, tmp_path):
 def test_template_problems_name_every_key_the_writer_reads(project_dir):
     from spotultra.core.report import theme as theme_mod
     from spotultra.core.report.template import validation as template_validation
+
+    use_slotted_template()
 
     template = settings.report_template(catalog_roots.catalog_root())
     assert template_validation.template_problems(template) == []
@@ -555,6 +560,7 @@ def test_subtitle_longer_than_the_header_is_rejected(project_dir, report_dir, tm
 
 
 def test_the_title_and_slicers_take_their_slots_and_slicers_share_the_room_an_unused_slot_leaves(project_dir, report_dir, tmp_path):
+    use_slotted_template()
     result = _build(project_dir, report_dir, tmp_path)
     visuals = _visuals(result)
     places = settings.report_template(catalog_roots.catalog_root())["layout"]["slots"]
@@ -581,6 +587,7 @@ def test_the_title_and_slicers_take_their_slots_and_slicers_share_the_room_an_un
     ],
 )
 def test_a_page_key_the_template_holds_no_slot_for_is_refused(project_dir, report_dir, tmp_path, key, value):
+    use_slotted_template()
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("  - name: Overview\n", f"  - name: Overview\n    {key}: {value}\n", 1))
     with pytest.raises(SpecError, match=f"page 'Overview': the template places a page by its slots and holds none for `{key}`"):
@@ -588,6 +595,7 @@ def test_a_page_key_the_template_holds_no_slot_for_is_refused(project_dir, repor
 
 
 def test_a_page_holding_more_than_the_template_has_slots_for_is_told_to_move_the_rest(project_dir, report_dir, tmp_path):
+    use_slotted_template()
     path = report_dir / "report.yaml"
     base = path.read_text()
     path.write_text(base.replace("figures: [Revenue, {Orders: Order count}]", "figures: [Revenue, Orders, {Revenue: A}, {Orders: B}, {Revenue: C}]"))
@@ -743,6 +751,7 @@ CARDS_TOOLTIP_PAGE = """
 
 
 def test_figures_take_their_slots_and_a_tooltip_page_fits_its_content(project_dir, report_dir, tmp_path):
+    use_slotted_template()
     path = report_dir / "report.yaml"
     path.write_text(path.read_text() + CARDS_TOOLTIP_PAGE)
     result = _build(project_dir, report_dir, tmp_path)

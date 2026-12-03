@@ -852,7 +852,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(data, monkeyp
     monkeypatch.chdir(folder)
     guide = guide_cmd.run(str(folder), "report")
     assert "`sunburst`" in guide and "`sunburst`" in guide_cmd.run(section="report")
-    assert "Page slots: 4 figures, 4 visuals, 3 slicers." in guide
+    assert "Overflow policy: builder; body space can reduce fit." in guide and "Page slots:" not in guide
     assert settings.report_template(root)["visuals"] == read["visuals"]
     del rules["limits"]
     (template / "rules.yaml").write_text(yaml.safe_dump(rules))

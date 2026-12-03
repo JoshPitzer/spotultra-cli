@@ -4,6 +4,11 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- The default report template lays pages out by region instead of fixed slots, so a report's optional `banner:` (such as a data as-of label) shows in the footer when the report sets one, and no footer is drawn when it does not. Visuals stay two to a row; positions can shift slightly from the slotted design. Needs `spotultra-corpus` commit `5c0164ad`.
+- When the agent asks where a requirement's projects are developed, it recommends the catalog or a folder outside OneDrive on Windows, because OneDrive sync makes ships fail partway through.
+
 ## 0.1.10 — 2026-12-03
 
 Bundles corpus commit `aaaf959fe86fe7ca91f0b412e15c0a81a40b34bd`.
