@@ -14,7 +14,7 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ### Fixed
 
-- On Windows under Python 3.15, commands that name a file or folder inside the catalog, a project or the templates no longer stop with `AttributeError: 'PureWindowsPath' object has no attribute 'is_reserved'`. The CLI checks for reserved Windows names such as `CON` and `NUL` with `os.path.isreserved` on Python 3.13 and later, which also refuses names that end in a dot or a space or contain a character Windows does not allow in file names, such as `?` or `<`. Python 3.11 and 3.12 keep the previous check.
+- On Windows under Python 3.15, commands that name a file or folder inside the catalog, a project or the templates no longer stop with `AttributeError: 'PureWindowsPath' object has no attribute 'is_reserved'`. On Windows, every supported Python version now refuses the same names: a reserved device name such as `CON`, `NUL`, `CONIN$` or `COM¹`, also with an extension, a name that ends in a dot or a space, and a name containing a character Windows does not allow in file names, such as `?`, `<` or a control character. Before, Python 3.11 and 3.12 accepted `Sales.`, which Windows opens as the existing `Sales`. Needs the matching `spotultra-corpus` `windows_names` layout data.
 - On Windows, `spotultra catalog init --data-root <folder>` could record the folder and then report that the CLI is not set up, because the settings it had just written were read from a stale cache when the file's modification time did not change.
 
 ## 0.1.9 — 2026-12-02

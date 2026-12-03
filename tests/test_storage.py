@@ -1,6 +1,7 @@
 import errno
 import io
 import json
+import ntpath
 import os
 import subprocess
 import sys
@@ -396,7 +397,33 @@ def test_directory_build_leaves_unrecognized_sibling_backup_intact(tmp_path):
 
 @pytest.mark.parametrize(
     ("name", "reserved"),
-    [("CON", True), ("nul.json", True), ("com1 .txt", True), ("Orders", False), ("console.json", False), ("lpt", False)],
+    [
+        ("CON", True),
+        ("nul.json", True),
+        ("com1 .txt", True),
+        ("CONIN$", True),
+        ("COM\u00b9", True),
+        ("lpt\u00b3.log", True),
+        ("Sales.", True),
+        ("Sales ", True),
+        ("a?b", True),
+        ("a<b", True),
+        ("a:b", True),
+        ("a\x01b", True),
+        ("Orders", False),
+        ("console.json", False),
+        ("lpt", False),
+        ("COM0", False),
+        ("Sales.json", False),
+    ],
 )
 def test_windows_reserved_names_are_recognised_on_every_python(name, reserved):
-    assert storage.windows_reserved(name) is reserved
+    assert storage._windows_reserved(name) is reserved
+
+
+@pytest.mark.skipif(not hasattr(ntpath, "isreserved"), reason="ntpath.isreserved is new in Python 3.13")
+@pytest.mark.parametrize(
+    "name", ["AUX", "CONOUT$", "com9.txt", "LPT\u00b2", "COM0", "Sales.", "Sales ", "a*b", 'a"b', "a|b", "a>b", "tab\tname", "Orders.json"]
+)
+def test_windows_reserved_names_match_the_standard_library(name):
+    assert storage._windows_reserved(name) is ntpath.isreserved(name)
