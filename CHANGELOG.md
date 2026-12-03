@@ -4,6 +4,10 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.1.10 — 2026-12-03
+
+Bundles corpus commit `aaaf959fe86fe7ca91f0b412e15c0a81a40b34bd`.
+
 ### Added
 
 - The package declares the Python versions it supports, 3.11 to 3.15, as `Programming Language :: Python :: 3.x` classifiers, so an installer can read them from PyPI and choose a supported interpreter. Contributor CI now tests every declared version on Linux and the lowest and highest on macOS and Windows, with the test matrix built from those classifiers.
