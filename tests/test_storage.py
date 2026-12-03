@@ -392,3 +392,11 @@ def test_directory_build_leaves_unrecognized_sibling_backup_intact(tmp_path):
     with pytest.raises(ProjectError, match="occupies the backup path"), storage.staged_directory(target):
         pytest.fail("unowned backup accepted")
     assert (backup / "user-file").is_file()
+
+
+@pytest.mark.parametrize(
+    ("name", "reserved"),
+    [("CON", True), ("nul.json", True), ("com1 .txt", True), ("Orders", False), ("console.json", False), ("lpt", False)],
+)
+def test_windows_reserved_names_are_recognised_on_every_python(name, reserved):
+    assert storage.windows_reserved(name) is reserved

@@ -1,8 +1,10 @@
 import errno
 import json
+import ntpath
 import os
 import shutil
 import stat
+import sys
 import tempfile
 import time
 from collections.abc import Iterator
@@ -32,10 +34,16 @@ def child_path(parent: Path, name: str, suffix: str = "") -> Path:
         or "\x00" in name
         or PureWindowsPath(name).name != name
         or Path(name).name != name
-        or (os.name == "nt" and (":" in name or PureWindowsPath(name + suffix).is_reserved()))
+        or (os.name == "nt" and (":" in name or windows_reserved(name + suffix)))
     ):
         raise ProjectError(_texts()["not_child"].format(name=name, parent=parent))
     return Path(parent) / (name + suffix)
+
+
+def windows_reserved(name: str) -> bool:
+    if sys.version_info >= (3, 13):
+        return ntpath.isreserved(name)
+    return PureWindowsPath(name).is_reserved()
 
 
 def _directory_or_missing(path: Path) -> bool:
