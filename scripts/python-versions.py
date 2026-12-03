@@ -29,8 +29,7 @@ def main():
     parser.add_argument("--every", nargs="+", default=[], metavar="RUNNER", help="runners that test every declared version")
     parser.add_argument("--bounds", nargs="+", default=[], metavar="RUNNER", help="runners that test the lowest and highest declared versions")
     args = parser.parse_args()
-    with (ROOT / "pyproject.toml").open("rb") as source:
-        versions = declared(tomllib.load(source)["project"])
+    versions = declared(tomllib.loads((ROOT / "pyproject.toml").read_text())["project"])
     bounds = list(dict.fromkeys([versions[0], versions[-1]]))
     include = [{"os": runner, "python": version} for runner in args.every for version in versions]
     include += [{"os": runner, "python": version} for runner in args.bounds for version in bounds]
