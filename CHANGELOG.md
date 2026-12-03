@@ -4,6 +4,10 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.1.9 — 2026-12-02
+
+Bundles corpus commit `b8cebfb27a50c7609102c008b6b528891bd413f0`.
+
 ### Added
 
 - `spotultra doctor [--json]` checks that the CLI is set up and can reach the running Spotultra MCP: the recorded data folder, the catalog, the tenant the MCP saved, and a local round trip to the MCP that sends nothing to the tenant. It reports each check as pass, fail or skipped with the problem to fix, and exits 1 when a check fails. It reports the package version even when run from a source checkout. It replaces the setup guidance's helper that imported `spotultra.exchange` with a synthetic run ID.
@@ -18,6 +22,9 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 - On Windows the CLI read and wrote text in the system code page (cp1252) instead of UTF-8. Shipped messages showed garbled characters, saving a report template with a character outside the code page (such as a thin space) failed, a `model.yaml` with non-Latin text was misread, the profiling notebook lost its byte-order-mark handling, and `catalog init` wrote template files with CRLF line endings and refreshed `README.md` on every run. Every text file is now read as UTF-8 (a leading byte-order mark is accepted) and written as UTF-8 with LF line endings, shipped files are copied byte for byte, and the CLI writes UTF-8 to stdout and stderr, so piped output no longer fails on such characters. Nothing changes on macOS or Linux, except that a leading byte-order mark is now accepted and `spotultra edit` drops it when it rewrites the file.
 - On Windows, reading a catalog file another process may replace (the example-image manifest, report template index and records, template preview state, raw intake manifest, deployment inventory, data-source mapping, default logo, scaffold marker and profiling manifest) or the MCP's tenant file while another process replaced it could fail with a permission error, and so could replacing a catalog file another process was reading. The CLI now retries such a read or replacement a bounded number of times before reporting the error; the attempts and the pause come from the CLI's layout data. Nothing changes on macOS or Linux. Needs the matching `spotultra-corpus` layout keys.
+- On Windows, every catalog lock left a hidden `.<name>.lock` file beside the output, because an open lock file cannot be deleted; the lock file is now closed before it is removed.
+- On Windows, two processes taking the same catalog lock at the same moment could fail with a permission error; the lock file's placeholder byte is now written only by the process that holds the lock.
+- The `init --name` help now says that with `--requirement` the default is the requirement's name and `init` refuses when it has none, and that without `--requirement` it is the `--directory` folder's name, or the project's GUID with `--in-catalog`.
 
 ## 0.1.8 — 2026-11-30
 
