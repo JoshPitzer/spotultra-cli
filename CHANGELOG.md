@@ -23,6 +23,8 @@ Bundles corpus commit `aaaf959fe86fe7ca91f0b412e15c0a81a40b34bd`.
 
 ## 0.1.9 — 2026-12-02
 
+Yanked from PyPI on 2026-12-03: superseded; install 0.1.10 or later.
+
 Bundles corpus commit `b8cebfb27a50c7609102c008b6b528891bd413f0`.
 
 ### Added
@@ -44,6 +46,8 @@ Bundles corpus commit `b8cebfb27a50c7609102c008b6b528891bd413f0`.
 - The `init --name` help now says that with `--requirement` the default is the requirement's name and `init` refuses when it has none, and that without `--requirement` it is the `--directory` folder's name, or the project's GUID with `--in-catalog`.
 
 ## 0.1.8 — 2026-11-30
+
+Yanked from PyPI: superseded; install 0.1.9 or later.
 
 ### Fixed
 

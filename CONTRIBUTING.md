@@ -92,7 +92,7 @@ Verify the artifacts as a consumer would:
 4. Extract the source archive elsewhere and build a wheel without either source checkout available. Check that its bundled code and resources match the original wheel.
 5. Verify communication with the intended installed MCP artifact using temporary state and operations data. A local protocol check and a live tenant check establish different things; report each result separately.
 
-Record the tools, artifact versions, corpus revision and verification results in the change description. Publishing to PyPI is described in [release preparation](docs/releasing.md).
+Record the tools, artifact versions, corpus revision and verification results in the change description. To publish to PyPI, follow the steps in [Publish a CLI release to PyPI](docs/releasing.md#publish-a-cli-release-to-pypi). Run those checks on the files from the workflow's build-only run, not on a local build.
 
 ## Changelog and release notes
 
@@ -100,7 +100,7 @@ Add meaningful changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md). Use o
 
 For a breaking change, state the previous behavior, the new behavior and the migration or action required. Name related MCP requirements and bundled corpus changes where relevant.
 
-When a version is actually released, move its entries under `## VERSION - YYYY-MM-DD`, keep the newest release first and retain an `Unreleased` section for later work. Keep the release version aligned in `pyproject.toml` and `src/spotultra/__init__.py`. Do not infer a published release from the version currently in source or invent historical release entries.
+In the release commit, move the entries under `## VERSION — YYYY-MM-DD`, starting with ``Bundles corpus commit `<commit>`.``, keep the newest release first and retain an `Unreleased` section for later work. Keep the release version aligned in `pyproject.toml` and `src/spotultra/__init__.py`. Do not infer a published release from the version currently in source or invent historical release entries.
 
 ## Before you push
 

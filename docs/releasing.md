@@ -11,6 +11,89 @@ SpotUltra MCP and CLI are installed and operated by an AI assistant. Public READ
 
 The current published versions are the ones the registries report: `npm view spotultra-mcp version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component increments independently within `0.1.x` during beta. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
 
+## Publish a CLI release to PyPI
+
+Follow these steps in order. The sections after this one explain the rules behind them. The commands run from a `spotultra-cli` checkout on `main`, with `gh` signed in to an account that can run the repository's workflows. Set the version first:
+
+```sh
+VERSION=0.1.10
+```
+
+1. **Prepare the release commit.**
+   - Set `VERSION` in `version` in `pyproject.toml` and in `__version__` in `src/spotultra/__init__.py`.
+   - In `CHANGELOG.md`, move the entries under **Unreleased** to `## <VERSION> — <YYYY-MM-DD>`, starting with ``Bundles corpus commit `<commit>`.`` Take the commit from `release-corpus.json`. That commit must already be pushed to `spotultra-corpus` on GitHub.
+   - Complete the [Before you push](../CONTRIBUTING.md#before-you-push) checklist, commit as `Release <VERSION>`, and push to `main`. Confirm that `source-checks.yml` and Contributor CI passed for that commit.
+2. **Build the candidate.** Start a build-only run. Leave `publish` unset and `release_tag` empty:
+
+   ```sh
+   gh workflow run publish-pypi.yml --ref main
+   gh run list --workflow publish-pypi.yml --limit 1
+   gh run watch <run-id>
+   ```
+
+   The `build` job and both `smoke` jobs must pass. Download the candidate into an empty folder:
+
+   ```sh
+   gh run download <run-id> -n pypi-release -D release-v$VERSION
+   ```
+
+   The folder holds the wheel, the sdist and `BUILD-SOURCES.txt`. That file records the CLI and corpus commits the run built from.
+3. **Review the candidate.** Do the consumer checks in [Build and verify distribution artifacts](../CONTRIBUTING.md#build-and-verify-distribution-artifacts) on these exact files, and the review described under [Source and artifact review](#source-and-artifact-review). Do not rebuild the candidate locally. A local build gives different bytes from the ones you will publish.
+4. **Write the release manifest.** The publishing run publishes only files listed in `RELEASE-MANIFEST.json` with their exact sizes and SHA-256 hashes. It also refuses a CLI commit that is not an ancestor of the commit it runs on. This command writes the manifest and `SHA256SUMS.txt` from the downloaded folder:
+
+   ```sh
+   python3 - "$VERSION" release-v$VERSION <<'EOF'
+   import hashlib, json, re, sys
+   from pathlib import Path
+   version, folder = sys.argv[1], Path(sys.argv[2])
+   commits = dict(re.findall(r"^(CLI|Corpus) commit (\w+)$", (folder / "BUILD-SOURCES.txt").read_text(), re.M))
+   packages, sums = [], ""
+   for kind, name in (("python_wheel", f"spotultra-{version}-py3-none-any.whl"), ("python_sdist", f"spotultra-{version}.tar.gz")):
+       data = (folder / name).read_bytes()
+       digest = hashlib.sha256(data).hexdigest()
+       packages.append({"component": "cli", "version": version, "kind": kind, "filename": name, "bytes": len(data), "sha256": digest, "license": "Apache-2.0"})
+       sums += f"{digest}  {name}\n"
+   manifest = {"format_version": 1, "channel": "beta", "packages": packages, "sources": {
+       "spotultra-corpus": {"repository": "JoshPitzer/spotultra-corpus", "commit": commits["Corpus"]},
+       "spotultra-cli": {"repository": "JoshPitzer/spotultra-cli", "commit": commits["CLI"]}}}
+   (folder / "RELEASE-MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
+   (folder / "SHA256SUMS.txt").write_text(sums)
+   EOF
+   ```
+
+   Run the check the publishing run makes. It should print `Reviewed artifact verified` for both files:
+
+   ```sh
+   python3 scripts/verify-reviewed-release.py --component cli --artifacts release-v$VERSION --publish-dir "$(mktemp -d)" --tag v$VERSION
+   ```
+
+5. **Create the GitHub release.** This step needs the maintainer's approval. Tag the exact commit the candidate was built from, use the changelog section as the notes, and attach the four files:
+
+   ```sh
+   CLI_COMMIT=$(sed -n 's/^CLI commit //p' release-v$VERSION/BUILD-SOURCES.txt)
+   awk -v v="$VERSION" '$0 ~ "^## " v " " {f=1; next} /^## /{f=0} f' CHANGELOG.md > release-v$VERSION-notes.md
+   gh release create v$VERSION --target "$CLI_COMMIT" --prerelease \
+     --title "SpotUltra CLI $VERSION beta" --notes-file release-v$VERSION-notes.md \
+     release-v$VERSION/spotultra-$VERSION-py3-none-any.whl release-v$VERSION/spotultra-$VERSION.tar.gz \
+     release-v$VERSION/RELEASE-MANIFEST.json release-v$VERSION/SHA256SUMS.txt
+   ```
+
+   Creating the release does not publish anything.
+6. **Publish.** This step needs the maintainer's approval. Start a publishing run for the release:
+
+   ```sh
+   gh workflow run publish-pypi.yml --ref main -f release_tag=v$VERSION -f publish=true
+   ```
+
+   Approve the `pypi` environment deployment if GitHub asks. Then watch the run until the `publish` job passes. If `main` has changed shipped files since the release commit, the run refuses. Start it with `--ref v$VERSION` instead.
+7. **Verify, then withdraw superseded versions.** Confirm that PyPI serves the reviewed files. This command prints nothing when the hashes match:
+
+   ```sh
+   curl -s https://pypi.org/pypi/spotultra/$VERSION/json | python3 -c 'import json,sys; [print(u["digests"]["sha256"]+"  "+u["filename"]) for u in json.load(sys.stdin)["urls"]]' | sort | diff - <(sort release-v$VERSION/SHA256SUMS.txt)
+   ```
+
+   Then follow [After a release](#after-a-release) and [Withdraw a version](#withdraw-a-version).
+
 ## Source and artifact review
 
 Commit the intended CLI and corpus source changes before building. The CLI build uses the exact committed corpus revision containing every referenced notebook cell, including `transport_batch.py` and `spark_datasets.py`; a dirty checkout's HEAD does not include its pending edits. The CLI records that revision in `release-corpus.json`, and the publishing workflow builds from that file alone. The optional `corpus_ref` input is only a check: the run stops if it differs from the pin. The pinned corpus commit must be on GitHub. Contributor CI uses the separate `SPOTULTRA_CI_CORPUS_REF` variable.
@@ -47,7 +130,7 @@ The `Protect main` ruleset does not require status checks: changes are pushed di
 
 ## After a release
 
-Verify the registry versions and the exact published artifacts, and add the release to `CHANGELOG.md`. Then withdraw the versions it supersedes, as described below. A routine release needs no website change; update the guides in `spotultra-website` only when installation steps, requirements or supported platforms change.
+Verify the registry versions and the exact published artifacts. The release's `CHANGELOG.md` entry was written in the release commit. Then withdraw the versions it supersedes, as described below. A routine release needs no website change; update the guides in `spotultra-website` only when installation steps, requirements or supported platforms change.
 
 ## Withdraw a version
 
