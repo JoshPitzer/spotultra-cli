@@ -15,6 +15,8 @@ Bundles corpus commit `5c0164ad3f4cbe4dd1e46bf6b8f391c39e2eb78f`.
 
 ## 0.1.10 — 2026-12-03
 
+Yanked from PyPI on 2026-12-03: superseded; install 0.1.11 or later.
+
 Bundles corpus commit `aaaf959fe86fe7ca91f0b412e15c0a81a40b34bd`.
 
 ### Added
