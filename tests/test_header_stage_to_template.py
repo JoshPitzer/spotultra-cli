@@ -2,10 +2,10 @@ import hashlib
 import json
 from contextlib import contextmanager
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
 from header_test_support import GROUP, _choice, _cli, _record, _stage
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.cli import app
@@ -21,8 +21,8 @@ from spotultra.core.report import writer
 from spotultra.errors import SpecError
 
 
-def _native(built):
-    return [json.loads(path.read_text())["visual"] for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+def _native(built, tmp_path):
+    return [json.loads(path.read_text())["visual"] for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
 
 
 def _text(visual):
@@ -97,7 +97,7 @@ def test_cli_promotion_copies_reviewed_header_artwork_without_reinterpreting_sou
     before = deepcopy(template)
     spec = {"name": "Publication preview", "pages": [{"name": "Overview"}]}
     built = writer.write(spec, model, tmp_path / "native", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111", outline=True)
-    visuals = _native(built)
+    visuals = _native(built, tmp_path)
     assert sorted(item["visualType"] for item in visuals) == ["image", "shape", "textbox", "textbox", "textbox"]
     assert sorted(_text(item) for item in visuals if item["visualType"] == "textbox") == ["Overview", "Published", "Sample publication time"]
     shape = next(item for item in visuals if item["visualType"] == "shape")

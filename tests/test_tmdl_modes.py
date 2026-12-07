@@ -1,4 +1,5 @@
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.core.model import tmdl
 from spotultra.core.model.semantic import Column, Measure, Model, Table
@@ -25,7 +26,7 @@ def _entity_table(name: str, entity: str, source: str, mode: str | None, schema:
 
 def _write(tmp_path, tables: list[Table], source: str = "sql"):
     model = Model("Modes", tables, expressions=dict(SOURCES[source][0]))
-    root = tmdl.write(model, tmp_path / "out")
+    root = published_tree(tmdl.write(model, tmp_path / "out"), tmp_path / "tree")
     definition = root / "definition"
     files = dict(zip([t.name for t in tables], tmdl.file_names([t.name for t in tables]), strict=True))
     return {n: (definition / "tables" / f"{f}.tmdl").read_text() for n, f in files.items()}, (definition / "database.tmdl").read_text()

@@ -6,6 +6,7 @@ import pytest
 import yaml
 from catalog_test_support import SOURCES_AS_M, TENANT
 from exchange_test_support import drive, serving
+from pbip_test_support import published_tree
 
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
@@ -13,7 +14,7 @@ from spotultra.commands.requirements import datasource as datasource_cmd
 from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.commands.shared import workspaces
 from spotultra.commands.sources.connection import tenant_work
-from spotultra.core import connection, library, requirement
+from spotultra.core import connection, library, pbip, requirement
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import mapping as catalog_mapping
 from spotultra.core.catalog import roots as catalog_roots
@@ -322,7 +323,8 @@ def test_discover_through_a_connection_profiles_into_its_folder(catalog_root, te
         and stored["profile"]["profiled_utc"].endswith("Z")
     )
     assert stored["profile"]["deleted"] is True and result["deleted"] is True
-    assert stored["profile"]["definition"] == str(home / WORK_DIR / DISCOVERY_DIR / f"{name}.SemanticModel") and Path(result["definition"]).is_dir()
+    assert stored["profile"]["definition"] == str(home / WORK_DIR / DISCOVERY_DIR / "SemanticModel") and Path(result["definition"]).is_dir()
+    assert pbip.identify(Path(result["definition"])) == ("SemanticModel", name)
     assert (
         stored["connection"] == LISTED[0] and result["profile"] == str(home / PROFILE_FILE) and result["tables"] == 1 and "spotultra catalog" in result["next"]
     )
@@ -506,7 +508,7 @@ def test_discover_with_a_source_file_profiles_the_source_as_written_without_a_pr
     name = f"Halverson CRM {OTHER_CONNECTION} Discovery"
     assert list(tenant.items) == [name] and _tools(tenant).count("deploy_item") == 2 and not (home / WORK_DIR / PROBE_DIR).exists()
     assert "-> reach" in err and _tools(tenant)[-1] == "delete_model"
-    assert given["source_m"] in (Path(result["definition"]) / "definition" / "expressions.tmdl").read_text()
+    assert given["source_m"] in (published_tree(Path(result["definition"]), tmp_path / "tree") / "definition" / "expressions.tmdl").read_text()
     written = {**yaml.safe_load(given["text"]), "params": given["params"]}
     stored = json.loads((home / connection.RECORD_FILE).read_text())["profile"]
     assert stored["source"] == written and stored["source_file"] == str(file.resolve()) and "template" not in stored and "params" not in stored

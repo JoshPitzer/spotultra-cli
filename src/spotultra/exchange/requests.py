@@ -17,13 +17,10 @@ def digest(request: dict | None, payload: tuple[str, list[dict]] | None) -> str 
 def write_payload(subject: layout.Subject, payload: tuple[str, list[dict]]) -> None:
     folder = storage.filesystem_path(storage.child_path(layout.payload_root(subject), payload[0]))
     keys = layout.names()["definition_part"]
-    with storage.staged_directory(folder) as stage:
-        for part in payload[1]:
-            target = stage
-            for name in part[keys["path"]].split("/"):
-                target = storage.child_path(target, name)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(base64.b64decode(part[keys["payload"]], validate=True))
+    files = storage.ItemFiles()
+    for part in payload[1]:
+        files.add(part[keys["path"]], base64.b64decode(part[keys["payload"]], validate=True))
+    storage.write_item(folder, files)
 
 
 def clear(subject: layout.Subject) -> None:

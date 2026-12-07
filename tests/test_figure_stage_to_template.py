@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from PIL import Image, ImageDraw
 from visual_test_support import prebound_catalog, template_rules
 
@@ -120,7 +120,7 @@ def test_interpreted_figure_image_defines_native_cards_without_promotion_inferen
         writer.load(report_dir / "report.yaml"), model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111"
     )
     cards = sorted(
-        (json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")),
+        (json.loads(path.read_text()) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")),
         key=lambda item: item["position"]["x"],
     )
     first, second = (item["visual"] for item in cards)
@@ -187,7 +187,7 @@ def test_reviewed_composite_parts_render_with_bound_preview_measures(catalog_roo
     model, bound = prebound_catalog()
     report = preview_assembly.composed({"name": "Preview", "pages": [{"name": "One"}]}, slots.read(template["layout"]["slots"]), bound)
     result = writer.write(report, model, tmp_path / "out", preview_assembly.template_library(template, bound), "powerbi://example/Test")
-    visuals = [json.loads(path.read_text())["visual"] for path in result["folder"].glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [json.loads(path.read_text())["visual"] for path in published_tree(result["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     progress = next(item for item in visuals if item["visualType"] == "hundredPercentStackedBarChart")
     progress_fields = [p["field"]["Measure"]["Property"] for p in progress["query"]["queryState"]["Y"]["projections"]]
     assert progress_fields == ["Revenue", "Remaining Sales Target"]

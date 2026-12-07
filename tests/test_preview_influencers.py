@@ -2,9 +2,11 @@ import json
 from copy import deepcopy
 
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.commands.design.templates.library import loading as library_loading
 from spotultra.commands.design.templates.preview import assembly as preview_assembly
+from spotultra.core import pbip
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.model import tmdl
@@ -45,7 +47,7 @@ def test_catalog_key_influencers_uses_each_response_as_an_observation(catalog_ro
     library = preview_assembly.template_library(template, bound)
     report = preview_assembly.gallery(model, bound, library, "visuals:key_influencers")
     built = writer.write(report, model, tmp_path, library, "powerbi://example/Test", outline=True)
-    visuals = [json.loads(path.read_text())["visual"] for path in built["folder"].glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [json.loads(path.read_text())["visual"] for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     matches = [visual for visual in visuals if visual["visualType"] == "keyDriversVisual"]
     assert len(matches) == 1
     state = matches[0]["query"]["queryState"]
@@ -70,8 +72,8 @@ def test_feedback_analysis_deploys_within_the_one_shared_preview_model(catalog_r
     model, _ = library_loading.load(catalog_root)
     output = tmdl.write(model, tmp_path / "build")
     assert list((tmp_path / "build").iterdir()) == [output]
-    assert output.name == f"{model.name}.SemanticModel"
-    definition = output / "definition"
+    assert pbip.identify(output) == ("SemanticModel", model.name)
+    definition = published_tree(output, tmp_path) / "definition"
     assert "ref table 'Customer Feedback'" in (definition / "model.tmdl").read_text()
     feedback = (definition / "tables" / "Customer Feedback.tmdl").read_text()
     assert "table 'Customer Feedback'" in feedback

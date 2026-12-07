@@ -1,9 +1,9 @@
 import json
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
 import yaml
+from pbip_test_support import published_tree
 
 from spotultra.commands.design.templates.library import appearance as library_appearance
 from spotultra.commands.design.templates.library import catalog as library_catalog
@@ -64,7 +64,7 @@ def test_every_visual_selects_an_already_bound_catalog_definition_and_emits(cata
     view = deepcopy(library)
     view["layout"]["slots"] = [{"role": "visual", "x": 24, "y": 80, "width": 600, "height": 240, "visual": slot.visual}]
     built = writer.write({"name": "Prebound preview", "pages": [{"name": "Overview", "visuals": [generated]}]}, model, tmp_path, view, "powerbi://example/Test")
-    visuals = [json.loads(path.read_text())["visual"] for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [json.loads(path.read_text())["visual"] for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     assert [visual["visualType"] for visual in visuals] == [native]
     assert (model, library, slot, data) == original
 
@@ -293,7 +293,7 @@ def test_preview_honors_legend_and_reports_any_lost_features(catalog_root, tmp_p
     assert chart == selected.describe(expected_id)["definition"]
     library["layout"]["slots"] = [{"role": "visual", "x": 24, "y": 80, "width": 600, "height": 240, "visual": slot.visual}]
     built = writer.write({"name": "Reviewed", "pages": [{"name": "Overview", "visuals": [chart]}]}, model, tmp_path, library, "powerbi://example/Test")
-    path = next(built["folder"].glob("definition/pages/*/visuals/*/visual.json"))
+    path = next(published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json"))
     emitted = json.loads(path.read_text())["visual"]["query"]["queryState"]
     assert ("Series" in emitted) == (expected_id == "bar_series")
     assert len(emitted["Y"]["projections"]) == (2 if expected_id == "bar_comparison" else 1)

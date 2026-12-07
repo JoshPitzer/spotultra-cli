@@ -5,14 +5,22 @@ from copy import deepcopy
 from pathlib import Path
 
 from .. import config, datafiles
+from . import storage
 
 
 def identify(folder: Path) -> tuple[str, str]:
-    types = {kind: kind for kind in config.data(*datafiles.EXCHANGE_KINDS).values()}
-    stem, _, suffix = Path(folder).name.rpartition(".")
-    if suffix not in types or not stem:
+    item_type, name, _ = storage.item_listing(Path(folder))
+    if item_type not in config.data(*datafiles.EXCHANGE_KINDS).values():
         raise ValueError(_texts()["not_item"].format(folder=folder))
-    return types[suffix], stem
+    return item_type, name
+
+
+def folder(out_dir: Path, kind: str) -> Path:
+    return storage.child_path(out_dir, config.data(*datafiles.EXCHANGE_KINDS)[kind])
+
+
+def store(out_dir: Path, kind: str, name: str, contents: dict[str, bytes]) -> Path:
+    return storage.write_item(folder(out_dir, kind), contents, config.data(*datafiles.EXCHANGE_KINDS)[kind], name)
 
 
 def definition_part(path: str, data: bytes) -> dict:
@@ -21,13 +29,12 @@ def definition_part(path: str, data: bytes) -> dict:
 
 
 def parts(folder: Path) -> list[dict]:
-    root = Path(folder)
-    out = []
-    for p in sorted(root.rglob("*")):
-        rel = p.relative_to(root).as_posix()
-        if p.is_file() and not any(seg.startswith(".") for seg in rel.split("/")):
-            out.append(definition_part(rel, p.read_bytes()))
-    return out
+    _, _, files = storage.read_item(Path(folder))
+    return [definition_part(path, files[path]) for path in sorted(files)]
+
+
+def files(folder: Path) -> dict[str, bytes]:
+    return storage.read_item(Path(folder))[2]
 
 
 def digest(parts: list[dict]) -> str:

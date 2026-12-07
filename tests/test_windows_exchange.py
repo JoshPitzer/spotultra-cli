@@ -71,12 +71,12 @@ def _subject(project_dir):
 
 
 def _payload():
-    return "Example.Report", [pbip.definition_part("definition/pages/detail/page.json", b'{"name":"detail"}'), pbip.definition_part("definition.pbir", b'{}')]
+    return "Report", [pbip.definition_part("definition.pbir", b'{}'), pbip.definition_part("definition/pages/detail/page.json", b'{"name":"detail"}')]
 
 
 def _deploy(payload=None, foreign=None):
     return runs.Ask(
-        "deploy", {"workspace": "workspace", "type": "Report"}, request={"display_name": "Example", "payload": "Example.Report"},
+        "deploy", {"workspace": "workspace", "type": "Report"}, request={"display_name": "Example", "payload": "Report"},
         payload=payload or _payload(), foreign=foreign,
     )
 
@@ -124,7 +124,7 @@ def test_failed_payload_stage_preserves_the_previous_complete_payload(project_di
     original = Path.write_bytes
 
     def fail(path, data):
-        if path.name == "definition.pbir":
+        if data == b'{"name":"detail"}':
             raise OSError("staging interrupted")
         return original(path, data)
 
@@ -141,11 +141,11 @@ def test_payload_cannot_escape_the_staging_root(project_dir, name):
     with pytest.raises(ProjectError):
         requests.write_payload(subject, (name, _payload()[1]))
     with pytest.raises(ProjectError):
-        requests.write_payload(subject, ("Example.Report", [pbip.definition_part(name, b"{}")]))
+        requests.write_payload(subject, ("Report", [pbip.definition_part(name, b"{}")]))
 
 
 @pytest.mark.skipif(os.name != "nt", reason="requires the native Windows filesystem")
-@pytest.mark.parametrize("item", ["Example.Report", "Example.SemanticModel", "files"])
+@pytest.mark.parametrize("item", ["Report", "SemanticModel", "files"])
 def test_native_windows_long_payload_staging_replacement_and_cleanup(tmp_path, item):
     root = tmp_path / "long"
     work = root.joinpath(*(["nested-project-" + "x" * 35] * 6))
@@ -253,7 +253,7 @@ def test_changed_payload_on_resume_restarts_without_sending(project_dir, tenant)
     resumed = _run(subject)
     _read(resumed)
     with pytest.raises(Restart):
-        resumed.round([_deploy(("Example.Report", [pbip.definition_part("definition.pbir", b'{"changed":true}')]))])
+        resumed.round([_deploy(("Report", [pbip.definition_part("definition.pbir", b'{"changed":true}')]))])
     assert not tenant.sent
 
 

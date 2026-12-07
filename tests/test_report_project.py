@@ -5,6 +5,7 @@ import textwrap
 import pytest
 from catalog_test_support import BOUND_MODEL, REPORT, REPORT_PROJECT, make_project
 from exchange_test_support import drive, replay
+from pbip_test_support import published_tree
 
 from spotultra import config
 from spotultra.commands.design.templates import report_template
@@ -15,7 +16,7 @@ from spotultra.commands.operate import query as query_cmd
 from spotultra.commands.shared.publish import deployment
 from spotultra.commands.shared.session import opening
 from spotultra.commands.sources import discover
-from spotultra.core import check_rules, settings
+from spotultra.core import check_rules, pbip, settings
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.model import shape
@@ -169,7 +170,7 @@ def test_check_and_dictionary_read_the_deployed_model(report_project):
 
 
 @pytest.mark.parametrize("authored_name", [None, "Quarterly Revenue"])
-def test_ship_deploys_only_the_report_bound_across_workspaces(report_project, authored_name):
+def test_ship_deploys_only_the_report_bound_across_workspaces(report_project, tmp_path, authored_name):
     root, tenant = report_project
     if authored_name:
         path = root / "report.yaml"
@@ -181,7 +182,8 @@ def test_ship_deploys_only_the_report_bound_across_workspaces(report_project, au
     assert "model" not in result["stages"] and "checks" not in result["stages"] and "model shape" in result["stages"]
     assert result["report"]["report"] == expected and result["verify"]["visuals"]["queried"] > 0
     assert "checks" not in result["verify"]
-    connection = (root / "build" / f"{expected}.Report" / "definition.pbir").read_text()
+    assert pbip.identify(pbip.folder(root / "build", "report")) == ("Report", expected)
+    connection = (published_tree(pbip.folder(root / "build", "report"), tmp_path) / "definition.pbir").read_text()
     assert "powerbi://example/Analytics" in connection and f"semanticmodelid={BOUND_MODEL}" in connection
     assert all(arguments == {"workspace": ANALYTICS, "item": BOUND_MODEL} for tool, arguments in tenant.calls if tool == "run_queries")
     project = opening.open_project(root)
@@ -202,7 +204,7 @@ def test_ship_deploys_only_the_report_bound_across_workspaces(report_project, au
 
 
 @pytest.mark.parametrize("native", [False, True])
-def test_fixed_navigation_gap_reaches_user_and_repaired_handover(report_project, catalog_root, capsys, native):
+def test_fixed_navigation_gap_reaches_user_and_repaired_handover(report_project, catalog_root, capsys, tmp_path, native):
     root, tenant = report_project
     pages = ["Overview", "Sales", "Customers", "Trends", "Exceptions"]
     report = [{"name": name} for name in pages]
@@ -226,7 +228,7 @@ def test_fixed_navigation_gap_reaches_user_and_repaired_handover(report_project,
     assert code == 0, err
     assert shipped["report"]["navigation_check"] == evidence and evidence in shipped["next"]
 
-    definitions = next((root / "build").glob("*.Report/definition/pages"))
+    definitions = published_tree(pbip.folder(root / "build", "report"), tmp_path) / "definition" / "pages"
     visible = {}
     for directory in definitions.iterdir():
         if directory.is_dir():

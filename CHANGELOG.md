@@ -4,6 +4,11 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Changed
+
+- Built semantic models and reports, and the payloads handed to SpotUltra MCP, are stored as a flat folder of short numbered files with a `parts.json` list mapping each file to its Power BI path, so stored paths no longer grow with page, visual or table names and stay within the Windows 260-character path limit without the long-paths setting. A build folder now holds `SemanticModel/` and `Report/`; the item's name is read from `parts.json`, not the folder name. A build now refuses an empty or non-text model or report name. Needs `spotultra-corpus` commit `913d3844` and a SpotUltra MCP that reads `parts.json` from the payload folder.
+- Profiling request payloads use a short `request-<digest>` folder instead of repeating the connection id, and new raw requirement and data-source documents are stored under the start of their sha256 rather than the whole hash, which stays in `raw/manifest.json`. Documents already stored under whole-hash names are still read and still refuse repeats. Together these keep the CLI's deepest path under the data folder at about 120 characters. Needs `spotultra-corpus` commit `913d3844`.
+
 ## 0.1.11 — 2026-12-03
 
 Bundles corpus commit `5c0164ad3f4cbe4dd1e46bf6b8f391c39e2eb78f`.

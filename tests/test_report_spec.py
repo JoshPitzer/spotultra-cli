@@ -3,6 +3,7 @@ import json
 import pytest
 import yaml
 from catalog_test_support import MODEL_PROJECT, WORKSPACE, use_slotted_template
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -11,7 +12,7 @@ from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.report import query as report_query
 from spotultra.core.report import writer
-from spotultra.errors import ProjectError, SpecError
+from spotultra.errors import SpecError
 
 
 def _build(project_dir, report_dir, tmp_path):
@@ -24,11 +25,12 @@ def _build(project_dir, report_dir, tmp_path):
 def test_builds_pages_and_visuals(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
     assert result["pages"] == 2
-    pages = json.loads((result["folder"] / "definition" / "pages" / "pages.json").read_text())
+    tree = published_tree(result["folder"], tmp_path)
+    pages = json.loads((tree / "definition" / "pages" / "pages.json").read_text())
     assert pages["pageOrder"] == ["p01_overview", "p02_detail"]
-    detail = json.loads((result["folder"] / "definition" / "pages" / "p02_detail" / "page.json").read_text())
+    detail = json.loads((tree / "definition" / "pages" / "p02_detail" / "page.json").read_text())
     assert detail["pageBinding"]["type"] == "Drillthrough" and detail["visibility"] == "HiddenInViewMode"
-    pbir = json.loads((result["folder"] / "definition.pbir").read_text())
+    pbir = json.loads((tree / "definition.pbir").read_text())
     assert pbir["datasetReference"]["byConnection"] == {
         "connectionString": "Data Source=powerbi://example/Test;Initial Catalog=Shop;semanticmodelid=11111111-1111-1111-1111-111111111111"
     }
@@ -77,7 +79,10 @@ def test_cards_bind_the_zero_companion_and_keep_the_measure_name(project_dir, re
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("figures: [Revenue, {Orders: Order count}]", "figures: [Revenue, Orders, {Orders: Order count}]"))
     result = _build_with_rules(project_dir, report_dir, tmp_path, settings.report_template(catalog_roots.catalog_root())["rules"])
-    visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
+    visuals = [
+        json.loads(p.read_text())
+        for p in (published_tree(result["folder"], tmp_path) / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")
+    ]
     projections = [v["visual"]["query"]["queryState"]["Data"]["projections"][0] for v in visuals if v["visual"]["visualType"] == "cardVisual"]
     assert sorted((p["field"]["Measure"]["Property"], p.get("displayName")) for p in projections) == [
         ("Orders (card)", "Order count"),
@@ -88,7 +93,10 @@ def test_cards_bind_the_zero_companion_and_keep_the_measure_name(project_dir, re
 
 def test_cards_bind_the_template_companion_of_a_count(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
-    visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
+    visuals = [
+        json.loads(p.read_text())
+        for p in (published_tree(result["folder"], tmp_path) / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")
+    ]
     bound = {
         v["visual"]["query"]["queryState"]["Data"]["projections"][0]["field"]["Measure"]["Property"]
         for v in visuals
@@ -104,7 +112,10 @@ def test_cards_bind_the_companion_by_the_template_suffix_when_the_model_has_no_e
             measure.zero_for = None
     spec, shipped = writer.load(report_dir / "report.yaml"), settings.report_template(catalog_roots.catalog_root())
     result = writer.write(spec, model, tmp_path / "out", shipped, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
-    visuals = [json.loads(p.read_text()) for p in (result["folder"] / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")]
+    visuals = [
+        json.loads(p.read_text())
+        for p in (published_tree(result["folder"], tmp_path) / "definition" / "pages" / "p01_overview" / "visuals").glob("*/visual.json")
+    ]
     bound = {
         v["visual"]["query"]["queryState"]["Data"]["projections"][0]["field"]["Measure"]["Property"]
         for v in visuals
@@ -127,7 +138,10 @@ def test_check_warns_on_a_wide_measureless_grid(project_dir, report_dir, tmp_pat
 
 
 def _visuals(result, page="p01_overview"):
-    return [json.loads(p.read_text()) for p in sorted((result["folder"] / "definition" / "pages" / page / "visuals").glob("*/visual.json"))]
+    return [
+        json.loads(p.read_text())
+        for p in sorted((published_tree(result["folder"], result["folder"].parent) / "definition" / "pages" / page / "visuals").glob("*/visual.json"))
+    ]
 
 
 def _prop(visual, obj, key):
@@ -140,7 +154,7 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
     template = settings.report_template(catalog_roots.catalog_root())
     values = theme_mod.values_of(template["theme"], template["layout"])
     result = _build(project_dir, report_dir, tmp_path)
-    published = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
+    published = json.loads((published_tree(result["folder"], tmp_path) / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
     assert published["name"] == "SpotUltra.json" and published["dataColors"] == values["data_colors"]
     assert published["tableAccent"] == values["data_colors"][0] and published["background"] == values["colors"]["panel"]
     common = published["visualStyles"]["*"]["*"]
@@ -170,7 +184,7 @@ def test_power_bi_theme_is_the_template_structure_with_its_slots_filled(project_
         "card.objects.value[0].properties.fontSize: slot {{fonts.nope}} names no theme value",
     ]
     assert theme_mod.style_problems([], values) == ["the styles must be a mapping of sections"]
-    assert "{{" not in json.dumps([json.loads(p.read_text()) for p in result["folder"].rglob("*.json")])
+    assert "{{" not in json.dumps([json.loads(p.read_text()) for p in published_tree(result["folder"], tmp_path).rglob("*.json")])
     with pytest.raises(SpecError, match=r"styles\.yaml has no `button` section"):
         theme_mod.Theme.from_data(values, None, template["power-bi-theme"], broken).style("button")
 
@@ -459,7 +473,7 @@ def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path)
 
 def test_theme_carries_shared_styling_with_full_font_stacks(project_dir, report_dir, tmp_path):
     result = _build(project_dir, report_dir, tmp_path)
-    theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
+    theme = json.loads((published_tree(result["folder"], tmp_path) / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
     common = theme["visualStyles"]["*"]["*"]
     assert common["dropShadow"] == [{"show": False}] and common["valueAxis"][0]["gridlineStyle"] == "dotted"
     assert common["categoryAxis"][0]["showAxisTitle"] is False and common["valueAxis"][0]["showAxisTitle"] is False
@@ -573,7 +587,7 @@ def test_the_title_and_slicers_take_their_slots_and_slicers_share_the_room_an_un
         len(slicers) == 2 < len(rooms) and slicers[0]["x"] == rooms[0]["x"] and slicers[-1]["x"] + slicers[-1]["width"] == rooms[-1]["x"] + rooms[-1]["width"]
     )
     assert slicers[0]["x"] + slicers[0]["width"] < slicers[1]["x"] and all(p["y"] == rooms[0]["y"] and p["height"] == rooms[0]["height"] for p in slicers)
-    theme = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
+    theme = json.loads((published_tree(result["folder"], tmp_path) / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
     assert theme["visualStyles"]["textbox"]["*"]["padding"] == [{"top": 0, "bottom": 0, "left": 0, "right": 0}]
 
 
@@ -632,7 +646,7 @@ def test_project_theme_overrides_the_library_theme(project_dir, report_dir, tmp_
         None,
         project.theme,
     )
-    published = json.loads((result["folder"] / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
+    published = json.loads((published_tree(result["folder"], tmp_path) / "StaticResources" / "RegisteredResources" / "SpotUltra.json").read_text())
     assert published["dataColors"] == ["#FF6600", "#0066FF"] and published["foreground"] == "#101010"
     (project_dir / "spotultra.yaml").write_text(f"project: {MODEL_PROJECT}\nname: Shop\nworkspace: {WORKSPACE}\ntheme: {{logo: x}}\n")
     with pytest.raises(Exception, match="theme"):
@@ -669,7 +683,7 @@ def _with_tooltip_page(project_dir, report_dir):
 def test_tooltip_rows_build_a_tooltip_page_bound_to_the_charts(project_dir, report_dir, tmp_path):
     _with_tooltip_page(project_dir, report_dir)
     result = _build(project_dir, report_dir, tmp_path)
-    page = json.loads((result["folder"] / "definition" / "pages" / "p02_trends_tip" / "page.json").read_text())
+    page = json.loads((published_tree(result["folder"], tmp_path) / "definition" / "pages" / "p02_trends_tip" / "page.json").read_text())
     assert page["type"] == "Tooltip" and page["width"] == 400 and page["height"] == 264 and page["visibility"] == "HiddenInViewMode"
     tip = _visuals(result, "p02_trends_tip")
     assert {v["visual"]["visualType"] for v in tip} == {"cardVisual", "clusteredColumnChart"} and all(v["position"]["x"] >= 8 for v in tip)
@@ -678,7 +692,7 @@ def test_tooltip_rows_build_a_tooltip_page_bound_to_the_charts(project_dir, repo
     for chart in charts:
         tooltip = chart["visual"]["visualContainerObjects"]["visualTooltip"][0]["properties"]
         assert tooltip["type"]["expr"]["Literal"]["Value"] == "'Canvas'" and tooltip["section"]["expr"]["Literal"]["Value"] == "'p02_trends_tip'"
-    order = json.loads((result["folder"] / "definition" / "pages" / "pages.json").read_text())["pageOrder"]
+    order = json.loads((published_tree(result["folder"], tmp_path) / "definition" / "pages" / "pages.json").read_text())["pageOrder"]
     assert order == ["p01_overview", "p02_trends", "p02_trends_tip", "p03_detail"]
 
 
@@ -689,7 +703,7 @@ def test_long_page_names_fit_pbir_ids_and_keep_tooltip_links(project_dir, report
     path = report_dir / "report.yaml"
     path.write_text(path.read_text().replace("name: Trends", f"name: {title}"))
     result = _build(project_dir, report_dir, tmp_path)
-    pages = result["folder"] / "definition" / "pages"
+    pages = published_tree(result["folder"], tmp_path) / "definition" / "pages"
     order = json.loads((pages / "pages.json").read_text())["pageOrder"]
     main, tip = order[1:3]
     assert main == ("p02_" + title.lower())[:50]
@@ -732,7 +746,7 @@ def test_generated_report_passes_the_microsoft_validator(project_dir, report_dir
     _with_tooltip_page(project_dir, report_dir)
     result = _build(project_dir, report_dir, tmp_path)
     out = tmp_path / "validate.json"
-    subprocess.run([cli, "validate", str(result["folder"]), "--out", str(out)], capture_output=True, text=True, check=False)
+    subprocess.run([cli, "validate", str(published_tree(result["folder"], tmp_path)), "--out", str(out)], capture_output=True, text=True, check=False)
     data = json.loads(out.read_text())["data"]
     errors = {code: grp for code, grp in data.get("diagnostics", {}).items() if grp["severity"] == "error" and code != "PBIR_PLATFORM_MISSING"}
     assert not errors, {code: grp["items"][0].get("message") for code, grp in errors.items()}
@@ -755,7 +769,7 @@ def test_figures_take_their_slots_and_a_tooltip_page_fits_its_content(project_di
     path = report_dir / "report.yaml"
     path.write_text(path.read_text() + CARDS_TOOLTIP_PAGE)
     result = _build(project_dir, report_dir, tmp_path)
-    tip = json.loads((result["folder"] / "definition" / "pages" / "p03_cards_tip" / "page.json").read_text())
+    tip = json.loads((published_tree(result["folder"], tmp_path) / "definition" / "pages" / "p03_cards_tip" / "page.json").read_text())
     cards = [v["position"] for v in _visuals(result, "p03_cards_tip") if v["visual"]["visualType"] == "cardVisual"]
     assert sorted((c["x"], c["y"]) for c in cards) == [(8, 8), (8, 80), (200, 8), (200, 80)] and all(c["width"] >= 184 for c in cards)
     assert tip["height"] == 80 + 64 + 8 and tip["width"] == 400
@@ -861,7 +875,7 @@ def test_the_old_row_vocabulary_is_refused_with_its_line_and_the_new_word(projec
         writer.load(path)
 
 
-def test_report_build_rejects_escaping_name_and_preserves_previous_on_error(project_dir, report_dir, tmp_path):
+def test_report_build_preserves_previous_on_error(project_dir, report_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     spec = writer.load(report_dir / "report.yaml")
     library = settings.report_template(catalog_roots.catalog_root())
@@ -871,13 +885,6 @@ def test_report_build_rejects_escaping_name_and_preserves_previous_on_error(proj
     with pytest.raises(SpecError, match="unknown key"):
         writer.write({**spec, "pages": [{"name": "Bad", "unsupported": True}]}, model, out, library, "test")
     assert {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
-
-    outside = tmp_path / "unrelated.Report"
-    outside.mkdir()
-    (outside / "keep").touch()
-    with pytest.raises(ProjectError, match="single file name"):
-        writer.write({**spec, "name": "../unrelated"}, model, out, library, "test")
-    assert (outside / "keep").is_file()
 
 
 def test_multiple_drillthrough_pages_have_stable_report_wide_unique_binding_names(project_dir, report_dir, tmp_path):
@@ -889,7 +896,7 @@ def test_multiple_drillthrough_pages_have_stable_report_wide_unique_binding_name
 
     def bindings():
         built = _build(project_dir, report_dir, tmp_path)
-        pages = built["folder"] / "definition" / "pages"
+        pages = published_tree(built["folder"], tmp_path) / "definition" / "pages"
         return [json.loads(p.read_text())["pageBinding"] for p in sorted(pages.glob("*/page.json")) if "pageBinding" in json.loads(p.read_text())]
 
     first = bindings()

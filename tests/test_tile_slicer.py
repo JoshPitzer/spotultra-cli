@@ -1,6 +1,6 @@
 import json
-from pathlib import Path
 
+from pbip_test_support import published_tree
 from PIL import Image
 from visual_test_support import staged_slicer, staged_text, template_rules
 
@@ -41,7 +41,7 @@ def _slicers(project_dir, report_dir, tmp_path) -> dict:
         "11111111-1111-1111-1111-111111111111",
     )
     found = {}
-    for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json"):
+    for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json"):
         visual = json.loads(path.read_text())["visual"]
         if "licer" in visual["visualType"]:
             found[visual["visualType"]] = visual
@@ -159,7 +159,7 @@ def test_several_navigation_slots_are_separate_buttons_one_for_each_page(project
     built = writer.write(
         writer.load(report_dir / "report.yaml"), model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111"
     )
-    first = sorted(Path(built["folder"]).glob("definition/pages/*"))[0]
+    first = sorted(published_tree(built["folder"], tmp_path).glob("definition/pages/*"))[0]
     found = [json.loads(path.read_text()) for path in first.glob("visuals/*/visual.json")]
     buttons = sorted((visual for visual in found if visual["visual"]["visualType"] == "actionButton"), key=lambda visual: visual["position"]["y"])
     links = [visual["visual"]["visualContainerObjects"]["visualLink"][0]["properties"] for visual in buttons]
@@ -237,7 +237,7 @@ def test_a_template_takes_the_navigation_look_and_page_buttons_are_drawn_with_it
     built = writer.write(
         writer.load(report_dir / "report.yaml"), model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111"
     )
-    first = sorted(Path(built["folder"]).glob("definition/pages/*"))[0]
+    first = sorted(published_tree(built["folder"], tmp_path).glob("definition/pages/*"))[0]
     found = [json.loads(path.read_text())["visual"] for path in first.glob("visuals/*/visual.json")]
     buttons = {
         next(e for e in v["objects"]["text"] if "selector" in e)["properties"]["text"]["expr"]["Literal"]["Value"]: v
@@ -290,7 +290,7 @@ def test_an_unfilled_navigation_slot_is_outlined_in_the_navigation_look(project_
         "11111111-1111-1111-1111-111111111111",
         outline=True,
     )
-    first = sorted(Path(built["folder"]).glob("definition/pages/*"))[0]
+    first = sorted(published_tree(built["folder"], tmp_path).glob("definition/pages/*"))[0]
     buttons = sorted(
         (json.loads(path.read_text()) for path in first.glob("visuals/*/visual.json") if "actionButton" in path.read_text()),
         key=lambda visual: visual["position"]["y"],

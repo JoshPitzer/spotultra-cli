@@ -1,8 +1,8 @@
 import copy
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.core import settings
 from spotultra.core.catalog import packaged as catalog_packaged
@@ -40,10 +40,10 @@ def _library(project_dir, native, heatmap, bars):
     return library, alias
 
 
-def _native(built):
+def _native(built, tmp):
     return next(
         visual
-        for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")
+        for path in published_tree(built["folder"], tmp).glob("definition/pages/*/visuals/*/visual.json")
         if (visual := json.loads(path.read_text())["visual"])["visualType"] in ("tableEx", "pivotTable")
     )
 
@@ -61,7 +61,7 @@ def test_supported_grid_effect_combinations_validate_and_emit_without_declared_o
         visual["rows"] = "Customer[Segment]"
     spec = {"name": "Effect report", "pages": [{"name": "Overview", "visuals": [visual]}]}
     original = copy.deepcopy((library, spec, model))
-    emitted = _native(writer.write(spec, model, tmp_path, library, "powerbi://example/Test"))
+    emitted = _native(writer.write(spec, model, tmp_path, library, "powerbi://example/Test"), tmp_path)
     assert (library, spec, model) == original
     assert emitted["visualType"] == native
     projections = emitted["query"]["queryState"]["Values"]["projections"]
@@ -96,7 +96,8 @@ def test_direct_report_heatmaps_use_supported_native_grid_capabilities(project_d
     if native == "pivotTable":
         visual["rows"] = "Customer[Segment]"
     emitted = _native(
-        writer.write({"name": "Direct report", "pages": [{"name": "Overview", "visuals": [visual]}]}, model, tmp_path, library, "powerbi://example/Test")
+        writer.write({"name": "Direct report", "pages": [{"name": "Overview", "visuals": [visual]}]}, model, tmp_path, library, "powerbi://example/Test"),
+        tmp_path,
     )
     heat = next(item for item in emitted["objects"]["values"] if item.get("selector", {}).get("metadata"))
     assert heat["selector"]["metadata"].endswith(".Revenue")
@@ -161,7 +162,8 @@ def test_direct_report_global_data_bars_bind_numeric_columns_without_requiring_a
     model, _ = model_spec.load(project_dir / "model.yaml", rules=library["rules"])
     visual = {alias: "Numeric columns", "values": ["Customer[Segment]", "Order[Amount]", "Order[Id]", "Order[Shipped]"], "databars": True}
     emitted = _native(
-        writer.write({"name": "Direct columns", "pages": [{"name": "Overview", "visuals": [visual]}]}, model, tmp_path, library, "powerbi://example/Test")
+        writer.write({"name": "Direct columns", "pages": [{"name": "Overview", "visuals": [visual]}]}, model, tmp_path, library, "powerbi://example/Test"),
+        tmp_path,
     )
     bars = [item for item in emitted["objects"]["columnFormatting"] if "dataBars" in item.get("properties", {})]
     assert {item["selector"]["metadata"] for item in bars} == {"Order.Amount", "Order.Id"}

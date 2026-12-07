@@ -1,8 +1,8 @@
 import json
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from PIL import Image, ImageDraw
 from visual_test_support import prebound_catalog, staged_slicer, staged_text, staged_visual, template_rules
 
@@ -174,7 +174,7 @@ def test_cli_saved_styles_define_native_slicers_charts_and_grids_without_promoti
         ],
     }
     built = writer.write(spec, model, tmp_path / "native", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
-    items = [json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    items = [json.loads(path.read_text()) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     slicers = sorted((item for item in items if item["visual"]["visualType"] == "slicer"), key=lambda item: item["position"]["x"])
     dropdown, between = (item["visual"] for item in slicers)
     assert _colour(dropdown, "header", "fontColor") == "'#182430'"

@@ -4,12 +4,13 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from .... import config
-from ....core import connection, library, raw
+from ....core import connection, library, pbip, raw
 from ....core.catalog.layout import DISCOVERY_KIND
+from ....core.model import tmdl
 from ....core.project import DISCOVERY_DIR, PROFILE_FILE, Project, given_source
 from ....errors import ProjectError
 from ....exchange import instructions, layout
-from ...shared import catalog_context, state, target
+from ...shared import state, target
 from ...shared.publish import removal
 from ...shared.session import inputs
 from .. import discover as discover_cmd
@@ -92,13 +93,7 @@ def _discovery_removed(result, names, shown, work, workspace, say) -> tuple:
 
 
 def _saved_profile(project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted) -> dict:
-    definition = (
-        project.work
-        / DISCOVERY_DIR
-        / names["item_folder"].format(
-            name=catalog_context.item(DISCOVERY_KIND, catalog_context.root(project), project.name), type=layout.item_type(DISCOVERY_KIND)
-        )
-    )
+    definition = pbip.folder(project.work / DISCOVERY_DIR, tmdl.ITEM_KIND)
     profile = {
         record_keys["profiled_utc"]: config.now(),
         **(

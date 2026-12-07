@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.cli import parser as cli_parser
@@ -45,7 +46,10 @@ def _build(project_dir, report_dir, tmp_path):
 
 
 def _visuals(result: dict, page: str = "p01_overview") -> list[dict]:
-    return [json.loads(p.read_text()) for p in sorted((Path(result["folder"]) / "definition" / "pages" / page / "visuals").glob("*/visual.json"))]
+    return [
+        json.loads(p.read_text())
+        for p in sorted((published_tree(result["folder"], Path(result["folder"]).parent) / "definition" / "pages" / page / "visuals").glob("*/visual.json"))
+    ]
 
 
 def test_asset_adds_lists_and_removes_images_and_refuses_what_is_in_use(at_catalog, tmp_path):
@@ -117,20 +121,21 @@ def test_a_page_background_is_placed_and_registered(project_dir, report_dir, tmp
     catalog_content.add_asset(folder, _image(tmp_path, "sky.png"))
     settings.set_values(folder, {"layout": {"canvas": {"background": {"image": "sky.png", "scaling": "Fill", "transparency": 20}}}})
     result = _build(project_dir, report_dir, tmp_path)
-    page = json.loads((result["folder"] / "definition" / "pages" / "p01_overview" / "page.json").read_text())
+    tree = published_tree(result["folder"], tmp_path)
+    page = json.loads((tree / "definition" / "pages" / "p01_overview" / "page.json").read_text())
     background = page["objects"]["background"][0]["properties"]
     assert background["image"]["image"]["url"]["expr"]["ResourcePackageItem"]["ItemName"] == "sky.png"
     assert background["image"]["image"]["scaling"]["expr"]["Literal"]["Value"] == "'Fill'" and background["transparency"]["expr"]["Literal"]["Value"] == "20D"
     assert "color" in background
-    resources = result["folder"] / "StaticResources" / "RegisteredResources"
+    resources = tree / "StaticResources" / "RegisteredResources"
     assert (resources / "sky.png").read_bytes() == PNG
-    report = json.loads((result["folder"] / "definition" / "report.json").read_text())
+    report = json.loads((tree / "definition" / "report.json").read_text())
     assert [i["name"] for i in report["resourcePackages"][0]["items"]] == ["SpotUltra.json", "sky.png"]
     assert all(i["type"] == "Image" for i in report["resourcePackages"][0]["items"][1:])
     validator = shutil.which("powerbi-report-author")
     if validator:
         out = tmp_path / "validate.json"
-        subprocess.run([validator, "validate", str(result["folder"]), "--out", str(out)], capture_output=True, text=True, check=False)
+        subprocess.run([validator, "validate", str(tree), "--out", str(out)], capture_output=True, text=True, check=False)
         data = json.loads(out.read_text())["data"]
         errors = {code: grp for code, grp in data.get("diagnostics", {}).items() if grp["severity"] == "error" and code != "PBIR_PLATFORM_MISSING"}
         assert not errors, {code: grp["items"][0].get("message") for code, grp in errors.items()}
@@ -140,9 +145,10 @@ def test_without_a_brand_or_background_nothing_is_added(project_dir, report_dir,
     result = _build(project_dir, report_dir, tmp_path)
     visuals = _visuals(result)
     assert not [v for v in visuals if v["visual"]["visualType"] == "image"] and len([v for v in visuals if v["visual"]["visualType"] == "textbox"]) == 1
-    report = json.loads((result["folder"] / "definition" / "report.json").read_text())
+    tree = published_tree(result["folder"], tmp_path)
+    report = json.loads((tree / "definition" / "report.json").read_text())
     assert [i["name"] for i in report["resourcePackages"][0]["items"]] == ["SpotUltra.json"]
-    page = json.loads((result["folder"] / "definition" / "pages" / "p01_overview" / "page.json").read_text())
+    page = json.loads((tree / "definition" / "pages" / "p01_overview" / "page.json").read_text())
     assert "image" not in page["objects"]["background"][0]["properties"]
 
 

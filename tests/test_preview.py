@@ -6,6 +6,7 @@ import pytest
 import yaml
 from catalog_test_support import BOUND_MODEL, TENANT, WORKSPACE, use_slotted_template
 from exchange_test_support import drive
+from pbip_test_support import published_tree
 from visual_test_support import prebound_catalog, preview_model
 
 from spotultra.cli import parser as cli_parser
@@ -181,7 +182,7 @@ def test_the_preview_model_has_no_source_and_builds_with_every_measure_kind(cata
     assert "Source" not in (raw.get("expressions") or {})
     names = {m.name for t in model.tables for m in t.measures}
     assert {"Revenue", "Margin %", "Orders", "Orders (card)", "Revenue Prior Year", "Revenue vs Prior Year", "Data As-Of Label", "Headline"} <= names
-    folder = tmdl.write(model, tmp_path / "model")
+    folder = published_tree(tmdl.write(model, tmp_path / "model"), tmp_path)
     assert (folder / "definition" / "tables" / "Sales.tmdl").is_file()
     assert "Source" not in (folder / "definition" / "tables" / "Sales.tmdl").read_text().split("partition")[1].split("source")[0]
 

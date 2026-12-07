@@ -2,6 +2,7 @@ import textwrap
 
 import pytest
 from model_test_support import SQL_PROJECT, _project
+from pbip_test_support import published_tree
 
 from spotultra import config
 from spotultra.commands.shared.publish import building, loading
@@ -219,7 +220,7 @@ def test_model_source_wins_with_warning(project_dir):
 def test_model_culture_reaches_tmdl(project_dir, navigation):
     model = ORDERS.replace("name: Shop\n", "name: Shop\nculture: de-DE\n", 1)
     built, _ = _navigated(project_dir, navigation, model)
-    text = (tmdl.write(built, project_dir / "out") / "definition" / "model.tmdl").read_text()
+    text = (published_tree(tmdl.write(built, project_dir / "out"), project_dir / "tree") / "definition" / "model.tmdl").read_text()
     assert "\tculture: de-DE" in text and "\tsourceQueryCulture: de-DE" in text
     steps = _steps(built.table("Orders").m)
     assert "Typed1" not in steps and steps["Typed0"].endswith('{"Status Code", type text}}, "de-DE")')
@@ -334,11 +335,11 @@ def test_p1_sample_shape_builds_and_writes_tmdl(project_dir, project, profile, p
       - {name: Pending Shipment Count, expr: "CALCULATE(COUNTROWS(Shipment), Shipment[Outcome] = \\"Pending\\")"}
     """
     built = building.build_model(_project(project_dir, model, project, profile))
-    table = (project_dir / "build" / "Logistics.SemanticModel" / "definition" / "tables" / "Shipment.tmdl").read_text()
+    table = (published_tree(project_dir / "build" / "SemanticModel", project_dir / "tree") / "definition" / "tables" / "Shipment.tmdl").read_text()
     assert built["tables"] == 2 and "sortByColumn: 'Status Sort'" in table and "column 'Outcome Sort'" in table
     assert "partition Shipment = m" in table and "Table.ReplaceErrorValues" not in table
     assert 'Typed0 = Table.TransformColumnTypes(Renamed, {{"Shipment ID", Int64.Type}, ' in table and "Converted = Table.TransformColumns(Typed0, " in table
-    expressions = (project_dir / "build" / "Logistics.SemanticModel" / "definition" / "expressions.tmdl").read_text()
+    expressions = (published_tree(project_dir / "build" / "SemanticModel", project_dir / "tree") / "definition" / "expressions.tmdl").read_text()
     assert f"expression {parameter} =" in expressions and "expression Source =" in expressions
 
 
@@ -590,6 +591,6 @@ def test_no_error_replacement_anywhere(project_dir, navigation):
     strict = _texts()["table"]["strict"].format(table="Orders", columns=config.listed(["Order ID", "Ordered Strict", "Day"]))
     assert warnings == [strict, *_no_fold("Ordered", "Ordered Strict")] and lenient_warnings == _no_fold("Ordered", "Ordered Strict")
     assert list(_steps(built.table("Orders").m))[-1] == "Selected" and built.table("Orders").m.endswith("\nin\n    Selected")
-    written = tmdl.write(built, project_dir / "out")
+    written = published_tree(tmdl.write(built, project_dir / "out"), project_dir / "tree")
     assert not [p.name for p in written.rglob("*.tmdl") if "ReplaceErrorValues" in p.read_text()]
     assert all("ReplaceErrorValues" not in t.m for t in built.tables)

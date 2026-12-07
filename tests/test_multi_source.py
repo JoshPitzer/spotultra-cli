@@ -6,6 +6,7 @@ import pytest
 import yaml
 from catalog_test_support import MODEL_PROJECT, WORKSPACE
 from exchange_test_support import drive, replay
+from pbip_test_support import published_tree
 
 from spotultra.commands.develop.init import command as init_cmd
 from spotultra.commands.requirements import datasource as datasource_cmd
@@ -144,7 +145,7 @@ def test_two_source_build_navigates_each_source_with_labels_and_column_m(project
     _settings(project_dir)
     (project_dir / MODEL_FILE).write_text(textwrap.dedent(MODEL))
     loaded = opening.open_project(project_dir)
-    folder = Path(building.build_model(loaded)["folder"])
+    folder = published_tree(building.build_model(loaded)["folder"], project_dir / "tree")
     definition = next(folder.rglob("expressions.tmdl"))
     expressions = definition.read_text()
     assert "expression Source = AzureStorage.DataLake(SourceUrl" in expressions and "expression ERP_Source = AzureStorage.DataLake(ERP_SourceUrl" in expressions

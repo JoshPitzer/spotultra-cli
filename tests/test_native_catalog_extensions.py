@@ -1,11 +1,11 @@
 import json
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
 import yaml
+from pbip_test_support import published_tree
 
-from spotultra.core import settings
+from spotultra.core import pbip, settings
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.catalog import records as catalog_records
@@ -149,7 +149,8 @@ def test_every_ready_standard_extension_emits_prebound_native_fields(catalog_roo
     result = writer.write(
         {"name": "Native catalog proof", "pages": [{"name": "Preview", "visuals": [item["definition"]]}]}, model, tmp_path, library, "powerbi://example/Test"
     )
-    found = [json.loads(path.read_text())["visual"] for path in Path(result["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    folder = published_tree(result["folder"], tmp_path / "tree")
+    found = [json.loads(path.read_text())["visual"] for path in folder.glob("definition/pages/*/visuals/*/visual.json")]
     assert len(found) == 1 and found[0]["visualType"] == item["native"]
     state = found[0]["query"]["queryState"]
     assert state
@@ -159,12 +160,10 @@ def test_every_ready_standard_extension_emits_prebound_native_fields(catalog_roo
             expected = [fields.labelled(value)[0].field() for value in field_list(item["definition"][key])]
             assert [projection["field"] for projection in state[role]["projections"]] == expected
     if item["native"] == "shapeMap":
-        report = json.loads((Path(result["folder"]) / "definition/report.json").read_text())
+        report = json.loads((folder / "definition/report.json").read_text())
         resources = [resource for package in report["resourcePackages"] for resource in package["items"]]
         assert next(resource for resource in resources if resource["name"] == "catalog-regions.topojson")["type"] == "ShapeMap"
-        assert (Path(result["folder"]) / "StaticResources/RegisteredResources/catalog-regions.topojson").read_bytes() == library["assets"][
-            "catalog-regions.topojson"
-        ]
+        assert (folder / "StaticResources/RegisteredResources/catalog-regions.topojson").read_bytes() == library["assets"]["catalog-regions.topojson"]
     assert (model, item) == before
 
 
@@ -193,8 +192,8 @@ def test_gantt_uses_fixed_task_dates_and_one_existing_shared_model(catalog_root,
     assert definition["task"] == "Project[Task]"
     assert definition["start"] == "Task Start" and definition["finish"] == "Task Finish"
     folder = tmdl.write(model, tmp_path)
-    assert folder.name == "SpotUltra Template Preview Semantic Model.SemanticModel"
-    assert len(list(tmp_path.glob("*.SemanticModel"))) == 1
+    assert pbip.identify(folder) == ("SemanticModel", "SpotUltra Template Preview Semantic Model")
+    assert folder == pbip.folder(tmp_path, "semantic_model")
 
 
 @pytest.mark.parametrize("identity", [item["id"] for item in DATA["slicers"]])

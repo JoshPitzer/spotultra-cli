@@ -2,6 +2,7 @@ import re
 
 import pytest
 import yaml
+from pbip_test_support import published_tree
 from text_test_support import ENCODING
 
 from spotultra.commands.shared.publish import loading, navigation
@@ -73,7 +74,7 @@ def _project(project_dir, template):
 
 
 @pytest.mark.parametrize("template", sorted(library.sources()))
-def test_every_template_round_trips_any_source_name(project_dir, template):
+def test_every_template_round_trips_any_source_name(project_dir, tmp_path, template):
     project = _project(project_dir, template)
     source = resolve_source(project, library.sources())
     keys = {"Name", *(source.get("list_columns") or [])}
@@ -92,7 +93,7 @@ def test_every_template_round_trips_any_source_name(project_dir, template):
         found = literals(m)
         assert name in found, (template, name)
         folder = tmdl.write(built, project_dir / "build")
-        written = next((folder / "definition" / "tables").glob("*.tmdl")).read_text()
+        written = next((published_tree(folder, tmp_path) / "definition" / "tables").glob("*.tmdl")).read_text()
         for line in written.splitlines():
             assert not re.search(r'"[^"]*$', line) or line.count('"') % 2 == 0 or "///" in line, (template, name, line)
 

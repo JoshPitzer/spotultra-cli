@@ -8,6 +8,7 @@ from header_test_support import TITLE, _cli, _record, _stage
 from spotultra.commands.design.example import staging as example_staging
 from spotultra.commands.design.templates import comparison_context
 from spotultra.commands.design.templates.preview import stored as preview_stored
+from spotultra.core import storage
 from spotultra.core.catalog import content as catalog_content
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.core.catalog import templates as catalog_templates
@@ -47,8 +48,9 @@ def test_comparison_traces_review_and_exact_deployed_native_children(catalog_roo
     marker.write_bytes(original)
     known = preview_stored.read(catalog_content.preview_dir(catalog_root))
     folder = catalog_content.preview_dir(catalog_root) / preview_stored.WORK_DIR / preview_stored.BUILD_DIR / known["report_build"]["folder"]
-    page = folder / "definition" / "pages" / actual["page_id"] / "page.json"
-    page.write_text(page.read_text() + " ")
+    item_type, name, files = storage.read_item(folder)
+    page = f"definition/pages/{actual['page_id']}/page.json"
+    storage.write_item(folder, {**files, page: files[page] + b" "}, item_type, name)
     with pytest.raises(ProjectError, match="local preview build differs"):
         comparison_context.load(catalog_root, ref)
 

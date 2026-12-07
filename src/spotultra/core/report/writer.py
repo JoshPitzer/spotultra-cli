@@ -1,10 +1,10 @@
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from ... import config, datafiles, textfiles
 from ...errors import SpecError
-from .. import specyaml, storage
+from .. import pbip, specyaml, storage
 from ..model.semantic import Model
 from . import pbir, regions
 from .fields import Fields, field_list
@@ -15,6 +15,7 @@ from .regions import Layout
 from .theme import Theme
 from .visuals.factory import VisualFactory
 
+REPORT_KIND = config.data(*datafiles.EXCHANGE_LAYOUT)["naming_kinds"]["report"]
 NULL_MODEL_ID = config.data(*datafiles.REPORT_WRITER)["null_model_id"]
 
 
@@ -50,22 +51,22 @@ def write(
     vocab = pbir.names()
     files, marks, ids, given = vocab["files"], vocab["bookmark"], config.data(*datafiles.REPORT_WRITER)["page_ids"], _spec_keys()
     banner = {given["banner_measure"]: spec[given["banner"]]} if isinstance(spec.get(given["banner"]), str) else spec.get(given["banner"])
-    destination = storage.child_path(out_dir, spec.get(given["name"], model.name), files["report_suffix"])
-    with storage.staged_directory(destination) as root:
-        _write_static(
-            root,
-            theme,
-            model,
-            data_source,
-            model_id or NULL_MODEL_ID,
-            factory.rule("behaviour")["report"],
-            library.get("assets") or {},
-            library.get("asset_types") or {},
-        )
-        pages_dir, errors, name, pages, context = _page_plan(root, files, given, spec, spec_path, outline)
-        order, count = _write_pages(pages, pages_dir, ids, given, name, theme, factory, banner, errors, spec, context, frames)
-        _check_bookmarks(library, order, marks, context, errors)
-        _write_listings(root, pages_dir, vocab, files, marks, order, context)
+    out, root = storage.ItemFiles(), PurePosixPath()
+    _write_static(
+        out,
+        theme,
+        model,
+        data_source,
+        model_id or NULL_MODEL_ID,
+        factory.rule("behaviour")["report"],
+        library.get("assets") or {},
+        library.get("asset_types") or {},
+    )
+    pages_dir, errors, name, pages, context = _page_plan(root, files, given, spec, spec_path, outline)
+    order, count = _write_pages(out, pages, pages_dir, ids, given, name, theme, factory, banner, errors, spec, context, frames)
+    _check_bookmarks(library, order, marks, context, errors)
+    _write_listings(out, root, pages_dir, vocab, files, marks, order, context)
+    destination = pbip.store(out_dir, REPORT_KIND, spec.get(given["name"], model.name), out)
     shown = config.data(*datafiles.EXCHANGE_LAYOUT)["result"]
     return _result(shown, destination, order, count, context, factory)
 
@@ -87,8 +88,8 @@ def _visual_factory(library: dict, model: Model, override: dict | None, palette_
 
 
 def _page_plan(
-    root: Path, files: dict, given: dict, spec: dict, spec_path: Path | None, outline: bool
-) -> tuple[Path, specyaml.Errors, str, list, page_context.Context]:
+    root: PurePosixPath, files: dict, given: dict, spec: dict, spec_path: Path | None, outline: bool
+) -> tuple[PurePosixPath, specyaml.Errors, str, list, page_context.Context]:
     pages_dir = root / files["definition_folder"] / files["pages_folder"]
     errors = specyaml.Errors(spec_path)
     pages_key, name = given["pages"], given["page_name"]
@@ -105,8 +106,9 @@ def _page_plan(
 
 
 def _write_pages(
+    out: storage.ItemFiles,
     pages: list,
-    pages_dir: Path,
+    pages_dir: PurePosixPath,
     ids: dict,
     given: dict,
     name: str,
@@ -124,11 +126,11 @@ def _write_pages(
         page_id = _page_id(i, page_spec[name])
         tip_id = pbir.bounded_object_id(ids["tooltip"].format(page_id=page_id)) if page_spec.get(given["tooltip"]) else None
         page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-        count += _emit(pages_dir, page_id, page, containers, order)
+        count += _emit(out, pages_dir, page_id, page, containers, order)
         if tip_id:
             tip_spec = _tooltip_spec(page_spec, str(wording["tooltip_page"]), errors)
             tip, tip_containers, _ = PageWriter(tip_id, tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
-            count += _emit(pages_dir, tip_id, tip, tip_containers, order)
+            count += _emit(out, pages_dir, tip_id, tip, tip_containers, order)
         n = ids["first_overflow"]
         while leftover:
             more = {
@@ -138,7 +140,7 @@ def _write_pages(
             }
             overflow_id = pbir.bounded_object_id(ids["overflow"].format(page_id=page_id, number=n))
             page, containers, leftover = PageWriter(overflow_id, more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-            count += _emit(pages_dir, overflow_id, page, containers, order)
+            count += _emit(out, pages_dir, overflow_id, page, containers, order)
             n += 1
     return order, count
 
@@ -156,16 +158,25 @@ def _check_bookmarks(library: dict, order: list[str], marks: dict, context: page
     errors.check()
 
 
-def _write_listings(root: Path, pages_dir: Path, vocab: dict, files: dict, marks: dict, order: list[str], context: page_context.Context) -> None:
+def _write_listings(
+    out: storage.ItemFiles,
+    root: PurePosixPath,
+    pages_dir: PurePosixPath,
+    vocab: dict,
+    files: dict,
+    marks: dict,
+    order: list[str],
+    context: page_context.Context,
+) -> None:
     schema, listing = vocab["schema"]["key"], vocab["pages"]
-    _json(pages_dir / files["pages"], {schema: pbir.schema_url("pages"), listing["page_order"]: order, listing["active_page_name"]: order[0]})
+    _json(out, pages_dir / files["pages"], {schema: pbir.schema_url("pages"), listing["page_order"]: order, listing["active_page_name"]: order[0]})
     bookmarks_dir = root / files["definition_folder"] / files["bookmarks_folder"]
     for bookmark in context.bookmarks:
-        _json(storage.child_path(bookmarks_dir, bookmark[marks["name"]], files["bookmark_suffix"]), bookmark)
+        _json(out, storage.child_path(bookmarks_dir, bookmark[marks["name"]], files["bookmark_suffix"]), bookmark)
     if context.bookmarks:
         listed = vocab["bookmarks"]
         items = [{listed["name"]: b[marks["name"]]} for b in context.bookmarks]
-        _json(bookmarks_dir / files["bookmarks"], {schema: pbir.schema_url("bookmarks"), listed["items"]: items})
+        _json(out, bookmarks_dir / files["bookmarks"], {schema: pbir.schema_url("bookmarks"), listed["items"]: items})
 
 
 def _result(shown: dict, destination: Path, order: list[str], count: int, context: page_context.Context, factory: VisualFactory) -> dict:
@@ -198,23 +209,26 @@ def _page_id(index: int, name: str) -> str:
     return ids["page"].format(number=index + 1, name=words)[: pbir.PAGE_VISUAL_ID_MAX_LENGTH]
 
 
-def _emit(pages_dir: Path, page_id: str, page: dict, containers: list[dict], order: list[str]) -> int:
+def _emit(out: storage.ItemFiles, pages_dir: PurePosixPath, page_id: str, page: dict, containers: list[dict], order: list[str]) -> int:
     vocab = pbir.names()
     files = vocab["files"]
-    _json(pages_dir / page_id / files["page"], page)
+    _json(out, pages_dir / page_id / files["page"], page)
     for c in containers:
-        _json(pages_dir / page_id / files["visuals_folder"] / c[vocab["visual"]["name"]] / files["visual"], c)
+        _json(out, pages_dir / page_id / files["visuals_folder"] / c[vocab["visual"]["name"]] / files["visual"], c)
     order.append(page_id)
     return len(containers)
 
 
-def _write_static(root: Path, theme: Theme, model: Model, data_source: str, model_id: str, report: dict, assets: dict, asset_types: dict | None = None) -> None:
+def _write_static(
+    out: storage.ItemFiles, theme: Theme, model: Model, data_source: str, model_id: str, report: dict, assets: dict, asset_types: dict | None = None
+) -> None:
     vocab, texts = pbir.names(), config.data(*datafiles.MESSAGES_CORE_REPORT)["writer"]
     files, packages, keys = vocab["files"], vocab["resources"], vocab["report"]
+    root = PurePosixPath()
     resources = root / files["static_resources"] / files["registered_resources"]
     theme_path = storage.child_path(resources, theme.name, files["theme_suffix"])
     theme_file = theme_path.name
-    _json(theme_path, theme.power_bi_theme() | {vocab["theme"]["name"]: theme_file})
+    _json(out, theme_path, theme.power_bi_theme() | {vocab["theme"]["name"]: theme_file})
     image = config.data(*datafiles.REPORT_HEADERS)["item_kinds"]["image"]
     used = [name for name in (theme.brand["logo"], Layout(theme.layout).canvas["background"]["image"]) if name != regions.NONE]
     used.extend(slot.navigation["selected_asset"] for slot in Layout(theme.layout).slots if slot.navigation.get("selected_asset"))
@@ -226,7 +240,7 @@ def _write_static(root: Path, theme: Theme, model: Model, data_source: str, mode
     for name in dict.fromkeys(used):
         if name not in assets:
             raise SpecError(texts["asset"].format(name=name))
-        storage.child_path(resources, name).write_bytes(assets[name])
+        out.add(storage.child_path(resources, name), assets[name])
         resource_type = asset_types.get(name, allowed["image"])
         if resource_type not in allowed.values():
             raise SpecError(texts["resource_type"].format(name=name, resource_type=resource_type))
@@ -235,11 +249,12 @@ def _write_static(root: Path, theme: Theme, model: Model, data_source: str, mode
     connection = written["connection_string"].format(data_source=data_source, model=model.name, model_id=model_id)
     reference = {definition["by_connection"]: {definition["connection_string"]: connection}}
     item = {schema: pbir.schema_url("definition"), definition["version"]: written["version"], definition["dataset_reference"]: reference}
-    _json(root / files["definition"], item)
+    _json(out, root / files["definition"], item)
     definition_dir = root / files["definition_folder"]
-    _json(definition_dir / files["version"], {schema: pbir.schema_url("version"), vocab["version"]["version"]: vocab["version_values"]["version"]})
+    _json(out, definition_dir / files["version"], {schema: pbir.schema_url("version"), vocab["version"]["version"]: vocab["version_values"]["version"]})
     values = vocab["report_values"]
     _json(
+        out,
         definition_dir / files["report"],
         {
             schema: pbir.schema_url("report"),
@@ -261,6 +276,5 @@ def _write_static(root: Path, theme: Theme, model: Model, data_source: str, mode
     )
 
 
-def _json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    textfiles.write(path, json.dumps(data, indent=config.data(*datafiles.REPORT_WRITER)["json"]["indent"], ensure_ascii=False))
+def _json(out: storage.ItemFiles, path, data: dict) -> None:
+    out.add(path, textfiles.encode(json.dumps(data, indent=config.data(*datafiles.REPORT_WRITER)["json"]["indent"], ensure_ascii=False)))

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pbip_test_support import published_tree
 
 from spotultra.commands.design.templates.library import loading as library_loading
 from spotultra.commands.design.templates.preview import assembly as preview_assembly
@@ -150,7 +151,7 @@ def test_every_native_catalog_type_accepts_new_bounds_without_changing_its_query
         selected = deepcopy(library)
         selected["layout"]["slots"] = [{"role": "visual", **bounds, "visual": appearance}]
         built = writer.write(report, model, tmp_path / str(index), selected, "powerbi://example/Test", palette_members=members)
-        visuals = [json.loads(path.read_text()) for path in built["folder"].glob("definition/pages/*/visuals/*/visual.json")]
+        visuals = [json.loads(path.read_text()) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
         container = next(item for item in visuals if item["visual"]["visualType"] == entry["native"])
         assert {key: container["position"][key] for key in bounds} == bounds
         assert container["visual"]["query"] == expected

@@ -2,6 +2,7 @@ import json
 import textwrap
 
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.commands.develop import check
 from spotultra.commands.shared.publish import loading
@@ -61,7 +62,7 @@ def _errors(project_dir, model: str, project: str = SQL_PROJECT) -> list[str]:
 
 
 def _written(project_dir, model) -> tuple[dict[str, str], str]:
-    definition = tmdl.write(model, project_dir / "out") / "definition"
+    definition = published_tree(tmdl.write(model, project_dir / "out"), project_dir / "tree") / "definition"
     names = [t.name for t in model.tables]
     tables = {n: (definition / "tables" / f"{f}.tmdl").read_text() for n, f in zip(names, tmdl.file_names(names), strict=True)}
     return tables, (definition / "database.tmdl").read_text()

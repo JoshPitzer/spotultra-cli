@@ -1,8 +1,8 @@
 import copy
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -48,7 +48,7 @@ def _build(project_dir, report_dir, tmp_path, chosen, content=None, pages=1):
     built = writer.write(spec, model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
     assert template == before
     found = []
-    for page in sorted(Path(built["folder"]).glob("definition/pages/*")):
+    for page in sorted(published_tree(built["folder"], tmp_path).glob("definition/pages/*")):
         if not page.is_dir():
             continue
         visuals = [json.loads(path.read_text()) for path in page.glob("visuals/*/visual.json")]

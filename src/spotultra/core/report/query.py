@@ -1,9 +1,9 @@
 import json
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from ... import config, datafiles, textfiles
-from .. import dax
+from .. import dax, pbip
 
 
 @dataclass(frozen=True)
@@ -57,26 +57,44 @@ def grouped_queries(report_dir: Path) -> list[dict]:
 
 def slicer_defaults(report_dir: Path) -> int:
     names = _names()
-    files, keys, held = names["files"], names["filter"], names["filter_config"]
+    keys, held = names["filter"], names["filter_config"]
     form = config.data(*datafiles.REPORT_PAGE)["ids"]["slicer_filter"]
     count = 0
-    for page_file in sorted(Path(report_dir, files["definition_folder"], files["pages_folder"]).glob(f"*/{files['page']}")):
-        page = json.loads(textfiles.read(page_file))
-        for visual_file in sorted(page_file.parent.glob(f"{files['visuals_folder']}/*/{files['visual']}")):
-            visual = json.loads(textfiles.read(visual_file))
+    for page, visuals in report_pages(report_dir):
+        for visual in visuals:
             name = form.format(page_id=page[names["page"]["name"]], visual=visual[names["visual"]["name"]])
             count += sum(f.get(keys["name"]) == name for f in visual.get(held["property"], {}).get(held["filters"], []))
     return count
 
 
+def report_contents(report_dir: Path) -> tuple[dict | None, list[tuple[dict, list[dict]]]]:
+    files = _names()["files"]
+    stored = pbip.files(Path(report_dir))
+    pages_dir = PurePosixPath(files["definition_folder"], files["pages_folder"])
+    listing_path = (pages_dir / files["pages"]).as_posix()
+    listing = _loaded(stored[listing_path]) if listing_path in stored else None
+    pages = []
+    for page_path in sorted(p for p in stored if PurePosixPath(p).name == files["page"] and PurePosixPath(p).parent.parent == pages_dir):
+        visuals_dir = PurePosixPath(page_path).parent / files["visuals_folder"]
+        held = sorted(v for v in stored if PurePosixPath(v).name == files["visual"] and PurePosixPath(v).parent.parent == visuals_dir)
+        pages.append((_loaded(stored[page_path]), [_loaded(stored[v]) for v in held]))
+    return listing, pages
+
+
+def report_pages(report_dir: Path) -> list[tuple[dict, list[dict]]]:
+    return report_contents(report_dir)[1]
+
+
+def _loaded(data: bytes):
+    return json.loads(data.decode(textfiles.READ_ENCODING))
+
+
 def _visuals(report_dir: Path):
     names = _names()
-    files, container, config_keys = names["files"], names["visual"]["visual"], names["visual_config"]
-    for page_file in sorted(Path(report_dir, files["definition_folder"], files["pages_folder"]).glob(f"*/{files['page']}")):
-        page = json.loads(textfiles.read(page_file))
+    container, config_keys = names["visual"]["visual"], names["visual_config"]
+    for page, visuals in report_pages(report_dir):
         page_filters = _filters(page)
-        for visual_file in sorted(page_file.parent.glob(f"{files['visuals_folder']}/*/{files['visual']}")):
-            visual = json.loads(textfiles.read(visual_file))
+        for visual in visuals:
             state = visual[container].get(config_keys["query"], {}).get(names["visual_query"]["query_state"])
             if not state or visual[container][config_keys["visual_type"]] == names["visual_types"]["slicer"]:
                 continue

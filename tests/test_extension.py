@@ -1,6 +1,7 @@
 import json
 
 import yaml
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra import config
@@ -21,7 +22,7 @@ def test_new_visual_type_is_data_only(project_dir, report_dir, tmp_path):
     result = writer.write(
         report, model, tmp_path / "out", {**settings.report_template(catalog_roots.catalog_root()), "visuals": visuals}, "powerbi://example/ws"
     )
-    types = [json.loads(p.read_text())["visual"]["visualType"] for p in result["folder"].rglob("visual.json")]
+    types = [json.loads(p.read_text())["visual"]["visualType"] for p in published_tree(result["folder"], tmp_path / "tree").rglob("visual.json")]
     assert "ribbonChart" in types
 
 
@@ -58,7 +59,7 @@ def test_card_and_grid_rules_are_data_only(project_dir, report_dir, tmp_path):
     template["rules"].update(rules)
     result = writer.write(report, model, tmp_path / "out", template, "powerbi://example/ws")
     assert [w[: len("table 'Two columns': 2 columns from 1 tables")] for w in result["warnings"]] == ["table 'Two columns': 2 columns from 1 tables"]
-    cards = [json.loads(p.read_text()) for p in result["folder"].rglob("visual.json")]
+    cards = [json.loads(p.read_text()) for p in published_tree(result["folder"], tmp_path / "tree").rglob("visual.json")]
     bound = {
         c["visual"]["query"]["queryState"]["Data"]["projections"][0]["field"]["Measure"]["Property"] for c in cards if c["visual"]["visualType"] == "cardVisual"
     }

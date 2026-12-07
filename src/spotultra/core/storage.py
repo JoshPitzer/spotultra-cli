@@ -1,13 +1,14 @@
 import errno
 import json
 import os
+import re
 import shutil
 import stat
 import tempfile
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 from .. import config, datafiles, textfiles
 from ..errors import ProjectError
@@ -255,6 +256,93 @@ def atomic_text(path: Path, text: str) -> None:
 
 def atomic_json(path: Path, data) -> None:
     atomic_text(path, json.dumps(data, indent=config.data(*datafiles.EXCHANGE_LAYOUT)["output"]["json_indent"]) + "\n")
+
+
+class ItemFiles(dict):
+    def add(self, path, data: bytes) -> None:
+        key = path if isinstance(path, str) else PurePath(path).as_posix()
+        if key in self:
+            raise ProjectError(_texts()["item_duplicate"].format(path=key, manifest=_item()["manifest"]))
+        self[key] = data
+
+
+def write_item(target: Path, files: dict[str, bytes], item_type: str | None = None, name: str | None = None) -> Path:
+    keys = _item()
+    about = {keys["type"]: item_type, keys["name"]: name}
+    for key, value in about.items():
+        if not _about(value):
+            raise ProjectError(_texts()["item_about"].format(value=value, key=key))
+    listed = []
+    with staged_directory(target) as stage:
+        for number, path in enumerate(sorted(files), 1):
+            if not _published(path):
+                raise ProjectError(_texts()["item_path"].format(path=path, target=target))
+            stored = _stored_name(number, path, keys)
+            (stage / stored).write_bytes(files[path])
+            listed.append({keys["path"]: path, keys["file"]: stored})
+        manifest = {**{key: value for key, value in about.items() if value is not None}, keys["parts"]: listed}
+        textfiles.write(stage / keys["manifest"], json.dumps(manifest, indent=config.data(*datafiles.EXCHANGE_LAYOUT)["output"]["json_indent"]) + "\n")
+    return Path(target)
+
+
+def item_listing(folder: Path) -> tuple[str | None, str | None, list[tuple[str, str]]]:
+    keys, detail = _item(), _texts()["item_detail"]
+    folder = Path(folder)
+    try:
+        manifest = json.loads(read_shared(folder / keys["manifest"]))
+        if not isinstance(manifest, dict):
+            raise ValueError(detail["not_object"])
+        item_type, name = manifest.get(keys["type"]), manifest.get(keys["name"])
+        if not (_about(item_type) and _about(name)):
+            raise ValueError(detail["about"])
+        listed = _parts(manifest.get(keys["parts"]), keys, detail)
+    except (OSError, ValueError) as error:
+        raise ProjectError(_texts()["item_unreadable"].format(folder=folder, manifest=keys["manifest"], error=error)) from None
+    return item_type, name, listed
+
+
+def _parts(entries, keys: dict, detail: dict) -> list[tuple[str, str]]:
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+        raise ValueError(detail["parts"])
+    listed = [(entry.get(keys["path"]), entry.get(keys["file"])) for entry in entries]
+    if not all(isinstance(path, str) and isinstance(file, str) for path, file in listed):
+        raise ValueError(detail["parts"])
+    paths, stored = [path for path, _ in listed], [file for _, file in listed]
+    if len(set(paths)) != len(paths) or len(set(stored)) != len(stored) or keys["manifest"] in stored:
+        raise ValueError(detail["repeated"])
+    if not all(_published(path) for path in paths):
+        raise ValueError(detail["path"])
+    return listed
+
+
+def _about(value) -> bool:
+    return value is None or (isinstance(value, str) and bool(value))
+
+
+def read_item(folder: Path) -> tuple[str | None, str | None, dict[str, bytes]]:
+    item_type, name, listed = item_listing(folder)
+    files = {}
+    for path, stored in listed:
+        try:
+            files[path] = child_path(folder, stored).read_bytes()
+        except OSError as error:
+            raise ProjectError(_texts()["item_unreadable"].format(folder=folder, manifest=_item()["manifest"], error=error)) from None
+    return item_type, name, files
+
+
+def _published(path) -> bool:
+    if not isinstance(path, str) or not path or "\\" in path or "\x00" in path or PurePosixPath(path).is_absolute():
+        return False
+    return all(segment not in ("", ".", "..") for segment in path.split("/"))
+
+
+def _stored_name(number: int, path: str, keys: dict) -> str:
+    suffix = PurePosixPath(path).suffix
+    return str(number).zfill(int(keys["digits"])) + (suffix if re.fullmatch(keys["suffix"], suffix) else "")
+
+
+def _item() -> dict:
+    return config.data(*datafiles.EXCHANGE_LAYOUT)["stored_item"]
 
 
 def _files() -> dict:

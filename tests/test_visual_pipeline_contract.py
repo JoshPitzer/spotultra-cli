@@ -1,8 +1,8 @@
 import json
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from PIL import Image, ImageDraw
 from visual_test_support import prebound_catalog, staged_text, staged_visual
 
@@ -119,7 +119,7 @@ def test_admitted_visual_design_reaches_native_preview_with_its_effects(catalog_
     view = preview_assembly.template_library(template, bound)
     view["layout"]["slots"][0]["visual"] = library_appearance.normalized_style(bound, style, generated, view["visuals"])
     built = writer.write(report, model, tmp_path / "native", view, "powerbi://example/Preview", outline=True)
-    natives = [json.loads(path.read_text())["visual"] for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    natives = [json.loads(path.read_text())["visual"] for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     assert len(natives) == 1
     native = natives[0]
     assert native["visualType"] == registry[name]["visual"]

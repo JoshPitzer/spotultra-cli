@@ -1,6 +1,6 @@
 import json
-from pathlib import Path
 
+from pbip_test_support import published_tree
 from text_test_support import ENCODING
 from visual_test_support import template_rules
 
@@ -28,7 +28,7 @@ def _texts(project_dir, report_dir, tmp_path, held: list[dict]) -> list[dict]:
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )
-    first = sorted(Path(built["folder"]).glob("definition/pages/*"))[0]
+    first = sorted(published_tree(built["folder"], tmp_path).glob("definition/pages/*"))[0]
     found = [json.loads(path.read_text()) for path in first.glob("visuals/*/visual.json")]
     return sorted((visual for visual in found if visual["visual"]["visualType"] == "textbox"), key=lambda visual: visual["position"]["y"])
 
@@ -65,7 +65,9 @@ def test_slotted_text_fit_uses_each_pages_replacement_after_transform_and_spacin
     assert len(built["warnings"]) == 1
     warning = built["warnings"][0]
     assert "page 'ßßßßß' title" in warning and "52px-wide slot" in warning and "px wide and needs" in warning
-    visuals = [json.loads(path.read_text(encoding=ENCODING)) for path in built["folder"].glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [
+        json.loads(path.read_text(encoding=ENCODING)) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")
+    ]
     assert sorted(_words(visual)[0] for visual in visuals) == ["G\u2009O", "\u2009".join("S" * 10)]
     assert all(visual["position"]["width"] == 52 and visual["position"]["height"] == 32 for visual in visuals)
 

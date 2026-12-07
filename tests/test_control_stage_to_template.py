@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from PIL import Image, ImageDraw
 from visual_test_support import template_rules
 
@@ -143,7 +143,7 @@ def test_reviewed_control_image_defines_native_children_without_promotion_interp
         outline=True,
     )
     items = sorted(
-        (json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")),
+        (json.loads(path.read_text()) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")),
         key=lambda item: item["position"]["x"],
     )
     assert len(items) == 4

@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 from ... import config, datafiles, textfiles
 from ...core import checks as checks_spec
-from ...core import dax, settings
+from ...core import dax, pbip, settings
 from ...core.catalog.layout import REPORT_KIND
 from ...core.project import BUILD_DIR, CHECKS_FILE, Project
 from ...core.report import query as report_query
@@ -49,8 +49,8 @@ def run(project: Project, work: target.Work, include_report: bool = True, full: 
         loaded = [{**c, **({written: dax.quote_tables(str(c[written]), tables)} if written in c else {})} for c in checks_spec.load(project.path(CHECKS_FILE))]
         types = {(t.name.lower(), c.name.lower()): c.type for t in model.tables for c in t.columns}
         planned["checks"] = _plan_checks(queries, loaded, types)
-    report_glob = layout.names()["item_folder"].format(name="*", type=layout.item_type(REPORT_KIND))
-    report_dir = next(project.path(BUILD_DIR).glob(report_glob), None) if include_report and "visuals" in parts else None
+    built = pbip.folder(project.path(BUILD_DIR), REPORT_KIND)
+    report_dir = built if include_report and "visuals" in parts and built.is_dir() else None
     if report_dir:
         planned["visuals"] = _plan_visuals(queries, report_dir)
     ask = [runs.Ask("queries", found.arguments(), request=queries.request(), own=found.own)] if queries.entries else []

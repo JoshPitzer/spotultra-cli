@@ -16,14 +16,22 @@ def lakehouse_path(workspace: str, lakehouse: str, relative: str) -> str:
     return root + layout["separator"] + relative
 
 
+def payload_folder(kit_run: str) -> str:
+    payloads = names.route()["payloads"]
+    return payloads["request"].format(digest=_digest(kit_run, payloads["request_digest_chars"]))
+
+
 def request_file(kit_run: str) -> str:
     return names.route()["lakehouse"]["request"].format(run_id=kit_run)
 
 
 def source_request_file(kit_run: str, body: dict) -> str:
     place = names.route()["lakehouse"]
-    digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[: place["digest_hex_chars"]]
-    return place["source_request"].format(run_id=kit_run, digest=digest)
+    return place["source_request"].format(run_id=kit_run, digest=_digest(json.dumps(body, sort_keys=True), place["digest_hex_chars"]))
+
+
+def _digest(text: str, chars: int) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:chars]
 
 
 def result_file(kit_run: str) -> str:

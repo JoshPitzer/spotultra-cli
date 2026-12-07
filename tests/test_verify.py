@@ -12,6 +12,7 @@ from spotultra.commands.develop import verify
 from spotultra.commands.shared import state, target
 from spotultra.commands.shared.publish import building, loading
 from spotultra.commands.shared.session import opening
+from spotultra.core import storage
 from spotultra.core.catalog import records as catalog_records
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.report import pbir
@@ -65,7 +66,7 @@ def _verify(tenant, project, **options):
 
 
 def test_measure_only_visuals_merge_by_filter_set(built_report):
-    folder = next(built_report.path("build").glob("*.Report"))
+    folder = built_report.path("build") / "Report"
     singles = list(report_query.visual_queries(folder))
     units = report_query.grouped_queries(folder)
     measure_only = [label for label, q in singles if q.startswith("EVALUATE CALCULATETABLE(ROW(")]
@@ -78,7 +79,7 @@ def test_measure_only_visuals_merge_by_filter_set(built_report):
 
 
 def test_grouped_results_match_one_query_per_visual(built_report, tenant):
-    folder = next(built_report.path("build").glob("*.Report"))
+    folder = built_report.path("build") / "Report"
     _stub(tenant)
     grouped = _verify(tenant, built_report, full=True, parts=("visuals",))["visuals"]
     single = {"ok": 0, "empty": [], "errors": [], "slow": []}
@@ -88,7 +89,7 @@ def test_grouped_results_match_one_query_per_visual(built_report, tenant):
 
 
 def test_failing_group_falls_back_per_visual(built_report, tenant):
-    folder = next(built_report.path("build").glob("*.Report"))
+    folder = built_report.path("build") / "Report"
     sent = _stub(tenant, fail=lambda q: "[Orders (card)]" in q and "SUMMARIZECOLUMNS" not in q)
     result = _verify(tenant, built_report, full=True, parts=("visuals",))["visuals"]
     assert len(result["errors"]) == 1 and result["errors"][0]["type"] == "cardVisual"
@@ -190,7 +191,7 @@ def test_details_keep_structured_entries(built_report, tenant):
 
 
 def test_visual_descriptor_is_hashable_and_immutable(built_report):
-    folder = next(built_report.path("build").glob("*.Report"))
+    folder = built_report.path("build") / "Report"
     visual, _ = next(report_query.visual_queries(folder))
     assert {visual: 1}[visual] == 1
     with pytest.raises(FrozenInstanceError):
@@ -198,7 +199,7 @@ def test_visual_descriptor_is_hashable_and_immutable(built_report):
 
 
 def test_visual_queries_sent_match_grouped_units(built_report, tenant):
-    folder = next(built_report.path("build").glob("*.Report"))
+    folder = built_report.path("build") / "Report"
     _stub(tenant)
     result = _verify(tenant, built_report, parts=("visuals",))
     assert result["queries"] == len(report_query.grouped_queries(folder))
@@ -379,18 +380,19 @@ def test_summary_says_how_many_slicer_defaults_verify_did_not_apply():
 
 
 def test_slicer_defaults_counts_the_filters_named_for_their_slicer(tmp_path):
-    visual_dir = tmp_path / "definition" / "pages" / "p1" / "visuals" / "p1_v01"
-    visual_dir.mkdir(parents=True)
-    (visual_dir.parent.parent / "page.json").write_text(json.dumps({"name": "p1", "displayName": "Overview"}))
     default = pbir.categorical_filter("p1_sp1_v01", "Customer", "Segment", ["'A'"])
     other = pbir.categorical_filter("p1_pf0", "Customer", "Region", ["'West'"])
     container = {"name": "p1_v01", "visual": {"visualType": "slicer"}, "filterConfig": {"filters": [default, other]}}
-    (visual_dir / "visual.json").write_text(json.dumps(container))
-    assert report_query.slicer_defaults(tmp_path) == 1
+    files = {
+        "definition/pages/p1/page.json": json.dumps({"name": "p1", "displayName": "Overview"}).encode(),
+        "definition/pages/p1/visuals/p1_v01/visual.json": json.dumps(container).encode(),
+    }
+    folder = storage.write_item(tmp_path / "Report", files, "Report", "Shop")
+    assert report_query.slicer_defaults(folder) == 1
 
 
 def test_slow_visual_is_reported_with_its_seconds(built_report, tenant):
-    folder = next(built_report.path("build").glob("*.Report"))
+    folder = built_report.path("build") / "Report"
     rules_file = catalog_records.report_template_dir(catalog_roots.catalog_root()) / "rules.yaml"
     rules = yaml.safe_load(rules_file.read_text())
     rules["verify"]["slow_seconds"] = 0.1

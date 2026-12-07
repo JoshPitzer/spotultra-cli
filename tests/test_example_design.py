@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from PIL import Image, ImageDraw
 from visual_test_support import prebound_catalog, staged_slicer, staged_visual, template_rules
 
@@ -59,8 +59,8 @@ def _choose(identity):
     example.run(identity, "layers", None, None, "slicers", design=json.dumps(slicers))
 
 
-def _visuals(built):
-    return [json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+def _visuals(built, tmp_path):
+    return [json.loads(path.read_text()) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
 
 
 def test_review_requires_client_design_choices_and_invalid_choices_write_nothing(catalog_root, tmp_path, monkeypatch):
@@ -107,7 +107,7 @@ def test_reviewed_mixed_slicer_design_flows_through_template_and_real_report(cat
         "powerbi://example/Test",
         "11111111-1111-1111-1111-111111111111",
     )
-    visuals = _visuals(built)
+    visuals = _visuals(built, tmp_path)
     filters = sorted((item for item in visuals if "licer" in item["visual"]["visualType"]), key=lambda item: (item["position"]["y"], item["position"]["x"]))
     assert [item["visual"]["visualType"] for item in filters] == ["slicer", "slicer", "advancedSlicerVisual"]
     fills = [item["visual"]["visualContainerObjects"]["background"][0]["properties"]["color"]["solid"]["color"]["expr"]["Literal"]["Value"] for item in filters]

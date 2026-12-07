@@ -1,8 +1,8 @@
 import copy
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from PIL import Image
 from visual_test_support import template_rules
 
@@ -80,7 +80,7 @@ def _build(project_dir, tmp_path, group=None, *, outline=True, bindings=None, as
     original = copy.deepcopy(spec)
     built = writer.write(spec, model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111", outline=outline)
     assert template == before and spec == original
-    visuals = [json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    visuals = [json.loads(path.read_text()) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     return built, sorted(visuals, key=lambda item: item["position"]["z"])
 
 
@@ -128,9 +128,10 @@ def test_preview_renders_saved_header_surface_text_and_image_without_placeholder
     assert _props(sample, "general")["paragraphs"][0]["textRuns"][0]["value"] == "Example update time"
     assert any("metadata_value" in note and "sample" in note for note in built["warnings"])
     assert _props(image, "general")["imageUrl"]["expr"]["ResourcePackageItem"]["ItemName"] == "header-symbol.png"
-    registered = Path(built["folder"]) / "StaticResources" / "RegisteredResources" / "header-symbol.png"
+    tree = published_tree(built["folder"], tmp_path)
+    registered = tree / "StaticResources" / "RegisteredResources" / "header-symbol.png"
     assert registered.is_file()
-    report = json.loads((Path(built["folder"]) / "definition/report.json").read_text())
+    report = json.loads((tree / "definition/report.json").read_text())
     assert any(item["name"] == "header-symbol.png" for item in report["resourcePackages"][0]["items"])
     assert [(item["position"]["x"], item["position"]["y"]) for item in visuals] == [(24, 24), (80, 30), (80, 60), (35, 40)]
     assert all(_literal(_props(item, "dropShadow", container=True), "show") == "false" for item in (shape, caption, sample, image))

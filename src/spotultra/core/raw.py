@@ -130,7 +130,7 @@ def _store(home: Path, content: bytes, pattern: str, kind: str, name: str, origi
     for label, other in elsewhere.items():
         if other != home and present(other) and sha in hashes(other):
             raise DuplicateContent(texts["held_elsewhere"].format(sha=sha, label=label))
-    file = f"{RAW_DIR}/{pattern.format(sha=sha)}"
+    file = _raw_file(home, pattern, sha)
     storage.atomic_write(home / file, content)
     entry = {keys["sha256"]: sha, keys["file"]: file, keys["kind"]: kind, keys["name"]: name, keys["added_utc"]: config.now(), keys["from"]: origin}
     data[keys["documents"]].append(entry)
@@ -140,6 +140,11 @@ def _store(home: Path, content: bytes, pattern: str, kind: str, name: str, origi
         (home / file).unlink(missing_ok=True)
         raise
     return entry
+
+
+def _raw_file(home: Path, pattern: str, sha: str) -> str:
+    short = f"{RAW_DIR}/{pattern.format(sha=sha[: _files()['raw_hash_chars']])}"
+    return short if not (home / short).exists() else f"{RAW_DIR}/{pattern.format(sha=sha)}"
 
 
 def _expand(paths: list[str]) -> list[Path]:

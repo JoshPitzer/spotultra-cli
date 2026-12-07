@@ -2,9 +2,9 @@ import copy
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.cli import app
@@ -96,7 +96,7 @@ def _build(project_dir, report_dir, tmp_path, items, outline=True, bindings=None
     )
     assert template == before
     found = []
-    for page in sorted(Path(built["folder"]).glob("definition/pages/*")):
+    for page in sorted(published_tree(built["folder"], tmp_path).glob("definition/pages/*")):
         if page.is_dir():
             visuals = [json.loads(path.read_text()) for path in page.glob("visuals/*/visual.json")]
             found.append(sorted(visuals, key=lambda item: (item["position"]["y"], item["position"]["x"])))
@@ -372,7 +372,7 @@ def test_native_controls_pass_the_report_validator(project_dir, report_dir, tmp_
     items = [_button("information", [30, 30, 70, 70]), _button("reset_view", [80, 30, 250, 70], "Reset all filters", "back"), _text()]
     built, _ = _build(project_dir, report_dir, tmp_path, items)
     out = tmp_path / "validate.json"
-    subprocess.run([cli, "validate", str(built["folder"]), "--out", str(out)], capture_output=True, text=True, check=False)
+    subprocess.run([cli, "validate", str(published_tree(built["folder"], tmp_path)), "--out", str(out)], capture_output=True, text=True, check=False)
     data = json.loads(out.read_text())["data"]
     errors = {code: group for code, group in data.get("diagnostics", {}).items() if group["severity"] == "error" and code != "PBIR_PLATFORM_MISSING"}
     assert not errors, {code: group["items"][0].get("message") for code, group in errors.items()}

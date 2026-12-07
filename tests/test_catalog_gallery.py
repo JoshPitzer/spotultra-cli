@@ -1,8 +1,8 @@
 import json
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.commands.design.templates.library import loading as library_loading
 from spotultra.commands.design.templates.preview import assembly as preview_assembly
@@ -23,17 +23,18 @@ def test_ready_catalog_gallery_emits_every_advertised_native_type_with_one_model
     before = deepcopy((model, bound.summary(), bound.components))
     report = preview_assembly.gallery(model, bound, library)
     built = writer.write(report, model, tmp_path, library, "powerbi://example/Test", outline=True)
-    visuals = [json.loads(path.read_text())["visual"] for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    folder = published_tree(built["folder"], tmp_path / "tree")
+    visuals = [json.loads(path.read_text())["visual"] for path in folder.glob("definition/pages/*/visuals/*/visual.json")]
     inventory = library_loading.mapping(catalog_content.preview_dir(catalog_root) / "native-inventory.yaml")
     expected = {entry["native"] for entry in inventory["visuals"] if entry["status"] == "ready"}
     assert expected <= {visual["visualType"] for visual in visuals}
     assert built["pages"] == len(expected)
     assert built["bookmarks"] == 3
     assert (model, bound.summary(), bound.components) == before
-    data = json.loads((built["folder"] / "definition/report.json").read_text())
+    data = json.loads((folder / "definition/report.json").read_text())
     resources = data["resourcePackages"][0]["items"]
     assert any(item["name"] == "catalog-regions.topojson" and item["type"] == "ShapeMap" for item in resources)
-    connection = json.loads((built["folder"] / "definition.pbir").read_text())["datasetReference"]["byConnection"]["connectionString"]
+    connection = json.loads((folder / "definition.pbir").read_text())["datasetReference"]["byConnection"]["connectionString"]
     assert model.name in connection
     assert built["warnings"] == []
 

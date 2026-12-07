@@ -4,6 +4,7 @@ import pytest
 import yaml
 from catalog_test_support import MODEL_PROJECT, SOURCES_AS_M, WORKSPACE
 from exchange_test_support import drive, replay
+from pbip_test_support import published_tree
 from text_test_support import read_utf8
 
 from spotultra.commands.shared import state
@@ -256,7 +257,7 @@ def test_ambiguous_sku_parents_are_reported_without_drafting_a_relationship(proj
 
 
 @pytest.mark.parametrize("tail,expected", [(["D"], True), (["A"], False), ([None], False)])
-def test_sampled_parent_gets_a_targeted_full_key_check(project_dir, fake, tenant, tail, expected):
+def test_sampled_parent_gets_a_targeted_full_key_check(project_dir, fake, tenant, tmp_path, tail, expected):
     _settings(project_dir, "source: {template: adls-csv, params: {SourceUrl: u}, sample_rows: 2}")
     fake.listed = [{"Name": "Orders"}, {"Name": "Products"}]
     fake.columns = {0: ["SKU"], 1: ["SKU"]}
@@ -276,7 +277,7 @@ def test_sampled_parent_gets_a_targeted_full_key_check(project_dir, fake, tenant
     assert result["joins"] == int(expected)
     assert len(captured) == 1 and "'_ParentKeys'" in captured[0] and "COUNTROWS(__parent) = COUNTROWS(__keys)" in captured[0]
     folder = opening.open_project(project_dir).work / "discovery"
-    definition = next(folder.glob("*.SemanticModel/definition/tables/_ParentKeys.tmdl")).read_text()
+    definition = (published_tree(folder / "SemanticModel", tmp_path) / "definition" / "tables" / "_ParentKeys.tmdl").read_text()
     assert 'Table.SelectColumns(SourceItem1, {"SKU"})' in definition and "SourceItem0" not in definition
     assert _changes(tenant).count("refresh_model") == 3
 
@@ -536,18 +537,18 @@ KINDS = [
 ]
 
 
-def _expressions(project_dir) -> str:
-    return (opening.open_project(project_dir).work / "discovery" / "Shop Discovery.SemanticModel" / "definition" / "expressions.tmdl").read_text()
+def _expressions(project_dir, tmp_path) -> str:
+    return (published_tree(opening.open_project(project_dir).work / "discovery" / "SemanticModel", tmp_path) / "definition" / "expressions.tmdl").read_text()
 
 
 @pytest.mark.parametrize(("given", "table_m", "listed", "filled"), KINDS, ids=["navigation", "url", "position"])
-def test_discover_lists_then_profiles_each_item_as_literal_m(project_dir, fake, tenant, given, table_m, listed, filled):
+def test_discover_lists_then_profiles_each_item_as_literal_m(project_dir, fake, tenant, tmp_path, given, table_m, listed, filled):
     _settings(project_dir, "source: " + json.dumps({**given, "table_m": table_m}))
     fake.listed = listed
     result = _discover(tenant, project_dir)
     assert [tool for tool, _ in tenant.calls] == ROUNDS + ROUNDS
     assert result["tables"] == 2 and "resumed" not in result
-    written = _expressions(project_dir)
+    written = _expressions(project_dir, tmp_path)
     assert all(m in written for m in filled), written
     assert not mcode.PLACEHOLDER.search(written) and "Record.Field(row" not in written
     saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
@@ -622,7 +623,7 @@ def test_an_empty_connection_profile_satisfies_the_catalog(catalog_root, tenant,
     assert profiled["tables"] == 0 and summaries.profiled(catalog_root, cid)
 
 
-def test_each_listed_value_is_written_in_its_own_kind_in_discovery_and_in_the_model(project_dir, fake, tenant):
+def test_each_listed_value_is_written_in_its_own_kind_in_discovery_and_in_the_model(project_dir, fake, tenant, tmp_path):
     from spotultra.commands.shared.publish import navigation
     from spotultra.core import project
 
@@ -638,7 +639,7 @@ def test_each_listed_value_is_written_in_its_own_kind_in_discovery_and_in_the_mo
     fake.listed = [{**values, **{f"{k} Kind": v for k, v in kinds.items()}}]
     _discover(tenant, project_dir)
     written = 'Source{[Index = 0, Active = true, Day = #date(2024, 1, 31), Name = "Sheet1"]}[Data]'
-    assert written in _expressions(project_dir)
+    assert written in _expressions(project_dir, tmp_path)
     saved = json.loads((opening.open_project(project_dir).work / "discovery" / "profile.json").read_text())
     assert saved["tables"][0]["source"] == values and saved["tables"][0]["source_kinds"] == kinds
     navigate = navigation.model_source(opening.open_project(project_dir))["navigate"]
@@ -731,7 +732,7 @@ def test_project_discover_reuses_sql_inventory_after_ordinary_connection_repair(
 
 
 @pytest.mark.parametrize("native", [False, True])
-def test_connector_preview_uses_catalog_limit_and_keeps_full_read_out_of_discovery(project_dir, fake, tenant, catalog_root, native, capsys):
+def test_connector_preview_uses_catalog_limit_and_keeps_full_read_out_of_discovery(project_dir, fake, tenant, catalog_root, native, capsys, tmp_path):
     path = catalog_root / "_settings" / "discovery.yaml"
     discovery = yaml.safe_load(path.read_text())
     discovery["sample_rows"] = 7
@@ -749,7 +750,7 @@ def test_connector_preview_uses_catalog_limit_and_keeps_full_read_out_of_discove
     assert code == 0 and not tenant.calls and "up to 7 rows" in pause["needs_user"]["text"], error
     code, result, error = drive(pause["needs_user"]["then"][1:], tenant, capsys)
     assert code == 0 and result["tables"] == 1, error
-    expressions = _expressions(project_dir)
+    expressions = _expressions(project_dir, tmp_path)
     assert "FullExport(" not in expressions and "Table.FirstN(t, 7)" in expressions
     if native:
         assert 'NativeSample("T", n))(7)' in expressions and "ReadPage(" not in expressions

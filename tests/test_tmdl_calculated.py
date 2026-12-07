@@ -1,4 +1,5 @@
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.core.model import tmdl
 from spotultra.core.model.parsing import table_spec
@@ -17,7 +18,7 @@ def _parameter(table_name: str, fields: list) -> Table:
 
 
 def _write(tmp_path, tables: list[Table]):
-    root = tmdl.write(Model("Calculated", tables), tmp_path / "out")
+    root = published_tree(tmdl.write(Model("Calculated", tables), tmp_path / "out"), tmp_path / "tree")
     definition = root / "definition"
     files = dict(zip([t.name for t in tables], tmdl.file_names([t.name for t in tables]), strict=True))
     return {n: (definition / "tables" / f"{f}.tmdl").read_text() for n, f in files.items()}, (definition / "database.tmdl").read_text()
@@ -181,7 +182,7 @@ def test_model_without_dax_or_fields_is_written_as_before(tmp_path):
         "Product Line", "", [Column("Product Key", "int64", source="ProductID")], mode="directQuery", entity="DimProduct", schema="dbo", expression="Source"
     )
     model = Model("Golden", [sales, product], dict(SOURCE), [Relationship("Sales", "Id", "Product Line", "Product Key")])
-    root = tmdl.write(model, tmp_path / "out")
+    root = published_tree(tmdl.write(model, tmp_path / "out"), tmp_path / "tree")
     written = {p.relative_to(root).as_posix(): p.read_text().split("\n") for p in root.rglob("*") if p.is_file()}
     assert written == {
         "definition.pbism": ['{"version": "4.0", "settings": {}}', ""],

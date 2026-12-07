@@ -39,7 +39,7 @@ def ask_kit(
 ) -> tuple[dict | None, str | None]:
     route, arguments, requests = kit_names.route(), layout.tools()["arguments"], layout.tools()["requests"]
     kinds, (kind, item, own) = route["kinds"], job
-    folder = route["payloads"]["request"].format(run_id=kit_run)
+    folder = request.payload_folder(kit_run)
     file = file or request.request_file(kit_run)
     given = {route["parameter"]: request.lakehouse_path(workspace, lakehouse, file), **parameters}
     asks = [

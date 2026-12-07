@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -40,7 +40,7 @@ def _emit(project_dir, tmp_path, entries, names):
         settings.report_template_in(folder),
         "powerbi://example/Test",
     )
-    path = Path(result["folder"])
+    path = published_tree(result["folder"], tmp_path)
     pages = [
         sorted((json.loads(file.read_text()) for file in pg.glob("visuals/*/visual.json")), key=lambda v: v["position"]["tabOrder"])
         for pg in sorted((path / "definition/pages").iterdir())

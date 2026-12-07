@@ -1,16 +1,17 @@
 import hashlib
-import json
 from collections import Counter
 from pathlib import Path
 
-from .... import config, datafiles, textfiles
+from .... import config, datafiles
 from ....core import pbip, settings, storage
 from ....core.catalog import content as catalog_content
 from ....core.catalog import examples as catalog_examples
 from ....core.catalog import records as catalog_records
 from ....core.catalog import templates as catalog_templates
+from ....core.catalog.layout import REPORT_KIND
 from ....core.design import constants
 from ....core.design.framing import loading as framing_loading
+from ....core.report import query as report_query
 from ....errors import ProjectError
 from ..example import layout as example_layout
 from ..example import staging, transaction
@@ -104,19 +105,9 @@ def _source_components(record: dict) -> dict:
     return result
 
 
-def _json(path: Path) -> dict:
-    try:
-        data = json.loads(textfiles.read(path))
-    except (OSError, ValueError) as exc:
-        raise ProjectError(_messages()["unreadable"].format(path=path, error=exc)) from None
-    if not isinstance(data, dict):
-        raise ProjectError(_messages()["not_object"].format(path=path))
-    return data
-
-
 def _built_page(root: Path, template_id: str, template_sha: str, page: str | None):
     messages, names, pbir = _messages(), _names(), _pbir()
-    saved, files, comparison = names["preview_state"], pbir["files"], names["template_comparison"]
+    saved, comparison = names["preview_state"], names["template_comparison"]
     home = catalog_content.preview_dir(root)
     build = home / stored.WORK_DIR / stored.BUILD_DIR
     if build.resolve() != build:
@@ -125,12 +116,12 @@ def _built_page(root: Path, template_id: str, template_sha: str, page: str | Non
         known = stored.read(home)
         if not known.get(saved["report_id"]) or known.get(saved["report_template"]) != template_id:
             raise ProjectError(messages["not_deployed"].format(template=template_id))
-        receipt, folder = _built_folder(build, known, saved, files, messages, template_id, template_sha)
+        receipt, folder = _built_folder(build, known, saved, messages, template_id, template_sha)
         digest = pbip.digest(pbip.bind_for_service(pbip.parts(folder), known[names["records"]["model_id"]]))
         if receipt and receipt.get(saved["sha256"]) != digest:
             raise ProjectError(messages["build_changed"])
-        selected, pages, page_keys = _page_of(folder, pbir, files, messages, page)
-        native = _native_visuals(comparison, pbir, pages, files, selected, page_keys, names)
+        selected, visuals, page_keys = _page_of(folder, pbir, messages, page)
+        native = _native_visuals(comparison, pbir, visuals, names)
         mapping = receipt[saved["slot_visuals"]].get(selected[page_keys["name"]]) if receipt else None
         if receipt and not mapping:
             raise ProjectError(messages["page_unslotted"])
@@ -144,7 +135,7 @@ def _built_page(root: Path, template_id: str, template_sha: str, page: str | Non
         )
 
 
-def _built_folder(build, known, saved, files, messages, template_id, template_sha) -> tuple:
+def _built_folder(build, known, saved, messages, template_id, template_sha) -> tuple:
     receipt = known.get(saved["report_build"])
     if receipt is not None:
         if not isinstance(receipt, dict) or not isinstance(receipt.get(saved["slot_visuals"]), dict):
@@ -153,33 +144,38 @@ def _built_folder(build, known, saved, files, messages, template_id, template_sh
             raise ProjectError(messages["template_changed"].format(template=template_id))
         folder = storage.child_path(build, receipt.get(saved["folder"]))
     else:
-        reports = sorted(build.glob(f"*{files['report_suffix']}"))
-        if len(reports) != 1:
+        folder = pbip.folder(build, REPORT_KIND)
+        if not folder.is_dir():
             raise ProjectError(messages["build_unknown"])
-        folder = reports[0]
     if not folder.is_dir() or folder.resolve() != folder or any(p.is_symlink() for p in folder.rglob("*")):
         raise ProjectError(messages["build_unusable"])
     return receipt, folder
 
 
-def _page_of(folder, pbir, files, messages, page) -> tuple:
+def _page_of(folder, pbir, messages, page) -> tuple:
     page_keys, order = pbir["page"], pbir["pages"]
-    pages = folder / files["definition_folder"] / files["pages_folder"]
-    metadata = _json(pages / files["pages"])
-    available = [_json(storage.child_path(pages, key) / files["page"]) for key in metadata[order["page_order"]]]
-    which = page or metadata[order["active_page_name"]]
-    hits = [p for p in available if which in (p[page_keys["name"]], p[page_keys["display_name"]])]
+    try:
+        metadata, contents = report_query.report_contents(folder)
+    except ValueError as exc:
+        raise ProjectError(messages["unreadable"].format(path=folder, error=exc)) from None
+    if not isinstance(metadata, dict) or not all(isinstance(p, dict) and all(isinstance(v, dict) for v in held) for p, held in contents):
+        raise ProjectError(messages["not_object"].format(path=folder))
+    by_name = {p.get(page_keys["name"]): (p, held) for p, held in contents}
+    try:
+        available = [by_name[key] for key in metadata[order["page_order"]]]
+    except (KeyError, TypeError) as exc:
+        raise ProjectError(messages["unreadable"].format(path=folder, error=exc)) from None
+    which = page or metadata.get(order["active_page_name"])
+    hits = [(p, held) for p, held in available if which in (p[page_keys["name"]], p[page_keys["display_name"]])]
     if len(hits) != 1:
-        raise ProjectError(messages["page"].format(pages=config.listed(str((p[page_keys["display_name"]], p[page_keys["name"]])) for p in available)))
-    selected = hits[0]
-    return selected, pages, page_keys
+        raise ProjectError(messages["page"].format(pages=config.listed(str((p[page_keys["display_name"]], p[page_keys["name"]])) for p, _ in available)))
+    selected, visuals = hits[0]
+    return selected, visuals, page_keys
 
 
-def _native_visuals(comparison, pbir, pages, files, selected, page_keys, names) -> list:
+def _native_visuals(comparison, pbir, visuals, names) -> list:
     native, own, visual_keys = [], comparison["native"], pbir["visual_config"]
-    visuals_dir = storage.child_path(pages, selected[page_keys["name"]]) / files["visuals_folder"]
-    for path in sorted(visuals_dir.glob(f"*/{files['visual']}")):
-        data = _json(path)
+    for data in visuals:
         visual = data.get(pbir["visual"]["visual"], {})
         native.append(
             {

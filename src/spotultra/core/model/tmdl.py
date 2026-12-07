@@ -3,10 +3,10 @@ import json
 import re
 import textwrap
 from dataclasses import replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from ... import config, datafiles, textfiles
-from .. import dax, storage
+from .. import dax, pbip, storage
 from . import policy
 from .semantic import Column, Measure, Model, Table
 
@@ -21,21 +21,19 @@ def name(n: str) -> str:
 def write(model: Model, out_dir: Path) -> Path:
     words = _words()
     files = words["files"]
-    target = storage.child_path(out_dir, model.name, "." + config.data(*datafiles.EXCHANGE_KINDS)[ITEM_KIND])
-    with storage.staged_directory(target) as root:
-        definition = root / files["definition"]
-        tables_dir = definition / files["tables"]
-        tables_dir.mkdir(parents=True)
-        textfiles.write(root / files["pbism"], json.dumps(words["pbism"]) + "\n")
-        textfiles.write(definition / files["database"], words["database"].format(level=_level(model, words)))
-        textfiles.write(definition / files["model"], _model(model))
-        if model.expressions:
-            textfiles.write(definition / files["expressions"], _expressions(model.expressions))
-        if model.relationships:
-            textfiles.write(definition / files["relationships"], _relationships(model))
-        for t, file_name in zip(model.tables, file_names([t.name for t in model.tables]), strict=True):
-            textfiles.write(tables_dir / words["table_file"].format(name=file_name), _table(_qualified(t, model)))
-    return target
+    out = storage.ItemFiles()
+    definition = PurePosixPath(files["definition"])
+    tables_dir = definition / files["tables"]
+    out.add(files["pbism"], textfiles.encode(json.dumps(words["pbism"]) + "\n"))
+    out.add(definition / files["database"], textfiles.encode(words["database"].format(level=_level(model, words))))
+    out.add(definition / files["model"], textfiles.encode(_model(model)))
+    if model.expressions:
+        out.add(definition / files["expressions"], textfiles.encode(_expressions(model.expressions)))
+    if model.relationships:
+        out.add(definition / files["relationships"], textfiles.encode(_relationships(model)))
+    for t, file_name in zip(model.tables, file_names([t.name for t in model.tables]), strict=True):
+        out.add(tables_dir / words["table_file"].format(name=file_name), textfiles.encode(_table(_qualified(t, model))))
+    return pbip.store(out_dir, ITEM_KIND, model.name, out)
 
 
 def file_names(names: list[str]) -> list[str]:

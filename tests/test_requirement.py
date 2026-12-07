@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from catalog_test_support import install_data_folder
 
+from spotultra import config, datafiles
 from spotultra.cli import app as cli_app
 from spotultra.cli import parser as cli_parser
 from spotultra.cli import reference as cli_reference
@@ -14,6 +15,8 @@ from spotultra.commands.setup.catalog import command as catalog_cmd
 from spotultra.core import requirement
 from spotultra.core.catalog import layout as catalog_layout
 from spotultra.errors import ProjectError
+
+HASH = config.data(*datafiles.EXCHANGE_LAYOUT)["catalog_files"]["raw_hash_chars"]
 
 
 @pytest.fixture
@@ -94,6 +97,31 @@ def test_cli_batch_keeps_order_reports_failures_and_can_be_retried(root, tmp_pat
     assert retry["failed"] == [] and len(json.loads(manifest.read_text())["documents"]) == 4
 
 
+def test_a_raw_item_whose_short_name_is_taken_is_stored_under_its_whole_hash(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None, "Sales Analytics")["requirement"]
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
+    doc = tmp_path / "notes.md"
+    doc.write_text("# Notes\n")
+    sha = hashlib.sha256(doc.read_bytes()).hexdigest()
+    (home / requirement.RAW_DIR / f"{sha[:HASH]}.md").write_text("another item that happens to share the start of its hash")
+    entry = requirement_cmd.run("add", rid, str(doc), None)
+    assert entry["file"] == f"raw/{sha}.md" and (home / entry["file"]).read_bytes() == doc.read_bytes()
+
+
+def test_a_catalog_stored_under_whole_hash_names_still_refuses_the_same_content(root, tmp_path):
+    rid = requirement_cmd.run("new", None, None, None, "Sales Analytics")["requirement"]
+    home = root / catalog_layout.REQUIREMENTS_DIR / rid
+    doc = tmp_path / "notes.md"
+    doc.write_text("# Notes\n")
+    sha = hashlib.sha256(doc.read_bytes()).hexdigest()
+    manifest = home / requirement.RAW_DIR / requirement.MANIFEST_FILE
+    (home / requirement.RAW_DIR / f"{sha}.md").write_bytes(doc.read_bytes())
+    held = {"sha256": sha, "file": f"raw/{sha}.md", "kind": "document", "name": doc.name, "added_utc": "2026-01-01T00:00:00Z", "from": str(doc)}
+    manifest.write_text(json.dumps({"documents": [held]}))
+    with pytest.raises(ProjectError, match="identical content"):
+        requirement_cmd.run("add", rid, str(doc), None)
+
+
 def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
     rid = requirement_cmd.run("new", None, None, None, "Sales Analytics")["requirement"]
     home = root / catalog_layout.REQUIREMENTS_DIR / rid
@@ -103,7 +131,7 @@ def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
     entry = requirement_cmd.run("add", rid, str(doc), None)
     assert (
         entry["sha256"] == sha
-        and entry["file"] == f"raw/{sha}.md"
+        and entry["file"] == f"raw/{sha[:HASH]}.md"
         and entry["kind"] == "document"
         and entry["name"] == doc.name
         and entry["from"] == str(doc.resolve())
@@ -116,13 +144,15 @@ def test_add_stores_raw_by_hash_and_refuses_duplicates(root, tmp_path):
     words = "We need to see which deals close in the next 30, 60 and 90 days."
     spoken = requirement_cmd.run("add", rid, None, words)
     tsha = hashlib.sha256(words.encode()).hexdigest()
-    assert spoken["kind"] == "transcript" and spoken["file"] == f"raw/{tsha}.transcript.md" and spoken["from"] == "conversation"
+    assert spoken["kind"] == "transcript" and spoken["file"] == f"raw/{tsha[:HASH]}.transcript.md" and spoken["from"] == "conversation"
     assert (home / spoken["file"]).read_text() == words
     with pytest.raises(ProjectError, match="identical content"):
         requirement_cmd.run("add", rid, None, words)
     manifest = json.loads((home / requirement.RAW_DIR / requirement.MANIFEST_FILE).read_text())
     assert [d["sha256"] for d in manifest["documents"]] == [sha, tsha] and all(d["added_utc"].endswith("Z") for d in manifest["documents"])
-    assert sorted(p.name for p in (home / requirement.RAW_DIR).iterdir()) == sorted([requirement.MANIFEST_FILE, f"{sha}.md", f"{tsha}.transcript.md"])
+    assert sorted(p.name for p in (home / requirement.RAW_DIR).iterdir()) == sorted(
+        [requirement.MANIFEST_FILE, f"{sha[:HASH]}.md", f"{tsha[:HASH]}.transcript.md"]
+    )
     duplicate_batch = requirement_cmd.run("add", rid, str(doc), words)
     assert [item["input"] for item in duplicate_batch["already_held"]] == [1, 2]
     with pytest.raises(ProjectError, match="at least one --file"):

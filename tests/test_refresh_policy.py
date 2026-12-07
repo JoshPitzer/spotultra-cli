@@ -1,4 +1,5 @@
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.core.model import declare, policy, tmdl
 from spotultra.core.model.semantic import Column, Model, RefreshPolicy, Table
@@ -55,7 +56,7 @@ def test_references_to_the_range_names_are_found_as_whole_names(m, found):
 
 
 def _written(tmp_path, tables: list[Table]) -> tuple[dict[str, str], str]:
-    root = tmdl.write(Model("Shop", tables), tmp_path / "out")
+    root = published_tree(tmdl.write(Model("Shop", tables), tmp_path / "out"), tmp_path / "tree")
     files = dict(zip([t.name for t in tables], tmdl.file_names([t.name for t in tables]), strict=True))
     definition = root / "definition"
     return {n: (definition / "tables" / f"{f}.tmdl").read_text() for n, f in files.items()}, (definition / "database.tmdl").read_text()

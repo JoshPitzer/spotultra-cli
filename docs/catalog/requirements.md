@@ -9,7 +9,7 @@ requirements/<requirement-id>/
   requirement.json       its id, name (what the deliverable is called), creation time and the data sources it draws on; later the project placement, workspace and authorization
   raw/
     manifest.json        each raw item: sha256, file, kind (document or transcript), name, added_utc, from
-    <sha256>.<ext>       a document as handed over; <sha256>.transcript.md holds the user's own words
+    <hash>.<ext>         a document as handed over; <hash>.transcript.md holds the user's own words. <hash> is the start of the item's sha256, the whole of it only if that start is taken; manifest.json names each file
   projects.json          the semantic-model and interactive-report project ids built from it
   feedback/              created empty by `requirement new`
 ```

@@ -8,6 +8,13 @@ from pathlib import Path
 from catalog_test_support import BOUND_MODEL
 
 
+def payload_files(source: Path | None) -> list[tuple[str, bytes]]:
+    if source is None:
+        return []
+    listed = json.loads((source / "parts.json").read_text())["parts"]
+    return sorted((entry["path"], (source / entry["file"]).read_bytes()) for entry in listed)
+
+
 class Tenant:
     def __init__(self, data: Path):
         self.root = data / "downloads" / "cli"
@@ -119,9 +126,7 @@ class Tenant:
         if tool == "deploy_item":
             source = work / "payload" / arguments["payload"] if "payload" in arguments else None
             parts = [
-                {"path": f.relative_to(source).as_posix(), "payload": base64.b64encode(f.read_bytes()).decode(), "payloadType": "InlineBase64"}
-                for f in sorted(source.rglob("*") if source else [])
-                if f.is_file()
+                {"path": path, "payload": base64.b64encode(data).decode(), "payloadType": "InlineBase64"} for path, data in payload_files(source)
             ]
             self.sent.append((arguments["type"], arguments["display_name"], parts))
         if tool in self.failures:
@@ -173,8 +178,8 @@ class Tenant:
         elif tool == "list_capacities":
             values = {"capacities": self.capacities}
         elif tool == "write_onelake_file":
-            [file] = [f for f in (work / "payload" / arguments["payload"]).rglob("*") if f.is_file()]
-            self.onelake[arguments["path"]] = file.read_text()
+            [(_, data)] = payload_files(work / "payload" / arguments["payload"])
+            self.onelake[arguments["path"]] = data.decode()
             values = {"path": arguments["path"]}
         elif tool == "run_item_job":
             from spotultra.core.kit import request as kit_request

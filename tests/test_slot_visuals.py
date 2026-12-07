@@ -1,8 +1,8 @@
 import copy
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.core import settings
 from spotultra.core.catalog import records as catalog_records
@@ -56,7 +56,7 @@ def _build(project_dir, tmp_path, chosen, content, palette_members=None):
         **({"palette_members": palette_members} if palette_members is not None else {}),
     )
     assert template == before and spec == original
-    found = [json.loads(path.read_text()) for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    found = [json.loads(path.read_text()) for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     return [item["visual"] for item in sorted(found, key=lambda item: item["position"]["y"])]
 
 

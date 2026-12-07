@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from catalog_test_support import BOUND_MODEL, WORKSPACE
 from exchange_test_support import drive, replay
+from pbip_test_support import published_tree
 
 from spotultra import config, datafiles
 from spotultra.commands.design.templates.preview import stored as preview_stored
@@ -14,6 +15,7 @@ from spotultra.commands.shared import target
 from spotultra.commands.shared.publish import deployment
 from spotultra.core import pbip
 from spotultra.core.catalog import content as catalog_content
+from spotultra.core.catalog.layout import REPORT_KIND
 
 
 def _part(path, value):
@@ -28,13 +30,12 @@ def _sent(tenant):
     return _binding(tenant.sent[-1][2])
 
 
-def _report(folder):
-    folder.mkdir(parents=True)
+def _report(out_dir):
     definition = {
         "version": "4.0",
         "datasetReference": {"byConnection": {"connectionString": "Data Source=desktop-only;Initial Catalog=Model With Spaces;semanticmodelid=old-model"}},
     }
-    (folder / "definition.pbir").write_text(json.dumps(definition))
+    folder = pbip.store(out_dir, REPORT_KIND, "Publication", {"definition.pbir": json.dumps(definition).encode()})
     return {"folder": str(folder), "pages": 1, "visuals": 1, "warnings": []}
 
 
@@ -62,28 +63,30 @@ def test_service_binding_requires_a_report_definition():
         pbip.bind_for_service([_part("definition.pbism", {})], "model")
 
 
-def test_direct_report_publication_uses_service_binding_and_preserves_local_build(report_dir, tenant, monkeypatch):
-    built = _report(report_dir / "build" / "Publication.Report")
-    local = Path(built["folder"], "definition.pbir").read_bytes()
+def test_direct_report_publication_uses_service_binding_and_preserves_local_build(report_dir, tenant, monkeypatch, tmp_path):
+    built = _report(report_dir / "build")
+    local = (published_tree(Path(built["folder"]), tmp_path) / "definition.pbir").read_bytes()
     monkeypatch.setattr(deployment, "build_report", lambda *args: built)
     replay(tenant, report_dir, lambda project, work: deployment.deploy_report(project, work), command="report")
     assert _sent(tenant)["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={BOUND_MODEL}"}}
-    assert Path(built["folder"], "definition.pbir").read_bytes() == local
+    assert (published_tree(Path(built["folder"]), tmp_path) / "definition.pbir").read_bytes() == local
 
 
-def test_preview_publication_uses_service_binding_and_preserves_local_build(catalog_root, tenant, capsys):
+def test_preview_publication_uses_service_binding_and_preserves_local_build(catalog_root, tenant, capsys, tmp_path):
     code, result, _ = drive(["report-template", "preview", "--workspace", WORKSPACE], tenant, capsys)
     assert code == 0
     home = catalog_content.preview_dir(catalog_root)
     sent = _sent(tenant)
     assert sent["datasetReference"] == {"byConnection": {"connectionString": f"semanticmodelid={result['model']['id']}"}}
-    folder = home / preview_stored.WORK_DIR / preview_stored.BUILD_DIR / f"{result['report']['name']}.Report"
+    stored = home / preview_stored.WORK_DIR / preview_stored.BUILD_DIR / "Report"
+    assert pbip.identify(stored) == ("Report", result["report"]["name"])
+    folder = published_tree(stored, tmp_path)
     local = json.loads((folder / "definition.pbir").read_text())
     assert "Data Source=" in local["datasetReference"]["byConnection"]["connectionString"]
 
 
 def test_ship_hashes_the_transmitted_binding_for_unchanged_detection(report_dir, tenant, monkeypatch):
-    built = _report(report_dir / "build" / "Publication.Report")
+    built = _report(report_dir / "build")
     monkeypatch.setattr(ship.building, "build_report", lambda *args: built)
     found = target.ModelTarget(WORKSPACE, BOUND_MODEL)
 

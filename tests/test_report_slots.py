@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.core import settings
@@ -109,7 +110,7 @@ def test_nested_slicer_paints_above_its_panel_without_changing_tab_order(project
     ]
     page = {"name": "Overview", "slicers": ["Customer[Segment]", "Order[Shipped]"], "visuals": [{"table": "Revenue", "values": ["Revenue"]}]}
     result = writer.write({"name": "Layered report", "pages": [page]}, model, tmp_path / "build", template, "test")
-    containers = [json.loads(path.read_text()) for path in result["folder"].rglob("visual.json")]
+    containers = [json.loads(path.read_text()) for path in published_tree(result["folder"], tmp_path).rglob("visual.json")]
     nested, unrelated, table = sorted(containers, key=lambda item: item["name"])
     assert [item["visual"]["visualType"] for item in (nested, unrelated, table)] == ["slicer", "slicer", "tableEx"]
     assert [item["position"]["tabOrder"] for item in (nested, unrelated, table)] == [100, 200, 300]

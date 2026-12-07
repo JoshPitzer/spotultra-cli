@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pbip_test_support import published_tree
 from PIL import Image, ImageDraw
 from visual_test_support import staged_visual
 
@@ -90,7 +91,7 @@ def test_plain_visual_named_appearance_flows_from_cli_stage_through_template_and
     library = preview_assembly.template_library(template, bound)
     spec = preview_assembly.composed({"name": "Proof", "pages": [{"name": "Overview"}]}, slots.read(library["layout"]["slots"]), bound)
     result = writer.write(spec, model, tmp_path / "out", library, "powerbi://example/Test", outline=True)
-    natives = [json.loads(path.read_text())["visual"] for path in Path(result["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    natives = [json.loads(path.read_text())["visual"] for path in published_tree(result["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json")]
     native = next(item for item in natives if item["visualType"] == "gauge")
     assert _properties(native["objects"], "labels")["fontFamily"]["expr"]["Literal"]["Value"] == "'Consolas'"
     assert _properties(native["objects"], "labels")["fontSize"]["expr"]["Literal"]["Value"] == "17D"

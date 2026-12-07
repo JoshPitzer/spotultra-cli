@@ -2,9 +2,9 @@ import copy
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from text_test_support import ENCODING
 from visual_test_support import template_rules
 
@@ -61,7 +61,7 @@ def _build(project_dir, report_dir, tmp_path, chosen, content=None, pages=1, wid
     built = writer.write(spec, model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
     assert template == before
     found = []
-    for page in sorted(Path(built["folder"]).glob("definition/pages/*")):
+    for page in sorted(published_tree(built["folder"], tmp_path).glob("definition/pages/*")):
         if page.is_dir():
             visuals = [json.loads(path.read_text(encoding=ENCODING)) for path in page.glob("visuals/*/visual.json")]
             found.append([item["visual"] for item in sorted(visuals, key=lambda item: item["position"]["y"])])
@@ -200,7 +200,7 @@ def test_staged_figures_pass_the_report_validator(project_dir, report_dir, tmp_p
         pytest.skip("powerbi-report-author not installed")
     built, _ = _build(project_dir, report_dir, tmp_path, [_style(), _style(10, "aboveValue", "right")], ["Revenue", "Orders"])
     out = tmp_path / "validate.json"
-    subprocess.run([cli, "validate", str(built["folder"]), "--out", str(out)], capture_output=True, text=True, check=False)
+    subprocess.run([cli, "validate", str(published_tree(built["folder"], tmp_path)), "--out", str(out)], capture_output=True, text=True, check=False)
     data = json.loads(out.read_text())["data"]
     errors = {code: group for code, group in data.get("diagnostics", {}).items() if group["severity"] == "error" and code != "PBIR_PLATFORM_MISSING"}
     assert not errors, {code: group["items"][0].get("message") for code, group in errors.items()}

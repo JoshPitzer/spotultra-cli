@@ -1,13 +1,14 @@
 from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.core import dax, settings
 from spotultra.core.catalog import roots as catalog_roots
 from spotultra.core.model import spec as model_spec
 from spotultra.core.model import tmdl
-from spotultra.errors import ProjectError, SpecError
+from spotultra.errors import SpecError
 
 
 def test_loads_model(project_dir):
@@ -63,7 +64,7 @@ def test_rejects_unknown_column_keys(project_dir):
 
 def test_writes_tmdl(project_dir, tmp_path):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=settings.rules(catalog_roots.catalog_root()))
-    root = tmdl.write(model, tmp_path / "out")
+    root = published_tree(tmdl.write(model, tmp_path / "out"), tmp_path / "tree")
     order = (root / "definition" / "tables" / "Order.tmdl").read_text()
     assert order.startswith("table Order\n")
     assert "\tcolumn Shipped\n\t\tdataType: dateTime\n\t\tformatString: yyyy-mm-dd" in order
@@ -238,7 +239,7 @@ def test_row_level_warning_skips_columns_that_build_on_dax_columns(tmp_path):
     assert any("Order[Band]" in w and "use only their own row" in w for w in warnings)
 
 
-def test_model_build_rejects_escaping_name_and_preserves_previous_on_error(project_dir, tmp_path, monkeypatch):
+def test_model_build_preserves_previous_on_error(project_dir, tmp_path, monkeypatch):
     model, _ = model_spec.load(project_dir / "model.yaml", rules=template_rules())
     out = tmp_path / "build"
     folder = tmdl.write(model, out)
@@ -251,14 +252,6 @@ def test_model_build_rejects_escaping_name_and_preserves_previous_on_error(proje
     with pytest.raises(OSError, match="failed table write"):
         tmdl.write(model, out)
     assert {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
-
-    model.name = str(tmp_path / "unrelated")
-    outside = tmp_path / "unrelated.SemanticModel"
-    outside.mkdir()
-    (outside / "keep").touch()
-    with pytest.raises(ProjectError, match="single file name"):
-        tmdl.write(model, out)
-    assert (outside / "keep").is_file()
 
 
 def test_a_table_error_and_a_measure_named_like_a_column_are_reported_together(project_dir):

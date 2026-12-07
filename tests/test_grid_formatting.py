@@ -1,8 +1,8 @@
 import copy
 import json
-from pathlib import Path
 
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.core import settings
 from spotultra.core.catalog import records as catalog_records
@@ -33,7 +33,7 @@ def _build(project_dir, tmp_path, changes=None, heatmap=False, databars=False):
     built = writer.write(spec, model, tmp_path / "out", template, "powerbi://example/Test", "11111111-1111-1111-1111-111111111111")
     assert template == before
     visuals = {}
-    for path in Path(built["folder"]).glob("definition/pages/*/visuals/*/visual.json"):
+    for path in published_tree(built["folder"], tmp_path).glob("definition/pages/*/visuals/*/visual.json"):
         visual = json.loads(path.read_text())["visual"]
         if visual["visualType"] in ("tableEx", "pivotTable"):
             visuals[visual["visualType"]] = visual

@@ -1,9 +1,9 @@
 import json
 from copy import deepcopy
-from pathlib import Path
 
 import pytest
 import yaml
+from pbip_test_support import published_tree
 
 from spotultra.core import settings
 from spotultra.core.catalog import content as catalog_content
@@ -72,7 +72,8 @@ def test_every_prebound_visual_emits_its_native_type(catalog_root, tmp_path, ide
         library,
         "powerbi://example/Test",
     )
-    emitted = [json.loads(path.read_text())["visual"] for path in Path(result["folder"]).glob("definition/pages/*/visuals/*/visual.json")]
+    folder = published_tree(result["folder"], tmp_path / "tree")
+    emitted = [json.loads(path.read_text())["visual"] for path in folder.glob("definition/pages/*/visuals/*/visual.json")]
     matched = [visual for visual in emitted if visual["visualType"] == item["native"]]
     assert len(matched) == 1 and matched[0]["query"]["queryState"]
     assert result["warnings"] == []

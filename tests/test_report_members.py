@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from catalog_test_support import BOUND_MODEL, WORKSPACE
 from exchange_test_support import replay
+from pbip_test_support import published_tree
 from visual_test_support import template_rules
 
 from spotultra.commands.develop import check
@@ -127,7 +128,7 @@ def _configured(project_dir, report_dir, colours=None):
 
 
 def _native_palette(folder):
-    path = next(Path(folder).glob("definition/pages/*/visuals/*/visual.json"))
+    path = next(published_tree(folder, Path(folder).parent).glob("definition/pages/*/visuals/*/visual.json"))
     return json.loads(path.read_text())["visual"]["objects"]["dataPoint"]
 
 

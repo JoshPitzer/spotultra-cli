@@ -2,6 +2,7 @@ import json
 from copy import deepcopy
 
 import pytest
+from pbip_test_support import published_tree
 
 from spotultra.commands.design.templates.library import loading as library_loading
 from spotultra.commands.design.templates.library import references as library_references
@@ -47,7 +48,8 @@ def test_staged_preview_inherits_template_label_fit_and_card_tooltips(catalog_ro
             writer.write(spec, model, tmp_path, library, "powerbi://example/Test", outline=True)
         library["layout"]["slots"][0]["width"] = 240
     built = writer.write(spec, model, tmp_path, library, "powerbi://example/Test", outline=True)
-    charts = [json.loads(path.read_text())["visual"] for path in built["folder"].glob("definition/pages/*/visuals/*/visual.json")]
+    folder = published_tree(built["folder"], tmp_path / "tree")
+    charts = [json.loads(path.read_text())["visual"] for path in folder.glob("definition/pages/*/visuals/*/visual.json")]
     chart = next(visual for visual in charts if visual["visualType"] == bound.describe("visuals:bar")["native"])
     tooltips = chart["query"]["queryState"].get("Tooltips", {}).get("projections", [])
     assert [item["field"] for item in tooltips] == ([Fields(model).ref("Cost").field()] if enabled else [])
