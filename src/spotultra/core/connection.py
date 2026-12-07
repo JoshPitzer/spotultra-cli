@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 from .. import config, datafiles
@@ -46,7 +47,7 @@ def store(root: Path, record: dict, given: str | None, tenant_id: str) -> dict:
         source = raw.read_json(root / catalog_layout.DATA_SOURCES_DIR / str(data_source_id) / catalog_layout.DATA_SOURCE_FILE)
         mapping[data_source_id] = {entries["name"]: source[names["data_source_record"]["name"]], entries["connections"]: {}}
     for other, entry in mapping.items():
-        if other != data_source_id and any(connection_id in ids for ids in (entry.get(entries["connections"]) or {}).values()):
+        if other != data_source_id and _reaches(entry, connection_id):
             raise ProjectError(texts["reached"].format(connection=connection_id, name=entry.get(entries["name"]), other=other))
     folder = home(root, connection_id)
     folder.mkdir(parents=True, exist_ok=True)
@@ -94,6 +95,16 @@ def details(stored: dict) -> tuple[str | None, str | None]:
     return found.get(members["details_type"]), found.get(members["details_path"])
 
 
+def credential(record: dict) -> str | None:
+    members = config.data(*datafiles.EXCHANGE_LAYOUT)["members"]
+    found = record.get(members["credential_details"]) or {}
+    return found.get(members["credential_type"]) if isinstance(found, dict) else None
+
+
+def stored_credential(stored: dict) -> str | None:
+    return credential(stored.get(config.data(*datafiles.EXCHANGE_LAYOUT)["connection_record"]["connection"]) or {})
+
+
 def stored_details(root: Path, connection_id: str) -> tuple[str | None, str | None]:
     record = home(root, connection_id) / RECORD_FILE
     return details(raw.read_json(record)) if record.is_file() else (None, None)
@@ -115,8 +126,33 @@ def listing(root: Path) -> list[dict]:
                 shown["name"]: record.get(members["connection_name"]),
                 shown["type"]: kind,
                 shown["path"]: path,
+                shown["credential"]: credential(record),
                 shown["data_source"]: (mapping.get(source) or {}).get(entries["name"]) or source,
                 shown["observed_utc"]: stored.get(keys["observed_utc"]),
             }
         )
     return out
+
+
+def _reaches(entry: dict, connection_id: str) -> bool:
+    held = entry.get(config.data(*datafiles.EXCHANGE_LAYOUT)["mapping_record"]["connections"]) or {}
+    return any(connection_id in ids for ids in held.values())
+
+
+def mapped(root: Path, connection_id: str) -> list[str]:
+    return [source for source, entry in catalog_mapping.mapping(root).items() if _reaches(entry, connection_id)]
+
+
+def forget(root: Path, connection_id: str) -> list[str]:
+    key = config.data(*datafiles.EXCHANGE_LAYOUT)["mapping_record"]
+    found = catalog_mapping.mapping(root)
+    reaching = [entry for entry in found.values() if _reaches(entry, connection_id)]
+    for entry in reaching:
+        kept = {tenant: [i for i in ids if i != connection_id] for tenant, ids in entry[key["connections"]].items()}
+        entry[key["connections"]] = {tenant: ids for tenant, ids in kept.items() if ids}
+    if reaching:
+        catalog_mapping.write_mapping(root, found)
+    folder = home(root, connection_id)
+    if folder.is_dir():
+        shutil.rmtree(folder)
+    return [str(entry.get(key["name"]) or "") for entry in reaching]

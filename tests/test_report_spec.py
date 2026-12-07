@@ -208,10 +208,12 @@ def test_label_defaults_come_from_the_rules_and_a_slicer_takes_its_slot_mode_or_
     bar = next(v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart")
     assert bar["visual"]["objects"]["labels"][0]["properties"]["show"]["expr"]["Literal"]["Value"] == "false"
     assert modes(visuals) == ["'Between'", "'Dropdown'"]
+    between, listed = (v for v in visuals if v["visual"]["visualType"] == "slicer")
+    assert _prop(between, "slider", "show") == "false" and _prop(listed, "selection", "singleSelect") == "false"
     path = report_dir / "report.yaml"
     original = path.read_text()
     path.write_text(original.replace("slicers: ['Order[Shipped]', 'Customer[Segment] \"Segment\"']", "slicers: ['Customer[Segment] \"Segment\"']"))
-    assert modes(_visuals(_build(project_dir, report_dir, tmp_path / "default"))) == ["'Basic'"]
+    assert modes(_visuals(_build(project_dir, report_dir, tmp_path / "default"))) == ["'Dropdown'"]
     path.write_text(original.replace("'Customer[Segment] \"Segment\"'", "'Customer[Segment] tiles'"))
     assert "'Basic'" in json.dumps(_visuals(_build(project_dir, report_dir, tmp_path / "tiles")))
     del rules["slicers"]
@@ -399,7 +401,9 @@ def test_transform_subtitle_databars_and_tile_slicers_follow_the_template(projec
     (template / "styles.yaml").write_text(yaml.safe_dump(styles, sort_keys=False))
     path = report_dir / "report.yaml"
     text = path.read_text().replace("  - name: Overview\n", "  - name: Overview\n    subtitle: active only\n", 1)
-    text = text.replace("slicers: ['Order[Shipped]', 'Customer[Segment] \"Segment\"']", "slicers: ['Order[Shipped]', 'Customer[Segment] tiles \"Segment\"']")
+    text = text.replace(
+        "slicers: ['Order[Shipped]', 'Customer[Segment] \"Segment\"']", "slicers: ['Order[Shipped]', 'Customer[Segment] tiles \"Segment\" = A']"
+    )
     text = text.replace("      - bar: Revenue by segment\n", "      - bar: Revenue by segment\n        subtitle: by customer segment\n", 1)
     text = text.replace("      - table: Orders\n", "      - table: Orders\n        databars: true\n", 1)
     path.write_text(text)
@@ -419,7 +423,9 @@ def test_transform_subtitle_databars_and_tile_slicers_follow_the_template(projec
     assert texts[1]["position"]["y"] == texts[0]["position"]["y"] + texts[0]["position"]["height"]
     tiles = next(v for v in visuals if v["visual"]["visualType"] == "advancedSlicerVisual")
     assert [entry["selector"]["id"] for entry in tiles["visual"]["objects"]["fillCustom"]] == ["default", "selected"]
-    assert "data" not in tiles["visual"]["objects"]
+    assert "data" not in tiles["visual"]["objects"] and [sorted(card) for card in tiles["filterConfig"]["filters"]] == [["field", "name", "type"]]
+    held = tiles["visual"]["objects"]["general"][0]["properties"]["filter"]["filter"]
+    assert held["Where"][0]["Condition"]["In"]["Values"] == [[{"Literal": {"Value": "'A'"}}]]
 
 
 def test_review_edges_are_refused_or_honoured(project_dir, report_dir, tmp_path):
@@ -736,6 +742,38 @@ def test_charts_carry_the_page_cards_as_hover_fields_and_slicers_sync(project_di
     assert len(groups) == 2 and len(set(groups)) == 1
 
 
+@pytest.mark.parametrize("slicer", ["Order[Shipped] = 2024-01-01", "Order[Amount] between = 10", "Order[Shipped] dropdown = 2024-01-01"])
+def test_a_default_on_a_range_or_date_slicer_is_refused(project_dir, report_dir, tmp_path, slicer):
+    path = report_dir / "report.yaml"
+    path.write_text(path.read_text().replace("slicers: ['Order[Shipped]', ", f"slicers: ['{slicer}', ", 1))
+    with pytest.raises(SpecError, match=r"a default \(`= value`\) preselects values of a text or number column"):
+        _build(project_dir, report_dir, tmp_path)
+
+
+def test_slicers_in_one_sync_group_carry_the_same_default(project_dir, report_dir, tmp_path):
+    _with_tooltip_page(project_dir, report_dir)
+    path = report_dir / "report.yaml"
+    path.write_text(path.read_text().replace("'Customer[Segment] \"Segment\"']", "'Customer[Segment] \"Segment\" = A']", 1))
+    result = _build(project_dir, report_dir, tmp_path)
+    slicers = [v for page in ("p01_overview", "p02_trends") for v in _visuals(result, page) if v["visual"]["visualType"] == "slicer"]
+    segment = [v for v in slicers if v["visual"]["query"]["queryState"]["Values"]["projections"][0]["field"]["Column"]["Property"] == "Segment"]
+    held = [v["visual"]["objects"]["general"][0]["properties"]["filter"] for v in segment]
+    assert len(held) == 2 and held[0] == held[1]
+    assert held[0]["filter"]["Where"][0]["Condition"]["In"]["Values"] == [[{"Literal": {"Value": "'A'"}}]]
+    assert report_query.slicer_defaults(result["folder"]) == 2
+    shipped = next(v for v in slicers if v not in segment)
+    assert "general" not in shipped["visual"]["objects"]
+
+
+def test_different_defaults_in_one_sync_group_are_refused(project_dir, report_dir, tmp_path):
+    _with_tooltip_page(project_dir, report_dir)
+    path = report_dir / "report.yaml"
+    text = path.read_text().replace("'Customer[Segment] \"Segment\"']", "'Customer[Segment] \"Segment\" = A']", 1)
+    path.write_text(text.replace("slicers: ['Customer[Segment] \"Segment\"']", "slicers: ['Customer[Segment] \"Segment\" = B']", 1))
+    with pytest.raises(SpecError, match=r"slicers on Customer\.Segment stay in step across pages and hold different defaults"):
+        _build(project_dir, report_dir, tmp_path)
+
+
 def test_generated_report_passes_the_microsoft_validator(project_dir, report_dir, tmp_path):
     import shutil
     import subprocess
@@ -847,10 +885,21 @@ def test_slicer_default_and_reference_line(project_dir, report_dir, tmp_path):
     path.write_text(text)
     result = _build(project_dir, report_dir, tmp_path)
     visuals = _visuals(result, "p01_overview")
-    slicers = [v for v in visuals if v["visual"]["visualType"] == "slicer" and "filterConfig" in v]
+    slicers = [v for v in visuals if v["visual"]["visualType"] == "slicer" and "general" in v["visual"]["objects"]]
     assert len(slicers) == 1
-    condition = slicers[0]["filterConfig"]["filters"][0]["filter"]["Where"][0]["Condition"]["In"]
+    held = slicers[0]["visual"]["objects"]["general"][0]["properties"]["filter"]
+    assert list(held) == ["filter"] and set(held["filter"]) == {"Version", "From", "Where"}
+    condition = held["filter"]["Where"][0]["Condition"]["In"]
     assert condition["Values"] == [[{"Literal": {"Value": "'A'"}}]]
+    assert condition["Expressions"][0]["Column"]["Property"] == "Segment"
+    for slicer in (v for v in visuals if v["visual"]["visualType"] == "slicer"):
+        [card] = slicer["filterConfig"]["filters"]
+        assert card == {
+            "name": f"{slicer['name']}_slicer",
+            "field": slicer["visual"]["query"]["queryState"]["Values"]["projections"][0]["field"],
+            "type": "Categorical",
+        }
+    assert report_query.slicer_defaults(result["folder"]) == 1
     bars = [v for v in visuals if v["visual"]["visualType"] == "clusteredBarChart"]
     line = bars[0]["visual"]["objects"]["xAxisReferenceLine"][0]
     assert line["properties"]["value"]["expr"]["Measure"]["Property"] == "Revenue" and line["selector"] == {"id": "0"}

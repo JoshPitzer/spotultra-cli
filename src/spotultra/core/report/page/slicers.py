@@ -30,7 +30,7 @@ class Slicers(Base):
 
     def _labelled_slicer(self, box: layout.Box, text, override: dict | None, others: list[layout.Box]) -> None:
         vocab = config.data(*datafiles.FORMATS_PBIR)
-        visual, filters = self.factory.slicer(text, self._values()["ids"]["slicer_filter"].format(page_id=self.id, visual=self._next_name()), override)
+        visual, filters = self.factory.slicer(text, self._next_name(), override)
         label = (override or {}).get("label")
         if not label or visual[vocab["visual_config"]["visual_type"]] != vocab["visual_types"]["slicer"]:
             self._place(self._slicer_room(box, visual, others, self.factory.slicer_caption(text)), visual, filters)

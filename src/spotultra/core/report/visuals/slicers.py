@@ -1,4 +1,5 @@
 import re
+from copy import deepcopy
 
 from .... import config, datafiles
 from ....errors import SpecError
@@ -48,7 +49,7 @@ class Slicers(Base):
             and not (native in RELATIVE_MODES and field_type != types["date"])
         )
 
-    def slicer(self, text: str, filter_name: str = "", override: dict | None = None) -> tuple[dict, list[dict]]:
+    def slicer(self, text: str, filter_prefix: str = "", override: dict | None = None) -> tuple[dict, list[dict]]:
         rule, match, ref = self._slicer_words(text)
         texts, types, syntax, vocab = self._texts(), config.data(*datafiles.REPORT_SLOTS)["field_types"], self._values()["slicer"], pbir.names()
         names, props, visual_keys, query_keys = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["visual_query"]
@@ -87,10 +88,12 @@ class Slicers(Base):
             pbir.merge_entries(container, key, entries)
         if "visual" not in styled:
             pbir.properties(objects, names["header"])[props["text"]] = pbir.literal(label)
-        default = syntax["default_filter"]
-        filters = (
-            [self.fields.filter(default.format(field=match.group(1), value=match.group(4)), filter_name or syntax["filter_name"])] if match.group(4) else []
-        )
+        if match.group(4):
+            if native in RANGE_MODES or native in RELATIVE_MODES or field_type == types["date"]:
+                raise SpecError(texts["slicer_default"].format(text=text, mode=mode))
+            body = vocab["filter"]["filter"]
+            selection = self.fields.filter(syntax["default_filter"].format(field=match.group(1), value=match.group(4)), "")
+            pbir.properties(objects, names["general"])[props["filter"]] = {body: selection[body]}
         visual = {visual_keys["visual_type"]: styled.get("visual", vocab["visual_types"]["slicer"])}
         sync = self.rule("behaviour")["slicers_sync"]
         if sync["enabled"]:
@@ -106,7 +109,35 @@ class Slicers(Base):
             visual_keys["objects"]: objects,
             visual_keys["container_objects"]: container,
         }
-        return visual, filters
+        return visual, [pbir.field_card(self._values()["filter_names"]["slicer"].format(prefix=filter_prefix), ref.entity, ref.prop)]
+
+    def share_selections(self, containers: list[dict]) -> list[str]:
+        vocab = pbir.names()
+        names, props, visual_keys, keys = vocab["objects"], vocab["properties"], vocab["visual_config"], vocab["sync_group"]
+        groups: dict[str, list[dict]] = {}
+        for container in containers:
+            visual = container[vocab["visual"]["visual"]]
+            synced = visual.get(visual_keys["sync_group"]) or {}
+            if synced.get(keys["filter_changes"]):
+                groups.setdefault(synced[keys["group_name"]], []).append(visual)
+        problems = []
+        for visuals in groups.values():
+            found = [
+                entry[names["properties"]][props["filter"]]
+                for visual in visuals
+                for entry in visual.get(visual_keys["objects"], {}).get(names["general"], [])
+                if props["filter"] in entry.get(names["properties"], {})
+            ]
+            if not found:
+                continue
+            if any(selection != found[0] for selection in found):
+                projection = visuals[0][visual_keys["query"]][vocab["visual_query"]["query_state"]][vocab["visual_roles"]["values"]]
+                field = projection[vocab["visual_query"]["projections"]][0][vocab["projection"]["query_ref"]]
+                problems.append(self._texts()["slicer_default_sync"].format(field=field))
+                continue
+            for visual in visuals:
+                pbir.properties(visual.setdefault(visual_keys["objects"], {}), names["general"])[props["filter"]] = deepcopy(found[0])
+        return problems
 
     def slicer_height(self, visual: dict) -> int | None:
         vocab = pbir.names()

@@ -4,6 +4,21 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+### Added
+
+- `spotultra connection remove <id>` takes a recorded connection off its data source: it deletes any temporary Discovery or Probe model the connection's work still records, then removes the connection from `data-sources/mapping.json` and deletes its catalog folder, profile included. A profiling pipeline the Fabric route created is left in place and named in the result. It needs `--authorized-by-user` unless a requirement naming the data source already holds the authorization for that workspace. Needs the matching `spotultra-corpus` help, messages and layout keys.
+
+### Changed
+
+- `spotultra connections --tenant` and `spotultra connection` show each connection's credential type, such as OAuth2 or WorkspaceIdentity. When several connections reach a data source, the catalog's next step and the bind refusal now say to list them with their credential types and ask the user which to add, instead of naming one to choose. Needs the matching `spotultra-corpus` guidance.
+- `spotultra connection discover` and `connection probe` refuse a WorkspaceIdentity connection when the target workspace has no workspace identity, before deploying anything, and name both and what to do. Before, discovery deployed a temporary model and failed at its refresh.
+- When discovery or a probe fails at the service after deploying its temporary model, it deletes that model. If the delete cannot run, the error keeps the original message and says the model was left, in which workspace, and how to remove it. Before, the model was left without notice.
+- The default report template's dropdown slicers allow several values with a plain click (Power BI's "Multi-select with CTRL" is off), a `list` slicer is written as that same dropdown instead of a scrolling list, and range (`between`) slicers, date and number alike, hide the slider. A catalog keeps its already installed copy of the default template, so these apply to reports built from a template installed by this version. Needs the matching `spotultra-corpus` template.
+
+### Fixed
+
+- A slicer default in `report.yaml` (`Table[Column] ... = Value`) is now written as the slicer's own selection, as Power BI Desktop saves it, so the value shows selected and filters the page. Before, it was written as a filter on the slicer visual: Power BI listed it under "Filters on this visual", the slicer showed only that value, unselected, and the rest of the page was not filtered. Each slicer also carries the field card Desktop saves beside it. `spotultra verify` counts defaults from the selection. Slicers kept in step across pages (a sync group) all carry the group's default, and two different defaults in one group stop the build with an error. A default on a range, before/after or relative slicer, or on a date column, is refused with an error, because `= value` cannot state a range or a date the way Power BI saves one; before, it was written as a text value. Needs the matching `spotultra-corpus` format, messages and visual data.
+
 ## 0.2.0 — 2026-12-07
 
 Bundles corpus commit `a903c272ff72a107de7007fd533394753ad73f3c`.

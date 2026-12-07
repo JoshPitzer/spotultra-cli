@@ -30,6 +30,14 @@ class RequirementAuthorized:
         requirement.authorize(self.home, workspace)
 
 
+class Unheld:
+    def held(self, workspace: str) -> bool:
+        return False
+
+    def record(self, workspace: str) -> None:
+        return None
+
+
 def _requirement_home(found: project.Project) -> Path | None:
     if not found.requirement:
         return None

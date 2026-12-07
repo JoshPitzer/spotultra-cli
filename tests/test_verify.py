@@ -379,16 +379,35 @@ def test_summary_says_how_many_slicer_defaults_verify_did_not_apply():
     assert "slicer_defaults" not in quiet
 
 
-def test_slicer_defaults_counts_the_filters_named_for_their_slicer(tmp_path):
-    default = pbir.categorical_filter("p1_sp1_v01", "Customer", "Segment", ["'A'"])
+def test_slicer_defaults_counts_the_slicers_holding_a_selection(tmp_path):
+    default = pbir.categorical_filter("default", "Customer", "Segment", ["'A'"])["filter"]
     other = pbir.categorical_filter("p1_pf0", "Customer", "Region", ["'West'"])
-    container = {"name": "p1_v01", "visual": {"visualType": "slicer"}, "filterConfig": {"filters": [default, other]}}
+    held = {"name": "p1_v01", "visual": {"visualType": "slicer", "objects": {"general": [{"properties": {"filter": {"filter": default}}}]}}}
+    card = pbir.field_card("p1_v02_slicer", "Customer", "Region")
+    free = {"name": "p1_v02", "visual": {"visualType": "slicer", "objects": {"general": [{"properties": {}}]}}, "filterConfig": {"filters": [card, other]}}
     files = {
         "definition/pages/p1/page.json": json.dumps({"name": "p1", "displayName": "Overview"}).encode(),
-        "definition/pages/p1/visuals/p1_v01/visual.json": json.dumps(container).encode(),
+        "definition/pages/p1/visuals/p1_v01/visual.json": json.dumps(held).encode(),
+        "definition/pages/p1/visuals/p1_v02/visual.json": json.dumps(free).encode(),
     }
     folder = storage.write_item(tmp_path / "Report", files, "Report", "Shop")
     assert report_query.slicer_defaults(folder) == 1
+
+
+def test_auto_field_cards_are_not_queried_as_filters(tmp_path):
+    card = pbir.field_card("p1_v01_slicer", "Customer", "Region")
+    chosen = pbir.categorical_filter("p1_v01_f0", "Customer", "Segment", ["'A'"])
+    measure = {"field": pbir.field("Measure", "_Measures", "Revenue"), "queryRef": "_Measures.Revenue", "nativeQueryRef": "Revenue"}
+    visual = {"visualType": "cardVisual", "query": {"queryState": {"Data": {"projections": [measure]}}}}
+    container = {"name": "p1_v01", "visual": visual, "filterConfig": {"filters": [card, chosen]}}
+    files = {
+        "definition/pages/p1/page.json": json.dumps({"name": "p1", "displayName": "Overview", "filterConfig": {"filters": [card]}}).encode(),
+        "definition/pages/p1/visuals/p1_v01/visual.json": json.dumps(container).encode(),
+    }
+    folder = storage.write_item(tmp_path / "Report", files, "Report", "Shop")
+    [(_, query)] = report_query.visual_queries(folder)
+    assert query.count("KEEPFILTERS") == 1 and "'Customer'[Segment]" in query and "Region" not in query
+    assert report_query.slicer_defaults(folder) == 0
 
 
 def test_slow_visual_is_reported_with_its_seconds(built_report, tenant):

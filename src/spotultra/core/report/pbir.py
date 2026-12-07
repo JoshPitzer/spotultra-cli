@@ -103,6 +103,12 @@ def categorical_filter(name: str, entity: str, prop: str, values: list[str], neg
     }
 
 
+def field_card(name: str, entity: str, prop: str) -> dict:
+    vocab = names()
+    keys = vocab["filter"]
+    return {keys["name"]: name, keys["field"]: field(vocab["query"]["column"], entity, prop), keys["type"]: vocab["filter_values"]["categorical"]}
+
+
 def measure_filter(name: str, entity: str, measure: str, kind: int, literal: str) -> dict:
     vocab = names()
     query, sources, codes, keys, kinds = vocab["query"], vocab["query_sources"], vocab["query_values"], vocab["filter"], vocab["filter_values"]

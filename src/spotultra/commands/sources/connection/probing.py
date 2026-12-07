@@ -8,12 +8,12 @@ from ....core.catalog.layout import PROBE_KIND
 from ....core.discovery import probe as probe_model
 from ....core.model import tmdl
 from ....core.project import PROBE_DIR, Project, resolve_source
-from ....errors import ProjectError
+from ....errors import ProjectError, ServiceError
 from ....exchange import instructions, layout, requests, runs
 from ...shared import catalog_context, connect, state, target
 from ...shared.publish import bind_refresh, deploying, removal
 from .. import discover as discover_cmd
-from . import context, messages
+from . import context, identity, messages, temporary
 
 
 def probe(
@@ -23,6 +23,7 @@ def probe(
     replace: dict | None = None,
     log: Callable[[str], None] | None = None,
     work: target.Work | None = None,
+    known: identity.Read | None = None,
 ) -> dict:
     names = layout.names()
     record_keys, shown, dataset_keys = names["connection_record"], names["result"], names["probe_dataset"]
@@ -40,24 +41,22 @@ def probe(
     )
     if template_name is None:
         raise ProjectError(instructions.text("probe_unbound", type=connection_type, source=context.as_m(connection_id, workspace)))
+    identity.check(work, stored, workspace, known)
     source_name = context.source_name(root, stored)
     values = library.connection_params(template_name, details.get(names["members"]["details_path"]) or "")
     project = Project(
         folder, context.project_name(source_name, connection_id), workspace, context.template_config(template_name, values), connection_id, catalog=root
     )
     say = log or (lambda line: print(line, file=sys.stderr))
-    rows, removed, item_id = _run_probe(
-        project,
-        probe_model.model(
-            catalog_context.item(PROBE_KIND, catalog_context.root(project), project.name),
-            resolve_source(project, templates=templates)["expressions"],
-            conf=definition,
-        ),
-        replace or {},
-        say,
-        work,
-        definition,
+    model = probe_model.model(
+        catalog_context.item(PROBE_KIND, catalog_context.root(project), project.name),
+        resolve_source(project, templates=templates)["expressions"],
+        conf=definition,
     )
+    try:
+        rows, removed, item_id = _run_probe(project, model, replace or {}, say, work, definition)
+    except ServiceError as error:
+        raise temporary.failed(project, work, PROBE_KIND, error) from None
     summary = probe_model.summarize(rows, conf=definition)
     chosen, reason = probe_model.choose_template(connection_type, summary, templates=templates)
     texts = messages.texts()

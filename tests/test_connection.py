@@ -28,6 +28,7 @@ LISTED = [
         "displayName": "HF-CRM",
         "connectivityType": "ShareableCloud",
         "connectionDetails": {"type": "SQL", "path": "server.database.windows.net,1433;CRM"},
+        "credentialDetails": {"credentialType": "OAuth2", "singleSignOnType": "None"},
         "privacyLevel": "Organizational",
     },
     {
@@ -80,6 +81,7 @@ def test_add_stores_the_tenant_record_verbatim_and_maps_it_to_the_data_source(ca
         "name": "HF-CRM",
         "type": "SQL",
         "path": LISTED[0]["connectionDetails"]["path"],
+        "credential": "OAuth2",
         "data_source": "Halverson CRM",
         "observed_utc": on_disk["observed_utc"],
         "templates": {"sql": ["Server", "Database"]},
@@ -604,3 +606,181 @@ def test_template_connection_record_failure_recovers_without_repeating_remote_wr
     code, result, err = drive(argv, tenant, capsys)
     assert code == 0 and result["deleted"] and all(path.is_file() for path in paths), err
     assert not any(tool in {"deploy_item", "refresh_model", "delete_model"} for tool, _ in tenant.calls)
+
+
+SQL = {"type": "Sql", "path": "server.database.windows.net;CRM"}
+IDENTITY = {**LISTED[0], "connectionDetails": SQL, "credentialDetails": {"credentialType": "WorkspaceIdentity", "singleSignOnType": "None"}}
+CAPACITY = "00000000-0000-4000-8000-0000000000c1"
+
+
+def _sql_source(tenant, capsys, listed=IDENTITY):
+    datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)
+    tenant.connections = [listed]
+    _add(tenant, capsys, listed["id"], "crm")
+    tenant.data_sources = [{"datasourceType": "Sql", "connectionDetails": {"server": "server.database.windows.net", "database": "CRM"}}]
+    tenant.item_connections = [{"id": "ds", "connectionDetails": {"type": "SQL", "path": SQL["path"]}}]
+    tenant.query = _answers([{"kind": "Table", "name": "T", "path": "/dbo/T", "extension": "", "leaf": True, "depth": 1}])
+    tenant.calls.clear()
+
+
+def _state_file(catalog_root, connection_id):
+    return _home(catalog_root, connection_id) / WORK_DIR / "state.json"
+
+
+def _state(catalog_root, connection_id):
+    path = _state_file(catalog_root, connection_id)
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def test_a_workspace_identity_connection_is_refused_before_anything_is_deployed_in_a_workspace_without_one(catalog_root, tenant, capsys):
+    _sql_source(tenant, capsys)
+    cid = IDENTITY["id"]
+    for argv in (
+        ["connection", "discover", cid, "--template", "sql", "--workspace", WS],
+        ["connection", "discover", cid, "--workspace", WS],
+        ["connection", "probe", cid, "--workspace", WS],
+    ):
+        tenant.calls.clear()
+        code, _, err = drive(argv, tenant, capsys)
+        assert code == 2 and "signs in with credential type WorkspaceIdentity" in err and f"workspace Test ({WS}) has no workspace identity" in err, err
+        assert f"`spotultra connection remove {cid}`" in err and "nothing was deployed" in err
+        assert _tools(tenant) == ["read_workspace"] and tenant.items == {}
+    tenant.workspace = {**tenant.workspace, "capacityId": CAPACITY}
+    tenant.capacities = [{"id": CAPACITY, "name": "Trial", "sku": "FTL64", "state": "Active"}]
+    tenant.calls.clear()
+    code, _, err = drive(["connection", "discover", cid, "--workspace", WS], tenant, capsys)
+    assert code == 2 and "has no workspace identity" in err and _tools(tenant) == ["read_workspace", "list_capacities"] and tenant.items == {}
+    tenant.workspace = {"displayName": "Test", "type": "Workspace", "workspaceIdentity": {"applicationId": "app", "servicePrincipalId": "sp"}}
+    tenant.calls.clear()
+    code, result, err = drive(["connection", "discover", cid, "--template", "sql", "--workspace", WS], tenant, capsys)
+    assert code == 0 and result["deleted"] is True, err
+    assert _tools(tenant)[:2] == ["read_workspace", "deploy_item"] and _tools(tenant)[-1] == "delete_model"
+
+
+def test_other_credentials_need_no_workspace_read(catalog_root, tenant, capsys):
+    _sql_source(tenant, capsys, {**IDENTITY, "credentialDetails": {"credentialType": "OAuth2"}})
+    code, _, err = drive(["connection", "discover", IDENTITY["id"], "--template", "sql", "--workspace", WS], tenant, capsys)
+    assert code == 0 and _tools(tenant)[0] == "deploy_item", err
+
+
+def test_a_discovery_that_fails_after_deploying_deletes_its_model_and_keeps_the_error(catalog_root, tenant, capsys):
+    _sql_source(tenant, capsys, LISTED[0])
+    cid = LISTED[0]["id"]
+    tenant.refresh_status, tenant.refresh_error = "Failed", "Premium_ASWL_Error: the workspace has no identity"
+    code, _, err = drive(["connection", "discover", cid, "--template", "sql", "--workspace", WS], tenant, capsys)
+    model = tenant.items[f"Halverson CRM {cid} Discovery"]
+    assert code == 2 and "refresh Failed: Premium_ASWL_Error: the workspace has no identity" in err, err
+    assert f"The temporary discovery model {model} this run deployed was deleted from workspace {WS}" in err
+    assert tenant.calls[-1] == ("delete_model", {"workspace": WS, "item": model}) and not _state(catalog_root, cid)["discovery"].get("item_id")
+    tenant.calls.clear()
+    code, _, err = drive(["connection", "probe", cid, "--workspace", WS], tenant, capsys)
+    probe = tenant.items[f"Halverson CRM {cid} Probe"]
+    assert code == 2 and "refresh Failed" in err and f"The temporary probe model {probe} this run deployed was deleted" in err
+    assert tenant.calls[-1] == ("delete_model", {"workspace": WS, "item": probe}) and not _state(catalog_root, cid)["probe"].get("item_id")
+
+
+def test_a_failed_discovery_whose_model_cannot_be_deleted_says_it_was_left_and_a_rerun_cleans_it_up(catalog_root, tenant, capsys):
+    _sql_source(tenant, capsys, LISTED[0])
+    cid = LISTED[0]["id"]
+    tenant.refresh_status, tenant.refresh_error = "Failed", "Premium_ASWL_Error"
+    tenant.failures["delete_model"] = {"code": "forbidden", "message": "no delete permission"}
+    argv = ["connection", "discover", cid, "--template", "sql", "--workspace", WS]
+    code, _, err = drive(argv, tenant, capsys)
+    model = tenant.items[f"Halverson CRM {cid} Discovery"]
+    assert code == 2 and "refresh Failed: Premium_ASWL_Error" in err
+    assert f"The temporary discovery model {model} this run deployed is still in workspace {WS}: deleting it failed (no delete permission)" in err
+    assert f"`spotultra connection remove {cid}`" in err and _state(catalog_root, cid)["discovery"]["item_id"] == model
+    tenant.refresh_status, tenant.refresh_error = "Completed", None
+    del tenant.failures["delete_model"]
+    tenant.calls.clear()
+    code, result, err = drive(argv, tenant, capsys)
+    assert code == 0 and result["deleted"] is True, err
+    assert tenant.calls[0] == ("deploy_item", {"workspace": WS, "type": "SemanticModel", "item": model})
+    assert tenant.calls[-1] == ("delete_model", {"workspace": WS, "item": model}) and not _state(catalog_root, cid)["discovery"].get("item_id")
+
+
+def test_remove_deletes_the_recorded_temporary_models_then_unrecords_the_connection(catalog_root, tenant, capsys):
+    _sql_source(tenant, capsys, LISTED[0])
+    cid = LISTED[0]["id"]
+    [source] = list(catalog_mapping.mapping(catalog_root))
+    tenant.refresh_status, tenant.refresh_error = "Failed", "Premium_ASWL_Error"
+    tenant.failures["delete_model"] = {"code": "forbidden", "message": "no delete permission"}
+    assert drive(["connection", "discover", cid, "--template", "sql", "--workspace", WS], tenant, capsys)[0] == 2
+    model = _state(catalog_root, cid)["discovery"]["item_id"]
+    _state_file(catalog_root, cid).write_text(json.dumps({**_state(catalog_root, cid), "profiling_pipeline": {"item_id": "pipe", "workspace_id": WS}}))
+    code, _, err = drive(["connection", "remove", cid], tenant, capsys)
+    assert code == 2 and "no delete permission" in err and _home(catalog_root, cid).is_dir()
+    assert catalog_mapping.mapping(catalog_root)[source]["connections"] == {TENANT: [cid]}
+    del tenant.failures["delete_model"]
+    tenant.calls.clear()
+    code, result, err = drive(["connection", "remove", cid], tenant, capsys)
+    assert code == 0, err
+    assert tenant.calls == [("delete_model", {"workspace": WS, "item": model})] and f"temporary discovery model {model} deleted" in err
+    assert result["connection"] == cid and result["data_source"] == ["Halverson CRM"] and result["deleted"] == [model]
+    assert result["removed"] == str(_home(catalog_root, cid)) and "pipe" in result["left"][0] and "Halverson CRM no longer list" in result["next"]
+    assert f"its folder {_home(catalog_root, cid)} is deleted" in result["next"] and "forgotten" not in result
+    assert not _home(catalog_root, cid).exists() and catalog_mapping.mapping(catalog_root)[source]["connections"] == {}
+    assert drive(["connection"], tenant, capsys)[1] == []
+    code, _, err = drive(["connection", "remove", cid], tenant, capsys)
+    assert code == 2 and "is neither stored in the catalog nor named in mapping.json" in err
+
+
+def test_remove_asks_for_authorization_without_a_requirement_and_forgets_a_model_already_gone(catalog_root, tenant, capsys):
+    datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)
+    tenant.connections = LISTED
+    code, _, err = drive(["connection", "add", LISTED[1]["id"], "--data-source", "crm"], tenant, capsys)
+    assert code == 0, err
+    home = _home(catalog_root, LISTED[1]["id"])
+    _state_file(catalog_root, LISTED[1]["id"]).write_text(json.dumps({"probe": {"item_id": REPLACED, "workspace_id": WS}}))
+    tenant.calls.clear()
+    code, printed, _ = drive(["connection", "remove", LISTED[1]["id"]], tenant, capsys, authorize=False)
+    assert "--authorized-by-user" in printed["needs_user"]["then"] and tenant.calls == [] and home.is_dir()
+    tenant.failures["delete_model"] = {"code": "item_not_found", "message": "gone"}
+    code, result, err = drive(["connection", "remove", LISTED[1]["id"], "--authorized-by-user"], tenant, capsys)
+    assert code == 0 and result["deleted"] == [] and result["forgotten"] == [REPLACED] and "left" not in result and not home.exists(), err
+    assert f"temporary probe model {REPLACED} was already gone" in err and "deleted from workspace" not in err
+    assert tenant.calls == [("delete_model", {"workspace": WS, "item": REPLACED})]
+
+
+def test_cli_parses_connection_remove():
+    args = cli_parser.build().parse_args(["connection", "remove", LISTED[0]["id"], "--authorized-by-user"])
+    assert (args.action, args.id, args.authorized_by_user) == ("remove", LISTED[0]["id"], True)
+
+
+def test_remove_needs_no_authorization_when_the_requirement_already_holds_it_for_the_workspace(catalog_root, tenant, capsys):
+    _sql_source(tenant, capsys, LISTED[0])
+    cid = LISTED[0]["id"]
+    [home] = requirement.naming(catalog_root, json.loads((_home(catalog_root, cid) / connection.RECORD_FILE).read_text())["data_source"])
+    requirement.authorize(home, WS)
+    _state_file(catalog_root, cid).write_text(json.dumps({"discovery": {"item_id": REPLACED, "workspace_id": WS}}))
+    code, result, err = drive(["connection", "remove", cid], tenant, capsys, authorize=False)
+    assert code == 0 and isinstance(result, dict) and result["deleted"] == [REPLACED], (result, err)
+    assert tenant.calls == [("delete_model", {"workspace": WS, "item": REPLACED})] and not _home(catalog_root, cid).exists()
+
+
+def test_remove_of_a_connection_only_mapping_json_names_says_only_the_mapping_changed(catalog_root, tenant, capsys):
+    _sql_source(tenant, capsys, LISTED[0])
+    cid = LISTED[0]["id"]
+    shutil.rmtree(_home(catalog_root, cid))
+    code, result, err = drive(["connection", "remove", cid], tenant, capsys, authorize=False)
+    assert code == 0 and tenant.calls == [] and result["deleted"] == [] and "removed" not in result, err
+    assert "it had no folder in the catalog, so only mapping.json changed" in result["next"] and "is deleted" not in result["next"]
+    assert all(cid not in ids for entry in catalog_mapping.mapping(catalog_root).values() for ids in entry["connections"].values())
+
+
+def test_remove_names_what_the_fabric_route_keeps_for_the_connection(catalog_root, tenant, capsys):
+    datasource_cmd.run("new", None, "Halverson CRM", "relational", ["CRM"], None, None, None)
+    tenant.connections = LISTED
+    cid = LISTED[1]["id"]
+    assert drive(["connection", "add", cid, "--data-source", "crm"], tenant, capsys)[0] == 0
+    record = _home(catalog_root, cid) / connection.RECORD_FILE
+    record.write_text(json.dumps({**json.loads(record.read_text()), "profile": {"status": "complete", "tables": 3}}))
+    kit = catalog_root / catalog_layout.PROFILING_DIR / WORK_DIR / "state.json"
+    kit.parent.mkdir(parents=True, exist_ok=True)
+    kit.write_text(json.dumps({"profiling_lakehouse": {"item_id": "lake", "workspace_id": WS}}))
+    tenant.calls.clear()
+    code, result, err = drive(["connection", "remove", cid], tenant, capsys, authorize=False)
+    assert code == 0 and tenant.calls == [], err
+    stored, shortcut = result["left"]
+    assert f"lakehouse lake in workspace {WS}" in stored and f"Files/profiles/AzureDataLakeStorage/{cid}" in stored
+    assert f"the shortcut Files/sources/{cid}" in shortcut

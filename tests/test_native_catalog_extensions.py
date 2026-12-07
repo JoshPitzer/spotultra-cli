@@ -211,7 +211,8 @@ def test_all_extra_slicer_families_and_modes_are_prebound(catalog_root, identity
     )
     native, filters = factory.slicer(item["definition"])
     assert native["visualType"] == item["native"]
-    assert filters == []
+    assert "filter" not in native["objects"].get("general", [{}])[0].get("properties", {})
+    assert [sorted(card) for card in filters] == [["field", "name", "type"]] and filters[0]["type"] == "Categorical"
     field = item["definition"].partition("]")[0] + "]"
     projection = native["query"]["queryState"]["Values"]["projections"][0]
     assert projection["field"] == Fields(model).ref(field).field()

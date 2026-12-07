@@ -256,12 +256,19 @@ def test_connections_tenant_lists_the_tenants_connections_from_anywhere(catalog_
             "displayName": "lake",
             "connectivityType": "ShareableCloud",
             "connectionDetails": details,
-            "credentialDetails": {"x": 1},
-        }
+            "credentialDetails": {"credentialType": "WorkspaceIdentity", "singleSignOnType": "None", "skipTestConnection": False},
+            "gatewayId": None,
+            "privacyLevel": "Organizational",
+        },
+        {"id": "00000000-0000-4000-8000-0000000000ef", "displayName": "lake oauth", "connectivityType": "ShareableCloud", "connectionDetails": details},
     ]
     monkeypatch.chdir(tmp_path)
     code, printed, _ = drive(["connections", "--tenant"], tenant, capsys)
-    assert code == 0 and printed == [{"connection_id": "00000000-0000-4000-8000-0000000000ee", "name": "lake", "connectivity": "ShareableCloud", **details}]
+    shared = {"connectivity": "ShareableCloud", **details}
+    assert code == 0 and printed == [
+        {"connection_id": "00000000-0000-4000-8000-0000000000ee", "name": "lake", "credential": "WorkspaceIdentity", **shared},
+        {"connection_id": "00000000-0000-4000-8000-0000000000ef", "name": "lake oauth", "credential": None, **shared},
+    ]
     code, _, err = drive(["connections"], tenant, capsys)
     assert code == 2 and "`spotultra connections --tenant` lists the tenant's connections" in err
 

@@ -126,9 +126,9 @@ def gallery(model, bound: Catalog, library: dict, component: str | None = None) 
             visual = {"catalog_component": identity}
         else:
             definition = entry["definition"]
-            native = factory.card(definition, preview["gallery_card_width"]) if section == "figures" else factory.slicer(definition)[0]
+            native, filters = (factory.card(definition, preview["gallery_card_width"]), []) if section == "figures" else factory.slicer(definition)
             key = f"{section}{separator}{identity}"
-            library["catalog_components"][key] = {"id": key, "native": native[visual_type], "definition": native}
+            library["catalog_components"][key] = {"id": key, "native": native[visual_type], "definition": native, "filters": filters}
             visual = {"catalog_component": key}
         pages.append({"name": preview["gallery_page"].format(section=section, identity=identity), "visuals": [visual]})
     return {"name": preview["gallery_report"], "pages": pages}

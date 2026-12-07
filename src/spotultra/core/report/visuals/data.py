@@ -21,7 +21,7 @@ class Data(Base):
         objects_key, container_key = visual_keys["objects"], visual_keys["container_objects"]
         kind = self._kind(spec)
         if kind == given["catalog_component"]:
-            return self._catalog_visual(spec, kind, given, texts, override, visual_keys, query_keys, objects_key, container_key)
+            return self._catalog_visual(spec, kind, given, texts, override, visual_keys, query_keys, objects_key, container_key, filter_prefix)
         override, gaps = self._data_override(kind, given, override)
         if kind == given["text_box"]:
             text, body = given["text_box"], given["text_box_body"]
@@ -49,7 +49,17 @@ class Data(Base):
         return self._data_filters(visual, spec, kind, given, bare, filter_prefix)
 
     def _catalog_visual(
-        self, spec: dict, kind: str, given: dict, texts: dict, override: dict | None, visual_keys: dict, query_keys: dict, objects_key: str, container_key: str
+        self,
+        spec: dict,
+        kind: str,
+        given: dict,
+        texts: dict,
+        override: dict | None,
+        visual_keys: dict,
+        query_keys: dict,
+        objects_key: str,
+        container_key: str,
+        filter_prefix: str,
     ) -> tuple[dict, list[dict], bool]:
         unknown = specyaml.unknown_keys(spec, {given["catalog_component"], given["visual_width"]})
         if unknown:
@@ -66,7 +76,9 @@ class Data(Base):
         for part in (objects_key, container_key):
             if part in visual:
                 visual[part] = authoring.native_objects(definition, visual[part], part)
-        return visual, [], bool(visual.get(visual_keys["query"], {}).get(query_keys["query_state"]))
+        named, key = self._values()["filter_names"]["slicer"], pbir.names()["filter"]["name"]
+        filters = [{**card, key: named.format(prefix=filter_prefix)} for card in deepcopy(component.get("filters") or [])]
+        return visual, filters, bool(visual.get(visual_keys["query"], {}).get(query_keys["query_state"]))
 
     def _data_override(self, kind: str, given: dict, override: dict | None) -> tuple[dict, list]:
         held = override or {}

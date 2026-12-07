@@ -15,6 +15,7 @@ from ...shared.session import inputs
 from . import messages, tenant_work
 from .discovering import discover
 from .probing import probe
+from .removing import remove
 from .summaries import listing
 
 
@@ -41,8 +42,10 @@ def run(args):
             )
         )
     replace = replacing.replacements(getattr(args, instructions.dest("replace")), (PROBE_KIND, DISCOVERY_KIND))
-    needed = action in (actions["discover"], actions["probe"])
-    parent = _parent(root, connection_id, getattr(args, instructions.dest("requirement")), needed)
+    given = getattr(args, instructions.dest("requirement"))
+    if action == actions["remove"]:
+        return remove(root, connection_id, tenant_work.connection_work(root, connection_id, args, _holding(root, connection_id, given)))
+    parent = _parent(root, connection_id, given) if action in (actions["discover"], actions["probe"]) else None
     work = tenant_work.connection_work(root, connection_id, args, parent)
     workspace = getattr(args, instructions.dest("workspace"))
     if parent and workspace:
@@ -95,19 +98,33 @@ def _discard(root: Path, connection_id: str) -> None:
         folder.rmdir()
 
 
-def _parent(root: Path, connection_id: str, given: str | None, needed: bool) -> Path | None:
+def _naming(root: Path, connection_id: str, given: str | None) -> tuple[Path | None, list[Path], str] | None:
     record = connection.home(root, connection_id) / connection.RECORD_FILE
-    if not needed or not record.is_file():
+    if not record.is_file():
         return None
     data_source = str(raw.read_json(record).get(layout.names()["connection_record"]["data_source"]))
-    found, texts = requirement.naming(root, data_source), messages.texts()
-    if given:
-        chosen = requirement.find(root, given)
-        if chosen not in found:
-            raise ProjectError(texts["not_named"].format(requirement=chosen.name, data_source=data_source))
+    found = requirement.naming(root, data_source)
+    if not given:
+        return (found[0] if len(found) == 1 else None), found, data_source
+    chosen = requirement.find(root, given)
+    if chosen not in found:
+        raise ProjectError(messages.texts()["not_named"].format(requirement=chosen.name, data_source=data_source))
+    return chosen, found, data_source
+
+
+def _holding(root: Path, connection_id: str, given: str | None) -> Path | None:
+    named = _naming(root, connection_id, given)
+    return named[0] if named else None
+
+
+def _parent(root: Path, connection_id: str, given: str | None) -> Path | None:
+    named = _naming(root, connection_id, given)
+    if named is None:
+        return None
+    chosen, found, data_source = named
+    if chosen is not None:
         return chosen
-    if len(found) == 1:
-        return found[0]
+    texts = messages.texts()
     if found:
         listed = config.listed(home.name for home in found)
         raise ProjectError(texts["several_requirements"].format(option=instructions.option("requirement"), requirements=listed))
@@ -118,7 +135,7 @@ def register(command) -> None:
     names = layout.names()
     actions = names["actions"]
     c = command("connection", project=False, exchange=True)
-    c.arg(names["arguments"]["action"], nargs="?", choices=[actions["add"], actions["probe"], actions["discover"]])
+    c.arg(names["arguments"]["action"], nargs="?", choices=[actions["add"], actions["probe"], actions["discover"], actions["remove"]])
     c.arg(names["arguments"]["id"], nargs="?")
     c.arg(instructions.option("data_source"))
     c.arg(instructions.option("template"))

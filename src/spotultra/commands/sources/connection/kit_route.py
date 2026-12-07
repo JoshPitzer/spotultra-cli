@@ -15,7 +15,7 @@ from ....core.profiling import entries, files, validate
 from ....errors import ProjectError, SpecError
 from ....exchange import layout, runs
 from ...shared import target
-from . import context, kit_items, kit_passes, kit_profile, kit_relationships, kit_source, kit_state, messages
+from . import context, identity, kit_items, kit_passes, kit_profile, kit_relationships, kit_source, kit_state, messages
 
 
 def _fabric(answer) -> bool:
@@ -81,15 +81,21 @@ def _shown(work, connection_id: str) -> bool:
 
 def discover(
     root: Path, connection_id: str, stored: dict, given: str | None, refresh: bool, work, log: Callable[[str], None] | None = None, *, relationships=()
-) -> dict | None:
-    route, names = kit_names.route(), layout.names()
-    recorded = kit_state.workspace(root, list(route["kinds"].values()))
+) -> tuple[dict | None, identity.Read | None]:
+    recorded = kit_state.workspace(root, list(kit_names.route()["kinds"].values()))
     chosen = given or recorded
     if not chosen:
-        return None
+        return None, None
     [found] = work.round([target.workspace_ask(chosen)])
-    if not work.decide(names["decisions"]["kit_route"], lambda: _fabric(found)):
-        return None
+    read = identity.Read(chosen, found)
+    if not work.decide(layout.names()["decisions"]["kit_route"], lambda: _fabric(found)):
+        return None, read
+    identity.refuse(stored, read)
+    return _profiled(root, connection_id, stored, chosen, recorded, refresh, work, log, relationships), read
+
+
+def _profiled(root: Path, connection_id: str, stored: dict, chosen: str, recorded: str | None, refresh: bool, work, log, relationships) -> dict:
+    route, names = kit_names.route(), layout.names()
     if recorded and chosen != recorded:
         raise ProjectError(messages.texts()["kit_workspace"].format(recorded=recorded, given=chosen, state=kit_state.path(root)))
     say = log or (lambda line: print(line, file=sys.stderr))

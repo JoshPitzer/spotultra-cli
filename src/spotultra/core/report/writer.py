@@ -121,16 +121,16 @@ def _write_pages(
     frames: Layout,
 ) -> tuple[list[str], int]:
     wording = theme.style("wording")
-    order, count = [], 0
+    built = []
     for i, page_spec in pages:
         page_id = _page_id(i, page_spec[name])
         tip_id = pbir.bounded_object_id(ids["tooltip"].format(page_id=page_id)) if page_spec.get(given["tooltip"]) else None
         page, containers, leftover = PageWriter(page_id, page_spec, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-        count += _emit(out, pages_dir, page_id, page, containers, order)
+        built.append((page_id, page, containers))
         if tip_id:
             tip_spec = _tooltip_spec(page_spec, str(wording["tooltip_page"]), errors)
             tip, tip_containers, _ = PageWriter(tip_id, tip_spec, factory, None, errors, spec, context, frames.tooltip_frame()).build()
-            count += _emit(out, pages_dir, tip_id, tip, tip_containers, order)
+            built.append((tip_id, tip, tip_containers))
         n = ids["first_overflow"]
         while leftover:
             more = {
@@ -140,8 +140,11 @@ def _write_pages(
             }
             overflow_id = pbir.bounded_object_id(ids["overflow"].format(page_id=page_id, number=n))
             page, containers, leftover = PageWriter(overflow_id, more, factory, banner, errors, spec, context, frames.frame(), tip_id).build()
-            count += _emit(out, pages_dir, overflow_id, page, containers, order)
+            built.append((overflow_id, page, containers))
             n += 1
+    errors.messages.extend(factory.share_selections([container for _, _, containers in built for container in containers]))
+    order: list[str] = []
+    count = sum(_emit(out, pages_dir, page_id, page, containers, order) for page_id, page, containers in built)
     return order, count
 
 

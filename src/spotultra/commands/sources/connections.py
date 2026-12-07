@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from ...core import connection
 from ...core.project import PROJECT_FILE, Project
 from ...errors import ProjectError
 from ...exchange import instructions, layout, runs
@@ -18,6 +19,7 @@ def _summary(entry: dict) -> dict:
         keys["connection_id"]: entry.get(members["connection_id"]),
         keys["name"]: entry.get(members["connection_name"]),
         keys["connectivity"]: entry.get(members["connectivity"]),
+        keys["credential"]: connection.credential(entry),
         keys["type"]: details.get(members["details_type"]),
         keys["path"]: details.get(members["details_path"]),
     }

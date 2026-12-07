@@ -16,6 +16,12 @@ def lakehouse_path(workspace: str, lakehouse: str, relative: str) -> str:
     return root + layout["separator"] + relative
 
 
+def stored_profile(connection_type: str, connection_id: str) -> str:
+    layout = names.kit_settings()["layout"]
+    profiles = layout["profiles"]
+    return layout["separator"].join([profiles["folder"], profiles["source"].format(type=connection_type, connection=connection_id)])
+
+
 def payload_folder(kit_run: str) -> str:
     payloads = names.route()["payloads"]
     return payloads["request"].format(digest=_digest(kit_run, payloads["request_digest_chars"]))

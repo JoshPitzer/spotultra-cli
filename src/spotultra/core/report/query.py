@@ -57,13 +57,12 @@ def grouped_queries(report_dir: Path) -> list[dict]:
 
 def slicer_defaults(report_dir: Path) -> int:
     names = _names()
-    keys, held = names["filter"], names["filter_config"]
-    form = config.data(*datafiles.REPORT_PAGE)["ids"]["slicer_filter"]
+    objects, held = names["objects"], names["properties"]["filter"]
     count = 0
-    for page, visuals in report_pages(report_dir):
+    for _, visuals in report_pages(report_dir):
         for visual in visuals:
-            name = form.format(page_id=page[names["page"]["name"]], visual=visual[names["visual"]["name"]])
-            count += sum(f.get(keys["name"]) == name for f in visual.get(held["property"], {}).get(held["filters"], []))
+            general = visual[names["visual"]["visual"]].get(names["visual_config"]["objects"], {}).get(objects["general"], [])
+            count += any(held in entry.get(objects["properties"], {}) for entry in general)
     return count
 
 

@@ -105,8 +105,9 @@ def test_every_prebound_slicer_has_fixed_compatible_field(catalog_root, identity
     assert item["native_mode"] == (mode.get("mode") if isinstance(mode, dict) else mode)
     if item["mode"] == "single_select":
         assert native["objects"]["selection"][0]["properties"]["strictSingleSelect"]["expr"]["Literal"]["Value"] == "true"
-    assert filters == []
+    assert "filter" not in native["objects"].get("general", [{}])[0].get("properties", {})
     field = item["definition"].split("]", 1)[0] + "]"
+    assert [{key: card[key] for key in card if key != "name"} for card in filters] == [{"field": Fields(model).ref(field).field(), "type": "Categorical"}]
     data_type = Fields(model).ref(field).type
     assert data_type in {"date": {"dateTime"}, "number": {"int64", "double", "decimal"}, "text": {"string", "boolean"}}[item["field_type"]]
 

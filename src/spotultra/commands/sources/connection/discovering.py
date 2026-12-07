@@ -8,14 +8,14 @@ from ....core import connection, library, pbip, raw
 from ....core.catalog.layout import DISCOVERY_KIND
 from ....core.model import tmdl
 from ....core.project import DISCOVERY_DIR, PROFILE_FILE, Project, given_source
-from ....errors import ProjectError
+from ....errors import ProjectError, ServiceError
 from ....exchange import instructions, layout
 from ...shared import state, target
 from ...shared.publish import removal
 from ...shared.session import inputs
 from .. import discover as discover_cmd
 from .. import publication
-from . import context, kit_route, messages
+from . import context, identity, kit_route, messages, temporary
 from .probing import probe
 
 
@@ -40,25 +40,36 @@ def discover(
     if not (folder / connection.RECORD_FILE).is_file():
         raise ProjectError(messages.texts()["not_stored"].format(connection=connection_id))
     stored = raw.read_json(folder / connection.RECORD_FILE)
+    known = None
     if not template and not source_file and not params:
-        profiled = kit_route.discover(root, connection_id, stored, workspace, refresh or bool(relationships), work, log, relationships=relationships)
+        profiled, known = kit_route.discover(root, connection_id, stored, workspace, refresh or bool(relationships), work, log, relationships=relationships)
         if profiled is not None:
             return profiled
     workspace = context.workspace(workspace, stored)
+    known = identity.check(work, stored, workspace, known)
     record = stored.get(record_keys["connection"]) or {}
     details = record.get(names["members"]["connection_details"]) or {}
     source_name = context.source_name(root, stored)
     say = log or (lambda line: print(line, file=sys.stderr))
-    template = _discovery_template(root, connection_id, workspace, replace, say, work, names, record_keys, shown, folder, stored, template, source_file)
+    template = _discovery_template(root, connection_id, workspace, replace, say, work, names, record_keys, shown, folder, stored, template, source_file, known)
     values = library.connection_params(template, details.get(names["members"]["details_path"]) or "") if template and not params else {}
     values.update(inputs.params(params))
     file, given = inputs.source_file(source_file, values) if source_file else (None, None)
     source_config = given_source(given) if given is not None else context.template_config(template, values)
     project = Project(folder, context.project_name(source_name, connection_id), workspace, source_config, connection_id, catalog=root)
     with ExitStack() as transaction:
-        result = discover_cmd.run(
-            project, work, say, replace, project.work / DISCOVERY_DIR / names["work_files"]["model_draft"], transaction=transaction, relationships=relationships
-        )
+        try:
+            result = discover_cmd.run(
+                project,
+                work,
+                say,
+                replace,
+                project.work / DISCOVERY_DIR / names["work_files"]["model_draft"],
+                transaction=transaction,
+                relationships=relationships,
+            )
+        except ServiceError as error:
+            raise temporary.failed(project, work, DISCOVERY_KIND, error) from None
         model_id, removed, deleted = _discovery_removed(result, names, shown, work, workspace, say)
         transaction.enter_context(publication.restore_on_error(folder / connection.RECORD_FILE))
         with work.run.retry_local_failure():
@@ -68,10 +79,12 @@ def discover(
     return _discovered(connection_id, source_name, workspace, folder, record_keys, shown, given, file, template, values, result, deleted, profile)
 
 
-def _discovery_template(root, connection_id, workspace, replace, say, work, names, record_keys, shown, folder, stored, template, source_file) -> str | None:
+def _discovery_template(
+    root, connection_id, workspace, replace, say, work, names, record_keys, shown, folder, stored, template, source_file, known
+) -> str | None:
     if not template and not source_file:
         first = work.decide(names["decisions"]["probe_first"], lambda: not stored.get(record_keys["probe"]))
-        info = probe(root, connection_id, workspace, replace, say, work=work)[shown["probe"]] if first else stored.get(record_keys["probe"])
+        info = probe(root, connection_id, workspace, replace, say, work=work, known=known)[shown["probe"]] if first else stored.get(record_keys["probe"])
         stored = raw.read_json(folder / connection.RECORD_FILE)
         template = info.get(record_keys["template"])
         if not template:

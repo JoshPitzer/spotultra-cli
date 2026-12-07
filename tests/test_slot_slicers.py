@@ -114,7 +114,7 @@ def test_generic_slot_formatting_applies_to_an_explicit_mode_and_fills_theme_val
     visual = _build(project_dir, report_dir, tmp_path, [chosen], ["Customer[Segment] list"])[0][0]
     colour = settings.report_template(catalog_roots.catalog_root())["theme"]["colors"]["accent"]
 
-    assert _value(visual, "objects", "data", "mode") == "'Basic'"
+    assert _value(visual, "objects", "data", "mode") == "'Dropdown'" and _value(visual, "objects", "selection", "singleSelect") == "false"
     assert visual["visualContainerObjects"]["background"][0]["properties"]["color"]["solid"]["color"]["expr"]["Literal"]["Value"] == f"'{colour}'"
     assert _value(visual, "visualContainerObjects", "border", "show") == "true"
     assert _value(visual, "visualContainerObjects", "border", "width") == "0D"
