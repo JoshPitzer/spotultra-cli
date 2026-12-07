@@ -11,7 +11,7 @@ on:
         type: string
         required: false
       publish:
-        description: Publish the selected v0.1.x tag after all checks
+        description: Publish the selected v0.x.y tag after all checks
         type: boolean
         default: false
 permissions:

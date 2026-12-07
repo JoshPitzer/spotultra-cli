@@ -34,7 +34,7 @@ def main():
         if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "__version__" for target in node.targets)
     )
     assert project["name"] == "spotultra" and version == module_version
-    assert re.fullmatch(r"0\.1\.\d+", version), "Public beta releases use 0.1.x."
+    assert re.fullmatch(r"0\.[1-9]\d*\.\d+", version), "Public beta releases use 0.N.x with N of 1 or more."
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
         assert os.environ.get("GITHUB_REF_NAME") == "v" + version, "Tag does not match package version."
     if len(sys.argv) > 1:

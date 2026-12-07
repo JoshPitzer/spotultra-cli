@@ -9,7 +9,7 @@ SpotUltra MCP and CLI are installed and operated by an AI assistant. Public READ
 | SpotUltra MCP | npm: `spotultra-mcp` | `publish-npm.yml` | `npm` |
 | SpotUltra CLI | PyPI: `spotultra` | `publish-pypi.yml` | `pypi` |
 
-The current published versions are the ones the registries report: `npm view spotultra-mcp version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component increments independently within `0.1.x` during beta. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
+The current published versions are the ones the registries report: `npm view spotultra-mcp version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component stays below 1.0 during beta. A release that breaks compatibility with the other component, or with data an earlier version stored, raises the minor version (`0.1.x` to `0.2.0`), and the MCP and CLI then move to the new minor version together; any other release raises the patch version. The publishing environments permit tags of each beta minor version in use, so a new minor version needs its tag pattern added to the `npm` and `pypi` environments before its first publish. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
 
 ## Publish a CLI release to PyPI
 
@@ -102,7 +102,7 @@ Review package names, versions, README copy, license and notices, dependency dec
 
 ## Publishing controls
 
-The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is dispatched from `main` or a release tag, with the reviewed `v0.1.*` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits `main` and beta tags. Release tags are immutable, including when a workflow needs a deployment-only repair. The run downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Creating a tag does not start publication or suites.
+The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is dispatched from `main` or a release tag, with the reviewed `v0.x.y` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits `main` and beta tags. Release tags are immutable, including when a workflow needs a deployment-only repair. The run downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Creating a tag does not start publication or suites.
 
 Release tags, publishing runs, package publication and changes to registry publishing permissions each require the maintainer's approval of the concrete release. Installed copies of the MCP and CLI and the live website guides are not changed as part of preparing a release.
 

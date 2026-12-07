@@ -18,7 +18,7 @@ parser.add_argument("--publish-dir", type=Path, required=True)
 parser.add_argument("--tag", default=os.environ.get("GITHUB_REF_NAME", ""))
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-assert re.fullmatch(r"v0\.1\.\d+", args.tag), "A beta release tag is required."
+assert re.fullmatch(r"v0\.[1-9]\d*\.\d+", args.tag), "A beta release tag is required."
 if args.component == "mcp":
     package = json.loads((root / "packages/spotultra-mcp/package.json").read_text())
     version = package["version"]

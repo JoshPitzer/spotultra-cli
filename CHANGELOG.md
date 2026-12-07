@@ -4,6 +4,16 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-07
+
+Bundles corpus commit `a903c272ff72a107de7007fd533394753ad73f3c`.
+
+### Breaking changes
+
+- CLI 0.2.0 works only with SpotUltra MCP 0.2.0, and MCP 0.2.0 only with CLI 0.2.0. Before, the CLI handed the MCP each deploy payload as the item's full Power BI folder tree; it now hands a flat folder of short numbered files with a `parts.json` list, which only MCP 0.2.0 reads, and MCP 0.2.0 refuses a 0.1.x payload as `payload_invalid`. Upgrade the MCP and the CLI together.
+- Builds from 0.1.x, stored as `build/<Name>.SemanticModel` and `build/<Name>.Report`, are not read by 0.2.0. Every build, `ship` and deploy writes the new `build/SemanticModel` and `build/Report` first, so no action is needed for them; the old folders are ignored and can be deleted. Run `spotultra report build` (or `ship`) once before a `spotultra verify` on its own: until a project is rebuilt, verify finds no report build and skips the visual checks. A template preview built by 0.1.x stops `report-template compare` with "build it again" until the preview is deployed again. Raw requirement and data-source documents stored under whole-hash names by 0.1.x are still read and still refuse repeats.
+- Releases may now use any `0.N.x` version with N of 1 or more; the release checks and the reviewed-release verification accept it, and a new minor version's tag pattern must be added to the `pypi` publishing environment before its first publish.
+
 ### Changed
 
 - Built semantic models and reports, and the payloads handed to SpotUltra MCP, are stored as a flat folder of short numbered files with a `parts.json` list mapping each file to its Power BI path, so stored paths no longer grow with page, visual or table names and stay within the Windows 260-character path limit without the long-paths setting. A build folder now holds `SemanticModel/` and `Report/`; the item's name is read from `parts.json`, not the folder name. A build now refuses an empty or non-text model or report name. Needs `spotultra-corpus` commit `913d3844` and a SpotUltra MCP that reads `parts.json` from the payload folder.

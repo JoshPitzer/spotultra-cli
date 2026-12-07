@@ -12,7 +12,7 @@ Private vulnerability reporting is enabled for this repository. If the form is u
 
 ## Public beta versions
 
-Public beta releases use `0.1.x`. Reproduce an issue against the latest published beta when possible; a report about an older version should identify that version and whether the issue is known to affect the latest beta.
+Public beta releases use `0.x.y` versions below 1.0. Reproduce an issue against the latest published beta when possible; a report about an older version should identify that version and whether the issue is known to affect the latest beta.
 
 There is no guaranteed security support period, response deadline, or backport commitment for beta releases. A security correction may require upgrading to a later beta. Published advisories and release notes will identify affected versions and available corrections when applicable. Development snapshots are not released security updates.
 
