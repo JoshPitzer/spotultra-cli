@@ -13,13 +13,17 @@ class Read:
     answer: outcomes.Answers
 
 
-def needed(stored: dict) -> bool:
-    return connection.stored_credential(stored) == layout.names()["credential_types"]["workspace_identity"]
+def needed(credential: str | None) -> bool:
+    return credential == layout.names()["credential_types"]["workspace_identity"]
 
 
 def refuse(stored: dict, read: Read) -> None:
-    if not needed(stored):
-        return
+    credential = connection.stored_credential(stored)
+    if needed(credential):
+        _refuse(stored, read, credential)
+
+
+def _refuse(stored: dict, read: Read, credential: str) -> None:
     names = layout.names()
     members, keys = names["members"], names["connection_record"]
     found = read.answer.answer(names["downloads"]["workspace"]) or {}
@@ -30,7 +34,7 @@ def refuse(stored: dict, read: Read) -> None:
         messages.texts()["identity_missing"].format(
             connection=stored.get(keys["connection_id"]),
             name=record.get(members["connection_name"]),
-            credential=connection.stored_credential(stored),
+            credential=credential,
             workspace=target.workspace_name(read.answer) or read.workspace,
             id=read.workspace,
         )
@@ -38,8 +42,9 @@ def refuse(stored: dict, read: Read) -> None:
 
 
 def check(work: target.Work, stored: dict, workspace: str, known: Read | None = None) -> Read | None:
-    if not needed(stored):
+    credential = connection.stored_credential(stored)
+    if not needed(credential):
         return known
     found = known if known is not None and known.workspace == workspace else Read(workspace, work.round([target.workspace_ask(workspace)])[0])
-    refuse(stored, found)
+    _refuse(stored, found, credential)
     return found

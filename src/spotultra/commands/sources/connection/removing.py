@@ -1,32 +1,31 @@
 import sys
-from collections.abc import Callable
 from pathlib import Path
 
 from .... import config
 from ....core import connection, raw
 from ....core.catalog.layout import DISCOVERY_KIND, MAPPING_FILE, PROBE_KIND
-from ....core.project import Project
 from ....errors import ProjectError
 from ....exchange import layout
 from ...shared import target
-from . import kit_kept, messages, temporary
+from . import kit_kept, messages, temporary, tenant_work
 
 
-def remove(root: Path, connection_id: str, work: target.Work, log: Callable[[str], None] | None = None) -> dict:
+def remove(root: Path, connection_id: str, work: target.Work) -> dict:
     folder = connection.home(root, connection_id)
     record = folder / connection.RECORD_FILE
     texts, shown = messages.texts(), layout.names()["result"]
     if not record.is_file() and not connection.mapped(root, connection_id):
         raise ProjectError(texts["remove_unknown"].format(connection=connection_id, mapping=MAPPING_FILE))
-    say = log or (lambda line: print(line, file=sys.stderr))
-    holder = Project(folder, folder.name, "")
+    holder = tenant_work.holder(folder)
     deleted, forgotten = [], []
     for kind in (PROBE_KIND, DISCOVERY_KIND):
         found = target.own(holder, kind)
         if found is None:
             continue
         done = temporary.delete(holder, work, found)
-        say(texts["removed_temporary" if done else "forgotten_temporary"].format(kind=kind, model=found.model_id, workspace=found.workspace_id))
+        print(
+            texts["removed_temporary" if done else "forgotten_temporary"].format(kind=kind, model=found.model_id, workspace=found.workspace_id), file=sys.stderr
+        )
         (deleted if done else forgotten).append(found.model_id)
     left = kit_kept.left(root, connection_id, raw.read_json(record) if record.is_file() else {})
     had_folder = folder.is_dir()

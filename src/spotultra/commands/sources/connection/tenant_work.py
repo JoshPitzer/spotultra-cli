@@ -12,12 +12,12 @@ def connection_work(root: Path, connection_id: str, args, parent: Path | None = 
     folder = connection.home(root, connection_id)
 
     def forget(kind: str) -> None:
-        state.forget_kind(_holder(folder), kind)
+        state.forget_kind(holder(folder), kind)
 
     held = RequirementAuthorized(parent) if parent else Unheld()
     subject = layout.connection_subject(connection_id, folder / WORK_DIR)
     return target.Work(runs.Run(subject, args.command, arguments(args), options(args, None), held, forget))
 
 
-def _holder(folder: Path) -> Project:
+def holder(folder: Path) -> Project:
     return Project(folder, folder.name, "")

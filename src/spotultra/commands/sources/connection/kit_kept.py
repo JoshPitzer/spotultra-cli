@@ -2,11 +2,10 @@ from pathlib import Path
 
 from ....core import connection
 from ....core.kit import names as kit_names
-from ....core.kit import reach, request
-from ....core.profiling import entries
-from ....errors import SpotUltraError
+from ....core.kit import request
+from ....errors import ProjectError, SpecError
 from ....exchange import layout
-from . import kit_state, messages
+from . import kit_route, kit_state, messages
 
 
 def left(root: Path, connection_id: str, stored: dict) -> list[str]:
@@ -22,7 +21,7 @@ def left(root: Path, connection_id: str, stored: dict) -> list[str]:
         return found
     place = {"item": lakehouse[records["item_id"]], "workspace": lakehouse.get(records["workspace_id"])}
     kind, path = connection.details(stored)
-    found.append(texts["profile_left"].format(path=request.stored_profile(str(kind), connection_id), **place))
+    found.append(texts["profile_left"].format(path=request.stored_profile(str(kind or ""), connection_id), **place))
     shortcut = _shortcut(root, connection_id, str(kind or ""), str(path or ""))
     if shortcut:
         found.append(texts["shortcut_left"].format(path=shortcut, **place))
@@ -31,9 +30,7 @@ def left(root: Path, connection_id: str, stored: dict) -> list[str]:
 
 def _shortcut(root: Path, connection_id: str, kind: str, path: str) -> str | None:
     try:
-        held = entries.entry(root, kind)
-        forms = entries.forms(held[1]) if held else None
-        read, target = reach.reach(forms, kind, path, connection_id, None) if forms else (None, None)
-    except SpotUltraError:
+        read, target = kit_route.reached(root, kit_route.checked_entry(root, kind), connection_id, kind, path)
+    except (ProjectError, SpecError):
         return None
     return read if target is not None else None

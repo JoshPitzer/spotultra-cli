@@ -28,7 +28,7 @@ def _fabric(answer) -> bool:
     return bool(sku and re.fullmatch(rules["fabric_sku"], str(sku)))
 
 
-def _entry(root: Path, connection_type: str) -> dict | None:
+def checked_entry(root: Path, connection_type: str) -> dict | None:
     old = catalog_install.stale(root)
     if old:
         raise ProjectError(messages.texts()["kit_shipped"].format(files=config.listed(str(p) for p in old)))
@@ -42,7 +42,7 @@ def _entry(root: Path, connection_type: str) -> dict | None:
     return entry
 
 
-def _reached(root: Path, entry: dict | None, connection_id: str, connection_type: str, path: str) -> tuple[str, dict | None]:
+def reached(root: Path, entry: dict | None, connection_id: str, connection_type: str, path: str) -> tuple[str, dict | None]:
     readme = root / catalog_layout.PROFILING_DIR / catalog_layout.README_FILE
     return reach.reach(entries.forms(entry) if entry else None, connection_type, path, connection_id, readme)
 
@@ -102,9 +102,9 @@ def _profiled(root: Path, connection_id: str, stored: dict, chosen: str, recorde
     record = stored.get(names["connection_record"]["connection"]) or {}
     details = record.get(names["members"]["connection_details"]) or {}
     connection_type, path = str(details.get(names["members"]["details_type"]) or ""), str(details.get(names["members"]["details_path"]) or "")
-    entry = _entry(root, connection_type)
+    entry = checked_entry(root, connection_type)
     through_source = entry is not None and entries.route_of(entry) == route["source_route"]
-    read, shortcut = (None, None) if through_source else _reached(root, entry, connection_id, connection_type, path)
+    read, shortcut = (None, None) if through_source else reached(root, entry, connection_id, connection_type, path)
     held = request.store(connection_id, str(record.get(names["members"]["connection_name"]) or ""), details, entries.contents(root, entry))
     discovery = settings.discovery(root)
     run_settings, source_name = _run_settings(root, discovery), context.source_name(root, stored) or connection_id

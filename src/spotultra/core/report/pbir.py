@@ -91,9 +91,7 @@ def categorical_filter(name: str, entity: str, prop: str, values: list[str], neg
     if negate:
         condition = {query["not"]: {query["expression"]: condition}}
     return {
-        keys["name"]: name,
-        keys["field"]: field(query["column"], entity, prop),
-        keys["type"]: kinds["categorical"],
+        **field_card(name, entity, prop),
         keys["how_created"]: kinds["how_created"],
         keys["filter"]: {
             query["version"]: codes["version"],
