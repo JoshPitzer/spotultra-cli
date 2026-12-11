@@ -10,10 +10,6 @@ class SpecError(SpotUltraError):
     pass
 
 
-class AuthError(SpotUltraError):
-    pass
-
-
 class ServiceError(SpotUltraError):
     pass
 

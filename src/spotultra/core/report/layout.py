@@ -71,15 +71,6 @@ def left_aligned(frame: Frame, x: int, y: int, height: int, widths: list[int]) -
     return boxes
 
 
-def right_aligned(frame: Frame, y: int, height: int, widths: list[int], right: int | None = None) -> list[Box]:
-    boxes, x = [], frame.right if right is None else right
-    for w in reversed(widths):
-        x -= w
-        boxes.append(Box(x, y, w, height))
-        x -= frame.gap
-    return list(reversed(boxes))
-
-
 def centred(box: Box, height: int) -> int:
     return box.y + (box.height - height) // 2
 

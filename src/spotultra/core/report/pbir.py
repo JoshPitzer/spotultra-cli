@@ -15,7 +15,6 @@ def _values() -> dict:
     return config.data(*datafiles.REPORT_PBIR)
 
 
-SCHEMA = names()["schema"]["root"]
 PAGE_VISUAL_ID_MAX_LENGTH = _values()["page_visual_id_max_length"]
 
 

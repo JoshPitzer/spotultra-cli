@@ -84,6 +84,5 @@ GRID = _limit("grid")
 INK = _limit("ink")
 SMALL_TEXT = _limit("small_text")
 CONTROL_PAD = _limit("control_pad")
-COVERED_AREA_SHARE = _limit("covered_area_share")
 TRANSPARENT = (255, 255, 255, 0)
 Box = tuple[int, int, int, int]

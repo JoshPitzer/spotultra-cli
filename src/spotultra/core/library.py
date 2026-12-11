@@ -92,10 +92,5 @@ def probe() -> dict:
     return _read(datafiles.LIBRARY_PROBE)
 
 
-def template_for(connection_type: str | None) -> dict | None:
-    wanted = (connection_type or "").lower()
-    return next((t for t in sources().values() if ((t.get("connection") or {}).get("type") or "").lower() == wanted), None)
-
-
 def _texts() -> dict:
     return data(*datafiles.MESSAGES_CORE_CORE)["library"]

@@ -84,11 +84,6 @@ def save(project: Project, result: dict):
     return details
 
 
-def merge(first: dict, second: dict) -> dict:
-    queries = layout.names()["verify"]["queries"]
-    return {**first, **second, queries: first.get(queries, 0) + second.get(queries, 0)}
-
-
 def summary(result: dict, details: str) -> dict:
     keys, texts = layout.names()["verify"], _texts()
     counted = {keys["measures"]: result[keys["measures"]]} if keys["measures"] in result else {}
