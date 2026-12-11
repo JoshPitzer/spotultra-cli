@@ -12,7 +12,7 @@ from ...core.report import writer as report_writer
 from ...errors import Pause, ProjectError, SpotUltraError
 from ...exchange import instructions, layout, runs
 from ..shared import catalog_context, connect, state, target
-from ..shared.publish import bind_refresh, building, deploying, deployment, loading, member_palette, refreshing, replacing
+from ..shared.publish import bind_refresh, building, deployment, loading, member_palette, refreshing, replacing
 from ..shared.session import command_run, opening, output
 from . import check, remediation, verify
 from .evidence import collection, publication
@@ -325,11 +325,7 @@ def _report(
                 **summary,
                 shown["url"]: read.get(target.member("report_url")),
             }
-    ask, parts, name = deploying.deploy_ask(
-        work, lambda: deploying.deploy_decision(project, REPORT_KIND, workspace, replace), REPORT_KIND, workspace, folder, model_id
-    )
-    [deployed] = work.round([ask])
-    item_id = deploying.recorded_deploy(project, work, deployed, REPORT_KIND, name, workspace, parts, model_id=model_id)
+    name, item_id, deployed = deployment.deploy_built_report(project, work, folder, workspace, model_id, replace)
     return {
         shown["report"]: name,
         shown["id"]: item_id,

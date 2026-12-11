@@ -2,20 +2,15 @@ from copy import deepcopy
 
 import pytest
 import yaml
+from catalog_visual_test_support import catalog_visual
 from PIL import Image
 from visual_test_support import staged_text, staged_visual
 
 from spotultra import config, datafiles
 from spotultra.commands.design.example.visuals import styles as visual_styles
 from spotultra.commands.design.templates.library import loading as library_loading
-from spotultra.commands.design.templates.preview import assembly as preview_assembly
-from spotultra.core import settings
 from spotultra.core.catalog import packaged as catalog_packaged
-from spotultra.core.catalog import records as catalog_records
-from spotultra.core.report import authoring, palette, pbir
-from spotultra.core.report.fields import Fields, field_list
-from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals.factory import VisualFactory
+from spotultra.core.report import authoring, pbir
 from spotultra.errors import SpecError
 
 HOME = catalog_packaged.settings_source() / "preview"
@@ -40,43 +35,7 @@ def _assert_supported(objects, definition, scope="objects"):
 
 
 def _setup(root, identity):
-    template = settings.report_template_in(catalog_records.report_template_dir(root))
-    model, bound = library_loading.load(root)
-    library = preview_assembly.template_library(template, bound)
-    entry = bound.describe(f"visuals:{identity}")
-    report = preview_assembly.gallery(model, bound, library, f"visuals:{identity}")
-    definition = report["pages"][0]["visuals"][0]
-    kind = next(name for name in definition if name in library["visuals"])
-    fields = Fields(model)
-    refs = {
-        role: [fields.labelled(value)[0] for value in field_list(definition[name])]
-        for name, role in library["visuals"][kind]["roles"].items()
-        if name in definition
-    }
-    capability = library["visual_authoring"][entry["native"]]
-    members = {palette.key(ref): _members(ref.type) for ref in palette.requirements(refs, capability["palette"])}
-    factory = VisualFactory(
-        Theme.from_data(library["theme"], library["layout"], None, library["power-bi-theme"], library["styles"]),
-        fields,
-        library["visuals"],
-        library["rules"],
-        palette_members=members,
-        catalog_defaults=library["catalog_defaults"],
-        catalog_components=library["catalog_components"],
-        visual_authoring=library["visual_authoring"],
-    )
-    return definition, kind, library, capability, factory
-
-
-def _members(data_type):
-    return {
-        "string": ["One", "Two"],
-        "boolean": [False, True],
-        "int64": [1, 2],
-        "double": [1.25, 2.5],
-        "decimal": [1.25, 2.5],
-        "dateTime": ["2025-01-01T00:00:00", "2025-02-01T00:00:00"],
-    }[data_type]
+    return catalog_visual(root, identity)
 
 
 def test_native_projection_uses_arbitrary_yaml_targets_and_preserves_values_selectors_and_inputs():
@@ -146,7 +105,12 @@ def test_conflicting_yaml_aliases_for_the_same_native_target_are_refused():
 
 @pytest.mark.parametrize("identity", [entry["id"] for entry in RECORDS])
 def test_every_prebound_native_emits_only_declared_formatting_and_keeps_its_query(catalog_root, identity):
-    definition, kind, library, capability, factory = _setup(catalog_root, identity)
+    visual = _setup(catalog_root, identity)
+    definition = visual.definition
+    library = visual.library
+    factory = visual.factory
+    kind = next(name for name in definition if name in library["visuals"])
+    capability = library["visual_authoring"][visual.entry["native"]]
     before = deepcopy((definition, capability))
     baseline = factory.data_visual(definition, "fixed")[0]
     appearance = {

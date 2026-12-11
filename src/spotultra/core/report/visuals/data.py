@@ -9,10 +9,10 @@ from ..fields import Ref, field_list
 from ..template.files import COMMON_KEYS
 from ..template.options import KNOWN_OPTIONS, visual_effect_problems, visual_options
 from ..theme import fill
-from .base import Base
+from .styling import Styling
 
 
-class Data(Base):
+class Data(Styling):
     def data_visual(
         self, spec: dict, filter_prefix: str, hover: list[Ref] = (), tooltip_page: str | None = None, override: dict | None = None
     ) -> tuple[dict, list[dict], bool]:

@@ -1,6 +1,7 @@
 from .... import config
 from ....core.catalog.layout import MODEL_KIND
 from ....core.project import Project
+from ....errors import ServiceError
 from ....exchange import instructions, layout, outcomes, runs
 from .. import state, target
 
@@ -40,3 +41,12 @@ def record_refresh(project: Project, refresh: dict, kind: str = MODEL_KIND, fing
             **({keys["policy_tables"]: fingerprints} if fingerprints is not None else {}),
         }
         state.record(project, kind, **recorded)
+
+
+def completed(result: dict) -> dict:
+    if result.get(target.member("refresh_status")) == target.member("refresh_completed"):
+        return result
+    error = str(result.get(target.member("refresh_error")) or "")
+    if instructions.text("refresh_dynamic_marker") in error:
+        error += instructions.text("refresh_dynamic")
+    raise ServiceError(instructions.text("refresh_failed", status=result.get(target.member("refresh_status")), error=error))

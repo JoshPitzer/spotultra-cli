@@ -46,11 +46,7 @@ def deploy_report(project: Project, work: target.Work, replace: dict | None = No
     bound = found or bound
     built = build_report(project, work, model, bound, target.workspace_name(named))
     keys = layout.names()["result"]
-    ask, parts, name = deploy_ask(
-        work, lambda: deploy_decision(project, REPORT_KIND, workspace, replace), REPORT_KIND, workspace, built[keys["folder"]], bound.model_id
-    )
-    [deployed] = work.round([ask])
-    item_id = recorded_deploy(project, work, deployed, REPORT_KIND, name, workspace, parts, model_id=bound.model_id)
+    name, item_id, deployed = deploy_built_report(project, work, built[keys["folder"]], workspace, bound.model_id, replace)
     return {
         keys["report"]: name,
         keys["id"]: item_id,
@@ -60,6 +56,15 @@ def deploy_report(project: Project, work: target.Work, replace: dict | None = No
         **({keys["navigation_check"]: built[keys["navigation_check"]]} if keys["navigation_check"] in built else {}),
         keys["url"]: deployed.value("url"),
     }
+
+
+def deploy_built_report(project: Project, work: target.Work, folder, workspace: str, model_id: str, replace: dict | None = None) -> tuple:
+    ask, parts, name = deploy_ask(
+        work, lambda: deploy_decision(project, REPORT_KIND, workspace, replace), REPORT_KIND, workspace, folder, model_id
+    )
+    [deployed] = work.round([ask])
+    item_id = recorded_deploy(project, work, deployed, REPORT_KIND, name, workspace, parts, model_id=model_id)
+    return name, item_id, deployed
 
 
 def deploy_all(project: Project, work: target.Work, replace: dict | None = None) -> dict:

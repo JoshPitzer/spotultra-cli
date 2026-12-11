@@ -15,10 +15,10 @@ from ...core.kit import result as kit_result
 from ...core.model import tmdl
 from ...core.profiling import entries
 from ...core.project import DISCOVERY_DIR, PROFILE_FILE, WORK_DIR, Project, resolve_source, resolve_sources
-from ...errors import ProjectError, ServiceError, SpotUltraError
+from ...errors import ProjectError, SpotUltraError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import catalog_context, connect, state, target
-from ..shared.publish import bind_refresh, deploying, navigation
+from ..shared.publish import bind_refresh, deploying, navigation, refreshing
 from ..shared.session import command_run, inputs, opening, output
 from . import publication
 
@@ -136,7 +136,7 @@ def _pass(project: Project, work: target.Work, model, folder_work: Path, replace
     binding = names["result"]["binding"]
     for bound in made[names["result"]["connections"]]:
         log(instructions.text("discover_connection", path=bound[binding["path"]], connection=bound[binding["connection"]]))
-    return model_id, _refresh_key(completed(made[names["result"]["refresh"]]))
+    return model_id, _refresh_key(refreshing.completed(made[names["result"]["refresh"]]))
 
 
 def _listed(project: Project, work: target.Work, found: target.ModelTarget, source: dict) -> tuple[list[dict], dict]:
@@ -221,33 +221,13 @@ def profiled(
     presence, samples = _optional(answer, files, ("presence", "samples"), notes, "type_hints")
     timed = _optional(answer, files, ("times", "pairs"), notes, "time_profile")
     times, pairs = (None if got is None else _readable(got, failures) for got in timed)
-    columns = models.COLUMNS
-    failed: dict[int, list[dict]] = {}
-    for r in failures:
-        failed.setdefault(int(r[columns["item"]]), []).append({keys["contribution"]: r[columns["failed"]], keys["message"]: r.get(columns["message"])})
-    for found in failed.values():
-        found.sort(key=lambda f: models.CONTRIBUTIONS.index(f[keys["contribution"]]))
-    values = {p: split(source, row) for p, row in enumerate(listed)}
-    items = {p: given for p, (given, _) in values.items() if p not in failed}
-    unreadable = [
-        {keys["name"]: values[p][0].get(columns["name"]), keys["source"]: values[p][0], keys["source_kinds"]: values[p][1], keys["failed"]: failed[p]}
-        for p in sorted(failed)
-    ]
+    values, items, unreadable = _normalized_failures(source, listed, failures)
     native_sample = bool(source.get(_source_keys()["sample_m"]))
     preview = native_sample or bool(source.get(_source_keys()["preview_page_m"]))
     limit = _limit(source, catalog_context.root(project))
     summarize = partial(profile.summarize, limit=limit, preview=preview)
     first = summarize(items, schema, rows, stats, freshness, presence, samples, times, pairs, None)
-    checks = documented.query_checks(first, relationships)
-    if preview:
-        for check in checks:
-            if check.pair:
-                check.pair, check.detail = None, _texts()["preview_parent"]
-        label = _texts()["native_sample_result" if native_sample else "preview_result"]
-        notes.extend(label.format(table=t[keys["name"]], rows=t[keys["rows"]], limit=limit) for t in first)
-    candidates = documented.unspecified(joins.candidates(first, probe_sampled=not preview), relationships)
-    explicit = documented.unique_pairs(checks)
-    parents = tuple(dict.fromkeys((kt[keys["position"]], kc[keys["name"]]) for _, _, kt, kc, _ in [*candidates, *explicit] if keys["sampled"] in kt))
+    checks, candidates, explicit, parents = _evidence_plan(first, relationships, preview, native_sample, limit, notes)
     if parents:
         prepare_parent_keys(parents)
     more = requests.Queries()
@@ -283,6 +263,38 @@ def profiled(
     log(_texts()["profiled"].format(count=len(profiles)))
     summary = {keys["notes"]: notes, keys["tables"]: profiles, keys["joins"]: found_joins, keys["unreadable"]: unreadable}
     return profiles, documented.publish(summary, checks)
+
+
+def _normalized_failures(source: dict, listed: list[dict], failures: list[dict]) -> tuple[dict, dict, list]:
+    keys = layout.names()["profile_record"]
+    columns = models.COLUMNS
+    failed: dict[int, list[dict]] = {}
+    for r in failures:
+        failed.setdefault(int(r[columns["item"]]), []).append({keys["contribution"]: r[columns["failed"]], keys["message"]: r.get(columns["message"])})
+    for group in failed.values():
+        group.sort(key=lambda f: models.CONTRIBUTIONS.index(f[keys["contribution"]]))
+    values = {p: split(source, row) for p, row in enumerate(listed)}
+    items = {p: given for p, (given, _) in values.items() if p not in failed}
+    unreadable = [
+        {keys["name"]: values[p][0].get(columns["name"]), keys["source"]: values[p][0], keys["source_kinds"]: values[p][1], keys["failed"]: failed[p]}
+        for p in sorted(failed)
+    ]
+    return values, items, unreadable
+
+
+def _evidence_plan(first: list, relationships, preview: bool, native_sample: bool, limit: int, notes: list) -> tuple:
+    keys = layout.names()["profile_record"]
+    checks = documented.query_checks(first, relationships)
+    if preview:
+        for check in checks:
+            if check.pair:
+                check.pair, check.detail = None, _texts()["preview_parent"]
+        label = _texts()["native_sample_result" if native_sample else "preview_result"]
+        notes.extend(label.format(table=t[keys["name"]], rows=t[keys["rows"]], limit=limit) for t in first)
+    candidates = documented.unspecified(joins.candidates(first, probe_sampled=not preview), relationships)
+    explicit = documented.unique_pairs(checks)
+    parents = tuple(dict.fromkeys((kt[keys["position"]], kc[keys["name"]]) for _, _, kt, kc, _ in [*candidates, *explicit] if keys["sampled"] in kt))
+    return checks, candidates, explicit, parents
 
 
 def _readable(found: list[dict], failures: list[dict]) -> list[dict]:
@@ -453,15 +465,6 @@ def _failures(unreadable: dict, keys: dict) -> str:
 def _one_line(error: str) -> str:
     space = config.data(*datafiles.MESSAGES_DEVELOP)["evidence"]["space"]
     return space.join(str(error).split())
-
-
-def completed(result: dict) -> dict:
-    if result.get(target.member("refresh_status")) == target.member("refresh_completed"):
-        return result
-    error = str(result.get(target.member("refresh_error")) or "")
-    if instructions.text("refresh_dynamic_marker") in error:
-        error += instructions.text("refresh_dynamic")
-    raise ServiceError(instructions.text("refresh_failed", status=result.get(target.member("refresh_status")), error=error))
 
 
 def register(command) -> None:

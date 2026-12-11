@@ -98,7 +98,7 @@ def _pending(run, ask):
         k["step_arguments"]: run.arguments_of(ask), k["digest"]: requests.digest(ask.request, ask.payload),
         k["settled"]: False, k["applied"]: False,
     })
-    run._save()
+    run.journal.save()
     folder = layout.payload_root(run.subject) / ask.payload[0]
     folder.mkdir(parents=True)
     (folder / "partial.json").write_text("{}")
@@ -194,7 +194,7 @@ def test_legacy_pending_unsent_payload_is_fully_restaged_before_send(project_dir
     if prior_read:
         _read(run)
     else:
-        run._start()
+        run.journal.start()
     token = run.record[run.keys["start_token"]]
     _pending(run, _deploy())
     resumed = _run(subject)

@@ -68,6 +68,19 @@ def store(root: Path, record: dict, given: str | None, tenant_id: str) -> dict:
     return stored
 
 
+def _update(folder: Path, field: str, value: dict) -> None:
+    path = folder / RECORD_FILE
+    raw.write_json(path, {**raw.read_json(path), config.data(*datafiles.EXCHANGE_LAYOUT)["connection_record"][field]: value})
+
+
+def record_probe(folder: Path, probe: dict) -> None:
+    _update(folder, "probe", probe)
+
+
+def record_profile(folder: Path, profile: dict) -> None:
+    _update(folder, "profile", profile)
+
+
 def home(root: Path, connection_id: str) -> Path:
     return root / catalog_layout.DATA_SOURCES_DIR / catalog_layout.CONNECTIONS_DIR / connection_id
 

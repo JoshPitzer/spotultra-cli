@@ -4,17 +4,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from catalog_visual_test_support import catalog_visual
 from pbip_test_support import published_tree
 
-from spotultra.commands.design.templates.library import loading as library_loading
-from spotultra.commands.design.templates.preview import assembly as preview_assembly
-from spotultra.core import settings
 from spotultra.core.catalog import packaged as catalog_packaged
-from spotultra.core.catalog import records as catalog_records
 from spotultra.core.report import palette, pbir, writer
-from spotultra.core.report.fields import Fields, field_list
-from spotultra.core.report.theme import Theme
-from spotultra.core.report.visuals.factory import VisualFactory
 
 HOME = catalog_packaged.settings_source() / "preview"
 RECORDS = [entry for name in ("visual-catalog.yaml", "native-extensions.yaml") for entry in yaml.safe_load((HOME / name).read_text()).get("visuals", [])]
@@ -24,43 +18,7 @@ EXPLICIT_COLOUR = "#C51D6F"
 
 
 def _setup(root, identity):
-    template = settings.report_template_in(catalog_records.report_template_dir(root))
-    model, bound = library_loading.load(root)
-    library = preview_assembly.template_library(template, bound)
-    entry = bound.describe(f"visuals:{identity}")
-    report = preview_assembly.gallery(model, bound, library, f"visuals:{identity}")
-    definition = report["pages"][0]["visuals"][0]
-    kind = next(name for name in definition if name in library["visuals"])
-    fields = Fields(model)
-    refs = {
-        role: [fields.labelled(value)[0] for value in field_list(definition[name])]
-        for name, role in library["visuals"][kind]["roles"].items()
-        if name in definition
-    }
-    profile = library["visual_authoring"][entry["native"]]["palette"]
-    members = {palette.key(ref): _members(ref.type) for ref in palette.requirements(refs, profile)}
-    factory = VisualFactory(
-        Theme.from_data(library["theme"], library["layout"], None, library["power-bi-theme"], library["styles"]),
-        fields,
-        library["visuals"],
-        library["rules"],
-        palette_members=members,
-        catalog_defaults=library["catalog_defaults"],
-        catalog_components=library["catalog_components"],
-        visual_authoring=library["visual_authoring"],
-    )
-    return model, bound, library, entry, report, definition, refs, members, factory
-
-
-def _members(data_type):
-    return {
-        "string": ["One", "Two"],
-        "boolean": [False, True],
-        "int64": [1, 2],
-        "double": [1.25, 2.5],
-        "decimal": [1.25, 2.5],
-        "dateTime": ["2025-01-01T00:00:00", "2025-02-01T00:00:00"],
-    }[data_type]
+    return catalog_visual(root, identity)
 
 
 def _properties(objects, group):
@@ -90,7 +48,15 @@ def test_native_capability_fixture_covers_every_prebound_data_visual():
 
 @pytest.mark.parametrize("identity", [entry["id"] for entry in RECORDS])
 def test_every_catalog_visual_styles_native_properties_without_changing_bindings(catalog_root, identity):
-    model, bound, library, entry, _, definition, refs, members, factory = _setup(catalog_root, identity)
+    visual = _setup(catalog_root, identity)
+    model = visual.model
+    bound = visual.bound
+    library = visual.library
+    entry = visual.entry
+    definition = visual.definition
+    refs = visual.refs
+    members = visual.members
+    factory = visual.factory
     before = deepcopy((model, library, entry, definition, bound.summary()))
     native = entry["native"]
     colours = palette.objects(COLOURS, refs, members, library["visual_authoring"][native]["palette"])
@@ -142,7 +108,14 @@ def test_every_catalog_visual_styles_native_properties_without_changing_bindings
 
 @pytest.mark.parametrize("identity", list({entry["native"]: entry["id"] for entry in RECORDS}.values()))
 def test_every_native_catalog_type_accepts_new_bounds_without_changing_its_query(catalog_root, tmp_path, identity):
-    model, _, library, entry, report, definition, _, members, factory = _setup(catalog_root, identity)
+    visual = _setup(catalog_root, identity)
+    model = visual.model
+    library = visual.library
+    entry = visual.entry
+    report = visual.report
+    definition = visual.definition
+    members = visual.members
+    factory = visual.factory
     kind = next(name for name in definition if name in library["visuals"])
     appearance = _appearance(kind, library["visuals"][kind]["style"])
     original = deepcopy((report, library))

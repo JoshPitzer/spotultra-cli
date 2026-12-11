@@ -1,6 +1,6 @@
 import json
-import textwrap
 
+import model_project_test_support as model_project
 import pytest
 from pbip_test_support import published_tree
 
@@ -8,8 +8,6 @@ from spotultra.commands.shared.publish import loading
 from spotultra.core import specyaml
 from spotultra.core.model import edit, tmdl
 from spotultra.core.model.editing import yaml_text
-from spotultra.core.project import load
-from spotultra.errors import SpecError
 
 SQL_PROJECT = "name: Shop\nworkspace: W\nsource: {template: sql, params: {Server: srv, Database: db}}\n"
 DELTA_PROJECT = "name: Shop\nworkspace: W\nsource: {template: adls-delta, params: {SourceUrl: 'https://acct.dfs.core.windows.net/lake/sales'}}\n"
@@ -43,23 +41,16 @@ tables:
 """
 
 
-def _project(project_dir, model: str, project: str = SQL_PROJECT):
-    (project_dir / "spotultra.yaml").write_text(project)
-    (project_dir / "model.yaml").write_text(textwrap.dedent(model).lstrip("\n"))
-    folder = project_dir / ".spotultra" / "discovery"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "profile.json").write_text(json.dumps({"tables": PROFILE}))
-    return load(project_dir)
+def _project(project_dir, model: str, project: str = SQL_PROJECT, profile=PROFILE):
+    return model_project.project(project_dir, model, project, profile)
 
 
-def _built(project_dir, model: str, project: str = SQL_PROJECT):
-    return loading.load_model(_project(project_dir, model, project))
+def _built(project_dir, model: str, project: str = SQL_PROJECT, profile=PROFILE):
+    return model_project.built(project_dir, model, project, profile)
 
 
 def _errors(project_dir, model: str, project: str = SQL_PROJECT) -> list[str]:
-    with pytest.raises(SpecError) as e:
-        _built(project_dir, model, project)
-    return str(e.value).splitlines()
+    return model_project.errors(project_dir, model, project, PROFILE)
 
 
 def _written(project_dir, model) -> tuple[dict[str, str], str, str]:
@@ -447,15 +438,14 @@ def test_source_type_is_refused_where_the_cli_would_still_convert_the_column(pro
     assert any("Orders[Customer]" in e and message in e for e in errors), errors
 
 
-def test_a_source_name_the_saved_profile_does_not_list_is_a_warning(project_dir, monkeypatch):
-    monkeypatch.setitem(globals(), "PROFILE", PROFILED)
-    _, warnings = _built(project_dir, ORDERS.format(source="dbo.Orders", mode=""))
+def test_a_source_name_the_saved_profile_does_not_list_is_a_warning(project_dir):
+    _, warnings = _built(project_dir, ORDERS.format(source="dbo.Orders", mode=""), profile=PROFILED)
     assert warnings == []
-    _, warnings = _built(project_dir, ORDERS.format(source="dbo.Orders", mode="").replace("OrderID", "OrderId"))
+    _, warnings = _built(project_dir, ORDERS.format(source="dbo.Orders", mode="").replace("OrderID", "OrderId"), profile=PROFILED)
     assert warnings == ["table Orders: the saved profile lists no source column OrderId"]
-    _, warnings = _built(project_dir, ORDERS.format(source="Returns", mode=""), DELTA_PROJECT)
+    _, warnings = _built(project_dir, ORDERS.format(source="Returns", mode=""), DELTA_PROJECT, profile=PROFILED)
     assert warnings == ["table Orders: `source:` names a table the saved profile does not list"]
-    project = _project(project_dir, ORDERS.format(source="Returns", mode=""), DELTA_PROJECT)
+    project = _project(project_dir, ORDERS.format(source="Returns", mode=""), DELTA_PROJECT, profile=PROFILED)
     saved = {"tables": PROFILED, "unreadable": [{"name": "Returns"}]}
     (project_dir / ".spotultra" / "discovery" / "profile.json").write_text(json.dumps(saved))
     assert loading.load_model(project)[1] == []

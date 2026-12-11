@@ -3,7 +3,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from .... import config
-from ....core import connection, library, raw
+from ....core import connection, library
 from ....core.discovery import probe
 from ....core.kit import names as kit_names
 from ....core.kit import result as kit_result
@@ -67,7 +67,7 @@ def write(
             publication.without_draft(project, work, summary, draft_path, transaction)
         record = folder / connection.RECORD_FILE
         transaction.enter_context(publication.restore_on_error(record))
-        raw.write_json(record, {**raw.read_json(record), record_keys["profile"]: profile})
+        connection.record_profile(folder, profile)
         if after_record is not None:
             after_record()
     return {

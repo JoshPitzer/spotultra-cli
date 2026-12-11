@@ -1,15 +1,13 @@
-import json
 import textwrap
 
+import model_project_test_support as model_project
 import pytest
 from pbip_test_support import published_tree
 
 from spotultra.commands.develop import check
-from spotultra.commands.shared.publish import loading
 from spotultra.core import specyaml
 from spotultra.core.model import edit, tmdl
 from spotultra.core.model.editing import yaml_text
-from spotultra.core.project import load
 from spotultra.core.report.fields import Fields
 from spotultra.errors import SpecError
 
@@ -42,23 +40,16 @@ tables:
 """
 
 
-def _project(project_dir, model: str, project: str):
-    (project_dir / "spotultra.yaml").write_text(project)
-    (project_dir / "model.yaml").write_text(textwrap.dedent(model).lstrip("\n"))
-    folder = project_dir / ".spotultra" / "discovery"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "profile.json").write_text(json.dumps({"tables": PROFILE}))
-    return load(project_dir)
+def _project(project_dir, model: str, project: str = SQL_PROJECT, profile=PROFILE):
+    return model_project.project(project_dir, model, project, profile)
 
 
-def _built(project_dir, model: str, project: str = SQL_PROJECT):
-    return loading.load_model(_project(project_dir, model, project))
+def _built(project_dir, model: str, project: str = SQL_PROJECT, profile=PROFILE):
+    return model_project.built(project_dir, model, project, profile)
 
 
 def _errors(project_dir, model: str, project: str = SQL_PROJECT) -> list[str]:
-    with pytest.raises(SpecError) as e:
-        _built(project_dir, model, project)
-    return str(e.value).splitlines()
+    return model_project.errors(project_dir, model, project, PROFILE)
 
 
 def _written(project_dir, model) -> tuple[dict[str, str], str]:

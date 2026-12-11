@@ -120,7 +120,7 @@ def _saved_profile(project, record_keys, shown, folder, work, workspace, given, 
     }
 
     def recorded() -> None:
-        raw.write_json(folder / connection.RECORD_FILE, {**raw.read_json(folder / connection.RECORD_FILE), record_keys["profile"]: profile})
+        connection.record_profile(folder, profile)
         state.forget_kind(project, DISCOVERY_KIND)
 
     if removed is None:

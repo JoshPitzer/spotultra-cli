@@ -1,12 +1,8 @@
 from .... import config, datafiles
 from ....core.design import constants, shades
 from ....errors import ProjectError
+from . import kinds
 from . import navigation as staged_navigation
-from .controls import design as control_design
-from .figures import design as figure_design
-from .headers import design as header_design
-from .slicers import design as slicer_design
-from .visuals import design as visual_design
 
 
 def _records() -> dict:
@@ -49,16 +45,9 @@ def validate(entry: dict, kind: str, given: object, modes: dict, registry: dict 
         raise ProjectError(messages["not_captured"])
     if kind == designs["navigation"]:
         return staged_navigation.validate(entry, given) if staged_navigation.detailed(given) else _navigation_choice(entry, given)
-    if kind == designs["slicer"]:
-        return slicer_design.validate(entry, given, modes)
-    if kind == designs["header"]:
-        return header_design.validate(entry, given)
-    if kind == designs["visual"]:
-        return visual_design.validate(entry, given, registry, authoring)
-    if kind == designs["figure"]:
-        return figure_design.validate(entry, given)
-    if kind == designs["control"]:
-        return control_design.validate(entry, given)
+    handler = kinds.kinds().get(kind)
+    if handler is not None:
+        return handler.validate(entry, given, modes, registry, authoring)
     raise ProjectError(messages["no_design"].format(kind=kind))
 
 
@@ -123,16 +112,9 @@ def suggest(entry: dict, kind: str, modes: dict, registry: dict | None = None) -
     designs = _records()["designs"]
     if kind == designs["navigation"]:
         return _suggest_navigation(entry)
-    if kind == designs["slicer"]:
-        return slicer_design.suggest(entry, modes)
-    if kind == designs["header"]:
-        return header_design.suggest(entry)
-    if kind == designs["visual"]:
-        return visual_design.suggest(entry, registry)
-    if kind == designs["figure"]:
-        return figure_design.suggest(entry)
-    if kind == designs["control"]:
-        return control_design.suggest(entry)
+    handler = kinds.kinds().get(kind)
+    if handler is not None:
+        return handler.suggest(entry, modes, registry)
     raise ProjectError(_messages()["no_design"].format(kind=kind))
 
 

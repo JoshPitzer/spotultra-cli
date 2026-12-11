@@ -5,14 +5,8 @@ import shutil
 import uuid
 from pathlib import Path
 
+import tenant_service_test_support as tenant_services
 from catalog_test_support import BOUND_MODEL
-
-
-def payload_files(source: Path | None) -> list[tuple[str, bytes]]:
-    if source is None:
-        return []
-    listed = json.loads((source / "parts.json").read_text())["parts"]
-    return sorted((entry["path"], (source / entry["file"]).read_bytes()) for entry in listed)
 
 
 class Tenant:
@@ -124,101 +118,14 @@ class Tenant:
     def _run(self, tool: str, step: int, arguments: dict, folder: Path, work, run_id: str) -> dict:
         self.calls.append((tool, {k: v for k, v in arguments.items() if k in ("workspace", "item", "type")}))
         if tool == "deploy_item":
-            source = work / "payload" / arguments["payload"] if "payload" in arguments else None
-            parts = [
-                {"path": path, "payload": base64.b64encode(data).decode(), "payloadType": "InlineBase64"} for path, data in payload_files(source)
-            ]
-            self.sent.append((arguments["type"], arguments["display_name"], parts))
+            tenant_services.prepare_deployment(self, arguments, work)
         if tool in self.failures:
             return {"tool": tool, "status": "failed", "values": {}, "error": self.failures[tool]}
         values = {}
-        held = arguments
-        if tool == "read_workspace":
-            self._file(folder, ("properties.json",), run_id, self.workspace)
-        elif tool == "read_connections":
-            self._file(folder, ("list.json",), run_id, self.connections)
-        elif tool == "read_model_shape":
-            for key, rows in self.shape.items():
-                self._file(folder, ("queries", "shape", f"{key}.json"), run_id, rows, seconds=0.1)
-        elif tool == "run_queries":
-            for entry in held["queries"]:
-                failed = self._query(folder, entry, run_id)
-                if failed:
-                    for fallback in entry.get("fallback") or []:
-                        self._query(folder, fallback, run_id)
-        elif tool == "deploy_item":
-            item = arguments.get("item") or self.items.get(held["display_name"]) or str(uuid.uuid4())
-            self.items[held["display_name"]] = item
-            values = {"item_id": item, "created": not arguments.get("item")}
-            if arguments["type"] == "Report":
-                values["url"] = self.report["webUrl"]
-            self._file(folder, ("deploy", "status.json"), run_id, {**values, "type": arguments["type"]})
-        elif tool == "read_data_sources":
-            self._file(folder, ("data-sources", "list.json"), run_id, self.data_sources)
-            self._file(folder, ("data-sources", "connections.json"), run_id, self.item_connections)
-        elif tool == "bind_connections":
-            self.bindings = held["bindings"]
-            self._file(folder, ("data-sources", "bindings.json"), run_id, {"bindings": held["bindings"]})
-        elif tool == "refresh_model":
-            self.refreshes += 1
-            made = {"status": self.refresh_status, "id": 100 + self.refreshes, "requestId": f"req-{self.refreshes}", "error": self.refresh_error}
-            self.history.insert(0, made)
-            self._file(folder, ("refresh", "runs", f"{made['id']}.json"), run_id, made)
-            values = {"status": made["status"]}
-        elif tool == "read_refresh_history":
-            self._file(folder, ("refresh", "history.json"), run_id, self.history)
-        elif tool == "read_refresh_schedule":
-            self._file(folder, ("refresh", "schedule.json"), run_id, self.schedule)
-        elif tool == "read_model":
-            self._file(folder, ("model", "properties.json"), run_id, self.model)
-        elif tool == "read_report":
-            self._file(folder, ("report", "properties.json"), run_id, self.report)
-        elif tool == "find_workspaces":
-            values = {"matches": [w for w in self.workspaces if w["name"].casefold() == arguments["display_name"].casefold()]}
-        elif tool == "list_capacities":
-            values = {"capacities": self.capacities}
-        elif tool == "write_onelake_file":
-            [(_, data)] = payload_files(work / "payload" / arguments["payload"])
-            self.onelake[arguments["path"]] = data.decode()
-            values = {"path": arguments["path"]}
-        elif tool == "run_item_job":
-            from spotultra.core.kit import request as kit_request
-
-            self.jobs.append(arguments)
-            given = next(iter(arguments["parameters"].values()))
-            if arguments.get("exclusive") and self.running:
-                path, held = self.running.pop(0)(arguments)
-                if held is not None:
-                    self.onelake[path] = json.dumps(held)
-                values = {"status": "Completed", "job": str(uuid.uuid4()), "adopted": True}
-                self._file(folder, ("jobs", "instance.json"), run_id, values)
-                return {"tool": tool, "status": "completed", "values": values}
-            request = json.loads(next(text for path, text in self.onelake.items() if given.endswith(path)))
-            result = self.kit(request)
-            if "source" in request:
-                result = {**result, "request_file": given}
-            self.onelake[kit_request.result_file(request["run_id"])] = json.dumps(result)
-            values = {"status": "Completed", "job": str(uuid.uuid4())}
-            self._file(folder, ("jobs", "instance.json"), run_id, values)
-        elif tool == "read_onelake_file":
-            self._file(folder, ("files", "read.json"), run_id, json.loads(self.onelake[arguments["path"]]))
-            values = {"path": arguments["path"]}
-        elif tool == "create_shortcut":
-            self.shortcuts.append(arguments)
-            values = {"path": arguments["path"], "name": arguments["name"]}
-        elif tool == "create_workspace":
-            values = {"id": str(uuid.uuid4()), "name": arguments["display_name"], "created": True}
-            self.workspaces.append({"id": values["id"], "name": values["name"], "capacity": arguments.get("capacity")})
+        handler = tenant_services.HANDLERS.get(tool)
+        if handler is not None:
+            values = handler(self, tool, arguments, folder, work, run_id)
         return {"tool": tool, "status": "completed", "values": values}
-
-    def _query(self, folder: dict, entry: dict, run_id: str) -> bool:
-        try:
-            rows = self.query(entry["query"])
-        except Exception as error:
-            self._file(folder, ("queries", *entry["file"].split("/")), run_id, error=str(error), seconds=0.1, error_code=getattr(error, "error_code", None))
-            return True
-        self._file(folder, ("queries", *entry["file"].split("/")), run_id, rows, seconds=0.1)
-        return False
 
 
 @contextlib.contextmanager

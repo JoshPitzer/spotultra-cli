@@ -8,9 +8,10 @@ from exchange_test_support import Tenant, replay
 from spotultra.commands.develop import remediation, ship
 from spotultra.commands.develop.evidence import command as evidence
 from spotultra.commands.shared import connect, state, target
-from spotultra.commands.shared.publish import bind_refresh
+from spotultra.commands.shared.publish import bind_refresh, refreshing
 from spotultra.commands.shared.session import opening
 from spotultra.core.catalog.layout import MODEL_KIND
+from spotultra.errors import ServiceError
 from spotultra.exchange import layout
 
 CONNECTION = "00000000-0000-4000-8000-0000000000c1"
@@ -178,3 +179,14 @@ def test_ship_binds_the_recorded_connection_when_a_personal_one_shares_its_path(
     monkeypatch.setattr(connect, "catalog_connections", lambda project: (CONNECTION, other))
     _ship(modes, project_dir)
     assert _record(project_dir)["connection_ids"] == [CONNECTION]
+
+
+@pytest.mark.parametrize("status", ["Completed", "NotRefreshable", "Failed"])
+def test_discovery_completion_remains_stricter_than_refresh_success(status):
+    result = {target.member("refresh_status"): status}
+    assert refreshing.refresh_succeeded(status) is (status != "Failed")
+    if status == "Completed":
+        assert refreshing.completed(result) is result
+    else:
+        with pytest.raises(ServiceError, match=status):
+            refreshing.completed(result)

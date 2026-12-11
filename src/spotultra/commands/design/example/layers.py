@@ -10,17 +10,8 @@ from ....core.catalog import roots as catalog_roots
 from ....core.design import constants, elements, rendering
 from ....core.report import slots
 from ....errors import ProjectError
-from . import choices, cutouts, layout, navigation, refine, staging, transaction, warning
-from .controls import checks as control_checks
-from .controls import styles as control_styles
-from .figures import checks as figure_checks
-from .figures import styles as figure_styles
-from .headers import checks as header_checks
+from . import choices, cutouts, kinds, layout, navigation, refine, staging, transaction, warning
 from .headers import styles as header_styles
-from .slicers import checks as slicer_checks
-from .slicers import styles as slicer_styles
-from .visuals import checks as visual_checks
-from .visuals import styles as visual_styles
 
 NAVIGATION_TARGET = constants.NAVIGATION_TARGET
 
@@ -220,20 +211,10 @@ def _design_styles(stage, entry, layer, specs, target, context, keys, designs, m
         if kind == designs["header"]:
             with Image.open(catalog_logos.default_logo(catalog_roots.catalog_root())) as default:
                 images = header_styles.assets(entry, layer, default.convert("RGBA"))
-            entry[keys["header_visuals"]] = header_styles.materialize(entry, layer)
-            entry[keys["header_visuals_source"]] = header_checks.fingerprint(entry)
-        elif kind == designs["figure"]:
-            entry[keys["figure_styles"]] = figure_styles.materialize(entry, layer)
-            entry[keys["figure_styles_source"]] = figure_checks.fingerprint(entry)
-        elif kind == designs["control"]:
-            entry[keys["control_visuals"]] = control_styles.materialize(entry, layer)
-            entry[keys["control_visuals_source"]] = control_checks.fingerprint(entry)
-        elif kind == designs["slicer"]:
-            entry[keys["slicer_styles"]] = slicer_styles.materialize(entry, layer, modes)
-            entry[keys["slicer_styles_source"]] = slicer_checks.fingerprint(entry)
-        elif kind == designs["visual"]:
-            entry[keys["visual_styles"]] = visual_styles.materialize(entry, layer, registry, authoring)
-            entry[keys["visual_styles_source"]] = visual_checks.fingerprint(entry, registry, authoring)
+        handler = kinds.kinds().get(kind)
+        if handler is not None:
+            entry[handler.styles] = handler.materialize(entry, layer, modes, registry, authoring)
+            entry[handler.source] = handler.fingerprint(entry, registry, authoring)
     except ProjectError:
         _drop_design(stage, entry, keys)
     else:
@@ -249,16 +230,9 @@ def _drop_design(stage, entry, keys) -> None:
     entry.pop(keys["design"])
     for name in entry.pop(keys["header_assets"], {}):
         staging.discard(stage, name)
-    entry.pop(keys["header_visuals"], None)
-    entry.pop(keys["header_visuals_source"], None)
-    entry.pop(keys["figure_styles"], None)
-    entry.pop(keys["figure_styles_source"], None)
-    entry.pop(keys["control_visuals"], None)
-    entry.pop(keys["control_visuals_source"], None)
-    entry.pop(keys["slicer_styles"], None)
-    entry.pop(keys["slicer_styles_source"], None)
-    entry.pop(keys["visual_styles"], None)
-    entry.pop(keys["visual_styles_source"], None)
+    for handler in kinds.kinds().values():
+        entry.pop(handler.styles, None)
+        entry.pop(handler.source, None)
 
 
 def _navigation_views(stage: Path, entry: dict, canvas, background, wrote: list[str]) -> None:

@@ -11,8 +11,7 @@ from ....core.project import PROBE_DIR, Project, resolve_source
 from ....errors import ProjectError, ServiceError
 from ....exchange import instructions, layout, requests, runs
 from ...shared import catalog_context, connect, state, target
-from ...shared.publish import bind_refresh, deploying, removal
-from .. import discover as discover_cmd
+from ...shared.publish import bind_refresh, deploying, refreshing, removal
 from . import context, identity, messages, temporary
 
 
@@ -96,7 +95,7 @@ def _recorded_probe(project, names, record_keys, folder, work, workspace, connec
                 record_keys["rows"]: rows,
             },
         )
-        raw.write_json(folder / connection.RECORD_FILE, {**raw.read_json(folder / connection.RECORD_FILE), record_keys["probe"]: found})
+        connection.record_probe(folder, found)
 
     work.apply(removed, recorded)
     return found
@@ -133,7 +132,7 @@ def _run_probe(project: Project, model, replace: dict, say: Callable[[str], None
     binding = names["result"]["binding"]
     for bound in made[names["result"]["connections"]]:
         say(instructions.text("discover_connection", path=bound[binding["path"]], connection=bound[binding["connection"]]))
-    discover_cmd.completed(made[names["result"]["refresh"]])
+    refreshing.completed(made[names["result"]["refresh"]])
     queries = requests.Queries().folders("probe")
     file = queries.named(
         "probe",

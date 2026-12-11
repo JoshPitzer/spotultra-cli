@@ -394,6 +394,30 @@ def test_join_queries_are_best_effort(project_dir, fake, tenant, monkeypatch):
     assert [tool for tool, _ in tenant.calls].count("run_queries") == 3
 
 
+@pytest.mark.parametrize("follow_up", ["recency", "joins"])
+def test_failure_groups_preserve_the_model_target_for_follow_up_queries(project_dir, fake, tenant, monkeypatch, follow_up):
+    fake.listed = [{"Name": "A"}, {"Name": "B"}]
+    fake.broken = {1: {"values": "B values failed"}}
+    if follow_up == "recency":
+        listed = discover._listed
+
+        def with_freshness(*args):
+            items, _ = listed(*args)
+            return items, dict.fromkeys(row["Name"] for row in items)
+
+        monkeypatch.setattr(discover, "_listed", with_freshness)
+    else:
+        monkeypatch.setattr(discover.joins, "candidates", lambda profiles, **kwargs: [(None, None, {}, None, 0)])
+        monkeypatch.setattr(discover.joins, "queries", lambda pairs: ['EVALUATE ROW("i", 1)'])
+        fake.fail.add("joins")
+    result = _discover(tenant, project_dir)
+    assert result["tables"] == 1
+    assert result["unreadable"] == ["B unreadable, left out of the profile and the model draft:\nvalues: B values failed"]
+    queries = [arguments for tool, arguments in tenant.calls if tool == "run_queries"]
+    assert len(queries) == 3
+    assert queries[-1] == queries[-2]
+
+
 def test_discover_reuses_a_matching_connection_profile_from_the_catalog(project_dir, fake, tenant, catalog_root, capsys):
     from spotultra.commands.requirements import datasource as datasource_cmd
     from spotultra.core import connection

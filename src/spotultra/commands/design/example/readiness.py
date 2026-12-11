@@ -5,13 +5,8 @@ from .... import config, datafiles
 from ....core import visual_vocabulary
 from ....core.report.template import text_runs as template_text_runs
 from ....errors import ProjectError
-from . import choices, layout, navigation, staging
-from .controls import checks as control_checks
-from .figures import checks as figure_checks
-from .headers import checks as header_checks
+from . import choices, kinds, layout, navigation, staging
 from .headers import styles as header_styles
-from .slicers import checks as slicer_checks
-from .visuals import checks as visual_checks
 
 
 def _messages() -> dict:
@@ -64,16 +59,13 @@ def undecided(record: dict, specs: dict, context: visual_vocabulary.DesignCatalo
             choices.validate(entry, spec["design"], entry.get(keys["design"]), modes, registry, authoring)
             if spec["design"] == designs["navigation"] and navigation.review_problems(stage, entry):
                 missing.append(spec["layer"])
-            if spec["design"] == designs["header"] and (header_checks.problems(entry) or header_asset_problems(stage, entry)):
-                missing.append(spec["layer"])
-            if spec["design"] == designs["figure"] and figure_checks.problems(entry):
-                missing.append(spec["layer"])
-            if spec["design"] == designs["control"] and control_checks.problems(entry):
-                missing.append(spec["layer"])
-            if spec["design"] == designs["slicer"] and slicer_checks.problems(entry, modes):
-                missing.append(spec["layer"])
-            if spec["design"] == designs["visual"] and visual_checks.problems(entry, registry, authoring):
-                missing.append(spec["layer"])
+            handler = kinds.kinds().get(spec["design"])
+            if handler is not None:
+                problems = handler.problems(entry, modes, registry, authoring)
+                if spec["design"] == designs["header"]:
+                    problems = problems or header_asset_problems(stage, entry)
+                if problems:
+                    missing.append(spec["layer"])
         except ProjectError:
             missing.append(spec["layer"])
     return missing
