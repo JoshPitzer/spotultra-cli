@@ -1,3 +1,4 @@
+PACKAGE_DATA_DIR = "data"
 CAPABILITIES_FOLDER = ("capabilities",)
 CATALOG_BRIEF = ("catalog", "brief.md")
 CATALOG_BRIEF_REPORT = ("catalog", "brief-report.md")

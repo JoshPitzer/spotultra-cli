@@ -63,6 +63,7 @@ spotultra/
 |---|---|
 | `errors` | nothing |
 | `datafiles` | nothing |
+| `profiling_resources` | datafiles |
 | `textfiles` | nothing |
 | `yamltext` | textfiles |
 | `config` | datafiles, errors, textfiles, yamltext |
@@ -75,10 +76,10 @@ spotultra/
 | `core.connections` | config, datafiles |
 | `core.library` | config, datafiles, errors, yamltext |
 | `core.check_rules` | config, datafiles |
-| `core.catalog` | config, datafiles, errors, textfiles, yamltext, core.storage |
+| `core.catalog` | config, datafiles, errors, profiling_resources, textfiles, yamltext, core.storage |
 | `core.storage` | config, datafiles, errors, textfiles |
-| `core.profiling` | config, datafiles, errors, core.catalog, core.storage |
-| `core.kit` | config, datafiles, errors, core.library |
+| `core.profiling` | config, datafiles, errors, core.catalog, core.storage, spotultra_source_adapters.runtime |
+| `core.kit` | config, datafiles, errors, core.library, spotultra_source_adapters.runtime |
 | `core.raw` | config, datafiles, errors, core.storage |
 | `core.datasource` | config, datafiles, errors, core.catalog, core.raw |
 | `core.connection` | config, datafiles, errors, core.catalog, core.raw |
@@ -96,16 +97,24 @@ spotultra/
 | `commands.requirements` | config, datafiles, errors, textfiles, yamltext, exchange, core.* |
 | `commands.operate` | the same, and commands.shared |
 | `commands.develop` | the same, and commands.shared, commands.operate |
-| `commands.sources` | the same, and commands.shared, commands.develop |
-| `commands.setup` | the same, and commands.shared, commands.sources, the package `__version__` |
+| `commands.sources` | the shared command imports, and commands.shared, commands.develop, spotultra_source_adapters.runtime |
+| `commands.setup` | the shared command imports, and commands.shared, commands.sources, the package `__version__` |
 | `commands.design.example` | config, datafiles, errors, textfiles, yamltext, exchange, core.* |
 | `commands.design.templates` | the same, and commands.shared, commands.design.example |
 | `commands.design.visuals` | the same, and commands.design.example, commands.design.templates |
 | `cli` | config, datafiles, errors, help, textfiles, commands.* |
+| `spotultra_source_adapters` | nothing |
+| `spotultra_source_adapters.runtime` | nothing |
+| `spotultra_source_adapters.bindings` | profiling_resources |
+| `spotultra_source_adapters.drivers` | nothing |
+
+The table covers static imports in both first-party packages. The adapter runtime validates the versioned interface and loads reviewed binding and driver members by ID from its own distribution. The CLI units listed above use the runtime as their entry point.
+
+The shared foundation module `spotultra.profiling_resources` owns the location and format of the bundled profiling manifest. The catalog supplies its chosen resource root when resolving the profiling directory. The managed SQL binding uses the foundation's path and Copy template operations, which read the installed manifest independently of catalog or data-root overrides. The version 1 operations continue to take a connector kind string.
 
 The command units form a hierarchy without cycles, `commands/` and `commands/design/` hold only packages, package initialisers are empty, and `cli/registry.py` lists every command module under the capability category whose folder it sits in; the same test checks each.
 
-No unit signs in, and only `exchange` reaches the network: its client calls the running Spotultra MCP's local endpoint for tenant work ([tenant work](tenant-work.md)). From `config`, every `core` unit apart from `core.catalog` and `core.library`, and `cli`, use `config.data`, `config.listed` (the shared join of a shown list, from the shipped data) and `config.now`, `config.stamp` and `config.parse` (the one form of a UTC time the CLI writes and reads back, from the shipped data's `exchange/layout.yaml` `time_format`) alone: the package's own shipped data under `src/spotultra/data/` (or the copy `SPOTULTRA_DATA_ROOT` names), apart from `data/settings/`. They do not read the user's settings, the environment, the catalog (its `_settings/` included) or the Spotultra MCP's data folder; those, and the library data, are passed in by commands. The profiling kit's notebook cells under `data/profiling-kit/cells/` are package data the notebook runs, not CLI modules: the unit checks leave `data/` out, and Ruff checks them with only F821 ignored, since the cells share names. The files route has separate cells for dialect vocabulary, scan planning, column profiling, key inference, relationship checks, source profiling and run/store orchestration. `tests/test_architecture.py` checks that these units use nothing from `config` but `data`, `listed`, `now`, `stamp` and `parse`.
+No unit signs in, and only `exchange` reaches the network: its client calls the running Spotultra MCP's local endpoint for tenant work ([tenant work](tenant-work.md)). From `config`, every `core` unit apart from `core.catalog` and `core.library`, and `cli`, use `config.data`, `config.listed` (the shared join of a shown list, from the shipped data) and `config.now`, `config.stamp` and `config.parse` (the one form of a UTC time the CLI writes and reads back, from the shipped data's `exchange/layout.yaml` `time_format`) alone: the package's own shipped data under `src/spotultra/data/` (or the copy `SPOTULTRA_DATA_ROOT` names), apart from `data/settings/`. They do not read the user's settings, the environment, the catalog (its `_settings/` included) or the Spotultra MCP's data folder; those, and the library data, are passed in by commands. The profiling kit's notebook cells under `data/profiling-kit/cells/` are package data the notebook runs, not CLI modules: the unit checks leave `data/` out, and Ruff checks them with only F821 ignored, since the cells share names. The files route has separate cells for dialect vocabulary, scan planning, column profiling, key inference, relationship checks, source profiling and run/store orchestration. `tests/test_architecture.py` checks these configuration reads.
 
 The profiling notebook loads value primitives, run-file operations, read budgets and measurement checks before their consumers. Relational and OData metadata readers share model constructors. SQL and OData question builders meet at the style registry. The Spark scan and storage adapters share path resolution and compose the route-facing engine. Only the last cell imports the notebook host and invokes its exit.
 

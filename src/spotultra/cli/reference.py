@@ -1,19 +1,11 @@
-import argparse
-
 from .. import config, help
 from ..commands.shared.session import vocabulary
 from . import parser
 
 
-def _subcommands(root: argparse.ArgumentParser) -> dict[str, tuple[argparse.ArgumentParser, str]]:
-    found = next(a for a in root._actions if isinstance(a, argparse._SubParsersAction))
-    helps = {c.dest: c.help for c in found._choices_actions}
-    return {name: (command, helps.get(name, "")) for name, command in found.choices.items()}
-
-
-def _usage(command: argparse.ArgumentParser) -> list[str]:
+def _usage(command: parser.Command) -> list[str]:
     words = []
-    for action in command._actions:
+    for action in command.arguments:
         if action.dest in ("help", vocabulary.dest("project"), vocabulary.dest("json")) or action.dest in {vocabulary.dest(role) for role in parser.EXCHANGE}:
             continue
         if not action.option_strings:
@@ -41,8 +33,8 @@ def text() -> str:
     texts = help.root().get("reference") or {}
     lines = [f"## {texts.get('title', '')}", "", texts.get("intro", ""), ""]
     lines += [
-        f"- `spotultra {' '.join([name, *_usage(command)])}`: {help_text}"
-        for name, (command, help_text) in _subcommands(parser.build()).items()
-        if name not in CATALOG_COMMANDS
+        f"- `spotultra {' '.join([command.name, *_usage(command)])}`: {command.help_text}"
+        for command in parser.registered_commands()
+        if command.name not in CATALOG_COMMANDS
     ]
     return config.listed([*lines, ""])

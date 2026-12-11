@@ -1,26 +1,20 @@
-import json
 from collections.abc import Callable
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 
-from ... import config, datafiles, textfiles
-from ...core import connection, library, pbip, settings
-from ...core.catalog import mapping as catalog_mapping
-from ...core.catalog import roots as catalog_roots
+from ... import config, datafiles
+from ...core import library, pbip, settings
 from ...core.catalog.layout import DISCOVERY_KIND
 from ...core.discovery import documented, draft, joins, models, profile, render
-from ...core.kit import names as kit_names
-from ...core.kit import result as kit_result
 from ...core.model import tmdl
-from ...core.profiling import entries
-from ...core.project import DISCOVERY_DIR, PROFILE_FILE, WORK_DIR, Project, resolve_source, resolve_sources
-from ...errors import ProjectError, SpotUltraError
+from ...core.project import DISCOVERY_DIR, Project, resolve_source, resolve_sources
+from ...errors import ProjectError
 from ...exchange import instructions, layout, requests, runs
 from ..shared import catalog_context, connect, state, target
 from ..shared.publish import bind_refresh, deploying, navigation, refreshing
 from ..shared.session import command_run, inputs, opening, output
-from . import publication
+from . import publication, saved_profiles
 
 
 def _source_keys() -> dict:
@@ -29,10 +23,6 @@ def _source_keys() -> dict:
 
 def _texts() -> dict:
     return config.data(*datafiles.MESSAGES_SOURCES)["discover"]
-
-
-def _profile_json() -> str:
-    return layout.names()["work_files"]["profile_json"]
 
 
 def run(
@@ -314,7 +304,7 @@ def _optional(answer, files: dict, keys: tuple[str, str], notes: list, what: str
 
 def _profile(project: Project, workspace: str, listing, profiling: Callable, folder_work: Path, *, reuse: bool = True) -> str:
     choices, records = layout.names()["decision"]["profile_choices"], layout.names()["records"]
-    if reuse and _reusable(project):
+    if reuse and saved_profiles.find(project) is not None:
         return choices["reuse"]
     if not _refreshed(project, workspace):
         return choices["fresh"]
@@ -330,29 +320,16 @@ def _digest(model, folder_work: Path) -> str:
     return pbip.digest(pbip.parts(tmdl.write(model, folder_work)))
 
 
-def _same_source(source: dict, profiled: dict) -> bool:
-    names = layout.names()
-    record, compared, params = names["connection_record"], names["profile_source"]["compared"], _source_keys()["params"]
-    held, keys = (profiled[record["source"]], compared["source"]) if record["source"] in profiled else (profiled, compared["template"])
-
-    def plain(given: dict, key: str):
-        value = given.get(key)
-        return {k: str(v) for k, v in (value or {}).items()} if key == params else value or None
-
-    return isinstance(held, dict) and all(plain(source, key) == plain(held, key) for key in keys)
-
-
 def _merged(project: Project, log: Callable[[str], None]) -> dict:
     resolved = resolve_sources(project, templates=library.sources())
     names, found, missing = layout.names(), {}, []
     for name, given in project.sources.items():
-        candidate = next(_candidates(project, given), None)
+        candidate = saved_profiles.find(project, given)
         if candidate is None:
             missing.append(name)
             continue
-        connection_id, home, profile_info, saved = candidate
-        log(_reused(connection_id, home, profile_info))
-        found[name] = (connection_id, _read_profile(saved))
+        log(candidate.progress())
+        found[name] = (candidate.connection_id, candidate.summary())
     if missing:
         raise ProjectError(
             _texts()["sources_unprofiled"].format(names=config.listed(missing), workspace=project.workspace or _texts()["workspace_placeholder"])
@@ -370,70 +347,19 @@ def _merged(project: Project, log: Callable[[str], None]) -> dict:
     return {names["result"]["reused"]: {name: connection_id for name, (connection_id, _) in found.items()}, **written}
 
 
-def _usable_inventory(root: Path, connection_id: str, info: dict) -> bool:
-    keys = layout.names()["connection_record"]
-    if keys["status"] not in info or info.get(keys["model_id"]):
-        return True
-    identity = kit_names.kit_settings()["inventory_provenance"]
-    if identity["field"] in info:
-        return info[identity["field"]] in (identity["current"], identity["opaque"])
-    kind, _ = connection.stored_details(root, connection_id)
-    entry = entries.entry(root, kind) if kind else None
-    return bool(entry and entries.route_of(entry[1]) == layout.names()["profiling_manifest"]["files"])
-
-
-def _candidates(project: Project, source: dict | None = None):
-    source = project.source if source is None else source
-    if not project.data_sources:
-        return
-    try:
-        root = catalog_context.root(project)
-        mapping = catalog_mapping.mapping(root)
-        tenant = catalog_roots.tenant()
-    except SpotUltraError:
-        return
-    for ds in project.data_sources:
-        for connection_id in catalog_mapping.usable_connections(root, ds, tenant, mapping):
-            home = connection.home(root, connection_id)
-            saved, profile_info = home / WORK_DIR / DISCOVERY_DIR / _profile_json(), connection.profile(root, connection_id)
-            if not saved.is_file() or not profile_info:
-                continue
-            if not _same_source(source, profile_info) or not _usable_inventory(root, connection_id, profile_info):
-                continue
-            yield connection_id, home, profile_info, saved
-
-
-def _reused(connection_id: str, home: Path, profile_info: dict) -> str:
-    progress, state = layout.texts()["progress"], kit_result.recorded(profile_info)
-    profiled = profile_info.get(layout.names()["connection_record"]["profiled_utc"])
-    shown = progress["profile_partial"].format(status=state) if state else ""
-    return progress["profile_reused"].format(connection=connection_id, path=home / PROFILE_FILE, profiled=profiled, state=shown)
-
-
-def _read_profile(path: Path) -> dict:
-    summary = json.loads(textfiles.read(path))
-    record = layout.names()["profile_record"]
-    if recency := summary.get(record["recency"]):
-        summary[record["recency"]] = {record["tables"]: recency[record["tables"]]}
-    return summary
-
-
-def _reusable(project: Project) -> bool:
-    return next(_candidates(project), None) is not None
-
-
 def _reuse(project: Project, source: dict, work: Path, log: Callable[[str], None], into: Path | None, transaction: ExitStack | None) -> dict | None:
-    for connection_id, home, profile_info, saved in _candidates(project):
-        summary = _read_profile(saved)
-        names = layout.names()
-        model_id = names["records"]["model_id"]
-        log(_reused(connection_id, home, profile_info))
-        return {
-            names["result"]["reused"]: connection_id,
-            model_id: profile_info.get(model_id),
-            **publication.write(project, source, work, summary, log, into, transaction=transaction, **publication.draft_inputs(project)),
-        }
-    return None
+    saved = saved_profiles.find(project)
+    if saved is None:
+        return None
+    summary = saved.summary()
+    names = layout.names()
+    model_id = names["records"]["model_id"]
+    log(saved.progress())
+    return {
+        names["result"]["reused"]: saved.connection_id,
+        model_id: saved.model_id,
+        **publication.write(project, source, work, summary, log, into, transaction=transaction, **publication.draft_inputs(project)),
+    }
 
 
 def _refreshed(project: Project, workspace: str) -> bool:

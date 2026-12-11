@@ -7,7 +7,10 @@ from pathlib import Path
 
 from text_test_support import read_utf8
 
-PACKAGE = Path(__file__).resolve().parents[1] / "src" / "spotultra"
+SOURCE = Path(__file__).resolve().parents[1] / "src"
+PACKAGE = SOURCE / "spotultra"
+ADAPTERS = SOURCE / "spotultra_source_adapters"
+ADAPTER_RUNTIME = f"{ADAPTERS.name}.runtime"
 PACKAGE_DATA = PACKAGE / "data"
 COMMANDS_MAY = {
     "config",
@@ -42,8 +45,13 @@ COMMANDS_MAY = {
     "core.kit",
 }
 DEPENDS_ON = {
+    ADAPTERS.name: set(),
+    ADAPTER_RUNTIME: set(),
+    f"{ADAPTERS.name}.bindings": {"profiling_resources"},
+    f"{ADAPTERS.name}.drivers": set(),
     "errors": set(),
     "datafiles": set(),
+    "profiling_resources": {"datafiles"},
     "textfiles": set(),
     "yamltext": {"textfiles"},
     "config": {"datafiles", "errors", "textfiles", "yamltext"},
@@ -57,10 +65,10 @@ DEPENDS_ON = {
     "core.library": {"config", "datafiles", "errors", "yamltext"},
     "core.check_rules": {"config", "datafiles"},
     "core.visual_vocabulary": {"config", "datafiles", "errors", "yamltext", "core.catalog"},
-    "core.catalog": {"config", "datafiles", "errors", "textfiles", "yamltext", "core.storage"},
+    "core.catalog": {"config", "datafiles", "errors", "profiling_resources", "textfiles", "yamltext", "core.storage"},
     "core.storage": {"config", "datafiles", "errors", "textfiles"},
-    "core.profiling": {"config", "datafiles", "errors", "core.catalog", "core.storage"},
-    "core.kit": {"config", "datafiles", "errors", "core.library"},
+    "core.profiling": {"config", "datafiles", "errors", "core.catalog", "core.storage", ADAPTER_RUNTIME},
+    "core.kit": {"config", "datafiles", "errors", "core.library", ADAPTER_RUNTIME},
     "core.design": {"config", "datafiles", "errors"},
     "core.raw": {"config", "datafiles", "errors", "core.storage"},
     "core.datasource": {"config", "datafiles", "errors", "core.catalog", "core.raw"},
@@ -77,7 +85,7 @@ DEPENDS_ON = {
     "commands.requirements": COMMANDS_MAY,
     "commands.operate": COMMANDS_MAY | {"commands.shared"},
     "commands.develop": COMMANDS_MAY | {"commands.shared", "commands.operate"},
-    "commands.sources": COMMANDS_MAY | {"commands.shared", "commands.develop"},
+    "commands.sources": COMMANDS_MAY | {"commands.shared", "commands.develop", ADAPTER_RUNTIME},
     "commands.setup": COMMANDS_MAY | {"commands.shared", "commands.sources", "__version__"},
     "commands.design.example": COMMANDS_MAY,
     "commands.design.templates": COMMANDS_MAY | {"commands.shared", "commands.design.example"},
@@ -125,21 +133,39 @@ def _modules():
         yield path, parts
 
 
+def _first_party_modules():
+    for path, parts in _modules():
+        yield path, [PACKAGE.name, *parts]
+    for path in sorted(ADAPTERS.rglob("*.py")):
+        yield path, list(path.relative_to(SOURCE).with_suffix("").parts)
+
+
+def _first_party_unit(parts: list[str]) -> str:
+    package, *module = parts
+    if package == PACKAGE.name:
+        return _unit(module) if module else package
+    if not module or module == ["__init__"]:
+        return package
+    return ".".join(parts[:2])
+
+
 def _imported_units(path: Path, parts: list[str]) -> set[str]:
-    package = parts[:-1]
+    first_party = {PACKAGE.name, ADAPTERS.name}
     found = set()
     for node in ast.walk(ast.parse(read_utf8(path))):
         if isinstance(node, ast.Import):
-            found |= {_unit(alias.name.split(".")[1:]) for alias in node.names if alias.name.startswith("spotultra.")}
+            for alias in node.names:
+                target = alias.name.split(".")
+                if target[0] in first_party:
+                    found.add(_first_party_unit(target))
         elif isinstance(node, ast.ImportFrom):
-            if node.level:
-                base = package[: len(package) - (node.level - 1)] + (node.module.split(".") if node.module else [])
-            elif node.module and (node.module == "spotultra" or node.module.startswith("spotultra.")):
-                base = node.module.split(".")[1:]
-            else:
+            base = parts[:-node.level] if node.level else []
+            if node.module:
+                base += node.module.split(".")
+            if not base or base[0] not in first_party:
                 continue
-            targets = [[*base, a.name] for a in node.names] if PACKAGE.joinpath(*base).is_dir() else [base]
-            found |= {_unit(t) for t in targets if t}
+            targets = [[*base, alias.name] for alias in node.names] if SOURCE.joinpath(*base).is_dir() else [base]
+            found.update(_first_party_unit(target) for target in targets)
     return found
 
 
@@ -201,16 +227,16 @@ def test_nested_peer_imports_and_neutral_helpers(tmp_path, pytestconfig):
 
 
 def test_every_module_is_assigned_to_a_unit():
-    assert {_unit(parts) for _, parts in _modules()} <= set(DEPENDS_ON)
+    assert {_first_party_unit(parts) for _, parts in _first_party_modules()} <= set(DEPENDS_ON)
 
 
 def test_units_depend_only_on_declared_units():
     violations = []
-    for path, parts in _modules():
-        unit = _unit(parts)
+    for path, parts in _first_party_modules():
+        unit = _first_party_unit(parts)
         extra = _imported_units(path, parts) - DEPENDS_ON[unit] - {unit}
         if extra:
-            violations.append(f"{path.relative_to(PACKAGE)} ({unit}) imports {sorted(extra)}")
+            violations.append(f"{path.relative_to(SOURCE)} ({unit}) imports {sorted(extra)}")
     assert not violations, violations
 
 
@@ -218,7 +244,15 @@ def _config_uses(path: Path, parts: list[str]) -> set[str]:
     package = parts[:-1]
     tree = ast.parse(read_utf8(path))
     aliases, used = set(), set()
+    direct = False
     for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == f"{PACKAGE.name}.config":
+                    if alias.asname:
+                        aliases.add(alias.asname)
+                    else:
+                        direct = True
         if not isinstance(node, ast.ImportFrom):
             continue
         if node.level:
@@ -232,7 +266,12 @@ def _config_uses(path: Path, parts: list[str]) -> set[str]:
         elif module == ["config"]:
             used |= {alias.name for alias in node.names}
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in aliases:
+        if not isinstance(node, ast.Attribute):
+            continue
+        owner = node.value
+        if isinstance(owner, ast.Name) and owner.id in aliases:
+            used.add(node.attr)
+        if direct and isinstance(owner, ast.Attribute) and owner.attr == "config" and isinstance(owner.value, ast.Name) and owner.value.id == PACKAGE.name:
             used.add(node.attr)
     return used
 

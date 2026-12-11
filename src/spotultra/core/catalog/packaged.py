@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles, yamltext
+from ... import config, datafiles, profiling_resources, yamltext
 from ...errors import ProjectError
 from . import content, layout
 
@@ -15,7 +15,7 @@ def settings_source() -> Path:
 
 
 def profiling_source() -> Path:
-    path = config.data_root().joinpath(*datafiles.PROFILING_FOLDER)
+    path = profiling_resources.directory(config.data_root())
     if not path.is_dir():
         raise ProjectError(layout.not_found(path))
     return path

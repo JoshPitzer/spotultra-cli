@@ -26,7 +26,7 @@ def workspace_override() -> str | None:
 
 def data_root() -> Path:
     configured = os.environ.get("SPOTULTRA_DATA_ROOT")
-    return Path(configured).expanduser() if configured else Path(__file__).resolve().parent / "data"
+    return Path(configured).expanduser() if configured else Path(__file__).resolve().parent / datafiles.PACKAGE_DATA_DIR
 
 
 def settings() -> dict:

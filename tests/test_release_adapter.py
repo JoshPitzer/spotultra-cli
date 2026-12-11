@@ -120,6 +120,66 @@ def test_installed_station_adapter_ordinary_discovery(catalog_root, tenant, caps
     adapters.installed.cache_clear()
 
 
+@pytest.mark.parametrize("connector", ["SQL", "AzureSqlDatabase"])
+def test_sql_binding_preserves_version_one_string_calls(connector):
+    adapter, _ = adapters.installed("sql_server_schema_catalog")
+    transport, _ = adapters.binding(adapter.TRANSPORT)
+    path = transport.connection_path(kind=connector)
+    assert path == "{SERVER};{DATABASE}"
+    entry = {"slot": {"transport": transport.SLOT}, "path": path}
+    adapters.registration(adapter, connector, entry, transport.SINK)
+
+    templates = {"datasetSettings": {"externalReferences": {"connection": "caller-template"}}}
+    original = json.dumps(templates)
+    method = adapter.METHODS["inventory"]
+    expected = transport.copy_source(kind=connector, method=method, templates={})
+    copied = transport.copy_source(kind=connector, method=method, templates=templates)
+    assert copied == expected and "externalReferences" not in copied["datasetSettings"]
+    copied["datasetSettings"].clear()
+    assert transport.copy_source(connector, method, templates) == expected
+    assert json.dumps(templates) == original
+
+
+def test_sql_binding_validates_before_reading_the_requested_manifest_field(tmp_path, monkeypatch):
+    from spotultra import datafiles, profiling_resources
+
+    adapter, _ = adapters.installed("sql_server_schema_catalog")
+    transport, _ = adapters.binding(adapter.TRANSPORT)
+    monkeypatch.setattr(profiling_resources, "files", lambda package: tmp_path)
+    manifest = tmp_path.joinpath(datafiles.PACKAGE_DATA_DIR, *datafiles.PROFILING_FOLDER, "shipped", "manifest.json")
+    manifest.parent.mkdir(parents=True)
+    bad_kind = "unsupported"
+    bad_kind_message = "The managed SQL Server read requires a SQL or AzureSqlDatabase connection"
+    registration_message = "Connection registration disagrees with the installed read binding"
+    method = adapter.METHODS["inventory"]
+    entry = {"slot": {"transport": transport.SLOT}, "path": "{SERVER};{DATABASE}"}
+
+    with pytest.raises(ValueError, match=bad_kind_message):
+        transport.connection_path(bad_kind)
+    with pytest.raises(ValueError, match=bad_kind_message):
+        transport.copy_source(bad_kind, method, {})
+    with pytest.raises(ValueError, match=registration_message):
+        adapters.registration(adapter, bad_kind, {}, transport.SINK)
+    with pytest.raises(ValueError, match=registration_message):
+        adapters.registration(adapter, bad_kind, entry, "binary")
+    with pytest.raises(ValueError, match=bad_kind_message):
+        adapters.registration(adapter, bad_kind, entry, transport.SINK)
+    with pytest.raises(FileNotFoundError):
+        adapters.registration(adapter, "SQL", entry, transport.SINK)
+
+    manifest.write_text(json.dumps({"connectors": {"SQL": {"path": entry["path"]}}}))
+    adapters.registration(adapter, "SQL", entry, transport.SINK)
+    with pytest.raises(ValueError, match=registration_message):
+        adapters.registration(adapter, "SQL", {**entry, "path": "mismatch"}, transport.SINK)
+    with pytest.raises(KeyError, match="slot"):
+        transport.copy_source("SQL", method, {})
+
+    manifest.write_text(json.dumps({"connectors": {"SQL": {"slot": {"datasetSettings": {"externalReferences": {}}}}}}))
+    assert transport.copy_source("SQL", method, {}) == {"datasetSettings": {}}
+    with pytest.raises(KeyError, match="path"):
+        transport.connection_path("SQL")
+
+
 def test_sql_server_adapter_uses_connection_and_records_loaded_wheel_member(catalog_root, tenant, capsys, monkeypatch):
     import pyarrow as pa
     import pyarrow.parquet as pq
