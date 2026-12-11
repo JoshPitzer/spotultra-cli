@@ -208,7 +208,7 @@ def test_cli_saved_styles_define_native_slicers_charts_and_grids_without_promoti
         "visuals": spec["pages"][0]["visuals"],
     }
     _, bound = prebound_catalog(catalog_root, template["visuals"], template["rules"]["slicers"]["modes"])
-    preview = preview_assembly.composed(pool, slots.read(template["layout"]["slots"]), bound, template["rules"], bound.registry)
+    preview = preview_assembly.composed(pool, slots.read(template["layout"]["slots"]), bound, template["rules"])
     expected = bound.describe("slicer_between_date")["definition"].replace(" between", "", 1)
     assert preview["pages"][0]["slicers"][-1] == expected
     literal = [bound.describe(identity)["definition"] for identity in bound.summary()["visual_ids"]]

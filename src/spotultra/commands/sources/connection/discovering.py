@@ -73,9 +73,7 @@ def discover(
         model_id, removed, deleted = _discovery_removed(result, names, shown, work, workspace, say)
         transaction.enter_context(publication.restore_on_error(folder / connection.RECORD_FILE))
         with work.run.retry_local_failure():
-            profile = _saved_profile(
-                project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted
-            )
+            profile = _saved_profile(project, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted)
     return _discovered(connection_id, source_name, workspace, folder, record_keys, shown, given, file, template, values, result, deleted, profile)
 
 
@@ -105,7 +103,7 @@ def _discovery_removed(result, names, shown, work, workspace, say) -> tuple:
     return model_id, removed, deleted
 
 
-def _saved_profile(project, names, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted) -> dict:
+def _saved_profile(project, record_keys, shown, folder, work, workspace, given, file, template, values, result, model_id, removed, deleted) -> dict:
     definition = pbip.folder(project.work / DISCOVERY_DIR, tmdl.ITEM_KIND)
     profile = {
         record_keys["profiled_utc"]: config.now(),

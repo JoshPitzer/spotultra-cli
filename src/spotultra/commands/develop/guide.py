@@ -215,7 +215,7 @@ def template_section(project: Project | None = None, report_template: str | None
     )
     selection = texts["named_template"] if report_template is not None else texts["project_selection"] if chosen else texts["catalog_default"]
     lines = [texts["heading"].format(name=name, selection=selection), lookup, ""]
-    _slot_lines(lines, texts, joins, layout, rules)
+    _slot_lines(lines, texts, joins, layout)
     lines += [facts, ""]
     _visual_lines(lines, texts, joins, template)
     lines.append(texts["text_box"])
@@ -224,7 +224,7 @@ def template_section(project: Project | None = None, report_template: str | None
     return "\n".join(lines)
 
 
-def _slot_lines(lines, texts, joins, layout, rules) -> None:
+def _slot_lines(lines, texts, joins, layout) -> None:
     if slots := layout.get("slots"):
         roles = [slot["role"] for slot in slots]
         lines.append(texts["page_slots"].format(figures=roles.count("figure"), visuals=roles.count("visual"), slicers=roles.count("slicer")))

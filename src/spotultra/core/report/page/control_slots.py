@@ -82,7 +82,7 @@ class ControlSlots(Base):
         self.context.navigation_check = texts[label].format(count=len(pages), pages=", ".join(repr(page) for page in pages))
         if individual:
             return [lambda box, slot=slot, page=page: self._checked_navigation_item(slot, page) for slot, page in zip(held, pages, strict=False)]
-        return [lambda box: self._place(self.factory.navigation_room(box, len(pages)), self.factory.navigation(box))]
+        return [lambda box: self._place(self.factory.navigation_room(box, len(pages)), self.factory.navigation())]
 
     def _checked_navigation_item(self, slot: slots.Slot, page: str) -> None:
         self._navigation_item(slot, page)

@@ -231,7 +231,7 @@ def test_slicer_selection_preserves_native_identity_when_source_field_type_diffe
     definition = library_selection.slicer(selected, slot, modes)
     candidates = [entry for entry in data["slicers"] if entry["native"] == "textSlicer"]
     assert definition in [entry["definition"].replace(" " + entry["mode"], "", 1) for entry in candidates]
-    normalized = library_appearance.normalized_slicer(selected, slot.slicer, definition, modes)
+    normalized = library_appearance.normalized_slicer(selected, slot.slicer, definition)
     assert normalized["mode"] == "input" and normalized["field_type"] == "text"
     assert slot == before
 

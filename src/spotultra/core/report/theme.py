@@ -33,9 +33,6 @@ class Theme:
             raise SpecError(_texts()["style"].format(kind=kind))
         return fill(section, self.values())
 
-    def color(self, key: str) -> str:
-        return self.colors[key]
-
     def font(self, key: str):
         return self.fonts[key]
 

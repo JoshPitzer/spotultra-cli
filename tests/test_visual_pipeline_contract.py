@@ -110,7 +110,7 @@ def test_admitted_visual_design_reaches_native_preview_with_its_effects(catalog_
     model, bound = prebound_catalog(catalog_root, template["visuals"], template["rules"]["slicers"]["modes"])
     preserved = deepcopy((model, template, entry))
     report = preview_assembly.composed(
-        {"name": "Synthetic Preview", "pages": [{"name": "Overview"}]}, slots.read(template["layout"]["slots"]), bound, template["rules"], registry
+        {"name": "Synthetic Preview", "pages": [{"name": "Overview"}]}, slots.read(template["layout"]["slots"]), bound, template["rules"]
     )
     generated = report["pages"][0]["visuals"][0]
     assert name in generated

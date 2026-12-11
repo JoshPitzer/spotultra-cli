@@ -110,7 +110,7 @@ def test_preview_selects_the_literal_prebound_date_slicer():
             for index, chosen in enumerate([{}, {}, {}, {}, {"mode": "between", "field_type": "date"}])
         ]
     )
-    spec = preview_assembly.composed(_stand_in_pool(), held, bound, template["rules"], bound.registry)
+    spec = preview_assembly.composed(_stand_in_pool(), held, bound, template["rules"])
     fixed = bound.describe("slicer_between_date")["definition"]
     expected = fixed.replace(" between", "", 1)
     assert all(len(page["slicers"]) == 5 and page["slicers"][-1] == expected for page in spec["pages"])
@@ -134,7 +134,7 @@ def test_preview_places_grid_and_chart_stand_ins_in_their_reviewed_families():
         ]
     )
     _, bound = prebound_catalog()
-    spec = preview_assembly.composed(_stand_in_pool(), held, bound, template["rules"], bound.registry)
+    spec = preview_assembly.composed(_stand_in_pool(), held, bound, template["rules"])
 
     for page in spec["pages"]:
         assert "matrix" in page["visuals"][0]
@@ -146,7 +146,7 @@ def test_preview_copies_a_predefined_visual_even_when_presentation_has_no_visual
     pool = {"name": "Preview", "pages": [{"name": "Overview"}]}
     held = slots.read([{"role": "visual", "x": 24, "y": 0, "width": 600, "height": 180, "visual": {"kind": "grid", "visual": "table"}}])
     _, bound = prebound_catalog()
-    spec = preview_assembly.composed(pool, held, bound, bound.model_rules, bound.registry)
+    spec = preview_assembly.composed(pool, held, bound, bound.model_rules)
     definition = spec["pages"][0]["visuals"][0]
     fixed = [bound.describe(identity)["definition"] for identity in bound.summary()["visual_ids"]]
     assert definition in fixed
@@ -168,7 +168,7 @@ def test_preview_avoids_pie_stand_ins_for_cartesian_label_placements():
         ]
     )
     _, bound = prebound_catalog()
-    spec = preview_assembly.composed(pool, held, bound, bound.model_rules, bound.registry)
+    spec = preview_assembly.composed(pool, held, bound, bound.model_rules)
 
     assert all("bar" in page["visuals"][0] for page in spec["pages"])
 
@@ -372,7 +372,7 @@ def test_preview_preserves_each_native_chart_identity_across_pages():
         ]
     )
     _, bound = prebound_catalog()
-    spec = preview_assembly.composed(pool, held, bound, bound.model_rules, bound.registry)
+    spec = preview_assembly.composed(pool, held, bound, bound.model_rules)
     for page in spec["pages"]:
         assert [next(iter(item)) for item in page["visuals"]] == ["column", "donut", "donut"]
 
@@ -382,7 +382,7 @@ def test_preview_uses_the_exact_prebound_native_visual_definition():
     _, bound = prebound_catalog()
     pool = {"name": "Preview", "pages": [{"name": "Overview"}], "visuals": [{"donut": "Wrong fields", "values": "Missing"}]}
     fixed = bound.describe("donut")["definition"]
-    spec = preview_assembly.composed(pool, held, bound, bound.model_rules, bound.registry)
+    spec = preview_assembly.composed(pool, held, bound, bound.model_rules)
     assert spec["pages"][0]["visuals"][0] == fixed
     assert bound.describe("donut")["definition"] == fixed
 
@@ -394,13 +394,13 @@ def test_preview_selects_literal_table_bindings_and_maps_appearance_without_rebi
     held = slots.read([{"role": "visual", "x": 0, "y": 0, "width": 200, "height": 100, "visual": chosen}])
     pool = {"name": "Preview", "pages": [{"name": "Overview"}], "visuals": [{"table": "Ignored", "values": ["Missing[Field]"]}]}
     fixed = [bound.describe(identity)["definition"] for identity in bound.summary()["visual_ids"]]
-    spec = preview_assembly.composed(pool, held, bound, bound.model_rules, bound.registry)
+    spec = preview_assembly.composed(pool, held, bound, bound.model_rules)
     definition = spec["pages"][0]["visuals"][0]
     assert definition in fixed
     assert all(fields.ref(definition["values"][index]).type in ("int64", "double", "decimal") for index in [1, 2, 3])
     chosen["databars"] = [{"index": index} for index in [0, 3, 99]]
     original = json.loads(json.dumps(chosen))
-    definition = preview_assembly.composed(pool, held, bound, bound.model_rules, bound.registry)["pages"][0]["visuals"][0]
+    definition = preview_assembly.composed(pool, held, bound, bound.model_rules)["pages"][0]["visuals"][0]
     assert definition in fixed
     normalized = library_appearance.normalized_style(bound, chosen, definition, bound.registry)
     assert [item["index"] for item in chosen["databars"]] == [0, 3, 99]
@@ -414,7 +414,7 @@ def test_preview_selects_literal_table_bindings_and_maps_appearance_without_rebi
 def test_preview_fills_all_cards_and_filters_with_literal_catalog_definitions():
     model, bound = prebound_catalog()
     held = slots.read([{"role": role, "x": 0, "y": index * 10, "width": 100, "height": 100} for role in ("figure", "slicer") for index in range(20)])
-    spec = preview_assembly.composed({"name": "Preview", "pages": [{"name": "Overview"}]}, held, bound, bound.model_rules, bound.registry)
+    spec = preview_assembly.composed({"name": "Preview", "pages": [{"name": "Overview"}]}, held, bound, bound.model_rules)
     page = spec["pages"][0]
     assert len(page["figures"]) == len(page["slicers"]) == 20
     figures = [bound.describe(identity)["definition"] for identity in bound.summary()["figure_ids"]]

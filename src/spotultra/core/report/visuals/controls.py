@@ -95,7 +95,7 @@ class Controls(Base):
         used = pages * ((whole + gap) // cells - gap) + (pages - 1) * gap
         return type(box)(box.x, box.y, box.width, used) if along == props["row_count"] else type(box)(box.x, box.y, used, box.height)
 
-    def navigation(self, box) -> dict:
+    def navigation(self) -> dict:
         vocab = pbir.names()
         keys = vocab["visual_config"]
         objects = pbir.styled(self._navigator()[0])

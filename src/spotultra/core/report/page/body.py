@@ -5,7 +5,7 @@ from .base import Base
 
 
 class Body(Base):
-    def _chunks(self, visuals: list, width: int) -> list[list] | None:
+    def _chunks(self, visuals: list) -> list[list] | None:
         grid = self.frame.chrome and self.frame.columns > 0
         per_row = self.frame.columns if grid else self.layout.per_row(self.frame.chrome)
         chunks: list[list] = []
@@ -128,7 +128,7 @@ class Body(Base):
         for i, (view, label) in enumerate(zip(views, labels, strict=True)):
             visuals = list(field_list(view[view_visuals]))
             before = len(self.containers)
-            chunks = self._chunks(visuals, self.body.width)
+            chunks = self._chunks(visuals)
             if chunks is None:
                 return y
             fit = self._capacity(self.body.bottom - top, figures)

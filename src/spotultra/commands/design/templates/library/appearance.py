@@ -50,7 +50,7 @@ def normalized_style(catalog: Catalog, style: dict, definition: dict, registry: 
     return result
 
 
-def normalized_slicer(catalog: Catalog, style: dict, definition: str, modes: dict) -> dict:
+def normalized_slicer(catalog: Catalog, style: dict, definition: str) -> dict:
     result = deepcopy(style)
     match = re.match(terms.pattern("leading_field"), definition)
     if match is None:

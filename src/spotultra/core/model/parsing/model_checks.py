@@ -22,7 +22,7 @@ def check_names(model: Model, spec: dict, measures_table: str, errors: specyaml.
             seen.add(m.name)
 
 
-def check_model(model: Model, spec: dict, measures_table: str, errors: specyaml.Errors) -> None:
+def check_model(model: Model, spec: dict, errors: specyaml.Errors) -> None:
     columns = model.columns()
     names = [t.name for t in model.tables]
     keys, texts = terms.keys(), terms.texts()["model"]

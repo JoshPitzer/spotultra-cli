@@ -123,7 +123,7 @@ class Chrome(Base):
             self._place(box, self.factory.company(str(self.theme.brand["company"])))
         elif item == words["navigation"]:
             placed = layout.Box(box.x, layout.centred(box, height), box.width, height)
-            self._place(placed, self.factory.navigation(placed))
+            self._place(placed, self.factory.navigation())
         elif item == words["slicers"]:
             region = self.layout.region("slicers")
             slicer_height = int(region["height"])

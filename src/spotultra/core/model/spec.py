@@ -92,7 +92,7 @@ def _built_model(path, spec, source, name, keys, rules, tables, errors, warnings
     parsed = not errors.messages
     model_checks.check_names(model, spec, measures_table, errors)
     if parsed:
-        model_checks.check_model(model, spec, measures_table, errors)
+        model_checks.check_model(model, spec, errors)
         storage_checks.check(model, spec, errors, warnings)
     return model, warnings, errors.messages, _locations(path, spec)
 

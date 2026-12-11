@@ -13,7 +13,7 @@ from ..shared.publish.loading import load_model
 from ..shared.session import command_run, opening
 
 PARTS = ("columns", "measures", "checks", "visuals")
-COLUMNS, MEASURES, CHECKS, VISUALS = PARTS
+COLUMNS = PARTS[0]
 
 
 def _check_keys() -> dict:

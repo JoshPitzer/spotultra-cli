@@ -58,7 +58,7 @@ def slicer_style(style: dict, rules: dict) -> dict:
     }
 
 
-def composed(pool: dict, held: list[slots.Slot], bound: Catalog, rules: dict | None = None, registry: dict | None = None) -> dict:
+def composed(pool: dict, held: list[slots.Slot], bound: Catalog, rules: dict | None = None) -> dict:
     if not isinstance(bound, Catalog):
         raise ProjectError(_messages()["preview"]["not_catalog"])
     rules = rules or bound.model_rules

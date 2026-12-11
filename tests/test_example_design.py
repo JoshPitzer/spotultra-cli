@@ -156,7 +156,7 @@ def test_preview_uses_each_slots_reviewed_mode_instead_of_fixed_stand_in_modes(m
     if mode == "menu":
         template["rules"]["slicers"]["modes"]["menu"] = template["rules"]["slicers"]["modes"]["tiles"]
     _, bound = prebound_catalog(registry=template["visuals"], modes=template["rules"]["slicers"]["modes"])
-    composed = preview_assembly.composed(pool, held, bound, template["rules"], bound.registry)
+    composed = preview_assembly.composed(pool, held, bound, template["rules"])
     assert len(composed["pages"][0]["slicers"]) == 1
     expected = bound.describe("slicer_tiles_text")["definition"].replace(" tiles", "", 1)
     assert composed["pages"][0]["slicers"][0] == expected

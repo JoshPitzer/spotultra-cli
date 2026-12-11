@@ -161,7 +161,7 @@ def test_preview_keeps_observed_simple_figure_structure_with_its_own_content():
     )
     model, bound = prebound_catalog()
     template = catalog_packaged.shipped_report_template()
-    figures = preview_assembly.composed(pool, held, bound, template["rules"], bound.registry)["pages"][0]["figures"]
+    figures = preview_assembly.composed(pool, held, bound, template["rules"])["pages"][0]["figures"]
     assert figures == [bound.describe("card_revenue")["definition"]]
     assert figures[0] in model.measures()
 

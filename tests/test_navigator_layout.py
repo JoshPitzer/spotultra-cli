@@ -38,18 +38,18 @@ def _layout(visual):
 def test_a_navigator_emits_the_layout_its_template_records(project_dir):
     box = Box(0, 120, 236, 526)
     plain = _factory(project_dir)
-    assert _layout(plain.navigation(box)) == {} and plain.navigation_room(box, 3) == box
+    assert _layout(plain.navigation()) == {} and plain.navigation_room(box, 3) == box
     stacked = _factory(project_dir, {"orientation": 1})
-    assert _layout(stacked.navigation(box)) == {"orientation": "1D"} and stacked.navigation_room(box, 3) == box
+    assert _layout(stacked.navigation()) == {"orientation": "1D"} and stacked.navigation_room(box, 3) == box
 
 
 def test_fewer_pages_than_sampled_buttons_keep_the_sampled_button_size(project_dir):
     factory = _factory(project_dir, {"orientation": 1, "rowCount": 6, "cellPadding": 7})
     box = Box(0, 120, 236, 526)
-    assert _layout(factory.navigation(box)) == {"orientation": "1D", "cellPadding": "7D"}
+    assert _layout(factory.navigation()) == {"orientation": "1D", "cellPadding": "7D"}
     assert factory.navigation_room(box, 3) == Box(0, 120, 236, 3 * 81 + 2 * 7)
     assert factory.navigation_room(box, 6) == box and factory.navigation_room(box, 9) == box
     across = _factory(project_dir, {"orientation": 0, "columnCount": 6, "cellPadding": 10})
     wide = Box(10, 0, 600, 40)
-    assert _layout(across.navigation(wide)) == {"orientation": "0D", "cellPadding": "10D"}
+    assert _layout(across.navigation()) == {"orientation": "0D", "cellPadding": "10D"}
     assert across.navigation_room(wide, 2) == Box(10, 0, 2 * 91 + 10, 40)

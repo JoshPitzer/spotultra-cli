@@ -47,14 +47,14 @@ def preview(root: Path, reference: str | None, workspace: str | None, replace: l
         spec = assembly.gallery(model, bound, library, component)
     elif held:
         roles = config.data(*datafiles.REPORT_SLOTS)["roles"]
-        spec = assembly.composed(assembly.stand_ins(home / assembly.STAND_INS_FILE), held, bound, library["rules"], library["visuals"])
+        spec = assembly.composed(assembly.stand_ins(home / assembly.STAND_INS_FILE), held, bound, library["rules"])
         visual_slots = [slot for slot in library["layout"]["slots"] if slot["role"] == roles["visual"]]
         for slot, definition in zip(visual_slots, spec["pages"][0][slots.PAGE_KEYS[roles["visual"]]], strict=True):
             slot["visual"] = appearance.normalized_style(bound, slot.get("visual") or {}, definition, library["visuals"])
         slicer_slots = [slot for slot in library["layout"]["slots"] if slot["role"] == roles["slicer"]]
         for slot, definition in zip(slicer_slots, spec["pages"][0][slots.PAGE_KEYS[roles["slicer"]]], strict=True):
             style = assembly.slicer_style(slot.get("slicer") or {}, library["rules"])
-            slot["slicer"] = appearance.normalized_slicer(bound, style, definition, bound.modes)
+            slot["slicer"] = appearance.normalized_slicer(bound, style, definition)
     else:
         spec = references.report(writer.load(home / REPORT_FILE), bound)
     with storage.lock(home / stored.WORK_DIR / layout.names()["template_preview"]["deploy_lock"]):

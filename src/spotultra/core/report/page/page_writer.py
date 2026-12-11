@@ -32,7 +32,7 @@ class PageWriter(Slotted, HeaderSlots, ControlSlots, Chrome, Slicers, Figures, B
         if not self.frame.chrome:
             y = self._stack(figures, y, self.body, int(self.layout.tooltip["row_heights"]["figures"]))
         leftover: list = []
-        chunks = self._chunks(visuals, self.body.width)
+        chunks = self._chunks(visuals)
         if chunks is None:
             return self._page(), self.containers, leftover
         shown = len(visuals)
