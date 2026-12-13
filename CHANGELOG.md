@@ -4,12 +4,17 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.2.1 — 2026-12-13
+
+Bundles corpus commit `491b008aeb5521ef5f70f2ce40c3c8fa97035bbd`.
+
 ### Added
 
 - `spotultra connection remove <id>` takes a recorded connection off its data source: it deletes any temporary Discovery or Probe model the connection's work still records, then removes the connection from `data-sources/mapping.json` and deletes its catalog folder, profile included. A profiling pipeline the Fabric route created is left in place and named in the result. It needs `--authorized-by-user` unless a requirement naming the data source already holds the authorization for that workspace. Needs the matching `spotultra-corpus` help, messages and layout keys.
 
 ### Changed
 
+- The guidance the CLI prints names the Spotultra MCP's current client tools: `spotultra_call` in place of `spotultra_gateway`, and `spotultra_search` in place of `spotultra_instructions`. Those tools come with the SpotUltra MCP release that renames them; with MCP 0.2.0 the guidance names tools it does not have. The CLI's own calls to the MCP's `spotultra/cli` server are unchanged from 0.2.0. Needs the matching `spotultra-corpus` guidance.
 - `spotultra connections --tenant` and `spotultra connection` show each connection's credential type, such as OAuth2 or WorkspaceIdentity. When several connections reach a data source, the catalog's next step and the bind refusal now say to list them with their credential types and ask the user which to add, instead of naming one to choose. Needs the matching `spotultra-corpus` guidance.
 - `spotultra connection discover` and `connection probe` refuse a WorkspaceIdentity connection when the target workspace has no workspace identity, before deploying anything, and name both and what to do. Before, discovery deployed a temporary model and failed at its refresh.
 - When discovery or a probe fails at the service after deploying its temporary model, it deletes that model. If the delete cannot run, the error keeps the original message and says the model was left, in which workspace, and how to remove it. Before, the model was left without notice.
