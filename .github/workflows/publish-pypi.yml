@@ -96,6 +96,42 @@ jobs:
           $discovery = @(spotultra mcp-discovery)
           if ($LASTEXITCODE -ne 0) { throw 'CLI discovery failed.' }
           $null = ($discovery -join "`n") | ConvertFrom-Json
+  provenance:
+    needs: smoke
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: pypi-release
+          path: release
+      - name: Sign the tested packages with GitHub build provenance
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            release/*.whl
+            release/*.tar.gz
+      - name: Verify the signed bundle against this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          jq -c . "$BUNDLE" > provenance.intoto.jsonl
+          for package in release/*.whl release/*.tar.gz; do
+            gh attestation verify "$package" --bundle provenance.intoto.jsonl \
+              --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-pypi.yml" \
+              --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-provenance
+          path: provenance.intoto.jsonl
+          if-no-files-found: error
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
@@ -116,9 +152,20 @@ jobs:
       - name: Download reviewed release assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir reviewed --pattern RELEASE-MANIFEST.json --pattern '*.whl' --pattern '*.tar.gz'
+        run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir reviewed --pattern RELEASE-MANIFEST.json --pattern provenance.intoto.jsonl --pattern '*.whl' --pattern '*.tar.gz'
       - name: Verify reviewed source and artifact hashes
         run: python scripts/verify-reviewed-release.py --component cli --artifacts reviewed --publish-dir dist --tag "$RELEASE_TAG"
+      - name: Require signed build provenance for the exact release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source_commit=$(jq -er '.sources["spotultra-cli"].commit' reviewed/RELEASE-MANIFEST.json)
+          test "$source_commit" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+          for package in dist/*; do
+            gh attestation verify "$package" --bundle reviewed/provenance.intoto.jsonl \
+              --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-pypi.yml" \
+              --source-ref refs/heads/main --source-digest "$source_commit" --deny-self-hosted-runners
+          done
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           packages-dir: dist/

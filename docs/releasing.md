@@ -22,7 +22,7 @@ VERSION=0.1.10
 1. **Prepare the release commit.**
    - Set `VERSION` in `version` in `pyproject.toml` and in `__version__` in `src/spotultra/__init__.py`.
    - In `CHANGELOG.md`, move the entries under **Unreleased** to `## <VERSION> — <YYYY-MM-DD>`, starting with ``Bundles corpus commit `<commit>`.`` Take the commit from `release-corpus.json`. That commit must already be pushed to `spotultra-corpus` on GitHub.
-   - Complete the [Before you push](../CONTRIBUTING.md#before-you-push) checklist, commit as `Release <VERSION>`, and push to `main`. Confirm that `source-checks.yml` and Contributor CI passed for that commit.
+   - Complete the [Before you push](../CONTRIBUTING.md#before-you-push) checklist, commit as `Release <VERSION>`, and merge through a pull request into `main`. Confirm that `source-checks.yml` and Contributor CI passed for that commit.
 2. **Build the candidate.** Start a build-only run. Leave `publish` unset and `release_tag` empty:
 
    ```sh
@@ -31,13 +31,14 @@ VERSION=0.1.10
    gh run watch <run-id>
    ```
 
-   The `build` job and both `smoke` jobs must pass. Download the candidate into an empty folder:
+   The build, both smoke tests and the provenance job must pass. Download the candidate into an empty folder:
 
    ```sh
    gh run download <run-id> -n pypi-release -D release-v$VERSION
+   gh run download <run-id> -n release-provenance -D release-v$VERSION
    ```
 
-   The folder holds the wheel, the sdist and `BUILD-SOURCES.txt`. That file records the CLI and corpus commits the run built from.
+   The folder holds the wheel, the sdist, `provenance.intoto.jsonl` and `BUILD-SOURCES.txt`. The last file records the CLI and corpus commits the run built from.
 3. **Review the candidate.** Do the consumer checks in [Build and verify distribution artifacts](../CONTRIBUTING.md#build-and-verify-distribution-artifacts) on these exact files, and the review described under [Source and artifact review](#source-and-artifact-review). Do not rebuild the candidate locally. A local build gives different bytes from the ones you will publish.
 4. **Write the release manifest.** The publishing run publishes only files listed in `RELEASE-MANIFEST.json` with their exact sizes and SHA-256 hashes. It also refuses a CLI commit that is not an ancestor of the commit it runs on. This command writes the manifest and `SHA256SUMS.txt` from the downloaded folder:
 
@@ -67,7 +68,7 @@ VERSION=0.1.10
    python3 scripts/verify-reviewed-release.py --component cli --artifacts release-v$VERSION --publish-dir "$(mktemp -d)" --tag v$VERSION
    ```
 
-5. **Create the GitHub release.** This step needs the maintainer's approval. Tag the exact commit the candidate was built from, use the changelog section as the notes, and attach the four files:
+5. **Create the GitHub release.** This step needs the maintainer's approval. Tag the exact commit the candidate was built from, use the changelog section as the notes, and attach the reviewed files and signed provenance:
 
    ```sh
    CLI_COMMIT=$(sed -n 's/^CLI commit //p' release-v$VERSION/BUILD-SOURCES.txt)
@@ -75,7 +76,7 @@ VERSION=0.1.10
    gh release create v$VERSION --target "$CLI_COMMIT" --prerelease \
      --title "SpotUltra CLI $VERSION beta" --notes-file release-v$VERSION-notes.md \
      release-v$VERSION/spotultra-$VERSION-py3-none-any.whl release-v$VERSION/spotultra-$VERSION.tar.gz \
-     release-v$VERSION/RELEASE-MANIFEST.json release-v$VERSION/SHA256SUMS.txt
+     release-v$VERSION/RELEASE-MANIFEST.json release-v$VERSION/SHA256SUMS.txt release-v$VERSION/provenance.intoto.jsonl
    ```
 
    Creating the release does not publish anything.
@@ -101,6 +102,8 @@ Commit the intended CLI and corpus source changes before building. The CLI build
 Review package names, versions, README copy, license and notices, dependency declarations, public source contents and archive contents before publishing. The shipped SQL Server adapter requires the declared PyArrow runtime dependency. Release verification checks its resolution on the supported Python and OS combinations, verifies the complete committed source build and runs the test suites. Static checks are not runtime acceptance.
 
 ## Publishing controls
+
+After both smoke tests pass on a build from `main`, a separate job signs the package digests using GitHub artifact attestations. Attach the resulting `provenance.intoto.jsonl` from that same run when creating the GitHub release. The publisher verifies every package against the signed bundle, workflow, source branch and exact tagged commit before uploading. If verification fails, stop and check the build run and release assets. Never substitute a bundle from another build.
 
 The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is dispatched from `main` or a release tag, with the reviewed `v0.x.y` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits `main` and beta tags. Release tags are immutable, including when a workflow needs a deployment-only repair. The run downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Creating a tag does not start publication or suites.
 
