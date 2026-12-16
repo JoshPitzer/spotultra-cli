@@ -41,7 +41,7 @@ jobs:
           ref: ${{ env.CORPUS_REF }}
           path: corpus
           persist-credentials: false
-      - run: python -m pip install build twine
+      - run: python -m pip install --require-hashes -r cli/.github/requirements/release.txt --only-binary=":all:"
       - name: Validate source and tag versions
         working-directory: cli
         run: python scripts/check-release.py
@@ -50,7 +50,7 @@ jobs:
         env:
           SPOTULTRA_CLI_CORPUS_ROOT: ${{ github.workspace }}/corpus
         run: |
-          python -m build --outdir ../release
+          python -m build --no-isolation --outdir ../release
           python -m twine check ../release/*
           python scripts/check-release.py ../release
       - name: Verify rebuilding from the sdist without a corpus checkout
@@ -58,7 +58,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/sdist-source"
           tar -xzf release/*.tar.gz -C "$RUNNER_TEMP/sdist-source"
-          python -m build --wheel --outdir "$RUNNER_TEMP/rebuilt" "$RUNNER_TEMP"/sdist-source/spotultra-*
+          python -m build --no-isolation --wheel --outdir "$RUNNER_TEMP/rebuilt" "$RUNNER_TEMP"/sdist-source/spotultra-*
           python cli/scripts/check-release.py --compare-wheel release/*.whl "$RUNNER_TEMP"/rebuilt/*.whl
       - name: Record release source identities
         shell: bash

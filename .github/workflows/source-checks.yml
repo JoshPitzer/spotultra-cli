@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.11'
-      - run: python -m pip install PyYAML
+      - run: python -m pip install --require-hashes -r .github/requirements/source.txt --only-binary=":all:"
       - run: python scripts/check-source-config.py
       - run: python scripts/check-release.py
       - run: python scripts/release-corpus.py
