@@ -4,6 +4,15 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-19
+
+Bundles corpus commit `7e6721d6f22dc582f8a9c7527988f34ce5b5afbc`.
+
+### Changed
+
+- This beta pairs with SpotUltra MCP 0.4.0 and the updated operations corpus. It includes the new CLI operation bindings. Command syntax is unchanged.
+- The GitHub release includes signed build provenance for the wheel and source archive. See [SECURITY.md](SECURITY.md) for verification instructions.
+
 ## 0.2.1 — 2026-12-13
 
 Bundles corpus commit `491b008aeb5521ef5f70f2ce40c3c8fa97035bbd`.
