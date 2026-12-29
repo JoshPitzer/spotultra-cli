@@ -561,8 +561,8 @@ def test_partial_attempt_only_certifies_its_own_content_versions(previous_versio
     assert attempt["contents"] != previous["contents"]
 
 
-@pytest.mark.parametrize("evidence", ["complete", "missing", "unreadable", "extra bare object", "bare survivor", "unknown version"])
-def test_legacy_inventory_requires_matching_retained_catalog_or_replans(catalog_root, evidence):
+@pytest.mark.parametrize("marker", [None, "unknown"], ids=["no marker", "unknown version"])
+def test_a_stored_database_profile_without_the_current_format_marker_is_planned_again(catalog_root, marker):
     cells, lake = _source_cells(), SourceLake()
     run = "44444444-4444-4444-4444-444444444444-0123456789ab"
     body = _body(catalog_root, run, True)
@@ -571,30 +571,15 @@ def test_legacy_inventory_requires_matching_retained_catalog_or_replans(catalog_
     record = measured["stored"]
     field = cells["settings"]()["inventory_provenance"]["field"]
     record.pop(field)
-    if evidence == "unknown version":
-        record[field] = "unknown"
+    if marker is not None:
+        record[field] = marker
     record_file = cells["record_path"](cells["source_folder"](body["store"]))
     lake.files[record_file] = json.dumps(record)
-    catalog = next(path for path in lake.answers if path.endswith("/meta_tables.parquet"))
-    if evidence == "missing":
-        del lake.answers[catalog]
-    elif evidence == "unreadable":
-        lake.raising[cells["run_file"](run, "result")] = PermissionError("unavailable evidence")
-    elif evidence in ("extra bare object", "bare survivor"):
-        extra = dict(lake.answers[catalog][0], schema_name="", table_name="crm.Account")
-        lake.answers[catalog].append(extra)
-        if evidence == "bare survivor":
-            tables = next(versions for path, versions in lake.delta.items() if path.endswith("/tables"))
-            account = next(row for row in tables[record["contents"]["tables"]] if row["source"] == "crm.Account")
-            account.update(schema_name="", object_name="crm.Account")
     lake.asked.clear()
     next_run = run[:-1] + "c"
     planned = drive_pipeline(cells, lake, _body(catalog_root, next_run, True))
-    if evidence == "complete":
-        assert planned[field] == cells["settings"]()["inventory_provenance"]["current"] and not lake.asked
-    else:
-        assert planned["stage"] == "planned" and "meta_tables" in lake.asked
-        repaired = drive_pipeline(cells, lake, _body(catalog_root, next_run, False))
-        lake.asked.clear()
-        reused = drive_pipeline(cells, lake, _body(catalog_root, run[:-1] + "d", True))
-        assert reused["tables"] == repaired["tables"] and not lake.asked
+    assert planned["stage"] == "planned" and "meta_tables" in lake.asked
+    repaired = drive_pipeline(cells, lake, _body(catalog_root, next_run, False))
+    lake.asked.clear()
+    reused = drive_pipeline(cells, lake, _body(catalog_root, run[:-1] + "d", True))
+    assert reused["tables"] == repaired["tables"] and not lake.asked
