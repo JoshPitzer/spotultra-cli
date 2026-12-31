@@ -16,7 +16,7 @@ def part(path: str, text: str) -> dict:
 
 def notebook_parts() -> list[dict]:
     nb = kit_names.notebook()
-    home = config.data_root().joinpath(*datafiles.PROFILING_KIT_FOLDER)
+    home = config.resource(*datafiles.PROFILING_KIT_FOLDER)
     cells = {p.name: textfiles.read(p) for p in (home / nb["folders"]["cells"]).iterdir() if p.is_file()}
     data = {p.stem: json.loads(textfiles.read(p)) for p in sorted((home / nb["folders"]["kit"]).glob("*" + nb["data_extension"]))}
     return [part(nb["part"], notebook.ipynb(cells, data))]

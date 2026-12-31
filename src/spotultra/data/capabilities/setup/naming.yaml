@@ -1,0 +1,2 @@
+ask: [the naming pattern the user wants]
+more: "Edit the catalog's `_settings/naming-conventions.yaml` (`spotultra about` shows the patterns). They supply default names. Set `name` in model.yaml or report.yaml to override the default for that item. Shipping under a new unused name creates a separate item. A name already used by another project triggers collision handling."

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import yaml
 
-from ... import config, datafiles, profiling_resources, yamltext
+from ... import config, datafiles, yamltext
 from ...errors import ProjectError
 from . import content, layout
 
@@ -14,15 +14,24 @@ def settings_source() -> Path:
     return path
 
 
+def report_templates_source() -> Path:
+    return config.resource(*datafiles.REPORT_TEMPLATES_FOLDER)
+
+
+def preview_source() -> Path:
+    return config.resource(*datafiles.PREVIEW_FOLDER)
+
+
+def visual_authoring_source() -> Path:
+    return config.resource(*datafiles.VISUAL_AUTHORING_FOLDER)
+
+
 def profiling_source() -> Path:
-    path = profiling_resources.directory(config.data_root())
-    if not path.is_dir():
-        raise ProjectError(layout.not_found(path))
-    return path
+    return config.resource(*datafiles.PROFILING_FOLDER)
 
 
 def catalog_vocabulary() -> dict:
-    path = settings_source() / layout.PREVIEW_DIR / layout.VISUAL_CATALOG_FILE
+    path = preview_source() / layout.VISUAL_CATALOG_FILE
     try:
         data = yamltext.read(path)
     except (OSError, yaml.YAMLError) as e:
@@ -34,4 +43,4 @@ def catalog_vocabulary() -> dict:
 
 
 def shipped_report_template() -> dict:
-    return content.read_report_template(settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE, visuals=catalog_vocabulary())
+    return content.read_report_template(report_templates_source() / layout.DEFAULT_TEMPLATE, visuals=catalog_vocabulary())

@@ -8,20 +8,22 @@ SpotUltra MCP and CLI are installed and operated by an AI assistant. Public READ
 | --- | --- | --- | --- |
 | SpotUltra MCP | npm: `spotultra-mcp` | `publish-npm.yml` | `npm` |
 | SpotUltra CLI | PyPI: `spotultra` | `publish-pypi.yml` | `pypi` |
+| SpotUltra corpus | npm: `spotultra-corpus` | `publish-npm.yml` in `spotultra-corpus` | `npm` |
 
-The current published versions are the ones the registries report: `npm view spotultra-mcp version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component stays below 1.0 during beta. A release that breaks compatibility with the other component, or with data an earlier version stored, raises the minor version (`0.1.x` to `0.2.0`), and the MCP and CLI then move to the new minor version together; any other release raises the patch version. The publishing environments permit tags of each beta minor version in use, so a new minor version needs its tag pattern added to the `npm` and `pypi` environments before its first publish. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
+The current published versions are the ones the registries report: `npm view spotultra-mcp version` and https://pypi.org/project/spotultra/. Each repository's `CHANGELOG.md` records what every version changed. Source edits do not publish a release. Each component stays below 1.0 during beta. A release that breaks compatibility with the other component, or with data an earlier version stored, raises the minor version (`0.1.x` to `0.2.0`); any other release raises the patch version. Each component has its own version numbers, and the CLI's `CHANGELOG.md` names the corpus and MCP versions a release needs. A publishing run dispatched from `main` needs no tag pattern; one dispatched from a release tag needs that tag's pattern in the `pypi` environment. A changed distribution receives a new version; never replace already distributed bytes under a reused version.
 
 ## Publish a CLI release to PyPI
 
 Follow these steps in order. The sections after this one explain the rules behind them. The commands run from a `spotultra-cli` checkout on `main`, with `gh` signed in to an account that can run the repository's workflows. Set the version first:
 
 ```sh
-VERSION=0.1.10
+VERSION=0.5.0
 ```
 
 1. **Prepare the release commit.**
-   - Set `VERSION` in `version` in `pyproject.toml` and in `__version__` in `src/spotultra/__init__.py`.
-   - In `CHANGELOG.md`, move the entries under **Unreleased** to `## <VERSION> — <YYYY-MM-DD>`, starting with ``Bundles corpus commit `<commit>`.`` Take the commit from `release-corpus.json`. That commit must already be pushed to `spotultra-corpus` on GitHub.
+   - When the release needs a newer corpus, publish that corpus first and set `SPOTULTRA_CI_CORPUS_REF` to its commit, as described in [Contributor automation](#contributor-automation).
+   - Set `VERSION` in `version` in `pyproject.toml`, in `__version__` in `src/spotultra/__init__.py` and in `version` in `src/spotultra/data/mcp-discovery.json`.
+   - In `CHANGELOG.md`, move the entries under **Unreleased** to `## <VERSION> — <YYYY-MM-DD>`.
    - Complete the [Before you push](../CONTRIBUTING.md#before-you-push) checklist, commit as `Release <VERSION>`, and merge through a pull request into `main`. Confirm that `source-checks.yml` and Contributor CI passed for that commit.
 2. **Build the candidate.** Start a build-only run. Leave `publish` unset and `release_tag` empty:
 
@@ -38,7 +40,7 @@ VERSION=0.1.10
    gh run download <run-id> -n release-provenance -D release-v$VERSION
    ```
 
-   The folder holds the wheel, the sdist, `provenance.intoto.jsonl` and `BUILD-SOURCES.txt`. The last file records the CLI and corpus commits the run built from.
+   The folder holds the wheel, the sdist, `provenance.intoto.jsonl` and `BUILD-SOURCES.txt`. The last file records the CLI commit the run built from.
 3. **Review the candidate.** Do the consumer checks in [Build and verify distribution artifacts](../CONTRIBUTING.md#build-and-verify-distribution-artifacts) on these exact files, and the review described under [Source and artifact review](#source-and-artifact-review). Do not rebuild the candidate locally. A local build gives different bytes from the ones you will publish.
 4. **Write the release manifest.** The publishing run publishes only files listed in `RELEASE-MANIFEST.json` with their exact sizes and SHA-256 hashes. It also refuses a CLI commit that is not an ancestor of the commit it runs on. This command writes the manifest and `SHA256SUMS.txt` from the downloaded folder:
 
@@ -47,7 +49,7 @@ VERSION=0.1.10
    import hashlib, json, re, sys
    from pathlib import Path
    version, folder = sys.argv[1], Path(sys.argv[2])
-   commits = dict(re.findall(r"^(CLI|Corpus) commit (\w+)$", (folder / "BUILD-SOURCES.txt").read_text(), re.M))
+   commits = dict(re.findall(r"^(CLI) commit (\w+)$", (folder / "BUILD-SOURCES.txt").read_text(), re.M))
    packages, sums = [], ""
    for kind, name in (("python_wheel", f"spotultra-{version}-py3-none-any.whl"), ("python_sdist", f"spotultra-{version}.tar.gz")):
        data = (folder / name).read_bytes()
@@ -55,7 +57,6 @@ VERSION=0.1.10
        packages.append({"component": "cli", "version": version, "kind": kind, "filename": name, "bytes": len(data), "sha256": digest, "license": "Apache-2.0"})
        sums += f"{digest}  {name}\n"
    manifest = {"format_version": 1, "channel": "beta", "packages": packages, "sources": {
-       "spotultra-corpus": {"repository": "JoshPitzer/spotultra-corpus", "commit": commits["Corpus"]},
        "spotultra-cli": {"repository": "JoshPitzer/spotultra-cli", "commit": commits["CLI"]}}}
    (folder / "RELEASE-MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
    (folder / "SHA256SUMS.txt").write_text(sums)
@@ -97,15 +98,15 @@ VERSION=0.1.10
 
 ## Source and artifact review
 
-Commit the intended CLI and corpus source changes before building. The CLI build uses the exact committed corpus revision containing every referenced notebook cell, including `transport_batch.py` and `spark_datasets.py`; a dirty checkout's HEAD does not include its pending edits. The CLI records that revision in `release-corpus.json`, and the publishing workflow builds from that file alone. The optional `corpus_ref` input is only a check: the run stops if it differs from the pin. The pinned corpus commit must be on GitHub. Contributor CI uses the separate `SPOTULTRA_CI_CORPUS_REF` variable.
+Commit the intended source changes before building. A dirty checkout's HEAD does not include its pending edits. The build uses only this repository.
 
-Review package names, versions, README copy, license and notices, dependency declarations, public source contents and archive contents before publishing. The shipped SQL Server adapter requires the declared PyArrow runtime dependency. Release verification checks its resolution on the supported Python and OS combinations, verifies the complete committed source build and runs the test suites. Static checks are not runtime acceptance.
+Review package names, versions, README copy, license and notices, dependency declarations, public source contents and archive contents before publishing. Release verification checks dependency resolution on the supported Python and OS combinations, verifies the complete committed source build and runs the test suites. Static checks are not runtime acceptance.
 
 ## Publishing controls
 
 After both smoke tests pass on a build from `main`, a separate job signs the package digests using GitHub artifact attestations. Attach the resulting `provenance.intoto.jsonl` from that same run when creating the GitHub release. The publisher verifies every package against the signed bundle, workflow, source branch and exact tagged commit before uploading. If verification fails, stop and check the build run and release assets. Never substitute a bundle from another build.
 
-The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is dispatched from `main` or a release tag, with the reviewed `v0.x.y` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits `main` and beta tags. Release tags are immutable, including when a workflow needs a deployment-only repair. The run downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Creating a tag does not start publication or suites.
+The release workflows are manually dispatched. A build-only run prepares and checks candidates; it does not publish or run test suites. A publishing run is dispatched from `main` or a release tag, with the reviewed `v0.x.y` release selected in `release_tag` and `publish` explicitly selected. The publishing environment permits `main` and the tag patterns it lists. Release tags are immutable, including when a workflow needs a deployment-only repair. The run downloads the reviewed GitHub release assets, verifies their exact SHA-256 hashes and reviewed source ancestry, and publishes those same files using OIDC. Publication does not rebuild packages. Publisher jobs have `contents: read` and `id-token: write` scoped to that job. Creating a tag does not start publication or suites.
 
 Release tags, publishing runs, package publication and changes to registry publishing permissions each require the maintainer's approval of the concrete release. Installed copies of the MCP and CLI and the live website guides are not changed as part of preparing a release.
 
@@ -115,7 +116,7 @@ Both registry accounts are named `spotultra`, and the GitHub owner is `JoshPitze
 
 The `npm` and `pypi` GitHub environments and both trusted publishers are configured. PyPI project `spotultra` trusts owner `JoshPitzer`, repository `spotultra-cli`, workflow filename `publish-pypi.yml` and environment `pypi`. npm package `spotultra-mcp` trusts owner `JoshPitzer`, repository `spotultra-mcp`, workflow filename `publish-npm.yml` and environment `npm`. Renaming a publishing workflow file or environment breaks this trust, so update the registry settings with that change. Publishing does not use long-lived registry tokens.
 
-The repositories are public with private vulnerability reporting, secret scanning, push protection, Dependabot alerts and Dependabot security updates enabled. The `Protect main` ruleset blocks force pushes to and deletion of `main`. Keep these settings enabled.
+The repositories are public with private vulnerability reporting, secret scanning, push protection, Dependabot alerts and Dependabot security updates enabled. The `Protect main` ruleset blocks force pushes to and deletion of `main`, and requires a pull request with passing checks for every change. Keep these settings enabled.
 
 Keep the Apache-2.0 package metadata, the complete Apache 2.0 license text and the copyright notices consistent. Preserve third-party licenses and attribution notices.
 
@@ -125,11 +126,11 @@ Keep the Apache-2.0 package metadata, the complete Apache 2.0 license text and t
 
 The `Programming Language :: Python :: 3.x` classifiers in `pyproject.toml` are the only list of supported Python versions; installers read them from PyPI to choose an interpreter. Contributor CI's first job runs `scripts/python-versions.py`, which refuses a gap in the declared versions or a `requires-python` other than `>=` the lowest of them, and builds the test matrix from them: every declared version on Linux, and the lowest and highest on macOS and Windows. To add or drop a Python version, change only the classifiers and `requires-python`.
 
-Contributor CI tests against the corpus commit in the `SPOTULTRA_CI_CORPUS_REF` repository variable, never the moving corpus `main`. Set it to a full 40-character commit when the code needs a newer corpus, and review code and corpus compatibility together. It is separate from the release pin. Fork pull requests receive no repository secrets or publishing permissions; never change the trigger to `pull_request_target`. Keep default workflow tokens read-only and Actions references pinned to full commit SHAs.
+Contributor CI tests against the corpus commit in the `SPOTULTRA_CI_CORPUS_REF` repository variable, never the moving corpus `main`, and the release smoke tests run the built wheel with the same commit. Set it to a full 40-character commit when the code needs a newer corpus, and publish that corpus before the CLI. Fork pull requests receive no repository secrets or publishing permissions; never change the trigger to `pull_request_target`. Keep default workflow tokens read-only and Actions references pinned to full commit SHAs.
 
 `.github/dependabot.yml` opens weekly version-update pull requests for the package dependencies and GitHub Actions, alongside Dependabot security updates. Review and merge them like any other change; auto-merge is not enabled.
 
-The `Protect main` ruleset does not require status checks: changes are pushed directly to `main`, and a required check would refuse those pushes. Confirm both workflows passed after each push, as the "Before you push" checklist in `CONTRIBUTING.md` requires.
+The `Protect main` ruleset refuses direct pushes to `main`. A change needs a pull request that is up to date with `main` and has passed Source checks and every Contributor CI job. Merging starts both workflows again on `main`; put `[skip ci]` in the merge commit's message when the pull request's checks already tested the same files.
 
 ## After a release
 

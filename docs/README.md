@@ -22,4 +22,4 @@ Read in this order; each page goes one level deeper than the one before.
 
 The authoring guide the build agent reads is data, not documentation: `src/spotultra/data/GUIDE.md`, printed by `spotultra guide`. The catalog's own README is written from `src/spotultra/data/scaffold/catalog.md` at `catalog init`.
 
-[Release preparation](releasing.md) describes public beta identities, source/corpus coordination, review-before-publication controls and registry setup.
+[Release preparation](releasing.md) describes public beta identities, review-before-publication controls and registry setup.

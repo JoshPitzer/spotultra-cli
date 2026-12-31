@@ -13,6 +13,8 @@ Settings ship in `src/spotultra/data/config/settings.yaml`. Four layers override
 | `auth.home` | `~/.spotultra` | the CLI's per-user folder |
 | `auth.settings` | `settings.yaml` | the installed settings file in that folder |
 | `mcp.data_root` | none; set at install | the Spotultra MCP's data folder (`data.data_root` in the MCP's status) |
+| `mcp.corpus` | `_operations` | the installed corpus in the data folder. The CLI reads its profiler, report templates and shared files from `<data_root>/_operations/cli`. `SPOTULTRA_CORPUS_ROOT` names another corpus folder, as it does for the MCP |
+| `mcp.location` | the MCP's state folder | where the CLI finds the data folder before `mcp.data_root` is recorded: the `data-location.json` the MCP's setup writes, in `SPOTULTRA_HOME` when it is set |
 | `mcp.catalog`, `mcp.downloads`, `mcp.server`, `mcp.tenant`, `mcp.tenant_key` | `catalog`, `downloads`, `cli`, `tenant.json`, `tenant_id` | the names in the data folder: the catalog is `<data_root>/catalog`, the `cli` server's answers `<data_root>/downloads/cli`, the saved tenant `<data_root>/tenant.json` |
 | `navigator.horizontal`, `navigator.vertical` | `0`, `1` | the Power BI page navigator orientation values written for a navigation slot that `report-template new --example` lays out across or down |
 

@@ -6,10 +6,6 @@ on:
         description: Existing reviewed GitHub release tag to publish
         type: string
         required: false
-      corpus_ref:
-        description: 'Optional check: must match the committed release-corpus.json'
-        type: string
-        required: false
       publish:
         description: Publish the selected v0.x.y tag after all checks
         type: boolean
@@ -31,29 +27,17 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.11'
-      - name: Load the committed release corpus revision
-        env:
-          CORPUS_REF: ${{ inputs.corpus_ref }}
-        run: python cli/scripts/release-corpus.py
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: JoshPitzer/spotultra-corpus
-          ref: ${{ env.CORPUS_REF }}
-          path: corpus
-          persist-credentials: false
       - run: python -m pip install --require-hashes -r cli/.github/requirements/release.txt --only-binary=":all:"
       - name: Validate source and tag versions
         working-directory: cli
         run: python scripts/check-release.py
-      - name: Build sdist and wheel from the pinned corpus
+      - name: Build sdist and wheel
         working-directory: cli
-        env:
-          SPOTULTRA_CLI_CORPUS_ROOT: ${{ github.workspace }}/corpus
         run: |
           python -m build --no-isolation --outdir ../release
           python -m twine check ../release/*
           python scripts/check-release.py ../release
-      - name: Verify rebuilding from the sdist without a corpus checkout
+      - name: Verify rebuilding from the sdist
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/sdist-source"
@@ -62,7 +46,7 @@ jobs:
           python cli/scripts/check-release.py --compare-wheel release/*.whl "$RUNNER_TEMP"/rebuilt/*.whl
       - name: Record release source identities
         shell: bash
-        run: printf 'CLI commit %s\nCorpus commit %s\n' "$GITHUB_SHA" "$CORPUS_REF" > release/BUILD-SOURCES.txt
+        run: printf 'CLI commit %s\n' "$GITHUB_SHA" > release/BUILD-SOURCES.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: pypi-release
@@ -75,7 +59,19 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      CORPUS_REF: ${{ vars.SPOTULTRA_CI_CORPUS_REF }}
+      SPOTULTRA_CORPUS_ROOT: ${{ github.workspace }}/corpus
     steps:
+      - name: Require the reviewed corpus commit
+        shell: bash
+        run: '[[ "$CORPUS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "Set SPOTULTRA_CI_CORPUS_REF to a reviewed full corpus commit SHA."; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: JoshPitzer/spotultra-corpus
+          ref: ${{ env.CORPUS_REF }}
+          path: corpus
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.11'

@@ -1,5 +1,7 @@
+import json
 import os
 import shutil
+import sys
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -16,6 +18,8 @@ INSTALL_SECTION = "auth"
 INSTALL_HOME = "home"
 INSTALL_FILE = "settings"
 CONFIG_OVERRIDE = "SPOTULTRA_CONFIG"
+CORPUS_OVERRIDE = "SPOTULTRA_CORPUS_ROOT"
+MCP_SECTION = "mcp"
 TIME_FORMAT = "time_format"
 _scoped: ContextVar[dict | None] = ContextVar("spotultra_settings", default=None)
 
@@ -27,6 +31,32 @@ def workspace_override() -> str | None:
 def data_root() -> Path:
     configured = os.environ.get("SPOTULTRA_DATA_ROOT")
     return Path(configured).expanduser() if configured else Path(__file__).resolve().parent / datafiles.PACKAGE_DATA_DIR
+
+
+def corpus_root() -> Path:
+    configured = os.environ.get(CORPUS_OVERRIDE)
+    if configured:
+        return Path(configured).expanduser()
+    mcp = section(MCP_SECTION)
+    folder = os.environ.get(_env(MCP_SECTION, "data_root")) or mcp.get("data_root") or _recorded_data_root(mcp["location"])
+    return Path(str(folder)).expanduser() / str(mcp["corpus"])
+
+
+def _recorded_data_root(location: dict) -> str:
+    home = os.environ.get(location["environment"]) or location["homes"].get(sys.platform)
+    try:
+        return str(json.loads(textfiles.read(Path(home).expanduser() / location["file"]))[location["key"]])
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ConfigError(_texts()["corpus_unknown"].format(environment=location["environment"])) from None
+
+
+def resource(*parts: str) -> Path:
+    if not datafiles.corpus_owned(parts):
+        return data_root().joinpath(*parts)
+    path = corpus_root().joinpath(datafiles.CORPUS_FILES_DIR, *parts)
+    if not path.exists():
+        raise ConfigError(_texts()["corpus_missing"].format(path=path))
+    return path
 
 
 def settings() -> dict:
@@ -143,7 +173,7 @@ def record(section: str, key: str, value: str) -> Path:
 
 @cache
 def data(*parts: str) -> dict:
-    path = data_root().joinpath(*parts)
+    path = resource(*parts)
     if not path.is_file():
         raise ConfigError(f"data missing: {path} (set SPOTULTRA_DATA_ROOT)")
     found = yamltext.read(path) or {}

@@ -18,7 +18,7 @@ from spotultra.exchange import layout
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
 PACKAGE = SOURCE / "spotultra"
-GOVERNED = (PACKAGE, SOURCE / "spotultra_source_adapters")
+GOVERNED = (PACKAGE,)
 HELPER = PACKAGE / "textfiles.py"
 TEXT_METHODS = {"read_text", "write_text"}
 NON_FILE_OPENERS = {"Image", "made", "os", "self.opener"}
@@ -146,7 +146,7 @@ def test_catalog_init_settles_and_copies_shipped_templates_byte_for_byte(tmp_pat
     again, names = catalog_cmd.init(), layout.names()["catalog_report"]
     assert again[names["added"]] == [] and again[names["refreshed"]] == []
     template = catalog_records.report_template_dir(root)
-    shipped = catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.DEFAULT_TEMPLATE
+    shipped = catalog_packaged.report_templates_source() / catalog_layout.DEFAULT_TEMPLATE
     for kind in catalog_layout.TEMPLATE_FILES:
         if kind != catalog_layout.VISUALS_KIND:
             assert (template / f"{kind}.yaml").read_bytes() == (shipped / f"{kind}.yaml").read_bytes()

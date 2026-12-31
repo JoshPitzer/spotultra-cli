@@ -12,7 +12,7 @@ def logos_dir(root: Path) -> Path:
 
 
 def write_logos(root: Path, force: bool = False) -> Path:
-    source, home = packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.LOGOS_DIR, logos_dir(root)
+    source, home = packaged.report_templates_source() / layout.LOGOS_DIR, logos_dir(root)
     home.mkdir(parents=True, exist_ok=True)
     chosen = _default_logo_name(root) if force else None
     kept = chosen is not None and any(listed[layout.exchange_names()["logo_listing"]["logo"]] == chosen for listed in logos(root))

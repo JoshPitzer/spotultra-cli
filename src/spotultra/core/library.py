@@ -4,12 +4,12 @@ from functools import cache
 import yaml
 
 from .. import datafiles, yamltext
-from ..config import data, data_root, listed
+from ..config import data, data_root, listed, resource
 from ..errors import ConfigError, ProjectError
 
 
 def _read(parts: tuple[str, ...]):
-    path = data_root().joinpath(*parts)
+    path = resource(*parts)
     if not path.exists():
         raise ConfigError(data(*datafiles.MESSAGES_COMMON)["files"]["not_found"].format(path=path))
     return yamltext.read(path)

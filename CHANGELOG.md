@@ -4,6 +4,18 @@ Every release is recorded here, newest first. Changes not yet released are liste
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-31
+
+### Changed
+
+- The CLI reads the profiler's source files and notebook, the report templates, and the names it shares with the Spotultra MCP, straight from the installed corpus. Its package no longer carries a copy, and it is built from its own repository alone. Its guides, help and messages still ship with it.
+- The corpus and the MCP are installed before the CLI. Without the corpus every command stops and says to install it.
+- Needs SpotUltra corpus 0.3.0. Works with SpotUltra MCP 0.9.0.
+
+### Removed
+
+- The `release_adapter` profiling style, its SQL Server schema example and the PyArrow dependency. No shipped source used them. Databases, OData services and paged JSON services are profiled from source files as before.
+
 ## 0.4.0 — 2026-12-19
 
 Bundles corpus commit `7e6721d6f22dc582f8a9c7527988f34ce5b5afbc`.

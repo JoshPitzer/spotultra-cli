@@ -1,0 +1,4 @@
+help: run DAX against the model
+arguments:
+  dax: DAX query, or a table expression (EVALUATE is added)
+  --max-rows: limit the table display to this many rows (default is all returned rows)

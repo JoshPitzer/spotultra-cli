@@ -1,0 +1,7 @@
+ask: [facts the user already knows about the source, including one thing that should come out wrong]
+run: ["spotultra profile-source", "spotultra profile-source check <name>", "spotultra profile-source proven <connection type> --approved-by-user"]
+more: >-
+  The catalog's profiling/ folder holds one source file per kind of source, with the questions in that source's language, and a manifest per set:
+  shipped/ from SpotUltra, user/ for the files the user adds; a user entry wins over a shipped one. To add a kind of source, follow
+  profiling/README.md: copy the nearest shipped file and change only what differs, check it, and record it as proven only once the user accepts its results.
+related: [sources profile]

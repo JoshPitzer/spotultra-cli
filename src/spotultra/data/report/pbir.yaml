@@ -1,0 +1,27 @@
+datetime:
+  timespec: microseconds
+text:
+  transforms:
+    none: none
+    upper: upper
+    lower: lower
+  word: '\S+'
+paragraphs:
+  line_break: "\n"
+  heading: "# "
+  lead: '^\*\*(.+?)\*\*\s*(.*)$'
+  lead_gap: " "
+styled:
+  member: "{where}.{key}"
+  resource: resource
+  date_time: dateTime
+page_visual_id_max_length: 50
+stable_id:
+  format: "{prefix}-{uuid}"
+  separator: "|"
+sizes:
+  pixels: px
+  points: pt
+  decimal_point: "."
+drillthrough:
+  parameter: "{page_id}_param"

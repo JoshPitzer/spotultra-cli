@@ -1,0 +1,3 @@
+help: profile the source into profile.md
+arguments:
+  --relationship: "Repeat for each documented source-column mapping. Give 'Child[Column] -> Parent[Column]' and the document name and section or user instruction."

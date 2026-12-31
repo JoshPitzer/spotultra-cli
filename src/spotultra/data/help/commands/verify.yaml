@@ -1,0 +1,3 @@
+help: evaluate measures, visuals and checks
+arguments:
+  --no-report: evaluate the model only; skip the report's visuals

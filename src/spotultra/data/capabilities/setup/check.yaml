@@ -1,0 +1,2 @@
+run: ["spotultra doctor"]
+more: "`spotultra doctor --json` lists each check with pass, fail or skipped and why. The MCP check is a local round trip to the running Spotultra MCP: it needs the MCP connected in a client, and it sends nothing to the tenant"

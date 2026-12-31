@@ -1,0 +1,8 @@
+data_source:
+  next_new: "add what the user handed over about it with `spotultra data-source add \"{name}\" --file <document or folder> --text \"<their words>\"`. Use either or both options and repeat them for additional items"
+  needs_input: "data-source add needs at least one --file <path> or --text <words>"
+requirement:
+  needs_id: "requirement {action} needs the requirement id; `spotultra requirement` lists them"
+  needs_input: "requirement add needs at least one --file <path> or --text <words>; both options are repeatable"
+  label: "requirement {name}"
+  next_new: "store what the user handed over, as received, with `spotultra requirement add {requirement} --file <path> --text \"<their words>\"`; supply either or both options and repeat them for additional items"

@@ -33,7 +33,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CORPUS_REF: ${{ vars.SPOTULTRA_CI_CORPUS_REF }}
-      SPOTULTRA_CLI_CORPUS_ROOT: ${{ github.workspace }}/corpus
+      SPOTULTRA_CORPUS_ROOT: ${{ github.workspace }}/corpus
     defaults:
       run:
         working-directory: cli

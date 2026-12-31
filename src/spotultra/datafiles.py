@@ -1,4 +1,5 @@
 PACKAGE_DATA_DIR = "data"
+CORPUS_FILES_DIR = "cli"
 CAPABILITIES_FOLDER = ("capabilities",)
 CATALOG_BRIEF = ("catalog", "brief.md")
 CATALOG_BRIEF_REPORT = ("catalog", "brief-report.md")
@@ -87,3 +88,20 @@ REPORT_VISUALS = ("report", "visuals.yaml")
 REPORT_WRITER = ("report", "writer.yaml")
 SCAFFOLD_CATALOG = ("scaffold", "catalog.md")
 SETTINGS_FOLDER = ("settings",)
+REPORT_TEMPLATES_FOLDER = ("settings", "report-templates")
+PREVIEW_FOLDER = ("settings", "preview")
+VISUAL_AUTHORING_FOLDER = ("settings", "visual-authoring")
+CORPUS_OWNED = (
+    EXCHANGE_KINDS,
+    EXCHANGE_LAYOUT,
+    EXCHANGE_TOOLS,
+    PROFILING_FOLDER,
+    PROFILING_KIT_FOLDER,
+    REPORT_TEMPLATES_FOLDER,
+    PREVIEW_FOLDER,
+    VISUAL_AUTHORING_FOLDER,
+)
+
+
+def corpus_owned(parts: tuple[str, ...]) -> bool:
+    return any(parts[: len(owned)] == owned for owned in CORPUS_OWNED)

@@ -10,7 +10,7 @@ from pbip_test_support import published_tree
 from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.report import palette, pbir, writer
 
-HOME = catalog_packaged.settings_source() / "preview"
+HOME = catalog_packaged.preview_source()
 RECORDS = [entry for name in ("visual-catalog.yaml", "native-extensions.yaml") for entry in yaml.safe_load((HOME / name).read_text()).get("visuals", [])]
 CAPABILITIES = json.loads((Path(__file__).parent / "fixtures" / "native_format_capabilities.json").read_text())["visuals"]
 COLOURS = ["#173A5E", "#57A68D", "#C97642"]

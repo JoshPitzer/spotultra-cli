@@ -1,0 +1,3 @@
+help: build PBIR, or deploy bound to the model
+arguments:
+  action: "build: write PBIR; deploy: deploy bound to the model"

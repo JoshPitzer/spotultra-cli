@@ -91,11 +91,10 @@ def _recorded(root: Path) -> None:
 
 def write_settings(root: Path, force: bool = False) -> list[str]:
     source, settings = packaged.settings_source(), root / layout.SETTINGS_DIR
-    templates = source / layout.REPORT_TEMPLATES_DIR
-    authoring = source / Path(layout.VISUAL_AUTHORING_FILE).parent
-    added = []
-    for shipped in sorted(p for p in source.rglob("*") if p.is_file() and templates not in p.parents and authoring not in p.parents):
-        target = settings / shipped.relative_to(source)
+    preview, added = packaged.preview_source(), []
+    given = [(p, settings / p.relative_to(source)) for p in source.rglob("*") if p.is_file()]
+    given += [(p, settings / layout.PREVIEW_DIR / p.relative_to(preview)) for p in preview.rglob("*") if p.is_file()]
+    for shipped, target in sorted(given, key=lambda pair: pair[1]):
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists() or force:
             target.write_bytes(shipped.read_bytes())
@@ -154,7 +153,7 @@ def migrate_visual_authoring(root: Path) -> Path:
 
 def write_visual_authoring(root: Path, force: bool = False) -> list[str]:
     home = migrate_visual_authoring(root)
-    source = packaged.settings_source() / Path(layout.VISUAL_AUTHORING_FILE).parent
+    source = packaged.visual_authoring_source()
     added = []
     for shipped in sorted(p for p in source.rglob("*") if p.is_file()):
         target = home / shipped.relative_to(source)
@@ -182,7 +181,7 @@ def write_report_templates(root: Path, force: bool = False) -> Path:
     template_id = _shipped_id(templates) or str(uuid.uuid4())
     folder = templates / template_id
     folder.mkdir(parents=True, exist_ok=True)
-    shipped = packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE
+    shipped = packaged.report_templates_source() / layout.DEFAULT_TEMPLATE
     for kind in layout.TEMPLATE_FILES:
         target = folder / f"{kind}.yaml"
         if kind == layout.VISUALS_KIND:
@@ -210,7 +209,7 @@ def write_palette_baseline(root: Path, force: bool = False) -> None:
     path = records.report_templates_dir(root) / layout.PALETTE_BASELINE_FILE
     if path.is_file() and not force:
         return
-    theme = yamltext.read(packaged.settings_source() / layout.REPORT_TEMPLATES_DIR / layout.DEFAULT_TEMPLATE / f"{layout.THEME_KIND}.yaml")
+    theme = yamltext.read(packaged.report_templates_source() / layout.DEFAULT_TEMPLATE / f"{layout.THEME_KIND}.yaml")
     baseline = {"primary": theme["data_colors"][0], "colors": theme["colors"]}
     storage.atomic_text(path, yaml.safe_dump(baseline, sort_keys=False))
 

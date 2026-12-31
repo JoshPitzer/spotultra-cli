@@ -1,0 +1,13 @@
+textbox:
+  line_height_em: 1.35
+  paragraph_font_px: 12
+fonts:
+  faces:
+    bold: Bold
+    italic: Italic
+  face_separator: " "
+  family_separator: ","
+  family_quotes: "'\""
+  name: "{base} {face}"
+wrap:
+  word: '\s*\S+'

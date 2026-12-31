@@ -1,0 +1,3 @@
+# Every text file is stored and checked out with LF line endings. The tests compare the
+# shipped data byte for byte, so a CRLF checkout would fail them.
+* text=auto eol=lf

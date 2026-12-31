@@ -1,0 +1,2 @@
+help: "check that this CLI is set up and can reach the running Spotultra MCP: the data folder recorded in its settings, the catalog, the tenant the MCP saved and a local round trip to the MCP; reads only local files and the MCP's local endpoint, never the tenant; exits 1 when a check fails"
+group: catalog
