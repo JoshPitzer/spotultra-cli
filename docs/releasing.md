@@ -116,7 +116,7 @@ Both registry accounts are named `spotultra`, and the GitHub owner is `JoshPitze
 
 The `npm` and `pypi` GitHub environments and both trusted publishers are configured. PyPI project `spotultra` trusts owner `JoshPitzer`, repository `spotultra-cli`, workflow filename `publish-pypi.yml` and environment `pypi`. npm package `spotultra-mcp` trusts owner `JoshPitzer`, repository `spotultra-mcp`, workflow filename `publish-npm.yml` and environment `npm`. Renaming a publishing workflow file or environment breaks this trust, so update the registry settings with that change. Publishing does not use long-lived registry tokens.
 
-The repositories are public with private vulnerability reporting, secret scanning, push protection, Dependabot alerts and Dependabot security updates enabled. The `Protect main` ruleset blocks force pushes to and deletion of `main`. Keep these settings enabled.
+The repositories are public with private vulnerability reporting, secret scanning, push protection, Dependabot alerts and Dependabot security updates enabled. The `Protect main` ruleset blocks force pushes to and deletion of `main`, and requires a pull request with passing checks for every change. Keep these settings enabled.
 
 Keep the Apache-2.0 package metadata, the complete Apache 2.0 license text and the copyright notices consistent. Preserve third-party licenses and attribution notices.
 
@@ -130,7 +130,7 @@ Contributor CI tests against the corpus commit in the `SPOTULTRA_CI_CORPUS_REF` 
 
 `.github/dependabot.yml` opens weekly version-update pull requests for the package dependencies and GitHub Actions, alongside Dependabot security updates. Review and merge them like any other change; auto-merge is not enabled.
 
-The `Protect main` ruleset does not require status checks: changes are pushed directly to `main`, and a required check would refuse those pushes. Confirm both workflows passed after each push, as the "Before you push" checklist in `CONTRIBUTING.md` requires.
+The `Protect main` ruleset refuses direct pushes to `main`. A change needs a pull request that is up to date with `main` and has passed Source checks and every Contributor CI job. Merging starts both workflows again on `main`; put `[skip ci]` in the merge commit's message when the pull request's checks already tested the same files.
 
 ## After a release
 

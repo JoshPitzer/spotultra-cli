@@ -99,7 +99,7 @@ In the release commit, move the entries under `## VERSION — YYYY-MM-DD`, keep 
 
 ## Before you push
 
-Complete every item before pushing to `main`. Pushing does not publish a release; publishing follows [release preparation](docs/releasing.md).
+Complete every item before opening a pull request for `main`. Merging does not publish a release; publishing follows [release preparation](docs/releasing.md).
 
 1. **Review the diff.** Run `git status` and `git diff --staged`, and stage only the files the change needs. Leave out local notes, dated reports, raw live responses, credentials, tokens, tenant identifiers and local paths.
 2. **Run the static checks.** All must pass.
@@ -114,4 +114,4 @@ Complete every item before pushing to `main`. Pushing does not publish a release
 3. **Run the tests.** For a code change, run `.venv/bin/python -m pytest` as described in [Tests and checks](#tests-and-checks). For a documentation-only change, check the affected links, paths and commands instead.
 4. **Update the docs and changelog.** Update the documentation the change affects, and add changes users will notice under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
 5. **Coordinate the other repositories.** When a change needs a newer corpus, push the corpus first and set the `SPOTULTRA_CI_CORPUS_REF` repository variable to that commit (`gh variable set SPOTULTRA_CI_CORPUS_REF --body <commit>`). See [Changes across repositories](#changes-across-repositories) for MCP coordination.
-6. **Push and confirm.** After pushing, confirm the Source checks and Contributor CI runs passed with `gh run list --limit 2`. If push protection blocks the push, remove the secret from the commit and rotate it through its issuer; never bypass it for a real credential.
+6. **Push and confirm.** Push the branch once, open the pull request and confirm that its checks passed with `gh pr checks <number>`; `main` takes no direct pushes. If push protection blocks the push, remove the secret from the commit and rotate it through its issuer; never bypass it for a real credential.
