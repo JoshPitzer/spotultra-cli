@@ -1,0 +1,9 @@
+help: list the catalog's requirements; `new --name` creates one when the user brings a requirement, `add <id>` stores what they handed over as received, `set <id>` changes its name or links its data sources
+group: catalog
+arguments:
+  action: "new: create a requirement; add: store one or more raw items; set: change its name or link data sources"
+  id: "add, set: the requirement id"
+  --name: "new, set: what the deliverable is called, one line; it names the project and everything deployed from it. Take it from the requirement; ask the user only when it does not say"
+  --data-source: "new, set: a data source the requirement draws on, by id, name or alias; repeatable"
+  --file: "add: document to store in raw/, named by the start of its sha256. Repeat for more files or combine with --text"
+  --text: "add: words to store as one transcript in raw/. Repeat for separate transcripts or combine with --file"

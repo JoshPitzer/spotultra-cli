@@ -450,10 +450,10 @@ def test_encoded_request_limit_is_checked_independently_of_dispatch(catalog_root
     req["source"]["resolved"] = descriptor()
     api = Workshop()
     req["budget"].update(request_bytes=4096, batch_max_bytes=20)
-    target = api.cells["protocol_target"](req, None, "row_count", identity="rack.a")
-    q = api.cells["protocol_question"](req, "row_count", 1, "rack.a", target)
+    target = api.cells["protocol_target"](req, "row_count", identity="rack.a")
+    q = api.cells["protocol_question"]("row_count", 1, "rack.a", target)
     with pytest.raises(api.cells["OversizeQuestion"], match="configured batch"):
         api.cells["cut_batch"]([q], req["budget"])
     req["budget"].update(request_bytes=4, batch_max_bytes=None)
     with pytest.raises(ValueError, match="request limit"):
-        api.cells["protocol_target"](req, None, "row_count", identity="rack.a")
+        api.cells["protocol_target"](req, "row_count", identity="rack.a")

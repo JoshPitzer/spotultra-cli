@@ -78,7 +78,7 @@ def _kinds_used(spec: dict, visuals: dict) -> set[str]:
 
 
 def test_init_installs_the_shared_model_and_complete_prebound_catalog(catalog_root):
-    shipped = catalog_packaged.settings_source() / PREVIEW_DIR
+    shipped = catalog_packaged.preview_source()
     written = _preview(catalog_root)
     expected = {path.relative_to(shipped).as_posix(): path.read_bytes() for path in shipped.rglob("*") if path.is_file()}
     actual = {path.relative_to(written).as_posix(): path.read_bytes() for path in written.rglob("*") if path.is_file()}

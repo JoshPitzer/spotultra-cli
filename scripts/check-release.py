@@ -13,11 +13,16 @@ from pathlib import Path
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "src/spotultra/data"
 
 
 def content(path):
     with zipfile.ZipFile(path) as archive:
         return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/") and ".dist-info/" not in name}
+
+
+def resources():
+    return [path for path in DATA.rglob("*") if path.is_file() and "__pycache__" not in path.parts and not path.name.startswith(".")]
 
 
 def main():
@@ -34,6 +39,8 @@ def main():
         if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "__version__" for target in node.targets)
     )
     assert project["name"] == "spotultra" and version == module_version
+    descriptor = json.loads((DATA / "mcp-discovery.json").read_text(encoding="utf-8"))
+    assert descriptor["package"] == "spotultra" and descriptor["version"] == version, "The discovery descriptor names another package or version."
     assert re.fullmatch(r"0\.[1-9]\d*\.\d+", version), "Public beta releases use 0.N.x with N of 1 or more."
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
         assert os.environ.get("GITHUB_REF_NAME") == "v" + version, "Tag does not match package version."
@@ -49,7 +56,8 @@ def main():
             assert any("/licenses/LICENSE" in name for name in names)
             descriptor = json.loads(archive.read("spotultra/data/mcp-discovery.json"))
             assert descriptor["package"] == "spotultra" and descriptor["version"] == version
-            assert "spotultra/data/config/settings.yaml" in names
+            missing = {"spotultra/data/" + path.relative_to(DATA).as_posix() for path in resources()} - set(names)
+            assert not missing, f"The wheel leaves out {sorted(missing)}."
         with tarfile.open(sources[0]) as archive:
             names = archive.getnames()
             assert any(name.endswith("/src/spotultra/data/config/settings.yaml") for name in names)

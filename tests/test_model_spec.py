@@ -182,7 +182,7 @@ def test_compare_prior_year_generates_measures(tmp_path):
     from spotultra.core.catalog import packaged as catalog_packaged
 
     rules = yaml.safe_load(
-        (catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.DEFAULT_TEMPLATE / "rules.yaml").read_text()
+        (catalog_packaged.report_templates_source() / catalog_layout.DEFAULT_TEMPLATE / "rules.yaml").read_text()
     )
 
     base = textwrap.dedent(MODEL).replace("name: Shop\n", "name: Shop\ncompare: {prior_year: [Revenue, Rate]}\n")

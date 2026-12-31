@@ -1,0 +1,2 @@
+help: "print the installed CLI interpreter and package-owned discovery descriptor as JSON; used once when attaching this installation to MCP; no catalog, sign-in or tenant access"
+group: catalog

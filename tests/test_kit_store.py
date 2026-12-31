@@ -515,7 +515,7 @@ def test_every_stored_column_is_written_by_a_route_and_read_by_the_cli_or_declar
         for kind, name in (("tables", "table"), ("columns", "column"), ("keys", "key"), ("relationships", "join"), ("values", "value"))
     }
     reads["tables"] |= set(route["item_source"].values())
-    manifest = json.loads(config.data_root().joinpath("profiling", "shipped", "manifest.json").read_text())
+    manifest = json.loads(config.resource("profiling", "shipped", "manifest.json").read_text())
     structure = manifest["structures"]["tabular"]
     facts = {kind: set(structure[kind].get("facts") or {}) for kind in stored}
     assert set(structure) == set(stored)

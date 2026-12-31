@@ -1,0 +1,22 @@
+cloud:
+  powerbi_xmla: powerbi://api.powerbi.com/v1.0/myorg
+auth:
+  home: ~/.spotultra
+  settings: settings.yaml
+mcp:
+  catalog: catalog
+  corpus: _operations
+  location:
+    environment: SPOTULTRA_HOME
+    file: data-location.json
+    key: data_root
+    homes:
+      darwin: ~/Library/Application Support/Spotultra
+      win32: ~/AppData/Local/Spotultra
+  downloads: downloads
+  server: cli
+  tenant: tenant.json
+  tenant_key: tenant_id
+navigator:
+  horizontal: 0
+  vertical: 1

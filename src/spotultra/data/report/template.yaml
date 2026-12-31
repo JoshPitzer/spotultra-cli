@@ -1,0 +1,22 @@
+patterns:
+  font_points: '^\d+(\.\d+)?pt$'
+  theme_name: '^[A-Za-z0-9 _-]+$'
+  culture: '^[a-z]{2,3}(-[A-Za-z]{2,4})?$'
+  text_size: '^(\d+(?:\.\d+)?)(pt|px)$'
+options:
+  heatmap: heatmap
+  databars: databars
+font_fallbacks: [serif, sans-serif, monospace, system-ui, cursive, fantasy]
+font_weight_numbers:
+  start: 100
+  stop: 1000
+  step: 100
+character_spacings:
+  none: ""
+  ordinary: " "
+  thin: "\u2009"
+  hair: "\u200a"
+else_sorts: [first, last]
+draft_forbidden:
+  quote: '"'
+  brackets: "[]"

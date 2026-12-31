@@ -63,7 +63,6 @@ spotultra/
 |---|---|
 | `errors` | nothing |
 | `datafiles` | nothing |
-| `profiling_resources` | datafiles |
 | `textfiles` | nothing |
 | `yamltext` | textfiles |
 | `config` | datafiles, errors, textfiles, yamltext |
@@ -76,10 +75,10 @@ spotultra/
 | `core.connections` | config, datafiles |
 | `core.library` | config, datafiles, errors, yamltext |
 | `core.check_rules` | config, datafiles |
-| `core.catalog` | config, datafiles, errors, profiling_resources, textfiles, yamltext, core.storage |
+| `core.catalog` | config, datafiles, errors, textfiles, yamltext, core.storage |
 | `core.storage` | config, datafiles, errors, textfiles |
-| `core.profiling` | config, datafiles, errors, core.catalog, core.storage, spotultra_source_adapters.runtime |
-| `core.kit` | config, datafiles, errors, core.library, spotultra_source_adapters.runtime |
+| `core.profiling` | config, datafiles, errors, core.catalog, core.storage |
+| `core.kit` | config, datafiles, errors, core.library |
 | `core.raw` | config, datafiles, errors, core.storage |
 | `core.datasource` | config, datafiles, errors, core.catalog, core.raw |
 | `core.connection` | config, datafiles, errors, core.catalog, core.raw |
@@ -97,24 +96,20 @@ spotultra/
 | `commands.requirements` | config, datafiles, errors, textfiles, yamltext, exchange, core.* |
 | `commands.operate` | the same, and commands.shared |
 | `commands.develop` | the same, and commands.shared, commands.operate |
-| `commands.sources` | the shared command imports, and commands.shared, commands.develop, spotultra_source_adapters.runtime |
+| `commands.sources` | the shared command imports, and commands.shared, commands.develop |
 | `commands.setup` | the shared command imports, and commands.shared, commands.sources, the package `__version__` |
 | `commands.design.example` | config, datafiles, errors, textfiles, yamltext, exchange, core.* |
 | `commands.design.templates` | the same, and commands.shared, commands.design.example |
 | `commands.design.visuals` | the same, and commands.design.example, commands.design.templates |
 | `cli` | config, datafiles, errors, help, textfiles, commands.* |
-| `spotultra_source_adapters` | nothing |
-| `spotultra_source_adapters.runtime` | nothing |
-| `spotultra_source_adapters.bindings` | profiling_resources |
-| `spotultra_source_adapters.drivers` | nothing |
 
-The table covers static imports in both first-party packages. The adapter runtime validates the versioned interface and loads reviewed binding and driver members by ID from its own distribution. The CLI units listed above use the runtime as their entry point.
+The table covers static imports in the package.
 
 The shared foundation module `spotultra.profiling_resources` owns the location and format of the bundled profiling manifest. The catalog supplies its chosen resource root when resolving the profiling directory. The managed SQL binding uses the foundation's path and Copy template operations, which read the installed manifest independently of catalog or data-root overrides. The version 1 operations continue to take a connector kind string.
 
 The command units form a hierarchy without cycles, `commands/` and `commands/design/` hold only packages, package initialisers are empty, and `cli/registry.py` lists every command module under the capability category whose folder it sits in; the same test checks each.
 
-No unit signs in, and only `exchange` reaches the network: its client calls the running Spotultra MCP's local endpoint for tenant work ([tenant work](tenant-work.md)). From `config`, every `core` unit apart from `core.catalog` and `core.library`, and `cli`, use `config.data`, `config.listed` (the shared join of a shown list, from the shipped data) and `config.now`, `config.stamp` and `config.parse` (the one form of a UTC time the CLI writes and reads back, from the shipped data's `exchange/layout.yaml` `time_format`) alone: the package's own shipped data under `src/spotultra/data/` (or the copy `SPOTULTRA_DATA_ROOT` names), apart from `data/settings/`. They do not read the user's settings, the environment, the catalog (its `_settings/` included) or the Spotultra MCP's data folder; those, and the library data, are passed in by commands. The profiling kit's notebook cells under `data/profiling-kit/cells/` are package data the notebook runs, not CLI modules: the unit checks leave `data/` out, and Ruff checks them with only F821 ignored, since the cells share names. The files route has separate cells for dialect vocabulary, scan planning, column profiling, key inference, relationship checks, source profiling and run/store orchestration. `tests/test_architecture.py` checks these configuration reads.
+No unit signs in, and only `exchange` reaches the network: its client calls the running Spotultra MCP's local endpoint for tenant work ([tenant work](tenant-work.md)). From `config`, every `core` unit apart from `core.catalog` and `core.library`, and `cli`, use `config.data`, `config.listed` (the shared join of a shown list, from the shipped data) and `config.now`, `config.stamp` and `config.parse` (the one form of a UTC time the CLI writes and reads back, from the shipped data's `exchange/layout.yaml` `time_format`) alone: the package's own shipped data under `src/spotultra/data/` (or the copy `SPOTULTRA_DATA_ROOT` names), apart from `data/settings/`. They do not read the user's settings, the environment, the catalog (its `_settings/` included) or the Spotultra MCP's data folder; those, and the library data, are passed in by commands. The profiling kit's notebook cells under the corpus's `cli/profiling-kit/cells/` are data the notebook runs, not CLI modules: the unit checks leave `data/` out, and Ruff checks them with only F821 ignored, since the cells share names. The files route has separate cells for dialect vocabulary, scan planning, column profiling, key inference, relationship checks, source profiling and run/store orchestration. `tests/test_architecture.py` checks these configuration reads.
 
 The profiling notebook loads value primitives, run-file operations, read budgets and measurement checks before their consumers. Relational and OData metadata readers share model constructors. SQL and OData question builders meet at the style registry. The Spark scan and storage adapters share path resolution and compose the route-facing engine. Only the last cell imports the notebook host and invokes its exit.
 
@@ -163,7 +158,7 @@ The evidence command delegates tenant reads to `collection` and already gathered
 | To add | Edit |
 |---|---|
 | a data source connector, including the connection type it reads and how a connection's path fills its parameters | `spotultra/data/library/sources/<name>.yaml` (`connection: {type, path, params, format}`) |
-| a report visual type | `visuals.yaml` of the default report template in the data folder's `_templates/interactive-reports/<template-id>/`, named in `report-templates.json` (shipped: the `vocabulary` of `spotultra/data/settings/preview/visual-catalog.yaml`, which `catalog init` writes out as the shipped template's `visuals.yaml`); in a catalog, through `spotultra report-template set` |
+| a report visual type | `visuals.yaml` of the default report template in the data folder's `_templates/interactive-reports/<template-id>/`, named in `report-templates.json` (shipped: the `vocabulary` of the corpus's `cli/settings/preview/visual-catalog.yaml`, which `catalog init` writes out as the shipped template's `visuals.yaml`); in a catalog, through `spotultra report-template set` |
 | a visual's named appearance slots, supported typed controls and native palette mapping | `capabilities/interactive-reports/visual-authoring/<native>.yaml`, indexed by `capabilities/interactive-reports/visual-authoring/index.yaml`; shared position/container slots belong in the index. `visual-catalog list --id <id> --slot <name>` exposes one slot to the authoring agent. These definitions contain capabilities, not model fields or chosen appearance values. |
 | colors, fonts | `theme.yaml` of the report template (`spotultra report-template set <t> --value theme.<path>=<value>`), or the `theme:` override in spotultra.yaml or report.yaml |
 | where the title, navigation, filters, figures, headline, banner and buttons sit, the order of the regions, a band behind a region, how filters and figures wrap, the canvas, grid, budgets and tooltip sizes | `layout.yaml` of the report template (`set <t> --value layout.<path>=<value>`), or `layout:` in the `theme:` override; `core/report/regions.py` validates it and carves the page, the writer places into the boxes |
@@ -176,8 +171,8 @@ The evidence command delegates tenant reads to `collection` and already gathered
 | what `spotultra example` tells the agent to do next with an example image, the steps it prints with `--steps`, and uncertainty guidance for design proposals | `spotultra/data/example/next.yaml`, `steps.md` and `design.yaml`; the design helper returns keys whose guidance the command resolves from data |
 | a thing to extract from an example image, tracked in every example's stage.json | `spotultra/data/example/targets.yaml`: the image name, producing step and layer name. A parent layer lists the child layers cut out of its image under `cutouts` |
 | a command's `--help` text and its place in the guide's command reference | `spotultra/data/help/commands/<name>.yaml`; shared option help in `spotultra/data/help/spotultra.yaml` |
-| a kind of source the profiler can ask, or a Fabric connection type it reaches | a source file and a `manifest.json` entry in the catalog's `profiling/user/`, as `profiling/README.md` says (shipped set: `spotultra/data/profiling/shipped/`); the structure a source file must have and the made-up table its questions are rendered for: `spotultra/data/catalog/profiling.yaml` |
-| what a profiling run in Fabric may read and measure | `profiling` (`budget`, `options`) in `_settings/discovery.yaml` in the catalog (shipped: `spotultra/data/settings/discovery.yaml`); the notebook's code and data, the request and result names and the type map: `spotultra/data/profiling-kit/` |
+| a kind of source the profiler can ask, or a Fabric connection type it reaches | a source file and a `manifest.json` entry in the catalog's `profiling/user/`, as `profiling/README.md` says (shipped set: the corpus's `cli/profiling/shipped/`); the structure a source file must have and the made-up table its questions are rendered for: `spotultra/data/catalog/profiling.yaml` |
+| what a profiling run in Fabric may read and measure | `profiling` (`budget`, `options`) in `_settings/discovery.yaml` in the catalog (shipped: `spotultra/data/settings/discovery.yaml`); the notebook's code and data, the request and result names and the type map: the corpus's `cli/profiling-kit/` |
 | how deployed items are named | `_settings/naming-conventions.yaml` in the catalog (shipped default: `spotultra/data/settings/naming-conventions.yaml`) |
 
 `tests/test_extension.py` proves a new visual type, source template, setting and rule work with no code change. Binding a model's data sources needs nothing per connector: each data source is bound with the type and path the service reports for it (`tests/test_connections.py`).
@@ -204,5 +199,3 @@ Header groups are completely interpreted in staging by `commands.design.example.
 Preview invariant: one shared synthetic model plus a predefined, model-bound visual catalog plus the selected template's appearance produce the report. `commands.design.templates.library.catalog.Catalog` validates the library as a whole, caches its fixed field references and selects immutable definitions. `preview.assembly.composed` assembles those entries; it never infers or constructs new business bindings from an image. Field-role aliases may be translated while literal bound fields remain unchanged. `visual_catalog` provides catalog-only inspection/checking and an explicit managed installer; package data is used for installation only, never as a runtime fallback. Runtime styling uses cloned definitions and cloned layout settings.
 
 Native formatting support is defined once in `core.report.template.options`, as `visual_options` and `visual_effect_problems`. Staging, template validation, report guidance and native generation use those same decisions. Native tableEx and pivotTable support heatmaps and data bars independently of incomplete option lists in existing template data. Heatmaps bind separately to numeric Values fields, preserving text/date columns and grid typography. The focused pipeline contract test sweeps registered visual kinds and supported effect combinations from generic staged designs through shared-model composition and native output.
-
-The first-party Python package `spotultra_source_adapters` is installed in the CLI environment and the profiling workspace’s published Spark environment. Its runtime loads reviewed single-file drivers by ID from its own distribution. Drivers construct requests and decode bounded native bytes. The profiling notebook verifies the loaded release, tracks inventory and continuation, binds approved work and owns the versioned store. Pipeline assembly binds managed read operations to the existing Fabric connection. Onboarding and the versioned interface are documented in the packaged profiling README.

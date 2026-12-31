@@ -23,7 +23,7 @@ MANAGED_FILES = (
 
 def install(root: Path) -> dict:
     messages, keys = common.messages(), common.keys()
-    source, home = catalog_packaged.settings_source() / catalog_layout.PREVIEW_DIR, catalog_content.preview_dir(root)
+    source, home = catalog_packaged.preview_source(), catalog_content.preview_dir(root)
     for name in MANAGED_FILES:
         if not (source / name).is_file():
             raise ProjectError(messages["incomplete"].format(path=source / name))

@@ -1,0 +1,30 @@
+capabilities:
+  unknown_word: "nothing here is called {word!r}; `{here}` lists them:\n{entries}"
+  command: "spotultra capabilities"
+  path_separator: " "
+  unreadable: "{path}: cannot read the capabilities: {error}"
+  no_entries: "{path}: expected a {key} mapping"
+  last_level: "`{here} {word}` is the last level; nothing follows it"
+catalog:
+  report: "{steps}\n## State\n\n{state}\n## Next\n\n{next}\n"
+  brief: "\n## Brief\n\n{brief}"
+  next_init: "the catalog is at {catalog}; `spotultra catalog status` reports it"
+  data_root_init_only: "`--data-root` records the data folder for `catalog init`; use it with `spotultra catalog init`"
+  data_root_missing: "{path} is not a folder. Pass the Spotultra MCP's data folder: `data.data_root` in `spotultra-mcp status`"
+  data_root_not_mcp: >-
+    {path} has no `{catalog}` folder, so it is not a Spotultra MCP data folder that setup prepared. Pass `data.data_root` from
+    `spotultra-mcp status`; when that folder lacks `{catalog}`, run `spotultra-mcp setup --data-home <its parent>` again first
+  data_root_overridden: >-
+    {name} sets the data folder to {current}, and it overrides the settings file, so recording {path} would have no effect. Remove or change
+    {name} first
+doctor:
+  states:
+    pass: pass
+    fail: fail
+    skipped: skipped
+  stopped: not ready
+  ready: "the CLI is set up and reached the running Spotultra MCP"
+  data_root_missing: "the recorded data folder {path} is not a folder"
+  skipped: "not checked: the data folder is not usable"
+  no_tenant: "no tenant is saved in {path}; the Spotultra MCP saves it with `spotultra-mcp tenant set --tenant <tenant-id>` or at sign-in"
+  mcp_unexpected: "the Spotultra MCP answered the connection check unexpectedly: {reply}"

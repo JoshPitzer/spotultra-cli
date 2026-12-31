@@ -1,0 +1,4 @@
+help: build TMDL, or deploy, bind and refresh
+arguments:
+  action: "build: write TMDL; deploy: deploy, bind and refresh"
+  --no-refresh: "deploy: skip the refresh after binding"

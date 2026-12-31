@@ -15,7 +15,7 @@ from spotultra.core.report.fields import Fields, field_list
 from spotultra.core.report.theme import Theme
 from spotultra.core.report.visuals.factory import VisualFactory
 
-SOURCE = catalog_packaged.settings_source() / "preview" / "visual-catalog.yaml"
+SOURCE = catalog_packaged.preview_source() / "visual-catalog.yaml"
 DATA = yaml.safe_load(SOURCE.read_text())
 
 

@@ -19,7 +19,7 @@ SECOND = Ref("Measure", "Business Metrics", "Cost", "double")
 
 @cache
 def _profiles():
-    return catalog_content.read_visual_authoring(catalog_packaged.settings_source())
+    return catalog_content.read_visual_authoring(catalog_packaged.visual_authoring_source().parent)
 
 
 def _profile(native="clusteredColumnChart"):

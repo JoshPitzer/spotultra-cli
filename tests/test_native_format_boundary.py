@@ -13,7 +13,7 @@ from spotultra.core.catalog import packaged as catalog_packaged
 from spotultra.core.report import authoring, pbir
 from spotultra.errors import SpecError
 
-HOME = catalog_packaged.settings_source() / "preview"
+HOME = catalog_packaged.preview_source()
 RECORDS = [entry for name in ("visual-catalog.yaml", "native-extensions.yaml") for entry in yaml.safe_load((HOME / name).read_text()).get("visuals", [])]
 PANEL = [20, 40, 380, 240]
 

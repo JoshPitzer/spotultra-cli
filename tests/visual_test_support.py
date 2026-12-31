@@ -7,14 +7,14 @@ def template_rules() -> dict:
     import yaml
 
     return yaml.safe_load(
-        (catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.DEFAULT_TEMPLATE / "rules.yaml").read_text()
+        (catalog_packaged.report_templates_source() / catalog_layout.DEFAULT_TEMPLATE / "rules.yaml").read_text()
     )
 
 
 def preview_model():
     from spotultra.core.model import spec
 
-    return spec.load(catalog_packaged.settings_source() / "preview" / "model.yaml", rules=template_rules())[0]
+    return spec.load(catalog_packaged.preview_source() / "model.yaml", rules=template_rules())[0]
 
 
 def prebound_catalog(root=None, registry=None, modes=None):
@@ -23,7 +23,7 @@ def prebound_catalog(root=None, registry=None, modes=None):
     from spotultra.commands.design.templates.library.catalog import Catalog
     from spotultra.core.model import spec
 
-    home = catalog_content.preview_dir(root) if root is not None else catalog_packaged.settings_source() / "preview"
+    home = catalog_content.preview_dir(root) if root is not None else catalog_packaged.preview_source()
     data = yaml.safe_load((home / "visual-catalog.yaml").read_text())
     model = spec.load(home / "model.yaml", rules=data["model_rules"])[0]
     return model, Catalog.read(home / "visual-catalog.yaml", model, registry or data["vocabulary"], modes or data["modes"])

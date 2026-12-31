@@ -83,11 +83,11 @@ def test_init_creates_the_catalog_inside_the_data_folder_beside_siblings(data):
     )
     theme = yaml.safe_load((template / "theme.yaml").read_text())
     assert yaml.safe_load((templates / catalog_layout.PALETTE_BASELINE_FILE).read_text()) == {"primary": theme["data_colors"][0], "colors": theme["colors"]}
-    shipped = catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.DEFAULT_TEMPLATE
+    shipped = catalog_packaged.report_templates_source() / catalog_layout.DEFAULT_TEMPLATE
     for kind in catalog_layout.TEMPLATE_FILES:
         if kind != catalog_layout.VISUALS_KIND:
             assert (template / f"{kind}.yaml").read_bytes() == (shipped / f"{kind}.yaml").read_bytes()
-    preview = catalog_packaged.settings_source() / catalog_layout.PREVIEW_DIR / catalog_layout.VISUAL_CATALOG_FILE
+    preview = catalog_packaged.preview_source() / catalog_layout.VISUAL_CATALOG_FILE
     assert yaml.safe_load((template / "visuals.yaml").read_text()) == yaml.safe_load(preview.read_text())["vocabulary"]
     record = json.loads((template / catalog_layout.TEMPLATE_RECORD).read_text())
     assert set(record) == {"report_template", "name", "created_utc", "modified_utc"}
@@ -802,7 +802,7 @@ def test_check_names_the_template_file_and_the_slot_that_resolves_to_nothing(dat
     template_file.write_text(
         yaml.safe_dump(
             yaml.safe_load(
-                (catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.DEFAULT_TEMPLATE / "power-bi-theme.yaml").read_text()
+                (catalog_packaged.report_templates_source() / catalog_layout.DEFAULT_TEMPLATE / "power-bi-theme.yaml").read_text()
             ),
             sort_keys=False,
         )
@@ -880,7 +880,7 @@ def test_report_settings_are_read_from_the_catalog_not_the_package(data, monkeyp
 def test_init_writes_the_logos_and_names_the_default_without_touching_templates(data):
     root = Path(catalog_install.create()["catalog"])
     home = catalog_logos.logos_dir(root)
-    shipped = catalog_packaged.settings_source() / catalog_layout.REPORT_TEMPLATES_DIR / catalog_layout.LOGOS_DIR
+    shipped = catalog_packaged.report_templates_source() / catalog_layout.LOGOS_DIR
     assert home == catalog_records.report_templates_dir(root) / "_logos"
     assert sorted(p.name for p in home.iterdir()) == ["default-logo.json", "spotultra-logo.png"]
     assert json.loads((home / catalog_layout.DEFAULT_LOGO_FILE).read_text()) == {"default": "spotultra-logo"}

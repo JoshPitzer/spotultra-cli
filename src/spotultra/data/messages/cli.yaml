@@ -1,0 +1,27 @@
+render:
+  bullet: "- "
+  indent: "  "
+  heading: "{pad}{key}:"
+  seconds: "{pad}{key}: {value:.1f}"
+  line: "{pad}{key}: {value}"
+config:
+  corpus_missing: >-
+    SpotUltra CLI needs the SpotUltra corpus, and {path} was not found. The guided setup at https://www.spotultra.com/try-now/ installs what is
+    missing. If SpotUltra MCP is already installed, run `spotultra-mcp setup` to install the corpus, or `spotultra-mcp corpus update` to update it
+  corpus_unknown: >-
+    SpotUltra CLI needs SpotUltra MCP and the SpotUltra corpus, which are installed before it, and they were not found on this computer. The
+    guided setup at https://www.spotultra.com/try-now/ installs both. If SpotUltra MCP (npm `spotultra-mcp`) is already installed, run
+    `spotultra-mcp setup`; if it keeps its settings in a folder of its own, set {environment} to that folder
+  not_configured: "setting {section}.{key} is not configured"
+  scope_not_mapping: "scoped settings must map section names to mappings"
+  unreadable: "{path}: cannot read the CLI settings: {error}"
+  not_mapping: "{path}: expected the CLI settings to map each section name to a mapping; fix the file, then run the command again"
+  override_unusable: "{name} is set, so the CLI uses its file and stops until that file can be used: {problem}. Fix the file or unset {name}"
+  link_target_missing: "{path} is a link to {target}, which is not a file; create {target} or remove the link, then run the command again"
+help:
+  no_option: "{path}: no help for option {name}"
+  no_argument: "{path}: no help for argument {flag}"
+rules:
+  unstated:
+    project:
+      config: "*"

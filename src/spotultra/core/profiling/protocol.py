@@ -1,21 +1,6 @@
 import re
 from urllib.parse import quote, urlencode
 
-from spotultra_source_adapters.runtime import installed
-
-
-def release(source: dict) -> tuple:
-    required = {"name", "description", "style", "sink", "adapter", "options", "access", "projection"}
-    if set(source) != required or not isinstance(source["options"], dict) or not isinstance(source["adapter"], str):
-        raise ValueError("release adapter definition")
-    if any(not isinstance(source[key], str) or not source[key].strip() for key in ("access", "projection")):
-        raise ValueError("release adapter access and projection")
-    adapter, digest = installed(source["adapter"])
-    adapter.validate(source["options"])
-    if getattr(adapter, "COUNT_KIND", None) not in ("measured", "estimated", "declared"):
-        raise ValueError("release adapter count kind")
-    return adapter, digest
-
 
 def validate(source: dict, request_limit: int | None) -> None:
     def require(test, field):

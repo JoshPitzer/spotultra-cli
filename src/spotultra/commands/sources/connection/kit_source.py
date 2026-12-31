@@ -1,14 +1,12 @@
 import itertools
 from pathlib import Path
 
-from spotultra_source_adapters.runtime import identity, registration
-
 from ....core import library
 from ....core.kit import names as kit_names
 from ....core.kit import pipeline as kit_pipeline
 from ....core.kit import request
 from ....core.kit import result as kit_result
-from ....core.profiling import protocol, resolve
+from ....core.profiling import resolve
 from ....errors import ProjectError
 from ....exchange import layout
 from ...shared import catalog_context
@@ -18,21 +16,6 @@ from . import kit_items, kit_passes, kit_relationships, kit_state, messages
 def setup(root: Path, entry: dict, connection_type: str, name: str) -> dict:
     keys, manifest = kit_names.route()["source"], layout.names()["profiling_manifest"]
     resolved, owns = resolve.chain(root, entry[manifest["source"]])
-    if resolved["style"] == kit_names.kit_settings()["adapter_style"]:
-        adapter, digest = protocol.release(resolved)
-        try:
-            registration(adapter, connection_type, entry, resolved["sink"])
-        except ValueError as error:
-            raise ProjectError(str(error)) from error
-        resolved = dict(
-            resolved,
-            release_identity=identity(adapter, digest),
-            adapter_digest=digest,
-            transport=adapter.TRANSPORT,
-            connector=connection_type,
-            methods=adapter.METHODS,
-            count={"kind": adapter.COUNT_KIND},
-        )
     return {
         keys["name"]: name,
         keys["file"]: entry[manifest["source"]],
@@ -60,7 +43,7 @@ class Source:
 
     def declarative(self):
         settings = kit_names.kit_settings()
-        return self.source[kit_names.route()["source"]["resolved"]]["style"] in (settings["protocol_style"], settings["adapter_style"])
+        return self.source[kit_names.route()["source"]["resolved"]]["style"] == settings["protocol_style"]
 
     def pipeline(self, entry: dict, values: dict) -> None:
         route = kit_names.route()

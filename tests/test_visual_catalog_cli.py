@@ -194,7 +194,7 @@ def test_catalog_install_updates_only_managed_shared_preview_files_and_is_idempo
     (home / "report.yaml").write_text("obsolete default preview composition\n")
     first = visual_catalog.run("install")
     assert first["ok"] and {"model.yaml", "visual-catalog.yaml", "report.yaml"} <= set(first["installed"])
-    assert (home / "report.yaml").read_bytes() == (catalog_packaged.settings_source() / "preview" / "report.yaml").read_bytes()
+    assert (home / "report.yaml").read_bytes() == (catalog_packaged.preview_source() / "report.yaml").read_bytes()
     assert yaml.safe_load(model_path.read_text())["name"] == prior_name == first["model_name"]
     assert all(Path(name).read_bytes() == content for name, content in protected.items())
     assert _hashes(catalog_records.report_templates_dir(catalog_root)) == templates
@@ -230,14 +230,13 @@ def test_visual_catalog_check_validates_default_composition_without_changing_fil
 def test_catalog_install_validates_composition_before_writing(catalog_root, tmp_path, monkeypatch):
     monkeypatch.chdir(catalog_root)
     source = tmp_path / "settings"
-    shutil.copytree(catalog_packaged.settings_source() / "preview", source / "preview")
-    authoring = Path(catalog_layout.VISUAL_AUTHORING_FILE).parent
-    shutil.copytree(catalog_packaged.settings_source() / authoring, source / authoring)
+    shutil.copytree(catalog_packaged.preview_source(), source / "preview")
+    shutil.copytree(catalog_packaged.visual_authoring_source(), source / Path(catalog_layout.VISUAL_AUTHORING_FILE).parent)
     path = source / "preview" / "report.yaml"
     report = yaml.safe_load(path.read_text())
     report["pages"][0]["figures"][0] = {"catalog": "figures:missing-component"}
     path.write_text(yaml.safe_dump(report))
-    monkeypatch.setattr(catalog_packaged, "settings_source", lambda: source)
+    monkeypatch.setattr(catalog_packaged, "preview_source", lambda: source / "preview")
     before = _hashes(catalog_root)
     with pytest.raises(ProjectError, match=r"catalog|prebound"):
         visual_catalog.run("install")

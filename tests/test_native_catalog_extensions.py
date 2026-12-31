@@ -14,7 +14,7 @@ from spotultra.core.model import tmdl
 from spotultra.core.report import pbir, writer
 from spotultra.core.report.fields import Fields, field_list
 
-HOME = catalog_packaged.settings_source() / "preview"
+HOME = catalog_packaged.preview_source()
 DATA = yaml.safe_load((HOME / "native-extensions.yaml").read_text())
 INVENTORY = yaml.safe_load((HOME / "native-inventory.yaml").read_text())
 EXPECTED_NATIVE = {

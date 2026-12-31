@@ -6,6 +6,8 @@ SpotUltra CLI (`spotultra`) is the toolkit your AI assistant uses to develop Pow
 
 **[Get started at spotultra.com →](https://www.spotultra.com/try-now/)**
 
+> **Install SpotUltra MCP first.** The CLI does not run on its own. It needs [SpotUltra MCP](https://github.com/JoshPitzer/spotultra-mcp) (npm `spotultra-mcp`) and the SpotUltra corpus, which the MCP's setup installs. `pip` and `pipx` cannot install them for you. The guided setup at [Try SpotUltra](https://www.spotultra.com/try-now/) installs everything in the right order.
+
 Part of the SpotUltra family: [MCP](https://github.com/JoshPitzer/spotultra-mcp) · **CLI** (this repository) · [Corpus](https://github.com/JoshPitzer/spotultra-corpus)
 
 ## What you can hand to your assistant
@@ -51,9 +53,9 @@ Part of the SpotUltra family: [MCP](https://github.com/JoshPitzer/spotultra-mcp)
 | --- | --- | --- |
 | **[SpotUltra MCP](https://github.com/JoshPitzer/spotultra-mcp)** | Signs in to Microsoft and runs your assistant's work in Fabric, Power BI and OneLake: discovery, queries, changes, plans and bulk runs. | npm `spotultra-mcp` |
 | **SpotUltra CLI** | Builds Power BI semantic models and interactive reports from a business requirement and its source documentation, and deploys them through the MCP. | PyPI `spotultra` |
-| **[SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus)** | The reference behind both: every REST operation the MCP can find, plan and call, plus the CLI's guides, templates and rules. | Installed by the MCP |
+| **[SpotUltra corpus](https://github.com/JoshPitzer/spotultra-corpus)** | The reference behind both: every REST operation the MCP can find, plan and call, plus the CLI's profiler, report templates and shared files. | Installed by the MCP |
 
-Both tools work from the same `spotultra-data` folder on your computer. The CLI's guides, help, report templates and rules come from the corpus's `cli/` folder and are built into each CLI release.
+Both tools work from the same `spotultra-data` folder on your computer. The corpus and the MCP are installed first. The CLI is installed after them and reads its profiler, report templates and shared files from the installed corpus.
 
 ## Get started
 
@@ -63,7 +65,7 @@ Go to [Try SpotUltra](https://www.spotultra.com/try-now/), copy the installation
 
 - Codex or Claude Code on macOS or Windows, allowed to run commands.
 - A Python version the CLI supports, as listed on its [PyPI page](https://pypi.org/project/spotultra/). Your assistant installs the CLI with pipx.
-- SpotUltra MCP set up on the same computer, which the same guided setup takes care of.
+- SpotUltra MCP and the SpotUltra corpus on the same computer, installed before the CLI. The guided setup takes care of both. Without them, every CLI command stops and tells you what to install.
 
 **Already installed?** Ask your assistant "What can SpotUltra do?", or run `spotultra` yourself to see the list of capabilities.
 
@@ -72,7 +74,7 @@ Go to [Try SpotUltra](https://www.spotultra.com/try-now/), copy the installation
 ## Documentation
 
 - [Documentation index](https://github.com/JoshPitzer/spotultra-cli/blob/main/docs/README.md): the catalog, the build workflow, verification, commands and configuration.
-- [Contributing](https://github.com/JoshPitzer/spotultra-cli/blob/main/CONTRIBUTING.md): developer setup, tests, corpus resources and package builds.
+- [Contributing](https://github.com/JoshPitzer/spotultra-cli/blob/main/CONTRIBUTING.md): developer setup, tests, shipped resources and package builds.
 - [Changelog](https://github.com/JoshPitzer/spotultra-cli/blob/main/CHANGELOG.md) · [Security policy](https://github.com/JoshPitzer/spotultra-cli/blob/main/SECURITY.md) · [Privacy policy](https://github.com/JoshPitzer/spotultra-cli/blob/main/PRIVACY.md)
 - [spotultra.com](https://www.spotultra.com/)
 

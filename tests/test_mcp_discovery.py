@@ -1,5 +1,4 @@
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -70,7 +69,7 @@ def test_bundled_descriptor_has_only_bounded_versioned_capability_data():
     assert 0 < len(summary) <= 160
 
 
-@pytest.mark.parametrize("invalid", ["long-summary", "multiline", "wrong-package", "oversized", "shell-command"])
+@pytest.mark.parametrize("invalid", ["long-summary", "multiline", "wrong-package", "oversized", "shell-command", "wrong-version"])
 def test_package_build_refuses_invalid_discovery_metadata(invalid, tmp_path, package_source):
     source = tmp_path / "source"
     package = source / "src" / "spotultra"
@@ -79,10 +78,8 @@ def test_package_build_refuses_invalid_discovery_metadata(invalid, tmp_path, pac
     for name in ("setup.py", "pyproject.toml", "README.md", "LICENSE"):
         if (package_source / name).is_file():
             shutil.copy2(package_source / name, source / name)
-    corpus = tmp_path / "corpus"
-    (corpus / "cli" / "config").mkdir(parents=True)
-    (corpus / "cli" / "config" / "settings.yaml").write_text("{}")
-    descriptor = {"schema_version": 1, "package": "spotultra", "capability_summary": "Local capabilities"}
+    (package / "data").mkdir()
+    descriptor = {"schema_version": 1, "package": "spotultra", "version": __version__, "capability_summary": "Local capabilities"}
     if invalid == "long-summary":
         descriptor["capability_summary"] = "A" * 161
     elif invalid == "multiline":
@@ -91,13 +88,14 @@ def test_package_build_refuses_invalid_discovery_metadata(invalid, tmp_path, pac
         descriptor["package"] = "another-package"
     elif invalid == "oversized":
         descriptor["capability_summary"] = "A" * 5000
+    elif invalid == "wrong-version":
+        descriptor["version"] = "0.0.1"
     else:
         descriptor["command"] = "arbitrary shell text"
-    (corpus / "cli" / "mcp-discovery.json").write_text(json.dumps(descriptor))
+    (package / "data" / "mcp-discovery.json").write_text(json.dumps(descriptor))
     result = subprocess.run(
         [sys.executable, "setup.py", "build_py"],
         cwd=source,
-        env={**os.environ, "SPOTULTRA_CLI_CORPUS_ROOT": str(corpus)},
         capture_output=True,
         text=True,
         timeout=30,

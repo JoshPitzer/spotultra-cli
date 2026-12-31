@@ -1,0 +1,3 @@
+help: print the project's workflow and current step; with a name, switch to it (production prints the hardening steps)
+arguments:
+  name: "prototype: deploy, refresh, stop for review; production: adds checks and schedule"

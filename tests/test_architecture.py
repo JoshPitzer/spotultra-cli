@@ -9,8 +9,6 @@ from text_test_support import read_utf8
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
 PACKAGE = SOURCE / "spotultra"
-ADAPTERS = SOURCE / "spotultra_source_adapters"
-ADAPTER_RUNTIME = f"{ADAPTERS.name}.runtime"
 PACKAGE_DATA = PACKAGE / "data"
 COMMANDS_MAY = {
     "config",
@@ -45,13 +43,8 @@ COMMANDS_MAY = {
     "core.kit",
 }
 DEPENDS_ON = {
-    ADAPTERS.name: set(),
-    ADAPTER_RUNTIME: set(),
-    f"{ADAPTERS.name}.bindings": {"profiling_resources"},
-    f"{ADAPTERS.name}.drivers": set(),
     "errors": set(),
     "datafiles": set(),
-    "profiling_resources": {"datafiles"},
     "textfiles": set(),
     "yamltext": {"textfiles"},
     "config": {"datafiles", "errors", "textfiles", "yamltext"},
@@ -65,10 +58,10 @@ DEPENDS_ON = {
     "core.library": {"config", "datafiles", "errors", "yamltext"},
     "core.check_rules": {"config", "datafiles"},
     "core.visual_vocabulary": {"config", "datafiles", "errors", "yamltext", "core.catalog"},
-    "core.catalog": {"config", "datafiles", "errors", "profiling_resources", "textfiles", "yamltext", "core.storage"},
+    "core.catalog": {"config", "datafiles", "errors", "textfiles", "yamltext", "core.storage"},
     "core.storage": {"config", "datafiles", "errors", "textfiles"},
-    "core.profiling": {"config", "datafiles", "errors", "core.catalog", "core.storage", ADAPTER_RUNTIME},
-    "core.kit": {"config", "datafiles", "errors", "core.library", ADAPTER_RUNTIME},
+    "core.profiling": {"config", "datafiles", "errors", "core.catalog", "core.storage"},
+    "core.kit": {"config", "datafiles", "errors", "core.library"},
     "core.design": {"config", "datafiles", "errors"},
     "core.raw": {"config", "datafiles", "errors", "core.storage"},
     "core.datasource": {"config", "datafiles", "errors", "core.catalog", "core.raw"},
@@ -85,7 +78,7 @@ DEPENDS_ON = {
     "commands.requirements": COMMANDS_MAY,
     "commands.operate": COMMANDS_MAY | {"commands.shared"},
     "commands.develop": COMMANDS_MAY | {"commands.shared", "commands.operate"},
-    "commands.sources": COMMANDS_MAY | {"commands.shared", "commands.develop", ADAPTER_RUNTIME},
+    "commands.sources": COMMANDS_MAY | {"commands.shared", "commands.develop"},
     "commands.setup": COMMANDS_MAY | {"commands.shared", "commands.sources", "__version__"},
     "commands.design.example": COMMANDS_MAY,
     "commands.design.templates": COMMANDS_MAY | {"commands.shared", "commands.design.example"},
@@ -136,21 +129,15 @@ def _modules():
 def _first_party_modules():
     for path, parts in _modules():
         yield path, [PACKAGE.name, *parts]
-    for path in sorted(ADAPTERS.rglob("*.py")):
-        yield path, list(path.relative_to(SOURCE).with_suffix("").parts)
 
 
 def _first_party_unit(parts: list[str]) -> str:
     package, *module = parts
-    if package == PACKAGE.name:
-        return _unit(module) if module else package
-    if not module or module == ["__init__"]:
-        return package
-    return ".".join(parts[:2])
+    return _unit(module) if module else package
 
 
 def _imported_units(path: Path, parts: list[str]) -> set[str]:
-    first_party = {PACKAGE.name, ADAPTERS.name}
+    first_party = {PACKAGE.name}
     found = set()
     for node in ast.walk(ast.parse(read_utf8(path))):
         if isinstance(node, ast.Import):

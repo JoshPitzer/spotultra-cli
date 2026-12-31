@@ -1279,13 +1279,13 @@ def test_sample_limit_uses_the_same_integer_for_the_plan_and_the_rendered_read(c
 def test_source_completion_uses_the_route_label_in_notebook_and_cli(catalog_root, tmp_path, monkeypatch, request):
     from spotultra import config, datafiles
 
-    copied = shutil.copytree(config.data_root(), tmp_path / "package-data")
+    copied = shutil.copytree(config.corpus_root() / "cli", tmp_path / "corpus" / "cli")
     route_file = copied.joinpath(*datafiles.PROFILING_KIT_ROUTE)
     route = yaml.safe_load(route_file.read_text())
     previous = route["result"]["done"]
     route["result"]["done"] = "finished-by-config"
     route_file.write_text(yaml.safe_dump(route))
-    monkeypatch.setenv("SPOTULTRA_DATA_ROOT", str(copied))
+    monkeypatch.setenv("SPOTULTRA_CORPUS_ROOT", str(copied.parent))
     config.data.cache_clear()
     request.addfinalizer(config.data.cache_clear)
     cells, lake = _source_cells(), SourceLake()
